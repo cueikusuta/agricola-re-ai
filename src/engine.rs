@@ -34,8 +34,9 @@ pub use fencing::{
 };
 pub(crate) use fencing::{
     build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
-    build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
-    can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
+    build_pastures_at_printed_fence_price, build_pastures_with_plan,
+    build_pastures_with_plan_on_space, build_specified_pasture, can_fence,
+    can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 use baking::*;
@@ -146,6 +147,107 @@ fn source_baking_detail(
         Detail::WithCostSubstitution { detail, .. }
         | Detail::WithConstructionPayment { detail, .. } => source_baking_detail(detail),
         _ => None,
+    }
+}
+
+// A097 Freshman: bake fields blanked out so the non-bake portion of
+// an accepted replacement action can still execute without baking.
+pub(crate) fn a097_replacement_detail(action: &Action) -> Option<Detail> {
+    // Only Grain Utilization supports dropping the entire typed bake.
+    // C140 can use the same allocation on improvement spaces.
+    if action.space != Space::GrainUtilization && source_baking_detail(&action.detail).is_some() {
+        return None;
+    }
+    a097_detail_without_bake(&action.detail)
+}
+
+fn a097_detail_without_bake(detail: &Detail) -> Option<Detail> {
+    match detail {
+        // C140 replaces an improvement step. A097 cannot reconstruct the
+        // surrounding action, including mandatory renovation, from this token.
+        Detail::SubstituteBakeBread => None,
+        Detail::BakeWithSources { .. } => Some(Detail::None),
+        Detail::Sow { plantings, .. } => Some(Detail::Sow {
+            plantings: plantings.clone(),
+            bake: 0,
+        }),
+        Detail::SowDetailed { plantings, .. } => Some(Detail::SowDetailed {
+            plantings: plantings.clone(),
+            baking: Vec::new(),
+        }),
+        Detail::AgrarianFences {
+            pastures,
+            occupancy,
+            plantings,
+            fence_first,
+            ..
+        } => Some(Detail::AgrarianFences {
+            pastures: pastures.clone(),
+            occupancy: occupancy.clone(),
+            plantings: plantings.clone(),
+            baking: Vec::new(),
+            fence_first: *fence_first,
+        }),
+        Detail::Buy { improvement, .. } => Some(Detail::Buy {
+            improvement: *improvement,
+            instant_bake: 0,
+        }),
+        Detail::BuyDetailed { improvement, .. } => Some(Detail::BuyDetailed {
+            improvement: *improvement,
+            instant_baking: Vec::new(),
+        }),
+        Detail::BuyWithMode {
+            improvement, mode, ..
+        } => Some(Detail::BuyWithMode {
+            improvement: *improvement,
+            instant_baking: Vec::new(),
+            mode: *mode,
+        }),
+        Detail::Renovate {
+            bonus_improvement,
+            pastures,
+            ..
+        } => Some(Detail::Renovate {
+            bonus_improvement: *bonus_improvement,
+            instant_bake: 0,
+            pastures: pastures.clone(),
+        }),
+        Detail::RenovateDetailed {
+            bonus_improvement,
+            purchase_mode,
+            pastures,
+            occupancy,
+            ..
+        } => Some(Detail::RenovateDetailed {
+            bonus_improvement: *bonus_improvement,
+            instant_baking: Vec::new(),
+            purchase_mode: *purchase_mode,
+            pastures: pastures.clone(),
+            occupancy: occupancy.clone(),
+        }),
+        Detail::HardworkingMan {
+            rooms,
+            improvement,
+            mode,
+            ..
+        } => Some(Detail::HardworkingMan {
+            rooms: rooms.clone(),
+            improvement: *improvement,
+            instant_bake: 0,
+            mode: *mode,
+        }),
+        Detail::WithCostSubstitution { detail, plan } => {
+            a097_detail_without_bake(detail).map(|inner| Detail::WithCostSubstitution {
+                detail: Box::new(inner),
+                plan: plan.clone(),
+            })
+        }
+        Detail::WithConstructionPayment { detail, payment } => a097_detail_without_bake(detail)
+            .map(|inner| Detail::WithConstructionPayment {
+                detail: Box::new(inner),
+                payment: payment.clone(),
+            }),
+        other => Some(other.clone()),
     }
 }
 
@@ -1790,6 +1892,53 @@ impl Game {
         Ok(())
     }
 
+    // A097 Freshman: the owner accepted replacing this Bake Bread action
+    // with a free occupation play (already resolved inside the pending
+    // resolver). Execute only the non-bake portion of the action so the
+    // placement income and commit path run exactly once without baking.
+    // A bake-only action has no non-bake portion; granting placement
+    // income completes the action. Return the action actually executed so
+    // later hooks and suspended continuations see the same non-bake detail.
+    fn execute_a097_cancelled_worker(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<Action> {
+        let player = before.id;
+        let before = self.public.players[player].clone();
+        let stripped = Action {
+            space: action.space,
+            detail: a097_replacement_detail(action).ok_or("unsupported A097 bake replacement")?,
+        };
+        let is_empty_sow = matches!(&stripped.detail, Detail::None)
+            || matches!(&stripped.detail, Detail::Sow { plantings, bake } if plantings.is_empty() && *bake == 0)
+            || matches!(&stripped.detail, Detail::SowDetailed { plantings, baking } if plantings.is_empty() && baking.is_empty())
+            || matches!(&stripped.detail, Detail::AgrarianFences { pastures, plantings, baking, .. } if pastures.is_empty() && plantings.is_empty() && baking.is_empty());
+        if is_bake_bread_detail(&action.detail)
+            && is_empty_sow
+            && matches!(action.space, Space::GrainUtilization)
+        {
+            use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+            crate::card_events::grant_placement_income(
+                &self.card_set,
+                &mut self.public,
+                before.id,
+                Some(action.space),
+                &mut self.event_budget,
+                &self.card_use_limits,
+            )?;
+            crate::card_events::settle_family_growth(self, before.id, before.family)?;
+            let source = match action.space {
+                Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
+                _ => FieldGainSource::CardPlow,
+            };
+            settle_field_gains(self, &before, source, &[])?;
+            return Ok(stripped);
+        }
+        self.execute_worker_with_field_gains(&before, &stripped)?;
+        Ok(stripped)
+    }
+
     /// A094 怠惰な種まき (Lazy Sowman) follow-up placement stage for `player`.
     pub(crate) fn a094_stage(&self, player: usize) -> u8 {
         self.public.a094_stage(player)
@@ -2432,6 +2581,7 @@ impl Game {
         if self.card_set.enabled() {
             crate::cards::per_card_generated::c051::return_home_refill(&mut self.public);
         }
+        crate::cards::per_card_generated::d074::close_turn(&mut self.public);
         // The work phase is over: later gains no longer count for A053.
         self.public.count_work_phase_building_gains(false);
         let stages = [
@@ -3122,6 +3272,9 @@ impl Game {
     /// `next_worker_or_round` once the round's quota is filled, before the
     /// harvest begins.
     fn dispatch_work_phase_end(&mut self) -> Result<()> {
+        // Harvest previews and paused end-of-work offers reach this point
+        // before next_worker_or_round. Include the final turn's rebate.
+        crate::cards::per_card_generated::d074::close_turn(&mut self.public);
         self.dispatch_owner_work_phase_end()?;
         let family_before: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
         crate::card_events::dispatch_work_phase_end_with_accumulations(
@@ -3607,19 +3760,36 @@ impl Game {
         // post-action state (see `crate::a144_milestone`).
         let a144_before = crate::a144_milestone::snapshot(self);
         // A before-work pause must not commit an impossible typed bake.
-        // This stage accepts only the standalone bake detail, not a nested
-        // construction/substitution/relocation protocol.
+        // Ordinary standalone Grain Utilization and C140's exact minor-action
+        // substitution have distinct legal sites. Other wrappers cannot turn
+        // this into an arbitrary bake or relocation protocol.
         if let Some(baking) = source_baking_detail(&action.detail) {
-            if !matches!(&action.detail, Detail::BakeWithSources { .. })
-                || action.space != Space::GrainUtilization
-                || baking.is_empty()
-            {
+            if baking.is_empty() {
                 return Err("typed baking requires a standalone Grain Utilization bake".into());
             }
+            let standalone = matches!(&action.detail, Detail::BakeWithSources { .. });
+            let c140 = (standalone
+                && matches!(
+                    action.space,
+                    Space::MeetingPlace | Space::MajorImprovement | Space::HouseRedevelopment
+                ))
+                || (action.space == Space::HouseRedevelopment
+                    && matches!(&action.detail,
+                        Detail::WithConstructionPayment { detail, payment:
+                            ConstructionPayment::Renovation | ConstructionPayment::RenovationTo { .. }
+                        } if matches!(detail.as_ref(), Detail::BakeWithSources { .. })));
             let mut quote = self.clone();
             quote.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
-            quote.apply_before_bake_gains_for(player)?;
-            quote.preview_registered_baking(player, baking)?;
+            if c140 {
+                // Reuse the real worker's C140 ownership, renovation payment,
+                // and registered allocation checks on a disposable clone.
+                quote.execute_work(player, &action)?;
+            } else if standalone && action.space == Space::GrainUtilization {
+                quote.apply_before_bake_gains_for(player)?;
+                quote.preview_registered_baking(player, baking)?;
+            } else {
+                return Err("typed baking requires a standalone Grain Utilization bake".into());
+            }
         }
         let action = self.canonical_typed_action(&action)?.unwrap_or(action);
 
@@ -3695,6 +3865,7 @@ impl Game {
                     crate::pending::BeforeWorkStage::Actor,
                     0,
                     0,
+                    next.public.workers_placed[player] + 1,
                 )?
             {
                 if !allow_pause {
@@ -3984,7 +4155,8 @@ impl Game {
                         || crate::returning_home::is_d102_minor_child(pending)
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
-                        || pending.c071_sow_options().is_some())
+                        || pending.c071_sow_options().is_some()
+                        || pending.d115_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -4062,6 +4234,7 @@ impl Game {
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || pending.c071_sow_options().is_some()
+                    || pending.d115_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())
                     || (pending.player == 0
                         && matches!(
@@ -4310,6 +4483,7 @@ impl Game {
             harvest_plans: forced.clone(),
             breeding_plans: forced_breeding.clone(),
             site_manager_baked: false,
+            a097_bake_cancelled: false,
             logged_before: if record {
                 before.clone()
             } else {
@@ -4382,6 +4556,7 @@ impl Game {
             harvest_plans: forced.clone(),
             breeding_plans: forced_breeding.clone(),
             site_manager_baked: false,
+            a097_bake_cancelled: false,
             logged_before: if record {
                 before.clone()
             } else {
@@ -4425,6 +4600,7 @@ impl Game {
         next_owner: usize,
         next_card_index: usize,
         mut completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
     ) -> Result<Transition> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -4448,6 +4624,10 @@ impl Game {
                     stage,
                     next_card_index,
                     next_owner,
+                    completion
+                        .placement
+                        .as_ref()
+                        .map_or(next.public.workers_placed[player] + 1, |p| p.ordinal),
                 )?
             {
                 let decision_id = next.next_decision_id;
@@ -4469,7 +4649,16 @@ impl Game {
         let pre_work_player = next.public.players[player].clone();
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
-        next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
+        // A097 Freshman: the accepted replacement already played the
+        // occupation free; cancel the bake portion while still
+        // committing the worker placement exactly once below. The
+        // non-bake portion (if any) of the same action still runs.
+        if completion.a097_bake_cancelled {
+            completion.action =
+                next.execute_a097_cancelled_worker(&pre_work_player, &completion.action)?;
+        } else {
+            next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
+        }
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &completion.action,
@@ -4546,6 +4735,13 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if let Some(space) = stop_before_harvest {
+            if !will_harvest || completion.action.space != space {
+                return Err("expected the specified final worker before harvest".into());
+            }
+            *self = next;
+            return Ok(Transition::Completed);
+        }
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {

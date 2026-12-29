@@ -511,6 +511,16 @@ fn card_priority(
                     // same estimate the AfterWorkerSpaceFamilyGrowth arm uses.
                     12 * horizon / 2
                 }
+                // E088: pay wood at round start to build fences; value the
+                // larger printed tier like the B089 stable arm below.
+                CardEffect::StartRoundBuildFencesIfStoneHouse { options } => options
+                    .iter()
+                    .map(|(wood_cost, fences)| {
+                        card_good_value(Good::Wood) * i64::from(*fences) * horizon / 4
+                            - card_good_value(Good::Wood) * i64::from(*wood_cost) * horizon / 4
+                    })
+                    .max()
+                    .unwrap_or(0),
                 CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
                     // One stable per round costs 1 wood on the printed card, so
                     // the saved wood is the value of the ability.
@@ -1007,6 +1017,9 @@ fn card_priority(
                                 // sibling granted bake actions.
                                 CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 CardEffect::OnPlayBakeBread => horizon * 6,
+                                CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {
+                                    horizon * 4
+                                }
                                 CardEffect::HarvestFeedingBakeBread => card_good_value(Good::Food) * horizon / 2,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
@@ -1083,6 +1096,13 @@ fn card_priority(
                                     .max(0)
                                         * horizon
                                         / 2
+                                }
+                                // D074 王家の木材: a turn-end rebate of half
+                                // the wood paid on qualifying build turns;
+                                // worth about half a wood per remaining
+                                // round of building activity.
+                                CardEffect::AfterTurnWoodPaidRefund { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 2
                                 }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
@@ -1594,6 +1614,7 @@ fn card_priority(
                                 | CardEffect::OnPlayOccupationGainAllFromCard { .. }
                                 | CardEffect::StartRoundGainFromCard { .. }
                                 | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
+                                | CardEffect::BeforeWorkerSpaceBuildFences { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
