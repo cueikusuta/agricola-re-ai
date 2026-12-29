@@ -4,13 +4,11 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-// Known gap: the harvest engine accepts `a062_grain` in the feeding plan, but
-// the Web feeding form (web/index.html) renders no A062 control, so the
-// printed optional exchange (1/2/3 grain -> 3 food and 0/1/2 points) cannot be
-// chosen from the browser. The feeding phase posts only the fixed priorities.
+// A062 樽詰ビール: the printed optional feeding exchange (1/2/3 grain -> 3 food
+// and 0/1/2 points) is offered as a control in the Web feeding form and posted
+// as `a062_grain`.
 test("A062: Beer Keg offers the optional harvest feeding exchange in the browser", {
   timeout: 240000,
-  skip: "A062 has no feeding-UI control for a062_grain in web/index.html; the browser cannot choose the exchange",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_A062", kind: "occupation", cost: [], points: 0,

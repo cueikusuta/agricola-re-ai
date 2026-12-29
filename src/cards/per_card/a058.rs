@@ -71,6 +71,26 @@ mod tests {
         }
     }
 
+    /// Run the RoundEnd queue; when A058's optional exchange is offered,
+    /// resolve it with `index` (`None` declines).
+    fn round_end_choice(game: &mut Game, index: Option<usize>) {
+        let transition = game
+            .run_post_harvest_round_end_stage()
+            .expect("round-end stage");
+        if matches!(transition, crate::pending::Transition::Paused(_)) {
+            let resolution = match index {
+                Some(index) => {
+                    crate::returning_home::ReturningHomeResolution::ChooseOption { index }
+                }
+                None => crate::returning_home::ReturningHomeResolution::Decline,
+            };
+            game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::to_value(resolution).expect("resolution payload"),
+            })
+            .expect("returning-home choice resolves");
+        }
+    }
+
     #[test]
     fn a058_definition_matches_the_ledger_and_spec() {
         let card = card_definition();
@@ -103,7 +123,7 @@ mod tests {
         let food_before = game.public.players[0].supply.food;
         assert_eq!(game.public.players[0].bonus_points, 0);
 
-        game.dispatch_round_end().expect("round end dispatch");
+        round_end_choice(&mut game, Some(0));
 
         let player = &game.public.players[0];
         assert_eq!(player.supply.food, food_before + 3, "food +3");
@@ -119,7 +139,7 @@ mod tests {
             let mut game = game_with_a058(round);
             set_field(&mut game, 0, 2, 2);
             let food_before = game.public.players[0].supply.food;
-            game.dispatch_round_end().expect("round end dispatch");
+            round_end_choice(&mut game, None);
             let player = &game.public.players[0];
             assert_eq!(
                 player.supply.food, food_before,
@@ -137,22 +157,24 @@ mod tests {
         let mut game = game_with_a058(10);
         set_field(&mut game, 0, 2, 3);
         let mut food_before = game.public.players[0].supply.food;
-        game.dispatch_round_end().expect("round 10 dispatch");
+        round_end_choice(&mut game, Some(0));
         assert_eq!(game.public.players[0].supply.food, food_before + 3);
         assert_eq!(game.public.players[0].bonus_points, 1);
         assert_eq!(field_remaining(&game, 0, 2), 2);
 
         game.public.round = 11;
+        game.public.returning_home = Default::default();
         food_before = game.public.players[0].supply.food;
-        game.dispatch_round_end().expect("round 11 dispatch");
+        round_end_choice(&mut game, None);
         assert_eq!(
             game.public.players[0].supply.food, food_before,
             "round 11 is quiet"
         );
 
         game.public.round = 12;
+        game.public.returning_home = Default::default();
         food_before = game.public.players[0].supply.food;
-        game.dispatch_round_end().expect("round 12 dispatch");
+        round_end_choice(&mut game, Some(0));
         assert_eq!(game.public.players[0].supply.food, food_before + 3);
         assert_eq!(game.public.players[0].bonus_points, 2);
         assert_eq!(field_remaining(&game, 0, 2), 1);
@@ -169,8 +191,7 @@ mod tests {
                 remaining: 2,
             };
             let food_before = game.public.players[0].supply.food;
-            game.dispatch_round_end()
-                .expect("a missing vegetable field must not error");
+            round_end_choice(&mut game, None);
             let player = &game.public.players[0];
             assert_eq!(
                 player.supply.food, food_before,
@@ -180,20 +201,51 @@ mod tests {
         }
     }
 
-    // The deterministic take picks the planted vegetable field with the most
-    // crop tokens (ties: lowest cell index) so the other fields stay planted.
+    // The optional offer lists each planted vegetable field so the owner
+    // chooses the source field; the field left unchosen stays planted.
     #[test]
-    fn a058_takes_from_the_largest_vegetable_field() {
+    fn a058_offers_each_planted_vegetable_field_and_takes_the_chosen_one() {
         let mut game = game_with_a058(8);
         set_field(&mut game, 0, 1, 1);
         set_field(&mut game, 0, 4, 3);
         let food_before = game.public.players[0].supply.food;
-        game.dispatch_round_end().expect("round end dispatch");
+        let transition = game
+            .run_post_harvest_round_end_stage()
+            .expect("round-end stage");
+        let crate::pending::Transition::Paused(pending) = transition else {
+            panic!("A058 must offer the optional field choice");
+        };
+        let effect = crate::returning_home::returning_home_effect(&pending)
+            .expect("A058 offer effect");
+        let crate::returning_home::ReturningHomeOp::Choice { options, .. } = effect.op else {
+            panic!("A058 offer must be a choice");
+        };
+        assert_eq!(options.len(), 2, "one option per planted vegetable field");
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::to_value(
+                crate::returning_home::ReturningHomeResolution::ChooseOption { index: 1 },
+            )
+            .expect("resolution payload"),
+        })
+        .expect("A058 choice resolves");
         let player = &game.public.players[0];
         assert_eq!(field_remaining(&game, 0, 1), 1, "the small field is kept");
-        assert_eq!(field_remaining(&game, 0, 4), 2, "the large field paid");
+        assert_eq!(field_remaining(&game, 0, 4), 2, "the chosen field paid");
         assert_eq!(player.supply.food, food_before + 3);
         assert_eq!(player.bonus_points, 1);
+    }
+
+    // Declining the printed optional exchange changes nothing.
+    #[test]
+    fn a058_declines_without_exchanging() {
+        let mut game = game_with_a058(8);
+        set_field(&mut game, 0, 2, 2);
+        let food_before = game.public.players[0].supply.food;
+        round_end_choice(&mut game, None);
+        let player = &game.public.players[0];
+        assert_eq!(player.supply.food, food_before, "no food on decline");
+        assert_eq!(player.bonus_points, 0, "no point on decline");
+        assert_eq!(field_remaining(&game, 0, 2), 2, "the field is untouched");
     }
 
     // Only the owner's own round-end dispatch pays for the card.
@@ -202,7 +254,7 @@ mod tests {
         let mut game = game_with_a058(8);
         set_field(&mut game, 1, 2, 2);
         let food_before = game.public.players[1].supply.food;
-        game.dispatch_round_end().expect("round end dispatch");
+        round_end_choice(&mut game, Some(0));
         let other = &game.public.players[1];
         assert_eq!(other.supply.food, food_before);
         assert_eq!(other.bonus_points, 0);

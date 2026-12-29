@@ -5,16 +5,12 @@ const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
 const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-// Known gap: A060 is dealt as a minor improvement (registry deal_kind) and can
-// be played after returning a Fireplace, but its printed anytime conversion
-// "1 vegetable -> 4 food" is a single-rate AnytimeActionKind::Exchange, which
-// the engine enumerates with AnytimePayload::Quantity(1). The Web free-action
-// hints only expose RateMix / FarmAnimalExchange payloads, so the browser's
-// "任意の操作" picker never lists the vegetable exchange (free_action_hints has
-// no `exchanges` entry after A060 is in play).
+// A060 東洋かまど: dealt as a minor improvement (registry deal_kind) and played
+// after returning a Fireplace. Its printed anytime conversion "1 vegetable ->
+// 4 food" is a single-rate AnytimeActionKind::Exchange enumerated with
+// AnytimePayload::Quantity(1), which the Web free-action picker must list.
 test("A060: Oriental Fireplace exposes its anytime vegetable -> 4 food conversion in the browser", {
   timeout: 180000,
-  skip: "A060 is playable, but the Web free-action picker omits its Quantity-payload vegetable exchange (only RateMix/FarmAnimalExchange are listed)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A060", {wood: 4, clay: 8, food: 12, vegetable: 2, grain: 2});
   const ctx = await start(t, {cardIds: ["A060", "E2E_SETUP_A060"], definitions: {E2E_SETUP_A060: setup}});
