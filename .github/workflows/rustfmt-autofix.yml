@@ -3,14 +3,26 @@ name: Rustfmt autofix
 # Same-repository PRs only. Formats Rust changes with cargo fmt and pushes a
 # bot commit back to the PR branch. Fork PRs are skipped (no head write access
 # and no secrets). Never force-pushes: if the branch moved during the run the
-# push is rejected and the next push retries. With GITHUB_TOKEN the bot
-# commit carries "[skip ci]" so no approval-gated pull_request runs are
-# created; the workflow dispatches ci.yml once for the new head instead.
+# push is rejected and the next push retries. Bot commits carry "[skip ci]"
+# with GITHUB_TOKEN so no approval-gated pull_request runs are created; the
+# workflow dispatches ci.yml once for the new head instead.
+#
+# 2026-12-28: instead of a separate workflow_run trigger that fired for every
+# completed Rust CI run (including successes and cancellations), ci.yml calls
+# this workflow as a reusable workflow only when its lint job fails on a
+# same-repository PR. That removes the skipped runs while keeping the write
+# token scoped to the caller job's `permissions` and the same-repo guard.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '**/*.rs'
+  workflow_call:
+    inputs:
+      head_ref:
+        description: PR head branch to push the formatting commit to
+        required: true
+        type: string
+      head_sha:
+        description: PR head SHA that failed the lint job
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       apply_clippy_fixes:
@@ -23,30 +35,75 @@ permissions:
   contents: write
   actions: write
 
-concurrency:
-  # Deliberately not ci.yml's rust-ci-<PR> group: sharing it with
-  # cancel-in-progress would cancel the lint/test run even when there is no
-  # formatting diff. This group still serializes duplicate autofix runs.
-  group: rustfmt-autofix-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  # Gate before the writer: only the failure of the branch's current head may
+  # enter the concurrency group, so a delayed stale completion can never cancel
+  # a valid autofix run for the same branch.
+  resolve:
+    name: resolve autofix target
+    if: ${{ inputs.head_ref != '' && inputs.head_sha != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      eligible: ${{ steps.current.outputs.eligible }}
+    steps:
+      - name: Confirm the failed head is still the branch head
+        id: current
+        shell: bash
+        env:
+          HEAD_REF: ${{ inputs.head_ref }}
+          EXPECTED_SHA: ${{ inputs.head_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HEAD_REF" ] || [ "$HEAD_REF" = "$DEFAULT_BRANCH" ]; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          remote="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/heads/${HEAD_REF}" | cut -f1)"
+          if [ "$remote" = "$EXPECTED_SHA" ]; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The branch moved past the failed run; a later run will handle it."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+          fi
+
   rustfmt:
     name: rustfmt autofix
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref != github.event.repository.default_branch &&
-      !startsWith(github.event.pull_request.head.commit.message, 'chore(fmt): apply rustfmt') &&
-      !startsWith(github.event.pull_request.head.commit.message, 'chore(clippy): apply clippy fixes')
+    needs: resolve
+    if: needs.resolve.outputs.eligible == 'true'
+    # Job-level: ineligible completions never enter this group. It is separate
+    # from ci.yml's rust-ci-<PR> group so an autofix run never cancels the
+    # lint/test run. One autofix per branch head at a time.
+    concurrency:
+      group: rustfmt-autofix-${{ github.repository }}-${{ inputs.head_ref }}-${{ inputs.head_sha }}
+      # Never cancel an in-flight writer: a queued writer re-checks the branch
+      # head and exits without writing when it is stale.
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Check out PR head
-        uses: actions/checkout@v6
+      - name: Check out the failed PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ inputs.head_sha }}
           token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
+      - name: Stop when the branch has moved on
+        id: stale
+        shell: bash
+        env:
+          HEAD_REF: ${{ inputs.head_ref }}
+          EXPECTED_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote origin "refs/heads/${HEAD_REF}" | cut -f1)"
+          if [ "$remote" != "$EXPECTED_SHA" ]; then
+            echo "The branch moved past the failed run; a later run will handle it."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Format Rust sources
+        if: steps.stale.outputs.stale != 'true'
         id: fmt
         shell: bash
         run: |
@@ -59,10 +116,10 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
           git diff --stat
       - name: Commit and push formatting changes
-        if: steps.fmt.outputs.changed == 'true'
+        if: steps.stale.outputs.stale != 'true' && steps.fmt.outputs.changed == 'true'
         shell: bash
         env:
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REF: ${{ inputs.head_ref }}
           GH_TOKEN: ${{ github.token }}
           AUTOFIX_TOKEN: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN }}
         run: |
@@ -70,6 +127,10 @@ jobs:
           # Avoid an endless loop when the bot commit is already at HEAD.
           if git log -1 --format=%s | grep -q '^chore(fmt): apply rustfmt'; then
             echo "HEAD is already a formatting commit; nothing to do."
+            exit 0
+          fi
+          if git log -1 --format=%s | grep -q '^chore(clippy): apply clippy fixes'; then
+            echo "HEAD is already a clippy fix commit; nothing to do."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
@@ -97,11 +158,14 @@ jobs:
   clippy-opt-in:
     name: clippy autofix (opt-in)
     if: github.event_name == 'workflow_dispatch' && inputs.apply_clippy_fixes
+    concurrency:
+      group: clippy-autofix-${{ github.repository }}-${{ github.ref_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out selected branch
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.ref_name }}
           token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}

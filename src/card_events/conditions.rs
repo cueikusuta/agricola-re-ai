@@ -420,6 +420,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainInRounds { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => true,
         CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -709,6 +710,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundBuildFencesIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
@@ -1285,12 +1287,12 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerPlowExtraFromCard { space, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space == Some(*space)
-                && (card_id != "B019"
-                    || (super::counters::b019_field_tiles(
-                        &*ctx.card_accumulations,
-                        ctx.card_owner,
-                    ) > 0
-                        && !crate::sow_hooks::valid_plow_sites_for_player(ctx.player).is_empty()))
+                && super::counters::card_field_tiles(
+                    &*ctx.card_accumulations,
+                    ctx.card_owner,
+                    card_id,
+                ) > 0
+                && !crate::sow_hooks::valid_plow_sites_for_player(ctx.player).is_empty()
         }
         CardEffect::AfterAnyWorkerPlaceOnCard { until_round, .. } => {
             trigger.site == EventKind::WorkerPlaced
@@ -1523,6 +1525,7 @@ fn round_phase_condition_holds(
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => true,
         CardEffect::StartRoundGainInRounds { rounds, .. }
         | CardEffect::StartRoundMoveAllFromCardInRounds { rounds, .. } => {
             trigger.site == EventKind::RoundStart && rounds.matches(round)
@@ -1614,6 +1617,7 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundBuildFencesIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
@@ -1984,9 +1988,7 @@ fn farm_and_other_condition_holds(
         // Never routed here: `effect_condition_holds` returns false for the
         // variant so the generic scan skips it. Kept for exhaustiveness.
         CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
-        CardEffect::AfterRenovationRestockCard { .. } => {
-            trigger.site == EventKind::ClayConstruction
-        }
+        CardEffect::AfterRenovationRestockCard { .. } => renovation_qualifies(player, trigger),
         CardEffect::CardEmptyTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
         CardEffect::CardThresholdTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
         CardEffect::EndGameScoreFromCard { .. } => false,

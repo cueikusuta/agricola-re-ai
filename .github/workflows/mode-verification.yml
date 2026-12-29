@@ -3,7 +3,7 @@ name: Mode-wide Simulator Verification
 # Issue #108 / #110: per-game verification for every supported cardless mode.
 #
 # The required PR CI only runs the short sweep in `tests/mode_verification.rs`.
-# This workflow runs nightly on main and remains manually runnable.
+# This workflow is triggered by the nightly fallback dispatcher on main and remains manually runnable.
 # Heavy verification never extends the 60-second pull-request CI gate.
 #
 # Every game is checked for: 14-round completion, final-state invariants,
@@ -15,8 +15,6 @@ name: Mode-wide Simulator Verification
 # triggered inputs, the six modes, every summary field and every per-game
 # record, so a missing, duplicated, empty or mismatched artifact set fails.
 on:
-  schedule:
-    - cron: '30 18 * * *'
   workflow_dispatch:
     inputs:
       seeds:
@@ -49,7 +47,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: python3 -m unittest tests.test_mode_verify_summary -v
 
   verify:
@@ -62,14 +60,14 @@ jobs:
         players: [2, 3, 4]
         extra: [false, true]
     env:
-      SEEDS: ${{ github.event_name == 'schedule' && '1000' || inputs.seeds }}
-      SEED_START: ${{ github.event_name == 'schedule' && '700000' || inputs.seed_start }}
-      POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.policy }}
+      SEEDS: ${{ inputs.seeds }}
+      SEED_START: ${{ inputs.seed_start }}
+      POLICY: ${{ inputs.policy }}
       PLAYERS: ${{ matrix.players }}
       EXTRA: ${{ matrix.extra }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: mode-verify
       - name: Build verification binary
@@ -91,7 +89,7 @@ jobs:
             --policy "$POLICY" --out "$OUT" "${FLAGS[@]}" | tee "$OUT/stdout.json"
       - name: Preserve evidence, including failures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mode-verify-${{ matrix.players }}p-extra-${{ matrix.extra }}
           path: results/
@@ -105,12 +103,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      SEEDS: ${{ github.event_name == 'schedule' && '1000' || inputs.seeds }}
-      SEED_START: ${{ github.event_name == 'schedule' && '700000' || inputs.seed_start }}
-      POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.policy }}
+      SEEDS: ${{ inputs.seeds }}
+      SEED_START: ${{ inputs.seed_start }}
+      POLICY: ${{ inputs.policy }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mode-verify-*
           path: results
@@ -134,7 +132,7 @@ jobs:
           cat combined-mode-evidence.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload combined evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mode-verify-combined
           path: |

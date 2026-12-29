@@ -163,6 +163,9 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(3),
+                },
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 4 },
                 CardEffect::AfterWorkerPlowExtraFromCard {
                     space: Space::Farmland,
@@ -219,17 +222,12 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![(Good::Food, 1)],
             points: 0,
-            effects: vec![
-                CardEffect::OnPlayPlaceOnCard {
-                    good: Good::Clay,
-                    amount: 8,
-                },
-                CardEffect::AfterWorkerGainFromCard {
-                    space: Space::GrainUtilization,
-                    good: Good::Clay,
-                    amount: 1,
-                },
-            ],
+            // The receipt hook in card_events::counters settles each grain
+            // credited to supply, not the act of sowing.
+            effects: vec![CardEffect::OnPlayPlaceOnCard {
+                good: Good::Clay,
+                amount: 8,
+            }],
         },
         // C148 泥だらけの入居者 (Mud Wallower): each use of accumulation space,
         // place 1 clay on card from supply; when clay on card reaches 4,

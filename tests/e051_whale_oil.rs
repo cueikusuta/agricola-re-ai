@@ -149,3 +149,61 @@ fn fishing_food_is_copied_before_each_occupation_payment() {
     let saved = game.save_json().unwrap();
     assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
 }
+
+#[test]
+fn whale_oil_saved_counter_must_match_the_logged_fishing_receipt() {
+    let mut game = with_whale_oil();
+    game.apply(take(Space::Forest)).unwrap();
+    game.apply(take(Space::ClayPit)).unwrap();
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "E051".into(),
+        },
+    })
+    .unwrap();
+    game.apply(take(Space::ReedBank)).unwrap();
+    game.apply(take(Space::Fishing)).unwrap();
+    assert_eq!(game.public.card_accumulations[&0]["E051"][&Good::Food], 1);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+    for (good, quantity) in [
+        (Good::Food, Some(5)),
+        (Good::Food, None),
+        (Good::Wood, Some(1)),
+    ] {
+        let mut forged = game.clone();
+        let reserve = forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut("E051")
+            .unwrap();
+        if let Some(amount) = quantity {
+            reserve.insert(good, amount);
+        } else {
+            reserve.remove(&good);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved E051 food reserve"), "{error}");
+    }
+
+    game = Game::load_json(&saved).unwrap();
+    game.apply(take(Space::Forest)).unwrap();
+    let food_before = game.public.players[0].supply.food;
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "B121".into(),
+        },
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.food, food_before + 1);
+    assert_eq!(game.public.card_accumulations[&0]["E051"][&Good::Food], 1);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+}
