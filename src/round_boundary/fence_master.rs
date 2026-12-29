@@ -945,7 +945,10 @@ mod tests {
         let mut again = game.clone();
         again.resolve_pending_and_resume(answer).unwrap();
         let player = &again.public.players[0];
-        assert_eq!(player.fences, built[0], "the same pause settles the same way");
+        assert_eq!(
+            player.fences, built[0],
+            "the same pause settles the same way"
+        );
         assert_eq!(player.house, House::Stone);
         assert!(again.pending().is_none());
     }
