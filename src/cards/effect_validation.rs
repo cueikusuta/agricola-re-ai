@@ -94,9 +94,8 @@ pub(crate) fn has_invalid_card_structure(
                             ..
                         }
                         | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount }
-                        | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
-                            *amount
-                        }
+                        | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. }
+                        | CardEffect::ReturningHomePlaceOnCard { amount, .. } => *amount,
                         // C154: the bought bonus-point amount (printed 1)
                         // is the sanity unit for this offer.
                         CardEffect::AfterWorkerAccumulationPairBuyPoints {

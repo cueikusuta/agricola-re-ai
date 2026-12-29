@@ -117,8 +117,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring every player with 2+/3+/4+ of each animal type gains 1/3/5 bonus points.",
     "web_test_status": "not_run",
-    "simulator_test_status": "passed"
+    "simulator_test_status": "passed",
+    "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring every player with 2+/3+/4+ of each animal type gains 1/3/5 bonus points."
   }
 }
