@@ -197,6 +197,10 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
         players: 3, cardIds: ["B130", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
       })).view;
       view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      view = (await playOccupationWithUi(page, "B130")).view;
+      assert.ok(owner(view).played_cards.includes("B130"));
       view = await advanceUntil(api, view, v => v.legal.includes("farmland"), v => idleAction(v));
       view = await api("/api/play", {space: "farmland", detail: {Plow: {cell: 2}}});
       view = await advanceUntil(
@@ -471,6 +475,11 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
       await reload(page);
       view = (await playOccupationWithUi(page, "D165")).view;
+      const neighborsOf = revealed => {
+        const index = revealed.indexOf("sheep_market");
+        if (index < 0) return [];
+        return [revealed[index - 1], revealed[index + 1]].filter(Boolean);
+      };
       const playNeighbor = async (space, current) => {
         if (space === "major_improvement") {
           const hint = current.detail_hints?.major_improvement?.improvements?.[0];
@@ -480,8 +489,24 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
         if (space === "grain_utilization") {
           return api("/api/play", {space, detail: {Sow: {plantings: [], bake: 0}}});
         }
+        if (space === "cultivation") {
+          const cell = current.detail_hints?.cultivation?.plow_cells?.[0];
+          return api("/api/play", {space, detail: {Cultivate: {plow: cell ?? null, plantings: []}}});
+        }
+        if (space === "fencing") {
+          await reload(page);
+          await openSpace(page, "fencing");
+          await fillPasture(page);
+          const res = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
+          return res.view;
+        }
         return api("/api/play", {space, detail: "None"});
       };
+      const PLAYABLE_NEIGHBORS = [
+        "major_improvement", "grain_utilization", "cultivation", "fencing",
+        "western_quarry", "eastern_quarry", "vegetable_seeds",
+        "family_growth_with_room", "family_growth_no_room",
+      ];
       let done = false;
       for (let step = 0; step < 400 && !done; step++) {
         if (view.harvest) {
@@ -494,12 +519,9 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
           break;
         }
         const revealed = view.public.revealed || [];
-        const index = revealed.indexOf("sheep_market");
         const ours = view.public.used_by_player?.[0] ?? [];
-        const neighbors = index >= 0
-          ? [revealed[index - 1], revealed[index + 1]]
-              .filter(space => ["major_improvement", "grain_utilization"].includes(space))
-          : [];
+        const neighbors = neighborsOf(revealed)
+          .filter(space => PLAYABLE_NEIGHBORS.includes(space));
         const held = neighbors.find(space => ours.includes(space));
         if (held && view.legal.includes("sheep_market")) {
           const sheep = view.public.animal_accumulations?.sheep_market ?? 0;
