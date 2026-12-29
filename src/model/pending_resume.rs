@@ -317,17 +317,24 @@ impl Game {
         space: Space,
     ) -> Result<Transition, String> {
         let pending = self.pending().ok_or("C147 animal choice is not pending")?;
+        let is_a167 = matches!(&pending.kind, PendingKind::ChooseAnimalPlacement { source_card, amount: 1, .. } if source_card == "A167");
         let expected_animal = match space {
             Space::SheepMarket => Animal::Sheep,
             Space::PigMarket => Animal::Boar,
             Space::CattleMarket => Animal::Cattle,
+            _ if is_a167 => Animal::Sheep,
             _ => return Err("expected a C147 animal market".into()),
         };
         let exact_order = space == Space::CattleMarket
             && pending.is_c147_d164_cattle_order()
             && (pending.player == 0
                 || pending.headless_default_resolution().as_ref() == Some(&resolution));
+        let a167_order = pending.player == 0
+            && matches!(&pending.kind, PendingKind::ChooseAnimalPlacement { source_card, amount: 1, .. } if source_card == "A167")
+            && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                if completion.action.space == space);
         if !exact_order
+            && !a167_order
             && (!matches!(&pending.kind, PendingKind::ChooseAnimalPlacement {
                 source_card, animal, amount: 1,
             } if source_card == "C147" && *animal == expected_animal)
@@ -477,6 +484,25 @@ impl Game {
                     if completion.action.space == space)
         }) || !matches!(&resolution,PendingResolution::C152PuppeteerInterrupt { .. }) {
             return Err("expected the recorded C152 interrupt".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Resolve the A131 free-play choice on a disposable final-work projection.
+    pub(crate) fn preview_resume_a131_after_craft(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::AfterCraftImprovementPlayOccupation { .. })
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) || !matches!(&resolution, PendingResolution::AfterCraftImprovementPlayOccupation { .. }) {
+            return Err("expected the recorded A131 craft choice".into());
         }
         self.resume_pending_with_room_event(
             resolution,
