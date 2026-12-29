@@ -136,11 +136,11 @@ function woodAction(view) {
   return space ? [space, "None"] : null;
 }
 
-async function dealWithCards(api, {players = 2, cardIds}) {
+async function dealWithCards(api, {players = 2, cardIds, definitions: overrides = {}}) {
   const baseline = await api("/api/new", {players, seed: 1, budget: 1, preset: "implemented"});
   const real = cardIds.map(id => {
-    const definition = baseline.card_definitions.find(card => card.id === id);
-    assert.ok(definition, `${id} must come from the real card registry`);
+    const definition = baseline.card_definitions.find(card => card.id === id) ?? overrides[id];
+    assert.ok(definition, `${id} must come from the real card registry or be supplied`);
     return definition;
   });
   const fillers = kind => Array.from({length: players * 7}, (_, index) => ({

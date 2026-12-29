@@ -21,7 +21,16 @@ test("E160: another player's Fishing grants extra food and one vegetable", {time
   await page.goto(BASE);
   await page.waitForFunction(() => state !== null && !busy);
 
-  const deal = await dealWithCards(api, {players: 2, cardIds: ["E160"]});
+  const deal = await dealWithCards(api, {
+    players: 2,
+    cardIds: ["E160"],
+    definitions: {
+      E160: {
+        id: "E160", kind: "occupation", cost: [], points: 0,
+        effects: [{OtherPlayerReactionCard: {kind: "e160_kelp_gatherer"}}],
+      },
+    },
+  });
   const ready = await drive(
     api,
     deal.view,

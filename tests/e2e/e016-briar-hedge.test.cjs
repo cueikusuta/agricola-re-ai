@@ -21,7 +21,16 @@ test("E016: free outer-edge fences through the browser fence editor", {timeout: 
   await page.goto(BASE);
   await page.waitForFunction(() => state !== null && !busy);
 
-  const deal = await dealWithCards(api, {players: 2, cardIds: ["E016"]});
+  const deal = await dealWithCards(api, {
+    players: 2,
+    cardIds: ["E016"],
+    definitions: {
+      E016: {
+        id: "E016", kind: "minor_improvement", cost: [], points: 0,
+        effects: [{Passive: {rule: "free_outer_edge_fences"}}],
+      },
+    },
+  });
   let view = await drive(
     api,
     deal.view,

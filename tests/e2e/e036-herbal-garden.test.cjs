@@ -21,7 +21,16 @@ test("E036: pay one wood at Meeting Place and require an empty pasture", {timeou
   await page.goto(BASE);
   await page.waitForFunction(() => state !== null && !busy);
 
-  const deal = await dealWithCards(api, {players: 2, cardIds: ["E036"]});
+  const deal = await dealWithCards(api, {
+    players: 2,
+    cardIds: ["E036"],
+    definitions: {
+      E036: {
+        id: "E036", kind: "minor_improvement", cost: [["wood", 1]], points: 2,
+        effects: [{Passive: {rule: "require_empty_pasture"}}],
+      },
+    },
+  });
   const view = await drive(
     api,
     deal.view,

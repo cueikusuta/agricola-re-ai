@@ -21,7 +21,19 @@ test("E033: play at Meeting Place and gain a bonus point from Reed Bank", {timeo
   await page.goto(BASE);
   await page.waitForFunction(() => state !== null && !busy);
 
-  const deal = await dealWithCards(api, {players: 2, cardIds: ["E033"]});
+  const deal = await dealWithCards(api, {
+    players: 2,
+    cardIds: ["E033"],
+    definitions: {
+      E033: {
+        id: "E033", kind: "minor_improvement", cost: [], points: 1,
+        effects: [
+          {Passive: {rule: "disable_one_stable_pasture"}},
+          {AfterWorkerBonusPoints: {space: "reed_bank", amount: 1}},
+        ],
+      },
+    },
+  });
   const stableCell = view =>
     owner(view).farm.findIndex(cell => cell.stable);
   const setup = await drive(
