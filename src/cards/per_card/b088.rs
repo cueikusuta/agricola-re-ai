@@ -110,7 +110,7 @@ mod tests {
             owner.supply.wood = 6;
             match case {
                 0 => owner.house = House::Stone,
-                1 => owner.farm[14].tile = Tile::Room,
+                1 => owner.farm[1].tile = Tile::Room,
                 _ => owner.renovation_forbidden = true,
             }
             let house = owner.house;
