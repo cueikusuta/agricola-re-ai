@@ -254,7 +254,7 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
     let mut plan = AnimalPlan::discard_all(animal, 0);
     let mut remaining = quantity;
-    if remaining > 0 && p.pet.is_none() {
+    if remaining > 0 && p.pet.is_none() && !p.forbids_house_animals() {
         plan.pet = true;
         remaining -= 1;
     }

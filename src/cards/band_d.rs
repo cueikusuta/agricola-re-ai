@@ -575,10 +575,10 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 tiers: crate::vocab_ext_ops::AccumulationThresholdRule::d110_fish_farmer_rules(),
             }],
         ),
-        // D005 Field Clay: requires a cultivated field, costs 1 food, and
-        // gains 1 clay per cultivated field. This change leaves the existing
-        // post-play behavior alone (printed pass-left is a separate gap).
-        card(
+        // D005 Field Clay: requires a cultivated field, costs 1 food, gains
+        // 1 clay per cultivated field, and is passed to the left neighbour's
+        // hand instead of staying in front of the player.
+        crate::cards::pass_left(card(
             "D005",
             CardKind::MinorImprovement,
             vec![(Good::Food, 1)],
@@ -592,7 +592,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-        ),
+        )),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
         card(

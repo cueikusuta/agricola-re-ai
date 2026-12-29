@@ -17,14 +17,16 @@ pub(crate) use construction::available_field;
 pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
-    action_renovation_payment, build_free_stable, build_room_with_payment,
-    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
-    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    can_renovate_with_cost, check_wood_sites, default_room_build_sites, e087_renovation_quote,
-    free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
-    renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
-    settle_e087_renovation, settle_renovation_decision_with_e123_stack, stable_site_available,
-    take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
+    action_renovation_payment, apply_hammer_crusher_gain, build_free_stable,
+    build_room_with_payment, build_room_with_reed_discount,
+    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
+    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
+    check_wood_sites, default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
+    hammer_crusher_before_stone_renovation, hammer_crusher_boosted, hammer_crusher_room_offer,
+    renovate_for_action, renovate_for_action_with_e123_stack, renovate_with_cost, renovation_offer,
+    renovation_quote, room_build_candidates, room_quote, settle_e087_renovation,
+    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
+    work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -1319,8 +1321,11 @@ impl Game {
                         &self.public,
                         Some(s),
                     );
+                    let boosted = hammer_crusher_boosted(&payer);
                     can_renovate(&payer)
                         || action_renovation_payment(&payer, None, Some(&self.card_set)).is_some()
+                        || can_renovate(boosted.as_ref())
+                        || action_renovation_payment(&boosted, None, Some(&self.card_set)).is_some()
                 }
                 _ => true,
             }
@@ -3691,7 +3696,8 @@ impl Game {
             &self.public,
             Some(space),
         );
-        work_renovation_quotes(&payer, &self.card_set)
+        let boosted = hammer_crusher_boosted(&payer);
+        work_renovation_quotes(boosted.as_ref(), &self.card_set)
     }
 
     /// Bounded, read-only fencing suggestions for the active player. It does
@@ -3996,6 +4002,7 @@ impl Game {
                     next.public.workers_placed[player] + 1,
                 )?
             {
+                next.apply_before_work_offer_effects(&before_decision, player);
                 if !allow_pause {
                     let original = self.clone();
                     crate::a144_milestone::settle(&mut next, &a144_before);
@@ -4662,6 +4669,19 @@ impl Game {
         Ok(Transition::Paused(pending))
     }
 
+    fn apply_before_work_offer_effects(
+        &mut self,
+        decision: &crate::pending::PendingDecision,
+        player: usize,
+    ) {
+        if matches!(
+            &decision.kind,
+            crate::pending::PendingKind::BuildRooms { source_card, .. } if source_card == "D014"
+        ) {
+            apply_hammer_crusher_gain(&mut self.public.players[player]);
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn commit_before_work_pause_decision(
         &mut self,
@@ -4769,6 +4789,7 @@ impl Game {
                         .map_or(next.public.workers_placed[player] + 1, |p| p.ordinal),
                 )?
             {
+                next.apply_before_work_offer_effects(&decision, player);
                 let decision_id = next.next_decision_id;
                 next.next_decision_id += 1;
                 decision.id = decision_id;

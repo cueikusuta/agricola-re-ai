@@ -194,7 +194,6 @@ test("D101: after Grain Utilization the Web offers 1 food for 1 bonus point", {
 
 test("D014: the Web renovation gains the Hammer Crusher clay and reed bonus", {
   timeout: 120000,
-  todo: "D014 の Hammer Crusher は anytime_free_action_ops の helper が本番経路から呼ばれず、粘土→石の改築前に粘土2・葦1を得る効果と部屋建て選択が起きない",
 }, async t => {
   const page = await withPage(t);
   const defs = await implementedDefinitions(page);
@@ -249,6 +248,14 @@ test("D014: the Web renovation gains the Hammer Crusher clay and reed bonus", {
     "D014 must grant 2 clay before paying the stone renovation (got " + gainedClay + ")");
   assert.ok(renovation.after.reed >= renovation.before.reed,
     "D014's +1 reed must offset the renovation reed cost");
+  assert.ok(view.decision, "D014 must offer the optional Build Rooms decision");
+  assert.equal(view.decision.type, "build_rooms", "D014 room offer must use the build_rooms decision");
+  view = await api(page, "/api/decision", {
+    ...(view.decision.decision_id === undefined ? {} : {decision_id: view.decision.decision_id}),
+    sites: [],
+  });
+  assert.equal(view.decision ?? null, null, "declining the D014 room build must finish the renovation");
+  assert.equal(view.public.players[0].house, "stone", "declining keeps the Clay->Stone renovation");
 });
 
 test("E026: round 7 work-phase end offers a sow without placing a worker", {
