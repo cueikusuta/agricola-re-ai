@@ -1936,6 +1936,13 @@ pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     // but check ownership and Meeting Place history only after it commits.
     game.card_set.definition("D130").is_some()
         || (matches!(game.public.round, 7 | 9) && game.card_set.definition("E087").is_some())
+        || (matches!(game.public.round, 7 | 9)
+            && game.card_set.definition("E026").is_some()
+            && game
+                .public
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "E026")))
         || game.card_set.definition("A100").is_some()
         || !apiary_sow_effects(game).is_empty()
         || !paid_farmland_effects(game).is_empty()

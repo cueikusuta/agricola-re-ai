@@ -2531,6 +2531,130 @@ fn e087_cpu_end_answer(pending: &PendingDecision) -> Option<PendingResolution> {
     })
 }
 
+fn e026_sow_view(game: &Game, pending: &PendingDecision) -> Option<Value> {
+    if pending.player != 0 || !crate::e026_sundial::is_offer(pending) {
+        return None;
+    }
+    let PendingKind::WorkPhaseEndSowOffer {
+        max_plantings,
+        allow_bake,
+        ..
+    } = &pending.kind
+    else {
+        return None;
+    };
+    let owner = &game.public.players[pending.player];
+    let planting_cells: Vec<usize> = owner
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(cell, farm_cell)| {
+            matches!(
+                farm_cell.tile,
+                crate::model::Tile::Field {
+                    crop: None,
+                    remaining: 0
+                }
+            )
+            .then_some(cell)
+        })
+        .collect();
+    let baking_sources: Vec<Value> = if *allow_bake {
+        crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner)
+            .into_iter()
+            .filter_map(|source| {
+                source.profile().map(|profile| {
+                    json!({
+                        "source": source,
+                        "max_grain": profile.max_grain,
+                        "food_per_grain": profile.food_per_grain,
+                    })
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some(json!({
+        "type": "e026_sow",
+        "player": 0,
+        "source_card": "E026",
+        "decision_id": pending.id,
+        "max_plantings": max_plantings,
+        "allow_bake": allow_bake,
+        "planting_cells": planting_cells,
+        "baking_sources": baking_sources,
+    }))
+}
+
+fn e026_sow_answer(pending: &PendingDecision, input: &Value) -> Result<PendingResolution, String> {
+    if pending.player != 0 || !crate::e026_sundial::is_offer(pending) {
+        return Err("現在の日時計の選択ではありません。".into());
+    }
+    if input["decision_id"].as_u64() != Some(pending.id) {
+        return Err("現在の日時計の選択ではありません。".into());
+    }
+    let PendingKind::WorkPhaseEndSowOffer {
+        max_plantings,
+        allow_bake,
+        ..
+    } = &pending.kind
+    else {
+        return Err("現在の日時計の選択ではありません。".into());
+    };
+    let plantings: Vec<crate::engine::Plant> = match input.get("plantings") {
+        Some(value) if !value.is_null() => serde_json::from_value(value.clone())
+            .map_err(|_| "種まきの指定が不正です。".to_string())?,
+        _ => Vec::new(),
+    };
+    if plantings.len() > *max_plantings as usize {
+        return Err("種まきは2枚までです。".into());
+    }
+    let baking: Vec<crate::engine::BakeAllocation> = match input.get("baking") {
+        Some(value) if !value.is_null() => serde_json::from_value(value.clone())
+            .map_err(|_| "パン焼きの指定が不正です。".to_string())?,
+        _ => Vec::new(),
+    };
+    let baking_sources: Vec<crate::baking_capability::BakingSourceAllocation> =
+        match input.get("baking_sources") {
+            Some(value) if !value.is_null() => serde_json::from_value(value.clone())
+                .map_err(|_| "パン焼きの指定が不正です。".to_string())?,
+            _ => Vec::new(),
+        };
+    if (!baking.is_empty() || !baking_sources.is_empty()) && !*allow_bake {
+        return Err("この日時計ではパン焼きを指定できません。".into());
+    }
+    if plantings.is_empty() && baking.is_empty() && baking_sources.is_empty() {
+        return Ok(PendingResolution::WorkPhaseEndSow {
+            detail: None,
+            manual: true,
+        });
+    }
+    let detail = if baking_sources.is_empty() {
+        crate::engine::Detail::SowDetailed { plantings, baking }
+    } else {
+        if !plantings.is_empty() || !baking.is_empty() {
+            return Err("小改善の窯でパン焼きするときは植え付けを同時に指定できません。".into());
+        }
+        crate::engine::Detail::BakeWithSources {
+            baking: baking_sources,
+        }
+    };
+    Ok(PendingResolution::WorkPhaseEndSow {
+        detail: Some(detail),
+        manual: true,
+    })
+}
+
+fn e026_cpu_answer(pending: &PendingDecision) -> Option<PendingResolution> {
+    (pending.player != 0 && crate::e026_sundial::is_offer(pending)).then_some(
+        PendingResolution::WorkPhaseEndSow {
+            detail: None,
+            manual: true,
+        },
+    )
+}
+
 fn e148_reserve_stables_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !is_e148_reserve_stables(pending) {
         return None;
@@ -5389,6 +5513,10 @@ impl Session {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
+                if let Some(answer) = e026_cpu_answer(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if pending.player != 0 && pending.is_work_phase_rooms() {
                     let PendingKind::BuildRooms { default_sites, .. } = &pending.kind else {
                         return Err("expected room sites".into());
@@ -5905,6 +6033,9 @@ impl Session {
                     e087_end_offer(&self.game, pending).unwrap_or(Value::Null),
                 _ if crate::cards::per_card_generated::e087::is_order_offer(pending) =>
                     e087_end_offer(&self.game, pending).unwrap_or(Value::Null),
+                PendingKind::WorkPhaseEndSowOffer { .. }
+                    if pending.player == 0 && crate::e026_sundial::is_offer(pending) =>
+                    e026_sow_view(&self.game, pending).unwrap_or(Value::Null),
                 PendingKind::BuildRooms {
                     source_card,
                     valid_sites,
@@ -9249,6 +9380,14 @@ impl Session {
             || crate::cards::per_card_generated::e087::is_order_offer(pending)
         {
             let answer = e087_end_answer(&self.game, pending, input)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::e026_sundial::is_offer(pending) {
+            let answer = e026_sow_answer(pending, input)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
