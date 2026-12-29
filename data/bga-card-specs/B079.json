@@ -86,6 +86,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Whenever any player (including you) takes 3+ stone from an accumulation space, you gain 1 stone from the common stock."
   }
 }

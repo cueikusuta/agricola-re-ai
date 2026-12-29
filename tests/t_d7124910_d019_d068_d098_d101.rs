@@ -5,6 +5,7 @@ use agricola_re_ai::cards::{
 };
 use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::model::{Config, Game, Good, RoundCard, Space, Tile};
+use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
 fn field_count(game: &Game, player_id: usize) -> usize {
     game.public.players[player_id]
@@ -183,5 +184,118 @@ fn d101_confectioner_places_food_on_grain_utilization_for_next_user() {
     assert_eq!(
         good_on_space(&game.public, 2, Space::GrainUtilization, Good::Food),
         0
+    );
+}
+
+#[test]
+fn d019_production_dispatch_offers_pay_clay_to_plow() {
+    let mut game = setup_game(4, &["D019"]);
+    game.public.players[0].played_cards.push("D019".into());
+    game.public.players[0].supply.clay = 0;
+    let fields_before = field_count(&game, 0);
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap()
+    else {
+        panic!("D019 must be offered after ClayPit");
+    };
+    assert!(matches!(
+        &offer.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "D019" && payload["action"] == "space_return_or_place_exchange"
+    ));
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({ "confirmed": true }),
+    })
+    .unwrap();
+    assert_eq!(field_count(&game, 0), fields_before + 1);
+    assert_eq!(
+        good_on_space(&game.public, 4, Space::ClayPit, Good::Clay),
+        1
+    );
+}
+
+#[test]
+fn d068_production_dispatch_offers_reed_for_vegetable() {
+    let mut game = setup_game(4, &["D068"]);
+    game.public.players[0].played_cards.push("D068".into());
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap()
+    else {
+        panic!("D068 must be offered after ReedBank");
+    };
+    assert!(matches!(
+        &offer.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "D068" && payload["action"] == "space_return_or_place_exchange"
+    ));
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({ "confirmed": true }),
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.vegetable, 1);
+    assert_eq!(
+        good_on_space(&game.public, 4, Space::ReedBank, Good::Reed),
+        1
+    );
+}
+
+#[test]
+fn d101_production_dispatch_offers_food_for_bonus_point() {
+    let mut game = setup_game(2, &["D101"]);
+    if let Some(pos) = game
+        .hidden_round_deck
+        .iter()
+        .position(|&c| c == RoundCard::GrainUtilization)
+    {
+        let card = game.hidden_round_deck.remove(pos);
+        game.public.revealed.push(card);
+        game.public.round = game.public.revealed.len() as u8;
+    }
+    game.public.players[0].played_cards.push("D101".into());
+    game.public.players[0].supply.grain = 1;
+    game.public.players[0].supply.food = 2;
+    game.public.players[0].bonus_points = 0;
+    game.public.players[0].farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: agricola_re_ai::model::Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        })
+        .unwrap()
+    else {
+        panic!("D101 must be offered after GrainUtilization");
+    };
+    assert!(matches!(
+        &offer.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "D101" && payload["action"] == "space_return_or_place_exchange"
+    ));
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({ "confirmed": true }),
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.food, 1);
+    assert_eq!(game.public.players[0].bonus_points, 1);
+    assert_eq!(
+        good_on_space(&game.public, 2, Space::GrainUtilization, Good::Food),
+        1
     );
 }

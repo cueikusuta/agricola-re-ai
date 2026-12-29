@@ -786,6 +786,28 @@ pub(super) fn handle_after_sow_gain_with_round_alternative(
     alternate_amount: u32,
     alternate_from_round: u8,
 ) -> Result<EffectResult, String> {
+    if ctx.round >= alternate_from_round && ctx.pause_permitted && ctx.pending.is_none() {
+        let decision = PendingDecision::new(
+            0,
+            ctx.actor,
+            crate::pending::PendingKind::ChooseGain {
+                source_card: "C073".to_owned(),
+                options: vec![
+                    crate::pending::GainOption {
+                        good: *primary_good,
+                        amount: primary_amount,
+                    },
+                    crate::pending::GainOption {
+                        good: *alternate_good,
+                        amount: alternate_amount,
+                    },
+                ],
+            },
+            String::new(),
+            serde_json::json!({ "card": "C073" }),
+        );
+        return Ok(EffectResult::Pending(Box::new(decision)));
+    }
     let (good, amount) = if ctx.round >= alternate_from_round {
         (alternate_good, alternate_amount)
     } else {

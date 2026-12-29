@@ -105,6 +105,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Rule semantics resolved via Compendium v4.1 (p.33) and BGA wiki (?p=2996): after each use of Forest or Clay Pit, the owner may place 1 stone from the general supply onto the other space of that pair; if they do, they may immediately place another unplaced person (and may chain the ability twice in the same turn by taking the other space next). Cost: none. Prereq: none. Printed points: 0. Ban: none. Implementation (2026-12-27): `CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker` with `SpacePair::ForestClayPit` places the stone through the shared after-worker optional resolver and grants the immediate extra worker turn; Web exposes `place_on_other_and_extra_worker`. Tests: tests/c093_inner_districts_director.rs and src/web/tests.rs."
   }
 }

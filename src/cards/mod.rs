@@ -2994,14 +2994,14 @@ pub enum CardEffect {
     /// (kept from the PR #919 vocabulary shape so its narrower E023 single-
     /// planting offer can share the same variant later).
     ///
-    /// The effect is dispatched from `EventKind::WorkPhaseEnd` (before
-    /// workers return home and before the harvest). The optional accept/
-    /// decline needs the work-phase-end pending-decision mechanism
-    /// (Issue #2168 / #2171; E026 wiring: Issue #2700); until that lands the
-    /// effect resolves as the printed decline (「～ことができる」 permits
-    /// doing nothing). Appended at the enum tail so existing serde variants,
-    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
-    /// unaffected cards.
+    /// The effect is indexed on `EventKind::WorkPhaseEnd` (before workers
+    /// return home and before the harvest); its live optional accept/decline
+    /// offer is opened by the work-phase-end boundary through
+    /// `crate::e026_sundial` (`PendingKind::WorkPhaseEndSowOffer` with the
+    /// `AfterWorkPhaseRooms` continuation). The generic work-phase-end
+    /// dispatcher arm resolves without a pause so the offer never doubles.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
     WorkPhaseEndOfferSow {
         /// Full sow action for E026 is up to two plantings.
         max_plantings: u32,
@@ -4345,6 +4345,24 @@ pub enum CardEffect {
     StartRoundBuildFencesIfStoneHouse {
         options: Vec<(u32, u32)>,
     },
+    /// D074 王家の木材 (Royal Wood): at the end of the owner's own work turn
+    /// that used one of `spaces` (農場拡充) or built an improvement, gain
+    /// `refund` wood per `per` wood paid on those actions (one combined
+    /// floored total per turn — the printed 2→1 ratio). Paid wood is
+    /// recorded as a canonical per-turn receipt; no snapshot reconstruction.
+    AfterTurnWoodPaidRefund {
+        spaces: Vec<Space>,
+        per: u32,
+        refund: u32,
+    },
+    /// A097 Freshman replaces a bake with a free occupation.
+    BeforeBakeBreadReplaceWithFreeOccupation,
+    /// C075 薪 (Firewood): at the returning-home phase of every round, place
+    /// `amount` of `good` from the general supply on this card.
+    ReturningHomePlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -4694,7 +4712,7 @@ pub(crate) fn apply_on_play_with_receipts(
             } => {
                 // The projection has no choice channel. Leave the optional
                 // C057 Crudite purchase to the owner's post-play decision.
-                if id != "C057" && player.supply.get(*give) >= *give_amount {
+                if !matches!(id, "C057" | "C143") && player.supply.get(*give) >= *give_amount {
                     player.supply.pay(*give, *give_amount)?;
                     credit(&mut after_gain, player, *receive, *receive_amount)?;
                 }
@@ -5407,6 +5425,7 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
+            CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {}
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}
@@ -5424,6 +5443,9 @@ pub(crate) fn apply_on_play_with_receipts(
             // variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
             CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
+            // D074 王家の木材: the end-of-turn wood rebate rides the
+            // turn-end payment accumulator, never on play.
+            CardEffect::AfterTurnWoodPaidRefund { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
@@ -6132,9 +6154,14 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ),
         (
             "B038",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::FutureBuildingSite,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(RoundFilter::range(1, 4)),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::FutureBuildingSite,
+                },
+            ],
         ),
         (
             "B100",

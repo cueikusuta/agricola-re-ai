@@ -51,7 +51,7 @@
   },
   "play": {
     "action": "special",
-    "cost": [],
+    "cost": null,
     "cost_expr": {
       "type": "item",
       "item": {
@@ -227,6 +227,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "failed",
+    "simulator_test_status": "passed",
     "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、PlayAgricola (id=8237 / Grzegorz Kobiela BGG #1993849) によりルール意味論を確定。Artifex デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど/調理場を供給ボードへ返却してプレイ（1VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時は不可）。残課題は multi_type・V08返却・V04/V10変換施設のエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。 2026-12-28: V08返却（4種のかまど/調理場の供給ボード復帰）、multi_type配布・小進歩/大進歩アクションからのプレイ・役割カウント、V04パン焼き施設（MinorBakingSlot::OrientalFireplace、1小麦→食料2、複数小麦可）を実装し、A060-conversion / A060-bread / A060-boar-excluded / A060-play-via-major-or-minor をエンジン経由テストで固定した。unresolved_fields を空にし、exact head 0d444a2f6 の GitHub Actions 全チェック成功後に implementation_status を tested へ同期。公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）は別途。 2026-12-28 (Issue #3984): effects を実装どおりに記入（anytime の野菜1→食料4・羊1→食料3・牛1→食料5（猪は対象外）の exchange、Bake Bread 用の minor_baking_slot（小麦1→食料2、複数可）、multi_type の card_roles（1回の判定につき小進歩1枚または大進歩1枚））。play.cost は資源費用なしの [] とし、返還コストは play.cost_expr の return_improvement（fireplace_2 / fireplace_3 / hearth_4 / hearth_5）で表す（alternative_cost_notes は不要のため null）。unresolved_fields を空、review.status を bga_checked に更新。"
   }
 }

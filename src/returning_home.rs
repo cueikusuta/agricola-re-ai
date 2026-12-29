@@ -11,7 +11,7 @@
 //! module establishes the engine-level contracts and capability primitives.
 
 use crate::cards::CardEffect;
-use crate::model::{Crop, Game, Good, Player, PublicState, Space, Tile, HARVEST_ROUNDS};
+use crate::model::{Animal, Crop, Game, Good, Player, PublicState, Space, Tile, HARVEST_ROUNDS};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -643,6 +643,13 @@ pub enum ExtraHomeAction {
         cell: usize,
         gain_goods: BTreeMap<Good, u32>,
     },
+    /// A084 穀物飼料 / C084 ライ麦飼料: pay `grain` (own field grain allowed only
+    /// for A084) to breed exactly `animal`.
+    SpecialBreed {
+        animal: Animal,
+        grain: u32,
+        allow_field_grain: bool,
+    },
 }
 
 /// Concrete effect of using an action space without placing a worker (D018 Steam Plow).
@@ -777,9 +784,24 @@ pub enum ReturningHomeOp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReturningHomeGainCondition {
-    OwnerSupplyExceeds { good: Good, than: Good },
-    BothSpacesOccupied { first: Space, second: Space },
-    WorkPhaseBuildingResourcesGained { at_least: u32 },
+    OwnerSupplyExceeds {
+        good: Good,
+        than: Good,
+    },
+    BothSpacesOccupied {
+        first: Space,
+        second: Space,
+    },
+    WorkPhaseBuildingResourcesGained {
+        at_least: u32,
+    },
+    /// A157 ボヘミアン (Bohemian): at least one of the two Lessons spaces
+    /// (`Lessons`, `ExtraLessons`) is unoccupied when the returning-home
+    /// phase starts.
+    AnySpaceUnoccupied {
+        first: Space,
+        second: Space,
+    },
 }
 
 impl ReturningHomeGainCondition {
@@ -788,7 +810,9 @@ impl ReturningHomeGainCondition {
             Self::OwnerSupplyExceeds { .. } | Self::WorkPhaseBuildingResourcesGained { .. } => {
                 ReturningHomeStage::DuringReturningHome
             }
-            Self::BothSpacesOccupied { .. } => ReturningHomeStage::ReturningHomeStart,
+            Self::BothSpacesOccupied { .. } | Self::AnySpaceUnoccupied { .. } => {
+                ReturningHomeStage::ReturningHomeStart
+            }
         }
     }
 
@@ -797,6 +821,12 @@ impl ReturningHomeGainCondition {
             Self::OwnerSupplyExceeds { good, than } => ctx.supply_exceeds(owner, good, than),
             Self::BothSpacesOccupied { first, second } => [first, second].iter().all(|space| {
                 ctx.public
+                    .space_occupants
+                    .get(space)
+                    .is_some_and(|&count| count > 0)
+            }),
+            Self::AnySpaceUnoccupied { first, second } => [first, second].iter().any(|space| {
+                !ctx.public
                     .space_occupants
                     .get(space)
                     .is_some_and(|&count| count > 0)
@@ -1048,6 +1078,56 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                 discard_all_clay: false,
                             })
                             .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
+                            allow_decline: true,
+                        }
+                    }
+                    CardEffect::SpecialBreed {
+                        grain,
+                        allow_field_grain,
+                    } if matches!(card_id.as_str(), "A084" | "C084") => {
+                        if HARVEST_ROUNDS.contains(&game.public.round) {
+                            continue;
+                        }
+                        let field_grain = if *allow_field_grain {
+                            player
+                                .farm
+                                .iter()
+                                .map(|cell| match cell.tile {
+                                    Tile::Field {
+                                        crop: Some(Crop::Grain),
+                                        remaining,
+                                    } => u32::from(remaining),
+                                    _ => 0,
+                                })
+                                .sum::<u32>()
+                        } else {
+                            0
+                        };
+                        if player.supply.grain + field_grain < *grain {
+                            continue;
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> =
+                            crate::breeding::special_breed_eligible_species(player)
+                                .into_iter()
+                                .map(|animal| ReturningHomeChoiceOption {
+                                    label: format!("special_breed_{animal:?}").to_lowercase(),
+                                    cost: BTreeMap::new(),
+                                    gain_goods: BTreeMap::new(),
+                                    gain_points: 0,
+                                    extra_action: Some(ExtraHomeAction::SpecialBreed {
+                                        animal,
+                                        grain: *grain,
+                                        allow_field_grain: *allow_field_grain,
+                                    }),
+                                    workerless_space: None,
+                                    discard_all_clay: false,
+                                })
+                                .collect();
                         if options.is_empty() {
                             continue;
                         }
@@ -1895,6 +1975,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
         || is_ale_benches_offer(pending)
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
+        || (pending.player == 0 && is_returning_home_choice_offer(pending))
 }
 
 /// Whether `pending` is the minor-only child decision D102 opens after an
@@ -2022,6 +2103,14 @@ pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     // The last placement can itself play D130. Probe before that action,
     // but check ownership and Meeting Place history only after it commits.
     game.card_set.definition("D130").is_some()
+        || (matches!(game.public.round, 7 | 9) && game.card_set.definition("E087").is_some())
+        || (matches!(game.public.round, 7 | 9)
+            && game.card_set.definition("E026").is_some()
+            && game
+                .public
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "E026")))
         || game.card_set.definition("A100").is_some()
         || !apiary_sow_effects(game).is_empty()
         || !paid_farmland_effects(game).is_empty()
@@ -2324,6 +2413,17 @@ fn apply_extra_action(
             }
             slot.stable = false;
             grant_goods(player, gain_goods);
+        }
+        ExtraHomeAction::SpecialBreed {
+            animal,
+            grain,
+            allow_field_grain,
+        } => {
+            if crate::breeding::special_breed_species(player, *grain, *allow_field_grain, *animal)
+                .is_none()
+            {
+                return Err("special breed requires an eligible animal and payable grain".into());
+            }
         }
     }
     public
@@ -3103,6 +3203,12 @@ pub fn apply_returning_home_resolution(
                         effect.owner,
                         grain,
                         crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                if matches!(action, ExtraHomeAction::SpecialBreed { .. }) {
+                    crate::card_events::award_animal_acquisition_bonuses(
+                        &game.card_set,
+                        &mut game.public.players[effect.owner],
                     )?;
                 }
             }

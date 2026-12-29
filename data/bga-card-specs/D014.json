@@ -57,7 +57,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 石の家への改築直前トリガー（before_renovation_to_stone）と、同イベント内での追加の部屋建設アクション付与（extra_room_build_action）が語彙・エンジンに未定義"
+      "effects: 仕様JSONの語彙表現 — エンジンではD014専用のbefore-workフックとBuildRooms pendingとして実装・CI検証済み（PR #4405）だが、CardEffect語彙のbefore_renovation_to_stone / extra_room_build_actionは未定義のためeffectsはnullのまま"
     ],
     "test_case_ids": [
       "D014-normal"
@@ -65,6 +65,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "notes": "解釈確定（Compendium v4.1）: 石の家への改築直前にレンガ2・葦1を得て、同時に部屋の建設アクションも行える（通常の石改築は1回限りのため実質1回）。残課題は語彙・エンジン基盤不足のみ。"
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "解釈確定（Compendium v4.1）: 石の家への改築直前にレンガ2・葦1を得て、同時に部屋の建設アクションも行える（通常の石改築は1回限りのため実質1回）。実装（PR #4405）: Clay→Stone改築のbefore-workで粘土+2・葦+1を付与し、既存BuildRooms pendingで任意の部屋増築（複数site選択、空は辞退）を提示。解決後に増築後の部屋数分の石材と葦1を支払って改築する。headless既定は改築が支払可能な最大部屋数、無理なら辞退。Webは通常ターンで対話選択可能。残余: 収穫前の最終ワーカー時は既存のSimpleHarvestDetails経路で既定解決（最大部屋・辞退フォールバック）となる。"
   }
 }

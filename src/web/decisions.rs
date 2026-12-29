@@ -119,3 +119,73 @@ pub(super) fn c138_answer(
         payload: json!({"choice":choice}),
     })
 }
+
+pub(super) fn e082_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_e082_exchange_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    let options = payload.get("options")?.as_array()?.clone();
+    Some(json!({
+        "type": "e082_exchange",
+        "decision_id": id,
+        "source_card": "E082",
+        "player": 0,
+        "options": options,
+    }))
+}
+
+pub(super) fn e082_choice(
+    input: &Value,
+    pending: &PendingDecision,
+) -> Result<PendingResolution, String> {
+    if !input
+        .as_object()
+        .is_some_and(|object| object.len() == 2 && object.contains_key("option_index"))
+    {
+        return Err("交換する資材を選ぶか、辞退してください。".into());
+    }
+    let offer =
+        e082_offer(pending, pending.id).ok_or("現在の不当利得の交換選択ではありません。")?;
+    let options = offer["options"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let option_index = match input.get("option_index") {
+        Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("交換する資材を選んでください。")?,
+        ),
+        None => return Err("交換する資材を選ぶか、辞退してください。".into()),
+    };
+    match option_index {
+        None => Ok(PendingResolution::Custom {
+            payload: json!({"give": null}),
+        }),
+        Some(index) => {
+            let option = options
+                .get(index)
+                .ok_or("提示された交換を選んでください。")?;
+            Ok(PendingResolution::Custom {
+                payload: json!({
+                    "give": option["give"],
+                    "receive": option["receive"],
+                }),
+            })
+        }
+    }
+}
+
+pub(super) fn e082_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    e082_choice(input, pending)
+}

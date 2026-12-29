@@ -295,6 +295,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterHarvestPlaceOnCard { .. } => {
             row(TriggerPhase::After, "after_harvest_place_on_card", &[])
         }
+        CardEffect::ReturningHomePlaceOnCard { .. } => row(
+            TriggerPhase::After,
+            "returning_home_place_on_card",
+            &[RoundEnd],
+        ),
         CardEffect::AfterImprovementChooseGain { .. } => row(
             TriggerPhase::Interrupt,
             "after_improvement_choose_gain",
@@ -978,6 +983,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "before_bake_build_major_improvement",
             &[BeforeBakeBread],
         ),
+        // A097: replacement is offered by dispatch_before_work_step, not the generic scan.
+        CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => row(
+            TriggerPhase::Interrupt,
+            "before_bake_bread_replace_with_free_occupation",
+            &[],
+        ),
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => row(
             TriggerPhase::Before,
             "before_bake_gain_per_accumulation_worker",
@@ -1431,7 +1442,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             row(TriggerPhase::Before, "on_play_gain_by_space", &[CardPlayed])
         }
         CardEffect::OnPlayGainChoice { .. } => {
-            row(TriggerPhase::Before, "on_play_gain_choice", &[CardPlayed])
+            row(TriggerPhase::After, "on_play_gain_choice", &[CardPlayed])
         }
         CardEffect::OnPlayGainEachOtherPlayer { .. } => row(
             TriggerPhase::Before,
@@ -2099,6 +2110,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "harvest_feeding_end_gain_if_no_food",
             &[],
+        ),
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { .. } => row(
+            TriggerPhase::After,
+            "after_turn_wood_paid_refund",
+            &[WorkerPlaced],
         ),
         // A048 削り馬 (Shaving Horse): post-deposit wood threshold exchange
         CardEffect::AfterWoodDepositThresholdExchange => row(
