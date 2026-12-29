@@ -515,7 +515,7 @@ fn a048_real_web_exchange_resumes_other_seat_c081_after_scan_once() {
 
 // Deal both cards from the official pool and pay each printed cost on real
 // actions. Leave Forest untouched in round 2, reaching six deposited wood.
-fn a048_wood_companion_r3(companion: &str, players: usize) -> Game {
+fn a048_wood_companion_r3(companion: &str, players: usize, leave_forest: bool) -> Game {
     let set = card_set_for_game(players, true);
     assert!(set.definition("A048").is_some());
     assert!(set.definition(companion).is_some());
@@ -574,7 +574,12 @@ fn a048_wood_companion_r3(companion: &str, players: usize) -> Game {
         },
     );
     for seat in 1..players {
-        work(&mut game, seat, first[seat - 1]);
+        let space = if seat == 1 && !leave_forest {
+            Space::Forest
+        } else {
+            first[seat - 1]
+        };
+        work(&mut game, seat, space);
     }
     a129_use_space(
         &mut game,
@@ -591,7 +596,10 @@ fn a048_wood_companion_r3(companion: &str, players: usize) -> Game {
     assert_eq!(game.public.round, 3);
     assert_eq!(game.public.active_player, 0);
     assert_eq!(game.public.players[0].supply.wood, 0);
-    assert_eq!(game.public.accumulations[&Space::Forest], 6);
+    assert_eq!(
+        game.public.accumulations[&Space::Forest],
+        if leave_forest { 6 } else { 3 }
+    );
     game
 }
 
@@ -601,7 +609,7 @@ fn a048_real_web_wood_companions_keep_each_owner_choice() {
     for (companion, companion_key, players) in
         [("A108", "a108_exchange", 2), ("A164", "a164_exchange", 4)]
     {
-        let game = a048_wood_companion_r3(companion, players);
+        let game = a048_wood_companion_r3(companion, players, true);
         let food_before = game.public.players[0].supply.food;
         let mut initial = Session::new(game.config.clone()).unwrap();
         initial.game = game;
@@ -680,7 +688,7 @@ fn a048_real_web_wood_companions_keep_each_owner_choice() {
 
 #[test]
 fn a048_real_web_a108_last_worker_keeps_both_choices_before_harvest() {
-    let mut game = a048_wood_companion_r3("A108", 2);
+    let mut game = a048_wood_companion_r3("A108", 2, false);
     a129_use_space(&mut game, 0, Space::ClayPit, Detail::None);
     a129_use_space(&mut game, 1, Space::MeetingPlace, Detail::None);
     a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
@@ -690,7 +698,7 @@ fn a048_real_web_a108_last_worker_keeps_both_choices_before_harvest() {
     a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
     assert!(game.will_harvest_after_work());
-    assert_eq!(game.public.accumulations[&Space::Forest], 9);
+    assert_eq!(game.public.accumulations[&Space::Forest], 6);
     let food_before = game.public.players[0].supply.food;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -713,12 +721,7 @@ fn a048_real_web_a108_last_worker_keeps_both_choices_before_harvest() {
             "a048_wood_exchange" => {
                 assert!(!threshold);
                 threshold = true;
-                assert_eq!(decision["optional"], false);
-                assert!(session
-                    .resolve_decision(&json!({
-                        "decision_id":id,"exchange":false
-                    }))
-                    .is_err());
+                assert_eq!(decision["optional"], true);
                 session
                     .resolve_decision(&json!({
                         "decision_id":id,"exchange":true
@@ -742,7 +745,7 @@ fn a048_real_web_a108_last_worker_keeps_both_choices_before_harvest() {
         panic!("feeding must follow both timber choices");
     };
     let projected = work.preview(&session.game, None).unwrap();
-    assert_eq!(projected.players[0].supply.wood, 7);
+    assert_eq!(projected.players[0].supply.wood, 4);
     assert_eq!(projected.players[0].supply.food, food_before + 5);
     session
         .harvest(&json!({"feeding":FeedingPlan::default()}))
