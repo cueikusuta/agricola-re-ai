@@ -564,25 +564,42 @@ pub(crate) mod tests {
     /// the claim can never move a pair out of the owner's storage.
     #[test]
     fn c146_claim_after_scan_pause_keeps_owner_as_decider() {
-        let mut game =
-            c146_claim_game(vec![(Good::Wood, Good::Clay), (Good::Stone, Good::Reed)]);
+        // A 4-player game (B168 is 4-player only) with C146 in play at
+        // seat 0 holding two pairs, mirroring `c146_claim_game`.
+        let mut game = c146_game(4);
         assert!(
-            game.card_set.definition("D081").is_some(),
-            "D081 fixture card must be in the set"
+            game.card_set.definition("B168").is_some(),
+            "B168 fixture card must be in the 4-player set"
         );
-        for hand in game.cards.hands.iter_mut() {
-            hand.retain(|id| id != "D081");
+        game.cards.hands[0].retain(|id| id != CARD);
+        game.cards.undealt.retain(|id| id != CARD);
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        {
+            let storage = game.public.card_storage_mut(0, CARD);
+            storage.push_pair(Good::Wood, Good::Clay);
+            storage.push_pair(Good::Stone, Good::Reed);
         }
-        game.cards.undealt.retain(|id| id != "D081");
-        // Two simultaneous AfterRenovationGain triggers (D081 屋根梯子
-        // played twice in this fixture) make the actor's After scan
-        // pause with ChooseTriggerOrder before the claim can be offered.
+        if game.public.revealed[0] != RoundCard::HouseRedevelopment {
+            let index = game
+                .hidden_round_deck
+                .iter()
+                .position(|&card| card == RoundCard::HouseRedevelopment)
+                .expect("House Redevelopment is in the round deck");
+            let original = game.public.revealed[0];
+            game.public.revealed[0] = RoundCard::HouseRedevelopment;
+            game.hidden_round_deck[index] = original;
+        }
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "B168");
+        }
+        game.cards.undealt.retain(|id| id != "B168");
+        // B168 牧畜の達人 carries two simultaneous renovation triggers
+        // (food gain + per-stabled-pasture animal gain), so the actor's
+        // After scan pauses with ChooseTriggerOrder before the claim
+        // can be offered.
         game.public.players[1]
             .played_cards
-            .push("D081".to_owned());
-        game.public.players[1]
-            .played_cards
-            .push("D081".to_owned());
+            .push("B168".to_owned());
         stock_renovation_supplies(&mut game, 1);
         let before = game.public.players[0].clone();
 
