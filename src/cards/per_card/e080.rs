@@ -91,6 +91,68 @@ mod tests {
         }
     }
 
+    /// Follow the board to acquire at least `need` stone. The
+    /// Western/Eastern Quarry are round cards whose reveal round is
+    /// shuffled, and their stone accumulation grows by one per round, so
+    /// each revealed quarry is taken only once its accumulated stone
+    /// covers the remaining need (taking it in its reveal round would
+    /// yield just the single stone accumulated so far). Filler placements
+    /// burn the current round so the accumulations keep growing.
+    fn e080_acquire_stone(game: &mut crate::model::Game, need: u32) {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let routine = [
+            Space::DayLaborer,
+            Space::Forest,
+            Space::Fishing,
+            Space::ClayPit,
+        ];
+        let quarries = [Space::WesternQuarry, Space::EasternQuarry];
+        let mut guard = 0;
+        while game.public.players[0].supply.stone < need {
+            assert!(guard < 120, "no quarry accumulated enough stone in time");
+            guard += 1;
+            for quarry in quarries {
+                if game.public.players[0].supply.stone >= need {
+                    break;
+                }
+                let remaining = need - game.public.players[0].supply.stone;
+                let accumulated = game
+                    .public
+                    .accumulations
+                    .get(&quarry)
+                    .copied()
+                    .unwrap_or(0);
+                if accumulated >= remaining && game.legal_spaces().contains(&quarry) {
+                    game.apply(Action {
+                        space: quarry,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                }
+            }
+            if game.public.players[0].supply.stone >= need {
+                break;
+            }
+            // Burn a placement to advance the round so the accumulations
+            // (and any newly revealed quarry) keep growing.
+            let mut advanced = false;
+            for space in routine {
+                if game.legal_spaces().contains(&space) {
+                    game.apply(Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                    advanced = true;
+                    break;
+                }
+            }
+            assert!(advanced, "no filler space available to advance the round");
+        }
+    }
+
     // ---------------- definition / spec / contract ----------------
 
     #[test]
@@ -230,45 +292,10 @@ mod tests {
         // action is not reachable yet.
         assert!(!game.legal_spaces().contains(&Space::GrainUtilization));
         // Real stone acquisition: the Western/Eastern Quarry are round
-        // cards whose reveal round is shuffled, so follow the board
-        // instead of assuming a fixed round. Take every revealed quarry
-        // until the owner holds at least three stone.
-        let routine = [
-            Space::DayLaborer,
-            Space::Forest,
-            Space::Fishing,
-            Space::ClayPit,
-        ];
-        let quarries = [Space::WesternQuarry, Space::EasternQuarry];
-        let mut acquisition_guard = 0;
-        while game.public.players[0].supply.stone < 3 {
-            assert!(acquisition_guard < 60, "no quarry revealed in time");
-            acquisition_guard += 1;
-            for space in routine {
-                if game.public.players[0].supply.stone >= 3 {
-                    break;
-                }
-                if game.legal_spaces().contains(&space) {
-                    game.apply(plain(space)).unwrap();
-                }
-                for quarry in quarries {
-                    if game.public.players[0].supply.stone >= 3 {
-                        break;
-                    }
-                    if game.legal_spaces().contains(&quarry) {
-                        game.apply(plain(quarry)).unwrap();
-                    }
-                }
-            }
-            for quarry in quarries {
-                if game.public.players[0].supply.stone >= 3 {
-                    break;
-                }
-                if game.legal_spaces().contains(&quarry) {
-                    game.apply(plain(quarry)).unwrap();
-                }
-            }
-        }
+        // cards whose reveal round is shuffled and whose stone
+        // accumulation grows by one per round, so follow the board and
+        // take a quarry only once its accumulated stone covers the need.
+        e080_acquire_stone(&mut game, 3);
         let supply = &game.public.players[0].supply;
         let stone = supply.stone;
         assert!(stone >= 3);
@@ -304,12 +331,18 @@ mod tests {
             assert_eq!(replay.public, game.public);
         };
         check(&game, stone - 3, Some(2));
-        // The next round start harvests 1 stone per occupied slot
-        // (vegetable-like), leaving 1 on each slot.
+        // Each round allows four placements (family 2 x 2 players); the
+        // round's fourth placement completes it and fires the field
+        // phase, which harvests 1 stone per occupied slot (vegetable-
+        // like), leaving 1 on each slot.
+        game.apply(plain(Space::Forest)).unwrap();
+        game.apply(plain(Space::Forest)).unwrap();
         game.apply(plain(Space::Forest)).unwrap();
         check(&game, stone, Some(1));
-        // Complete that round and start the following one: the second
-        // harvest takes the last stone from each slot.
+        // Complete the following round the same way (four placements):
+        // the second harvest takes the last stone from each slot.
+        game.apply(plain(Space::Forest)).unwrap();
+        game.apply(plain(Space::Forest)).unwrap();
         game.apply(plain(Space::Forest)).unwrap();
         game.apply(plain(Space::Forest)).unwrap();
         check(&game, stone + 3, None);
@@ -350,10 +383,6 @@ mod tests {
             0,
         )
         .unwrap();
-        let plain = |space| Action {
-            space,
-            detail: Detail::None,
-        };
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -363,55 +392,26 @@ mod tests {
         .unwrap();
         assert_eq!(game.public.players[0].card_fields[0].spec.card_id, CARD);
         // Real stone acquisition: the Western/Eastern Quarry are round
-        // cards whose reveal round is shuffled, so follow the board
-        // instead of assuming a fixed round.
-        let routine = [
-            Space::DayLaborer,
-            Space::Forest,
-            Space::Fishing,
-            Space::ClayPit,
-        ];
-        let quarries = [Space::WesternQuarry, Space::EasternQuarry];
-        let mut acquisition_guard = 0;
-        while game.public.players[0].supply.stone < 3 {
-            assert!(acquisition_guard < 60, "no quarry revealed in time");
-            acquisition_guard += 1;
-            for space in routine {
-                if game.public.players[0].supply.stone >= 3 {
-                    break;
-                }
-                if game.legal_spaces().contains(&space) {
-                    game.apply(plain(space)).unwrap();
-                }
-                for quarry in quarries {
-                    if game.public.players[0].supply.stone >= 3 {
-                        break;
-                    }
-                    if game.legal_spaces().contains(&quarry) {
-                        game.apply(plain(quarry)).unwrap();
-                    }
-                }
-            }
-            for quarry in quarries {
-                if game.public.players[0].supply.stone >= 3 {
-                    break;
-                }
-                if game.legal_spaces().contains(&quarry) {
-                    game.apply(plain(quarry)).unwrap();
-                }
-            }
-        }
+        // cards whose reveal round is shuffled and whose stone
+        // accumulation grows by one per round, so follow the board and
+        // take a quarry only once its accumulated stone covers the need.
+        e080_acquire_stone(&mut game, 3);
         let stone = game.public.players[0].supply.stone;
         assert!(stone >= 3);
         // Start a fresh round (no worker placed yet): the first partial
-        // sow below is then the round's first placement, and the second
-        // one completes the round, so its field phase is accounted for.
+        // sow below is then the round's first placement, and the filler
+        // placements after the second sow complete the round, so its
+        // field phase is accounted for.
         e080_advance_to_fresh_round(&mut game);
         let stone = game.public.players[0].supply.stone;
         assert!(game.legal_spaces().contains(&Space::GrainUtilization));
 
         // Partial sow through the normal action path: one slot, then a
         // second one, paying 1 stone per slot and placing 2 each.
+        let filler = |space| Action {
+            space,
+            detail: Detail::None,
+        };
         let sow_one = |cell| Action {
             space: Space::GrainUtilization,
             detail: Detail::Sow {
@@ -431,9 +431,12 @@ mod tests {
             vec![Some(2), None, None]
         );
         game.apply(sow_one(card_field_sow_cell(0, 1))).unwrap();
-        // The second sow is the round's second placement, so the round
-        // completes and the following field phase harvests 1 stone per
-        // occupied slot (vegetable-like), leaving 1 on each slot.
+        // Each round allows four placements (family 2 x 2 players); the
+        // round's fourth placement completes it and fires the field
+        // phase, which harvests 1 stone per occupied slot (vegetable-
+        // like), leaving 1 on each slot.
+        game.apply(filler(Space::Forest)).unwrap();
+        game.apply(filler(Space::Forest)).unwrap();
         let owner = &game.public.players[0];
         assert_eq!(owner.supply.stone, stone);
         assert_eq!(
