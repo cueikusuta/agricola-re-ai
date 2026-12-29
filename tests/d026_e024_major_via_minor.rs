@@ -702,3 +702,165 @@ fn fireplace_hearth_exchange_still_works() {
         .improvements
         .contains(&Improvement::Fireplace2));
 }
+
+fn setup_major_improvement_fixture() -> Game {
+    let (mut game, _set) = setup_meeting_place_fixture();
+    game.public.revealed.push(RoundCard::MajorImprovement);
+    game.hidden_round_deck
+        .retain(|card| *card != RoundCard::MajorImprovement);
+    game.public.round = game.public.revealed.len() as u8;
+    game
+}
+
+fn put_card_in_played(game: &mut Game, id: &str) {
+    for hand in game.cards.hands.iter_mut() {
+        hand.retain(|card| card != id);
+    }
+    game.cards.undealt.retain(|card| card != id);
+    game.public.players[0].played_cards.push(id.to_owned());
+}
+
+fn d026_pair_action() -> Action {
+    Action {
+        space: Space::MajorImprovement,
+        detail: Detail::BuyPair {
+            improvements: [Improvement::Joinery, Improvement::Well],
+        },
+    }
+}
+
+#[test]
+fn d026_builds_joinery_and_well_together_on_major_improvement() {
+    let mut game = setup_major_improvement_fixture();
+    put_card_in_played(&mut game, "D026");
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.stone = 5;
+
+    game.apply_with_harvest_policy(d026_pair_action(), &SimpleHarvestDetails)
+        .expect("D026 should build Joinery and Well together");
+
+    let player = &game.public.players[0];
+    assert!(player.improvements.contains(&Improvement::Joinery));
+    assert!(player.improvements.contains(&Improvement::Well));
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.stone, 0);
+    assert!(!game.public.improvement_market.contains(&Improvement::Joinery));
+    assert!(!game.public.improvement_market.contains(&Improvement::Well));
+}
+
+#[test]
+fn d026_pair_requires_played_d026() {
+    let mut game = setup_major_improvement_fixture();
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.stone = 5;
+
+    let result = game.apply_with_harvest_policy(d026_pair_action(), &SimpleHarvestDetails);
+
+    assert!(result.is_err());
+    assert!(result.unwrap_err().contains("D026"));
+    assert!(game.public.players[0].improvements.is_empty());
+    assert!(game.public.improvement_market.contains(&Improvement::Joinery));
+    assert!(game.public.improvement_market.contains(&Improvement::Well));
+}
+
+#[test]
+fn e024_does_not_grant_the_d026_pair() {
+    let mut game = setup_major_improvement_fixture();
+    put_card_in_played(&mut game, "E024");
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.stone = 5;
+
+    let result = game.apply_with_harvest_policy(d026_pair_action(), &SimpleHarvestDetails);
+
+    assert!(
+        result.is_err(),
+        "E024's unrestricted major-via-minor permission must not grant the D026 pair"
+    );
+    assert!(game.public.players[0].improvements.is_empty());
+}
+
+#[test]
+fn d026_pair_rejects_other_improvements() {
+    let mut game = setup_major_improvement_fixture();
+    put_card_in_played(&mut game, "D026");
+    game.public.players[0].supply.wood = 10;
+    game.public.players[0].supply.stone = 10;
+
+    let action = Action {
+        space: Space::MajorImprovement,
+        detail: Detail::BuyPair {
+            improvements: [Improvement::Joinery, Improvement::Pottery],
+        },
+    };
+    let result = game.apply_with_harvest_policy(action, &SimpleHarvestDetails);
+
+    assert!(result.is_err());
+    assert!(game.public.players[0].improvements.is_empty());
+}
+
+#[test]
+fn d026_pair_requires_both_improvements_in_the_market() {
+    let mut game = setup_major_improvement_fixture();
+    put_card_in_played(&mut game, "D026");
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.stone = 5;
+    game.public
+        .improvement_market
+        .retain(|&item| item != Improvement::Well);
+
+    let result = game.apply_with_harvest_policy(d026_pair_action(), &SimpleHarvestDetails);
+
+    assert!(result.is_err());
+    assert!(result.unwrap_err().contains("unavailable"));
+    assert!(game.public.players[0].improvements.is_empty());
+    assert_eq!(game.public.players[0].supply.wood, 3);
+    assert_eq!(game.public.players[0].supply.stone, 5);
+}
+
+#[test]
+fn d026_pair_requires_both_costs() {
+    let mut game = setup_major_improvement_fixture();
+    put_card_in_played(&mut game, "D026");
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.stone = 4;
+
+    let result = game.apply_with_harvest_policy(d026_pair_action(), &SimpleHarvestDetails);
+
+    assert!(result.is_err());
+    assert!(game.public.players[0].improvements.is_empty());
+    assert_eq!(game.public.players[0].supply.wood, 3);
+    assert_eq!(game.public.players[0].supply.stone, 4);
+    assert!(game.public.improvement_market.contains(&Improvement::Joinery));
+    assert!(game.public.improvement_market.contains(&Improvement::Well));
+}
+
+#[test]
+fn d026_pair_is_not_allowed_on_meeting_place() {
+    let (mut game, _set) = setup_meeting_place_fixture();
+    put_card_in_played(&mut game, "D026");
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.stone = 5;
+
+    let action = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::BuyPair {
+            improvements: [Improvement::Joinery, Improvement::Well],
+        },
+    };
+    let result = game.apply_with_harvest_policy(action, &SimpleHarvestDetails);
+
+    assert!(result.is_err());
+    assert!(game.public.players[0].improvements.is_empty());
+}
+
+#[test]
+fn d026_pair_detail_round_trips_web_json() {
+    let action = d026_pair_action();
+    let encoded = serde_json::to_value(&action).unwrap();
+    assert_eq!(
+        encoded["detail"],
+        serde_json::json!({"BuyPair": {"improvements": ["joinery", "well"]}})
+    );
+    let decoded: Action = serde_json::from_value(encoded).unwrap();
+    assert_eq!(decoded, action);
+}

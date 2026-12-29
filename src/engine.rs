@@ -64,7 +64,7 @@ pub(crate) use improvements::{
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space_with_e123_stack, buy_improvement_with_e123_stack,
-    can_buy, major_cost_with_cards, PurchaseArgs,
+    buy_major_pair, can_buy, major_cost_with_cards, PurchaseArgs,
 };
 pub use replay::expected_active_player;
 pub use types::*;

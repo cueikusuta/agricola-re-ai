@@ -378,6 +378,12 @@ pub enum Detail {
     /// serialized details stay unchanged.
     #[serde(rename = "substitute_bake_bread", alias = "SubstituteBakeBread")]
     SubstituteBakeBread,
+    /// D026 大工の敷地 (Carpenter's Yard): build Joinery and Well together
+    /// with one Major Improvement action, paying both printed costs at once.
+    /// Appended at the enum tail so existing serialized details are unchanged.
+    BuyPair {
+        improvements: [Improvement; 2],
+    },
 }
 
 impl Detail {

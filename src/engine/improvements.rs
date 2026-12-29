@@ -431,6 +431,104 @@ pub(super) fn buy_improvement_with_e123_stack(
     )
 }
 
+/// D026 大工の敷地 (Carpenter's Yard): build the two named major
+/// improvements in one Major Improvement action. Both printed costs are
+/// discounted per improvement and paid together, and each build runs the
+/// same post-build hooks as a single purchase.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn buy_major_pair(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    items: [Improvement; 2],
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    card_defs: &[crate::cards::CardDefinition],
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    let [first, second] = items;
+    if first == second {
+        return Err("a pair build needs two different improvements".into());
+    }
+    if items.iter().any(|item| !market.contains(item)) {
+        return Err("improvement unavailable".into());
+    }
+    let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
+    let mut base = BTreeMap::<Good, u32>::new();
+    for item in items {
+        let costs = major_improvement_cost_on_space(
+            card_defs,
+            &credit,
+            item,
+            false,
+            Some(Space::MajorImprovement),
+        )?;
+        for (good, amount) in costs {
+            if amount > 0 {
+                *base.entry(good).or_default() += amount;
+            }
+        }
+    }
+    let mut supply = credit.supply.clone();
+    let paid_costs = match credit.resolve_cost_with_substitution_plan(
+        crate::model::CostSubstitutionScope::ImprovementCost,
+        &base,
+        substitution_plan,
+    ) {
+        Ok(costs) => {
+            let paid_from_card = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                e123_stacks,
+                p,
+                &mut supply,
+                &costs,
+            )?;
+            if !paid_from_card {
+                for (good, amount) in &costs {
+                    supply.pay(*good, *amount)?;
+                }
+            }
+            costs
+        }
+        Err(error) => {
+            let mut trial_supply = supply.clone();
+            if crate::cards::per_card_generated::e123::try_pay_with_e123(
+                e123_stacks,
+                p,
+                &mut trial_supply,
+                &base,
+            )? {
+                supply = trial_supply;
+                base
+            } else {
+                return Err(error);
+            }
+        }
+    };
+    p.supply = supply;
+    let paid_wood = paid_costs.get(&Good::Wood).copied().unwrap_or_default();
+    crate::cards::per_card_generated::d074::record_payment(p, paid_wood);
+    for item in items {
+        if let Some(position) = market.iter().position(|&candidate| candidate == item) {
+            market.remove(position);
+        }
+        p.improvements.push(item);
+    }
+    for item in items {
+        crate::trigger_phase::emit_after_improvement_event(item, true, &paid_costs);
+        if item == Improvement::Well {
+            for r in round + 1..=14u8.min(round.saturating_add(5)) {
+                delayed_well.entry(r).or_default().push(p.id);
+                well_food_schedule.entry(r).or_default().push(p.id);
+            }
+        }
+        grant_after_improvement_printed_cost_gain(p, card_defs, &item.cost())?;
+        grant_animals_after_major_improvement(p, card_defs)?;
+        schedule_after_major_improvement(p, card_defs, round);
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn buy_improvement_on_space_with_e123_stack(
     p: &mut Player,
