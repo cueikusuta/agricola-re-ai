@@ -397,6 +397,27 @@ impl Game {
         )
     }
 
+    /// E015's stone payment choice precedes the Web final-worker harvest
+    /// the same way C016's fencing grant does (Issue #3912).
+    pub(crate) fn preview_resume_nail_basket(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::AfterWorkerPlaceStoneBuildFences { source_card, trigger_space }
+                if source_card == "E015" && *trigger_space == space)
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, player, .. }
+                    if completion.action.space == space && *player == pending.player)
+        }) {
+            return Err("expected an E015 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// B026's optional Build Fences replacement precedes the Web final-worker
     /// harvest the same way C016's fencing grant does (Issue #3897).
     pub(crate) fn preview_resume_b026_fences(

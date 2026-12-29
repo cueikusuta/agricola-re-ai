@@ -68,7 +68,6 @@ PENDING_KIND_ALLOWLIST = {
     "ChooseAnimalDouble": "existing pending kind without a Web view",
     "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
-    "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
     "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
