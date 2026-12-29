@@ -1343,7 +1343,7 @@ pub(crate) fn execute_ordered_effects_with_players<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     all_players: &[Player],
-    allow_e131_pause: bool,
+    allow_worker_order_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     execute_ordered_effects_with_card_play(
         ctx,
@@ -1354,7 +1354,7 @@ pub(crate) fn execute_ordered_effects_with_players<'a>(
         effects,
         None,
         all_players,
-        allow_e131_pause,
+        allow_worker_order_pause,
     )
 }
 
@@ -1381,7 +1381,7 @@ fn execute_ordered_effects_with_card_play<'a>(
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     card_play_accumulation_people: Option<u32>,
     all_players: &[Player],
-    allow_e131_pause: bool,
+    allow_worker_order_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     // Respect the caller's pause policy. Legacy workers expect an immediate
     // scan, while E013's saved ordered suffix can resume a typed B016 child.
@@ -1443,10 +1443,15 @@ fn execute_ordered_effects_with_card_play<'a>(
             &[]
         };
         let previous_pause_permitted = ctx.pause_permitted;
-        if allow_e131_pause && trigger.card_id == "E131" {
-            // A saved post-work order can attach E131's typed child to its
-            // parent continuation. Do not enable this for legacy fallbacks or
-            // for any other card's optional decisions.
+        if allow_worker_order_pause
+            && (trigger.card_id == "E131"
+                || (trigger.card_id == "A048"
+                    && matches!(effect, CardEffect::AfterWoodDepositThresholdExchange)))
+        {
+            // A genuine saved post-work order may attach these specific
+            // typed children to its parent. A048 must still ask at 5–6 wood,
+            // even when another after-worker effect was ordered before it.
+            // Do not enable this for legacy fallbacks or unrelated cards.
             ctx.pause_permitted = true;
         }
         let result = resolve_effect(

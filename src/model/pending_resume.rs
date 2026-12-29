@@ -666,7 +666,7 @@ impl Game {
             }
             _ => None,
         };
-        let allow_e131_pause = order.phase == crate::card_events::TriggerPhase::After
+        let allow_worker_order_pause = order.phase == crate::card_events::TriggerPhase::After
             && matches!(
                 &pending.continuation,
                 crate::pending::Continuation::PostWork {
@@ -768,7 +768,7 @@ impl Game {
             player_count,
             order.effects.iter(),
             &all_players,
-            allow_e131_pause,
+            allow_worker_order_pause,
         )?;
         crate::card_events::settle_family_growth(self, card_owner, previous_family)?;
         let Some((consumed, mut child)) = result else {
