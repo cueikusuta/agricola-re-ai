@@ -465,6 +465,12 @@ impl Game {
                         )?;
                         return Ok(());
                     }
+                    Detail::BakeWithSources { baking }
+                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                    {
+                        self.apply_c140_typed_substitute_bake_bread(player, baking)?;
+                        return Ok(());
+                    }
                     Detail::SubstituteBakeBread
                         if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
@@ -607,6 +613,10 @@ impl Game {
             // (the decline required two unplaced persons), but a stale stage
             // must never leak into the next round's turns.
             self.set_a094_stage(current, A094_STAGE_IDLE);
+        }
+        // A094 starts a new turn even though the same seat acts again.
+        if !repeat && !simultaneous_repeat {
+            crate::cards::per_card_generated::d074::close_turn(&mut self.public);
         }
         if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;
@@ -1581,6 +1591,27 @@ impl Game {
         }
     }
 
+    fn apply_c140_typed_substitute_bake_bread(
+        &mut self,
+        player: usize,
+        baking: &[crate::baking_capability::BakingSourceAllocation],
+    ) -> Result<()> {
+        if baking.is_empty()
+            || !crate::alt_action_access::c140_registered_substitute_available(
+                self.card_set.card_set(),
+                &self.public.players[player],
+            )
+        {
+            return Err("C140 substitute Bake Bread is not available".into());
+        }
+        self.apply_before_bake_gains_for(player)?;
+        baking::bake_registered_sources(
+            self.card_set.card_set(),
+            &mut self.public.players[player],
+            baking,
+        )
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -1921,7 +1952,7 @@ impl Game {
                     )
                     | (
                         Space::HouseRedevelopment,
-                        Detail::SubstituteBakeBread,
+                        Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::Renovation,
                     ) => (detail.as_ref(), &[][..], true, None),
                     (
@@ -1933,7 +1964,7 @@ impl Game {
                     )
                     | (
                         Space::HouseRedevelopment,
-                        Detail::SubstituteBakeBread,
+                        Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::RenovationTo { target, with_wood },
                     ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
                     _ => return Err("construction payment is not valid for this action".into()),
@@ -2286,6 +2317,9 @@ impl Game {
                 match detail {
                     Detail::SubstituteBakeBread => {
                         self.apply_c140_substitute_bake_bread(id)?;
+                    }
+                    Detail::BakeWithSources { baking } => {
+                        self.apply_c140_typed_substitute_bake_bread(id, baking)?;
                     }
                     Detail::None => {
                         // B103: declining the Meeting Place (Minor-only) action.
@@ -2948,6 +2982,8 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
+                    use crate::cards::per_card_generated::d074;
+                    let wood_before = d074::expansion_wood(p, &self.public.card_stacks);
                     let reserved_wood = (stables.len() as u32).saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
@@ -2995,6 +3031,8 @@ impl Game {
                             build_stable(p, i)?;
                         }
                     }
+                    let remaining = d074::expansion_wood(p, &self.public.card_stacks);
+                    d074::record_payment(p, wood_before.saturating_sub(remaining));
                 } else {
                     return Err("build details required".into());
                 }
@@ -3281,6 +3319,9 @@ impl Game {
             Space::MajorImprovement => match detail {
                 Detail::SubstituteBakeBread => {
                     self.apply_c140_substitute_bake_bread(id)?;
+                }
+                Detail::BakeWithSources { baking } => {
+                    self.apply_c140_typed_substitute_bake_bread(id, baking)?;
                 }
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
@@ -3672,6 +3713,16 @@ impl Game {
                 _ => return Err("improvement required".into()),
             },
             Space::HouseRedevelopment => match detail {
+                Detail::BakeWithSources { baking } => {
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
+                    self.apply_c140_typed_substitute_bake_bread(id, baking)?;
+                }
                 Detail::SubstituteBakeBread => {
                     renovate_for_action_with_e123_stack(
                         p,

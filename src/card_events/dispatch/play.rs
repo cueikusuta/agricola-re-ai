@@ -642,6 +642,8 @@ pub fn dispatch_play_with_board_spaces<'a>(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
