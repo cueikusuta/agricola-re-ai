@@ -41,6 +41,10 @@ RANGES = [
     (148, 168, "no", "no", "yes"),
 ]
 DECKS_WITH_RULE = {"A", "B", "C", "D"}
+# E-band cards whose 4-player-only eligibility was confirmed from the same
+# card-number rule (numbers 148-168) plus the implementation's MinimumPlayers(4).
+# 2026-12-29 data reconciliation (docs/card-data-reconciliation-2026-12-29.md).
+E_RULE_CARDS = {"E148", "E159", "E166"}
 EXTRA_COLUMNS = ["eligibility_basis", "eligibility_source_url"]
 
 
@@ -70,7 +74,7 @@ def main(argv: list[str]) -> int:
         card_id = row["card_id"]
         deck = row["deck"]
         number = int(card_id[1:])
-        resolved = rule_for(number) if deck in DECKS_WITH_RULE else None
+        resolved = rule_for(number) if deck in DECKS_WITH_RULE or card_id in E_RULE_CARDS else None
         if resolved is None and row.get("eligibility_basis") == "printed_card":
             # Keep card-specific print evidence outside the A–D numbering rule.
             continue
