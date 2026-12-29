@@ -173,6 +173,14 @@ class RealTreeTests(unittest.TestCase):
                 self.assertTrue(card["implemented"])
                 self.assertEqual(card["definitions"], 1)
 
+    def test_direct_per_card_pull_keeps_chapter_registration(self):
+        rows = {row["card_id"]: row for row in self.report["cards"]}
+        card = rows["A001"]
+        self.assertEqual(card["files"], ["src/cards/per_card/a001.rs"])
+        self.assertEqual(card["registered_pools"], ["verified_build_stable_cards"])
+        self.assertTrue(card["implemented"])
+        self.assertNotIn("not-in-default-registry", card["findings"])
+
     def test_discarded_per_card_chain_is_not_default_registration(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
