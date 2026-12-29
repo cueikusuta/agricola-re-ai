@@ -2,6 +2,7 @@ use super::*;
 use crate::evaluation::EvaluationPolicy;
 
 mod a037;
+mod a048;
 mod a129;
 mod c140;
 mod replay;

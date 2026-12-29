@@ -10,7 +10,18 @@ fn c140_web_game(
     use crate::cards::{card_set_for_game, CardKind};
     use crate::model::RoundCard;
 
-    let set = card_set_for_game(players, true);
+    let mut set = card_set_for_game(players, true);
+    // Older B097 registration is a verified round-start definition; if it
+    // is absent from this player's preset, supplement before dealing,
+    // never inject a played card, house, stock or pending state.
+    if named_occs.contains(&"B097") && set.definition("B097").is_none() {
+        set.definitions.push(
+            crate::cards::verified_round_start_cards()
+                .into_iter()
+                .find(|card| card.id == "B097")
+                .unwrap(),
+        );
+    }
     let mut hands: Vec<Vec<String>> = (0..players).map(|_| Vec::new()).collect();
     hands[0].extend(named_occs.iter().map(|id| (*id).to_owned()));
     hands[0].extend(named_minors.iter().map(|id| (*id).to_owned()));
@@ -258,6 +269,36 @@ fn c140_web_work_spaces_gate_on_bake_legality_and_replay() {
     c140_use_space(&mut game, 1, Space::Fishing, Detail::None);
     c140_use_space(&mut game, 2, Space::ClayPit, Detail::None);
     assert_eq!(game.public.round, 4);
+
+    // Separate genuine branch: collect a second grain rather than Forest
+    // and prove the new typed renovation route does not consume it all.
+    {
+        use crate::baking_capability::{BakingSource, BakingSourceAllocation};
+        let mut typed = game.clone();
+        c140_use_space(&mut typed, 0, Space::GrainSeeds, Detail::None);
+        c140_use_space(&mut typed, 1, Space::Grove, Detail::None);
+        c140_use_space(&mut typed, 2, Space::Fishing, Detail::None);
+        c140_use_space(&mut typed, 0, Space::DayLaborer, Detail::None);
+        c140_use_space(&mut typed, 1, Space::ClayPit, Detail::None);
+        c140_use_space(&mut typed, 2, Space::Hollow, Detail::None);
+        assert_eq!(typed.public.round, 5);
+        c140_use_space(&mut typed, 0, Space::ReedBank, Detail::None);
+        c140_use_space(&mut typed, 1, Space::Forest, Detail::None);
+        c140_use_space(&mut typed, 2, Space::Grove, Detail::None);
+        let mut typed = session_from_game(typed);
+        let before = typed.game.public.players[0].supply.clone();
+        assert_eq!(before.grain, 2);
+        typed.play(&json!({"space":Space::HouseRedevelopment,"detail":Detail::BakeWithSources {
+            baking:vec![BakingSourceAllocation {source:BakingSource::Major(Improvement::Fireplace2),grain:1}]
+        }})).unwrap();
+        let owner = &typed.game.public.players[0];
+        assert_eq!(owner.house, House::Clay);
+        assert_eq!(owner.supply.clay, before.clay - 2);
+        assert_eq!(owner.supply.reed, before.reed - 1);
+        assert_eq!(owner.supply.grain, 1);
+        assert_eq!(owner.supply.food, before.food + 2);
+        assert_session_replay(&mut typed);
+    }
 
     c140_use_space(&mut game, 0, Space::Forest, Detail::None);
     c140_use_space(&mut game, 1, Space::Grove, Detail::None);
@@ -698,5 +739,67 @@ fn c140_real_web_registered_a060_and_partial_bake() {
         assert_eq!(session.game.public.players[0].supply.grain, 1);
         assert_eq!(session.game.public.players[0].supply.food, food + 2);
         assert_session_replay(&mut session);
+    }
+}
+
+
+#[test]
+fn c140_real_b097_stone_house_round_start_bake_and_decline_replay() {
+    use crate::baking_capability::BakingSource;
+    use crate::engine::PurchaseMode;
+    use crate::model::House;
+    let mut game = c140_web_game(4, &["C140", "B097"], &["A016"], true);
+    for round in 1..=6 {
+        assert_eq!(game.public.round, round);
+        let (first, detail) = match round {
+            1 => (Space::Lessons, Detail::PlayOccupation { card_id:"C140".into() }),
+            2 => (Space::Hollow, Detail::None),
+            3 | 4 | 6 => (Space::ResourceMarket, Detail::None),
+            5 => (Space::GrainSeeds, Detail::None),
+            _ => unreachable!(),
+        };
+        c140_use_space(&mut game, 0, first, detail);
+        for (seat, space) in [Space::Forest, Space::Fishing, Space::DayLaborer].into_iter().enumerate() {
+            c140_use_space(&mut game, seat+1, space, Detail::None);
+        }
+        let (second, detail) = match round {
+            1 => (Space::ExtraLessons, Detail::PlayOccupation { card_id:"B097".into() }),
+            2 => (Space::MajorImprovement, Detail::BuyWithMode { improvement:Improvement::Fireplace2, instant_baking:vec![], mode:PurchaseMode::Pay }),
+            3 => (Space::ClayPit, Detail::None),
+            4 => (Space::MeetingPlace, Detail::None),
+            5 | 6 => (Space::HouseRedevelopment, Detail::RenovateDetailed { bonus_improvement:None, instant_baking:vec![], purchase_mode:PurchaseMode::Auto, pastures:vec![], occupancy:None }),
+            _ => unreachable!(),
+        };
+        c140_use_space(&mut game, 0, second, detail);
+        c140_use_space(&mut game, 1, Space::Grove, Detail::None);
+        c140_use_space(&mut game, 2, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.active_player, 3);
+        if round == 6 {
+            assert!(matches!(game.apply_with_decisions(Action {space:Space::Copse,detail:Detail::None}).unwrap(), Transition::Paused(_)));
+        } else {
+            c140_use_space(&mut game, 3, Space::Copse, Detail::None);
+        }
+    }
+    assert_eq!(game.public.round, 7);
+    assert_eq!(game.public.players[0].house, House::Stone);
+    let base = session_from_game(game);
+    let grain = base.game.public.players[0].supply.grain;
+    let food = base.game.public.players[0].supply.food;
+    assert!(grain >= 1);
+    let offer = base.view()["decision"].clone();
+    assert_eq!(offer["type"], "b097_play");
+    assert_eq!(offer["c140_baking_sources"][0]["source"], json!(BakingSource::Major(Improvement::Fireplace2)));
+    let id = offer["decision_id"].as_u64().unwrap();
+    for take in [true, false] {
+        let mut branch = base.clone();
+        let input = if take {
+            json!({"decision_id":id,"c140_baking":[{"source":BakingSource::Major(Improvement::Fireplace2),"grain":1}]})
+        } else {
+            json!({"decision_id":id,"b097_play":null})
+        };
+        branch.resolve_decision(&input).unwrap();
+        assert_eq!(branch.game.public.players[0].supply.grain, grain-u32::from(take));
+        assert_eq!(branch.game.public.players[0].supply.food, food+2*u32::from(take));
+        assert_session_replay(&mut branch);
     }
 }
