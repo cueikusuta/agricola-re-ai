@@ -717,6 +717,8 @@ fn put_card_in_played(game: &mut Game, id: &str) {
         hand.retain(|card| card != id);
     }
     game.cards.undealt.retain(|card| card != id);
+    let points = game.card_set.definition(id).map_or(0, |card| card.points);
+    game.public.players[0].card_points += points;
     game.public.players[0].played_cards.push(id.to_owned());
 }
 
