@@ -3734,7 +3734,7 @@ mod verified_band_e_tests {
         );
         game.public.players[0].supply.wood = 1;
         game.public.players[0].supply.food = 1;
-        game.public.players[0].farm[0].stable = true;
+        game.public.players[0].farm[2].stable = true;
         let food_before = game.public.players[0].supply.food;
         let Transition::Paused(first) = game
             .apply_with_decisions(Action {
