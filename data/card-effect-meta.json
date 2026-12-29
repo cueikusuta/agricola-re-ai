@@ -492,6 +492,11 @@
       "tag": "after_turn_unused_farm_space_gain"
     },
     {
+      "variant": "AfterTurnWoodPaidRefund",
+      "phase": "after",
+      "tag": "after_turn_wood_paid_refund"
+    },
+    {
       "variant": "AfterWoodDepositThresholdExchange",
       "phase": "after",
       "tag": "after_wood_deposit_threshold_exchange"
@@ -962,6 +967,11 @@
       "tag": "before_bake_bread_optional_exchange"
     },
     {
+      "variant": "BeforeBakeBreadReplaceWithFreeOccupation",
+      "phase": "interrupt",
+      "tag": "before_bake_bread_replace_with_free_occupation"
+    },
+    {
       "variant": "BeforeBakeBuildMajorImprovement",
       "phase": "interrupt",
       "tag": "before_bake_build_major_improvement"
@@ -1020,6 +1030,11 @@
       "variant": "BeforeWorkerGainIfRevealedInRounds",
       "phase": "beforeworker",
       "tag": "before_worker_gain_if_revealed_in_rounds"
+    },
+    {
+      "variant": "BeforeWorkerSpaceBuildFences",
+      "phase": "before",
+      "tag": "before_worker_space_build_fences"
     },
     {
       "variant": "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable",
@@ -1917,6 +1932,11 @@
       "tag": "stable_fertilizer_extra_harvest"
     },
     {
+      "variant": "StartRoundBuildFencesIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_build_fences_if_stone_house"
+    },
+    {
       "variant": "StartRoundBuildStableIfStoneHouse",
       "phase": "after",
       "tag": "start_round_build_stable_if_stone_house"
@@ -2050,6 +2070,11 @@
       "variant": "StartRoundGainInRounds",
       "phase": "after",
       "tag": "start_round_gain_in_rounds"
+    },
+    {
+      "variant": "StartRoundMoveAllFromCardInRounds",
+      "phase": "after",
+      "tag": "start_round_move_all_from_card_in_rounds"
     },
     {
       "variant": "StartRoundPlaceFoodAndPlayMinor",

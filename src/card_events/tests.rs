@@ -8610,3 +8610,134 @@ fn d153_harvest_scoring() {
     .unwrap();
     assert_eq!(c.players[0].bonus_points, 3);
 }
+
+// ---------------- C068 書棚 (Bookcase) ----------------
+
+fn c068_test_set() -> CardSet {
+    use crate::cards::{verified_band_c_cards, CardDefinition, PostPlayDestination};
+
+    let mut definitions = verified_band_c_cards();
+    for id in ["c068_occ_a", "c068_occ_b"] {
+        definitions.push(CardDefinition {
+            use_limit: None,
+            id: id.into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+    definitions.push(CardDefinition {
+        use_limit: None,
+        id: "c068_minor_a".into(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+    });
+    CardSet { definitions }
+}
+
+fn c068_dispatch_play(c: &mut Ctx, set: &CardSet, actor: usize, card_id: &str, round: u8) {
+    let mut market = vec![];
+    let mut well = BTreeMap::new();
+    let mut pending = None;
+    dispatch_play(
+        set,
+        actor,
+        card_id,
+        0,
+        &mut c.cards,
+        &mut c.players,
+        &mut market,
+        &mut well,
+        round,
+        &BTreeSet::new(),
+        &mut c.budget,
+        &mut c.uses,
+        &c.limits,
+        &mut pending,
+        false,
+    )
+    .unwrap();
+    assert!(pending.is_none(), "C068 never asks for a decision");
+}
+
+#[test]
+fn c068_definition_matches_the_printed_card_and_contract() {
+    use crate::cards::{verified_band_c_cards, CardRequirement};
+
+    let definition = verified_band_c_cards()
+        .into_iter()
+        .find(|card| card.id == "C068")
+        .expect("C068 must be in the band-c card pool");
+    assert_eq!(definition.kind, CardKind::MinorImprovement);
+    assert_eq!(definition.cost, vec![(Good::Wood, 2)]);
+    assert_eq!(definition.points, 0);
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumOccupations(1)
+        }
+    )));
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::AfterOccupationGain {
+            good: Good::Vegetable,
+            amount: 1
+        }
+    )));
+}
+
+#[test]
+fn c068_each_later_occupation_grants_one_vegetable() {
+    let set = c068_test_set();
+    let mut c = Ctx::new();
+    c.players[0].played_cards.push("C068".into());
+
+    c.players[0].played_cards.push("c068_occ_a".into());
+    c068_dispatch_play(&mut c, &set, 0, "c068_occ_a", 1);
+    assert_eq!(
+        c.players[0].supply.vegetable, 1,
+        "the first occupation after C068 gains 1 vegetable"
+    );
+
+    c.players[0].played_cards.push("c068_occ_b".into());
+    c068_dispatch_play(&mut c, &set, 0, "c068_occ_b", 2);
+    assert_eq!(
+        c.players[0].supply.vegetable, 2,
+        "the second occupation after C068 gains another vegetable"
+    );
+}
+
+#[test]
+fn c068_playing_a_minor_improvement_does_not_grant_a_vegetable() {
+    let set = c068_test_set();
+    let mut c = Ctx::new();
+    c.players[0].played_cards = vec!["C068".into(), "c068_minor_a".into()];
+    c068_dispatch_play(&mut c, &set, 0, "c068_minor_a", 1);
+    assert_eq!(
+        c.players[0].supply.vegetable, 0,
+        "C068 triggers on occupation plays only"
+    );
+}
+
+#[test]
+fn c068_only_the_owner_gains_when_another_seat_plays_an_occupation() {
+    let set = c068_test_set();
+    let mut c = Ctx::new();
+    c.players.push(Player::new(1, 0));
+    c.players[0].played_cards.push("C068".into());
+    c.players[1].played_cards.push("c068_occ_a".into());
+    c068_dispatch_play(&mut c, &set, 1, "c068_occ_a", 1);
+    assert_eq!(
+        c.players[0].supply.vegetable, 0,
+        "the owner does not gain from another seat's occupation"
+    );
+    assert_eq!(
+        c.players[1].supply.vegetable, 0,
+        "the acting seat does not own C068"
+    );
+}

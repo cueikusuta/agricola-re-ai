@@ -373,6 +373,11 @@ pub enum Detail {
     BakeWithSources {
         baking: Vec<crate::baking_capability::BakingSourceAllocation>,
     },
+    /// C140 包装の達人 (Packaging Artist): take a Bake Bread action instead of
+    /// a Minor Improvement action. Appended at the enum tail so existing
+    /// serialized details stay unchanged.
+    #[serde(rename = "substitute_bake_bread", alias = "SubstituteBakeBread")]
+    SubstituteBakeBread,
 }
 
 impl Detail {
@@ -596,6 +601,7 @@ pub enum ActionWindow {
     RoundStartAfterSetup,
     FeedingPhase { player: usize },
     RoundBoundary { player: usize },
+    OtherPlayerTurn { player: usize },
     Closed,
 }
 
@@ -618,6 +624,9 @@ impl ActionWindow {
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup
+            ) | (
+                Self::OtherPlayerTurn { .. },
+                crate::cards::AnytimeWindowKind::OtherPlayerTurn
             ),
         )
     }

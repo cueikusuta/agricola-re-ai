@@ -104,6 +104,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "After Major Improvement or House Redevelopment: pay 1 food to play 1 occupation. 農場の再開発 (FarmRedevelopment) is not a printed trigger. Implementation src/cards/per_card/c028.rs; the 1 food is charged additively like E131 市場長 (same printed wording) — see docs/rule-decisions.md 2026-12-26."
   }
 }

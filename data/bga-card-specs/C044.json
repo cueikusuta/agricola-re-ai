@@ -115,6 +115,8 @@
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Printed card confirms one reed plus a choice of two wood or two clay, and one printed point. The owner receives each scheduled food at the start of that round."
   }
 }

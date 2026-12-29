@@ -1807,6 +1807,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
         || is_ale_benches_offer(pending)
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
+        || (pending.player == 0 && is_returning_home_choice_offer(pending))
 }
 
 /// Whether `pending` is the minor-only child decision D102 opens after an
@@ -2438,19 +2439,16 @@ fn execute_sorted_queue(
                 if !can_afford(&game.public.players[effect.owner], cost) {
                     continue;
                 }
-                // D010 コウノトリの巣: never pause for a family-growth
-                // payment when an earlier effect in the same queue has
-                // already filled the last empty room; the acceptance path
-                // would otherwise fail in `apply_extra_action`.
-                if matches!(
-                    extra_action,
-                    Some(ExtraHomeAction::FamilyGrowth {
-                        requires_room: true
-                    })
-                ) && game.public.players[effect.owner].rooms()
-                    <= game.public.players[effect.owner].family as usize
-                {
-                    continue;
+                // Never offer a paid growth that the exact application
+                // cannot execute: family cap or an empty-room requirement,
+                // including earlier growth in the same returning-home queue.
+                if let Some(ExtraHomeAction::FamilyGrowth { requires_room }) = extra_action {
+                    let player = &game.public.players[effect.owner];
+                    if player.family >= 5
+                        || (*requires_room && player.rooms() <= player.family as usize)
+                    {
+                        continue;
+                    }
                 }
                 let remaining = effects[idx + 1..].to_vec();
                 let decision = build_returning_home_pending(
@@ -2890,6 +2888,15 @@ pub fn apply_returning_home_resolution(
                 let before_family = game.public.players[effect.owner].family;
                 apply_extra_action(&mut game.public, effect.owner, action)?;
                 crate::card_events::settle_family_growth(game, effect.owner, before_family)?;
+                if let ExtraHomeAction::ReturnStable { gain_goods, .. } = action {
+                    let grain = gain_goods.get(&Good::Grain).copied().unwrap_or(0);
+                    crate::card_events::settle_game_grain_receipt(
+                        game,
+                        effect.owner,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
             }
             if let Some((space, ws_effect)) = &opt.workerless_space {
                 apply_workerless_space_use(

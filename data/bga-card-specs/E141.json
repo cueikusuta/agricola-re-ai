@@ -111,6 +111,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Using Major Improvement space grants +1 vegetable; using Vegetable Seeds grants an optional additional Major or Minor Improvement action. Verified against Compendium v4.1."
   }
 }

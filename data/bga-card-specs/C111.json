@@ -83,6 +83,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Rule semantics confirmed by Compendium v4.1 and BGA wiki (?p=2978): before the start of each round (evaluated before round-start delayed food such as Well), if you have food >= current round number (e.g., 8+ food in round 8), gain 1 food. Held at needs_resolution solely until V02 predicate resource_at_least_expr + current_round are formally registered in the canonical vocabulary table."
   }
 }

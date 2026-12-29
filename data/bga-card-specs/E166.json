@@ -109,6 +109,8 @@
     "checked_by": "AI source comparison and gameplay integration review",
     "checked_on": "2026-12-22",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "ルール解釈は既存の docs/rule-decisions.md（2026-12-14 E帯照合）を引き継ぐ。 Agricola (Revised Edition) Unofficial Compendium v4.1 p.44 と BGA wiki ?p=2587 の二次資料を照合し、小劇場をエンジン上の TravelingPlayers として扱う。漁または小劇場の使用前累積食料が1以上なら、所有者は通常獲得食料1を対の累積スペースへ移し、牛1を得るか選べる。空のスペースでは選択肢を出さず、辞退時は通常獲得と両スペースを変更しない。実装は通常の after-worker 決定・再開経路を通り、受諾時の食料支払、牛の配置、対スペースへの加算を一括適用する。一次の印刷カード画像はリポジトリに含めない。カード番号166の人数適格はLookout公式2016改訂ルール（カード番号148–168の4人用規則）により4人戦限定とし、カード本文の前提条件とは分離して実装する。"
   }
 }
