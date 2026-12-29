@@ -10,7 +10,6 @@ const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
 // wood/clay choice.  The engine's own test expects a ChooseGain pause after the cost.
 test("E122: Cottar offers a wood or clay choice after a played improvement", {
   timeout: 120000,
-  skip: "Web /api/play returns 400 for the ChooseGain interruption after E122 (no wood/clay choice is shown)",
 }, async t => {
   const ctx = await prepare(t, ["E122", "E060"], ["E122", "E060"]);
   const {page, errors, api, reload} = ctx;
@@ -25,5 +24,11 @@ test("E122: Cottar offers a wood or clay choice after a played improvement", {
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
   assert.equal(played.view.decision?.type, "choose_gain");
+  const before = played.view.public.players[0].supply;
+  const chosen = await ctx.uiPost("/api/decision", () => page.locator("#chooseGainOption_1").click());
+  assert.equal(chosen.ok, true, chosen.text);
+  const after = chosen.view.public.players[0].supply;
+  assert.equal(after.clay, before.clay + 1);
+  assert.equal(after.wood, before.wood);
   assert.deepEqual(errors, []);
 });

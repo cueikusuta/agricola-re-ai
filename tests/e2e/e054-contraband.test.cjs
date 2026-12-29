@@ -9,7 +9,6 @@ const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./supp
 // the cost is paid and the turn completes with food unchanged.
 test("E054: Contraband offers paying 1 printed-cost building resource for 3 food", {
   timeout: 120000,
-  skip: "after a later minor improvement the E054 optional payment decision is not offered in the Web UI",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_E054", {wood: 3, food: 2});
   const ctx = await prepare(t, ["E054", "E077", setup], ["E054", "E077", "E2E_SETUP_E054"]);
@@ -30,5 +29,11 @@ test("E054: Contraband offers paying 1 printed-cost building resource for 3 food
   const second = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(second.ok, true, second.text);
   assert.equal(second.view.decision?.type, "spend_resource");
+  const woodBefore = second.view.public.players[0].supply.wood;
+  const foodBefore = second.view.public.players[0].supply.food;
+  const paid = await ctx.uiPost("/api/decision", () => page.locator("#spendResourceOption_0").click());
+  assert.equal(paid.ok, true, paid.text);
+  assert.equal(paid.view.public.players[0].supply.wood, woodBefore - 1);
+  assert.equal(paid.view.public.players[0].supply.food, foodBefore + 3);
   assert.deepEqual(errors, []);
 });

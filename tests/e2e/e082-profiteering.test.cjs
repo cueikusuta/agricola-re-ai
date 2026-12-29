@@ -9,7 +9,6 @@ const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./supp
 // has no Web route or control; using Day Laborer completes without offering it.
 test("E082: Profiteering exchanges 1 building resource for another after Day Laborer", {
   timeout: 120000,
-  skip: "the Web has no UI or API call for the E082 post-space building-resource exchange",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_E082", {wood: 1});
   const ctx = await prepare(t, ["E082", setup], ["E082", "E2E_SETUP_E082"]);
@@ -27,6 +26,12 @@ test("E082: Profiteering exchanges 1 building resource for another after Day Lab
   await ctx.openSpace("day_laborer");
   const worked = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(worked.ok, true, worked.text);
-  assert.ok(worked.view.decision, "the optional exchange choice is presented");
+  assert.equal(worked.view.decision?.type, "e082_exchange");
+  const before = worked.view.public.players[0].supply;
+  const exchanged = await ctx.uiPost("/api/decision", () => page.locator("#e082Option_0").click());
+  assert.equal(exchanged.ok, true, exchanged.text);
+  const after = exchanged.view.public.players[0].supply;
+  assert.equal(after.wood, before.wood - 1);
+  assert.equal(after.clay, before.clay + 1);
   assert.deepEqual(errors, []);
 });

@@ -9,7 +9,6 @@ const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./supp
 // wood / clay / reed / stone.
 test("E163: Patroness offers a building resource choice after playing a later occupation", {
   timeout: 120000,
-  skip: "playing an occupation after E163 auto-credits 1 wood without showing the choice decision",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_E163", {});
   const ctx = await prepare(t, ["E163", setup], ["E163", "E2E_SETUP_E163"]);
@@ -20,5 +19,10 @@ test("E163: Patroness offers a building resource choice after playing a later oc
   await reload();
   const played = await playOccupation(api, page, ctx, "E2E_SETUP_E163");
   assert.equal(played.decision?.type, "choose_gain");
+  const before = played.public.players[0].supply;
+  const chosen = await ctx.uiPost("/api/decision", () => page.locator("#chooseGainOption_1").click());
+  assert.equal(chosen.ok, true, chosen.text);
+  const after = chosen.view.public.players[0].supply;
+  assert.equal(after.clay, before.clay + 1);
   assert.deepEqual(errors, []);
 });

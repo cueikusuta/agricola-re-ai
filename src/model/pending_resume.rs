@@ -1202,6 +1202,45 @@ impl Game {
         }
     }
 
+    /// E082 不当利得 (Profiteering): apply the owner's optional post-Day-Laborer
+    /// exchange of one building resource for a distinct one. A null `give`
+    /// declines the optional exchange unchanged.
+    fn apply_e082_post_space_exchange(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::model::Good;
+        let give_value = payload
+            .get("give")
+            .cloned()
+            .ok_or("E082 give resource is required")?;
+        if give_value.is_null() {
+            return Ok(());
+        }
+        let give: Good =
+            serde_json::from_value(give_value).map_err(|_| "E082 give resource is invalid")?;
+        let receive: Good = serde_json::from_value(
+            payload
+                .get("receive")
+                .cloned()
+                .ok_or("E082 receive resource is required")?,
+        )
+        .map_err(|_| "E082 receive resource is invalid")?;
+        let seat = pending.player;
+        let choice = crate::card_special_ops::BuildingResourceExchangeChoice {
+            card_id: "E082".to_owned(),
+            give,
+            receive,
+        };
+        crate::card_special_ops::apply_post_space_building_resource_exchanges(
+            &mut self.public.players[seat],
+            crate::model::Space::DayLaborer,
+            &[choice],
+        )?;
+        Ok(())
+    }
+
     /// E167 酪農家 (Dairy Crier): apply one affected player's independent
     /// choice (`decision_owner: affected_player`), then either queue the
     /// next affected player in turn order or — when the queue empties —
@@ -3086,6 +3125,9 @@ impl Game {
                 }
                 if pending.is_c138_day_laborer_offer() {
                     return self.apply_c138_day_laborer_choice(pending, payload);
+                }
+                if pending.is_e082_exchange_offer() {
+                    return self.apply_e082_post_space_exchange(pending, payload);
                 }
                 if pending.is_e053_boar_spear_offer() {
                     return self.apply_e053_boar_spear_convert(pending, payload);
