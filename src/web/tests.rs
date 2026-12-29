@@ -12160,9 +12160,8 @@ fn a061_real_web_after_fields_choice_requires_baking_improvement_and_replays() {
 }
 
 /// Real B087 definition in a three-player Web fixture. The driver plays B087
-/// through Lessons, avoids Day Laborer during setup, and stops either at an
-/// ordinary player-0 Day Laborer turn or at the final worker of a harvest round.
-fn b087_web_ready_game(final_worker: bool) -> Game {
+/// through Lessons and stops at the final worker of a harvest round.
+fn b087_web_final_worker_game() -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 
     fn simple_action(game: &Game) -> Option<Action> {
@@ -12211,7 +12210,6 @@ fn b087_web_ready_game(final_worker: bool) -> Game {
             }
         }
     }
-    let start = if final_worker { 1 } else { 0 };
     (1..=64)
         .find_map(|seed| {
             let mut game = Game::with_cards_and_hands_with_start_player(
@@ -12224,7 +12222,7 @@ fn b087_web_ready_game(final_worker: bool) -> Game {
                     definitions: definitions.clone(),
                 },
                 hands.clone(),
-                start,
+                1,
             )
             .ok()?;
             for _ in 0..90 {
@@ -12234,11 +12232,7 @@ fn b087_web_ready_game(final_worker: bool) -> Game {
                     played
                         && game.public.active_player == 0
                         && game.legal_spaces().contains(&Space::DayLaborer)
-                        && (if final_worker {
-                            game.will_harvest_after_work()
-                        } else {
-                            !game.will_harvest_after_work()
-                        })
+                        && game.will_harvest_after_work()
                 };
                 if ready {
                     return Some(game);
@@ -12283,8 +12277,8 @@ fn fund_b087_web_player(game: &mut Game) {
 fn b087_real_web_nonfinal_choice_and_native_pending_save() {
     use crate::model::{House, Tile};
 
-    let mut game = b087_web_ready_game(false);
-    fund_b087_web_player(&mut game);
+    // Save import replays the log, so even the resource gains must be real actions.
+    let game = crate::cards::per_card_generated::b087::tests::real_3p_ready(&[]);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     session
@@ -12368,7 +12362,7 @@ fn b087_real_web_nonfinal_choice_and_native_pending_save() {
 fn b087_real_web_final_worker_choice_precedes_manual_harvest() {
     use crate::model::{House, Tile};
 
-    let mut game = b087_web_ready_game(true);
+    let mut game = b087_web_final_worker_game();
     fund_b087_web_player(&mut game);
     let before = game.public.players[0].clone();
     let workers = game.public.workers_placed[0];

@@ -58,7 +58,7 @@ pub fn card_definition() -> CardDefinition {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::card_definition;
     use crate::cards::{
         all_per_card_definitions, card_set_for_game, verified_band_a_cards, CardDefinition,
@@ -319,7 +319,7 @@ mod tests {
     /// MeetingPlace actions, and all resources are gathered through logged work
     /// actions. The returned game is ready for player 0 to use Day Laborer with
     /// enough goods for either a normal room or a normal renovation.
-    fn real_3p_ready(extras: &[&str]) -> Game {
+    pub(crate) fn real_3p_ready(extras: &[&str]) -> Game {
         let set = card_set_for_game(3, true);
         let mut named = vec!["B087", "D081"];
         named.extend_from_slice(extras);
