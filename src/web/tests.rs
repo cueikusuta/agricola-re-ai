@@ -11044,69 +11044,127 @@ fn after_worker_occupation_b028_actual_last_r4_e145_choice_and_manual_harvest() 
 
     let mut set = card_set_for_game(2, true);
     if set.definition("E145").is_none() {
-        set.definitions.push(crate::cards::card_definition("E145").unwrap());
+        set.definitions
+            .push(crate::cards::card_definition("E145").unwrap());
     }
     let named = ["B028", "E145"];
-    let mut hands = vec![named.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>(), vec![]];
+    let mut hands = vec![
+        named.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>(),
+        vec![],
+    ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set.definitions.iter().filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = if seat == 0 { 6 } else { 7 };
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
-        Config {players:2,seed:3913,additional_action_space_enabled:false},
-        set,hands,0,
-    ).unwrap();
-    a129_use_space(&mut game,0,Space::MeetingPlace,Detail::PlayMinor {card_id:"B028".into()});
-    a129_use_space(&mut game,1,Space::ClayPit,Detail::None);
-    a129_use_space(&mut game,0,Space::Forest,Detail::None);
-    a129_use_space(&mut game,1,Space::Fishing,Detail::None);
+        Config {
+            players: 2,
+            seed: 3913,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    a129_use_space(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B028".into(),
+        },
+    );
+    a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
+    a129_use_space(&mut game, 0, Space::Forest, Detail::None);
+    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
     for round in 2..=3 {
-        assert_eq!(game.public.round,round);
-        a129_use_space(&mut game,0,Space::ClayPit,Detail::None);
-        a129_use_space(&mut game,1,Space::Forest,Detail::None);
-        a129_use_space(&mut game,0,Space::ReedBank,Detail::None);
-        a129_use_space(&mut game,1,if round == 3 {Space::MeetingPlace} else {Space::DayLaborer},Detail::None);
+        assert_eq!(game.public.round, round);
+        a129_use_space(&mut game, 0, Space::ClayPit, Detail::None);
+        a129_use_space(&mut game, 1, Space::Forest, Detail::None);
+        a129_use_space(&mut game, 0, Space::ReedBank, Detail::None);
+        a129_use_space(
+            &mut game,
+            1,
+            if round == 3 {
+                Space::MeetingPlace
+            } else {
+                Space::DayLaborer
+            },
+            Detail::None,
+        );
     }
-    assert_eq!(game.public.round,4);
-    a129_use_space(&mut game,1,Space::ClayPit,Detail::None);
-    a129_use_space(&mut game,0,Space::ReedBank,Detail::None);
-    a129_use_space(&mut game,1,Space::Fishing,Detail::None);
+    assert_eq!(game.public.round, 4);
+    a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
+    a129_use_space(&mut game, 0, Space::ReedBank, Detail::None);
+    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
     assert!(game.will_harvest_after_work());
-    let before=game.public.players[0].supply.clone();
-    assert!(before.clay>0 && before.reed>0);
-    let forest=game.public.accumulations[&Space::Forest];
-    let mut session=Session::new(game.config.clone()).unwrap();
-    session.game=game;
-    session.play(&json!({"space":Space::Forest,"detail":Detail::None})).unwrap();
-    let view=session.view()["decision"].clone();
-    assert_eq!(view["type"],"after_worker_occupation");
-    assert_eq!(view["source_card"],"B028");
-    let id=view["decision_id"].as_u64().unwrap();
-    let options=view["options"].as_array().unwrap();
-    for selected in [None,Some(Clay),Some(Reed)] {
-        let index=selected.map(|good|options.iter().position(|option| option["card_id"]=="E145" && option["hint"]==json!({"double":good})).unwrap());
-        let mut branch=session.clone();
-        branch.resolve_decision(&json!({"decision_id":id,"choice_index":index})).unwrap();
-        let Some(PendingHarvest::Feeding(work))=&branch.pending else {panic!("manual feeding");};
-        let preview=work.preview(&branch.game,None).unwrap();
-        let owner=&preview.players[0];
-        assert_eq!(owner.supply.get(Wood),before.get(Wood)+forest-2*u32::from(selected.is_some()));
-        for good in [Clay,Reed] {
-            assert_eq!(owner.supply.get(good),before.get(good)*if selected==Some(good){2}else{1});
+    let before = game.public.players[0].supply.clone();
+    assert!(before.clay > 0 && before.reed > 0);
+    let forest = game.public.accumulations[&Space::Forest];
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "after_worker_occupation");
+    assert_eq!(view["source_card"], "B028");
+    let id = view["decision_id"].as_u64().unwrap();
+    let options = view["options"].as_array().unwrap();
+    for selected in [None, Some(Clay), Some(Reed)] {
+        let index = selected.map(|good| {
+            options
+                .iter()
+                .position(|option| {
+                    option["card_id"] == "E145" && option["hint"] == json!({"double":good})
+                })
+                .unwrap()
+        });
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"choice_index":index}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding");
+        };
+        let preview = work.preview(&branch.game, None).unwrap();
+        let owner = &preview.players[0];
+        assert_eq!(
+            owner.supply.get(Wood),
+            before.get(Wood) + forest - 2 * u32::from(selected.is_some())
+        );
+        for good in [Clay, Reed] {
+            assert_eq!(
+                owner.supply.get(good),
+                before.get(good) * if selected == Some(good) { 2 } else { 1 }
+            );
         }
-        assert_eq!(owner.played_cards.iter().any(|card|card=="E145"),selected.is_some());
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual breeding");};
-        let projected=work.preview(&branch.game,Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])})).unwrap();
-        assert_eq!(branch.game.public.round,5);
-        let saved=branch.export_save().unwrap();
-        let mut replay=Session::new(branch.game.config.clone()).unwrap();
+        assert_eq!(
+            owner.played_cards.iter().any(|card| card == "E145"),
+            selected.is_some()
+        );
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding");
+        };
+        let projected = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        let saved = branch.export_save().unwrap();
+        let mut replay = Session::new(branch.game.config.clone()).unwrap();
         replay.import_save(&saved).unwrap();
-        assert_eq!(replay.game.public,branch.game.public);
+        assert_eq!(replay.game.public, branch.game.public);
     }
 }
 

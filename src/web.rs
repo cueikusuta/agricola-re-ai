@@ -790,7 +790,10 @@ impl HarvestWork {
                             || a167_d074_order(p)
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
-                            || matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+                            || matches!(
+                                &p.kind,
+                                PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+                            )
                             || matches!(
                                 &p.kind,
                                 PendingKind::AfterCraftImprovementPlayOccupation { .. }
@@ -1378,7 +1381,12 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c152_interrupt(choice, space);
     }
-    if game.pending().is_some_and(|p| matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })) {
+    if game.pending().is_some_and(|p| {
+        matches!(
+            &p.kind,
+            PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+        )
+    }) {
         return game.preview_resume_after_worker_occupation(choice, space);
     }
     if game.pending().is_some_and(|p| {
