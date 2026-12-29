@@ -628,6 +628,54 @@ mod tests {
     }
 
     #[test]
+    fn d124_real_saved_storage_must_match_logged_replay() {
+        let mut game = d124_game_setup(true, false, false, 1246);
+        for action in [
+            Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: CARD.into() },
+            },
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            },
+        ] {
+            game.apply(action).unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.current_action_window(0), ActionWindow::OwnTurnBeforeWork);
+        let wood_before = game.public.players[0].supply.get(Good::Wood);
+        let stone_before = game.public.players[0].supply.get(Good::Stone);
+        game.apply_free(0, place_action(Good::Wood)).unwrap();
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_before - 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), stone_before + 1);
+        assert!(game.public.card_storage(0, CARD).unwrap().contains_unique(CardStorageItem::Good(Good::Wood)));
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+
+        // The omitted unique item would permit purchasing Stone for the same
+        // good again. Restamping this snapshot cannot make it canonical.
+        let mut forged = game.clone();
+        let storage = forged.public.card_storage.get_mut(&0).unwrap();
+        assert!(storage.remove(CARD).is_some());
+        if storage.is_empty() {
+            forged.public.card_storage.remove(&0);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved D124 storage"), "{error}");
+    }
+
+    #[test]
     fn d124_play_save_load_replay_integrity_hash_and_e124_e144_non_interaction() {
         // 1. Full real-game flow with no unlogged state mutations: seat 0 takes
         //    Forest (+wood) and plays D124 on Lessons; seat 1 takes DayLaborer

@@ -391,3 +391,110 @@ fn d020_real_late_farm_keeps_the_tile_without_a_legal_site() {
     let saved = game.save_json().unwrap();
     assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
 }
+
+#[test]
+fn d020_real_saved_field_tiles_must_match_logged_replay() {
+    use agricola_re_ai::cards::{card_set_for_game, CardKind};
+    use agricola_re_ai::engine::Action;
+    use agricola_re_ai::model::{Config, Game};
+
+    let set = card_set_for_game(2, true);
+    let featured = ["A111", "B121", "D020"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 20,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=2 {
+        assert_eq!(game.public.round, round);
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: if round == 1 { "A111" } else { "B121" }.into(),
+            },
+        );
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        let cell = game.detail_hints(Space::Farmland).plow_cells[0];
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell });
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+    }
+    assert_eq!(game.public.round, 3);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    let wood_before = game.public.players[0].supply.wood;
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "D020".into(),
+        },
+    );
+    assert_eq!(game.public.players[0].supply.wood, wood_before - 3);
+    assert_eq!(game.public.card_accumulations[&0]["D020"][&Good::Food], 2);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+
+    // One remaining tile is valid in isolation; only the logged play
+    // establishes that there must be two at this exact action boundary.
+    let mut forged = game.clone();
+    forged
+        .public
+        .card_accumulations
+        .get_mut(&0)
+        .unwrap()
+        .get_mut("D020")
+        .unwrap()
+        .insert(Good::Food, 1);
+    assert_eq!(forged.state_hash(), game.state_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved D020 field tiles"), "{error}");
+
+    work(&mut game, 1, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.round, 4);
+    let fields_before = game.public.players[0].farm_fields();
+    let cell = game.detail_hints(Space::Farmland).plow_cells[0];
+    work(&mut game, 0, Space::Farmland, Detail::Plow { cell });
+    assert_eq!(game.public.players[0].farm_fields(), fields_before + 3);
+    assert!(game
+        .public
+        .card_accumulations
+        .get(&0)
+        .is_none_or(|cards| !cards.contains_key("D020")));
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+}

@@ -26,6 +26,7 @@ CARD_PROFILE = (
     "card_catalog_validator",
     "card_impl_diff",
     "card_inventory_report",
+    "card_progress_projection",
     "card_reachability",
     "card_spec_diff",
     "card_status_drift",
