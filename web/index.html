@@ -950,7 +950,7 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
-const choosingC016=["c015_fences","c016_fences","b130_fences","b026_fences"].includes(decision?.type)&&decision.cancellable;
+const choosingC016=["c015_fences","c016_fences","b130_fences","b026_fences","b015_pasture"].includes(decision?.type)&&decision.cancellable;
 const saveBlocked=typeof state.save_blocker==="string";
 const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
@@ -1722,6 +1722,13 @@ if(decision.type==="b097_play"){
   b.onclick=()=>{openEditor("猟師の囲い：猪の配置","新しい牧場を含む農場から配置を選べます。","c015_market_placement","pig_market");workFields("pig_market",{});$("discard").value="0";attachFarmPicker("pig_market",false,decision.player_projection);};
   $("actions").append(b);
   if(decision.cancellable){const cancel=document.createElement("button");cancel.textContent="この手を取り消す";cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);}
+ }else if(decision.type==="b015_pasture"){
+  $("notice").textContent="工作台：獲得した木材だけで新しい牧場1つを建てられます（柵1本分無料）。";
+  const b=document.createElement("button");b.id="b015PastureDecision";b.textContent="牧場を選ぶ";
+  b.onclick=()=>{openEditor("工作台：牧場を建てる","新しい空きマスの牧場1つ。木材のみで支払います。","c016_fences",null);b015FenceFields(decision.hints);};
+  const d=document.createElement("button");d.textContent="辞退する";d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,detail:null});
+  $("actions").append(b,d);
+  if(decision.cancellable){const cancel=document.createElement("button");cancel.textContent="この手を取り消す";cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);}
  }else if(decision.type==="c015_fences"||decision.type==="c016_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"){
   const sibling=decision.type==="b130_fences";
   const agrarian=decision.type==="b026_fences";
@@ -2104,6 +2111,13 @@ function woodExpertPaymentField(quotes){
  }
  for(const control of [minor,kind,buy,mode,alternative])control?.addEventListener("change",refresh);
  refresh();
+}
+function b015FenceFields(fh){
+  add("新しい牧場のマス（例：2,3）","pastures","text","","空きマスから新しい牧場1つだけを指定");
+  const head=document.createElement("p");head.className="minor";head.textContent="獲得木材 "+fh.available_wood+" / 柵の残り "+fh.remaining_segments+" / 候補は木材のみで確定可能";$("fields").append(head);
+  const box=document.createElement("div");box.className="chips";
+  for(const p of fh.proposals||[]){const b=document.createElement("button");b.type="button";b.textContent="新規 "+p.cost_wood+"本 ("+p.pastures[0].join(",")+")";b.onclick=()=>{$("pastures").value=p.pastures[0].join(",");};box.append(b);}
+  $("fields").append(box);
 }
 function fenceFields(fh){add("牧場のマス（例：2,3;7,8）","pastures","text","","牧場ごとに ; で区切る。既存牧場を含む場合も新しい全区画を指定");add("移動後の家畜（例：羊:2;なし:0）","fenceAnimals","text","","指定した牧場順。空欄なら従来の配置を維持");if(fh&&fh.proposals&&fh.proposals.length){const head=document.createElement("p");head.className="minor";head.textContent="合法候補（全"+fh.proposals.length+"件・クリックで入力。手入力も可）: 残り柵 "+fh.remaining_segments+"本 / 木材 "+fh.available_wood+(fh.free_fence_wood?" + 無料"+fh.free_fence_wood:"");$("fields").append(head);const box=document.createElement("div");box.className="chips";fh.proposals.forEach(p=>{const b=document.createElement("button");b.type="button";b.dataset.kind=p.kind;b.dataset.multicell=p.pastures.some(r=>r.length>=2)?"true":"false";b.textContent=(p.kind==="split"?"分割":p.kind==="new"?"新規":"変更")+" "+p.cost_wood+"本 ("+p.pastures.map(r=>r.join(",")).join(" / ")+")";b.title="牧場: "+p.pastures.map(r=>r.join(",")).join(" / ");b.onclick=()=>{document.getElementById("pastures").value=p.pastures.map(r=>r.join(",")).join(";");const a=document.getElementById("fenceAnimals");a.value=p.occupancy&&p.occupancy.length?p.occupancy.map(o=>o.animal?(animals[o.animal]||o.animal)+":"+o.quantity:"なし:0").join(";"):"";};box.append(b);});$("fields").append(box);}}
 function buyFields(prefix){select("買う主要改善",prefix+"buy",[["","買わない"]].concat(Object.entries(improvements)));const seat=state?.decision?.player??state.public.active_player??0;const d025=(state.public.players[seat]?.played_cards??[]).includes("D025");select("支払い方法",prefix+"mode",[["Auto","通常（自動交換）"],["Pay","材料で支払う"]].concat(["fireplace2","fireplace3"].map(x=>["exchange_"+x,"手持ちの"+improvements[x]+"を交換"])).concat(d025?[["exchange_d025","魔女の踊り場をかまどとして返す"]]:[]));add("購入直後のパン焼き",prefix+"baking","text","","改善名:麦の個数（日本語名または内部ID）");}
@@ -2961,6 +2975,11 @@ function editorPayload(){
   }
   if(mode==="c016_fences"){
     const decision=state?.decision;
+    if(decision?.type==="b015_pasture"){
+      const region=pastures("pastures");
+      if(region.length!==1||!region[0].length)throw Error("新しい牧場を1つ選んでください。");
+      return {decision_id:decision.decision_id,detail:{Fence:{pastures:region}}};
+    }
     if(!["c015_fences","c016_fences","b130_fences","b026_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
     return {decision_id:decision.decision_id,detail:decision.type==="b130_fences"?workDetail("fencing"):workDetailWithPayments("fencing")};
   }
