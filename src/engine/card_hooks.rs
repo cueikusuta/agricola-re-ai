@@ -698,7 +698,7 @@ impl Game {
                             crate::baking_capability::on_play_bake_offer(
                                 &self.card_set,
                                 &self.public.players[player],
-                                action,
+                                action.space,
                                 card_index,
                                 effect_index,
                             )

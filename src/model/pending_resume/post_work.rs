@@ -315,7 +315,7 @@ impl Game {
                                     if let Some(dec) = crate::baking_capability::on_play_bake_offer(
                                         &card_set,
                                         &players[player],
-                                        &completion.action,
+                                        completion.action.space,
                                         card_index,
                                         effect_index,
                                     )

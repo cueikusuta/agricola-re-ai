@@ -232,9 +232,11 @@ mod tests {
 
 #[cfg(test)]
 mod live_tests {
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    use crate::cards::{card_definition, CardDefinition, CardKind, CardSet, PostPlayDestination};
     use crate::engine::action_grant_tests::draft;
     use crate::engine::{Action, Detail};
-    use crate::model::{Good, Improvement, RoundCard, Space, Supply, Tile};
+    use crate::model::{Config, Game, Good, Improvement, RoundCard, Space, Supply, Tile};
     use crate::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
 
     /// E130 played at Lessons, `round_card` revealed, four rooms for the
@@ -259,9 +261,8 @@ mod live_tests {
         if !game.public.revealed.contains(&round_card) {
             game.public.revealed.push(round_card);
             game.public.round = game.public.revealed.len() as u8;
-            let revealed = game.public.revealed.clone();
             game.hidden_round_deck
-                .retain(|card| !revealed.contains(card));
+                .retain(|card| !game.public.revealed.contains(card));
         }
         let initial = game.clone();
         game.apply(Action {
@@ -475,5 +476,191 @@ mod live_tests {
             .unwrap();
         assert!(matches!(step, Transition::Completed));
         assert_eq!(game.public.players[0].family, 3);
+    }
+
+    /// A filler card so a custom set satisfies `CardSet::validate`'s
+    /// seven-cards-per-kind-per-player floor without inventing a second real
+    /// card. Filler minors cost 1 wood: a player holding none never gets one
+    /// offered, which keeps the E130 candidate list exactly what the test
+    /// describes.
+    fn filler(kind: CardKind, index: usize) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: format!("E130_FILLER_{}_{}", kind as u8, index),
+            kind,
+            cost: match kind {
+                CardKind::Occupation | CardKind::MultiType => vec![],
+                CardKind::MinorImprovement => vec![(Good::Wood, 1)],
+            },
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    /// Issue #4152: E064 bought through E130's discounted improvement action
+    /// must still open its printed on-play bake. The action recorded for the
+    /// discount is the Wish for Children placement, not a minor purchase, so
+    /// the offer is identified by the replay cursor's played card with the
+    /// trigger space carried as a label. The opened offer survives a
+    /// save/reload and resolves exactly once.
+    #[test]
+    fn e130_discounted_e064_opens_the_on_play_bake_and_survives_save_load() {
+        const OVEN: &str = "E064";
+
+        let mut definitions = vec![
+            super::card_definition(),
+            card_definition(OVEN).expect("the real E064 definition"),
+        ];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for index in 0..13 {
+                definitions.push(filler(kind, index));
+            }
+        }
+        let set = CardSet { definitions };
+        set.validate(2)
+            .expect("the E130 + E064 game set must be valid");
+
+        let occupations = |range: std::ops::Range<usize>| -> Vec<String> {
+            range.map(|index| filler(CardKind::Occupation, index).id).collect()
+        };
+        let minors = |range: std::ops::Range<usize>| -> Vec<String> {
+            range
+                .map(|index| filler(CardKind::MinorImprovement, index).id)
+                .collect()
+        };
+        let mut seat0 = vec!["E130".to_owned()];
+        seat0.extend(occupations(0..6));
+        seat0.push(OVEN.to_owned());
+        seat0.extend(minors(0..6));
+        assert_eq!(seat0.len(), 14, "seat 0 deals seven occupations and seven minors");
+        let mut seat1 = occupations(6..13);
+        seat1.extend(minors(6..13));
+        assert_eq!(seat1.len(), 14, "seat 1 deals seven occupations and seven minors");
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![seat0, seat1],
+            0,
+        )
+        .expect("the E130 + E064 game must set up");
+        // The 2-person house starts with rooms at farm cells 0 and 5; adding
+        // cells 1 and 2 gives four rooms, so the Wish for Children room check
+        // passes for a 2-person household.
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].farm[2].tile = Tile::Room;
+        // Hand-rigged resources outside the event log (E130 setup precedent):
+        // 2 clay so E064 is affordable at one clay less, and 1 grain so the
+        // on-play bake can open.
+        game.public.players[0].supply.clay = 2;
+        game.public.players[0].supply.grain = 1;
+        if !game.public.revealed.contains(&RoundCard::FamilyGrowthWithRoom) {
+            game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+            game.public.round = game.public.revealed.len() as u8;
+            game.hidden_round_deck
+                .retain(|card| !game.public.revealed.contains(card));
+        }
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E130".into(),
+            },
+        })
+        .unwrap();
+        crate::engine::action_grant_tests::take(&mut game, Space::Fishing);
+        assert_eq!(game.public.active_player, 0);
+
+        let step = game
+            .apply_with_decisions(Action {
+                space: Space::FamilyGrowthWithRoom,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let Transition::Paused(pending) = step else {
+            panic!("E130 must open the discounted improvement offer");
+        };
+        assert_eq!(pending.player, 0);
+        let PendingKind::DiscountedImprovementAction { options, .. } = &pending.kind else {
+            panic!("expected the E130 discounted improvement offer");
+        };
+        let position = options
+            .iter()
+            .position(|option| matches!(option, MajorOrMinorOption::Minor { card_id, .. } if card_id == OVEN))
+            .expect("E064 must be offered at one clay less");
+        assert_eq!(
+            match options[position] {
+                MajorOrMinorOption::Minor { cost, .. } => cost.get(&Good::Clay),
+                _ => unreachable!("position is the E064 minor"),
+            },
+            Some(&1),
+            "2 clay - 1 in the chosen material"
+        );
+
+        game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(position),
+        })
+        .unwrap();
+
+        // The discount played E064 through the canonical minor-play path, and
+        // the AfterCardPlay scan opened the printed on-play bake of the new
+        // oven with the Wish for Children space as its trigger label.
+        let bake = game
+            .pending()
+            .expect("E064's on-play bake must open after the discount resolves");
+        assert!(matches!(
+            &bake.kind,
+            PendingKind::GrantedAction {
+                source_card,
+                action,
+                trigger_space,
+                optional,
+            } if source_card == OVEN
+                && *action == crate::turn_flow_ops::GrantedActionKind::BakeBread
+                && *trigger_space == Space::FamilyGrowthWithRoom
+                && *optional
+        ), "expected E064's optional Wish-for-Children bake grant, got {:?}", bake.kind);
+        assert_eq!(bake.context["minor_oven_on_play"], serde_json::json!(true));
+        assert!(game
+            .public
+            .players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == OVEN));
+        assert_eq!(
+            game.public.players[0].supply.clay, 1,
+            "the printed one-clay reduction"
+        );
+        assert_eq!(game.public.players[0].family, 3, "the space's own family growth still runs");
+
+        // The paused bake survives a save/reload and resolves once on the
+        // restored game: 1 grain through the SimpleOven slot yields 3 food.
+        let saved = game.save_json().expect("the paused bake must save");
+        let mut restored = serde_json::from_str::<Game>(&saved).expect("the paused bake must reload");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+        let food_before = restored.public.players[0].supply.food;
+        restored
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::BakeWithSources {
+                    baking: vec![BakingSourceAllocation {
+                        source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+                        grain: 1,
+                    }],
+                }),
+            })
+            .expect("the on-play bake must resolve on the restored game");
+        assert!(restored.pending.is_none(), "the bake decision is consumed");
+        assert_eq!(restored.public.players[0].supply.grain, 0);
+        assert_eq!(
+            restored.public.players[0].supply.food,
+            food_before + 3,
+            "the SimpleOven slot bakes 1 grain into 3 food"
+        );
+        restored.validate().expect("the resolved game must stay valid");
     }
 }
