@@ -427,8 +427,8 @@ class WorkflowContractTests(unittest.TestCase):
             summary = base / "summary.md"
             argv = [
                 "--mode", "required", "--scope-json", str(scope),
-                "--base-sha", BASE, "--head-sha", HEAD,
-                "--summary", str(summary),
+                "--base-sha", BASE, "--base-ref", "main",
+                "--head-sha", HEAD, "--summary", str(summary),
                 "--require-up-to-date", "--repo", "o/r", "--pr", "7",
                 "--base-advanced-policy", "retry",
             ]
@@ -477,8 +477,8 @@ class WorkflowContractTests(unittest.TestCase):
             summary = base / "summary.md"
             argv = [
                 "--mode", "required", "--scope-json", str(scope),
-                "--base-sha", BASE, "--head-sha", HEAD,
-                "--summary", str(summary),
+                "--base-sha", BASE, "--base-ref", "main",
+                "--head-sha", HEAD, "--summary", str(summary),
                 "--require-up-to-date", "--repo", "o/r", "--pr", "7",
                 "--base-advanced-policy", "retry",
             ]
