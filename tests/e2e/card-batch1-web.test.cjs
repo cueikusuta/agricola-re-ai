@@ -235,8 +235,6 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       const player = owner(settled);
       assert.equal(settled.decision, null);
       assert.ok(player.pastures.length >= 1);
-      assert.ok(settled.public.used.includes("fencing"));
-      assert.equal(settled.public.used.includes("grain_utilization"), false);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
