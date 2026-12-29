@@ -796,6 +796,8 @@ impl HarvestWork {
                             || d096_improvement_offer(p, p.id).is_some()
                             || d027_swap_view(p, p.id).is_some()
                             || after_worker_optional_offer(p, p.id).is_some()
+                            || a027_oven_offer(p, p.id).is_some()
+                            || d092_growth_offer(p, p.id).is_some()
                             || p.is_c003_offer()
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
