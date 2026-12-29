@@ -555,6 +555,11 @@ impl Game {
         if options.is_empty() {
             return None;
         }
+        let card_index = owner
+            .played_cards
+            .iter()
+            .position(|id| id == "E082")
+            .unwrap_or(0);
         let payload = serde_json::json!({
             "type": "e082_exchange",
             "card": "E082",
@@ -565,10 +570,14 @@ impl Game {
             player,
             crate::pending::PendingKind::Custom {
                 source_card: "E082".to_owned(),
-                payload: payload.clone(),
+                payload,
             },
             String::new(),
-            payload,
+            serde_json::json!({
+                "card_index": card_index,
+                "effect_index": 0,
+                "phase": "After",
+            }),
         ))
     }
 
