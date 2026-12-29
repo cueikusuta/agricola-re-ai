@@ -19,8 +19,12 @@ MAIN_STATES = {
     "implemented": "実装完了",
     "tested": "検証完了",
 }
-CARD_RE = re.compile(r"\b[A-E][0-9]{3}\b")
-CARD_PATH = re.compile(r"src/cards/per_card/([a-e][0-9]{3})\.rs\Z")
+# ASCII identifier boundaries permit card IDs next to Japanese text, but
+# never match the middle of a longer ASCII identifier or number.
+CARD_RE = re.compile(r"(?<![A-Za-z0-9_])[A-E][0-9]{3}(?![A-Za-z0-9_])")
+CARD_PATH = re.compile(r"src/cards/per_card/([A-Ea-e][0-9]{3})\.rs\Z")
+CARD_DECLARATION = re.compile(r"^[- ]*(?:Card|Cards)\s*[:：]", re.I)
+SUBMITTED_REVIEW_STATES = {"COMMENTED", "APPROVED", "CHANGES_REQUESTED"}
 SHA_RE = re.compile(r"[0-9a-f]{40}\Z")
 VERDICT = re.compile(r"^[- ]*判定[:：]\s*(不合格|合格|対象外)(?:\s|$|[（(])", re.M)
 SIGNATURE = re.compile(r"^Agent:\s*([^|\n]+)\|")
@@ -134,7 +138,25 @@ def review_states(pr):
         body = str(review.get("body") or "")
         match = VERDICT.search(body)
         signature = SIGNATURE.match(body)
-        if review.get("commit_id") != head or review.get("state") == "DISMISSED" or not match or not signature:
+        if (review.get("commit_id") != head
+                or review.get("state") not in SUBMITTED_REVIEW_STATES
+                or not match or not signature):
+            continue
+        # Pending drafts have no submitted_at; malformed timestamps or
+        # identity cannot constitute a publicly submitted review record.
+        submitted_at = review.get("submitted_at")
+        login = (review.get("user") or {}).get("login")
+        review_id = review.get("id")
+        if not isinstance(submitted_at, str) or not isinstance(login, str) or not login.strip():
+            continue
+        if type(review_id) is not int or review_id <= 0:
+            continue
+        try:
+            submitted = datetime.fromisoformat(submitted_at.replace("Z", "+00:00"))
+            if submitted.tzinfo is None:
+                continue
+            submitted_at = submitted.astimezone(timezone.utc).isoformat()
+        except ValueError:
             continue
         # GitHub's review commit identity alone does not authenticate a
         # stale copied verdict. Require exactly one matching target line.
@@ -144,8 +166,10 @@ def review_states(pr):
         if not any(heading in body for heading in ("## 独立レビュー判定", "## 独立再レビュー判定", "## 自己レビュー判定（Persistent 専用例外）")):
             continue
         actor = signature.group(1).strip()
-        identity = (review.get("user", {}).get("login"), actor)
-        record = {"id": review["id"], "actor": actor, "verdict": match.group(1), "at": review.get("submitted_at") or ""}
+        if not actor:
+            continue
+        identity = (login, actor)
+        record = {"id": review_id, "actor": actor, "verdict": match.group(1), "at": submitted_at}
         if identity not in latest or (record["at"], record["id"]) > (latest[identity]["at"], latest[identity]["id"]):
             latest[identity] = record
     return sorted(latest.values(), key=lambda item: (item["at"], item["id"]))
@@ -181,14 +205,18 @@ def project(snapshot):
         if pr.get("state") != "open":
             raise ValueError("non-open PR in open snapshot")
         head = sha(pr["head"]["sha"])
-        if not isinstance(pr.get("files"), list) or len(pr["files"]) != pr["changed_files"]:
-            raise ValueError("incomplete file inventory")
+        if (not isinstance(pr.get("files"), list)
+                or len(pr["files"]) != pr["changed_files"]
+                or len({f["filename"] for f in pr["files"]}) != len(pr["files"])):
+            raise ValueError("incomplete or duplicate file inventory")
         if not isinstance(pr.get("reviews"), list) or not isinstance(pr.get("checks"), list):
             raise ValueError(f"review/check inventory missing for PR #{pr.get('number')}")
-        declared = set(CARD_RE.findall(pr["title"]))
-        for line in str(pr.get("body") or "").splitlines():
-            if re.match(r"^[- ]*(?:Card|Cards)\s*:", line, re.I):
-                declared.update(CARD_RE.findall(line))
+        # A named Card/Cards field is the explicit target contract. Only
+        # fall back to title mentions if there is no explicit field at all.
+        declaration_lines = [line for line in str(pr.get("body") or "").splitlines()
+                             if CARD_DECLARATION.match(line)]
+        declared = ({cid for line in declaration_lines for cid in CARD_RE.findall(line)}
+                    if declaration_lines else set(CARD_RE.findall(pr["title"])))
         # A new production per-card source is direct candidate evidence;
         # a modified existing card file may merely be a supporting test.
         card_ids = {match.group(1).upper() for f in pr["files"]
@@ -197,6 +225,10 @@ def project(snapshot):
         if not card_ids:
             unclassified.append(pr["number"])
         records = review_states(pr)
+        # Only exact-head check runs can describe current CI. An absent or
+        # foreign head is shown as unverified, not success/failure/pending.
+        current_checks = latest_checks([c for c in pr["checks"] if c.get("head_sha") == head])
+        unverified_checks = sorted({c["name"] for c in pr["checks"] if c.get("head_sha") != head})
         negative = [r for r in records if r["verdict"] == "不合格"]
         positive = [r for r in records if r["verdict"] == "合格"]
         result = "要修正" if negative else ("合格記録あり" if positive else "未確認")
@@ -204,12 +236,19 @@ def project(snapshot):
                 "title": pr["title"], "draft": bool(pr["draft"]), "claims": claims(pr),
                 "hold": held(pr), "superseded": SUPERSEDED in labels(pr),
                 "mergeable_state": pr.get("mergeable_state"), "review": result, "reviews": records,
-                "checks_pending": sorted({c["name"] for c in latest_checks(pr["checks"]) if c["status"] != "completed"}),
-                "checks_failed": sorted({c["name"] for c in latest_checks(pr["checks"]) if c["conclusion"] in {"failure", "timed_out", "cancelled"}})}
+                "checks_pending": sorted({c["name"] for c in current_checks if c["status"] != "completed"}),
+                "checks_failed": sorted({c["name"] for c in current_checks if c["conclusion"] in {"failure", "timed_out", "cancelled"}}),
+                "checks_unverified": unverified_checks}
         for cid in card_ids:
             if cid not in by_card:
                 raise ValueError(f"unknown per-card source ID: {cid}")
-            by_card[cid].append(item)
+            # An added production file is direct candidate evidence even if
+            # omitted from a PR's explicit Card list, but do not transfer the
+            # PR's verdict to a card explicitly outside that review scope.
+            card_item = item if not declaration_lines or cid in declared else {
+                **item, "review": "未確認", "reviews": []
+            }
+            by_card[cid].append(card_item)
     for issue in issues:
         if issue.get("state") != "open":
             raise ValueError("non-open Issue in open snapshot")
@@ -252,6 +291,7 @@ def display(report):
                            + (" HOLD" if p["hold"] else "")
                            + (" CI失敗:" + ",".join(p["checks_failed"]) if p["checks_failed"] else "")
                            + (" CI中:" + ",".join(p["checks_pending"]) if p["checks_pending"] else "")
+                           + (" CI対象HEAD未確認:" + ",".join(p["checks_unverified"]) if p["checks_unverified"] else "")
                            for p in candidates)
         print(f"{row['card_id']} {row['name']}\t{row['status']}\t{'要修正' if row['needs_fix'] else '—'}\t{detail}")
     print("未分類PR（per_card実pathなし。推測でカードに対応させない）:", report["unclassified_prs"])

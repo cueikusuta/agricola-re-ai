@@ -3064,7 +3064,7 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             PendingResolution::Custom {
                 payload: json!({"purchase":null}),
             }
-        } else if pending.c071_sow_options().is_some() {
+        } else if pending.c071_sow_options().is_some() || pending.d115_sow_options().is_some() {
             // CPU default remains a genuine logged decline. Never consume a
             // human's sow choice while draining another player's harvest.
             PendingResolution::Custom {
@@ -3135,6 +3135,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_d102_minor_child(pending)
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
+            || pending.d115_sow_options().is_some()
         {
             return Ok(transition);
         }
@@ -3158,6 +3159,7 @@ pub(crate) fn finish_web_followups(
             || pending.asset_value_options().is_some()
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
+            || pending.d115_sow_options().is_some()
         {
             return finish_cpu_final_bonus(game);
         }
@@ -4805,6 +4807,19 @@ impl Session {
                         })).collect();
                     json!({"type":"c071_breeding_sow","player":0,"source_card":"C071",
                         "decision_id":pending.id,"options":pending.c071_sow_options(),"card_field_sites":fields})
+                }
+                PendingKind::HarvestDecisionWindow(_)
+                    if pending.player == 0 && pending.d115_sow_offer().is_some() =>
+                {
+                    let (max_fields, options) =
+                        pending.d115_sow_offer().expect("checked above");
+                    let fields: Vec<_> = self.game.public.players[0].card_fields.iter().enumerate()
+                        .flat_map(|(index,field)| field.slots.iter().enumerate().map(move |(slot,_)| {
+                            json!({"cell":crate::engine::card_field_sow_cell(index,slot),
+                                "card_id":field.spec.card_id,"slot":slot})
+                        })).collect();
+                    json!({"type":"d115_breeding_sow","player":0,"source_card":"D115",
+                        "decision_id":pending.id,"max_fields":max_fields,"options":options,"card_field_sites":fields})
                 }
                 PendingKind::HarvestDecisionWindow(_)
                     if pending.player == 0 && pending.is_d132_exemption_offer() =>
@@ -7686,6 +7701,27 @@ impl Session {
                     .is_some_and(|object| object.len() == 2 && object.contains_key("plantings"))
             {
                 return Err("現在の液体肥料の種まき選択ではありません。".into());
+            }
+            let plantings: Option<Vec<Plant>> =
+                serde_json::from_value(input["plantings"].clone()).map_err(|e| e.to_string())?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"plantings":plantings}),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.d115_sow_options().is_some() {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || !input
+                    .as_object()
+                    .is_some_and(|object| object.len() == 2 && object.contains_key("plantings"))
+            {
+                return Err("現在の飼い葉の栽培人の種まき選択ではありません。".into());
             }
             let plantings: Option<Vec<Plant>> =
                 serde_json::from_value(input["plantings"].clone()).map_err(|e| e.to_string())?;

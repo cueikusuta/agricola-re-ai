@@ -59,7 +59,7 @@ class ProjectionTests(unittest.TestCase):
         self.snapshot["ledger"]=self.snapshot["ledger"].replace("not_started","unknown",1)
         with self.assertRaises(ValueError): project(self.snapshot)
     def test_failure_not_auto_review(self):
-        self.snapshot["prs"][3]["checks"]=[{"name":"Rust","status":"completed","conclusion":"failure"}]
+        self.snapshot["prs"][3]["checks"]=[{"name":"Rust","status":"completed","conclusion":"failure","head_sha":"b"*40}]
         r=self.rows()["A007"]
         self.assertFalse(r["needs_fix"])
         self.assertEqual(r["candidates"][0]["checks_failed"],["Rust"])
@@ -76,8 +76,8 @@ class ProjectionTests(unittest.TestCase):
         self.assertFalse(self.rows()["A005"]["needs_fix"])
     def test_latest_checks_per_app(self):
         self.snapshot["prs"][3]["checks"]=[
-            {"id":1,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"failure"},
-            {"id":2,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"success"}]
+            {"id":1,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"failure","head_sha":"b"*40},
+            {"id":2,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"success","head_sha":"b"*40}]
         self.assertEqual(self.rows()["A007"]["candidates"][0]["checks_failed"],[])
     def test_missing_review_inventory_denied(self):
         del self.snapshot["prs"][0]["reviews"]
@@ -99,6 +99,67 @@ class ProjectionTests(unittest.TestCase):
         self.assertFalse(self.rows()["A001"]["needs_fix"])
         review["body"]+="\n- 対象HEAD: "+"b"*40+"\n- 対象HEAD: "+"c"*40
         self.assertFalse(self.rows()["A001"]["needs_fix"])
+    def test_only_submitted_review_states(self):
+        review = self.snapshot["prs"][0]["reviews"][0]
+        for state, submitted in [("PENDING", None), ("PENDING", "2026-12-29T00:00:00Z"),
+                                 ("DISMISSED", "2026-12-29T00:00:00Z"),
+                                 ("UNKNOWN", "2026-12-29T00:00:00Z"), ("COMMENTED", None),
+                                 ("COMMENTED", "not a timestamp"), ("COMMENTED", "2026-12-29")]:
+            with self.subTest(state=state, submitted=submitted):
+                review.update(state=state, submitted_at=submitted)
+                self.assertFalse(self.rows()["A001"]["needs_fix"])
+                self.assertEqual(self.rows()["A001"]["candidates"][0]["review"], "未確認")
+        for state in ["COMMENTED", "APPROVED", "CHANGES_REQUESTED"]:
+            review.update(state=state, submitted_at="2026-12-29T00:00:00Z")
+            self.assertTrue(self.rows()["A001"]["needs_fix"])
+    def test_pending_positive_cannot_hide_submitted_negative(self):
+        pr = self.snapshot["prs"][0]
+        pr["reviews"].append({**pr["reviews"][0], "id":2, "state":"PENDING", "submitted_at":None,
+                              "body":pr["reviews"][0]["body"].replace("不合格","合格")})
+        self.assertTrue(self.rows()["A001"]["needs_fix"])
+    def test_uppercase_stem_and_japanese_adjacent_id(self):
+        pr = self.snapshot["prs"][0]
+        pr["title"] = "カードA010を修復"
+        pr["files"][0]["filename"] = "src/cards/per_card/A010.rs"
+        row = self.rows()["A010"]
+        self.assertEqual(row["status"], "PR提出済")
+        self.assertTrue(row["needs_fix"])
+    def test_explicit_card_field_over_title_mention(self):
+        pr = self.snapshot["prs"][0]
+        pr.update(title="A001 with A005", body="Card: A001")
+        pr["files"].append({"filename":"src/cards/per_card/A005.rs","status":"modified"})
+        pr["changed_files"] = 2
+        self.snapshot["prs"][1]["reviews"] = []
+        self.assertTrue(self.rows()["A001"]["needs_fix"])
+        self.assertFalse(self.rows()["A005"]["needs_fix"])
+        self.assertEqual([p["number"] for p in self.rows()["A005"]["candidates"]], [2])
+    def test_added_auxiliary_file_not_review_target(self):
+        pr = self.snapshot["prs"][0]
+        pr.update(title="A001 with A010", body="Cards：A001")
+        pr["files"].append({"filename":"src/cards/per_card/A010.rs","status":"added"})
+        pr["changed_files"] = 2
+        row = self.rows()["A010"]
+        self.assertEqual(row["status"], "PR提出済")
+        self.assertFalse(row["needs_fix"])
+        self.assertEqual(row["candidates"][0]["review"], "未確認")
+    def test_duplicate_file_snapshot_denied(self):
+        pr = self.snapshot["prs"][0]
+        pr["files"].append(dict(pr["files"][0]))
+        pr["changed_files"] = 2
+        with self.assertRaises(ValueError):
+            project(self.snapshot)
+    def test_foreign_or_missing_check_head_not_current(self):
+        pr = self.snapshot["prs"][0]
+        pr["checks"] = [
+            {"id":1,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"failure","head_sha":"b"*40},
+            {"id":2,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"success","head_sha":"c"*40},
+            {"id":3,"app":{"id":7},"name":"Browser","status":"completed","conclusion":"failure","head_sha":"c"*40},
+            {"id":4,"app":{"id":7},"name":"Ledger","status":"in_progress","conclusion":None},
+        ]
+        candidate = self.rows()["A001"]["candidates"][0]
+        self.assertEqual(candidate["checks_failed"], ["Rust"])
+        self.assertEqual(candidate["checks_pending"], [])
+        self.assertEqual(candidate["checks_unverified"], ["Browser","Ledger","Rust"])
     def test_nonopen_denied(self):
         self.snapshot["prs"][0]["state"]="closed"
         with self.assertRaises(ValueError): project(self.snapshot)
