@@ -17180,3 +17180,63 @@ fn d096_web_offers_the_discounted_improvement_after_building_a_room() {
         other => panic!("unexpected option kind {other}"),
     }
 }
+
+#[test]
+fn c064_web_records_the_round_start_pay_plan_and_schedules_food() {
+    use crate::cards::{card_set_for_game, verified_round_start_cards};
+    use crate::model::Good;
+
+    let set = card_set_for_game(2, true);
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 64,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    let mut cards = game.card_set.card_set().clone();
+    if cards.definition("C064").is_none() {
+        let c064 = verified_round_start_cards()
+            .into_iter()
+            .find(|card| card.id == "C064")
+            .expect("C064 must be a verified round-start card");
+        cards.definitions.push(c064);
+        game.replace_card_set(cards);
+    }
+    game.public.players[0].played_cards.push("C064".into());
+    game.public.players[0].supply.set(Good::Grain, 2);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "c064_plan");
+    assert_eq!(decision["can_pay"], true);
+    let round = decision["decision_id"].as_u64().unwrap();
+    assert_eq!(round, u64::from(session.game.public.round) + 1);
+    assert!(session
+        .resolve_decision(&json!({"decision_id": round, "c064_pay": true}))
+        .is_ok());
+    assert!(session
+        .view()["decision"]
+        .as_object()
+        .is_none_or(|object| object.get("type").and_then(Value::as_str) != Some("c064_plan")));
+
+    let grain_before = session.game.public.players[0].supply.get(Good::Grain);
+    session.game.start_round().unwrap();
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before - 1
+    );
+    for target in round + 1..=round + 4 {
+        assert!(
+            session
+                .game
+                .delayed_well
+                .get(&(target as u8))
+                .is_some_and(|seats| seats.contains(&0)),
+            "round {target} keeps the scheduled food"
+        );
+    }
+}
