@@ -335,6 +335,7 @@ pub(crate) fn has_invalid_card_structure(
                         // sanity bound reports the neutral unit.
                         CardEffect::AfterOccupationBakeBread
                         | CardEffect::OnPlayBakeBread
+                        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
                         | CardEffect::HarvestFeedingBakeBread => 1,
                         CardEffect::ConvertAnimalToFoodBoar
                         | CardEffect::ConvertAnimalToFoodCattle
@@ -720,6 +721,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterTurnRetrainingSwapOffer => 1,
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
+                        | CardEffect::AfterTurnWoodPaidRefund { .. } => 1,
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,
                         // B028 林学教育 returns 2 wood; C028 教師机 (same
                         // variant, same decision shape) pays 1 food. The

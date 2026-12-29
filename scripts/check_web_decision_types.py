@@ -66,7 +66,6 @@ PENDING_KIND_ALLOWLIST = {
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
-    "ChooseAnimalPlacement": "existing pending kind without a Web view",
     "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
     "ChooseAnimalDouble": "existing pending kind without a Web view",
@@ -79,7 +78,6 @@ PENDING_KIND_ALLOWLIST = {
     "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
     "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
     "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
-    "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }

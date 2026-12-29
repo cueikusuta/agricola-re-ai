@@ -26,7 +26,7 @@ pub fn card_definition() -> CardDefinition {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
     use crate::model::{Config, Game, House, RoundCard, Space};
@@ -49,6 +49,10 @@ mod tests {
     // Use real hands and four rounds of work. Seat 1 also collects enough
     // clay and reed to renovate, independently of the owner's cards.
     fn round_five(with_ladder: bool) -> Game {
+        round_five_for(with_ladder, 0)
+    }
+
+    pub(crate) fn round_five_for(with_ladder: bool, owner: usize) -> Game {
         let set = card_set_for_game(4, true);
         let ids = ["C119", "D013", "D081"];
         let mut hands = vec![ids.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
@@ -65,6 +69,7 @@ mod tests {
                 hand.extend(pool.by_ref().take(7 - held).map(|card| card.id.clone()));
             }
         }
+        hands.rotate_right(owner);
         let mut game = (1..=64)
             .find_map(|seed| {
                 let game = Game::with_cards_and_hands_with_start_player(
@@ -75,18 +80,21 @@ mod tests {
                     },
                     set.clone(),
                     hands.clone(),
-                    0,
+                    owner,
                 )
                 .unwrap();
                 (game.hidden_round_deck.iter().rev().nth(3) == Some(&RoundCard::HouseRedevelopment))
                     .then_some(game)
             })
             .unwrap();
+        let work = |game: &mut Game, offset: usize, space, detail| {
+            self::work(game, (owner + offset) % 4, space, detail);
+        };
         for round in 1..=4 {
             assert_eq!(game.public.round, round);
             match round {
                 1 => {
-                    let before = game.public.players[0].supply.clone();
+                    let before = game.public.players[owner].supply.clone();
                     work(
                         &mut game,
                         0,
@@ -95,14 +103,16 @@ mod tests {
                             card_id: "C119".into(),
                         },
                     );
-                    let after = &game.public.players[0].supply;
+                    let after = &game.public.players[owner].supply;
                     assert_eq!(after.wood, before.wood + 1);
                     assert_eq!(after.clay, before.clay + 1);
                 }
                 2 | 3 => work(&mut game, 0, Space::ResourceMarket, Detail::None),
                 _ => work(&mut game, 0, Space::Fishing, Detail::None),
             }
-            other_workers(&mut game);
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+            work(&mut game, 2, Space::GrainSeeds, Detail::None);
+            work(&mut game, 3, Space::Copse, Detail::None);
             match round {
                 1 => work(
                     &mut game,
@@ -131,7 +141,7 @@ mod tests {
         game
     }
 
-    fn renovation() -> Action {
+    pub(crate) fn renovation() -> Action {
         Action {
             space: Space::HouseRedevelopment,
             detail: Detail::Renovate {
