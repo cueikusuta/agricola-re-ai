@@ -324,6 +324,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("issue_comment:", text)
         self.assertNotIn("edited, labeled", text)
         self.assertIn("ref: ${{ github.sha }}", text)
+        self.assertIn("fetch-depth: 0", text)
         self.assertNotIn("refs/pull/", text)
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
@@ -391,6 +392,9 @@ class WorkflowContractTests(unittest.TestCase):
             ), mock.patch.object(
                 module, "create_synthetic_merge_head", return_value="d" * 40
             ), mock.patch.object(
+                module, "refresh_scope_for_retry",
+                return_value=_scope(base_sha="c" * 40, head_sha=HEAD),
+            ), mock.patch.object(
                 module, "evaluate", return_value=(0, _scope(base_sha="c" * 40, head_sha=HEAD))
             ) as evaluate:
                 code = module.main(argv)
@@ -408,10 +412,58 @@ class WorkflowContractTests(unittest.TestCase):
             ), mock.patch.object(
                 module, "create_synthetic_merge_head", return_value="e" * 40
             ), mock.patch.object(
+                module, "refresh_scope_for_retry",
+                return_value=_scope(base_sha="c" * 40, head_sha=HEAD),
+            ), mock.patch.object(
                 module, "evaluate", return_value=(0, _scope(base_sha="c" * 40, head_sha=HEAD))
             ):
                 code = module.main(argv)
             self.assertEqual(code, 2)
+
+
+
+class SyntheticMergeTests(unittest.TestCase):
+    def test_merge_tree_creates_clean_synthetic_commit_from_two_tips(self):
+        import shutil
+        import subprocess
+
+        if shutil.which("git") is None:
+            self.skipTest("git not available")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            def git(*args, input_text=None):
+                return subprocess.run(
+                    ["git", *args], cwd=root, input=input_text,
+                    capture_output=True, text=True, check=True,
+                ).stdout.strip()
+            try:
+                git("init", "-q")
+            except subprocess.CalledProcessError:
+                self.skipTest("git init unavailable in this environment")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test")
+            (root / "a.txt").write_text("base\n", encoding="utf-8")
+            git("add", "a.txt")
+            git("commit", "-q", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            (root / "a.txt").write_text("head\n", encoding="utf-8")
+            git("add", "a.txt")
+            git("commit", "-q", "-m", "head")
+            head = git("rev-parse", "HEAD")
+            git("checkout", "-q", "-b", "base2", base)
+            (root / "b.txt").write_text("new base\n", encoding="utf-8")
+            git("add", "b.txt")
+            git("commit", "-q", "-m", "base2")
+            new_base = git("rev-parse", "HEAD")
+            old_root = module.ROOT
+            try:
+                module.ROOT = root
+                merge_sha = module.create_synthetic_merge_head(new_base, head)
+                tree = git("ls-tree", "-r", "--name-only", merge_sha)
+                self.assertIn("a.txt", tree)
+                self.assertIn("b.txt", tree)
+            finally:
+                module.ROOT = old_root
 
 
 if __name__ == "__main__":

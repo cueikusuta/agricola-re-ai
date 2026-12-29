@@ -118,7 +118,7 @@ def _ensure_commit(sha: str) -> None:
     if check.returncode == 0:
         return
     fetch = subprocess.run(
-        ["git", "fetch", "--no-tags", "--depth=1", "origin", sha],
+        ["git", "fetch", "--no-tags", "origin", sha],
         cwd=ROOT,
         capture_output=True,
     )
@@ -292,41 +292,71 @@ def create_synthetic_merge_head(base_sha: str, head_sha: str) -> str:
     written = subprocess.run(
         ["git", "hash-object", "-w", "-t", "commit", "--stdin"],
         cwd=ROOT,
-        input=content,
+        input=content.encode("utf-8"),
         capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
     )
     if written.returncode != 0:
         raise GateError(
-            f"cannot write temporary merge commit: {written.stderr.strip()[:300]}"
+            "cannot write temporary merge commit: "
+            f"{written.stderr.decode('utf-8', errors='replace').strip()[:300]}"
         )
-    merge_sha = written.stdout.strip()
+    merge_sha = written.stdout.decode("utf-8", errors="replace").strip()
     if not re.fullmatch(r"[0-9a-f]{40}", merge_sha):
         raise GateError("hash-object did not return a valid commit sha")
     return merge_sha
+
+
+def refresh_scope_for_retry(
+    repo: str, pr: int, base_ref: str, base_sha: str, head_sha: str
+) -> dict:
+    from scripts.ledger_pr_scope import resolve_github_pr_scope
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        body_file = root / "body.md"
+        body_file.write_text("", encoding="utf-8")
+        scope_json = root / "scope.json"
+        summary = root / "summary.md"
+        resolve_github_pr_scope(
+            repo,
+            pr,
+            head_sha,
+            base_sha,
+            base_ref,
+            body_file,
+            None,
+            summary,
+            scope_json,
+        )
+        if not scope_json.exists():
+            raise GateError("scope refresh did not produce a scope payload")
+        return json.loads(scope_json.read_text(encoding="utf-8"))
 
 
 def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int = 3) -> tuple[int, dict]:
     head_sha = args.head_sha or ""
     base_sha = args.base_sha or ""
     for _ in range(max_retries + 1):
-        _, current_base, status, behind_by = fetch_pr_base_state(
+        base_ref, current_base, status, behind_by = fetch_pr_base_state(
             args.repo, args.pr, head_sha
         )
-        eval_scope = dict(scope)
         if (
             current_base != base_sha
             or status not in ("ahead", "identical")
             or behind_by != 0
         ):
             base_sha = current_base
-            args.evaluate_head_sha = create_synthetic_merge_head(base_sha, head_sha)
+            eval_head_sha = create_synthetic_merge_head(base_sha, head_sha)
         else:
-            args.evaluate_head_sha = None
-        eval_scope["base_sha"] = base_sha
-        eval_scope["head_sha"] = head_sha
+            eval_head_sha = None
+        eval_scope = refresh_scope_for_retry(
+            args.repo, args.pr, base_ref, base_sha, head_sha
+        )
+        if eval_scope.get("kind") == "error" or eval_scope.get("error"):
+            raise GateError(
+                f"scope refresh failed for latest base/head: {eval_scope.get('error')}"
+            )
+        args.evaluate_head_sha = eval_head_sha
         rc, verdict = evaluate(eval_scope, args)
         _, latest_base, _, _ = fetch_pr_base_state(args.repo, args.pr, head_sha)
         if latest_base == base_sha:
