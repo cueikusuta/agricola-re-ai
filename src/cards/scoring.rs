@@ -278,15 +278,11 @@ pub fn all_player_end_game_bonuses_for_definitions(
                     AllPlayerScoreBonusRule::AllAnimalThresholds => players
                         .iter()
                         .map(|p| {
-                            let min_count = [
-                                Animal::Sheep,
-                                Animal::Boar,
-                                Animal::Cattle,
-                            ]
-                            .iter()
-                            .map(|animal| p.animal_count(*animal))
-                            .min()
-                            .unwrap_or(0);
+                            let min_count = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                                .iter()
+                                .map(|animal| p.animal_count(*animal))
+                                .min()
+                                .unwrap_or(0);
                             match min_count {
                                 0..=1 => 0,
                                 2 => 1,

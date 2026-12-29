@@ -295,9 +295,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterHarvestPlaceOnCard { .. } => {
             row(TriggerPhase::After, "after_harvest_place_on_card", &[])
         }
-        CardEffect::ReturningHomePlaceOnCard { .. } => {
-            row(TriggerPhase::After, "returning_home_place_on_card", &[RoundEnd])
-        }
+        CardEffect::ReturningHomePlaceOnCard { .. } => row(
+            TriggerPhase::After,
+            "returning_home_place_on_card",
+            &[RoundEnd],
+        ),
         CardEffect::AfterImprovementChooseGain { .. } => row(
             TriggerPhase::Interrupt,
             "after_improvement_choose_gain",
