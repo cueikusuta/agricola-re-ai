@@ -164,15 +164,26 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
-        // C011 動物園 (Wildlife Reserve): up to 1 sheep, 1 boar and 1 cattle.
-        holding(
-            "C011",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 2)],
-            1,
-            SlotKind::Mixed,
-            SlotCapacity::OnePerSpecies,
-        ),
+        // C011 動物園 (Wildlife Reserve): prerequisite 2 occupations; up to
+        // 1 sheep, 1 boar and 1 cattle on the card.
+        CardDefinition {
+            use_limit: None,
+            id: "C011".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Mixed,
+                    capacity: SlotCapacity::OnePerSpecies,
+                    unused_food_yield: false,
+                },
+            ],
+        },
         // C012 Cattle Farm: 1 cattle per pasture on the farm.
         holding(
             "C012",

@@ -415,8 +415,8 @@ mod verified_band_d_tests {
         )));
         assert_eq!(
             card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea,
-            "unchanged known gap (audit F-03/U-3): the printed card passes left"
+            crate::cards::PostPlayDestination::LeftNeighborHand,
+            "printed card passes left to the neighbour's hand"
         );
     }
 

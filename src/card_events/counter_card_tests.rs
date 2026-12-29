@@ -1163,10 +1163,19 @@ fn e031_places_reed_on_each_later_minor_improvement_play() {
         1,
         "one reed per later minor"
     );
+    assert_eq!(c.players[0].bonus_points, 1);
+    play_card(&mut c, "FILLER_MINOR");
+    play_card(&mut c, "FILLER_MINOR");
+    assert_eq!(
+        counter_of(&c, "E031", Good::Reed),
+        2,
+        "the reed reserve is capped by room count"
+    );
+    assert_eq!(c.players[0].bonus_points, 2);
     play_card(&mut c, "FILLER_OCC");
     assert_eq!(
         counter_of(&c, "E031", Good::Reed),
-        1,
+        2,
         "an occupation is not an improvement"
     );
 }
@@ -3355,7 +3364,7 @@ fn e031_real_saved_reed_reserve_must_match_logged_replay() {
     use crate::model::{Config, Game, Space};
 
     let set = card_set_for_game(2, true);
-    let featured = ["E031", "E052"];
+    let featured = ["E031", "A001"];
     assert!(featured.iter().all(|id| set.definition(id).is_some()));
     let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -3416,12 +3425,13 @@ fn e031_real_saved_reed_reserve_must_match_logged_replay() {
         0,
         Space::MeetingPlace,
         Detail::PlayMinor {
-            card_id: "E052".into(),
+            card_id: "A001".into(),
         },
     );
     // This is the existing later-improvement trigger, without changing
     // its separate optional-payment or scoring-cap semantics.
     assert_eq!(reserve(&game), 1);
+    assert_eq!(game.public.players[0].bonus_points, 1);
     assert_eq!(
         Game::load_json(&game.save_json().unwrap()).unwrap().public,
         game.public

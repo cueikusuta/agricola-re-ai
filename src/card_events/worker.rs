@@ -1297,7 +1297,13 @@ pub(super) fn handle_after_worker_gain_if_owns_animal(
 ) -> Result<EffectResult, String> {
     if trigger.space == Some(*space) {
         let p = &mut ctx.player;
-        if p.animal_count(*animal) > 0 {
+        // A066 judges "already owns" against the pre-action snapshot so
+        // animals taken by this same market use do not count.
+        let already_owns = trigger
+            .previous_player
+            .as_ref()
+            .is_some_and(|previous| previous.animal_count(*animal) > 0);
+        if already_owns {
             let next = p
                 .supply
                 .get(*good)

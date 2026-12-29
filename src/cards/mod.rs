@@ -4345,6 +4345,12 @@ pub enum CardEffect {
     },
     /// A097 Freshman replaces a bake with a free occupation.
     BeforeBakeBreadReplaceWithFreeOccupation,
+    /// C075 薪 (Firewood): at the returning-home phase of every round, place
+    /// `amount` of `good` from the general supply on this card.
+    ReturningHomePlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -6135,9 +6141,14 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ),
         (
             "B038",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::FutureBuildingSite,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(RoundFilter::range(1, 4)),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::FutureBuildingSite,
+                },
+            ],
         ),
         (
             "B100",

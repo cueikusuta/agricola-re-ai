@@ -565,6 +565,11 @@ fn c140_web_b097_round_space_offers_bake_substitute_only_when_legal() {
                 hand.retain(|id| id != card_id);
             }
         }
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "A016");
+        }
+        game.cards.undealt.retain(|id| id != "A016");
+        game.cards.hands[0].push("A016".into());
         if with_fireplace {
             game.public
                 .improvement_market

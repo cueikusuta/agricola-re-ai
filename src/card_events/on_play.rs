@@ -322,10 +322,10 @@ pub(super) fn handle_on_play_exchange(
             }
             crate::cards::ExchangeResource::Points => {
                 let next = p
-                    .card_points
+                    .bonus_points
                     .checked_add(total_receive as i32)
-                    .ok_or("card points overflow")?;
-                p.card_points = next;
+                    .ok_or("bonus points overflow")?;
+                p.bonus_points = next;
             }
         }
     }
