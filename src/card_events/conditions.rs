@@ -710,6 +710,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundBuildFencesIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
@@ -1617,6 +1618,7 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundBuildFencesIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }

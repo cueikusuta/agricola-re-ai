@@ -1697,6 +1697,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_build_stable_if_stone_house",
             &[RoundStart],
         ),
+        CardEffect::StartRoundBuildFencesIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_build_fences_if_stone_house",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => row(
             TriggerPhase::After,
             "start_round_buy_crops_if_harvest_round",

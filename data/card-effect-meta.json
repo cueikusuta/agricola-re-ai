@@ -1927,6 +1927,11 @@
       "tag": "stable_fertilizer_extra_harvest"
     },
     {
+      "variant": "StartRoundBuildFencesIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_build_fences_if_stone_house"
+    },
+    {
       "variant": "StartRoundBuildStableIfStoneHouse",
       "phase": "after",
       "tag": "start_round_build_stable_if_stone_house"

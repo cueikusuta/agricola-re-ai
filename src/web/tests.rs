@@ -632,6 +632,286 @@ fn a029_web_owner_choice_survives_round_end_and_save() {
     }
 }
 
+/// A web session with a stone-house E088 owner. Only the resources are
+/// injected here; the card is played and the house renovated through ordinary
+/// actions by the regression test below.
+fn e088_web_session() -> Session {
+    let mut session = Session {
+        game: Game::with_cards(
+            Config {
+                players: 2,
+                seed: 42,
+                additional_action_space_enabled: false,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .unwrap(),
+        mcts: false,
+        budget: 8,
+        pending: None,
+        draft: None,
+        clock_match_id: next_clock_match_id(),
+        clock: crate::game_clock::GameClock::from_preset(
+            2,
+            crate::game_clock::ClockPreset::Unlimited,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )
+        .unwrap(),
+    };
+    session.game.public.start_player = 0;
+    session
+}
+
+fn e088_cells(value: &Value) -> Vec<Vec<usize>> {
+    serde_json::from_value(value.clone()).expect("fence regions")
+}
+
+fn e088_edges(regions: &[Vec<usize>]) -> std::collections::BTreeSet<(u8, u8)> {
+    let mut edges = std::collections::BTreeSet::new();
+    for cells in regions {
+        edges.extend(crate::engine::boundary(cells));
+    }
+    edges
+}
+
+fn e088_tier(decision: &Value, wood: u32) -> Value {
+    decision["tiers"]
+        .as_array()
+        .expect("fence master tiers")
+        .iter()
+        .find(|tier| tier["wood"] == json!(wood))
+        .cloned()
+        .expect("the printed tier is offered")
+}
+
+#[test]
+fn e088_web_owner_chooses_the_exact_fence_layout() {
+    let mut session = e088_web_session();
+    let owner = &mut session.game.public.players[0];
+    owner.played_cards.push("E088".into());
+    owner.house = crate::model::House::Stone;
+    owner.supply.wood = 5;
+
+    session.game.start_round().unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "fence_master");
+    assert_eq!(decision["source_card"], "E088");
+    assert_eq!(decision["options"], json!([[3, 4]]));
+    let id = decision["decision_id"].as_u64().unwrap();
+    let tier = e088_tier(&decision, 3);
+    assert_eq!(tier["fences"], 4);
+    assert_eq!(tier["cost_wood"], 3, "the printed price is quoted");
+    let proposals = tier["proposals"].as_array().cloned().expect("proposals");
+    assert!(
+        proposals.len() > 1,
+        "the owner must be able to pick between several exact layouts"
+    );
+    assert!(proposals.iter().all(|p| p["cost_wood"] == json!(3)));
+
+    let original = session.game.state_hash();
+    for answer in [
+        json!({"decision_id":id + 1, "wood":3, "detail":{"Fence":{"pastures":proposals[0]["pastures"]}}}),
+        json!({"decision_id":id, "wood":2, "detail":{"Fence":{"pastures":proposals[0]["pastures"]}}}),
+        // A build must name the layout: the engine default is not a human choice.
+        json!({"decision_id":id, "wood":3}),
+        // A layout that does not add the printed four segments is refused.
+        json!({"decision_id":id, "wood":3, "detail":{"Fence":{"pastures":[[0, 1, 2, 3]]}}}),
+        json!({"decision_id":id, "wood":3, "detail":{"Plow":{"cell":0}}}),
+    ] {
+        assert!(
+            session.resolve_decision(&answer).is_err(),
+            "{answer} must fail"
+        );
+        assert_eq!(
+            session.game.state_hash(),
+            original,
+            "a refusal changes nothing"
+        );
+    }
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id":id, "wood":null}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.wood, 5);
+    assert!(decline.game.public.players[0].fences.is_empty());
+    assert!(!decline.game.has_pending());
+
+    // The second offered layout (not the engine's first) is what gets built.
+    let chosen = e088_cells(&proposals[1]["pastures"]);
+    let expected = e088_edges(&chosen);
+    // A second session from the same pause settles the same owner answer.
+    let mut replay = session.clone();
+    session
+        .resolve_decision(&json!({
+            "decision_id":id, "wood":3,
+            "detail":{"Fence":{"pastures":proposals[1]["pastures"]}}
+        }))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(
+        player.fences, expected,
+        "the owner's own regions are fenced"
+    );
+    assert_eq!(player.supply.wood, 2);
+    assert_eq!(player.pastures.len(), chosen.len());
+    assert!(!session.game.has_pending());
+    // The recorded resolution carries the exact layout for replay.
+    let recorded = json!(crate::engine::RecordedAction::PendingResolution {
+        player: 0,
+        decision_id: id,
+        resolution: crate::pending::PendingResolution::Custom {
+            payload: json!(
+                crate::round_boundary::RoundBoundaryResolution::BuildFences {
+                    wood: 3,
+                    detail: Some(Detail::Fence {
+                        pastures: chosen.clone(),
+                    }),
+                }
+            ),
+        },
+        from_resume: true,
+    });
+    assert!(
+        session
+            .game
+            .log
+            .events
+            .iter()
+            .any(|event| event.kind == "pending_resolution" && event.payload == recorded),
+        "the recorded resolution keeps the exact layout"
+    );
+    assert!(!player
+        .round_start_plans
+        .plans_by_card_and_round
+        .contains_key("E088"));
+
+    let replay_id = replay.view()["decision"]["decision_id"]
+        .as_u64()
+        .expect("the same decision id");
+    assert_eq!(replay_id, id);
+    replay
+        .resolve_decision(&json!({
+            "decision_id":replay_id, "wood":3,
+            "detail":{"Fence":{"pastures":proposals[1]["pastures"]}}
+        }))
+        .unwrap();
+    assert_eq!(replay.game.public, session.game.public);
+
+    // Next round the geometry allows the 3-fence tier; the owner still picks.
+    session.game.start_round().unwrap();
+    let next = session.view()["decision"].clone();
+    assert_eq!(next["type"], "fence_master");
+    let next_id = next["decision_id"].as_u64().unwrap();
+    let tier = e088_tier(&next, 2);
+    assert_eq!(tier["fences"], 3);
+    let proposals = tier["proposals"].as_array().cloned().expect("proposals");
+    let chosen = e088_cells(&proposals[proposals.len() - 1]["pastures"]);
+    let before = session.game.public.players[0].fences.clone();
+    let expected: std::collections::BTreeSet<(u8, u8)> =
+        before.union(&e088_edges(&chosen)).copied().collect();
+    session
+        .resolve_decision(&json!({
+            "decision_id":next_id, "wood":2,
+            "detail":{"Fence":{"pastures":proposals[proposals.len() - 1]["pastures"]}}
+        }))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(player.fences, expected);
+    assert_eq!(player.supply.wood, 0);
+    assert!(!session.game.has_pending());
+}
+
+#[test]
+fn e088_web_refuses_an_offer_owned_by_another_seat() {
+    let mut session = e088_web_session();
+    let other = &mut session.game.public.players[1];
+    other.played_cards.push("E088".into());
+    other.house = crate::model::House::Stone;
+    other.supply.wood = 5;
+    session.game.start_round().unwrap();
+    let pending = session.game.pending().cloned().expect("seat 1's offer");
+    assert_eq!(pending.player, 1);
+    assert_ne!(session.view()["decision"]["type"], "fence_master");
+    let id = pending.id;
+    assert!(session
+        .resolve_decision(&json!({
+            "decision_id":id, "wood":2,
+            "detail":{"Fence":{"pastures":[[0]]}}
+        }))
+        .is_err());
+    assert!(session.game.public.players[1].fences.is_empty());
+    assert!(session.game.public.players[1]
+        .played_cards
+        .iter()
+        .any(|card| card == "E088"));
+}
+
+#[test]
+fn e088_web_split_layouts_keep_the_animals_and_quote_the_printed_price() {
+    let mut session = e088_web_session();
+    let owner = &mut session.game.public.players[0];
+    owner.played_cards.push("E088".into());
+    owner.house = crate::model::House::Stone;
+    owner.supply.wood = 20;
+    // One occupied 3x2 pasture and no vacant land: every printed tier has to
+    // subdivide it, which needs an explicit animal allocation.
+    crate::engine::build_pastures_with_plan(owner, &[vec![2, 3, 4, 7, 8, 9]], None, None).unwrap();
+    owner.pastures[0].animal = Some(crate::model::Animal::Sheep);
+    owner.pastures[0].quantity = 8;
+    for cell in &mut owner.farm {
+        if matches!(cell.tile, crate::model::Tile::Empty) {
+            cell.tile = crate::model::Tile::Room;
+        }
+    }
+    let fences_before = owner.fences.clone();
+
+    for wood in [2u32, 3] {
+        let mut branch = session.clone();
+        branch.game.start_round().unwrap();
+        let decision = branch.view()["decision"].clone();
+        assert_eq!(decision["type"], "fence_master");
+        let id = decision["decision_id"].as_u64().unwrap();
+        let tier = e088_tier(&decision, wood);
+        let printed_fences = tier["fences"].as_u64().expect("printed fences") as usize;
+        let proposals = tier["proposals"].as_array().cloned().expect("proposals");
+        let split = proposals
+            .iter()
+            .find(|proposal| !proposal["occupancy"].is_null())
+            .expect("the split offers its animal allocation");
+        assert_eq!(split["cost_wood"], json!(wood));
+        let chosen = e088_cells(&split["pastures"]);
+        branch
+            .resolve_decision(&json!({
+                "decision_id":id, "wood":wood,
+                "detail":{"FenceDetailed":{
+                    "pastures":split["pastures"],
+                    "occupancy":split["occupancy"],
+                }}
+            }))
+            .unwrap();
+        let player = &branch.game.public.players[0];
+        assert!(fences_before.is_subset(&player.fences));
+        assert_eq!(
+            player.fences.len(),
+            fences_before.len() + printed_fences,
+            "the printed number of fences for this tier"
+        );
+        assert_eq!(player.animal_count(crate::model::Animal::Sheep), 8);
+        assert!(player.pastures.len() > 1);
+        for pasture in &player.pastures {
+            assert!(pasture.quantity <= player.pasture_capacity(pasture));
+        }
+        let chosen_edges = e088_edges(&chosen);
+        assert!(
+            chosen_edges.is_subset(&player.fences),
+            "the split uses the owner's regions"
+        );
+        assert!(!branch.game.has_pending());
+    }
+}
+
 #[test]
 fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {
     let mut session = Session {
