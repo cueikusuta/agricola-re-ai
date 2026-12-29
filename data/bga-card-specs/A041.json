@@ -86,7 +86,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Each Fireplace-to-Cooking-Hearth upgrade: gain 2 wood and 1 vegetable."
   }
