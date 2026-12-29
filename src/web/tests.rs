@@ -12406,8 +12406,14 @@ fn b087_real_web_final_worker_choice_precedes_manual_harvest() {
         };
         branch.resolve_decision(&input).unwrap();
         assert_eq!(branch.view()["harvest"]["phase"], "feeding");
-        assert_eq!(branch.game.public.workers_placed[0], workers + 1);
-        let player = &branch.game.public.players[0];
+        // Manual harvest stages the final placement until both plans are submitted.
+        assert_eq!(branch.game.public.workers_placed[0], workers);
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("expected manual feeding after B087")
+        };
+        let projected = work.final_work_projection(&branch.game).unwrap();
+        assert_eq!(projected.public.workers_placed[0], workers + 1);
+        let player = &projected.public.players[0];
         match choice {
             "none" => assert_eq!(player.house, House::Wood),
             "renovate" => assert_eq!(player.house, House::Clay),
@@ -12429,6 +12435,19 @@ fn b087_real_web_final_worker_choice_precedes_manual_harvest() {
             }
             _ => unreachable!(),
         }
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("expected manual breeding after B087")
+        };
+        let preview = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&preview.players[0])}))
+            .unwrap();
+        let committed = &branch.game.public.players[0];
+        assert_eq!(committed.house, player.house);
+        assert_eq!(committed.farm[site].tile, player.farm[site].tile);
     }
 }
 
