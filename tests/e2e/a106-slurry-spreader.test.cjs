@@ -40,8 +40,9 @@ test("A106: Slurry Spreader grants 2 food for a last grain and 1 food for a last
   assert.equal(view.public.players[0].farm[vegetableCell].tile.Field.remaining, 2);
 
   let firstHarvest = null;
-  let lastHarvest = null;
-  for (let guard = 0; guard < 300 && !lastHarvest; guard++) {
+  let lastPreview = null;
+  let lastFamily = null;
+  for (let guard = 0; guard < 300 && !lastPreview; guard++) {
     if (view.harvest) {
       const remaining = view.public.players[0].farm[grainCell].tile.Field.remaining;
       if (remaining === 2) {
@@ -49,13 +50,22 @@ test("A106: Slurry Spreader grants 2 food for a last grain and 1 food for a last
         assert.equal(view.harvest.preview.players[0].supply.food,
           view.public.players[0].supply.food,
           "the first harvest does not take the last crop, so A106 grants nothing");
-      } else {
-        lastHarvest = view;
-        assert.equal(view.harvest.preview.players[0].supply.food,
-          view.public.players[0].supply.food + 3,
-          "A106 grants 2 food for the last grain and 1 food for the last vegetable");
+        view = await finishHarvestApi(api, view);
+        assert.equal(view.public.players[0].supply.food,
+          firstHarvest.harvest.preview.players[0].supply.food
+            - 2 * firstHarvest.harvest.preview.players[0].family,
+          "the settled food after feeding matches the first-harvest preview");
+        continue;
       }
+      const previewFood = view.harvest.preview.players[0].supply.food;
+      const family = view.harvest.preview.players[0].family;
+      assert.equal(previewFood, view.public.players[0].supply.food + 3,
+        "A106 grants 2 food for the last grain and 1 food for the last vegetable");
       view = await finishHarvestApi(api, view);
+      assert.equal(view.public.players[0].supply.food, previewFood - 2 * family,
+        "the A106 food survives the harvest feeding in the settled state");
+      lastPreview = previewFood;
+      lastFamily = family;
       continue;
     }
     assert.equal(view.decision, null, `unexpected decision ${view.decision?.type}`);
@@ -63,9 +73,13 @@ test("A106: Slurry Spreader grants 2 food for a last grain and 1 food for a last
     assert.ok(action, `no action at round ${view.public.round}`);
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
-  assert.ok(firstHarvest && lastHarvest, "two harvests were observed");
+  assert.ok(firstHarvest && lastPreview, "two harvests were observed");
+  const settledFood = view.public.players[0].supply.food;
+  assert.equal(settledFood, lastPreview - 2 * lastFamily);
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("A106"));
+    assert.equal(loaded.public.players[0].supply.food, settledFood,
+      "the settled A106 food is restored after reload");
     assert.equal(loaded.public.players[0].supply.grain, view.public.players[0].supply.grain);
     assert.equal(loaded.public.players[0].supply.vegetable, view.public.players[0].supply.vegetable);
   });
