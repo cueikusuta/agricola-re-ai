@@ -2984,7 +2984,7 @@ const futureRoundLabel=action=>{
  if(!rule)return cardLabel(choice.card_id)+" ラウンドスペース配置";
  const pay=(rule.cost||[]).map(([g,n])=>goods[g]+n).join("・");
  const payload=rule.payload;
- const reward=payload?.good?goods[payload.good]+payload.amount
+ const reward=payload?.good?goods[payload.good.good]+payload.good.amount
   :payload?.animal?animals[payload.animal]+payload.amount
   :payload?.field_tile?"畑1":payload?.stable?"厩1":payload?.room?"部屋1":"印";
  const t=rule.targets||{};
