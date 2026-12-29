@@ -1658,6 +1658,13 @@ pub struct ScheduledHomeEffect {
     pub op: ReturningHomeOp,
 }
 
+#[derive(Serialize, Deserialize)]
+pub(crate) struct StrawHatParent {
+    pub home: Box<ReturningHomeContinuation>,
+    pub last_worker: usize,
+    pub manual_harvest: bool,
+}
+
 /// Typed continuation stored on `PendingDecision::continuation` when a
 /// returning-home or round-end effect pauses for player input.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3016,21 +3023,71 @@ pub fn apply_returning_home_resolution(
             let last_worker = game.public.active_player;
             game.public.active_player = owner;
             game.execute_worker_with_field_gains(&before, &second)?;
-            let (transition, _) = game.apply_post_work_card_effects(
+            let (transition, step) = game.apply_post_work_card_effects(
                 owner,
                 &second,
                 &before,
-                crate::engine::PostWorkMode::Commit(false),
+                crate::engine::PostWorkMode::Commit(true),
                 &goods,
                 &animals,
             )?;
-            game.public.active_player = last_worker;
-            if !matches!(transition, Transition::Completed) {
-                return Err("unresolved Straw Hat relocation follow-up choice".into());
-            }
             game.public
                 .returning_home
                 .increment_stage_use(&effect.card_id, effect.stage);
+            let child = match transition {
+                Transition::Completed => game.pending.take(),
+                Transition::Paused(child) => Some(*child),
+            };
+            if let Some(mut child) = child {
+                let Continuation::ReturningHome(home) = &pending.continuation else {
+                    return Err("missing Straw Hat home queue".into());
+                };
+                let index = |key: &str| child.context[key].as_u64().unwrap_or(0) as usize;
+                let after = crate::pending::ChainPosition {
+                    card_index: index("card_index"),
+                    effect_index: index("effect_index"),
+                };
+                let phase = if child.context["phase"] == "After" {
+                    crate::card_events::TriggerPhase::After
+                } else {
+                    crate::card_events::TriggerPhase::Interrupt
+                };
+                child.context["straw_hat_parent"] = serde_json::to_value(StrawHatParent {
+                    home: home.clone(),
+                    last_worker,
+                    manual_harvest: payload["manual_harvest"] == true,
+                })
+                .map_err(|err| err.to_string())?;
+                child.continuation = Continuation::PostWork {
+                    player: owner,
+                    resume: crate::pending::PostWorkResume {
+                        step: step.unwrap_or(crate::pending::ChainStep::AfterWorker),
+                        phase,
+                        after,
+                        space_applied: true,
+                    },
+                    completion: Box::new(crate::pending::WorkCompletion {
+                        action: second,
+                        previous_player: before,
+                        placement: Some(crate::pending::PlacementSnapshot {
+                            ordinal: game.public.workers_placed[owner],
+                            accumulations: goods,
+                            animal_accumulations: animals,
+                        }),
+                        harvest_plans: None,
+                        breeding_plans: None,
+                        site_manager_baked: false,
+                        a097_bake_cancelled: false,
+                        logged_before: String::new(),
+                    }),
+                };
+                child.id = game.next_decision_id;
+                game.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+                child.state_hash_before = game.state_hash();
+                game.pending = Some(child);
+            } else {
+                game.public.active_player = last_worker;
+            }
             Ok(())
         }
         (

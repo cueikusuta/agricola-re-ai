@@ -559,6 +559,7 @@ impl Game {
                             return Err(error);
                         }
                     }
+                    let parent = pending.context.get("straw_hat_parent");
                     match self.resume_post_work(
                         player,
                         resume,
@@ -570,7 +571,40 @@ impl Game {
                         },
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
-                    ) {
+                        parent.is_some(),
+                    )
+                    .and_then(|transition| {
+                        let Some(parent) = parent else {
+                            return Ok(transition);
+                        };
+                        if let Some(child) = self.pending.as_mut() {
+                            child.context["straw_hat_parent"] = parent.clone();
+                            return Ok(Transition::Paused(Box::new(child.clone())));
+                        }
+                        let parent: crate::returning_home::StrawHatParent =
+                            serde_json::from_value(parent.clone()).map_err(|e| e.to_string())?;
+                        if parent.last_worker >= self.public.players.len()
+                            || parent.home.stage
+                                != crate::returning_home::ReturningHomeStage::ReturningHomeStart
+                        {
+                            return Err("invalid Straw Hat parent".into());
+                        }
+                        self.public.active_player = parent.last_worker;
+                        let tail = crate::returning_home::resume_returning_home_continuation(
+                            self,
+                            *parent.home,
+                        )?;
+                        if matches!(tail, Transition::Completed) {
+                            if parent.manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
+                                return self.open_night_school_harvest();
+                            }
+                            self.finish_night_school_round()?;
+                            if let Some(next) = self.pending() {
+                                return Ok(Transition::Paused(Box::new(next.clone())));
+                            }
+                        }
+                        Ok(tail)
+                    }) {
                         Err(err) => {
                             // Restore all state on error
                             *self = state_snapshot;
@@ -708,6 +742,11 @@ impl Game {
                 };
 
                 let result = (|| {
+                    if crate::returning_home::is_straw_hat_offer(&pending) {
+                        if let Some(child) = self.pending() {
+                            return Ok(Transition::Paused(Box::new(child.clone())));
+                        }
+                    }
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {
                             if !child.is_b109_occupation_offer() {
