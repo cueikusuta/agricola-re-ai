@@ -477,14 +477,14 @@ impl Game {
         )
     }
 
-    /// Resolve an E069/E070 immediate field-phase choice before manual harvest.
+    /// Resolve an E069/E070 field choice or its queued C072 grant before manual harvest.
     pub(crate) fn preview_resume_immediate_card_field(
         &mut self,
         resolution: PendingResolution,
         space: Space,
     ) -> Result<Transition, String> {
         if !self.pending().is_some_and(|pending| {
-            (pending.is_e069_immediate_plow_offer() || pending.is_e070_immediate_resow_offer())
+            pending.is_immediate_card_field_sequence()
                 && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
                     if completion.action.space == space)
         }) {

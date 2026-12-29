@@ -14247,13 +14247,26 @@ fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
 /// occupations/minors for both seats, so the scenario plays ordinary real
 /// actions instead of injecting a played card or a planted card field.
 fn card_field_web_game(card: &str, seed: u64, prefix: &str) -> Game {
+    card_field_web_game_with_followup(card, seed, prefix, None)
+}
+
+fn card_field_web_game_with_followup(
+    card: &str,
+    seed: u64,
+    prefix: &str,
+    followup: Option<&str>,
+) -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 
-    let actual = card_set_for_game(2, true)
+    let pool = card_set_for_game(2, true);
+    let actual = pool
         .definition(card)
         .expect("the card joins the distribution pool")
         .clone();
     let mut definitions = vec![actual];
+    if let Some(id) = followup {
+        definitions.push(pool.definition(id).unwrap().clone());
+    }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for seat in 0..2 {
             for index in 0..7 {
@@ -14277,6 +14290,8 @@ fn card_field_web_game(card: &str, seed: u64, prefix: &str) -> Game {
                         format!("{prefix}_Occupation_{seat}_{index}"),
                         if seat == 0 && index == 0 {
                             card.to_owned()
+                        } else if let (0, 1, Some(id)) = (seat, index, followup) {
+                            id.to_owned()
                         } else {
                             format!("{prefix}_MinorImprovement_{seat}_{index}")
                         },
@@ -14636,4 +14651,106 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
     let mut restored = Session::new(accepted.game.config.clone()).unwrap();
     restored.import_save(&saved).unwrap();
     assert_eq!(restored.game.public, accepted.game.public);
+}
+
+#[test]
+fn c072_final_worker_after_e070_offers_improvement_then_manual_harvest() {
+    let script = CardFieldScript {
+        card: "E070",
+        occupations_needed: 2,
+        seed_space: Space::VegetableSeeds,
+        crop: crate::model::Crop::Vegetable,
+        prefix: "C072_WEB",
+    };
+    let mut game = card_field_web_game_with_followup("E070", 728, script.prefix, Some("C072"));
+    let mut occupations = 0;
+    let mut sown = false;
+    let mut changed_start_player = false;
+    loop {
+        assert!(!game.public.finished, "last-vegetable setup not reached");
+        let legal = game.legal_spaces();
+        let action = if game.public.active_player == 0 {
+            if game.will_harvest_after_work()
+                && planted_on_card(&game, "E070").is_some_and(|p| p.remaining == 1)
+            {
+                break;
+            }
+            if sown
+                && game.public.players[0].supply.grain == 0
+                && legal.contains(&Space::GrainSeeds)
+            {
+                Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                }
+            } else {
+                card_field_human_action(&game, &script, &mut occupations, &mut sown)
+            }
+        } else {
+            let space = if !changed_start_player
+                && game.public.players[0]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "E070")
+                && legal.contains(&Space::MeetingPlace)
+            {
+                changed_start_player = true;
+                Space::MeetingPlace
+            } else {
+                [
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                ]
+                .into_iter()
+                .find(|s| legal.contains(s))
+                .unwrap()
+            };
+            Action {
+                space,
+                detail: Detail::None,
+            }
+        };
+        game.apply(action).unwrap();
+    }
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session.play(&json!({"space":Space::MeetingPlace,"detail":Detail::PlayMinor { card_id:"C072".into() }})).unwrap();
+    let first = session.view()["decision"].clone();
+    assert_eq!(first["type"], "e070_immediate_resow");
+    for resow in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id": first["decision_id"], "resow": resow}))
+            .unwrap();
+        let offer = branch.view()["decision"].clone();
+        assert_eq!(offer["type"], "major_or_minor_improvement");
+        assert_eq!(offer["source_card"], "C072");
+        let option = offer["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|o| o["kind"] == "minor")
+            .unwrap();
+        let card = offer["options"][option]["card_id"].as_str().unwrap();
+        assert!(branch
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],"option":null}))
+            .is_err());
+        branch
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],"option":option}))
+            .unwrap();
+        assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+        card_field_answer_harvest(&mut branch, FeedingPlan::default());
+        assert!(branch.game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == card));
+        assert_eq!(planted_on_card(&branch.game, "E070").is_some(), resow);
+        let mut restored = Session::new(branch.game.config.clone()).unwrap();
+        restored
+            .import_save(&branch.export_save().unwrap())
+            .unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
 }

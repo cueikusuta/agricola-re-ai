@@ -1326,6 +1326,19 @@ impl PendingDecision {
         )
     }
 
+    pub(crate) fn is_c072_card_field_improvement(&self) -> bool {
+        self.context["after_immediate_field_phase"] == true
+            && matches!(&self.kind, PendingKind::MajorOrMinorImprovementAction {
+                source_card, declinable: false, ..
+            } if source_card == "C072")
+    }
+
+    pub(crate) fn is_immediate_card_field_sequence(&self) -> bool {
+        self.is_e069_immediate_plow_offer()
+            || self.is_e070_immediate_resow_offer()
+            || self.is_c072_card_field_improvement()
+    }
+
     /// C138 家畜餌やり (Animal Feeder): the owner's one-of-four choice after
     /// using Day Laborer (sheep, grain, buy boar, buy cattle).
     pub(crate) fn is_c138_day_laborer_offer(&self) -> bool {

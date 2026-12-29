@@ -399,11 +399,7 @@ impl Game {
                         // E069/E070/C072: queued follow-ups after an immediate
                         // field phase suspend the work step until settled.
                         || decision.is_e070_immediate_resow_offer()
-                        || (decision.context.get("after_immediate_field_phase").is_some()
-                            && matches!(
-                                decision.kind,
-                                crate::pending::PendingKind::MajorOrMinorImprovementAction { .. }
-                            ))
+                        || decision.is_c072_card_field_improvement()
                         // D096: the next improvement offer from a multi-room build.
                         || decision.is_d096_improvement_offer()
                         // A131: the next free-occupation-play offer of the

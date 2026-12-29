@@ -859,6 +859,7 @@ impl HarvestWork {
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
+                            || p.is_immediate_card_field_sequence()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
                             || crate::baking_capability::registered_legacy_bake_pending(
@@ -1393,7 +1394,7 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
-        .is_some_and(|p| p.is_e069_immediate_plow_offer() || p.is_e070_immediate_resow_offer())
+        .is_some_and(PendingDecision::is_immediate_card_field_sequence)
     {
         return game.preview_resume_immediate_card_field(choice, space);
     }
@@ -1798,7 +1799,15 @@ pub(crate) fn major_or_minor_improvement_answer(
     input: &Value,
     pending: &PendingDecision,
 ) -> Result<PendingResolution, String> {
-    check_construction_id(input, pending.id)?;
+    major_or_minor_answer_for_offer(input, pending, pending.id)
+}
+
+fn major_or_minor_answer_for_offer(
+    input: &Value,
+    pending: &PendingDecision,
+    offer_id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, offer_id)?;
     let PendingKind::MajorOrMinorImprovementAction {
         options,
         declinable,
@@ -2530,6 +2539,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         choice["decision_id"] = json!(id);
         return Some(choice);
     }
+    if decision.is_c072_card_field_improvement() {
+        return major_or_minor_improvement_view(decision, id);
+    }
     if is_renovation_work_choice(decision) {
         return match &decision.kind {
             PendingKind::ChooseTriggerOrder { triggers, .. } => Some(
@@ -2782,6 +2794,11 @@ impl Session {
             Some("d093_return_placed_person_home") => d093_answer(
                 input,
                 game.pending().ok_or("人物帰宅の選択がありません。")?,
+                *id,
+            )?,
+            Some("major_or_minor_improvement") => major_or_minor_answer_for_offer(
+                input,
+                game.pending().ok_or("現在の進歩選択ではありません。")?,
                 *id,
             )?,
             Some("e069_immediate_plow") => e069_immediate_plow_answer(
