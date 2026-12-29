@@ -3302,6 +3302,16 @@ impl Game {
         {
             return Err("saved animal placement offer differs from logged action replay".into());
         }
+        let c015_fence = |decision: &crate::pending::PendingDecision| {
+            matches!(&decision.kind, crate::pending::PendingKind::GrantedAction { source_card, .. }
+                if source_card == "C015")
+                || decision.is_c015_market_placement()
+        };
+        if (result.pending().is_some_and(c015_fence) || replayed.pending().is_some_and(c015_fence))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C015 fencing choice differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
@@ -3959,6 +3969,19 @@ impl Game {
                 *self.public.animal_accumulations.entry(space).or_default() += 1
             }
         }
+        // Dispatch consumes explicit plans (including Skip). Never offer them twice.
+        let planned_fencers: Vec<_> = self
+            .public
+            .players
+            .iter()
+            .filter_map(|p| {
+                p.round_start_plans
+                    .plans_by_card_and_round
+                    .get("E088")?
+                    .contains_key(&self.public.round)
+                    .then_some(p.id)
+            })
+            .collect();
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
         // for a new round: a round boundary is not part of one action's chain.
@@ -4124,7 +4147,7 @@ impl Game {
         }
         crate::a144_milestone::settle(self, &a144_before);
         if matches!(
-            crate::round_boundary::start_acquirer_offers(self)?,
+            crate::round_boundary::start_opening_offers(self, &planned_fencers)?,
             Transition::Paused(_)
         ) {
             return Ok(());

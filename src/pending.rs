@@ -1208,6 +1208,13 @@ impl PendingDecision {
         )
     }
 
+    pub(crate) fn is_c015_market_placement(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C015" && payload["type"] == "c015_market_placement")
+            && matches!(&self.continuation, Continuation::BeforeWork { player, completion, .. }
+                if *player == self.player && completion.action.space == crate::model::Space::PigMarket)
+    }
+
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
@@ -1319,6 +1326,16 @@ impl PendingDecision {
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_c015_market_placement() {
+            let PendingKind::Custom { payload, .. } = &self.kind else {
+                unreachable!()
+            };
+            let amount = payload["amount"].as_u64()?.try_into().ok()?;
+            let plan = crate::engine::AnimalPlan::discard_all(crate::model::Animal::Boar, amount);
+            return Some(PendingResolution::Custom {
+                payload: serde_json::to_value(plan).ok()?,
+            });
+        }
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
         }
@@ -1521,7 +1538,15 @@ impl PendingDecision {
             });
         }
 
-        if crate::round_boundary::acquirer_offer(self).is_some() {
+        if let Some(offer) = crate::round_boundary::opening_offer(self) {
+            if let crate::round_boundary::RoundBoundaryOfferKind::FenceMaster { options } =
+                offer.kind
+            {
+                let (wood, _) = options.first()?;
+                return Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "choice": "build_fences", "wood": wood }),
+                });
+            }
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "choice": "decline" }),
             });
