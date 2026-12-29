@@ -11884,9 +11884,10 @@ fn a061_real_web_after_fields_choice_requires_baking_improvement_and_replays() {
 /// ordinary player-0 Day Laborer turn or at the final worker of a harvest round.
 fn b087_web_ready_game(final_worker: bool) -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
-    use crate::policy::{DetailPolicy, SimpleDetails};
 
     fn simple_action(game: &Game) -> Option<Action> {
+        use crate::policy::{DetailPolicy, SimpleDetails};
+
         let obs = game.observation(game.public.active_player).ok()?;
         game.legal_spaces()
             .into_iter()
