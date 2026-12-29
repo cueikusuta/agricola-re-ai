@@ -46,6 +46,8 @@ async function verifyDeliveryReceipt(api, playedView, cardId, good, avoid = []) 
   const received = await advanceToRound(api, playedView, target, avoid);
   const consumed = outstandingBefore - outstanding(received, cardId, good);
   assert.ok(consumed > 0, `${cardId} consumes at least one scheduled delivery`);
+  assert.equal(deliveriesOf(received, cardId)[target], undefined,
+    `${cardId} clears its target round ${target} marker`);
   assert.equal(h.owner(received).supply[good] - supplyBefore, consumed,
     `${cardId} moves the consumed delivery into the supply`);
   return received;
@@ -209,10 +211,9 @@ const scenarios = {
     assert.ok(after.played_cards.includes("D057"));
     assert.equal(after.supply.wood, before.supply.wood - 1);
     assert.equal(after.supply.vegetable, before.supply.vegetable - 2);
-    const playRound = after.card_play_rounds["D057"];
     const deliveries = deliveriesOf(played.view, "D057");
     const expected = [];
-    for (let round = playRound + 1; round <= 14; round++) expected.push(round);
+    for (let round = played.view.public.round + 1; round <= 14; round++) expected.push(round);
     assert.deepEqual(Object.keys(deliveries).map(Number).sort((a, b) => a - b), expected);
     for (const round of expected) {
       assert.equal(deliveries[round].good.good, "food");
