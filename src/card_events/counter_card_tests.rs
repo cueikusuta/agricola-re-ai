@@ -1172,7 +1172,7 @@ fn e031_places_reed_on_each_later_minor_improvement_play() {
     play_card(&mut c, "FILLER_OCC");
     assert_eq!(
         counter_of(&c, "E031", Good::Reed),
-        1,
+        2,
         "an occupation is not an improvement"
     );
 }

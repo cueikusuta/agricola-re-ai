@@ -149,6 +149,12 @@ fn b013_wooden_room_cost_discount_vs_unplayed() {
 fn b037_on_play_food_and_printed_points() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 0).give_hand_card(0, "B037");
+    for cell in [1, 2, 3, 4, 6, 7] {
+        s.set_field(0, cell, None);
+    }
+    s.add_pasture(0, 0, vec![8, 9], Some(Animal::Sheep), 1)
+        .add_pasture(0, 1, vec![10, 11], Some(Animal::Boar), 1)
+        .add_pasture(0, 2, vec![12, 13], Some(Animal::Cattle), 1);
     s.play_minor("B037").expect("B037 plays");
     assert_eq!(s.good(0, Good::Food), 1);
     assert_eq!(s.player(0).card_points, 3);
