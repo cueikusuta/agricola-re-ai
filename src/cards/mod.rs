@@ -4343,6 +4343,8 @@ pub enum CardEffect {
         per: u32,
         refund: u32,
     },
+    /// A097 Freshman replaces a bake with a free occupation.
+    BeforeBakeBreadReplaceWithFreeOccupation,
 }
 
 impl CardEffect {
@@ -5404,6 +5406,7 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
+            CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {}
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}

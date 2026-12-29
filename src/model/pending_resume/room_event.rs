@@ -346,6 +346,18 @@ impl Game {
                     Transition::Paused(Box::new(child))
                 } else {
                     let mut completion = *completion;
+                    let mut stage = stage;
+                    if pending.is_a097_replacement_offer() {
+                        completion.a097_bake_cancelled = matches!(
+                            &resolution,
+                            PendingResolution::A097ReplaceBakeBreadWithFreeOccupation {
+                                detail: Some(_)
+                            }
+                        );
+                        if !completion.a097_bake_cancelled {
+                            stage = crate::pending::BeforeWorkStage::ActorBake;
+                        }
+                    }
                     if pending.is_c015_market_placement() {
                         let PendingResolution::Custom { payload } = &resolution else {
                             *self = state_snapshot;

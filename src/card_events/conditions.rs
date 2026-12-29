@@ -430,6 +430,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterHarvestBakeGain { .. }
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
         | CardEffect::HarvestFieldGain { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -1663,6 +1664,8 @@ fn harvest_condition_holds(
         CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
             trigger.site == EventKind::BeforeBakeBread && trigger.baked
         }
+        // A097: replacement is offered by dispatch_before_work_step.
+        CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => false,
         CardEffect::AfterBakeBreadOptionalExchange { .. } => {
             trigger.site == EventKind::AfterBakeBread && trigger.baked
         }
