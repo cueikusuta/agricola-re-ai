@@ -11,9 +11,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use agricola_re_ai::cards::{
-    card_set_for_game, CardDefinition, CardKind, PostPlayDestination,
-};
+use agricola_re_ai::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestination};
 use agricola_re_ai::model::{Config, Game, Good, Improvement, RoundCard, Space, Tile};
 
 const FIXTURE_OCC: &str = "FIXTURE_OCC";
@@ -71,7 +69,9 @@ fn playable(players: usize, seed: u64, featured: &[&str]) -> Game {
         .expect("fixture game must construct");
     game.public.start_player = 0;
     game.public.active_player = 0;
-    game.public.work_quota = (0..players).map(|seat| if seat == 0 { 2 } else { 0 }).collect();
+    game.public.work_quota = (0..players)
+        .map(|seat| if seat == 0 { 2 } else { 0 })
+        .collect();
     game.public.workers_placed = vec![0; players];
     game
 }
@@ -81,7 +81,11 @@ fn mark_played(game: &mut Game, id: &str) {
         hand.retain(|card| card != id);
     }
     game.cards.undealt.retain(|card| card != id);
-    if !game.public.players[0].played_cards.iter().any(|card| card == id) {
+    if !game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == id)
+    {
         game.public.players[0].played_cards.push(id.to_owned());
     }
 }
@@ -252,7 +256,12 @@ fn generate_card_batch1_fixtures() {
         set_supply(&mut game, &[(Good::Stone, 1), (Good::Food, 6)]);
         game.public.workers_placed[0] = 1;
         game.public.used.insert(Space::DayLaborer);
-        game.public.used_by_player = vec![BTreeSet::from([Space::DayLaborer]), BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
+        game.public.used_by_player = vec![
+            BTreeSet::from([Space::DayLaborer]),
+            BTreeSet::new(),
+            BTreeSet::new(),
+            BTreeSet::new(),
+        ];
         write_fixture(dir, "d108", &game);
     }
     // D146: taking 4 forest wood triggers the extra wood and food.
@@ -268,10 +277,17 @@ fn generate_card_batch1_fixtures() {
         let mut game = playable(4, 4813, &[]);
         mark_played(&mut game, "D165");
         set_revealed(&mut game, &[RoundCard::SheepMarket]);
-        game.public.animal_accumulations.insert(Space::SheepMarket, 1);
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 1);
         game.public.workers_placed[0] = 1;
         game.public.used.insert(Space::Lessons);
-        game.public.used_by_player = vec![BTreeSet::from([Space::Lessons]), BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
+        game.public.used_by_player = vec![
+            BTreeSet::from([Space::Lessons]),
+            BTreeSet::new(),
+            BTreeSet::new(),
+            BTreeSet::new(),
+        ];
         write_fixture(dir, "d165", &game);
     }
     // E045: played in round 5 schedules food on rounds 6, 8, 10, 12, 14.

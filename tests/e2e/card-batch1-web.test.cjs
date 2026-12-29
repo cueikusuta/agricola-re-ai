@@ -92,7 +92,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   execFileSync(
     "cargo",
-    ["test", "--locked", "--test", "card_batch1_fixtures", "generate_card_batch1_fixtures", "--", "--exact"],
+    ["test", "--locked", "--test", "tests_bundle_2", "generate_card_batch1_fixtures"],
     {
       cwd: path.resolve(__dirname, "../.."),
       env: {...process.env, AGRICOLA_BATCH1_FIXTURE_DIR: dir},
