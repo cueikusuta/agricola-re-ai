@@ -239,3 +239,63 @@ test("B024: lasso anytime declaration is offered in the Web on a round start", {
   assert.ok(options.some(option => /B024|投げ縄|lasso/.test(option)),
     "B024 must expose the lasso anytime declaration: " + JSON.stringify(options));
 });
+
+// Presentation regression with the actual registry definitions and the real
+// free-action editor. Inject only the display snapshot, not a gameplay save.
+test("C046 and D106 future-round labels describe payment, immediate score and truncated placements", {
+  timeout: 120000,
+}, async t => {
+  const page = await withPage(t);
+  const defs = await implementedDefinitions(page);
+  const ids = ["C046", "D106"];
+  const cards = ids.map(id => defs.get(id));
+  assert.ok(cards.every(Boolean));
+  await loadUi(page);
+  for (const round of [12, 13, 14]) {
+    const options = await page.evaluate(({cards, round}) => {
+      const prior = state;
+      try {
+        const actions = cards.map(card => ({
+          CardAnytime: {card_id: card.id, effect_index: card.effects.findIndex(e => e.Anytime), payload: "simple"},
+        }));
+        state = {...prior, public: {...prior.public, round},
+          card_definitions: cards,
+          free_action_hints: {convertible_crops: [], cookable_animals: [], future_round_placements: actions}};
+        openFree();
+        const picker = document.querySelector("#freeKind");
+        const options = [...picker.options].filter(option => option.value.startsWith("future-round:"));
+        return options.map(option => {
+          picker.value = option.value;
+          picker.dispatchEvent(new Event("change"));
+          return {label: option.textContent,
+            detail: document.querySelector("#freeExchangeDetail").textContent,
+            action: freeAction()};
+        });
+      } finally {
+        document.querySelector("#editor").close();
+        state = prior;
+      }
+    }, {cards, round});
+    assert.equal(options.length, 2);
+    // Independent wire-format expectation from AnytimePayload serde and the
+    // two canonical card definitions (their Anytime effect is index zero).
+    assert.deepEqual(options.map(option => option.action), [
+      {CardAnytime: {card_id: "C046", effect_index: 0, payload: "simple"}},
+      {CardAnytime: {card_id: "D106", effect_index: 0, payload: "simple"}},
+    ]);
+    assert.deepEqual(options.map(option => option.detail), options.map(option => option.label));
+    assert.match(options[0].label, /支払 野菜1.*即時ボーナス1点/);
+    assert.match(options[1].label, /支払 麦1/);
+    assert.doesNotMatch(options[1].label, /ボーナス/);
+    if (round === 12) {
+      assert.match(options[0].label, /ラウンド13・14に食料1/);
+      assert.match(options[1].label, /ラウンド14に食料4/);
+    } else if (round === 13) {
+      assert.match(options[0].label, /ラウンド14に食料1/);
+      assert.match(options[1].label, /予約なし/);
+    } else {
+      assert.match(options[0].label, /予約なし/);
+      assert.match(options[1].label, /予約なし/);
+    }
+  }
+});

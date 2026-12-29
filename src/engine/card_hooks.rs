@@ -1204,6 +1204,53 @@ impl Game {
             };
             return Ok((Transition::Paused(offer), Some(step)));
         }
+        if allow_pause
+            && self.pending.is_none()
+            && self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "A040")
+        {
+            let mut collected = 0u32;
+            for cell in 0..crate::model::FARM_CELLS {
+                let before = previous.farm[cell].clay_tokens;
+                if before > 0 && self.public.players[player].farm[cell].clay_tokens == 0 {
+                    collected = collected.saturating_add(before);
+                }
+            }
+            if collected > 0 {
+                let food = collected.saturating_mul(2);
+                let owner = &mut self.public.players[player];
+                if owner.supply.food >= food {
+                    owner.supply.food -= food;
+                    owner.supply.clay += collected;
+                    let option = crate::cards::ResolvedSpendOption {
+                        costs: vec![(Good::Clay, collected)],
+                        gain_goods: vec![(Good::Food, food)],
+                        gain_animal: None,
+                        gain_animals: Vec::new(),
+                        gain_points: 0,
+                        fence_cost: 0,
+                    };
+                    let pending = crate::pending::PendingDecision::new(
+                        0,
+                        player,
+                        crate::pending::PendingKind::SpendResource {
+                            source_card: "A040".to_owned(),
+                            options: vec![option],
+                            optional: true,
+                        },
+                        String::new(),
+                        serde_json::json!({ "card": "A040", "clay": collected }),
+                    );
+                    self.pending = Some(pending.clone());
+                    return Ok((
+                        Transition::Paused(Box::new(pending)),
+                        Some(crate::pending::ChainStep::AfterWorker),
+                    ));
+                }
+            }
+        }
         // E040 蜂の彫像 (Bee Statue): each time the owner uses the Day Laborer
         // space, take the top good of the five-token pile the card loaded on
         // play (bottom to top: vegetable, stone, grain, stone, grain). The

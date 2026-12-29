@@ -17245,3 +17245,68 @@ fn c064_web_records_the_round_start_pay_plan_and_schedules_food() {
         }));
     }
 }
+
+#[test]
+fn c151_granted_sow_action_is_offered_and_spent_through_the_web_free_action() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::Plant;
+    use crate::model::{Crop, Good, Tile};
+
+    let mut set = card_set_for_game(4, true);
+    if set.definition("C151").is_none() {
+        let c151 = crate::cards::verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C151")
+            .expect("C151 definition");
+        set.definitions.push(c151);
+    }
+    let mut game = Game::with_cards(
+        Config {
+            players: 4,
+            seed: 151,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    game.public.players[0].played_cards.push("C151".into());
+    game.public.players[0].farm[1].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[0].supply.set(Good::Grain, 1);
+    game.public.players[0].granted_sow_actions = 1;
+    game.public.players[0]
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".into(),
+            source_card: "C151".into(),
+        });
+    game.public.active_player = 0;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session.pending = None;
+    assert_eq!(session.view()["free_action_hints"]["granted_sow"], true);
+    session
+        .free(&json!({
+            "action": {
+                "Sow": {
+                    "plantings": [Plant {
+                        cell: 1,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }]
+                }
+            }
+        }))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].granted_sow_actions, 0);
+    assert!(matches!(
+        session.game.public.players[0].farm[1].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            ..
+        }
+    ));
+    assert_eq!(session.view()["free_action_hints"]["granted_sow"], false);
+}

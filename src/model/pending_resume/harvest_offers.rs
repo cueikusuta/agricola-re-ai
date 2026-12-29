@@ -3,6 +3,57 @@
 use super::super::*;
 
 impl Game {
+    pub(super) fn apply_e027_after_harvest_food_deposit_offer(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+        let owner = pending.player;
+        {
+            let player = self
+                .public
+                .players
+                .get_mut(owner)
+                .ok_or("invalid E027 owner")?;
+            if payload.offer.player != owner
+                || payload.offer.card_id != "E027"
+                || !payload.offer.optional
+                || !player.played_cards.iter().any(|id| id == "E027")
+                || self.card_set.definition("E027").is_none()
+            {
+                return Err("E027 deposit requires its played card offer".into());
+            }
+            if player.c108_next_harvest_skip.armed {
+                return Ok(());
+            }
+            if choice == HarvestDecisionChoice::Accept {
+                if player.supply.get(Good::Food) < 1 {
+                    return Err("E027 requires 1 food to place on the card".into());
+                }
+                player.supply.pay(Good::Food, 1)?;
+            }
+        }
+        if choice == HarvestDecisionChoice::Accept {
+            let bank = self
+                .public
+                .card_accumulations
+                .entry(owner)
+                .or_default()
+                .entry("E027".to_string())
+                .or_default();
+            let next = bank
+                .get(&Good::Food)
+                .copied()
+                .unwrap_or(0)
+                .checked_add(1)
+                .ok_or("resource overflow")?;
+            bank.insert(Good::Food, next);
+        }
+        Ok(())
+    }
+
     pub(super) fn apply_c113_after_harvest_purchase_offer(
         &mut self,
         pending: &PendingDecision,
