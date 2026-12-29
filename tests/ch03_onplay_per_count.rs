@@ -768,9 +768,9 @@ fn b037_eligible_player(food: u32) -> Player {
         };
     }
     for (id, animal, cells) in [
-        (0, Animal::Sheep, vec![8, 9]),
-        (1, Animal::Boar, vec![10, 11]),
-        (2, Animal::Cattle, vec![12, 13]),
+        (0, Animal::Sheep, vec![10]),
+        (1, Animal::Boar, vec![11]),
+        (2, Animal::Cattle, vec![12]),
     ] {
         player.pastures.push(Pasture {
             id,
@@ -869,9 +869,9 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
             };
         }
         for (id, animal, cells) in [
-            (0, Animal::Sheep, vec![8, 9]),
-            (1, Animal::Boar, vec![10, 11]),
-            (2, Animal::Cattle, vec![12, 13]),
+            (0, Animal::Sheep, vec![10]),
+            (1, Animal::Boar, vec![11]),
+            (2, Animal::Cattle, vec![12]),
         ] {
             p.pastures.push(Pasture {
                 id,
@@ -1155,11 +1155,6 @@ fn spec_cost_prereq_parity_with_verified_cards() {
                 }
             )));
         } else if id == "B037" {
-            // The spec's play prerequisites (field_count n=6 +
-            // all_animal_types) are deliberately unenforced: the
-            // CardRequirement vocabulary cannot express them yet, so the
-            // implementation keeps the play unguarded. Pin the gap instead
-            // of hiding it (same pattern as B007/C005 unresolved fields).
             assert_eq!(prerequisites.len(), 2, "B037: two prerequisites");
             assert_eq!(
                 prerequisites[0]["predicate"].as_str().unwrap(),
@@ -1170,13 +1165,18 @@ fn spec_cost_prereq_parity_with_verified_cards() {
                 prerequisites[1]["predicate"].as_str().unwrap(),
                 "all_animal_types"
             );
-            assert!(
-                !card
-                    .effects
-                    .iter()
-                    .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
-                "B037 hold: no prerequisite effect is attached yet"
-            );
+            assert!(card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(6)
+                }
+            )));
+            assert!(card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AllAnimalTypes
+                }
+            )));
         } else {
             assert!(
                 prerequisites.is_empty(),
