@@ -134,22 +134,35 @@ fn e106_web_decline_keeps_stock_and_closes_the_offer() {
     assert!(!session.game.has_pending());
 }
 
-
 fn e106_true_game(start: usize) -> Game {
     use crate::cards::{card_set_for_game, CardKind};
     let set = card_set_for_game(2, true);
     let mut hands = vec![vec!["E106".to_owned()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set.definitions.iter().filter(|card| card.kind == kind && card.id != "E106");
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "E106");
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if seat == 0 && kind == CardKind::Occupation { 6 } else { 7 };
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
     Game::with_cards_and_hands_with_start_player(
-        Config { players:2, seed:106, additional_action_space_enabled:false },
-        set, hands, start,
-    ).unwrap()
+        Config {
+            players: 2,
+            seed: 106,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        start,
+    )
+    .unwrap()
 }
 
 fn e106_assert_offer_and_invalid(session: &mut Session) -> u64 {
@@ -181,18 +194,33 @@ fn e106_actual_web_normal_work_owner_accept_decline_replay() {
     assert!(before.wood >= 2);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space":Space::Lessons,"detail":Detail::PlayOccupation{card_id:"E106".into()}})).unwrap();
+    session
+        .play(
+            &json!({"space":Space::Lessons,"detail":Detail::PlayOccupation{card_id:"E106".into()}}),
+        )
+        .unwrap();
     let id = e106_assert_offer_and_invalid(&mut session);
     let saved = session.export_save().unwrap();
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&saved).unwrap();
     assert_eq!(restored.view()["decision"]["type"], "e106_emergency_seller");
-    assert_eq!(restored.view()["decision"]["available"], session.view()["decision"]["available"]);
+    assert_eq!(
+        restored.view()["decision"]["available"],
+        session.view()["decision"]["available"]
+    );
     for take in [false, true] {
         let mut branch = session.clone();
-        branch.resolve_decision(&json!({"decision_id":id,"sell":{"wood":u32::from(take)}})).unwrap();
-        assert_eq!(branch.game.public.players[0].supply.wood, before.wood-u32::from(take));
-        assert_eq!(branch.game.public.players[0].supply.food,before.food+2*u32::from(take));
+        branch
+            .resolve_decision(&json!({"decision_id":id,"sell":{"wood":u32::from(take)}}))
+            .unwrap();
+        assert_eq!(
+            branch.game.public.players[0].supply.wood,
+            before.wood - u32::from(take)
+        );
+        assert_eq!(
+            branch.game.public.players[0].supply.food,
+            before.food + 2 * u32::from(take)
+        );
         assert_session_replay(&mut branch);
     }
 }
@@ -213,21 +241,44 @@ fn e106_actual_web_last_r4_worker_sells_before_manual_feeding() {
     let before = game.public.players[0].supply.clone();
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space":Space::Lessons,"detail":Detail::PlayOccupation{card_id:"E106".into()}})).unwrap();
+    session
+        .play(
+            &json!({"space":Space::Lessons,"detail":Detail::PlayOccupation{card_id:"E106".into()}}),
+        )
+        .unwrap();
     let id = e106_assert_offer_and_invalid(&mut session);
     for take in [false, true] {
         let mut branch = session.clone();
-        branch.resolve_decision(&json!({"decision_id":id,"sell":{"wood":2*u32::from(take)}})).unwrap();
-        let Some(PendingHarvest::Feeding(work)) = &branch.pending else { panic!("manual feeding must follow sale"); };
-        let preview = work.preview(&branch.game,None).unwrap();
-        assert_eq!(preview.players[0].supply.wood,before.wood-2*u32::from(take));
-        assert_eq!(preview.players[0].supply.food,before.food+4*u32::from(take));
-        assert!(preview.players[0].played_cards.iter().any(|card| card == "E106"));
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else { panic!("manual breeding"); };
-        let projected = work.preview(&branch.game,Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])})).unwrap();
-        assert_eq!(branch.game.public.round,5);
+        branch
+            .resolve_decision(&json!({"decision_id":id,"sell":{"wood":2*u32::from(take)}}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding must follow sale");
+        };
+        let preview = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            preview.players[0].supply.wood,
+            before.wood - 2 * u32::from(take)
+        );
+        assert_eq!(
+            preview.players[0].supply.food,
+            before.food + 4 * u32::from(take)
+        );
+        assert!(preview.players[0]
+            .played_cards
+            .iter()
+            .any(|card| card == "E106"));
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding");
+        };
+        let projected = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 5);
         assert_session_replay(&mut branch);
     }
 }

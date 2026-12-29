@@ -2506,7 +2506,9 @@ fn e106_answer(
     id: u64,
 ) -> Result<PendingResolution, String> {
     if input.get("decision_id").and_then(Value::as_u64) != Some(id)
-        || !input.as_object().is_some_and(|obj| obj.keys().all(|key| key == "decision_id" || key == "sell"))
+        || !input
+            .as_object()
+            .is_some_and(|obj| obj.keys().all(|key| key == "decision_id" || key == "sell"))
     {
         return Err("現在の急ぎの売り手の選択ではありません。".into());
     }
