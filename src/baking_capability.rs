@@ -1,7 +1,9 @@
 //! Printed baking capabilities. A card slot is not a physical major improvement:
 //! it must never enter the market or the player's major-improvement collection.
 //! Minor slots are tied to the actual held card definitions. The normal work
-//! and granted on-play bake endpoints still require their own typed wiring.
+//! and granted on-play bake endpoints carry their own typed wiring, and since
+//! Issue #4150 the registry deals every MinorBakingSlot card (E063/E064/A060/
+//! D059) through the normal pool.
 
 use crate::model::Improvement;
 
@@ -816,14 +818,13 @@ pub(crate) mod tests {
         use crate::cards::{card_set_for_game, CardKind};
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Space};
-        // Use real catalog definitions in an explicit held fixed-deal test,
-        // not a normal random deal or injected played-card/market piece.
+        // Issue #4150: E063/E064 are back in the normal deal pool, so this
+        // explicit fixed-deal test takes their real catalog definitions
+        // straight from the set instead of injecting them by hand.
         let ids = ["E063", "E064"];
         let mut set = card_set_for_game(2, true);
         for id in ids {
-            assert!(set.definition(id).is_none());
-            set.definitions
-                .push(crate::cards::card_definition(id).unwrap());
+            assert!(set.definition(id).is_some(), "{id} is dealt normally");
         }
         if grant && set.definition("E115").is_none() {
             set.definitions
@@ -923,7 +924,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn actual_minor_oven_ownership_is_held_from_deals_and_quotes_only_after_play() {
+    fn minor_oven_ownership_is_available_from_deals_and_quotes_only_after_play() {
         use crate::model::Game;
         use crate::predicate_expr::{CountSource, PredicateContext};
         let registry = crate::registry::build_default_registry().unwrap();
@@ -932,7 +933,7 @@ pub(crate) mod tests {
             let pool = crate::registry::CardPool::new(&registry, players);
             for id in ids {
                 let card = registry.get_by_external(id).expect("typed held definition");
-                assert!(!pool.contains(card.id));
+                assert!(pool.contains(card.id), "{id} is in the normal deal pool");
             }
         }
 
@@ -1173,8 +1174,10 @@ pub(crate) mod tests {
                 hand.extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
             }
         }
-        assert!(set.definition("E063").is_none());
-        assert!(set.definition("E064").is_none());
+        // Issue #4150: E063/E064 are part of the normal set now; their presence
+        // does not affect this E115 grant isolation check.
+        assert!(set.definition("E063").is_some());
+        assert!(set.definition("E064").is_some());
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
@@ -1474,8 +1477,8 @@ pub(crate) mod tests {
 
         let opponent = 1 - owner;
         let mut set = card_set_for_game(2, true);
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
+        // Issue #4150: E064 is part of the normal set; the featured sort below
+        // still places it in the owner's fixed deal.
         let featured = ["B025", "E064", "A104"];
         set.definitions
             .sort_by_key(|card| !featured.contains(&card.id.as_str()));
@@ -1559,9 +1562,8 @@ pub(crate) mod tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set = card_set_for_game(2, true);
-        assert!(set.definition("E064").is_none());
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
+        // Issue #4150: E064 is part of the normal set; no manual push.
+        assert!(set.definition("E064").is_some());
         let required = ["A104", "A105", "A024", "E064"];
         set.definitions
             .sort_by_key(|card| !required.contains(&card.id.as_str()));
@@ -1693,8 +1695,9 @@ pub(crate) mod tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set = card_set_for_game(3, true);
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
+        // Issue #4150: E064 is part of the normal set; the featured sort below
+        // still places it in the fixed deal.
+        assert!(set.definition("E064").is_some());
         let featured = ["B130", "E064"];
         set.definitions
             .sort_by_key(|card| !featured.contains(&card.id.as_str()));
