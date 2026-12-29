@@ -30,6 +30,7 @@ CARD_PROFILE = (
     "card_reachability",
     "card_spec_diff",
     "card_status_drift",
+    "card_test_statuses",
     "card_verification_blockers",
     "card_zone_vocabulary_contract",
     "ci_data_specs_unit_tests",

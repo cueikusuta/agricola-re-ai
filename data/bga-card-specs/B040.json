@@ -118,6 +118,8 @@
     "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Confirmed -1 printed VP, Req 2 occupations, and Fishing/Reed Bank trigger granting +1 grain and +1 wood using established vocabulary. See docs/rule-decisions.md."
   }
 }
