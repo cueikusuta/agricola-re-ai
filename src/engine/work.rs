@@ -610,7 +610,7 @@ impl Game {
         }
         // A094 starts a new turn even though the same seat acts again.
         if !repeat && !simultaneous_repeat {
-            crate::cards::per_card_generated::d074::settle_d074(&mut self.public.players[current]);
+            crate::cards::per_card_generated::d074::close_turn(&mut self.public);
         }
         if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;

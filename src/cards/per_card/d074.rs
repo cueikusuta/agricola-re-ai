@@ -46,11 +46,32 @@ pub(crate) fn record_payment(player: &mut Player, paid: u32) {
     }
 }
 
+pub(crate) fn discard_payment(player: &mut Player) {
+    player.special_ops.d074_wood_paid_this_turn = 0;
+    player.special_ops.d074_qualifying_this_turn = false;
+}
+
+// Only the active seat has a work turn. Returning-home and harvest
+// continuations may re-enter this boundary after the last turn closed.
+pub(crate) fn close_turn(state: &mut crate::model::PublicState) {
+    use crate::returning_home::ReturningHomeStage;
+
+    let closed = state
+        .returning_home
+        .is_stage_completed(ReturningHomeStage::ReturningHomeStart);
+    for (seat, player) in state.players.iter_mut().enumerate() {
+        if seat == state.active_player && !closed {
+            settle_d074(player);
+        } else {
+            discard_payment(player);
+        }
+    }
+}
+
 pub(crate) fn settle_d074(player: &mut Player) -> u32 {
     let paid = player.special_ops.d074_wood_paid_this_turn;
     let qualifying = player.special_ops.d074_qualifying_this_turn;
-    player.special_ops.d074_wood_paid_this_turn = 0;
-    player.special_ops.d074_qualifying_this_turn = false;
+    discard_payment(player);
     if !qualifying {
         return 0;
     }
@@ -437,6 +458,63 @@ mod tests {
             "seat 1 paid 4 wood and owns no D074"
         );
         assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    fn buy_joinery(game: &mut Game) {
+        game.public.players[0].supply.wood = 2;
+        game.public.players[0].supply.stone = 2;
+        crate::engine::buy_major_improvement(
+            &mut game.public.players[0],
+            &mut game.public.improvement_market,
+            &mut game.delayed_well,
+            &mut game.public.well_food_schedule,
+            game.public.round,
+            crate::model::Improvement::Joinery,
+            &game.card_set.definitions,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn off_turn_purchase_does_not_reach_the_next_owner_turn() {
+        let (mut game, _) = padded_d074_game();
+        game.public.active_player = 1;
+        buy_joinery(&mut game);
+        for space in [Space::ClayPit, Space::GrainSeeds] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+            assert_eq!(game.public.players[0].supply.wood, 0);
+            assert!(!game.public.players[0].special_ops.d074_qualifying_this_turn);
+        }
+    }
+
+    #[test]
+    fn final_turn_refund_precedes_harvest_preview_and_cannot_repeat() {
+        let (mut game, _) = padded_d074_game();
+        game.public.round = 4;
+        game.public.workers_placed = game.public.work_quota.clone();
+        buy_joinery(&mut game);
+        let preview = game.clone().project_harvest_after_final_work(None).unwrap();
+        assert_eq!(preview.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        game.prepare_pre_harvest().unwrap();
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        game.prepare_pre_harvest().unwrap();
+        assert_eq!(game.public.players[0].supply.wood, 1);
+    }
+
+    #[test]
+    fn purchase_after_returning_home_cannot_fund_a_later_turn() {
+        let (mut game, _) = padded_d074_game();
+        game.public.workers_placed = game.public.work_quota.clone();
+        game.prepare_pre_harvest().unwrap();
+        buy_joinery(&mut game);
+        game.prepare_pre_harvest().unwrap();
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        assert!(!game.public.players[0].special_ops.d074_qualifying_this_turn);
     }
 
     fn wood_option_minor(id: &str) -> CardDefinition {

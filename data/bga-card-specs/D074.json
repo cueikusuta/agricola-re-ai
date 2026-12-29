@@ -70,7 +70,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "action": "AfterTurnWoodPaidRefund: at end of owner work turn using Farm Expansion or building an improvement, gain 1 wood per 2 wood paid on those actions, rounded down (floor). Implemented via CardEffect::AfterTurnWoodPaidRefund riding after-worker snapshot dispatch; payment reconstructed by per_card d074 qualifying_wood_paid."
+            "action": "AfterTurnWoodPaidRefund: at end of owner work turn using Farm Expansion or building an improvement, gain 1 wood per 2 wood paid on those actions, rounded down (floor). Record actual payments at construction and purchase. Only the active owner settles at turn end, before returning home and harvest. Discard other seats and late receipts."
           },
           "notes": "Effect summary from ledger card_text (BGA wiki p2847, unofficial) + Compendium v4.1 (unofficial) confirming post-payment refund, not upfront discount."
         }
