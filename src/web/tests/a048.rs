@@ -370,3 +370,112 @@ fn a048_web_cpu_owner_nonfinal_and_pre_harvest() {
         assert_session_replay(&mut session);
     }
 }
+
+#[test]
+fn a048_real_web_exchange_resumes_other_seat_c081_after_scan_once() {
+    use crate::card_stack::{get_stack, CardStackToken};
+    use crate::model::Good;
+
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("A048").is_some());
+    assert!(set.definition("C081").is_some());
+    let mut hands = vec![vec!["A048".to_owned()], vec!["C081".to_owned()]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set.definitions.iter().filter(|card| {
+            card.kind == kind && !matches!(card.id.as_str(), "A048" | "C081")
+        });
+        for hand in &mut hands {
+            let used = usize::from(kind == CardKind::MinorImprovement);
+            hand.extend(deck.by_ref().take(7 - used).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 4802,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space| {
+        a129_use_space(game, seat, space, Detail::None);
+    };
+    work(&mut game, 0, Space::Forest);
+    work(&mut game, 1, Space::ClayPit);
+    a129_use_space(&mut game, 0, Space::MeetingPlace, Detail::PlayMinor {
+        card_id: "A048".into(),
+    });
+    work(&mut game, 1, Space::ReedBank);
+    assert_eq!(game.public.round, 2);
+    a129_use_space(&mut game, 0, Space::FarmExpansion, Detail::Build {
+        rooms: vec![],
+        stables: vec![4],
+    });
+    work(&mut game, 1, Space::Forest);
+    work(&mut game, 0, Space::DayLaborer);
+    work(&mut game, 1, Space::Fishing);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    // The second seat obtains real wood, clay, reed and stone for C081.
+    // Until Quarry has been revealed, take Forest every round so its
+    // next untaken pile is exactly 6, not a synthetic accumulation.
+    while !game.legal_spaces().contains(&Space::WesternQuarry) {
+        assert!(game.public.round < 8);
+        work(&mut game, 0, Space::DayLaborer);
+        work(&mut game, 1, Space::Forest);
+        work(&mut game, 0, Space::ClayPit);
+        work(&mut game, 1, Space::Fishing);
+    }
+    work(&mut game, 0, Space::DayLaborer);
+    work(&mut game, 1, Space::WesternQuarry);
+    work(&mut game, 0, Space::ClayPit);
+    a129_use_space(&mut game, 1, Space::MeetingPlace, Detail::PlayMinor {
+        card_id: "C081".into(),
+    });
+    assert_eq!(game.public.active_player, 1);
+    work(&mut game, 1, Space::Fishing);
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    assert_eq!(game.public.accumulations[&Space::Forest], 6);
+    let markers = |game: &Game| {
+        get_stack(&game.public.card_stacks, 1, "C081")
+            .map(|stack| stack.count(&CardStackToken::Good(Good::Wood)))
+            .unwrap_or(0)
+    };
+    assert_eq!(markers(&game), 2);
+    let owner_wood = game.public.players[1].supply.wood;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session.play(&json!({"space":Space::Forest,"detail":Detail::None})).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "a048_wood_exchange");
+    assert_eq!(offer["wood_deposited"], 6);
+    assert_eq!(offer["optional"], true);
+    // C081 belongs to a different seat, and its scan has not yet run
+    // while the active player's After-phase choice is pending.
+    assert_eq!(markers(&session.game), 2);
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], offer);
+    for exchange in [false, true] {
+        let mut native = restored.game.clone();
+        native.resolve_pending_and_resume(PendingResolution::AfterWoodDepositThresholdExchange {
+            exchange,
+        }).unwrap();
+        assert_eq!(native.public.players[1].supply.wood, owner_wood + 1);
+        assert_eq!(markers(&native), 1);
+        assert_eq!(native.public.players[0].supply.wood, 6 - u32::from(exchange));
+        assert_eq!(Game::load_json(&native.save_json().unwrap()).unwrap().public, native.public);
+
+        let mut branch = restored.clone();
+        branch.resolve_decision(&json!({
+            "decision_id": offer["decision_id"], "exchange": exchange
+        })).unwrap();
+        assert_eq!(markers(&branch.game), 1);
+        assert_eq!(branch.game.public.players[0].supply.wood, 6 - u32::from(exchange));
+        assert_session_replay(&mut branch);
+    }
+}

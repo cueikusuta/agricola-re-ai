@@ -192,6 +192,30 @@ impl BreedingPlan {
     }
 }
 
+/// Remove the newborn at the exact destination chosen in a breeding plan.
+///
+/// E134 stores a newborn after `BreedingPlan::apply`. Removing by species from
+/// the first pasture/stable would be wrong when an older animal of the same
+/// species is elsewhere, and card-held newborns need the card-holding removal
+/// path. The destination makes that transfer a move rather than a duplication.
+pub(crate) fn remove_newborn_at_destination(
+    player: &mut Player,
+    birth: &BirthChoice,
+) -> Result<(), String> {
+    let location = match &birth.destination {
+        BirthDestination::Pasture(id) => crate::engine::AnimalLocation::Pasture(*id),
+        BirthDestination::Stable(index) => crate::engine::AnimalLocation::Stable(*index),
+        BirthDestination::Pet => crate::engine::AnimalLocation::Pet,
+        BirthDestination::Card(card_id) => {
+            return crate::card_animal_hold::remove_one(player, card_id, birth.species);
+        }
+        BirthDestination::Discard => {
+            return Err("a discarded newborn cannot be stored".into());
+        }
+    };
+    crate::action_timing_ops::remove_farm_animal_at(player, birth.species, Some(&location))
+}
+
 fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
     match birth.destination {
         BirthDestination::Pasture(id) => {

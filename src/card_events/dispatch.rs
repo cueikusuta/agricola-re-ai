@@ -6,7 +6,9 @@ mod construction;
 mod harvest_and_bake;
 mod play;
 
-pub(crate) use after_worker::{cord_maker_offer, dispatch_e148_reserved_stable_trigger};
+pub(crate) use after_worker::{
+    cord_maker_offer, dispatch_after_worker_cross_player_tail, dispatch_e148_reserved_stable_trigger,
+};
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,
     dispatch_after_worker_with_board_context,

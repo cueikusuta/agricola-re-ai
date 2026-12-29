@@ -66,7 +66,7 @@ pub(crate) use animal_bonuses::{
     auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
     build_choose_animal_double_decision,
 };
-pub(crate) use dispatch::dispatch_clay_construction_phases;
+pub(crate) use dispatch::{dispatch_after_worker_cross_player_tail, dispatch_clay_construction_phases};
 pub(crate) use dispatch::trigger_charcoal_burner_for_major;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,

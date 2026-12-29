@@ -3040,21 +3040,7 @@ pub fn verified_simple_occupations(players: usize) -> Vec<CardDefinition> {
 pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     vec![
-        // A001 雨除け (Shelter): no cost; on play build 1 free stable, but
-        // only on the cell of a fenced one-cell pasture.
-        CardDefinition {
-            use_limit: None,
-            id: "A001".to_owned(),
-            kind: minor,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayBuildStable {
-                amount: 1,
-                wood_cost: 0,
-                scope: StablePlacementScope::OneCellPasture { pasture_size: 1 },
-            }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
+        crate::cards::per_card_generated::a001::card_definition(),
         // C002 厩 (Stable): cost 1 wood; on play build 1 free stable (the
         // stable itself is free, the card cost is still paid).
         CardDefinition {
