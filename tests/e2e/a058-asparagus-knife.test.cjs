@@ -46,6 +46,7 @@ test("A058: Asparagus Knife offers an optional returning-home vegetable exchange
   assert.ok(optionIndex >= 0, `the planted vegetable field is listed: ${JSON.stringify(options)}`);
   const before = current.public.players[0];
   const remainingBefore = before.farm[cell].tile.Field.remaining;
+  await ctx.reload();
   const accepted = await ctx.uiPost("/api/decision", () =>
     page.getByRole("button", {name: options[optionIndex].label, exact: true}).click());
   assert.equal(accepted.ok, true, accepted.text);

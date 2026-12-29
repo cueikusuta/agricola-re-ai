@@ -22,7 +22,19 @@ async function openFeedingOffer(t) {
   view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
   view = await playMinor(ctx, "A062");
   assert.ok(view.public.players[0].played_cards.includes("A062"));
-  view = await drive(api, view, v => !!v.harvest && v.harvest.phase === "feeding", v => idleAction(v));
+  for (let step = 0; step < 120; step++) {
+    if (view.harvest) {
+      if (view.harvest.phase === "feeding") break;
+      view = await finishHarvestApi(api, view);
+      continue;
+    }
+    if (view.decision) throw new Error(`unexpected decision ${view.decision.type} before feeding`);
+    if (view.public.finished) throw new Error("game finished before the feeding phase");
+    const action = idleAction(view);
+    assert.ok(action, `no idle action at round ${view.public.round}`);
+    view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  }
+  assert.equal(view.harvest?.phase, "feeding", "the harvest feeding phase is reached");
   assert.ok(view.public.players[0].supply.grain >= 2, "two grain are available for the exchange");
   await ctx.reload();
   return {ctx, view};
