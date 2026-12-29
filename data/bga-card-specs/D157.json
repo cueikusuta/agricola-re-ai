@@ -136,6 +136,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "印刷面とCompendium v4.1の解釈。プレイ後、他人の最初の4人から5人への増員に限り、所有者が食料8を得る。終了時に5人なのが所有者だけなら3点。4人実験用。"
   }
 }

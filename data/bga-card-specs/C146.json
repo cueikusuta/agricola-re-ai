@@ -113,6 +113,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
+    "web_test_status": "not_run",
+    "simulator_test_status": "not_run",
     "notes": "Resource source confirmed via Official Appendix p.3 & Compendium v4.1 (general supply onto each improvement; moved to owner supply on other player's renovation). Kept needs_resolution due to missing pair-storage vocabulary."
   }
 }
