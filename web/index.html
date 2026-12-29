@@ -1923,6 +1923,21 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="e087_d130_order"){
+  $("notice").textContent="労働終了：先に解決する効果を選んでください。";
+  for(const card of decision.cards){const b=document.createElement("button");b.type="button";b.textContent=cardLabel(card);
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_first:card});$("actions").append(b);}
+ }else if(decision.type==="work_phase_end_renovate"){
+  $("notice").textContent="改築名人：軽減する建築資材を選ぶか、辞退してください。";
+  for(const option of decision.options){
+   const payments=option.stock.map(({good,amount})=>goods[good]+amount).concat(option.e123_pile.map(({good,amount})=>"E123から"+goods[good]+amount));
+   const label={material:"レンガ・石を軽減",reed:"葦を軽減",no_resource_cost:"無料"}[option.choice];
+   const b=document.createElement("button");b.type="button";b.textContent=(option.target_house==="clay"?"レンガの家":"石の家")+"・"+label+"："+(payments.join("、")||"支払い不要");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_choice:option.choice,target_house:option.target_house});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_choice:"decline"});$("actions").append(decline);
  }else if(decision.type==="renovate_offer"){
   const target=decision.target_house==="clay"?"レンガの家":"石の家";
   const payment=decision.payment.map(({good,amount})=>goods[good]+amount);
@@ -2800,7 +2815,24 @@ const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
 });
 const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
 const d159=fh?.d159_sale?[["d159-sale","葦売り：葦1を売りに出す"]]:[];
-const futureRound=(fh?.future_round_placements||[]).map((action,i)=>["future-round:"+i,cardLabel(action.CardAnytime.card_id)+" 未来のラウンドスペースに配置"]);
+const futureRoundLabel=action=>{
+ const card=state.card_definitions.find(c=>c.id===action.CardAnytime.card_id);
+ const act=card?.effects?.[action.CardAnytime.effect_index]?.Anytime?.action;
+ if(!act)return cardLabel(action.CardAnytime.card_id)+" 未来のラウンドスペースに配置";
+ const pay=(act.cost||[]).map(([g,n])=>(goods[g]??g)+n).join("・")||"なし";
+ const rp=act.payload;
+ let reward="配置";
+ if(rp?.good)reward=(goods[rp.good.good]??rp.good.good)+rp.good.amount;
+ else if(rp?.animal)reward=(animals[rp.animal.animal]??rp.animal.animal)+rp.animal.amount;
+ else if(typeof rp==="string")reward=({field_tile:"畑",stable:"厩",room:"部屋",marker:"目印"}[rp]??rp);
+ const cur=state.public.round,t=act.targets||{};
+ let rounds=[];
+ if(Array.isArray(t.offsets))rounds=t.offsets.map(o=>cur+Number(o)).filter(r=>r<=14);
+ else if(Array.isArray(t.absolute))rounds=t.absolute.map(Number).filter(r=>r<=14);
+ const where=rounds.length?"ラウンド"+rounds.join("・")+"に"+reward:"予約なし（ラウンド上限14）";
+ return cardLabel(action.CardAnytime.card_id)+" 支払:"+pay+" → "+where;
+};
+const futureRound=(fh?.future_round_placements||[]).map((action,i)=>["future-round:"+i,futureRoundLabel(action)]);
 const b024=fh?.b024_lasso?[["b024-lasso","投げ縄：連続する2人分の手番を宣言"]]:[];
 const picker=select("操作","freeKind",[["ConvertRawCrop","作物をそのまま食べる（1個→食料1）"],["ConvertCrop","作物を食料へ（調理器具を利用）"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013,...d159,...futureRound,...b024]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
