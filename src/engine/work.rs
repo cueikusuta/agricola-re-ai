@@ -608,6 +608,10 @@ impl Game {
             // must never leak into the next round's turns.
             self.set_a094_stage(current, A094_STAGE_IDLE);
         }
+        // A094 starts a new turn even though the same seat acts again.
+        if !repeat && !simultaneous_repeat {
+            crate::cards::per_card_generated::d074::close_turn(&mut self.public);
+        }
         if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
@@ -2948,6 +2952,8 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
+                    use crate::cards::per_card_generated::d074;
+                    let wood_before = d074::expansion_wood(p, &self.public.card_stacks);
                     let reserved_wood = (stables.len() as u32).saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
@@ -2995,6 +3001,8 @@ impl Game {
                             build_stable(p, i)?;
                         }
                     }
+                    let remaining = d074::expansion_wood(p, &self.public.card_stacks);
+                    d074::record_payment(p, wood_before.saturating_sub(remaining));
                 } else {
                     return Err("build details required".into());
                 }
