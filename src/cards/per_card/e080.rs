@@ -61,6 +61,36 @@ mod tests {
         "/data/bga-card-tests/E080.json"
     ));
 
+    /// Play filler actions until the current round completes and a new
+    /// round starts, so the caller begins a fresh round with no worker
+    /// placed yet. The field phases that fire on the round boundaries are
+    /// no-ops while the stone card field is still empty.
+    fn e080_advance_to_fresh_round(game: &mut crate::model::Game) {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let round_before = game.public.round;
+        let mut guard = 0;
+        while game.public.round == round_before {
+            assert!(guard < 8, "round did not advance");
+            guard += 1;
+            let space = if game.legal_spaces().contains(&Space::Forest) {
+                Space::Forest
+            } else if game.legal_spaces().contains(&Space::DayLaborer) {
+                Space::DayLaborer
+            } else if game.legal_spaces().contains(&Space::ClayPit) {
+                Space::ClayPit
+            } else {
+                panic!("no filler space available");
+            };
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+
     // ---------------- definition / spec / contract ----------------
 
     #[test]
@@ -196,29 +226,58 @@ mod tests {
         })
         .unwrap();
         assert_eq!(game.public.players[0].card_fields[0].spec.card_id, CARD);
-        for space in [Space::Forest, Space::DayLaborer, Space::Fishing] {
-            game.apply(plain(space)).unwrap();
-        }
-        // The stage II quarry has accumulated at least three stone by round 9.
+        // With no grain, no vegetable and no baking card in play, the Sow
+        // action is not reachable yet.
+        assert!(!game.legal_spaces().contains(&Space::GrainUtilization));
+        // Real stone acquisition: the Western/Eastern Quarry are round
+        // cards whose reveal round is shuffled, so follow the board
+        // instead of assuming a fixed round. Take every revealed quarry
+        // until the owner holds at least three stone.
         let routine = [
             Space::DayLaborer,
             Space::Forest,
             Space::Fishing,
             Space::ClayPit,
         ];
-        for _ in 2..9 {
+        let quarries = [Space::WesternQuarry, Space::EasternQuarry];
+        let mut acquisition_guard = 0;
+        while game.public.players[0].supply.stone < 3 {
+            assert!(acquisition_guard < 60, "no quarry revealed in time");
+            acquisition_guard += 1;
             for space in routine {
-                game.apply(plain(space)).unwrap();
+                if game.public.players[0].supply.stone >= 3 {
+                    break;
+                }
+                if game.legal_spaces().contains(&space) {
+                    game.apply(plain(space)).unwrap();
+                }
+                for quarry in quarries {
+                    if game.public.players[0].supply.stone >= 3 {
+                        break;
+                    }
+                    if game.legal_spaces().contains(&quarry) {
+                        game.apply(plain(quarry)).unwrap();
+                    }
+                }
+            }
+            for quarry in quarries {
+                if game.public.players[0].supply.stone >= 3 {
+                    break;
+                }
+                if game.legal_spaces().contains(&quarry) {
+                    game.apply(plain(quarry)).unwrap();
+                }
             }
         }
-        assert_eq!(game.public.round, 9);
-        assert!(!game.legal_spaces().contains(&Space::GrainUtilization));
-        game.apply(plain(Space::WesternQuarry)).unwrap();
-        game.apply(plain(Space::Forest)).unwrap();
         let supply = &game.public.players[0].supply;
         let stone = supply.stone;
         assert!(stone >= 3);
         assert_eq!((supply.grain, supply.vegetable), (0, 0));
+        // Start a fresh round (no worker placed yet) so the three-slot
+        // sow below is the round's first placement and no field phase
+        // interleaves with the sow assertions.
+        e080_advance_to_fresh_round(&mut game);
+        let stone = game.public.players[0].supply.stone;
         assert!(game.legal_spaces().contains(&Space::GrainUtilization));
         let sow = SimpleDetails
             .produce(&game.observation(0).unwrap(), Space::GrainUtilization)
@@ -245,15 +304,14 @@ mod tests {
             assert_eq!(replay.public, game.public);
         };
         check(&game, stone - 3, Some(2));
-        game.apply(plain(Space::ClayPit)).unwrap();
-        assert_eq!(game.public.round, 10);
+        // The next round start harvests 1 stone per occupied slot
+        // (vegetable-like), leaving 1 on each slot.
+        game.apply(plain(Space::Forest)).unwrap();
         check(&game, stone, Some(1));
-        for _ in 10..=11 {
-            for space in routine {
-                game.apply(plain(space)).unwrap();
-            }
-        }
-        assert_eq!(game.public.round, 12);
+        // Complete that round and start the following one: the second
+        // harvest takes the last stone from each slot.
+        game.apply(plain(Space::Forest)).unwrap();
+        game.apply(plain(Space::Forest)).unwrap();
         check(&game, stone + 3, None);
     }
 
@@ -304,25 +362,52 @@ mod tests {
         })
         .unwrap();
         assert_eq!(game.public.players[0].card_fields[0].spec.card_id, CARD);
-        for space in [Space::Forest, Space::DayLaborer, Space::Fishing] {
-            game.apply(plain(space)).unwrap();
-        }
+        // Real stone acquisition: the Western/Eastern Quarry are round
+        // cards whose reveal round is shuffled, so follow the board
+        // instead of assuming a fixed round.
         let routine = [
             Space::DayLaborer,
             Space::Forest,
             Space::Fishing,
             Space::ClayPit,
         ];
-        for _ in 2..9 {
+        let quarries = [Space::WesternQuarry, Space::EasternQuarry];
+        let mut acquisition_guard = 0;
+        while game.public.players[0].supply.stone < 3 {
+            assert!(acquisition_guard < 60, "no quarry revealed in time");
+            acquisition_guard += 1;
             for space in routine {
-                game.apply(plain(space)).unwrap();
+                if game.public.players[0].supply.stone >= 3 {
+                    break;
+                }
+                if game.legal_spaces().contains(&space) {
+                    game.apply(plain(space)).unwrap();
+                }
+                for quarry in quarries {
+                    if game.public.players[0].supply.stone >= 3 {
+                        break;
+                    }
+                    if game.legal_spaces().contains(&quarry) {
+                        game.apply(plain(quarry)).unwrap();
+                    }
+                }
+            }
+            for quarry in quarries {
+                if game.public.players[0].supply.stone >= 3 {
+                    break;
+                }
+                if game.legal_spaces().contains(&quarry) {
+                    game.apply(plain(quarry)).unwrap();
+                }
             }
         }
-        assert_eq!(game.public.round, 9);
-        game.apply(plain(Space::WesternQuarry)).unwrap();
-        game.apply(plain(Space::Forest)).unwrap();
         let stone = game.public.players[0].supply.stone;
         assert!(stone >= 3);
+        // Start a fresh round (no worker placed yet): the first partial
+        // sow below is then the round's first placement, and the second
+        // one completes the round, so its field phase is accounted for.
+        e080_advance_to_fresh_round(&mut game);
+        let stone = game.public.players[0].supply.stone;
         assert!(game.legal_spaces().contains(&Space::GrainUtilization));
 
         // Partial sow through the normal action path: one slot, then a
@@ -346,15 +431,18 @@ mod tests {
             vec![Some(2), None, None]
         );
         game.apply(sow_one(card_field_sow_cell(0, 1))).unwrap();
+        // The second sow is the round's second placement, so the round
+        // completes and the following field phase harvests 1 stone per
+        // occupied slot (vegetable-like), leaving 1 on each slot.
         let owner = &game.public.players[0];
-        assert_eq!(owner.supply.stone, stone - 2);
+        assert_eq!(owner.supply.stone, stone);
         assert_eq!(
             owner.card_fields[0]
                 .slots
                 .iter()
                 .map(|slot| slot.map(|planting| planting.remaining))
                 .collect::<Vec<_>>(),
-            vec![Some(2), Some(2), None]
+            vec![Some(1), Some(1), None]
         );
 
         // Grain and vegetable plantings on the stone-only card field are
@@ -378,14 +466,14 @@ mod tests {
             );
         }
         let owner = &game.public.players[0];
-        assert_eq!(owner.supply.stone, stone - 2);
+        assert_eq!(owner.supply.stone, stone);
         assert_eq!(
             owner.card_fields[0]
                 .slots
                 .iter()
                 .map(|slot| slot.map(|planting| planting.remaining))
                 .collect::<Vec<_>>(),
-            vec![Some(2), Some(2), None]
+            vec![Some(1), Some(1), None]
         );
 
         // Save/load round-trip: the full public state, the card fields
