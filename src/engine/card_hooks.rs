@@ -555,11 +555,6 @@ impl Game {
         if options.is_empty() {
             return None;
         }
-        let card_index = owner
-            .played_cards
-            .iter()
-            .position(|id| id == "E082")
-            .unwrap_or(0);
         let payload = serde_json::json!({
             "type": "e082_exchange",
             "card": "E082",
@@ -574,9 +569,9 @@ impl Game {
             },
             String::new(),
             serde_json::json!({
-                "card_index": card_index,
+                "card_index": usize::MAX,
                 "effect_index": 0,
-                "phase": "After",
+                "phase": "Interrupt",
             }),
         ))
     }
@@ -1352,7 +1347,7 @@ impl Game {
                 self.pending = Some(pending.clone());
                 return Ok((
                     Transition::Paused(Box::new(pending)),
-                    Some(crate::pending::ChainStep::FinishPlacement),
+                    Some(crate::pending::ChainStep::AfterWorker),
                 ));
             }
         }

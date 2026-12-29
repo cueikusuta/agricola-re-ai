@@ -815,6 +815,7 @@ impl HarvestWork {
                             )
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
+                            || p.is_e082_exchange_offer()
                             || is_e106_offer(p)
                             || is_e148_reserve_stables(p)
                             || p.is_d093_return_placed_person_home_offer()

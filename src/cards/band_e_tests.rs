@@ -3651,11 +3651,13 @@ mod verified_band_e_tests {
             .into_iter()
             .filter(|c| c.id == "E082")
             .collect();
-        if let Some(c138) = crate::cards::all_per_card_definitions()
-            .into_iter()
-            .find(|c| c.id == "C138")
-        {
-            definitions.push(c138);
+        for id in ["C138", "E053"] {
+            if let Some(definition) = crate::cards::all_per_card_definitions()
+                .into_iter()
+                .find(|c| c.id == id)
+            {
+                definitions.push(definition);
+            }
         }
         let mut hands = vec![vec!["E082".to_owned()], Vec::new(), Vec::new()];
         let mut minor_seats = [1usize, 0, 0];
@@ -3725,13 +3727,15 @@ mod verified_band_e_tests {
         let mut game = e082_c138_three_player_game();
         game.public.players[0].played_cards.push("E082".into());
         game.public.players[0].played_cards.push("C138".into());
+        game.public.players[0].played_cards.push("E053".into());
         crate::card_special_ops::register_played_card_special_ops(
             &mut game.public.players[0],
             "E082",
         );
         game.public.players[0].supply.wood = 1;
+        game.public.players[0].supply.food = 1;
+        game.public.players[0].farm[2].stable = true;
         let food_before = game.public.players[0].supply.food;
-        let grain_before = game.public.players[0].supply.grain;
         let Transition::Paused(first) = game
             .apply_with_decisions(Action {
                 space: Space::DayLaborer,
@@ -3744,26 +3748,38 @@ mod verified_band_e_tests {
         assert!(first.is_c138_day_laborer_offer());
         let Transition::Paused(second) = game
             .resolve_pending_and_resume(PendingResolution::Custom {
-                payload: serde_json::json!({"choice": "grain"}),
+                payload: serde_json::json!({"choice": "buy_boar"}),
             })
             .unwrap()
         else {
             panic!("E082 must be offered after C138 resolves");
         };
         assert!(second.is_e082_exchange_offer());
-        let Transition::Completed = game
+        let Transition::Paused(third) = game
             .resolve_pending_and_resume(PendingResolution::Custom {
                 payload: serde_json::json!({"give": "wood", "receive": "clay"}),
             })
             .unwrap()
         else {
-            panic!("E082 resolution must complete the Day Laborer action");
+            panic!("E053 must be offered after E082 resolves");
+        };
+        assert!(matches!(
+            &third.kind,
+            crate::pending::PendingKind::Custom { source_card, .. } if source_card == "E053"
+        ));
+        let Transition::Completed = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"count": 0}),
+            })
+            .unwrap()
+        else {
+            panic!("declining E053 must complete the Day Laborer action");
         };
         let owner = &game.public.players[0];
-        assert_eq!(owner.supply.food, food_before + 2);
-        assert_eq!(owner.supply.grain, grain_before + 1);
+        assert_eq!(owner.supply.food, food_before + 1);
         assert_eq!(owner.supply.wood, 0);
         assert_eq!(owner.supply.clay, 1);
+        assert_eq!(owner.animal_count(crate::model::Animal::Boar), 1);
     }
 
     // E094 預言者 (Prophet): the definition matches the printed spec —
