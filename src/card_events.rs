@@ -277,6 +277,10 @@ pub struct DispatchContext<'a> {
     pub player: &'a mut Player,
     pub card_accumulations: &'a mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
     pub cards: &'a mut crate::cards::CardState,
+    // Read-only access to on-card stacks for affordability probes. The
+    // after-worker dispatcher supplies the live registry; other dispatch
+    // paths use `None`. Runtime-only: this is never serialized.
+    pub card_stacks: Option<&'a crate::card_stack::CardStackRegistry>,
     pub improvement_market: &'a mut Vec<crate::model::Improvement>,
     pub delayed_well: &'a mut BTreeMap<u8, Vec<usize>>,
     pub round: u8,
@@ -933,6 +937,7 @@ fn resolve_phase_scan(
                 animal_accumulations: ctx.animal_accumulations,
                 animal_accumulations_mut: ctx.animal_accumulations_mut.as_deref_mut(),
                 space_extra_goods: ctx.space_extra_goods.as_deref_mut(),
+                card_stacks: ctx.card_stacks,
                 player_count: ctx.player_count,
                 event_budget: ctx.event_budget,
                 card_uses: ctx.card_uses,

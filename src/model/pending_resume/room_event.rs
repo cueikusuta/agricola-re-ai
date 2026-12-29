@@ -4,6 +4,40 @@
 use super::super::*;
 
 impl Game {
+    /// Resume the chain a B087 renovation stashed on its `FreeRenovation`
+    /// continuation. Only the Day Laborer work step is stashed today, so the
+    /// PostWork resume is the whole contract; anything else is refused rather
+    /// than silently dropped.
+    fn resume_parent_continuation(
+        &mut self,
+        cont: crate::pending::Continuation,
+        room_source: RoomEventSource<'_>,
+    ) -> Result<Transition, String> {
+        let stop_before_harvest = match room_source {
+            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+            RoomEventSource::Live | RoomEventSource::Preview | RoomEventSource::Replay { .. } => {
+                None
+            }
+        };
+        match cont {
+            crate::pending::Continuation::PostWork {
+                player,
+                resume,
+                completion,
+            } => self.resume_post_work(
+                player,
+                resume,
+                *completion,
+                stop_before_harvest,
+                false,
+            ),
+            other => Err(format!(
+                "unsupported B087 renovation parent continuation: {other:?}"
+            )),
+        }
+    }
+
     pub(super) fn resume_pending_with_room_event(
         &mut self,
         resolution: PendingResolution,
@@ -158,8 +192,12 @@ impl Game {
             .and_then(|()| {
                 // A confirmed farm change earns the milestone before any remaining effects.
                 crate::a144_milestone::settle(self, &a144_before);
-                let room_event =
-                    self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
+                let room_event = self.settle_a149_room_event(
+                    &state_snapshot,
+                    &pending,
+                    &resolution,
+                    room_source,
+                )?;
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
@@ -167,12 +205,27 @@ impl Game {
                     // siblings of the granted purchase. Preserve their
                     // original cursor through all of its decisions.
                     if let Some(child) = self.pending.as_mut() {
-                        if !crate::paper_knife::is_child(child) {
+                        if crate::paper_knife::is_child(child) {
+                            child.context["ordered_effects"] = tail.clone();
+                        } else if matches!(
+                            &child.continuation,
+                            crate::pending::Continuation::FreeRenovation {
+                                parent: Some(_),
+                                ..
+                            }
+                        ) {
+                            // B087 chose renovate while an after-worker ordered
+                            // suffix was still saved. The renovation phases now
+                            // own the chain, so defer those siblings instead of
+                            // refusing a legal renovation: the FreeRenovation
+                            // resume runs them after the phases and before the
+                            // Day Laborer parent continuation.
+                            child.context["b087_ordered_suffix"] = tail.clone();
+                        } else {
                             return Err(
                                 "cannot resume an ordered suffix over another decision".into()
                             );
                         }
-                        child.context["ordered_effects"] = tail.clone();
                     } else {
                         if !matches!(
                             pending.continuation,
@@ -261,17 +314,66 @@ impl Game {
                 player,
                 previous,
                 resume_interrupt,
+                parent,
             } => {
-                let next = if let Some(child) = self.pending() {
-                    Ok(Transition::Paused(Box::new(child.clone())))
+                // A B087 renovation can inherit after-worker siblings that were
+                // saved behind the original Day Laborer choice. Carry that
+                // suffix through every nested renovation-phase child so it is
+                // neither dropped nor run before the renovation finishes.
+                let deferred_suffix = pending.context.get("b087_ordered_suffix").cloned();
+                let next = if self.pending.is_some() {
+                    if let (Some(suffix), Some(child)) =
+                        (deferred_suffix.as_ref(), self.pending.as_mut())
+                    {
+                        child.context["b087_ordered_suffix"] = suffix.clone();
+                    }
+                    Ok(Transition::Paused(Box::new(
+                        self.pending.as_ref().expect("checked above").clone(),
+                    )))
                 } else if resume_interrupt {
-                    self.advance_free_renovation(
+                    let result = self.advance_renovation_phases(
                         player,
                         &previous,
                         crate::card_effect_meta::TriggerPhase::Interrupt,
-                    )
+                        parent.as_ref().map(|cont| Box::new(cont.as_ref().clone())),
+                    );
+                    if let (Some(suffix), Some(child)) =
+                        (deferred_suffix.as_ref(), self.pending.as_mut())
+                    {
+                        child.context["b087_ordered_suffix"] = suffix.clone();
+                    }
+                    result
                 } else {
                     Ok(Transition::Completed)
+                };
+                // When the remaining phase pass finishes without a nested
+                // decision, resume the stashed parent chain (B087's Day
+                // Laborer work step). A paused child keeps its own parent and
+                // resumes this chain after that child is answered.
+                let next = match next {
+                    Ok(Transition::Completed) => match parent {
+                        Some(cont) => (|| {
+                            if let Some(suffix) = pending.context.get("b087_ordered_suffix") {
+                                let order: OrderedEffects = serde_json::from_value(suffix.clone())
+                                    .map_err(|e| e.to_string())?;
+                                if !order.effects.is_empty() {
+                                    // The suffix belongs to the original
+                                    // after-worker scan, so resume it with that
+                                    // scan's PostWork continuation, not with the
+                                    // renovation continuation.
+                                    let mut synthetic = pending.clone();
+                                    synthetic.continuation = cont.as_ref().clone();
+                                    self.run_ordered_effects(&synthetic, order)?;
+                                    if let Some(child) = self.pending() {
+                                        return Ok(Transition::Paused(Box::new(child.clone())));
+                                    }
+                                }
+                            }
+                            self.resume_parent_continuation(*cont, room_source)
+                        })(),
+                        None => Ok(Transition::Completed),
+                    },
+                    other => other,
                 };
                 match next {
                     Ok(transition) => transition,
@@ -403,6 +505,17 @@ impl Game {
                         || decision.is_a131_craft_offer()
                         || (decision.context.get("site_manager_oven_purchase").is_some()
                             && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
+                        // B087 日雇い農夫: a confirmed renovation queued the
+                        // canonical renovation After/Interrupt phases. They
+                        // carry the Day Laborer work step as their parent, so
+                        // that work step suspends until the phases finish.
+                        || matches!(
+                            &decision.continuation,
+                            crate::pending::Continuation::FreeRenovation {
+                                parent: Some(_),
+                                ..
+                            }
+                        )
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.

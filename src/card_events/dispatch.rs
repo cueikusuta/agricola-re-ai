@@ -579,6 +579,7 @@ pub fn dispatch_after_sow_with_payload(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: _player_count,
     };
     let trigger = PhaseTriggerData {
@@ -754,6 +755,7 @@ pub fn dispatch_work_phase_start_with_board_spaces(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: Some(space_extra_goods),
+            card_stacks: None,
             player_count,
         };
         let transition = resolve_phase(
@@ -868,6 +870,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
+            card_stacks: None,
             player_count,
         };
         resolve_phase(
@@ -978,6 +981,7 @@ pub fn dispatch_start_round_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
+            card_stacks: None,
             player_count,
         };
 

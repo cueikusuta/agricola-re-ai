@@ -139,6 +139,7 @@ pub(crate) fn dispatch_stable_build_rewards(
         animal_accumulations: None,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: all_players.len(),
         event_budget,
         card_uses,
@@ -583,6 +584,10 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
+    // This legacy/public wrapper has no access to the game's registry. The
+    // engine-facing renovation continuation below supplies the real registry;
+    // keep this wrapper's historical empty-stack behavior for direct callers.
+    let card_stacks = crate::card_stack::CardStackRegistry::new();
     dispatch_clay_construction_phases(
         card_set,
         player,
@@ -602,6 +607,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         pending,
         allow_choose_trigger_order_pause,
         None,
+        &card_stacks,
     )
 }
 
@@ -625,6 +631,7 @@ pub(crate) fn dispatch_clay_construction_phases(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     free_phase: Option<TriggerPhase>,
+    card_stacks: &crate::card_stack::CardStackRegistry,
 ) -> Result<Transition, String> {
     if free_phase != Some(TriggerPhase::Interrupt) {
         dispatch_other_player_renovation(
@@ -671,6 +678,7 @@ pub(crate) fn dispatch_clay_construction_phases(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: Some(card_stacks),
         player_count: _player_count,
     };
 

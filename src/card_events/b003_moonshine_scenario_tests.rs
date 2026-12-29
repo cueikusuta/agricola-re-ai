@@ -152,6 +152,7 @@ fn resolve(
             worker_ordinal: 1,
             animal_accumulations_mut: None,
             space_extra_goods: None,
+            card_stacks: None,
             player_count: num_players,
         },
         FOOD_COST,

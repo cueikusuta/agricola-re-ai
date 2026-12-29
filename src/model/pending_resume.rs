@@ -458,6 +458,28 @@ impl Game {
         )
     }
 
+    /// Resolve the B087 build-or-renovate choice from the actual final Day
+    /// Laborer placement, before the manual harvest.
+    pub(crate) fn preview_resume_b087_choice(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if space != Space::DayLaborer
+            || !self.pending().is_some_and(|p| {
+                p.is_b087_build_or_renovate_offer()
+                    && matches!(&p.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                        if completion.action.space == space)
+            })
+        {
+            return Err("expected a B087 Day Laborer choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve one E167 affected-player answer before the manual harvest.
     pub(crate) fn preview_resume_e167_dairy(
         &mut self,
@@ -729,6 +751,7 @@ impl Game {
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
             animal_accumulations_mut: None,
             space_extra_goods: None,
+            card_stacks: Some(&self.public.card_stacks),
             player_count: self.config.players,
         };
 
@@ -837,6 +860,142 @@ impl Game {
             source,
             &chosen,
         )
+    }
+
+    /// B087 日雇い農夫 (Cottager): apply the owner's build-or-renovate choice
+    /// after using Day Laborer. The stamped `can_*` flags guard every branch
+    /// before anything changes; `none` is the printed decline. Building pays
+    /// the normal room cost on the chosen site and awards the room-build gains
+    /// (the A149 pending-build shape, plus the ordinary post-resolution
+    /// `dispatch_room_build_rewards`). Renovating pays the normal renovation
+    /// cost and then re-runs the canonical renovation After/Interrupt phases
+    /// (`Continuation::FreeRenovation`): the Day Laborer step already passed the
+    /// post-work `AfterClayConstruction` scan, so `AfterRenovationGain` and its
+    /// siblings must fire here. The Day Laborer continuation is stashed as the
+    /// renovation phases' `parent`, so the work action resumes — and its worker
+    /// commits exactly once — after they finish.
+    fn apply_b087_build_or_renovate(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let crate::pending::PendingKind::Custom {
+            payload: kind_payload,
+            ..
+        } = &pending.kind
+        else {
+            return Err("B087 decision is not a custom pending".into());
+        };
+        let choice = payload
+            .get("choice")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("none");
+        if choice == "none" {
+            return Ok(());
+        }
+        let flag = match choice {
+            "build_room" => "can_build_room",
+            "renovate" => "can_renovate",
+            other => return Err(format!("unsupported B087 choice: {other}")),
+        };
+        let available = kind_payload
+            .get(flag)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !available {
+            return Err(format!("B087 option {choice} is not available"));
+        }
+        let seat = pending.player;
+        match choice {
+            "build_room" => {
+                let site = payload
+                    .get("site")
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or("B087 build_room requires a site")? as usize;
+                let offered = kind_payload
+                    .get("build_sites")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|sites| {
+                        sites
+                            .iter()
+                            .filter_map(serde_json::Value::as_u64)
+                            .map(|s| s as usize)
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                if !offered.contains(&site) {
+                    return Err(format!("B087 room site {site} was not offered"));
+                }
+                if !crate::engine::room_build_site_available(&self.public.players[seat], site) {
+                    return Err(format!("B087 room site {site} is no longer legal"));
+                }
+                // Use the ordinary paid room path with the current card set:
+                // it keeps round-based costs, D081 reed-for-wood substitution,
+                // A123 planning and E123 stack payment. Probe on a cloned
+                // player and registry, then commit both only after payment and
+                // the owner-side granted-build reward succeed. The common
+                // pending resolver handles the other reward categories; these
+                // two granted-build reward paths are settled here exactly once.
+                let previous = self.public.players[seat].clone();
+                let mut projected = previous.clone();
+                let mut projected_stacks = self.public.card_stacks.clone();
+                crate::engine::build_room_paid_at_round_preference_with_e123_stack(
+                    &mut projected,
+                    site,
+                    Some(&self.card_set),
+                    Some(self.public.round),
+                    false,
+                    &mut projected_stacks,
+                )
+                .map_err(|e| format!("B087 room build failed: {e}"))?;
+                crate::card_events::award_pending_room_build_gains(
+                    &self.card_set,
+                    &previous,
+                    &mut projected,
+                )?;
+                self.public.players[seat] = projected;
+                self.public.card_stacks = projected_stacks;
+                crate::card_events::dispatch_other_player_room_build_gains(
+                    &self.card_set,
+                    seat,
+                    &previous,
+                    &mut self.public.players,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                )?;
+                Ok(())
+            }
+            "renovate" => {
+                let previous = self.public.players[seat].clone();
+                let mut projected = previous.clone();
+                let mut projected_stacks = self.public.card_stacks.clone();
+                crate::engine::settle_renovation_decision_with_e123_stack(
+                    &mut projected,
+                    &self.card_set,
+                    crate::cards::RenovateCost::Normal,
+                    None,
+                    &crate::pending::PendingResolution::Renovate { confirmed: true },
+                    &mut projected_stacks,
+                )
+                .map_err(|e| format!("B087 renovation failed: {e}"))?;
+                self.public.players[seat] = projected;
+                self.public.card_stacks = projected_stacks;
+                // Renovation effects can pause (stable-entry/exchange and
+                // simultaneous trigger ordering). `advance_renovation_phases`
+                // stores such a child in `self.pending` with the Day Laborer
+                // continuation as its parent; the surrounding PostWork resume
+                // then reports that child instead of committing the worker.
+                self.advance_renovation_phases(
+                    seat,
+                    &previous,
+                    crate::card_effect_meta::TriggerPhase::After,
+                    Some(Box::new(pending.continuation.clone())),
+                )
+                .map(|_| ())
+            }
+            _ => unreachable!("validated above"),
+        }
     }
 
     /// C138 家畜餌やり (Animal Feeder): apply the owner's one-of-four choice
@@ -2803,6 +2962,9 @@ impl Game {
                 }
                 if pending.is_c138_day_laborer_offer() {
                     return self.apply_c138_day_laborer_choice(pending, payload);
+                }
+                if pending.is_b087_build_or_renovate_offer() {
+                    return self.apply_b087_build_or_renovate(pending, payload);
                 }
                 if pending.is_e053_boar_spear_offer() {
                     return self.apply_e053_boar_spear_convert(pending, payload);
@@ -6125,6 +6287,7 @@ impl Game {
         &mut self,
         before: &Game,
         pending: &PendingDecision,
+        resolution: &PendingResolution,
         source: RoomEventSource<'_>,
     ) -> Result<Option<crate::room_renovation_events::RoomConstructionEvent>, String> {
         use crate::room_renovation_events::RoomConstructionEvent;
@@ -6134,7 +6297,13 @@ impl Game {
         let owner = pending.player;
         let is_a149 = pending.is_a149_room_grant()
             || (matches!(source, RoomEventSource::Preview) && pending.is_a149_room_offer());
-        let rule = if is_a149
+        // B087's paid room is a real room-construction event even though it
+        // does not place a worker on Farm Expansion. Include only the confirmed
+        // build choice; declining or renovating must not pay E052.
+        let is_b087_build = pending.is_b087_build_or_renovate_offer()
+            && matches!(resolution, PendingResolution::Custom { payload }
+                if payload.get("choice").and_then(serde_json::Value::as_str) == Some("build_room"));
+        let rule = if (is_a149 || is_b087_build)
             && before.public.players[owner]
                 .played_cards
                 .iter()

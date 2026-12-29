@@ -98,6 +98,72 @@ pub(super) fn c138_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
+pub(super) fn b087_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_b087_build_or_renovate_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    let mut options = Vec::new();
+    if payload["can_build_room"] == true {
+        let sites: Vec<u64> = payload["build_sites"]
+            .as_array()
+            .and_then(|sites| {
+                sites
+                    .iter()
+                    .map(|site| site.as_u64())
+                    .collect::<Option<Vec<u64>>>()
+            })
+            .unwrap_or_default();
+        for site in sites {
+            options.push(json!({"choice":"build_room","site":site}));
+        }
+    }
+    if payload["can_renovate"] == true {
+        options.push(json!({"choice":"renovate"}));
+    }
+    Some(json!({
+        "type":"b087_build_or_renovate",
+        "decision_id":id,
+        "options":options,
+    }))
+}
+
+pub(super) fn b087_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = b087_offer(pending, id).ok_or("現在の日雇い農夫の選択ではありません。")?;
+    let choice = input["choice"]
+        .as_str()
+        .ok_or("部屋を建てるか、改築するか、辞退してください。")?;
+    if choice == "none" {
+        return Ok(PendingResolution::Custom {
+            payload: json!({"choice":"none"}),
+        });
+    }
+    let site = input.get("site").and_then(Value::as_u64);
+    let offered = offer["options"]
+        .as_array()
+        .is_some_and(|options| {
+            options.iter().any(|option| {
+                option["choice"] == choice
+                    && option.get("site").and_then(Value::as_u64) == site
+            })
+        });
+    if !offered {
+        return Err("提示された選択ではありません。".into());
+    }
+    let mut payload = json!({"choice":choice});
+    if let Some(site) = site {
+        payload["site"] = json!(site);
+    }
+    Ok(PendingResolution::Custom { payload })
+}
+
 pub(super) fn c138_answer(
     input: &Value,
     pending: &PendingDecision,
