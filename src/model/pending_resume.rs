@@ -471,6 +471,25 @@ impl Game {
         )
     }
 
+    /// Resolve the A131 free-play choice on a disposable final-work projection.
+    pub(crate) fn preview_resume_a131_after_craft(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::AfterCraftImprovementPlayOccupation { .. })
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) || !matches!(&resolution, PendingResolution::AfterCraftImprovementPlayOccupation { .. }) {
+            return Err("expected the recorded A131 craft choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the C138 choice from the actual final Day Laborer placement.
     pub(crate) fn preview_resume_c138_choice(
         &mut self,
