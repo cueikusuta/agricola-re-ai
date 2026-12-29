@@ -5,7 +5,10 @@ name: Rust CI
 on:
   push:
     branches: [main, develop]
+  # Draft PR pushes create no runner work. Marking a draft ready for review
+  # fires `ready_for_review`, which runs CI and produces `CI required`.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -26,6 +29,7 @@ concurrency:
 jobs:
   changes:
     name: Detect changed files
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
     outputs:
       rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
@@ -43,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/ledger-sync/auto && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only == 'true' }}
         with:
           ref: ${{ github.sha }}
@@ -83,11 +87,11 @@ jobs:
           echo 'verified=true' >> "$GITHUB_OUTPUT"
       # On pull_request, dorny/paths-filter queries the GitHub API directly and
       # does not need a git clone. Only check out a shallow 2-commit history on push.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: ${{ github.event_name == 'push' }}
         with:
           fetch-depth: 2
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         id: filter
         with:
@@ -119,7 +123,7 @@ jobs:
               - '!src/**/*_tests.rs'
               - '!.github/ISSUE_TEMPLATE/**'
               - '!.github/pull_request_template.md'
-      - uses: dorny/paths-filter@v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         id: special
         with:
@@ -137,7 +141,7 @@ jobs:
       # opt-level 1 and takes 430-500s vs ~240s for split).
       - name: Checkout adaptive planner script
         if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           sparse-checkout: |
             scripts/ci_adaptive_shards.py
@@ -158,7 +162,7 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Check Web decision type wiring
         run: |
           python3 scripts/check_web_decision_types.py
@@ -176,14 +180,14 @@ jobs:
           fi
           exit "$fmt_status"
       # Ubuntu 24.04 includes Rust, cargo and clippy; avoid extra rustup traffic.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: clippy
       # rust-cache prunes the sparse registry index. Restore a separate
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
       # This job restores without saving; the test job writes.
       - name: Restore Cargo registry index
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cargo/registry/index
           key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
@@ -232,11 +236,11 @@ jobs:
     if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # Replace GNU ld with mold to dramatically cut link time across test binaries.
       - name: Setup mold linker
-        uses: rui314/setup-mold@v1
-      - uses: Swatinem/rust-cache@v2
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ci-test-deps-v1
           add-job-id-key: 'false'
@@ -246,7 +250,7 @@ jobs:
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
       # Only the test / test-integration job saves it; other jobs restore read-only.
       - name: Restore Cargo registry index
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry/index
           key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
@@ -263,7 +267,7 @@ jobs:
             cat /tmp/cargo-offline-probe.log
           fi
       - name: Install nextest (prebuilt v0.9.151)
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         with:
           tool: nextest@0.9.151
       # Last-resort fallback (fewer than 2 free runner slots): build & run the
@@ -296,20 +300,20 @@ jobs:
     if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Setup mold linker
-        uses: rui314/setup-mold@v1
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       # Deps-only cache (~20 MB) shared across unit & integration shards:
       # keyed strictly by Cargo.lock/Cargo.toml so every PR gets a 100% hit
       # without uploading 245 MB of workspace crates per PR.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ci-test-fast-deps-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
       - name: Restore Cargo registry index
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cargo/registry/index
           key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
@@ -326,7 +330,7 @@ jobs:
             cat /tmp/cargo-offline-probe.log
           fi
       - name: Install nextest (prebuilt v0.9.151)
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         with:
           tool: nextest@0.9.151
       - name: Build Rust unit test binary (nextest ci-test-unit --lib)
@@ -346,17 +350,17 @@ jobs:
       matrix:
         shard: ${{ fromJson(needs.changes.outputs.integration_shards) }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Setup mold linker
-        uses: rui314/setup-mold@v1
-      - uses: Swatinem/rust-cache@v2
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: ci-test-deps-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
       - name: Restore Cargo registry index
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry/index
           key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
@@ -373,7 +377,7 @@ jobs:
             cat /tmp/cargo-offline-probe.log
           fi
       - name: Install nextest (prebuilt v0.9.151)
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         with:
           tool: nextest@0.9.151
       # Enumerate this shard's [[test]] targets plus test-bearing [[bin]]
@@ -407,10 +411,10 @@ jobs:
     if: ${{ needs.lint.result == 'success' && needs.changes.outputs.runtime == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Setup mold linker
-        uses: rui314/setup-mold@v1
-      - uses: Swatinem/rust-cache@v2
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: release-benchmark-mold-v1
           add-job-id-key: 'false'
@@ -420,7 +424,7 @@ jobs:
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
       # This job restores without saving; the test job writes.
       - name: Restore Cargo registry index
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cargo/registry/index
           key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
@@ -478,7 +482,7 @@ jobs:
 
   gate:
     name: CI required
-    if: ${{ always() }}
+    if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     needs: [changes, lint, test, test-unit, test-integration, benchmark]
     runs-on: ubuntu-24.04
     env:

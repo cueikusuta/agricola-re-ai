@@ -9,6 +9,10 @@ impl Game {
         resolution: PendingResolution,
         room_source: RoomEventSource<'_>,
     ) -> Result<Transition, String> {
+        // A144 係争物取り扱い人: snapshot farm counts before the resume runs
+        // so milestone claims settle on the final state below (see
+        // `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
             return Err("no pending decision".into());
@@ -152,6 +156,8 @@ impl Game {
         let apply_result = self
             .apply_pending_with_field_gains(&pending, &resolution, &state_snapshot)
             .and_then(|()| {
+                // A confirmed farm change earns the milestone before any remaining effects.
+                crate::a144_milestone::settle(self, &a144_before);
                 let room_event =
                     self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
                 // Finish the saved suffix in the same rollback boundary as the
@@ -180,6 +186,7 @@ impl Game {
                         self.run_ordered_effects(&pending, order)?;
                     }
                 }
+                crate::a144_milestone::settle(self, &a144_before);
                 Ok(room_event)
             });
         let room_event = match apply_result {
@@ -203,7 +210,7 @@ impl Game {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {
                         if matches!(transition, Transition::Completed)
-                            && crate::round_boundary::acquirer_offer(&pending).is_some()
+                            && crate::round_boundary::opening_offer(&pending).is_some()
                         {
                             self.finish_round_opening()
                         } else {
@@ -298,19 +305,93 @@ impl Game {
                 next_owner,
                 next_card_index,
                 completion,
-            } => match self.resume_before_work(
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                *completion,
-            ) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
+            } => {
+                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                    if source_card == "C015")
+                    && matches!(
+                        &resolution,
+                        PendingResolution::GrantedAction { detail: Some(_) }
+                    )
+                {
+                    let amount = self
+                        .public
+                        .animal_accumulations
+                        .get(&Space::PigMarket)
+                        .copied()
+                        .unwrap_or(0);
+                    let id = self.next_decision_id;
+                    let Some(next_id) = id.checked_add(1) else {
+                        *self = state_snapshot;
+                        return Err("decision ID overflow".into());
+                    };
+                    self.next_decision_id = next_id;
+                    let child = PendingDecision {
+                        id,
+                        player,
+                        kind: PendingKind::Custom {
+                            source_card: "C015".into(),
+                            payload: serde_json::json!({"type":"c015_market_placement","amount":amount}),
+                        },
+                        context: serde_json::json!({}),
+                        state_hash_before: self.state_hash(),
+                        continuation: crate::pending::Continuation::BeforeWork {
+                            player,
+                            stage,
+                            next_owner,
+                            next_card_index,
+                            completion,
+                        },
+                    };
+                    self.pending = Some(child.clone());
+                    Transition::Paused(Box::new(child))
+                } else {
+                    let mut completion = *completion;
+                    let mut stage = stage;
+                    if pending.is_a097_replacement_offer() {
+                        completion.a097_bake_cancelled = matches!(
+                            &resolution,
+                            PendingResolution::A097ReplaceBakeBreadWithFreeOccupation {
+                                detail: Some(_)
+                            }
+                        );
+                        if !completion.a097_bake_cancelled {
+                            stage = crate::pending::BeforeWorkStage::ActorBake;
+                        }
+                    }
+                    if pending.is_c015_market_placement() {
+                        let PendingResolution::Custom { payload } = &resolution else {
+                            *self = state_snapshot;
+                            return Err("missing C015 market allocation".into());
+                        };
+                        let plan = match serde_json::from_value::<crate::engine::AnimalPlan>(
+                            payload.clone(),
+                        ) {
+                            Ok(plan) => plan,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error.to_string());
+                            }
+                        };
+                        completion.action.detail = crate::engine::Detail::Animals(plan);
+                    }
+                    match self.resume_before_work(
+                        player, stage, next_owner, next_card_index, completion,
+                        match room_source {
+                            RoomEventSource::PostWorkBeforeHarvest(space)
+                                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                                    if source_card == "C015") || pending.is_c015_market_placement() =>
+                            { Some(space) }
+                            _ => None,
+                        },
+                    ) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
                 }
-                Ok(t) => t,
-            },
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -666,6 +747,7 @@ impl Game {
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
+        crate::a144_milestone::settle(self, &a144_before);
         if let RoomEventSource::Replay { expected_after, .. } = room_source {
             if self.state_hash() != expected_after {
                 *self = state_snapshot;

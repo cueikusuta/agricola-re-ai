@@ -420,6 +420,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainInRounds { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => true,
         CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -429,6 +430,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterHarvestBakeGain { .. }
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
         | CardEffect::HarvestFieldGain { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -709,6 +711,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundBuildFencesIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
@@ -808,7 +811,8 @@ pub(super) fn effect_condition_holds(
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         | CardEffect::AfterTurnRetrainingSwapOffer
-        | CardEffect::AfterWoodDepositThresholdExchange => {
+        | CardEffect::AfterWoodDepositThresholdExchange
+        | CardEffect::AfterTurnWoodPaidRefund { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
@@ -1523,6 +1527,7 @@ fn round_phase_condition_holds(
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => true,
         CardEffect::StartRoundGainInRounds { rounds, .. }
         | CardEffect::StartRoundMoveAllFromCardInRounds { rounds, .. } => {
             trigger.site == EventKind::RoundStart && rounds.matches(round)
@@ -1614,6 +1619,7 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundBuildFencesIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
@@ -1658,6 +1664,8 @@ fn harvest_condition_holds(
         CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
             trigger.site == EventKind::BeforeBakeBread && trigger.baked
         }
+        // A097: replacement is offered by dispatch_before_work_step.
+        CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => false,
         CardEffect::AfterBakeBreadOptionalExchange { .. } => {
             trigger.site == EventKind::AfterBakeBread && trigger.baked
         }
@@ -2226,6 +2234,16 @@ fn farm_and_other_condition_holds(
                         && player.supply.wood > prev.supply.wood
                         && player.supply.wood >= 5
                 })
+        }
+        // D074 uses the recorded payment even if the minor has passed left.
+        CardEffect::AfterTurnWoodPaidRefund { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|prev| prev.played_cards.iter().any(|id| id == card_id))
+                && trigger.d074_qualifying
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {
             min_stables,

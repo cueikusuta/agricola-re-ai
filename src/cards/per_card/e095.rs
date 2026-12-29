@@ -35,6 +35,131 @@ mod tests {
     use Improvement::*;
 
     #[test]
+    fn e095_real_other_seat_grain_seeds_offers_bake_with_only_a060() {
+        use crate::model::Good;
+        let set = card_set_for_game(2, true);
+        let featured = ["E095", "A060"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = usize::from(seat == 0);
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 95,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let buy = || Detail::Buy {
+            improvement: Fireplace2,
+            instant_bake: 0,
+        };
+        let minor = || Detail::PlayMinor {
+            card_id: "A060".into(),
+        };
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "E095".into(),
+            },
+        );
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.round, 3);
+        let fireplace_bought = game.legal_spaces().contains(&Space::MajorImprovement);
+        if fireplace_bought {
+            work(&mut game, 0, Space::MajorImprovement, buy());
+        } else {
+            work(&mut game, 0, Space::Fishing, Detail::None);
+        }
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.round, 4);
+        if fireplace_bought {
+            work(&mut game, 0, Space::MeetingPlace, minor());
+        } else {
+            work(&mut game, 0, Space::MajorImprovement, buy());
+        }
+        work(&mut game, 1, Space::Forest, Detail::None);
+        if fireplace_bought {
+            work(&mut game, 0, Space::Fishing, Detail::None);
+        } else {
+            work(&mut game, 0, Space::MeetingPlace, minor());
+        }
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A060"));
+        assert!(!game.public.players[0].improvements.contains(&Fireplace2));
+        assert!(game.public.improvement_market.contains(&Fireplace2));
+        assert!(!crate::engine::can_bake_bread(&game.public.players[0]));
+        assert!(crate::engine::can_bake_registered(
+            &game.card_set,
+            &game.public.players[0]
+        ));
+        let grain = game.public.players[0].supply.get(Good::Grain);
+        let food = game.public.players[0].supply.get(Good::Food);
+        assert!(grain > 0);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        let t = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let Transition::Paused(decision) = t else {
+            panic!("E095 must offer non-actor registered bake");
+        };
+        assert_eq!(decision.player, 0);
+        assert!(
+            matches!(&decision.kind, PendingKind::BakeBread { source_card, trigger_space: Space::GrainSeeds } if source_card == "E095")
+        );
+        for confirmed in [false, true] {
+            let mut branch = game.clone();
+            let done = branch
+                .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed })
+                .unwrap();
+            assert!(matches!(done, Transition::Completed));
+            let owner = &branch.public.players[0];
+            assert_eq!(owner.supply.grain, if confirmed { 0 } else { grain });
+            assert_eq!(
+                owner.supply.food,
+                food + if confirmed { 2 * grain } else { 0 }
+            );
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                branch.public
+            );
+        }
+    }
+
+    #[test]
     fn e095_definition_and_collection() {
         let c = card_definition();
         assert_eq!(c.id, "E095");

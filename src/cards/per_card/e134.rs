@@ -174,6 +174,50 @@ mod tests {
     }
 
     #[test]
+    fn e134_card_held_newborn_is_moved_not_duplicated() {
+        let mut game = game_with_e134();
+        owner_with_field_and_breeding(&mut game);
+        game.public.players[0].card_animal_holdings.push(
+            crate::card_animal_hold::CardAnimalHolding::new(
+                "E084",
+                crate::card_animal_hold::SlotKind::Specific(Animal::Sheep),
+                crate::card_animal_hold::SlotCapacity::Fixed(2),
+            ),
+        );
+        let mut feeding = vec![FeedingPlan::default(); game.public.players.len()];
+        feeding[0].e134_store_newborn = Some(Animal::Sheep);
+        let mut breeding: Vec<crate::breeding::BreedingPlan> = game
+            .public
+            .players
+            .iter()
+            .map(crate::breeding::BreedingPlan::simple)
+            .collect();
+        breeding[0] = crate::breeding::BreedingPlan {
+            births: vec![crate::breeding::BirthChoice {
+                species: Animal::Sheep,
+                destination: crate::breeding::BirthDestination::Card("E084".to_owned()),
+            }],
+            before_birth: None,
+            e090_plows: 0,
+        };
+
+        game.run_harvest_from_stage(
+            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+            &feeding,
+            &breeding,
+            None,
+            false,
+        )
+        .expect("card-held newborn must move to E134");
+
+        assert_eq!(stored(&game, 0), vec![CardStorageItem::Animal(Animal::Sheep)]);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.pastures[0].quantity, 2, "an older pasture animal was not removed");
+        assert!(owner.card_animal_holdings[0].animals.is_empty(), "the newborn left the card holding");
+        assert_eq!(owner.animal_count(Animal::Sheep), 2, "the stored newborn is not counted twice");
+    }
+
+    #[test]
     fn e134_storing_both_crop_and_newborn_is_rejected_without_mutation() {
         let mut game = game_with_e134();
         owner_with_field_and_breeding(&mut game);
