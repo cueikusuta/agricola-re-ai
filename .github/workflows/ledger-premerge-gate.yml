@@ -80,6 +80,7 @@ jobs:
           PR_NUMBER: ${{ steps.identity.outputs.pr_number }}
           HEAD_SHA: ${{ steps.identity.outputs.head_sha }}
           BASE_SHA: ${{ steps.identity.outputs.base_sha }}
+          BASE_REF: ${{ steps.identity.outputs.base_ref }}
           LEDGER_OVERRIDE_ACTORS: ${{ vars.LEDGER_OVERRIDE_ACTORS }}
           LEDGER_GATE_MODE: ${{ vars.LEDGER_PRE_MERGE_REQUIRED == 'true' && 'required' || 'report' }}
         run: |

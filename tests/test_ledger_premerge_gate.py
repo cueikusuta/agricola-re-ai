@@ -329,6 +329,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
         self.assertIn("--base-advanced-policy retry", text)
+        eval_step = text.split("- name: Evaluate ledger pre-merge gate", 1)[1]
+        eval_env = eval_step.split("run:", 1)[0]
+        self.assertIn("BASE_REF: ${{ steps.identity.outputs.base_ref }}", eval_env)
         self.assertIn("types: [opened, synchronize, reopened]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
         self.assertIn(': > "$RUNNER_TEMP/ledger-pr-body.md"', text)
@@ -369,6 +372,22 @@ class WorkflowContractTests(unittest.TestCase):
         ):
             with self.subTest(**kwargs):
                 self._check(**kwargs, expect_error=True)
+
+    def test_retry_requires_non_empty_base_ref(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            scope = base / "scope.json"
+            scope.write_text(json.dumps(_scope()), encoding="utf-8")
+            summary = base / "summary.md"
+            argv = [
+                "--mode", "required", "--scope-json", str(scope),
+                "--base-sha", BASE, "--head-sha", HEAD,
+                "--summary", str(summary),
+                "--require-up-to-date", "--repo", "o/r", "--pr", "7",
+                "--base-advanced-policy", "retry",
+            ]
+            code = module.main(argv)
+            self.assertEqual(code, 2)
 
     def test_base_ref_retarget_is_rejected(self):
         pr_meta = {"head": {"sha": HEAD}, "base": {"ref": "dev", "sha": BASE}}

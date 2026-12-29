@@ -339,6 +339,8 @@ def refresh_scope_for_retry(
 
 
 def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int = 3) -> tuple[int, dict]:
+    if not getattr(args, "base_ref", None):
+        raise GateError("retry policy requires --base-ref")
     head_sha = args.head_sha or ""
     base_sha = args.base_sha or ""
     for _ in range(max_retries + 1):
