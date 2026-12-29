@@ -16796,6 +16796,10 @@ fn b024_web_free_action_hint_declares_lasso() {
         additional_action_space_enabled: false,
     };
     let mut game = Game::with_cards(config.clone(), set).expect("game setup");
+    for hand in game.cards.hands.iter_mut() {
+        hand.retain(|id| id != "B024");
+    }
+    game.cards.undealt.retain(|id| id != "B024");
     game.public.start_player = 0;
     game.public.active_player = 0;
     game.public.players[0].played_cards.push("B024".to_owned());
