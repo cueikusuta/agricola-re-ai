@@ -12073,7 +12073,10 @@ fn b087_real_web_nonfinal_choice_and_native_pending_save() {
         .resolve_decision(&json!({"decision_id":id,"choice":"build_room","site":site}))
         .unwrap();
     assert_eq!(rooms(&build.game), before_rooms + 1);
-    assert!(matches!(build.game.public.players[0].farm[site].tile, Tile::Room));
+    assert!(matches!(
+        build.game.public.players[0].farm[site].tile,
+        Tile::Room
+    ));
     assert!(build.game.pending().is_none());
     let saved = build.export_save().unwrap();
     let mut restored = Session::new(build.game.config.clone()).unwrap();
