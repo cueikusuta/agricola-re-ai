@@ -1345,6 +1345,11 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_a048_exchange(choice, space);
     }
+    if game.pending().is_some_and(|p| {
+        mushroom::cpu_wood_choice_default(p).is_some()
+    }) {
+        return game.preview_resume_mushroom_exchange(choice, space);
+    }
     if game.pending().is_some_and(|p| b026_fences(p, p.player)) {
         return game.preview_resume_b026_fences(choice, space);
     }
@@ -1537,6 +1542,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_c080_default(game, pending).as_ref() == Some(answer)
                 || cpu_bake_sequence_default(pending).as_ref() == Some(answer)
                 || cpu_a048_exchange_default(pending).as_ref() == Some(answer)
+                || mushroom::cpu_wood_choice_default(pending).as_ref() == Some(answer)
                 || e167_cpu_default(pending).as_ref() == Some(answer)
         })
 }
@@ -3999,7 +4005,8 @@ impl Session {
             {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
                 if matches!(&step, Transition::Paused(offer)
-                    if cpu_a048_exchange_default(offer).is_some())
+                    if cpu_a048_exchange_default(offer).is_some()
+                        || mushroom::cpu_wood_choice_default(offer).is_some())
                 {
                     let mut answers = Vec::new();
                     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
@@ -4008,6 +4015,7 @@ impl Session {
                                 .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
                         };
                         let answer = cpu_a048_exchange_default(offer)
+                            .or_else(|| mushroom::cpu_wood_choice_default(offer))
                             .ok_or("CPU A048 continuation needs another choice")?;
                         step = preview_resume_post_work_sequence(
                             &mut projected,
@@ -6501,6 +6509,17 @@ impl Session {
                 self.game.apply_with_decisions(action)?;
             }
             return Ok(());
+        }
+        // A048 and the earlier wood-exchange cards share one logged choice
+        // sequence. Otherwise either handler can silently consume the other's
+        // owner choice before the next UI screen (including before harvest).
+        if self.game.public.players[0].played_cards.iter().any(|id| id == "A048")
+            && self.game.public.players[0].played_cards.iter().any(|id| matches!(id.as_str(), "A108" | "A164"))
+        {
+            if let Some(stage) = MushroomSequence::stage(&self.game, &action, &probe)? {
+                self.pending = Some(PendingHarvest::MushroomSequence(stage));
+                return Ok(());
+            }
         }
         if projection
             .pending()
