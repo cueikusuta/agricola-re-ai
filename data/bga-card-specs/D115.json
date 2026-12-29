@@ -18,28 +18,46 @@
     },
     "references": [
       {
+        "url": "https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf",
+        "language": "en",
+        "checked_on": "2026-12-29",
+        "note": "Official Consul Dirigens deck rules context only. The checked PDF does not contain D115 printed card text; it is not evidence for the D115 card effect or card_text."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official primary source for the general 2016 Revised Edition breeding rule (p.9): a newborn is obtained only when it can be accommodated. This does not supply D115 printed card text."
+      },
+      {
         "url": "https://agricola.cloudfree.jp/?p=2806",
         "language": "ja",
-        "checked_on": "2026-12-14",
-        "note": "BGA wiki card page; effect: during breeding phase of each harvest, per newborn animal gained, may sow crops in exactly 1 field"
+        "checked_on": "2026-12-29",
+        "note": "Unofficial secondary source (BGA Japanese wiki card page): effect confirmed as each harvest breeding phase, 1 empty field crop sow per newborn gained"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-20",
-        "note": "English list page row used to cross-check card id and name"
+        "note": "Unofficial secondary source (English list page row used to cross-check card id and name)"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-14",
-        "note": "Unofficial Compendium v4.1 D115 entry: in the breeding phase of each harvest, for each newborn animal you get, you can sow crops in exactly 1 field; must accommodate each newborn to get it"
+        "checked_on": "2026-12-29",
+        "note": "Unofficial secondary source (Agricola Revised Edition Unofficial Compendium v4.1 D115 entry): confirms accommodated newborn requirement and excludes non-crop Wood Field (D075)"
       },
       {
         "url": "https://en.boardgamearena.com/bug?id=56462",
         "language": "en",
         "checked_on": "2026-12-14",
-        "note": "BGA bug #56462 (Confirmed by Tisaac, Fixed by Acerbic 2023-09-26): Fodder Planter must NOT trigger for unaccommodated/discarded newborns (per Official Rules p.9)"
+        "note": "Unofficial/platform ruling (BGA bug #56462, Confirmed by Tisaac, Fixed by Acerbic 2023-09-26): Fodder Planter must NOT trigger for unaccommodated/discarded newborns (per Official Rules p.9)"
+      },
+      {
+        "url": "https://github.com/cueikusuta/agricola-re-ai/issues/3250",
+        "language": "ja",
+        "checked_on": "2026-12-29",
+        "note": "Project specification decision (not an official rules source): Issue #3250 spec-confirm records one optional sow per accommodated newborn, multiple choices for multiple newborns, and the farm-empty-field scope."
       }
     ]
   },
@@ -58,7 +76,9 @@
     "unresolved_fields": [
       "vocabulary/V01: harvest_breeding_phase trigger (each harvest's breeding phase, once_per_harvest) is a V01 proposal not yet finalized in core vocabulary/engine",
       "vocabulary/V02: baby_animals_gained count source (counting only accommodated newborns actually obtained per Official Rules p.9 and BGA #56462) is a V02 proposal",
-      "vocabulary/grant_action: bounded sow action (up to 1 empty field per accommodated newborn, optional per newborn, consuming 1 seed from personal supply under normal sow rules) is not yet expressible in core vocabulary"
+      "vocabulary/grant_action: one optional one-field sow per accommodated newborn (consuming 1 seed from personal supply under normal sow rules, with separate continuation offers for multiple newborns) is not yet expressible in core vocabulary",
+      "rules/B072: no official combined D115 x B072 ruling was located; implementation fail-closed excludes B072 pasture and B072 virtual-field targets under Issue #3250's farm-empty-field scope pending confirmation",
+      "rules/E134: no official combined D115 x E134 ruling was located; the project implementation counts each legally obtained, non-discarded birth at breeding, so a later E134 card transfer does not remove the sow right"
     ],
     "test_case_ids": [
       "D115-baby-animals-sow",
@@ -66,9 +86,9 @@
       "D115-no-empty-fields",
       "D115-unaccommodated-newborn-excluded"
     ],
-    "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
-    "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics confirmed via Official Rules 2016 p.9, Compendium v4.1, BGA wiki (?p=2806), and BGA bug #56462: in the breeding phase of each harvest (not once_per_game), for each accommodated newborn animal actually obtained, owner may optionally sow 1 empty field using normal sowing rules (consuming 1 grain or 1 vegetable from personal supply). Unaccommodated/discarded newborns do not count. Removed inaccurate placeholder effects (harvest_start / once_per_game / must_pay_cost:false) and kept effects:null fail-closed pending V01/V02 vocabulary. See docs/rule-decisions.md (Lane-C C2-4)."
+    "checked_by": "Ledger card_text + Issue #3250 spec-confirm + Lookout p.9; source audit corrected after PR #3304 independent review",
+    "checked_on": "2026-12-29",
+    "implementation_status": "in_progress",
+    "notes": "Rule semantics: data/bga-card-base-ledger.csv D115 card_text is the repository primary transcription. Issue #3250 spec-confirm determines one optional sow per accommodated newborn and multiple choices for multiple newborns; Lookout 2016 Revised Edition p.9 is the official general accommodation rule. The Consul Dirigens PDF is deck context only and is not cited as D115 printed card text. The custom engine path queues one offer per kept newborn and resolves each accepted field separately with canonical engine::sow and a separate one-field after_sow payload; the next newborn's offer waits for the current continuation. Ambiguous legacy site-only answers are rejected rather than guessing crop/extra. E072 crop-accepting card fields are allowed, D075 wood slots are excluded, and B072 pasture and B072 virtual-field targets are fail-closed excluded pending the recorded combined-ruling question. E134 moves the newborn from its exact BirthDestination, including Card holdings, instead of ignoring removal failure. D115 counts the breeding event before that transfer, so a legally obtained newborn still grants one sow right when E134 stores it; this combined-card interpretation is recorded as unresolved pending an official ruling. V01/V02/grant_action remain unresolved, so effects:null, review.status:needs_resolution, and implementation_status:in_progress are intentional; no tested claim is made until Rust and Web/browser CI succeeds on the new HEAD."
   }
 }
