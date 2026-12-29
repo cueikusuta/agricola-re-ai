@@ -84,6 +84,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Immediately build the Basketmaker's Workshop major improvement for 1 stone and 1 reed."
   }
 }

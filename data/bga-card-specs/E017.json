@@ -122,6 +122,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Each Farmland or Cultivation space use lets you plow 2 fields instead of 1; each sow places 1 fewer good on every field sown."
   }
 }

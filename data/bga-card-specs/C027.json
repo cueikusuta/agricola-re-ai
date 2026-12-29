@@ -104,6 +104,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Buy Joinery/Pottery/Basketmaker's Workshop via the Minor Improvement action, each 1 stone cheaper."
   }
 }

@@ -93,6 +93,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Place 2 food on each of the round spaces current+3 and current+4 (rounds past 14 discarded). bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }
