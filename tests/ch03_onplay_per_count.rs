@@ -23,7 +23,9 @@ use agricola_re_ai::cards::{
     apply_on_play_effects, can_play, play, CardDefinition, CardEffect, CardKind, CardRequirement,
     CardSet, PostPlayDestination,
 };
-use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, Pasture, Player, Tile};
+use agricola_re_ai::model::{
+    pasture_border, Animal, Crop, Good, House, Improvement, Pasture, Player, Tile,
+};
 use agricola_re_ai::registry::build_default_registry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -868,14 +870,16 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
                 remaining: 0,
             };
         }
-        for (id, animal, cells) in [
-            (0, Animal::Sheep, vec![10]),
-            (1, Animal::Boar, vec![11]),
-            (2, Animal::Cattle, vec![12]),
+        for (id, animal, cell) in [
+            (0, Animal::Sheep, 10),
+            (1, Animal::Boar, 11),
+            (2, Animal::Cattle, 12),
         ] {
+            p.farm[cell].tile = Tile::Pasture { id };
+            p.fences.extend(pasture_border(&[cell]));
             p.pastures.push(Pasture {
                 id,
-                cells,
+                cells: vec![cell],
                 animal: Some(animal),
                 quantity: 1,
             });
