@@ -1166,10 +1166,7 @@ fn b004_present_in_verified_cards_after_pass_left_implementation() {
         spec["effects"].is_array(),
         "B004 spec effects should be an array"
     );
-    assert_eq!(
-        spec["review"]["status"].as_str().unwrap(),
-        "bga_checked"
-    );
+    assert_eq!(spec["review"]["status"].as_str().unwrap(), "bga_checked");
     assert_eq!(
         spec["review"]["implementation_status"].as_str().unwrap(),
         "tested"
