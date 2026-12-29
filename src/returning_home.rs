@@ -1149,11 +1149,16 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     crop: Some(Crop::Vegetable),
                                     remaining,
                                 } if remaining >= 1 => Some(ReturningHomeChoiceOption {
-                                    label: format!("畑{}の野菜1を食料3とボーナス1点に交換", cell + 1),
+                                    label: format!(
+                                        "畑{}の野菜1を食料3とボーナス1点に交換",
+                                        cell + 1
+                                    ),
                                     cost: BTreeMap::new(),
                                     gain_goods: BTreeMap::from([(Good::Food, 3)]),
                                     gain_points: 1,
-                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable { cell }),
+                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable {
+                                        cell,
+                                    }),
                                     workerless_space: None,
                                     discard_all_clay: false,
                                 }),
@@ -1188,7 +1193,9 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     cost: BTreeMap::new(),
                                     gain_goods: BTreeMap::from([(Good::Vegetable, 1)]),
                                     gain_points: 0,
-                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable { cell }),
+                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable {
+                                        cell,
+                                    }),
                                     workerless_space: None,
                                     discard_all_clay: false,
                                 }),
