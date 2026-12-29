@@ -15500,8 +15500,7 @@ fn b015_web_offers_and_builds_a_pasture_from_the_gained_forest_wood() {
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
-    let mut game =
-        Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
     let owner = &mut game.public.players[0];
     owner.played_cards.push("B015".into());
     owner.farm[2].tile = Tile::Pasture { id: 0 };

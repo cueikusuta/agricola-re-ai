@@ -2727,7 +2727,9 @@ fn b015_pasture_answer(
         return Err("現在の牧場建設の選択ではありません。".into());
     }
     match input.get("cell") {
-        None | Some(Value::Null) => Ok(PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail: None }),
+        None | Some(Value::Null) => {
+            Ok(PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail: None })
+        }
         Some(value) => {
             let cell = value
                 .as_u64()
@@ -3191,9 +3193,7 @@ impl Session {
                     .map(|items| {
                         items
                             .iter()
-                            .filter_map(|item| {
-                                item.as_u64().and_then(|n| usize::try_from(n).ok())
-                            })
+                            .filter_map(|item| item.as_u64().and_then(|n| usize::try_from(n).ok()))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -9542,9 +9542,7 @@ impl Session {
                     .map(|items| {
                         items
                             .iter()
-                            .filter_map(|item| {
-                                item.as_u64().and_then(|n| usize::try_from(n).ok())
-                            })
+                            .filter_map(|item| item.as_u64().and_then(|n| usize::try_from(n).ok()))
                             .collect()
                     })
                     .unwrap_or_default();
