@@ -303,11 +303,29 @@ pub(crate) fn shelter_work_offer(card: &CardDefinition, player: &Player) -> Opti
 
 pub(crate) fn post_play_offer(
     card: &CardDefinition,
+    previous_house: crate::model::House,
     owner: &mut Player,
     space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
+    if card.id == "B088" && effect_index == 0 {
+        if owner.rooms() != 2 || owner.house == previous_house || !crate::engine::can_fence(owner) {
+            return None;
+        }
+        return Some(crate::pending::PendingDecision::new(
+            0,
+            owner.id,
+            crate::pending::PendingKind::GrantedAction {
+                source_card: card.id.clone(),
+                action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                trigger_space: space,
+                optional: true,
+            },
+            String::new(),
+            serde_json::json!({"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
+        ));
+    }
     if card.id == "C016" {
         return crate::cards::per_card_generated::c016::post_play_offer(
             card,

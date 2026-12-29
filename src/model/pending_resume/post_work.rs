@@ -322,6 +322,7 @@ impl Game {
                                     .or_else(|| {
                                         crate::on_play_real_actions::post_play_offer(
                                             card,
+                                            completion.previous_player.house,
                                             &mut players[player],
                                             completion.action.space,
                                             card_index,

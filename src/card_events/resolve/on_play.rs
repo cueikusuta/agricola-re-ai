@@ -317,6 +317,10 @@ pub(super) fn resolve_on_play(
         | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows
         | CardEffect::OnPlayCarriageTrip => EffectResult::Resolved,
+        CardEffect::OnPlayRenovate { .. } if card_id == "B088" => {
+            crate::cards::per_card_generated::b088::renovate(ctx.player)?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayRenovate {
             cost,
             optional,
