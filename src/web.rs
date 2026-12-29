@@ -36,7 +36,7 @@ mod decisions;
 mod draft_save;
 mod mushroom;
 mod paid_plow;
-use decisions::{c060_answer, c060_before_bake_offer, c138_answer, c138_offer};
+use decisions::{c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_offer};
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
@@ -6466,6 +6466,9 @@ impl Session {
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_c138_day_laborer_offer() => {
                     c138_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
+                PendingKind::Custom { .. } if pending.player == 0 && pending.is_e082_exchange_offer() => {
+                    e082_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
+                }
                 PendingKind::Custom { .. } if e167_offer(pending, pending.id).is_some() => {
                     e167_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -6766,6 +6769,20 @@ impl Session {
                     "source_card": source_card,
                     "options": options,
                 }),
+                PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } if pending.player == 0
+                    && matches!(source_card.as_str(), "E122" | "E163") =>
+                {
+                    json!({
+                        "type": "choose_gain",
+                        "decision_id": pending.id,
+                        "player": pending.player,
+                        "source_card": source_card,
+                        "options": options,
+                    })
+                }
                 PendingKind::ChooseAnimalPlacement {animal,amount,source_card} if
                     c147_animal_options(&self.game,pending).is_some() =>
                 {
@@ -10792,6 +10809,7 @@ impl Session {
             }
             _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
+            _ if pending.is_e082_exchange_offer() => e082_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?
             }

@@ -9,7 +9,6 @@ const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./supp
 // has no Web route or control; using Day Laborer completes without offering it.
 test("E082: Profiteering exchanges 1 building resource for another after Day Laborer", {
   timeout: 120000,
-  skip: "the Web has no UI or API call for the E082 post-space building-resource exchange",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_E082", {wood: 1});
   const ctx = await prepare(t, ["E082", setup], ["E082", "E2E_SETUP_E082"]);

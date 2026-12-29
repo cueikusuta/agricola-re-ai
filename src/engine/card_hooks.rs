@@ -1278,6 +1278,67 @@ impl Game {
             let _ =
                 crate::e040_bee_statue_ops::on_after_worker_space_e040(self, player, action.space)?;
         }
+        // E082 不当利得 (Profiteering): after the owner uses the Day Laborer
+        // space, optionally exchange one building resource for a distinct one.
+        // The play dispatcher registers the rule; this hook offers the choice
+        // only when the owner can actually give a building resource.
+        if matches!(mode, PostWorkMode::Commit(_))
+            && action.space == Space::DayLaborer
+            && self.pending.is_none()
+        {
+            let rule = self.public.players.get(player).and_then(|owner| {
+                owner
+                    .special_ops
+                    .post_space_building_exchanges
+                    .iter()
+                    .find(|rule| {
+                        rule.card_id == "E082" && rule.trigger_space == Space::DayLaborer
+                    })
+                    .cloned()
+            });
+            if let Some(rule) = rule {
+                let goods = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+                let mut options = Vec::new();
+                if let Some(owner) = self.public.players.get(player) {
+                    for give in goods {
+                        if owner.supply.get(give) < rule.give_amount {
+                            continue;
+                        }
+                        for receive in goods {
+                            if receive == give {
+                                continue;
+                            }
+                            options.push(serde_json::json!({
+                                "give": give,
+                                "receive": receive,
+                            }));
+                        }
+                    }
+                }
+                if !options.is_empty() {
+                    let payload = serde_json::json!({
+                        "type": "e082_exchange",
+                        "card": "E082",
+                        "options": options,
+                    });
+                    let pending = crate::pending::PendingDecision::new(
+                        0,
+                        player,
+                        crate::pending::PendingKind::Custom {
+                            source_card: "E082".to_owned(),
+                            payload: payload.clone(),
+                        },
+                        String::new(),
+                        payload,
+                    );
+                    self.pending = Some(pending.clone());
+                    return Ok((
+                        Transition::Paused(Box::new(pending)),
+                        Some(crate::pending::ChainStep::AfterWorker),
+                    ));
+                }
+            }
+        }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
         // space and occupies an immediately above/below space on the 2016 Revised
         // board, grant `amount` of `animal` (1 boar; at most once per use).

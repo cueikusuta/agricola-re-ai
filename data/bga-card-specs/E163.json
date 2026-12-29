@@ -119,7 +119,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-24",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Semantics confirmed (Compendium v4.1 + Lookout Official Rules PDF p.2 + BGA wiki p=2590): each time after the owner plays an occupation after E163, the owner gains 1 building resource (wood/clay/reed/stone) of choice; the effect is mandatory and does not trigger for E163 itself, occupations played before it, or other players' occupations (circumstantial BGA bug #158035 about E097 multi-occupation turns noted; no developer reply). Engine support landed with Issue #3361: CardEffect::AfterOccupationChooseGain is read by dispatch_play's after-occupation scan (the C068/C116 site) and resolves through the shared mandatory PendingKind::ChooseGain decision; the one-shot headless path takes the first printed option (the E144 precedent). Unresolved: none for this card. The 2/3/4-player eligibility stays 'unknown' because no official source states it."
   }

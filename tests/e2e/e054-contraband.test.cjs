@@ -9,7 +9,6 @@ const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./supp
 // the cost is paid and the turn completes with food unchanged.
 test("E054: Contraband offers paying 1 printed-cost building resource for 3 food", {
   timeout: 120000,
-  skip: "after a later minor improvement the E054 optional payment decision is not offered in the Web UI",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_E054", {wood: 3, food: 2});
   const ctx = await prepare(t, ["E054", "E077", setup], ["E054", "E077", "E2E_SETUP_E054"]);
