@@ -80,12 +80,14 @@ pub(super) fn handle_on_play_build_major_improvement(
         let offered: Vec<serde_json::Value> = payable
             .iter()
             .map(|item| {
-                serde_json::json!({
-                    "improvement_id": item.id(),
+                let improvement_id = serde_json::to_value(item)
+                    .map_err(|error| format!("invalid improvement id: {error}"))?;
+                Ok(serde_json::json!({
+                    "improvement_id": improvement_id,
                     "cost": cost_map.clone(),
-                })
+                }))
             })
-            .collect();
+            .collect::<Result<Vec<_>, String>>()?;
         let context = serde_json::json!({
             "type": "a027_oven_build",
             "card": "A027",

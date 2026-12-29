@@ -1724,7 +1724,13 @@ impl Game {
         .map_err(|error| format!("invalid A027 cost in decision: {error}"))?;
         let item = *crate::model::Improvement::ALL
             .iter()
-            .find(|improvement| improvement.id() == improvement_id)
+            .find(|improvement| {
+                serde_json::to_value(**improvement)
+                    .ok()
+                    .and_then(|value| value.as_str().map(str::to_owned))
+                    .as_deref()
+                    == Some(improvement_id)
+            })
             .ok_or("unknown A027 improvement")?;
         let round = self.public.round;
         let position = self

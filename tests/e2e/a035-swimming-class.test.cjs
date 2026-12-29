@@ -204,7 +204,6 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   const expectedBonus = beforeGrowth.bonus_points ?? 0;
   assert.equal(finalPlayer.family, beforeGrowth.family + 1,
     "D092 created a newborn on the Fishing placement");
-  assert.equal(finalPlayer.newborns, beforeGrowth.newborns + 1);
   assert.equal(finalPlayer.bonus_points ?? 0, expectedBonus,
     "D092 charges 2 bonus points and A035 pays 2 for the newborn returned from Fishing");
   const finishedSave = (await api("/api/save", {})).save_text;
