@@ -61,18 +61,23 @@ mod tests {
         "/data/bga-card-tests/E080.json"
     ));
 
-    /// Play filler actions until the current round completes and a new
-    /// round starts, so the caller begins a fresh round with no worker
-    /// placed yet. The field phases that fire on the round boundaries are
-    /// no-ops while the stone card field is still empty.
-    fn e080_advance_to_fresh_round(game: &mut crate::model::Game) {
+    /// Play filler actions until the current round completes and a fresh
+    /// HARVEST round starts with no worker placed yet. The field phase
+    /// only fires on the harvest rounds (`HARVEST_ROUNDS`), so the
+    /// caller must begin on one for the sow/harvest assertions below.
+    fn e080_advance_to_fresh_harvest_round(game: &mut crate::model::Game) {
         use crate::engine::{Action, Detail};
-        use crate::model::Space;
+        use crate::model::{Space, HARVEST_ROUNDS};
 
-        let round_before = game.public.round;
         let mut guard = 0;
-        while game.public.round == round_before {
-            assert!(guard < 8, "round did not advance");
+        while !(HARVEST_ROUNDS.contains(&game.public.round)
+            && game
+                .public
+                .workers_placed
+                .iter()
+                .all(|&placed| placed == 0))
+        {
+            assert!(guard < 60, "no fresh harvest round in time");
             guard += 1;
             let space = if game.legal_spaces().contains(&Space::Forest) {
                 Space::Forest
@@ -91,13 +96,42 @@ mod tests {
         }
     }
 
-    /// Follow the board to acquire at least `need` stone. The
-    /// Western/Eastern Quarry are round cards whose reveal round is
+    /// Play filler placements until it is player 0's turn again. Worker
+    /// placements alternate between the seats, so player-0-targeted
+    /// actions (quarry takes, sows) must wait for player 0's turn.
+    fn e080_to_player_0_turn(game: &mut crate::model::Game) {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let mut guard = 0;
+        while game.public.active_player != 0 {
+            assert!(guard < 8, "active player did not return to 0");
+            guard += 1;
+            let space = if game.legal_spaces().contains(&Space::Forest) {
+                Space::Forest
+            } else if game.legal_spaces().contains(&Space::DayLaborer) {
+                Space::DayLaborer
+            } else if game.legal_spaces().contains(&Space::ClayPit) {
+                Space::ClayPit
+            } else {
+                panic!("no filler space available");
+            };
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+
+    /// Follow the board to acquire at least `need` stone for player 0.
+    /// The Western/Eastern Quarry are round cards whose reveal round is
     /// shuffled, and their stone accumulation grows by one per round, so
     /// each revealed quarry is taken only once its accumulated stone
     /// covers the remaining need (taking it in its reveal round would
-    /// yield just the single stone accumulated so far). Filler placements
-    /// burn the current round so the accumulations keep growing.
+    /// yield just the single stone accumulated so far). Quarry takes and
+    /// filler placements alternate between the seats, so the takes wait
+    /// for player 0's turn and the other player's turns burn filler.
     fn e080_acquire_stone(game: &mut crate::model::Game, need: u32) {
         use crate::engine::{Action, Detail};
         use crate::model::Space;
@@ -111,8 +145,13 @@ mod tests {
         let quarries = [Space::WesternQuarry, Space::EasternQuarry];
         let mut guard = 0;
         while game.public.players[0].supply.stone < need {
-            assert!(guard < 120, "no quarry accumulated enough stone in time");
+            assert!(guard < 200, "no quarry accumulated enough stone in time");
             guard += 1;
+            if game.public.active_player != 0 {
+                e080_to_player_0_turn(game);
+                continue;
+            }
+            let mut took = false;
             for quarry in quarries {
                 if game.public.players[0].supply.stone >= need {
                     break;
@@ -130,26 +169,25 @@ mod tests {
                         detail: Detail::None,
                     })
                     .unwrap();
+                    took = true;
                 }
             }
-            if game.public.players[0].supply.stone >= need {
-                break;
+            if took {
+                continue;
             }
-            // Burn a placement to advance the round so the accumulations
-            // (and any newly revealed quarry) keep growing.
-            let mut advanced = false;
-            for space in routine {
-                if game.legal_spaces().contains(&space) {
-                    game.apply(Action {
-                        space,
-                        detail: Detail::None,
-                    })
-                    .unwrap();
-                    advanced = true;
-                    break;
-                }
-            }
-            assert!(advanced, "no filler space available to advance the round");
+            // No quarry covers the remaining need on player 0's turn:
+            // burn a filler placement to advance the round so the
+            // accumulations (and any newly revealed quarry) keep growing.
+            let space = routine
+                .iter()
+                .find(|space| game.legal_spaces().contains(space))
+                .copied()
+                .unwrap_or_else(|| panic!("no filler space available to advance the round"));
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
         }
     }
 
@@ -300,10 +338,11 @@ mod tests {
         let stone = supply.stone;
         assert!(stone >= 3);
         assert_eq!((supply.grain, supply.vegetable), (0, 0));
-        // Start a fresh round (no worker placed yet) so the three-slot
-        // sow below is the round's first placement and no field phase
-        // interleaves with the sow assertions.
-        e080_advance_to_fresh_round(&mut game);
+        // Start a fresh HARVEST round (no worker placed yet) so the
+        // three-slot sow below is the round's first placement and the
+        // round's fourth placement completes it on a round whose field
+        // phase actually fires.
+        e080_advance_to_fresh_harvest_round(&mut game);
         let stone = game.public.players[0].supply.stone;
         assert!(game.legal_spaces().contains(&Space::GrainUtilization));
         let sow = SimpleDetails
@@ -332,15 +371,17 @@ mod tests {
         };
         check(&game, stone - 3, Some(2));
         // Each round allows four placements (family 2 x 2 players); the
-        // round's fourth placement completes it and fires the field
-        // phase, which harvests 1 stone per occupied slot (vegetable-
-        // like), leaving 1 on each slot.
+        // round's fourth placement completes it and, on a harvest round,
+        // fires the field phase, which harvests 1 stone per occupied slot
+        // (vegetable-like), leaving 1 on each slot.
         game.apply(plain(Space::Forest)).unwrap();
         game.apply(plain(Space::Forest)).unwrap();
         game.apply(plain(Space::Forest)).unwrap();
         check(&game, stone, Some(1));
-        // Complete the following round the same way (four placements):
-        // the second harvest takes the last stone from each slot.
+        // Advance to the next fresh harvest round and complete it the
+        // same way (four placements): the second harvest takes the last
+        // stone from each slot.
+        e080_advance_to_fresh_harvest_round(&mut game);
         game.apply(plain(Space::Forest)).unwrap();
         game.apply(plain(Space::Forest)).unwrap();
         game.apply(plain(Space::Forest)).unwrap();
@@ -398,20 +439,18 @@ mod tests {
         e080_acquire_stone(&mut game, 3);
         let stone = game.public.players[0].supply.stone;
         assert!(stone >= 3);
-        // Start a fresh round (no worker placed yet): the first partial
-        // sow below is then the round's first placement, and the filler
-        // placements after the second sow complete the round, so its
-        // field phase is accounted for.
-        e080_advance_to_fresh_round(&mut game);
+        // Start a fresh HARVEST round (no worker placed yet): the first
+        // partial sow below is then the round's first placement, and the
+        // filler placements after the second sow complete the round on a
+        // round whose field phase actually fires.
+        e080_advance_to_fresh_harvest_round(&mut game);
+        e080_to_player_0_turn(&mut game);
         let stone = game.public.players[0].supply.stone;
         assert!(game.legal_spaces().contains(&Space::GrainUtilization));
 
         // Partial sow through the normal action path: one slot, then a
-        // second one, paying 1 stone per slot and placing 2 each.
-        let filler = |space| Action {
-            space,
-            detail: Detail::None,
-        };
+        // second one, paying 1 stone per slot and placing 2 each. Both
+        // sows wait for player 0's turn (placements alternate seats).
         let sow_one = |cell| Action {
             space: Space::GrainUtilization,
             detail: Detail::Sow {
@@ -430,13 +469,13 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![Some(2), None, None]
         );
+        e080_to_player_0_turn(&mut game);
         game.apply(sow_one(card_field_sow_cell(0, 1))).unwrap();
         // Each round allows four placements (family 2 x 2 players); the
-        // round's fourth placement completes it and fires the field
-        // phase, which harvests 1 stone per occupied slot (vegetable-
-        // like), leaving 1 on each slot.
-        game.apply(filler(Space::Forest)).unwrap();
-        game.apply(filler(Space::Forest)).unwrap();
+        // round's fourth placement completes it and, on a harvest round,
+        // fires the field phase, which harvests 1 stone per occupied slot
+        // (vegetable-like), leaving 1 on each slot.
+        e080_to_player_0_turn(&mut game);
         let owner = &game.public.players[0];
         assert_eq!(owner.supply.stone, stone);
         assert_eq!(
