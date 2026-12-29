@@ -149,6 +149,7 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   // build the Clay Oven, and continue through feeding and breeding.
   let loaded = await loadSaveText(ctx, fixture);
   assert.ok(readyForFinalPlacement(loaded), "loaded fixture is ready for the final placement");
+  const before = loaded.public.players[0];
   const played = await playMinor(ctx, "A027");
   assert.ok(played.decision, "A027 must offer the optional oven build decision");
   assert.equal(played.decision.type, "a027_oven_build");
@@ -157,7 +158,6 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   assert.ok(offeredOvens.every(id => id === "clay_oven" || id === "stone_oven"));
   const chosenId = offeredOvens.includes("clay_oven") ? "clay_oven" : "stone_oven";
   const acceptLabel = chosenId === "clay_oven" ? "レンガ暖炉" : "石の暖炉";
-  const before = played.public.players[0];
   await ctx.reload();
   const missing = await page.request.post(new URL("/api/decision", BASE).href, {
     data: {decision_id: played.decision.decision_id},
@@ -190,8 +190,8 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
     "the chosen oven is built exactly once");
   assert.equal(afterAccept.supply.clay, before.supply.clay - 1, "1 clay is paid for the oven");
   assert.equal(afterAccept.supply.stone, before.supply.stone - 1, "1 stone is paid for the oven");
-  assert.equal(afterAccept.supply.wood, before.supply.wood,
-    "2 wood was already gained when A027 was played");
+  assert.equal(afterAccept.supply.wood, before.supply.wood + 2,
+    "A027 gains 2 wood when it is played");
   assert.ok(acceptedHarvest.view.public.round > targetRound ||
     acceptedHarvest.view.public.finished, "the round advances after harvest completes");
   const finishedSave = (await api("/api/save", {})).save_text;
@@ -204,9 +204,9 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   // Decline branch: the same final placement can decline the oven build and
   // still completes the harvest.
   loaded = await loadSaveText(ctx, fixture);
+  const beforeDecline = loaded.public.players[0];
   const declinedPlay = await playMinor(ctx, "A027");
   assert.ok(declinedPlay.decision, "the loaded fixture offers the same A027 decision");
-  const beforeDecline = declinedPlay.public.players[0];
   await ctx.reload();
   const declineButton = page.locator("#actions button", {hasText: "建設しない"});
   await declineButton.waitFor({state: "visible"});
@@ -225,6 +225,8 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
     "declining spends no clay");
   assert.equal(afterDecline.supply.stone, beforeDecline.supply.stone,
     "declining spends no stone");
+  assert.equal(afterDecline.supply.wood, beforeDecline.supply.wood + 2,
+    "declining still keeps the 2 wood gained from playing A027");
   await page.waitForFunction(() => !busy);
   assert.deepEqual(errors, []);
 });
