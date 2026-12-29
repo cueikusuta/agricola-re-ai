@@ -354,6 +354,12 @@ def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int 
             args.repo, args.pr, base_ref, base_sha, head_sha
         )
         if eval_scope.get("kind") == "error" or eval_scope.get("error"):
+            latest_ref, latest_base, _, _ = fetch_pr_base_state(
+                args.repo, args.pr, head_sha
+            )
+            if latest_ref == base_ref and latest_base != base_sha:
+                base_sha = latest_base
+                continue
             raise GateError(
                 f"scope refresh failed for latest base/head: {eval_scope.get('error')}"
             )

@@ -420,6 +420,42 @@ class WorkflowContractTests(unittest.TestCase):
                 code = module.main(argv)
             self.assertEqual(code, 2)
 
+    def test_retry_continues_when_scope_sees_base_advance(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            scope = base / "scope.json"
+            scope.write_text(json.dumps(_scope()), encoding="utf-8")
+            summary = base / "summary.md"
+            argv = [
+                "--mode", "required", "--scope-json", str(scope),
+                "--base-sha", BASE, "--head-sha", HEAD,
+                "--summary", str(summary),
+                "--require-up-to-date", "--repo", "o/r", "--pr", "7",
+                "--base-advanced-policy", "retry",
+            ]
+            fetches = [
+                ("main", "c" * 40, "behind", 1),
+                ("main", "d" * 40, "behind", 2),
+                ("main", "d" * 40, "behind", 2),
+                ("main", "d" * 40, "behind", 2),
+            ]
+            scopes = [
+                _scope(kind="error", error="PR base mismatch"),
+                _scope(base_sha="d" * 40, head_sha=HEAD),
+            ]
+            with mock.patch.object(
+                module, "fetch_pr_base_state", side_effect=fetches
+            ), mock.patch.object(
+                module, "create_synthetic_merge_head", return_value="e" * 40
+            ), mock.patch.object(
+                module, "refresh_scope_for_retry", side_effect=scopes
+            ), mock.patch.object(
+                module, "evaluate", return_value=(0, _scope(base_sha="d" * 40, head_sha=HEAD))
+            ) as evaluate:
+                code = module.main(argv)
+            self.assertEqual(code, 0)
+            evaluate.assert_called_once()
+
 
 
 class SyntheticMergeTests(unittest.TestCase):
