@@ -76,7 +76,6 @@ PENDING_KIND_ALLOWLIST = {
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
     "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
     "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
-    "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
