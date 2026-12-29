@@ -541,6 +541,48 @@ mod tests {
         prepare_baker(&mut base);
         base.public.players[0].supply.clay = 2;
         base.public.players[0].supply.reed = 1;
+        // Test the offer boundary directly, independent of C140's worker
+        // parser. The same typed allocation is eligible only on Grain Utilization.
+        use crate::baking_capability::{BakingSource, BakingSourceAllocation};
+        for space in [
+            Space::GrainUtilization,
+            Space::MeetingPlace,
+            Space::MajorImprovement,
+            Space::HouseRedevelopment,
+        ] {
+            let action = Action {
+                space,
+                detail: Detail::BakeWithSources {
+                    baking: vec![BakingSourceAllocation {
+                        source: BakingSource::Major(Improvement::Fireplace2),
+                        grain: 1,
+                    }],
+                },
+            };
+            let mut probe = base.clone();
+            let offer = crate::card_events::dispatch_before_work_step(
+                &probe.card_set,
+                0,
+                &action,
+                &probe.public.players,
+                &probe.cards.hands,
+                &probe.public.improvement_market,
+                probe.public.round,
+                &mut probe.event_budget,
+                &mut probe.public.card_uses,
+                &mut probe.public.card_uses_game,
+                &probe.card_use_limits,
+                crate::pending::BeforeWorkStage::Actor,
+                0,
+                0,
+                1,
+            )
+            .unwrap();
+            assert_eq!(
+                offer.is_some_and(|(decision, ..)| decision.is_a097_replacement_offer()),
+                space == Space::GrainUtilization
+            );
+        }
         for space in [
             Space::MajorImprovement,
             Space::HouseRedevelopment,

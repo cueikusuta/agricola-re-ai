@@ -1416,7 +1416,7 @@ pub fn dispatch_before_work_step(
                 || !card.effects.iter().any(|effect| {
                     matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation)
                 })
-                || crate::engine::a097_detail_without_bake(&action.detail).is_none()
+                || crate::engine::a097_replacement_detail(action).is_none()
             {
                 continue;
             }
