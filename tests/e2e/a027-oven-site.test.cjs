@@ -2,7 +2,17 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {BASE, drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {
+  BASE, drive, finishHarvestApi, idleAction, loadSaveText, playMinor, playOccupation, start,
+} = require("./support/verify-batch2.cjs");
+
+const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
+const FEEDING_PRIORITIES = [
+  "stored_food", "joinery", "pottery", "basketry", "vegetables",
+  "grain", "sheep", "boar", "cattle",
+];
+
+const total = xs => xs.reduce((a, b) => a + b, 0);
 
 test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1 stone", {
   timeout: 180000,
@@ -14,47 +24,141 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
       {OnPlayGain: {good: "clay", amount: 12}},
       {OnPlayGain: {good: "reed", amount: 4}},
       {OnPlayGain: {good: "stone", amount: 4}},
-      {OnPlayGain: {good: "food", amount: 6}},
+      {OnPlayGain: {good: "food", amount: 8}},
+      {OnPlayGainAnimal: {animal: "sheep", amount: 2}},
     ],
   };
   const ctx = await start(t, {cardIds: ["A027", "E2E_SETUP_A027"], definitions: {E2E_SETUP_A027: setup}});
-  const {page, api, reload} = ctx;
+  const {page, api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A027");
   view = await drive(api, view,
-    v => v.legal.includes("major_improvement") && !v.decision, v => idleAction(v));
+    v => v.legal.includes("major_improvement") && !v.decision && !v.harvest,
+    v => idleAction(v));
   view = await api("/api/play",
     {space: "major_improvement", detail: {Buy: {improvement: "fireplace2", instant_bake: 0}}});
   view = await drive(api, view,
-    v => v.legal.includes("major_improvement") && !v.decision, v => idleAction(v));
+    v => v.legal.includes("major_improvement") && !v.decision && !v.harvest,
+    v => idleAction(v));
   view = await api("/api/play", {
     space: "major_improvement",
     detail: {BuyWithMode: {improvement: "hearth4", instant_baking: [], mode: "Pay"}},
   });
   assert.deepEqual(view.public.players[0].improvements, ["fireplace2", "hearth4"]);
-  view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
-  view = await playMinor(ctx, "A027");
-  assert.ok(view.decision, "A027 must offer the optional oven build decision");
-  assert.equal(view.decision.type, "a027_oven_build");
-  assert.ok(view.decision.options.some(o => o.improvement_id === "clay_oven"));
-  assert.ok(view.decision.options.some(o => o.improvement_id === "stone_oven"));
-  const before = view.public.players[0];
-  await reload();
+
+  const readyForFinalPlacement = v => {
+    const p = v.public;
+    return !v.decision && !v.harvest && p.active_player === 0 &&
+      HARVEST_ROUNDS.includes(p.round) &&
+      total(p.workers_placed) + 1 === total(p.work_quota) &&
+      v.legal.includes("meeting_place") && (v.hand ?? []).includes("A027");
+  };
+  for (let step = 0; step < 200 && !readyForFinalPlacement(view); step++) {
+    if (view.harvest) { view = await finishHarvestApi(api, view); continue; }
+    assert.equal(view.decision, null, "the setup deck offers no auxiliary decisions");
+    assert.equal(view.public.finished, false, "the game must not end before the target round");
+    const action = idleAction(view, ["meeting_place"]);
+    assert.ok(action, `a legal setup placement exists at round ${view.public.round}`);
+    view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  }
+  assert.ok(readyForFinalPlacement(view),
+    "reach a harvest round where Meeting Place is the final worker placement");
+  const fixture = (await api("/api/save", {})).save_text;
+
+  const finishManuallyFedHarvest = async current => {
+    let sawFeeding = false;
+    let sawBreeding = false;
+    let guard = 0;
+    while (current.harvest) {
+      assert.ok(guard++ < 12, "harvest completes within its phases");
+      if (current.harvest.phase === "feeding") {
+        sawFeeding = true;
+        current = await api("/api/harvest", {
+          feeding: {priorities: FEEDING_PRIORITIES, preserve_pairs_first: true, extra_crafting: []},
+        });
+      } else if (current.harvest.phase === "breeding") {
+        sawBreeding = true;
+        current = await api("/api/harvest", {breeding: {births: []}});
+      } else {
+        throw new Error(`unexpected harvest phase ${current.harvest.phase}`);
+      }
+    }
+    return {view: current, sawFeeding, sawBreeding};
+  };
+
+  // Accept branch: play A027 as the final worker placement of a harvest round,
+  // build the Clay Oven, and continue through feeding and breeding.
+  let loaded = await loadSaveText(ctx, fixture);
+  assert.ok(readyForFinalPlacement(loaded), "loaded fixture is ready for the final placement");
+  const played = await playMinor(ctx, "A027");
+  assert.ok(played.decision, "A027 must offer the optional oven build decision");
+  assert.equal(played.decision.type, "a027_oven_build");
+  assert.ok(played.decision.options.some(o => o.improvement_id === "clay_oven"));
+  assert.ok(played.decision.options.some(o => o.improvement_id === "stone_oven"));
+  const before = played.public.players[0];
+  await ctx.reload();
   const missing = await page.request.post(new URL("/api/decision", BASE).href, {
-    data: {decision_id: view.decision.decision_id},
+    data: {decision_id: played.decision.decision_id},
   });
   assert.equal(missing.ok(), false, "a missing improvement value is rejected");
   const unoffered = await page.request.post(new URL("/api/decision", BASE).href, {
-    data: {decision_id: view.decision.decision_id, improvement: "well"},
+    data: {decision_id: played.decision.decision_id, improvement: "well"},
   });
   assert.equal(unoffered.ok(), false, "an unoffered oven is rejected");
-  const button = page.locator("#actions button", {hasText: "レンガ暖炉"});
-  await button.waitFor({state: "visible"});
-  const resolved = await ctx.uiPost("/api/decision", () => button.click());
-  assert.equal(resolved.ok, true, resolved.text);
-  assert.equal(resolved.view.decision, null);
-  const after = resolved.view.public.players[0];
-  assert.ok(after.improvements.includes("clay_oven"), "the chosen Clay Oven is built");
-  assert.equal(after.supply.clay, before.supply.clay - 1);
-  assert.equal(after.supply.stone, before.supply.stone - 1);
-  assert.equal(after.supply.wood, before.supply.wood, "2 wood was already gained when A027 was played");
+  const acceptButton = page.locator("#actions button", {hasText: "レンガ暖炉"});
+  await acceptButton.waitFor({state: "visible"});
+  const accepted = await ctx.uiPost("/api/decision", () => acceptButton.click());
+  assert.equal(accepted.ok, true, accepted.text);
+  assert.equal(accepted.view.decision, null);
+  assert.ok(accepted.view.harvest, "the final placement opens the harvest after A027 resolves");
+  const afterAccept = accepted.view.public.players[0];
+  assert.ok(afterAccept.improvements.includes("clay_oven"), "the chosen Clay Oven is built");
+  assert.equal(afterAccept.supply.clay, before.supply.clay - 1);
+  assert.equal(afterAccept.supply.stone, before.supply.stone - 1);
+  assert.equal(afterAccept.supply.wood, before.supply.wood, "2 wood was already gained when A027 was played");
+
+  const savedAfterDecision = (await api("/api/save", {})).save_text;
+  await ctx.reload();
+  const reloaded = await page.evaluate(() => state);
+  assert.equal(reloaded.decision, null);
+  assert.deepEqual(reloaded.public.players[0].improvements, afterAccept.improvements,
+    "page reload does not repeat the oven build");
+  assert.deepEqual(reloaded.public.players[0].supply, afterAccept.supply,
+    "page reload keeps the oven payment once");
+  const restored = await loadSaveText(ctx, savedAfterDecision);
+  assert.equal(restored.decision, null);
+  assert.deepEqual(restored.public.players[0].improvements, afterAccept.improvements,
+    "restoring the save after the decision does not repeat the oven build");
+  assert.deepEqual(restored.public.players[0].supply, afterAccept.supply);
+  const targetRound = reloaded.public.round;
+  const acceptedHarvest = await finishManuallyFedHarvest(restored);
+  assert.equal(acceptedHarvest.sawFeeding, true, "the harvest feeding phase is resolved manually");
+  assert.equal(acceptedHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
+  assert.equal(acceptedHarvest.view.public.players[0].supply.clay, afterAccept.supply.clay,
+    "feeding does not change the oven payment");
+  assert.ok(acceptedHarvest.view.public.round > targetRound ||
+    acceptedHarvest.view.public.finished, "the round advances after harvest completes");
+
+  // Decline branch: the same final placement can decline the oven build and
+  // still completes the harvest.
+  loaded = await loadSaveText(ctx, fixture);
+  const declinedPlay = await playMinor(ctx, "A027");
+  assert.ok(declinedPlay.decision, "the loaded fixture offers the same A027 decision");
+  const beforeDecline = declinedPlay.public.players[0];
+  await ctx.reload();
+  const declineButton = page.locator("#actions button", {hasText: "建設しない"});
+  await declineButton.waitFor({state: "visible"});
+  const declined = await ctx.uiPost("/api/decision", () => declineButton.click());
+  assert.equal(declined.ok, true, declined.text);
+  assert.equal(declined.view.decision, null);
+  assert.ok(declined.view.harvest, "declining still continues to the harvest");
+  const afterDecline = declined.view.public.players[0];
+  assert.deepEqual(afterDecline.improvements, beforeDecline.improvements,
+    "declining builds no oven");
+  assert.deepEqual(afterDecline.supply, beforeDecline.supply,
+    "declining spends no clay or stone");
+  const declinedHarvest = await finishManuallyFedHarvest(declined.view);
+  assert.equal(declinedHarvest.sawFeeding, true);
+  assert.equal(declinedHarvest.view.decision, null);
+  await page.waitForFunction(() => !busy);
+  assert.deepEqual(errors, []);
 });

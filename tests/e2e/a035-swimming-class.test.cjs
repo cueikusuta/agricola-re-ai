@@ -2,16 +2,20 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {finishHarvestApi, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {
+  finishHarvestApi, idleAction, loadSaveText, playMinor, playOccupation, start,
+} = require("./support/verify-batch2.cjs");
 
-const IDLE_WITHOUT_FISHING = [
-  "day_laborer", "grain_seeds", "clay_pit", "reed_bank", "resource_market",
-  "western_quarry", "eastern_quarry", "traveling_players", "hollow",
-  "copse", "grove", "forest",
+const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
+const FEEDING_PRIORITIES = [
+  "stored_food", "joinery", "pottery", "basketry", "vegetables",
+  "grain", "sheep", "boar", "cattle",
 ];
 
+const total = xs => xs.reduce((a, b) => a + b, 0);
+
 test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fishing", {
-  timeout: 180000,
+  timeout: 240000,
 }, async t => {
   const setup = {
     id: "E2E_SETUP_A035", kind: "occupation", cost: [], points: 0,
@@ -20,13 +24,15 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
       {OnPlayGain: {good: "clay", amount: 6}},
       {OnPlayGain: {good: "reed", amount: 6}},
       {OnPlayGain: {good: "stone", amount: 6}},
-      {OnPlayGain: {good: "food", amount: 12}},
+      {OnPlayGain: {good: "food", amount: 14}},
+      {OnPlayGainAnimal: {animal: "sheep", amount: 2}},
     ],
   };
   // D092 Child Ombudsman is a standard occupation: from round 5 onward, after
   // any own worker action, the owner may grow their family for -2 bonus
-  // points when an empty room is available. Using it on Fishing creates the
-  // real placement.newborn@1 attribution A035 scores.
+  // points when an empty room is available. Using it on the final Fishing
+  // placement of a harvest round creates the real placement.newborn@1
+  // attribution A035 scores.
   const ctx = await start(t, {
     cardIds: ["A035", "D092", "E2E_SETUP_A035"],
     definitions: {E2E_SETUP_A035: setup},
@@ -46,7 +52,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
     space: "farm_expansion",
     detail: {Build: {rooms: [roomCell], stables: []}},
   });
-  assert.equal(view.public.players[0].farm.filter(c => c.tile === "Room").length, 3);
+  assert.equal(view.public.players[0].farm.filter(c => c.tile === "Room" || (c.tile && c.tile.Room)).length, 3);
 
   // Wait for round 5+ so D092 can offer growth; play it at Lessons.
   view = await idleUntil(api, view, v =>
@@ -54,63 +60,140 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   view = await playOccupation(ctx, "D092", "lessons");
   assert.ok(view.public.players[0].played_cards.includes("D092"));
 
-  // Move to a human Fishing placement, declining any D092 offer raised by
-  // other worker actions along the way.
-  let fishingTurn = null;
-  for (let step = 0; step < 200 && !fishingTurn; step++) {
+  const readyForFinalPlacement = v => {
+    const p = v.public;
+    return !v.decision && !v.harvest && p.active_player === 0 &&
+      p.round >= 5 && HARVEST_ROUNDS.includes(p.round) &&
+      total(p.workers_placed) + 1 === total(p.work_quota) &&
+      v.legal.includes("fishing");
+  };
+  // Move to a human Fishing placement that is the final worker placement of a
+  // harvest round, declining every earlier D092 offer.
+  for (let step = 0; step < 300 && !readyForFinalPlacement(view); step++) {
     if (view.harvest) { view = await finishHarvestApi(api, view); continue; }
     if (view.decision) {
       assert.equal(view.decision.type, "a168_d092_growth");
       view = await api("/api/decision", {decision_id: view.decision.decision_id, confirmed: false});
       continue;
     }
-    if (view.public.finished) break;
-    if (view.public.round >= 5 && view.legal.includes("fishing")) {
-      view = await api("/api/play", {space: "fishing", detail: "None"});
-      fishingTurn = view;
-      break;
-    }
-    const space = IDLE_WITHOUT_FISHING.find(id => view.legal.includes(id));
-    assert.ok(space, `no idle action at round ${view.public.round}`);
-    view = await api("/api/play", {space, detail: "None"});
+    if (view.public.finished) throw new Error("game finished before the target Fishing placement");
+    const action = idleAction(view, ["fishing"]);
+    assert.ok(action, `no idle action at round ${view.public.round}`);
+    view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
-  assert.ok(fishingTurn, "reach a human Fishing placement after round 5");
-  assert.ok(fishingTurn.decision, "D092 offers the optional growth on Fishing");
-  assert.equal(fishingTurn.decision.type, "a168_d092_growth");
-  const beforeGrowth = fishingTurn.public.players[0];
+  assert.ok(readyForFinalPlacement(view),
+    "reach a harvest round where Fishing is the final worker placement");
+  const fixture = (await api("/api/save", {})).save_text;
+
+  const finishManuallyFedHarvest = async current => {
+    let sawFeeding = false;
+    let sawBreeding = false;
+    let guard = 0;
+    while (current.harvest) {
+      assert.ok(guard++ < 12, "harvest completes within its phases");
+      if (current.harvest.phase === "feeding") {
+        sawFeeding = true;
+        current = await api("/api/harvest", {
+          feeding: {priorities: FEEDING_PRIORITIES, preserve_pairs_first: true, extra_crafting: []},
+        });
+      } else if (current.harvest.phase === "breeding") {
+        sawBreeding = true;
+        current = await api("/api/harvest", {breeding: {births: []}});
+      } else {
+        throw new Error(`unexpected harvest phase ${current.harvest.phase}`);
+      }
+    }
+    return {view: current, sawFeeding, sawBreeding};
+  };
+
+  async function playFishingViaUi() {
+    await ctx.openSpace("fishing");
+    return ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  }
+
+  // Accept branch: grow the family on the final Fishing placement, settle
+  // the harvest manually, and verify the newborn scores 2 points when the
+  // Fishing workers return home.
+  let loaded = await loadSaveText(ctx, fixture);
+  assert.ok(readyForFinalPlacement(loaded), "loaded fixture is ready for the final Fishing placement");
+  const fishingTurn = await playFishingViaUi();
+  assert.equal(fishingTurn.ok, true, fishingTurn.text);
+  assert.ok(fishingTurn.view.decision, "D092 offers the optional growth on Fishing");
+  assert.equal(fishingTurn.view.decision.type, "a168_d092_growth");
+  assert.equal(fishingTurn.view.decision.source_card, "D092");
+  const beforeGrowth = fishingTurn.view.public.players[0];
   await ctx.reload();
   const accept = page.locator("#a168D092Accept");
   await accept.waitFor({state: "visible"});
   const grownResult = await ctx.uiPost("/api/decision", () => accept.click());
   assert.equal(grownResult.ok, true, grownResult.text);
+  assert.equal(grownResult.view.decision, null);
+  assert.ok(grownResult.view.harvest, "the final placement opens the harvest after D092 resolves");
   const grown = grownResult.view;
   const afterGrowth = grown.public.players[0];
   assert.equal(afterGrowth.family, beforeGrowth.family + 1, "D092 created a newborn on the Fishing placement");
   assert.equal(afterGrowth.newborns, beforeGrowth.newborns + 1);
-  const bonusBeforeReturn = afterGrowth.bonus_points ?? 0;
+  assert.equal(afterGrowth.bonus_points ?? 0, (beforeGrowth.bonus_points ?? 0) - 2,
+    "D092 charges 2 bonus points");
+  const bonusAfterGrowth = afterGrowth.bonus_points ?? 0;
 
-  let current = grown;
-  const round = current.public.round;
-  let guard = 0;
-  while (guard++ < 80 && current.public.round === round && !current.public.finished) {
-    if (current.harvest) { current = await finishHarvestApi(api, current); continue; }
-    if (current.decision) {
-      assert.equal(current.decision.type, "a168_d092_growth");
-      current = await api("/api/decision", {decision_id: current.decision.decision_id, confirmed: false});
-      continue;
-    }
-    const action = idleAction(current, ["fishing"]);
-    if (!action) break;
-    current = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
-  }
-  assert.equal(current.public.players[0].bonus_points ?? 0, bonusBeforeReturn + 2,
+  const savedAfterDecision = (await api("/api/save", {})).save_text;
+  await ctx.reload();
+  const reloaded = await page.evaluate(() => state);
+  assert.equal(reloaded.decision, null);
+  assert.equal(reloaded.public.players[0].family, afterGrowth.family,
+    "page reload does not repeat the D092 family growth");
+  assert.equal(reloaded.public.players[0].newborns, afterGrowth.newborns);
+  assert.equal(reloaded.public.players[0].bonus_points ?? 0, bonusAfterGrowth);
+  const restored = await loadSaveText(ctx, savedAfterDecision);
+  assert.equal(restored.decision, null);
+  assert.equal(restored.public.players[0].family, afterGrowth.family,
+    "restoring the save after D092 does not repeat the family growth");
+  assert.equal(restored.public.players[0].newborns, afterGrowth.newborns);
+  assert.equal(restored.public.players[0].bonus_points ?? 0, bonusAfterGrowth);
+  const grownHarvest = await finishManuallyFedHarvest(restored);
+  assert.equal(grownHarvest.sawFeeding, true, "the harvest feeding phase is resolved manually");
+  assert.equal(grownHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
+  const finished = grownHarvest.view;
+  assert.equal(finished.public.players[0].bonus_points ?? 0, bonusAfterGrowth + 2,
     "2 bonus points per newborn returned from Fishing");
+  const finishedSave = (await api("/api/save", {})).save_text;
+  await ctx.reload();
+  const afterFinishingReload = await page.evaluate(() => state);
+  assert.equal(afterFinishingReload.public.players[0].bonus_points ?? 0,
+    bonusAfterGrowth + 2, "page reload after harvest does not pay A035 twice");
+  const restoredFinished = await loadSaveText(ctx, finishedSave);
+  assert.equal(restoredFinished.public.players[0].bonus_points ?? 0,
+    bonusAfterGrowth + 2, "restoring the finished harvest does not pay A035 twice");
+
+  // Decline branch: the same final Fishing placement can decline D092 and
+  // still finishes the harvest without creating a newborn or scoring A035.
+  loaded = await loadSaveText(ctx, fixture);
+  const declinedTurn = await playFishingViaUi();
+  assert.equal(declinedTurn.ok, true, declinedTurn.text);
+  assert.ok(declinedTurn.view.decision, "the loaded fixture offers the same D092 decision");
+  const beforeDecline = declinedTurn.view.public.players[0];
+  await ctx.reload();
+  const decline = page.locator("#a168D092Decline");
+  await decline.waitFor({state: "visible"});
+  const declinedResult = await ctx.uiPost("/api/decision", () => decline.click());
+  assert.equal(declinedResult.ok, true, declinedResult.text);
+  assert.equal(declinedResult.view.decision, null);
+  assert.ok(declinedResult.view.harvest, "declining still continues to the harvest");
+  const afterDecline = declinedResult.view.public.players[0];
+  assert.equal(afterDecline.family, beforeDecline.family, "declining creates no family member");
+  assert.equal(afterDecline.newborns, beforeDecline.newborns);
+  assert.equal(afterDecline.bonus_points ?? 0, beforeDecline.bonus_points ?? 0);
+  const declinedHarvest = await finishManuallyFedHarvest(declinedResult.view);
+  assert.equal(declinedHarvest.sawFeeding, true);
+  assert.equal(declinedHarvest.view.public.players[0].bonus_points ?? 0,
+    beforeDecline.bonus_points ?? 0, "no newborn means A035 scores nothing");
   await page.waitForFunction(() => !busy);
   assert.deepEqual(errors, []);
 });
 
 async function idleUntil(api, view, done) {
-  for (let step = 0; step < 120; step++) {
+  for (let step = 0; step < 160; step++) {
     if (view.harvest) { view = await finishHarvestApi(api, view); continue; }
     if (view.decision) throw new Error(`unexpected decision ${view.decision.type} during setup`);
     if (done(view)) return view;
