@@ -3724,6 +3724,13 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// C092 秋の母 (Autumn Mother): at the start of each harvest
+    /// (AfterReturningHome window), the owner may pay `food_cost` food
+    /// (printed: 3) to take a Family Growth action if the house has an empty room.
+    HarvestStartOptionalFamilyGrowth {
+        /// Food paid per family growth (printed: 3).
+        food_cost: u32,
+    },
     /// E126 収税官 (Tax Collector): once the owner lives in a stone house,
     /// at the start of each round the owner chooses exactly one of
     /// `options` (printed, in order: 2 wood, 2 clay, 1 reed, 1 stone) and
@@ -3813,8 +3820,8 @@ pub enum CardEffect {
     /// placement that round and may place that person on a later turn - has no
     /// engine wiring yet (the `DeferredSkip` turn-order exception in
     /// `worker_placement_ops` is never consulted by the live work phase), so
-    /// it is tracked in `data/bga-card-specs/D134.json` `unresolved_fields`
-    /// instead of being faked here. Resolved by the dedicated all-players
+    /// it is tracked as an implementation gap in
+    /// `data/bga-card-specs/D134.json` instead of being faked here. Resolved by the dedicated all-players
     /// after-worker scan `dispatch_after_worker_any_player`, after the
     /// actor's own effects (the `AfterAnyWorkerGain` position); the generic
     /// phase scan no-ops it. Appended at the enum tail so existing serde
@@ -4302,6 +4309,42 @@ pub enum CardEffect {
     BeforeBakeBuildMajorImprovement {
         options: Vec<Improvement>,
     },
+    /// A081 Interim Storage releases all stored units of each listed good
+    /// together at the start of the specified rounds.
+    StartRoundMoveAllFromCardInRounds {
+        rounds: RoundFilter,
+        goods: Vec<Good>,
+    },
+    /// C015 Trellis: before the owner uses Pig Market, optionally take one
+    /// ordinary Build Fences action. The before-work continuation guarantees
+    /// that payment and fence placement resolve before the boars are taken.
+    BeforeWorkerSpaceBuildFences {
+        space: Space,
+    },
+    /// E088 柵作りの達人 (Master Fencer): once the owner lives in a stone
+    /// house, at the start of each round the owner MAY pay wood to build
+    /// fences, choosing one of `options` (printed, in order: pay 2 wood to
+    /// build 3 fences, or pay 3 wood to build 4 fences), each
+    /// `(wood_cost, fences_built)`. The round boundary records a tier or decline.
+    /// Only a legal layout with exactly the selected count is committed.
+    /// Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    StartRoundBuildFencesIfStoneHouse {
+        options: Vec<(u32, u32)>,
+    },
+    /// D074 王家の木材 (Royal Wood): at the end of the owner's own work turn
+    /// that used one of `spaces` (農場拡充) or built an improvement, gain
+    /// `refund` wood per `per` wood paid on those actions (one combined
+    /// floored total per turn — the printed 2→1 ratio). Paid wood is
+    /// recorded as a canonical per-turn receipt; no snapshot reconstruction.
+    AfterTurnWoodPaidRefund {
+        spaces: Vec<Space>,
+        per: u32,
+        refund: u32,
+    },
+    /// A097 Freshman replaces a bake with a free occupation.
+    BeforeBakeBreadReplaceWithFreeOccupation,
 }
 
 impl CardEffect {
@@ -4920,6 +4963,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 // C150 Parrot Breeder: shared-space gate read live by engine.
                 PassiveRule::ReuseRightNeighborLastSpace => {}
+                // A130 ママっ子: shared-space gate read live by engine
+                // (`engine::a130_shared_space`); nothing to set on play.
+                PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound => {}
                 // C125 夜間労働者: the placement offer is created by the
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
@@ -5342,17 +5388,25 @@ pub(crate) fn apply_on_play_with_receipts(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // E126 収税官: the stone-house round-start choice belongs to
             // the round-start dispatch
             // (`handle_start_round_choose_gain_if_stone_house`), never to
             // the on-play projection. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::StartRoundChooseGainIfStoneHouse { .. } => {}
+            // E088 柵作りの達人: the stone-house round-start fence build
+            // belongs to the round-start dispatch
+            // (`handle_start_round_build_fences_if_stone_house`), never to
+            // the on-play projection. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::StartRoundBuildFencesIfStoneHouse { .. } => {}
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
+            CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {}
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}
@@ -5370,6 +5424,9 @@ pub(crate) fn apply_on_play_with_receipts(
             // variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
             CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
+            // D074 王家の木材: the end-of-turn wood rebate rides the
+            // turn-end payment accumulator, never on play.
+            CardEffect::AfterTurnWoodPaidRefund { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

@@ -810,9 +810,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_pay_to_schedule_food",
             &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerPlaceOnCard { .. } => {
-            row(TriggerPhase::After, "after_worker_place_on_card", &[])
-        }
+        CardEffect::AfterWorkerPlaceOnCard { .. } => row(
+            TriggerPhase::After,
+            "after_worker_place_on_card",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerPlowExtraFromCard { .. } => row(
             TriggerPhase::After,
             "after_worker_plow_extra_from_card",
@@ -975,6 +977,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Interrupt,
             "before_bake_build_major_improvement",
             &[BeforeBakeBread],
+        ),
+        // A097: replacement is offered by dispatch_before_work_step, not the generic scan.
+        CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => row(
+            TriggerPhase::Interrupt,
+            "before_bake_bread_replace_with_free_occupation",
+            &[],
         ),
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => row(
             TriggerPhase::Before,
@@ -1695,6 +1703,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_build_stable_if_stone_house",
             &[RoundStart],
         ),
+        CardEffect::StartRoundBuildFencesIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_build_fences_if_stone_house",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => row(
             TriggerPhase::After,
             "start_round_buy_crops_if_harvest_round",
@@ -1819,6 +1832,16 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_gain_in_rounds",
             &[RoundStart],
         ),
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => row(
+            TriggerPhase::Before,
+            "before_worker_space_build_fences",
+            &[],
+        ),
+        CardEffect::StartRoundMoveAllFromCardInRounds { .. } => row(
+            TriggerPhase::After,
+            "start_round_move_all_from_card_in_rounds",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => row(
             TriggerPhase::After,
             "start_round_place_food_on_next_round_spaces",
@@ -1837,6 +1860,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
+        CardEffect::HarvestStartOptionalFamilyGrowth { .. } => row(
+            TriggerPhase::After,
+            "harvest_start_optional_family_growth",
+            &[],
+        ),
         CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => row(
             TriggerPhase::After,
             "returning_home_free_occupation_if_both_spaces_occupied",
@@ -2072,6 +2100,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "harvest_feeding_end_gain_if_no_food",
             &[],
+        ),
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { .. } => row(
+            TriggerPhase::After,
+            "after_turn_wood_paid_refund",
+            &[WorkerPlaced],
         ),
         // A048 削り馬 (Shaving Horse): post-deposit wood threshold exchange
         CardEffect::AfterWoodDepositThresholdExchange => row(

@@ -44,7 +44,7 @@ pub fn card_definition() -> CardDefinition {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::card_definition;
     use crate::cards::{
         all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination,
@@ -168,6 +168,30 @@ mod tests {
         owner.supply.wood = 4;
         owner.improvements.push(Improvement::Fireplace2);
         owner.supply.food
+    }
+
+    /// Web-layer fixture (Issue #3897): the production pause at the B026
+    /// replacement offer, after a Grain Utilization bake that leaves the sow
+    /// half unused. Reused by `src/web/tests.rs` so the Web test drives the
+    /// same pause the engine creates.
+    pub(crate) fn web_pause_fixture() -> Game {
+        let mut game = b026_game();
+        reveal_grain_utilization(&mut game);
+        prepare_bake_and_fencing(&mut game);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![],
+                    bake: 1,
+                },
+            })
+            .unwrap();
+        assert!(
+            matches!(transition, Transition::Paused(_)),
+            "B026 must pause with the fence offer"
+        );
+        game
     }
 
     /// Contract `B026-fence-substitution`

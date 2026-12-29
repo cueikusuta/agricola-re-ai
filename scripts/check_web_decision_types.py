@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Check that Web decision types and pending payload types are wired.
+"""Audit lexical Web references. This cannot prove gameplay reachability.
 
-This script runs four static, deterministic checks:
+This script runs five static, deterministic checks:
 1. Every pending view "type" emitted by the Web layer has a branch in
    web/index.html. Otherwise the stock Web UI stops with
    "現在のWeb操作ではこの選択を扱えません".
 2. Every JSON "type" literal used by pending/engine source files is mentioned
    in the Web layer (src/web.rs / src/web/*.rs) or explicitly allowlisted.
+   Only explicitly mapped aliases in emitted views count as indirect references.
 3. Every PendingKind enum variant has a lexical code reference in the Web
    layer or is explicitly allowlisted. This is not a semantic render/submit proof.
 4. Every variant of Custom inner op enums (currently ReturningHomeOp) is
    lexically referenced by the Web layer or explicitly allowlisted.
+5. Flag unclassified overlaps between references and allowlists. Partial
+   coverage records keep outstanding sources visible and require a reference.
+   Verify the owner, answers and continuation separately in gameplay tests.
 """
 from __future__ import annotations
 
@@ -29,9 +33,7 @@ SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
-    "e097_beneficiary_play": "E097: recorded in spec unresolved_fields",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
-    "return_stable_for_minor": "D102: existing unhandled view",
     "spend_resource": "existing unhandled view (shared with C057 etc.)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
@@ -46,12 +48,9 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "boar_spear_convert": "existing custom pending without a Web view",
     "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
     "buy_building_resource": "existing custom pending without a Web view",
-    "d093_return_placed_person_home": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
-    "day_laborer_choice": "existing custom pending without a Web view",
     "e106_emergency_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
-    "e167_dairy_crier": "existing custom pending without a Web view",
     "full_peasant_followup": "existing custom pending without a Web view",
     "harvest_decision_window": "existing pending context without a Web view",
     "harvest_field_optional_exchange": "existing custom pending without a Web view",
@@ -67,27 +66,30 @@ PENDING_KIND_ALLOWLIST = {
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
-    "ChooseAnimalPlacement": "existing pending kind without a Web view",
-    "BuildStable": "existing pending kind without a Web view",
-    "Renovate": "existing pending kind without a Web view",
     "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
-    "AfterBakeBreadOptionalExchange": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
     "ChooseAnimalDouble": "existing pending kind without a Web view",
     "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
-    "AfterWorkerBuildFencesReplacement": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
     "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
     "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
     "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
-    "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}
+
+# These entries remain owned by the PRs below. They no longer excuse a
+# missing reference. Report the limited scope while the entry still exists.
+TRACKED_VIEWS = {"apiary_sow": "E023: allowlist removal owned by #4106"}
+PARTIAL_PENDING_KINDS = {
+    "BuildStable": "player 0, D016 only; unresolved: A015, D089 (#3919, #3967)",
+    "ChooseAnimalPlacement": "player 0, C147 amount=1 only; unresolved: A167 (#3920, #4081)",
+}
+
 CUSTOM_OP_ENUMS = (
     ("src/returning_home.rs", "ReturningHomeOp"),
 )
@@ -98,6 +100,7 @@ EMITTED_TYPE_RE = re.compile(r'"type"\s*:\s*"([a-z0-9_]+)"')
 DYNAMIC_PLOW_TYPE_RE = re.compile(r'\(\s*"([a-z0-9_]+)"\s*,\s*"[A-Z]\d{3}"')
 CLIENT_TYPE_RE = re.compile(r'decision\??\.type\s*[!=]==?\s*"([a-z0-9_]+)"')
 STRING_LITERAL_RE = re.compile(r'"([a-z0-9_]+)"')
+PAYLOAD_VIEW_ALIASES = {"day_laborer_choice": "c138_day_laborer_choice"}
 
 
 def view_sources(root: Path) -> list[Path]:
@@ -141,7 +144,7 @@ def check(root: Path) -> list[tuple[str, str]]:
     return [
         (name, location)
         for name, location in sorted(emitted_decision_types(root).items())
-        if name not in handled and name not in UNHANDLED_ALLOWLIST
+        if name not in handled and (name not in UNHANDLED_ALLOWLIST or name in TRACKED_VIEWS)
     ]
 
 
@@ -161,15 +164,19 @@ def pending_payload_types(root: Path) -> dict[str, str]:
     return types
 
 
-def web_presentation_literals(root: Path) -> set[str]:
+def referenced_pending_payload_types(root: Path) -> set[str]:
     literals: set[str] = set()
+    views: set[str] = set()
     for path in web_layer_sources(root):
-        literals.update(STRING_LITERAL_RE.findall(path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+        literals.update(STRING_LITERAL_RE.findall(text))
+        views.update(EMITTED_TYPE_RE.findall(text))
+    literals.update(name for name, alias in PAYLOAD_VIEW_ALIASES.items() if alias in views)
     return literals
 
 
 def check_pending_payload_types(root: Path) -> list[tuple[str, str]]:
-    referenced = web_presentation_literals(root)
+    referenced = referenced_pending_payload_types(root)
     return [
         (name, location)
         for name, location in sorted(pending_payload_types(root).items())
@@ -321,20 +328,49 @@ def check_pending_kind_variants(root: Path) -> list[tuple[str, str]]:
     return [
         (name, location)
         for name, location in sorted(pending_kind_variants(root).items())
-        if name not in refs and name not in PENDING_KIND_ALLOWLIST
+        if name not in refs and (name not in PENDING_KIND_ALLOWLIST or name in PARTIAL_PENDING_KINDS)
     ]
 
 
+def custom_op_references(root: Path, enum_name: str) -> set[str]:
+    layer = "\n".join(
+        rust_code_mask(path.read_text(encoding="utf-8")) for path in web_layer_sources(root)
+    )
+    return set(re.findall(rf"\b{re.escape(enum_name)}\s*::\s*([A-Za-z0-9_]+)", layer))
+
+
 def check_custom_op_variants(root: Path) -> list[tuple[str, str]]:
-    layer_text = "\n".join(rust_code_mask(path.read_text(encoding="utf-8")) for path in web_layer_sources(root))
     missing: list[tuple[str, str]] = []
     for rel, enum_name in CUSTOM_OP_ENUMS:
-        refs = set(re.findall(rf"\b{re.escape(enum_name)}\s*::\s*([A-Za-z0-9_]+)", layer_text))
+        refs = custom_op_references(root, enum_name)
         allowlist = RETURNING_HOME_OP_ALLOWLIST if enum_name == "ReturningHomeOp" else {}
         for name, location in sorted(enum_variants(root, rel, enum_name).items()):
             if name not in refs and name not in allowlist:
                 missing.append((f"{enum_name}::{name}", location))
     return missing
+
+
+def referenced_allowlist_entries(root: Path) -> list[tuple[str, str]]:
+    """List lexical overlaps only. A reference can cover just one source."""
+    checks = (
+        ("UNHANDLED_ALLOWLIST", UNHANDLED_ALLOWLIST, handled_decision_types(root)),
+        (
+            "UNHANDLED_PENDING_ALLOWLIST",
+            UNHANDLED_PENDING_ALLOWLIST,
+            pending_payload_types(root).keys() & referenced_pending_payload_types(root),
+        ),
+        ("PENDING_KIND_ALLOWLIST", PENDING_KIND_ALLOWLIST, pending_kind_references(root)),
+        (
+            "RETURNING_HOME_OP_ALLOWLIST",
+            RETURNING_HOME_OP_ALLOWLIST,
+            custom_op_references(root, "ReturningHomeOp"),
+        ),
+    )
+    return [
+        (label, name)
+        for label, allowlist, refs in checks
+        for name in sorted(allowlist.keys() & refs)
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -349,7 +385,15 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as error:
         print(f"Cannot verify pending enum references: {error}", file=sys.stderr)
         return 1
-    if missing or pending_missing or kind_missing or op_missing:
+    overlaps = []
+    for label, name in referenced_allowlist_entries(args.root):
+        if label == "PENDING_KIND_ALLOWLIST" and name in PARTIAL_PENDING_KINDS:
+            print(f"Partial PendingKind::{name}: {PARTIAL_PENDING_KINDS[name]}")
+        elif label == "UNHANDLED_ALLOWLIST" and name in TRACKED_VIEWS:
+            print(f"Web view reference: {name} ({TRACKED_VIEWS[name]})")
+        else:
+            overlaps.append((label, name))
+    if missing or pending_missing or kind_missing or op_missing or overlaps:
         if missing:
             print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
             for name, location in missing:
@@ -371,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
             for name, location in kind_missing:
                 print(f"  - {name} ({location})", file=sys.stderr)
             print(
-                "Add a Web view/resolution path, or add the variant to PENDING_KIND_ALLOWLIST in this script with the unresolved spec record.",
+                "Restore the Web reference for partial kinds. For a new kind, add a Web path or document the gap in PENDING_KIND_ALLOWLIST.",
                 file=sys.stderr,
             )
         if op_missing:
@@ -382,8 +426,17 @@ def main(argv: list[str] | None = None) -> int:
                 "Add a Web view/resolution path, or add the variant to RETURNING_HOME_OP_ALLOWLIST in this script with the unresolved spec record.",
                 file=sys.stderr,
             )
+        if overlaps:
+            print("Allowlist entries with lexical Web references:", file=sys.stderr)
+            for allowlist, name in overlaps:
+                print(f"  - {allowlist}::{name}", file=sys.stderr)
+            print(
+                "Check source, owner, answer and continuation before removing an entry. "
+                "Record outstanding sources separately for partial coverage.",
+                file=sys.stderr,
+            )
         return 1
-    print("Web decision type wiring: ok")
+    print("Web decision lexical checks: ok (gameplay reachability not verified)")
     return 0
 
 

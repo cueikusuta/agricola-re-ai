@@ -382,6 +382,11 @@
       "tag": "after_renovation_restock_card"
     },
     {
+      "variant": "AfterRoomBuildDiscountedImprovementAction",
+      "phase": "after",
+      "tag": "after_room_build_discounted_improvement_action"
+    },
+    {
       "variant": "AfterRoomBuildGain",
       "phase": "after",
       "tag": "after_room_build_gain"
@@ -485,6 +490,11 @@
       "variant": "AfterTurnUnusedFarmSpaceGain",
       "phase": "after",
       "tag": "after_turn_unused_farm_space_gain"
+    },
+    {
+      "variant": "AfterTurnWoodPaidRefund",
+      "phase": "after",
+      "tag": "after_turn_wood_paid_refund"
     },
     {
       "variant": "AfterWoodDepositThresholdExchange",
@@ -862,6 +872,11 @@
       "tag": "after_worker_space_optional_plow"
     },
     {
+      "variant": "AfterWorkerSpacePayFoodRepeatImprovementAction",
+      "phase": "after",
+      "tag": "after_worker_space_pay_food_repeat_improvement_action"
+    },
+    {
       "variant": "AfterWorkerSpacePlaceAndBuildFences",
       "phase": "after",
       "tag": "after_worker_space_place_and_build_fences"
@@ -890,6 +905,11 @@
       "variant": "AfterWorkerSpacePlaceWoodPlayOccupation",
       "phase": "after",
       "tag": "after_worker_space_place_wood_play_occupation"
+    },
+    {
+      "variant": "AfterWorkerSpacePlayOccupationIfLessonsOccupied",
+      "phase": "after",
+      "tag": "after_worker_space_play_occupation_if_lessons_occupied"
     },
     {
       "variant": "AfterWorkerSpacePlowFields",
@@ -947,6 +967,16 @@
       "tag": "before_bake_bread_optional_exchange"
     },
     {
+      "variant": "BeforeBakeBreadReplaceWithFreeOccupation",
+      "phase": "interrupt",
+      "tag": "before_bake_bread_replace_with_free_occupation"
+    },
+    {
+      "variant": "BeforeBakeBuildMajorImprovement",
+      "phase": "interrupt",
+      "tag": "before_bake_build_major_improvement"
+    },
+    {
       "variant": "BeforeBakeGainPerAccumulationWorker",
       "phase": "before",
       "tag": "before_bake_gain_per_accumulation_worker"
@@ -1000,6 +1030,11 @@
       "variant": "BeforeWorkerGainIfRevealedInRounds",
       "phase": "beforeworker",
       "tag": "before_worker_gain_if_revealed_in_rounds"
+    },
+    {
+      "variant": "BeforeWorkerSpaceBuildFences",
+      "phase": "before",
+      "tag": "before_worker_space_build_fences"
     },
     {
       "variant": "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable",
@@ -1240,6 +1275,11 @@
       "variant": "HarvestStartGainIfFields",
       "phase": "after",
       "tag": "harvest_start_gain_if_fields"
+    },
+    {
+      "variant": "HarvestStartOptionalFamilyGrowth",
+      "phase": "after",
+      "tag": "harvest_start_optional_family_growth"
     },
     {
       "variant": "HarvestStartTakeUnbuiltFencesAndBuild",
@@ -1677,6 +1717,11 @@
       "tag": "on_play_return_worker_from_space"
     },
     {
+      "variant": "OnPlayRunFieldPhaseOnlyOwner",
+      "phase": "before",
+      "tag": "on_play_run_field_phase_only_owner"
+    },
+    {
       "variant": "OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement",
       "phase": "before",
       "tag": "on_play_run_field_phase_then_grant_major_or_minor_improvement"
@@ -1887,6 +1932,11 @@
       "tag": "stable_fertilizer_extra_harvest"
     },
     {
+      "variant": "StartRoundBuildFencesIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_build_fences_if_stone_house"
+    },
+    {
       "variant": "StartRoundBuildStableIfStoneHouse",
       "phase": "after",
       "tag": "start_round_build_stable_if_stone_house"
@@ -2020,6 +2070,11 @@
       "variant": "StartRoundGainInRounds",
       "phase": "after",
       "tag": "start_round_gain_in_rounds"
+    },
+    {
+      "variant": "StartRoundMoveAllFromCardInRounds",
+      "phase": "after",
+      "tag": "start_round_move_all_from_card_in_rounds"
     },
     {
       "variant": "StartRoundPlaceFoodAndPlayMinor",

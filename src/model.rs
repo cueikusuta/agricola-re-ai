@@ -3232,6 +3232,25 @@ impl Game {
                 "saved B140 farmyard placement receipt differs from logged action replay".into(),
             );
         }
+        let b124_cards: Vec<String> = result
+            .card_set
+            .definitions
+            .iter()
+            .filter(|card| {
+                card.effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::AfterFenceNewPastureGain { .. }))
+            })
+            .map(|card| card.id.clone())
+            .collect();
+        if b124_cards.iter().any(|card_id| {
+            (0..result.public.players.len()).any(|seat| {
+                let key = format!("{card_id}:once_per_work_phase:{seat}");
+                result.public.card_uses.get(&key) != replayed.public.card_uses.get(&key)
+            })
+        }) {
+            return Err("saved B124 work-phase cap differs from logged action replay".into());
+        }
         let skimmer_enabled = effects().any(|effect| {
             matches!(
                 effect,
@@ -3283,6 +3302,16 @@ impl Game {
         {
             return Err("saved animal placement offer differs from logged action replay".into());
         }
+        let c015_fence = |decision: &crate::pending::PendingDecision| {
+            matches!(&decision.kind, crate::pending::PendingKind::GrantedAction { source_card, .. }
+                if source_card == "C015")
+                || decision.is_c015_market_placement()
+        };
+        if (result.pending().is_some_and(c015_fence) || replayed.pending().is_some_and(c015_fence))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C015 fencing choice differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
@@ -3333,6 +3362,18 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        let after_bake_exchange = |decision: &crate::pending::PendingDecision| {
+            matches!(
+                &decision.kind,
+                crate::pending::PendingKind::AfterBakeBreadOptionalExchange { .. }
+            )
+        };
+        if (result.pending().is_some_and(after_bake_exchange)
+            || replayed.pending().is_some_and(after_bake_exchange))
+            && result.pending != replayed.pending
+        {
+            return Err("saved after-bake exchange differs from logged action replay".into());
         }
         // A genuine Bake Bread grant may accept either physical or minor
         // typed allocations. Never allow saved data to substitute its source
@@ -3410,6 +3451,26 @@ impl Game {
         {
             return Err("saved C071 breeding sow offer differs from logged action replay".into());
         }
+        let references_d115 = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+                matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+                    if payload.offer.card_id == "D115")
+                    || matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                        if window.remaining_offers.iter().any(|offer| offer.offer.card_id == "D115"))
+            })
+        };
+        if result
+            .queued_harvest_offers
+            .iter()
+            .any(|offer| offer.offer.card_id == "D115")
+        {
+            return Err("saved external D115 sow offer is not allowed".into());
+        }
+        if (references_d115(&result) || references_d115(&replayed))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D115 breeding sow offer differs from logged action replay".into());
+        }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(
@@ -3432,6 +3493,7 @@ impl Game {
                 matches!(
                     effect,
                     CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | CardEffect::AfterAnyWorkerBonusPoints { .. }
                         | CardEffect::OnPlayUnstartedStageBonus
                 )
             });
@@ -3444,6 +3506,21 @@ impl Game {
                 .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
         {
             return Err("saved bonus points differ from logged action replay".into());
+        }
+        // A deferred Fishing skip alters future rotation, but special_ops is
+        // outside the legacy hash. The log must reconstruct the exact debt,
+        // including absence on a player who did not trigger D134.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, replayed)| {
+                saved.special_ops.d134_skip_next_placements
+                    != replayed.special_ops.d134_skip_next_placements
+            })
+        {
+            return Err("saved D134 skip debt differs from logged action replay".into());
         }
         // Animal acquisition scores live outside bonus_points and the legacy
         // v5 hash. Compare the score and the once-only ledger, as either can
@@ -3485,21 +3562,148 @@ impl Game {
                 .iter()
                 .any(|effect| matches!(effect, CardEffect::AfterRoomBuildPlaceOnCard { .. }))
         });
-        if has_cubbyhole
-            && (0..result.public.players.len()).any(|seat| {
+        // Compare every good, including missing or extra entries after restamping.
+        let counters_differ = |id: &str| {
+            (0..result.public.players.len()).any(|seat| {
                 result
                     .public
                     .card_accumulations
                     .get(&seat)
-                    .and_then(|cards| cards.get("E052"))
+                    .and_then(|cards| cards.get(id))
                     != replayed
                         .public
                         .card_accumulations
                         .get(&seat)
-                        .and_then(|cards| cards.get("E052"))
+                        .and_then(|cards| cards.get(id))
             })
-        {
+        };
+        if counters_differ("B048") {
+            return Err("saved B048 counters differ from logged action replay".into());
+        }
+        if has_cubbyhole && counters_differ("E052") {
             return Err("saved E052 counters differ from logged action replay".into());
+        }
+        if result.card_set.definition("C019").is_some() {
+            if counters_differ("C019") {
+                return Err("saved C019 field tiles differ from logged action replay".into());
+            }
+            let is_c019_offer = |pending: &Option<crate::pending::PendingDecision>| {
+                matches!(
+                    pending.as_ref().map(|pending| &pending.kind),
+                    Some(crate::pending::PendingKind::PlowFields { source_card, .. })
+                        if source_card == "C019"
+                )
+            };
+            if (is_c019_offer(&result.pending) || is_c019_offer(&replayed.pending))
+                && result.pending != replayed.pending
+            {
+                return Err("saved C019 field offer differs from logged action replay".into());
+            }
+        }
+        if counters_differ("A081") {
+            return Err("saved A081 counters differ from logged action replay".into());
+        }
+        if counters_differ("B055") {
+            return Err("saved B055 counters differ from logged action replay".into());
+        }
+        if counters_differ("A144") {
+            return Err("saved A144 deposit differs from logged action replay".into());
+        }
+        if counters_differ("B019") {
+            return Err("saved B019 field tiles differ from logged action replay".into());
+        }
+        if counters_differ("D020") {
+            return Err("saved D020 field tiles differ from logged action replay".into());
+        }
+        if counters_differ("D156") {
+            return Err("saved D156 reserve differs from logged action replay".into());
+        }
+        if counters_differ("D158") {
+            return Err("saved D158 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("D118") {
+            return Err("saved D118 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("E110") {
+            return Err("saved E110 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("E162") {
+            return Err("saved E162 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("E031") {
+            return Err("saved E031 reed reserve differs from logged action replay".into());
+        }
+        if counters_differ("C115") {
+            return Err("saved C115 reed reserve differs from logged action replay".into());
+        }
+        if counters_differ("E027") {
+            return Err("saved E027 food reserve differs from logged action replay".into());
+        }
+        if result.public.card_uses.get("E022") != replayed.public.card_uses.get("E022") {
+            return Err("saved E022 round use differs from logged action replay".into());
+        }
+        if counters_differ("E022") {
+            return Err("saved E022 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("E051") {
+            return Err("saved E051 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("E038") {
+            return Err("saved E038 wood reserve differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E040")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E040")
+        }) {
+            return Err("saved E040 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "A102")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "A102")
+        }) {
+            return Err("saved A102 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "B083")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "B083")
+        }) {
+            return Err("saved B083 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "D126")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "D126")
+        }) {
+            return Err("saved D126 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E123")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E123")
+        }) {
+            return Err("saved E123 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "C081")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "C081")
+        }) {
+            return Err("saved C081 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            result.public.card_storage(seat, "D124") != replayed.public.card_storage(seat, "D124")
+        }) {
+            return Err("saved D124 storage differs from logged action replay".into());
+        }
+        if counters_differ("D114") {
+            return Err("saved D114 stock differs from logged action replay".into());
+        }
+        if counters_differ("B021") {
+            return Err("saved B021 counters differ from logged action replay".into());
+        }
+        // B021's once-only growth latch is independent of the food ledger.
+        if (0..result.public.players.len()).any(|seat| {
+            let key = format!("B021:empty_trigger:Food:{seat}");
+            result.public.card_uses_game.get(&key) != replayed.public.card_uses_game.get(&key)
+        }) {
+            return Err("saved B021 growth latch differs from logged action replay".into());
         }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
@@ -3623,6 +3827,24 @@ impl Game {
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
         }
+        if result.public.card_uses_game.get("A018") != replayed.public.card_uses_game.get("A018") {
+            return Err("saved A018 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E146") != replayed.public.card_uses_game.get("E146") {
+            return Err("saved E146 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("A017") != replayed.public.card_uses_game.get("A017") {
+            return Err("saved A017 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E092") != replayed.public.card_uses_game.get("E092") {
+            return Err("saved E092 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E151") != replayed.public.card_uses_game.get("E151") {
+            return Err("saved E151 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("D087") != replayed.public.card_uses_game.get("D087") {
+            return Err("saved D087 game use differs from logged action replay".into());
+        }
         // No save of any age holds this count; the replayed gains supply it.
         for (seat, player) in result.public.players.iter_mut().enumerate() {
             let rebuilt = &replayed.public.players[seat].supply;
@@ -3662,6 +3884,10 @@ impl Game {
             return Err("pending decision must be resolved before round start".into());
         }
 
+        // A144 係争物取り扱い人: snapshot farm counts before round-start
+        // effects run so a round-start plow/pasture crossing settles below
+        // (see `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         self.public.round += 1;
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
         // Check if the newly revealed round card is a Quarry (stone accumulation space).
@@ -3677,11 +3903,14 @@ impl Game {
             p.bassinet_first_occupied_used = false;
             // D024 simultaneous-pair progress is per-round as well.
             p.special_ops.simultaneous_placement_stage = 0;
+            p.special_ops.d134_skip_next_placements = 0;
+            crate::cards::per_card_generated::d074::discard_payment(p);
             p.work_phase_used_spaces.clear();
             p.work_phase_farmyard_goods_placed = 0;
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
             p.cookery_lesson_turn = CookeryLessonTurnActivity::default();
+            p.special_ops.c053_cooking_goods_this_turn = 0;
             p.supply.work_phase_building_gains = WorkPhaseBuildingGains::default();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
@@ -3761,6 +3990,19 @@ impl Game {
                 *self.public.animal_accumulations.entry(space).or_default() += 1
             }
         }
+        // Dispatch consumes explicit plans (including Skip). Never offer them twice.
+        let planned_fencers: Vec<_> = self
+            .public
+            .players
+            .iter()
+            .filter_map(|p| {
+                p.round_start_plans
+                    .plans_by_card_and_round
+                    .get("E088")?
+                    .contains_key(&self.public.round)
+                    .then_some(p.id)
+            })
+            .collect();
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
         // for a new round: a round boundary is not part of one action's chain.
@@ -3924,8 +4166,9 @@ impl Game {
                 });
             }
         }
+        crate::a144_milestone::settle(self, &a144_before);
         if matches!(
-            crate::round_boundary::start_acquirer_offers(self)?,
+            crate::round_boundary::start_opening_offers(self, &planned_fencers)?,
             Transition::Paused(_)
         ) {
             return Ok(());
@@ -4441,6 +4684,127 @@ mod load_json_fast_path_tests {
         assert!(Arc::ptr_eq(&loaded.card_set, &loaded.log.card_set));
         assert_eq!(loaded.state_hash(), game.state_hash());
         assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+    }
+
+    #[test]
+    fn d134_real_fishing_skip_debt_must_match_logged_replay() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let set = card_set_for_game(3, true);
+        let mut hands = vec![vec!["D134".to_owned()], Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "D134");
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 134,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "D134".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 1);
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 2);
+        assert_eq!(game.public.players[0].bonus_points, 1);
+        assert_eq!(
+            game.public.players[0].special_ops.d134_skip_next_placements,
+            1
+        );
+
+        let saved = game.save_json().unwrap();
+        let mut restored = Game::load_json(&saved).unwrap();
+        assert_eq!(restored.public, game.public);
+        for (seat, count) in [(0, 0), (0, 2), (1, 1)] {
+            let mut forged = restored.clone();
+            forged.public.players[seat]
+                .special_ops
+                .d134_skip_next_placements = count;
+            assert_eq!(forged.state_hash(), restored.state_hash());
+            assert_eq!(forged.integrity_hash(), restored.integrity_hash());
+            let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+            assert!(error.contains("D134 skip debt"), "{error}");
+        }
+
+        let mut forged = restored.clone();
+        forged.public.players[0].bonus_points = 0;
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("bonus points"), "{error}");
+
+        for (space, next) in [(Space::Forest, 1), (Space::Grove, 2), (Space::ClayPit, 0)] {
+            restored
+                .apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            assert_eq!(restored.public.active_player, next);
+            assert_eq!(restored.public.workers_placed[0], 1);
+            assert_eq!(
+                restored.public.players[0]
+                    .special_ops
+                    .d134_skip_next_placements,
+                0
+            );
+        }
+        restored
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert_eq!(restored.public.round, 2);
+        assert_eq!(
+            restored.public.players[0]
+                .special_ops
+                .d134_skip_next_placements,
+            0
+        );
+        assert_eq!(
+            Game::load_json(&restored.save_json().unwrap())
+                .unwrap()
+                .public,
+            restored.public
+        );
+    }
+
+    #[test]
+    fn d134_legacy_v5_fixture_rejects_injected_skip_without_integrity_stamp() {
+        let fixture = include_str!("../tests/fixtures/v5/cards_2p_seed7_r3.json");
+        let mut game = Game::load_json(fixture).unwrap();
+        assert!(game.log.integrity_hash.is_none());
+        let hash = game.state_hash();
+        game.public.players[1].special_ops.d134_skip_next_placements = 1;
+        assert_eq!(game.state_hash(), hash);
+        // save_json would add an integrity stamp to this legacy save.
+        let error = Game::load_json(&serde_json::to_string(&game).unwrap()).unwrap_err();
+        assert!(error.contains("D134 skip debt"), "{error}");
     }
 
     #[test]

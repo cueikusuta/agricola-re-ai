@@ -1466,7 +1466,8 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 - **確定した解釈**:
   - **発動対象**: 柵で新たな農場スペースを1マス以上囲って牧場を作った（または広げた）直後に石材2を得る。既存牧場の内部仕切り（分割）、畑の耕作、部屋や厩の建設では発動しない（BGA バグ報告 `#149263`・`#157946` で開発者確認済み）。
   - **出典間の差異と確定方針**: Unofficial Compendium v4.1（英語版）には回数上限の記載がない一方、BGA アグリコラカード情報 wiki（`?p=3133`）および台帳は**「各労働フェイズに1回まで（once per work phase）」**の上限を記載している。2026-12-04 のプロジェクト方針（出典同士が食い違う場合は BGA 優先）に基づき、**各労働フェイズ1回まで**を確定解釈とする（一次出典による確定ではなくプロジェクト方針による確定として区別して記録）。
-- **残存ブロッカー（`needs_resolution` 維持）**: V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装。
+- **残存ブロッカー（当時）**: V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は当時 `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装だった。
+- **解消（2026-12-28）**: `frequency: "once_per_work_phase"` を確定語彙に昇格し、`src/card_events/conditions.rs` と `src/card_events/resolve/build_and_card_hooks.rs` で労働フェイズ1回の上限を記録・検証する実装を追加。`B124.json` は `bga_checked`/`tested`、台帳は `bga_checked`/`tested` へ昇格。
 - **出典**:
   - BGA アグリコラカード情報 wiki（B124）: https://agricola.cloudfree.jp/?p=3133
   - Agricola Revised Edition Unofficial Compendium v4.1（B124 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
@@ -3029,6 +3030,15 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **保留（`needs_resolution` 維持）**: (a) 候補 B＝2つの調理進歩にまたがる変換、または同ターン内の別アクションに分かれた変換（かまどで小麦1を焼き、別途野菜1を調理する等）を1バッチとして合算するか。一次裁定は未確認のため、単一の調理進歩の使用単位（候補 A）にフェイルクローズした。(b) 4品以上のバッチでペアごと（`floor(n/2)`）に与える読み。印刷文言「2つを同時に…変えるたび」と非公式 Compendium はこの読みを支持するが、一次裁定は未確認。(c) 給餌フェイズ全体を1バッチとする解釈。いずれも `data/bga-card-specs/C053.json` の `unresolved_fields` に保持し、`implementation_status` は `in_progress` とした（台帳 `data/bga-card-base-ledger.csv` と同期）。
 - **出典**: 台帳 `card_text`（正本。`eligibility_basis` は公式 Consul Dirigens ルール PDF）、`data/bga-card-specs/C053.json`・`data/bga-card-tests/C053.json`（2026-12-13 照合）、Agricola (Revised Edition) Unofficial Compendium v4.1（非公式、spec に記録済み）、Unofficial Compendium v7.1（非公式、2026-12-25 確認、http://play-agricola.com/Agricola/HowTo/agricola-comp-v7.1.pdf。4品同時で2、6品同時で3、品物に家畜を含む、パン焼きも数える、2進歩の同時使用でも発動する旨の記載を傍証として確認）、BGA wiki `?p=3036`（非公式）、BGA Bug `#168989`（傍証、非公式）。候補 B・4品以上・給餌バッチを直接確認する公式裁定（Lookout または BGA 開発者）は見つからなかったため、非公式情報のみで断定せず上記のとおり保留した。
 
+## 2026-12-28 C053 三つ足やかん（Gypsy's Crock）— 2026-12-27 バッチ裁定の仕様同期
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）で確定した C053 のバッチ境界裁定を、仕様 JSON と契約へ同期した。印刷カード原文の転載はしない。
+
+- **確定した解釈**: 調理改善による一括変換は「同一ターン」を1バッチ、「給餌フェイズ中」を1バッチと数える。4品以上のバッチはペアごと（`floor(n/2)`）に追加食料1を与える（4品→2、5品→2）。根拠は 2026-12-27 の承認テーブル、Unofficial Compendium v4.1 の同時使用記述、Unofficial Compendium v7.1 の4品・6品の記載。
+- **仕様同期**: `data/bga-card-specs/C053.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。`data/bga-card-tests/C053.json` の `C053-timing-pending` も契約上のレビュー状態を同期した。
+- **実装ギャップ**: エンジンは現行の単一調理進歩使用単位（候補 A）で付与しており、2つの調理進歩や同ターン内の別アクションにまたがる変換の合算（候補 B）は未実装である。この差は `implementation_status=in_progress` と `src/cards/per_card/C053.rs` のコメント・テストで追跡する。給餌フェイズは既存実装が1バッチで合算している。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
 ## 2026-12-25 E130 やり手（Overachiever）— 配置直後の任意「大小進歩」割引アクション（Issue #3593）
 
 2026-12-14 に `data/bga-card-specs/E130.json` で意味論を確定し、複合割引アクションの語彙・エンジン不足を理由に `needs_resolution` として残していた E130 を実装した。新しいカード解釈は行わず、印刷本文の範囲だけを実装する。印刷カード原文の転載はしない（台帳 `data/bga-card-base-ledger.csv` の E130 行 `card_text` が正）。
@@ -3142,3 +3152,91 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - D107 の「自分のレンガ」にカード上のレンガを含む点、D151 の小劇場自身への再帰を除外する点は、カードを名指しした一次裁定が見つかっていない。前者は公式 Appendix の所持品原則、後者は再帰防止の fail-closed として採用する。
 - C046 の受付タイミングは印刷文にフェイズ限定がないことを根拠とする解釈であり、名指しの公式裁定は確認していない。
 - 上記の各解釈はルール解釈の記録であり、カードの実装完了や仕様 JSON の `unresolved_fields` 解消を意味しない。実装待ちの紐付けは本節作成時点の open Issue を確認した結果であり、対応する Issue がないカードは未起票として残る。
+
+
+## 2026-12-28 C094 anytime 割込み範囲の確認
+
+2026-12-27 の C094 記録の「他プレイヤーの手番・収穫・保留決定中も可」を、anytime の範囲について確認した。
+
+- 公式 Appendix: 人物を置かずに行う行動は「person's action」でも「turn」でもない。したがって anytime 効果は自分の手番に限定されない。
+- RulesPal FAQ（二次資料、2026-11-03 更新）: at-any-time 効果は harvest 中を含む任意の時点で使えるが、解決中のアクション（resource grab 等）を中断することはできない。
+- RulesPal による設計者裁定の要約 D9（2022-10-24、Ponton / Uwe）: ラウンド間にも anytime 効果を使える一時期間がある。
+- 確定: anytime は自分の手番外（他プレイヤーの手番中）・収穫中・ラウンド間でも使える。ただし解決中のアクションや、そのための pending decision は中断できない。2026-12-27 の「保留決定中も可」は解決中でない保留に限る。
+- エンジン現状: ActionWindow は C094 を所有者の OwnTurnBeforeWork / OwnTurnAfterWork でのみ提示し、他者手番・収穫・ラウンド間の窓は未配線。仕様の unresolved_fields に記録し、実装完了とはしない。
+
+## 2026-12-28 C104 コレクター（Collector）— 5回目以降使用裁定の仕様同期
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）で確定した C104 の5回目以降使用の暫定裁定を、仕様 JSON と契約へ同期した。印刷カード原文の転載はしない。
+
+- **確定した解釈**: C104 の専用アクションスペースは5回目以降も使用でき、その場合は物乞い1枚のみを得て品物は0個とする（MQ-13 暫定）。一次出典はなく、現行暫定の維持を明示的に選択したもの。
+- **仕様同期**: `data/bga-card-specs/C104.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。契約の第5使用ケースを `C104-fifth-use-begging-only` に更新した。
+- **実装ギャップ**: 現行エンジンはカード専用アクションスペース、物乞い付与、使用回数、10種品物からの別種選択を実装済みだが、5回目の使用を `UsesExhausted` で拒否する。5回目以降を物乞い1枚・品物0個で許可する変更は未実装であり、`implementation_status=in_progress` と `src/cards/per_card/c104.rs` のコメントで追跡する。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 D134 牡蠣食べ（Oyster Eater）— 人物残なし裁定の仕様同期と回帰テスト
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）で確定した「そのラウンドに配置できる人物が残っていない場合も Fishing 使用のボーナス点を得る」裁定を、仕様 JSON・契約・回帰テストへ同期した。印刷カード原文の転載はしない。
+
+- **確定した解釈**: 累積スペース「漁」が使用されるたび、所有者はボーナス1点を得る（他プレイヤーの使用を含む）。そのラウンドに所有者が配置できる人物を残していない場合も得点は支払われる。現行実装は Fishing 使用ごとに無条件で得点しており、この裁定と一致する。
+- **仕様同期**: `data/bga-card-specs/D134.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。契約に `D134-no-person-left-gain-point` を追加した。
+- **実装ギャップ**: 印刷された「そのラウンドの次の人物配置をスキップする」義務は、現行 work phase が `DeferredSkip` を参照しないため未配線である（D053 と同じギャップ）。得点半分は実装済みのため、`implementation_status=in_progress` と `src/cards/per_card/d134.rs` のコメントで追跡する。
+- **検証**: 追加した回帰テストが、所有者の配置枠を使い切った後に他プレイヤーが Fishing を使用しても所有者にボーナス1点が入ることを実エンジンで固定する。Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C053 三つ足やかん（Gypsy's Crock）— 同一ターンの変換バッチ実装
+
+2026-12-27 のユーザー承認済み裁定（同一ターンの調理変換を1バッチ、給餌フェイズを1バッチ、4品以上は `floor(n/2)`）に従い、残っていた同一ターンの実装ギャップを解消した。
+
+- **実装**: `Player.special_ops.c053_cooking_goods_this_turn` に同一ターンの調理変換品数を累積し、`apply_gypsy_crock_bonus` は累積前後の `floor(total/2)` の差分だけを付与する。これにより、2つの調理進歩や別アクションに分かれた変換も同じターンなら1バッチとして合算される。
+- **リセット**: ターン境界（`next_worker_or_round` の各分岐、`pending_resume/post_work` の継続ターン）とラウンド開始・収穫前（`prepare_pre_harvest`）で累積をclearする。給餌フェイズは従来どおり `gypsy_crock_feeding_bonus` が1バッチとして処理する。
+- **テスト**: `tests/c053_gypsy_crock.rs` に、1品ずつ2回別アクションで調理した場合も同一ターンなら合計2品として1食料のボーナスが付くことを追加した。
+- **同期**: 台帳と `data/bga-card-specs/C053.json` を `implementation_status=tested` にし、契約へ `C053-same-turn-batch` を追加した。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C104 コレクター（Collector）— 5回目以降使用の実装
+
+2026-12-27 のユーザー承認済み暫定裁定（5回目以降は物乞い1枚・品物0個で使用可）に従い、C104 の実装ギャップを解消した。
+
+- **実装**: `c104::selection` は使用回数 4 以降で空マスク（品物0個）を返し、`CardActionSpaceRegistry::check_access` から `UsesExhausted` の拒否を削除した。`collect` は従来どおり物乞いを1枚加算するため、5回目以降も使用可能で品物は得ない。
+- **テスト**: 第5・第6使用が成功し、品物が増えず、物乞いだけが増えることを `src/cards/per_card/c104.rs` の実エンジンテストで固定した。選択関数は使用回数 4 以上でインデックス 0 のみ有効とする。
+- **同期**: `data/bga-card-specs/C104.json` は `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested`、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` にし、契約の第5使用ケースを実装済みへ更新した。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C042 激しい空腹（Ravenous Hunger）— 現行実装を受入同期
+
+C042 の spec と現行実装を確認した。追加配置・累積品の取得・印刷の追加品物1（家畜市場では動物1）・Web の対象スペース選択（Issue #3984）が実装・テスト済みであり、裁定上の未解決はない。
+
+- **受入**: `data/bga-card-specs/C042.json` を `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested` に、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` に同期した。
+- **既知の fidelity 境界**: 追加配置は pending resume 内で直接解決するため、他カードの after-worker トリガーは発火しない（C125 と同じ level-1 境界）。これは印刷テキストの曖昧さではなく既知の実装境界として spec notes に明記し、将来の共通パイプライン化の課題として残す。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C094 厩掃除人（Stable Cleaner）— 他者手番の anytime 窓を実装
+
+C094 の anytime 裁定のうち、他者手番での使用を実装した。収穫中・ラウンド間は pending decision 状態のため、共通の free-action 基盤を拡張するまで残す。
+
+- **実装**: `AnytimeWindowKind::OtherPlayerTurn` と `ActionWindow::OtherPlayerTurn { player }` を追加し、C094 の `allowed_windows` に加えた。`Game::anytime_window_for` は非アクティブな所有者が pending なしで C094 を宣言する場合だけ他者手番窓を返す。`legal_anytime_actions` と `CardAnytime` 実行はこのヘルパを使う。
+- **安全策**: `current_action_window` の既存の非アクティブ Closed 規則は変えず、特殊 anytime 宣言（D159 など）は他者手番で解放されない。同じカード定義では C094 のみが新窓を持つ。
+- **テスト**: 非アクティブな所有者が他者手番に厩1を建設でき、アクティブプレイヤーは対象外であることを `band_c_tests` に追加した。
+- **残課題**: 収穫中・ラウンド間の窓は pending decision 中に free action を拒否する現行 `apply_free` ガードのため未配線。`data/bga-card-specs/C094.json` の `unresolved_fields` に残す。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 カード受入の裁定：`implemented→tested` と Web 本人選択の正準経路
+
+2026-12-28 の受入同期 PR（cueikusuta/agricola-re-ai#4164）で、`implemented` から `tested` へ status だけを上げる提案に対し、独立レビューが P1 を出し、所有者が PR を撤回した。専用テストの存在やテスト本数だけでは受入を保証できず、通常の Web 本人対局で本人の選択が提示・回答されない、preview と実決済が一致しない、自動効果が印刷条件より広い、といった差分が実際に確認されたため、判断を次のとおり一本化する。
+
+- **裁定**: `tested` の受入条件に、Web 本人選択の正準経路の検証を含める。所有者の任意選択・配置などを伴う効果は、通常の Web 対局で `src/web.rs` のビューと `web/index.html` の描画・回答分岐を通じて本人が選択でき、正準のエンジン経路で決済されることを要する。回帰テストは、提示される view、本人の受諾と辞退、誤所有者の回答拒否、preview と実決済の一致、保存→再読込→再演の一致、headless／CPU の既定解決が本人の選択を代行しないことを固定する。
+- **未配線の扱い**: Web 未配線のまま、または意図的に Web 対応を保留する場合は、`data/bga-card-specs/{ID}.json` の `review.unresolved_fields` に追跡先を記録し、`tested` にはせず `implemented` 以下に留める。テスト専用の直接呼び出しや専用フックだけで駆動する実装も `tested` にしない。
+- **自動効果**: 本人選択を伴わない効果も、発動条件の成立・不成立の両方と、印刷条件を広げる近似がないことを、正準経路の実テストで確認する。
+- **機械的整合との区別**: `scripts/check_bga_card_status_consistency.py` と `scripts/sync_card_ledger.py` の `tested` 判定は専用テストの存在だけを見る機械的整合であり、受入の証明ではない。自動同期は最大 `in_progress` までとする既存方針を維持する。
+- **正本**: 条件と確認手順は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) に定める。既存の `tested` を一括で降格せず、カード実装再開後の新規昇格と受入同期 PR から適用する。
+- **注記**: 本節はカードの挙動を受け入れるかどうかのプロジェクト決定であり、ゲームルール自体の解釈を変更するものではない。
+
+## 2026-12-28 E088 柵作りの達人：印刷価格・所有者の配置選択・ラウンド開始レシート（Issue #3447）
+
+- **一次出典**: `data/bga-card-base-ledger.csv` の E088 `card_text`（転記）。「石の家に住み次第、各ラウンドのはじめに木2か3を支払うことで、それぞれ柵を3本か4本建設することができる。」`data/bga-card-specs/E088.json` の段（木2→柵3 / 木3→柵4）と、契約 `data/bga-card-tests/E088.json` の `E088-normal` / `E088-not-stone-house` / `E088-both-options` も同じ段を指定する。
+- **非公式ソース**: [BGA Wiki カードページ](https://agricola.cloudfree.jp/?p=2665)（第三者 Wiki、確認 2026-11-20、公式裁定ではない）。段・前提（石の家）・任意性は一次出典と一致する。
+- **確定した解釈**:
+  - 発動は各ラウンド開始時（ラウンド開始トリガー）。所有者が石の家に住んでいるときだけ提示し、任意（辞退可、1ラウンド1回）。樽・納屋などの他カードの開始時効果と同じ `After` 段で、ラウンド開始オファーの列に載せる。
+  - 支払いは印刷された定額（木2または木3）。柵1本あたりの通常コスト計算、無料枠、代用材の置換は行わない（`build_pastures_at_printed_fence_price`）。柵の本数・15本上限・動物の保存則・家畜の移動配分は正規の柵設置と同じ検査を通す。
+  - 建てる柵の位置は所有者が選ぶ。既存牧場の拡張（隣接1マス追加＝柵3本）、新規牧場、区画分割のいずれも通常の柵設置と同じ幾何で扱い、分割時は家畜の割り当てを明示させる。選んだ区画はラウンド開始計画レシート（`RoundStartPlanChoice::Select` の JSON）に保存し、保存・再読込・再演で同一の柵になる。旧形式の段だけのレシート（`"2:3"` / `"3:4"`）は決定順で先頭の合法配置に解決する。
+- **未確認・残課題**: 他の柵コスト軽減カード（C088 柵の割引、B030 棒杭柵の外周2木代替、E016 茨の垣根の外周無料、C016 畑の柵の無料枠）と重ねられるかを明示する一次出典は見つかっていない。印刷文が価格全体を定めているため、実装は印刷価格を優先し、軽減・無料・代替・置換を適用しない（`src/round_boundary/fence_master.rs` の単体テストで固定）。公式裁定が見つかった場合は本節を更新する。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行い、ローカル Cargo は実行しない。

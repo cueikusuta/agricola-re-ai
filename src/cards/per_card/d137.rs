@@ -523,6 +523,101 @@ mod tests {
     /// owner buys exactly 2 food worth of goods (grain + stone) and receives
     /// one of each.
     #[test]
+    fn d137_real_lessons_combined_purchase_notifies_actual_grain_receipt_once() {
+        let set = card_set_for_game(4, true);
+        let featured = ["C120", CARD, "D156", "B021"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 {
+                    if kind == CardKind::Occupation { 3 } else { 1 }
+                } else { 0 };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 137,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+        for round in 1..=2 {
+            work(&mut game, 0, Space::Lessons, occupation(if round == 1 { "C120" } else { CARD }));
+            for (seat, space) in [Space::ClayPit, Space::ReedBank, Space::Grove].into_iter().enumerate() {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+            if round == 1 {
+                work(&mut game, 0, Space::Forest, Detail::None);
+            } else {
+                work(&mut game, 0, Space::MeetingPlace, Detail::PlayMinor { card_id: "B021".into() });
+            }
+            for (seat, space) in [Space::DayLaborer, Space::GrainSeeds, Space::Hollow].into_iter().enumerate() {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+        }
+        assert_eq!(game.public.round, 3);
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        for (seat, space) in [Space::ClayPit, Space::ReedBank, Space::Grove].into_iter().enumerate() {
+            work(&mut game, seat + 1, space, Detail::None);
+        }
+        let t = game.apply_with_decisions(Action { space: Space::Lessons, detail: occupation("D156") }).unwrap();
+        let Transition::Paused(decision) = t else { panic!("D137 must offer its owner a purchase"); };
+        assert_eq!(decision.player, 0);
+        let PendingKind::SpendResource { source_card, options, optional } = &decision.kind else { panic!("unexpected D137 decision"); };
+        assert_eq!(source_card, CARD);
+        assert!(*optional);
+        let index = options.iter().position(|option| {
+            option.gain_goods.len() == 2
+                && option.gain_goods.contains(&(Good::Grain, 1))
+                && option.gain_goods.contains(&(Good::Stone, 1))
+                && option.gain_animals.is_empty()
+        }).unwrap();
+        let before = game.public.players[0].supply.clone();
+        let mut declined = game.clone();
+        let declined_done = declined
+            .resolve_pending_and_resume(PendingResolution::SpendResource { option_index: None })
+            .unwrap();
+        assert!(matches!(declined_done, Transition::Completed));
+        assert_eq!(declined.public.players[0].supply, before);
+        assert_eq!(declined.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
+        assert_eq!(declined.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+        assert_eq!(
+            Game::load_json(&declined.save_json().unwrap()).unwrap().public,
+            declined.public
+        );
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::SpendResource { option_index: Some(index) })
+            .unwrap();
+        assert!(matches!(done, Transition::Completed));
+        let supply = &game.public.players[0].supply;
+        assert_eq!(supply.grain, before.grain + 1);
+        assert_eq!(supply.stone, before.stone + 1);
+        assert_eq!(supply.clay, before.clay + 1);
+        assert_eq!(supply.food, before.food - 1);
+        assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+        assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+    }
+
+    #[test]
     fn d137_contract_lesson_buy_materials() {
         let mut game = d137_ready_for_second_lessons(6);
         let filler = hand_occupation(&game, 0);
