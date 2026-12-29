@@ -440,12 +440,12 @@ mod tests {
         assert!(!game.has_pending());
     }
 
-    /// Fixture surgery (the B015 shape): three fenced single-cell
-    /// pastures on cells 3, 9 and 13, so the full-game apply path's farm
-    /// invariants hold and each gained animal has a legal home.
+    /// Fixture surgery (the B015 shape): three edge-connected fenced
+    /// single-cell pastures on cells 3, 4 and 9, so the full-game apply
+    /// path's farm invariants hold and each gained animal has a legal home.
     fn seed_three_real_pastures(game: &mut Game) {
         let owner = &mut game.public.players[0];
-        for (id, cell) in [(0u8, 3usize), (1, 9), (2, 13)] {
+        for (id, cell) in [(0u8, 3usize), (1, 4), (2, 9)] {
             owner.farm[cell].tile = Tile::Pasture { id };
             owner.pastures.push(Pasture {
                 id,

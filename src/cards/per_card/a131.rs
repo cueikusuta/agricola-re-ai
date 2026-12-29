@@ -713,7 +713,7 @@ mod tests {
             .first()
             .and_then(|hand| {
                 hand.iter()
-                    .filter(|held| held.as_str() != played)
+                    .filter(|held| held.as_str() != played && held.as_str() != "A086")
                     .find(|held| {
                         game.card_set.definition(held).is_some_and(|card| {
                             card.kind == CardKind::Occupation

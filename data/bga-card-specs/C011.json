@@ -39,7 +39,14 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
@@ -79,6 +86,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "The card holds up to 1 sheep, 1 wild boar and 1 cattle. Common card-holding infrastructure implemented in src/card_animal_hold.rs (SlotKind + SlotCapacity); the capacity is recomputed from live state and animals kept here count as accommodated on the farm. Excess-animal rule (settled): when this card's capacity shrinks (a field is sown on, grain is spent, a pasture is removed), the surplus animals are returned to the general supply immediately; the engine's deterministic default removes the most recently placed animal, while the official rule lets the owner choose which surplus animal leaves."
   }
 }

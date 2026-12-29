@@ -45,7 +45,7 @@
   },
   "effects": [
     {
-      "trigger": "after_field_gained",
+      "trigger": "after_field_plowed",
       "conditions": [],
       "steps": [
         {
@@ -69,17 +69,15 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time the owner plows at least 1 field tile: gain 1 sheep per field tile just plowed (provisional trigger after_field_gained pending V01 after_field_plowed)."
+      "notes": "Each time the owner plows at least 1 field tile: gain 1 sheep per field tile just plowed. Implemented in field_sow_occ_ops::settle_field_gains with the plow source gate."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足（V01） — 耕作（plow）による畑タイル獲得のみに限定するトリガー（V01提案 after_field_plowed）が語彙提案段階・エンジン未実装であり、既存の after_field_gained では非耕作の畑獲得を除外できない"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E164-one",
       "E164-three",
@@ -88,7 +86,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "解釈確定（Compendium v4.1 p.44 / BGA wiki ?p=2589）: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）には発動しない。残課題は V01 after_field_plowed トリガーの語彙・エンジン未実装のみ。"
+    "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "解釈確定（Compendium v4.1 p.44 / BGA wiki ?p=2589）: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）には発動しない。src/field_sow_occ_ops.rs の settle_field_gains で is_plow ゲート付きで実装済み。"
   }
 }

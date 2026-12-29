@@ -207,6 +207,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "For 1st/2nd/3rd worker: compare the pre-use building-material pile with exactly 5/4/3, then give food after normal pickup. The generic printed material-accumulation scope includes Grove and Hollow."
   }
 }

@@ -1451,22 +1451,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
-        CardDefinition {
-            use_limit: None,
-            id: "A004".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
-                },
-                CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople,
-                CardEffect::PostPlayPassLeft,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A009 子供の動物市場 (Young Animal Market): pay 1 sheep, gain 1 cattle; pass left.
         CardDefinition {
             use_limit: None,
@@ -1892,6 +1876,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // registering it in the default pool would reshuffle the same protected
     // seeded deals (the card is exercised from src/cards/per_card/a094.rs with
     // its definition pushed into the scenario set).
+    // A130 ママっ子 rejoins the chain now that its shared-space vocabulary
+    // (PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound) is implemented;
+    // its MinimumPlayers(3) prerequisite keeps it out of the 2-player pool.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1902,6 +1889,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             .into_iter()
             .filter(|card| {
                 !card.id.starts_with('C')
+                    // Shelter stays in verified_build_stable_cards.
+                    && card.id != "A001"
                     && card.id != "D009"
                     && card.id != "A036"
                     && card.id != "D024"

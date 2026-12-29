@@ -10,6 +10,7 @@ pub(super) const TEST_BUNDLE_COUNT: usize = 4;
 // card_scenarios, and data/bga-card-specs targeted tests).
 pub(super) const STANDALONE_TESTS: &[&str] = &[
     "a006_storage_barn",
+    "b048_forest_stone",
     "card_scenarios",
     "ch02_b_onplay_simple",
     "ch03_onplay_per_count",

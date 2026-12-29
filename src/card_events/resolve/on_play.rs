@@ -40,10 +40,30 @@ pub(super) fn resolve_on_play(
             handle_on_play_build_major_improvement(ctx, options, cost)?
         }
         CardEffect::OnPlayGainChoice { options } => {
-            if let Some((good, amount)) = options.first() {
-                handle_on_play_gain(ctx, player, good, *amount)?;
+            if ctx.pause_permitted && options.len() > 1 {
+                let kind = crate::pending::PendingKind::ChooseGain {
+                    source_card: card_id.to_owned(),
+                    options: options
+                        .iter()
+                        .map(|(good, amount)| crate::pending::GainOption {
+                            good: *good,
+                            amount: *amount,
+                        })
+                        .collect(),
+                };
+                EffectResult::Pending(Box::new(PendingDecision::new(
+                    0,
+                    ctx.actor,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                )))
+            } else {
+                if let Some((good, amount)) = options.first() {
+                    handle_on_play_gain(ctx, player, good, *amount)?;
+                }
+                EffectResult::Resolved
             }
-            EffectResult::Resolved
         }
         CardEffect::OnPlayGainPerStored {
             stored,
@@ -216,6 +236,17 @@ pub(super) fn resolve_on_play(
             *give_amount,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+            card_id,
+            space,
+            food_cost,
+        } => handle_after_worker_space_play_occupation_if_lessons_occupied(
+            ctx,
+            card_id,
+            *space,
+            *food_cost,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial {
             card_id,
             min_on_space,
@@ -323,6 +354,7 @@ pub(super) fn resolve_on_play(
         // run inside this Before-phase scan); dormant here so a stray
         // generic-scan reach resolves as a no-op instead of double-yielding.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectResult::Resolved,
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => EffectResult::Resolved,
         // C135/D135/D136/E136: highest unstarted-rounds tier grants the resource and
         // then resolves its configured free-pasture or normal-cost fence effect.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
@@ -353,10 +385,11 @@ pub(super) fn resolve_on_play(
             receive,
             receive_amount,
         } => {
-            if card_id == "C057" {
-                // C057 Crudite's purchase is optional and offered once by the
-                // interruptible post-play scan (`post_play_offer`); paying it
-                // unconditionally here would deny the printed decline.
+            if card_id == "C057" || card_id == "C143" {
+                // C057 Crudite / C143 Stone Buyer: the printed on-play purchase
+                // is optional and offered once by the interruptible post-play
+                // scan (`post_play_offer`); paying it unconditionally here
+                // would deny the printed decline.
                 EffectResult::Resolved
             } else {
                 handle_on_play_exchange_gain(
@@ -621,7 +654,10 @@ pub(super) fn resolve_on_play(
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
         CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
-            let major_count = ctx.player.improvements.len() as u32;
+            let major_count = crate::multi_role_card_ops::major_improvement_count(
+                &ctx.card_set.definitions,
+                ctx.player,
+            );
             let grant = tiers
                 .iter()
                 .filter(|(min_majors, _)| major_count >= *min_majors)

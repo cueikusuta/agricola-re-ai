@@ -280,12 +280,23 @@ fn renovation_payment(
     renovation_payment_with_e123_stack(p, cost_mode, target_house, selected, None)
 }
 
-fn renovation_payment_with_e123_stack(
+pub(crate) fn renovation_payment_with_e123_stack(
     p: &Player,
     cost_mode: crate::cards::RenovateCost,
     target_house: Option<House>,
     selected: Option<&crate::cards::CardSet>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount(p, cost_mode, target_house, selected, stacks, None)
+}
+
+fn renovation_payment_with_explicit_discount(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
 ) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
@@ -319,22 +330,36 @@ fn renovation_payment_with_e123_stack(
     } else {
         renovation_reed_cost(p)
     };
-    let variants: Vec<(u32, u32)> = match cost_mode {
-        FreeBuildingResources => vec![(0, 0)],
-        Normal => vec![(material, reed)],
-        DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
-        DiscountOneBuildingResource => [
-            material.checked_sub(1).map(|m| (m, reed)),
-            reed.checked_sub(1).map(|r| (material, r)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
-        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
-        // building resources, so the material saturates at zero while the
-        // reed keeps its normal amount (the printed text discounts only the
-        // building material; no reed fallback, unlike E087 above).
-        MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+    let variants: Vec<(u32, u32)> = if let Some(choice) = e087_choice {
+        use crate::work_phase_end_triggers::E087RenovationChoice::*;
+        if cost_mode != DiscountOneBuildingResource {
+            return None;
+        }
+        match choice {
+            Decline => return None,
+            Material => vec![(material.checked_sub(1)?, reed)],
+            Reed => vec![(material, reed.checked_sub(1)?)],
+            NoResourceCost if material == 0 && reed == 0 => vec![(0, 0)],
+            NoResourceCost => return None,
+        }
+    } else {
+        match cost_mode {
+            FreeBuildingResources => vec![(0, 0)],
+            Normal => vec![(material, reed)],
+            DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
+            DiscountOneBuildingResource => [
+                material.checked_sub(1).map(|m| (m, reed)),
+                reed.checked_sub(1).map(|r| (material, r)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+            // building resources, so the material saturates at zero while the
+            // reed keeps its normal amount (the printed text discounts only the
+            // building material; no reed fallback, unlike E087 above).
+            MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+        }
     };
     // E123 資材ためこみ屋: quote each discounted variant against a cloned
     // trial registry so a failed variant (or a rejected follow-up choice
@@ -1263,6 +1288,45 @@ fn renovate_with_payment_impl(
     Ok(())
 }
 
+pub(crate) fn e087_renovation_quote(
+    p: &Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: House,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount(
+        p,
+        crate::cards::RenovateCost::DiscountOneBuildingResource,
+        Some(target),
+        None,
+        Some(stacks),
+        Some(choice),
+    )
+}
+
+pub(crate) fn settle_e087_renovation(
+    p: &mut Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: Option<House>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    if matches!(
+        choice,
+        crate::work_phase_end_triggers::E087RenovationChoice::Decline
+    ) {
+        return if target.is_none() {
+            Ok(())
+        } else {
+            Err("E087 decline cannot specify a target house".into())
+        };
+    }
+    let target = target.ok_or("E087 requires a target house")?;
+    let (house, supply) = e087_renovation_quote(p, choice, target, stacks)
+        .ok_or("E087 selected renovation discount is unavailable")?;
+    finish_renovation(p, house, supply);
+    Ok(())
+}
+
 fn finish_renovation(p: &mut Player, new: House, supply: Supply) {
     p.supply = supply;
     p.house = new;
@@ -1550,5 +1614,69 @@ mod renovation_target_quote_tests {
         assert_eq!(quote.target, super::super::RenovationTarget::Clay);
         assert!(quote.ordinary.is_none());
         assert_eq!(quote.wood.as_ref().unwrap().wood, 1);
+    }
+}
+
+#[cfg(test)]
+mod uncapped_physical_room_tests {
+    use super::*;
+
+    #[test]
+    fn six_rooms_built_with_actual_resources_are_legal_and_replayable() {
+        let mut game = Game::new(Config {
+            seed: 82,
+            players: 2,
+            additional_action_space_enabled: false,
+        });
+        let seat = game.public.active_player;
+        for round in 1..=7 {
+            assert_eq!(game.public.round, round);
+            for space in [
+                Space::Forest,
+                Space::Fishing,
+                Space::ReedBank,
+                Space::DayLaborer,
+            ] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 8);
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let owner = &game.public.players[seat];
+        assert_eq!(owner.rooms(), 2);
+        assert_eq!(owner.supply.wood, 21);
+        assert_eq!(owner.supply.reed, 8);
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![1, 6, 2, 7],
+                stables: vec![],
+            },
+        })
+        .unwrap();
+        let owner = &game.public.players[seat];
+        assert_eq!(owner.rooms(), 6);
+        assert_eq!(owner.family, 2);
+        assert_eq!(owner.supply.wood, 1);
+        assert_eq!(owner.supply.reed, 0);
+        game.validate().unwrap();
+        let save = game.save_json().unwrap();
+        assert_eq!(
+            Game::load_json(&save).unwrap().state_hash(),
+            game.state_hash()
+        );
     }
 }

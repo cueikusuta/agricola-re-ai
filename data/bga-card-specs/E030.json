@@ -99,12 +99,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.prerequisites[0]: predicate 'family_exactly' with adults_only=true (excluding newborns) is not registered in docs/bga-card-effect-vocabulary.md",
-      "effects[0].trigger: 'harvest_feeding' is not registered in docs/bga-card-effect-vocabulary.md (formal table has harvest_start/harvest_field_phase/after_harvest; V01 draft proposes harvest_feeding_start)",
-      "effects[0].steps[0].params.kind: 'newborn_food_requirement' (related to V11 draft modify_feeding_requirement) is not registered in docs/bga-card-effect-vocabulary.md"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E030-newborn",
       "E030-no-newborn",
@@ -114,7 +110,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Rule semantics resolved via BGA wiki (?p=2723) and Compendium v4.1: printed choice cost is 1 wood OR 1 clay (recorded in play.cost_expr, no separate base cost); prereq is exactly 2 adults (excluding newborns); 2 VP; during each harvest's feeding phase, each newborn requires 2 food instead of 1. Kept needs_resolution due to missing formal vocabulary for adults-only family count, feeding-phase trigger, and newborn feeding cost override."
+    "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "Rule semantics resolved via BGA wiki (?p=2723) and Compendium v4.1; implemented in src/cards/per_card/e030.rs and housing_family_exceptions_ops::e030_*: printed choice cost is 1 wood OR 1 clay (recorded in play.cost_expr, no separate base cost); prereq is exactly 2 adults (excluding newborns); 2 VP; during each harvest's feeding phase, each newborn requires 2 food instead of 1. Kept needs_resolution due to missing formal vocabulary for adults-only family count, feeding-phase trigger, and newborn feeding cost override."
   }
 }

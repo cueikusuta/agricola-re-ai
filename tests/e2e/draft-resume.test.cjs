@@ -48,14 +48,14 @@ async function seedDraft(page, pool = "test_fixture") {
   await page.locator("#draftPool").selectOption(pool);
   await page.locator("#draftAi").selectOption("synergy");
   await page.locator("#draftNew").click();
-  await page.waitForFunction(() => state.draft?.phase === "drafting");
+  await page.waitForFunction(() => state?.draft?.phase === "drafting");
 }
 
 async function takePick(page) {
   const token = await page.evaluate(() => state.draft.request_token);
   await page.locator("#draftOffered button:not([disabled])").first().click();
   await page.locator("#draftConfirm").click();
-  await page.waitForFunction(previous => state.draft.request_token !== previous, token);
+  await page.waitForFunction(previous => Boolean(state?.draft) && state.draft.request_token != null && state.draft.request_token !== previous, token);
 }
 
 async function clickRequest(page, selector, endpoint) {

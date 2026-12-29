@@ -280,6 +280,42 @@ fn c053_anytime_cook_batch_grants_one_extra_food_per_pair() {
     );
 }
 
+/// Contract C053-same-turn-batch: two separate single-sheep cooks in the
+/// same turn accumulate into one 2-good batch, so the second cook grants the
+/// pair bonus even though neither single use would alone.
+#[test]
+fn c053_separate_cooks_in_same_turn_share_one_batch() {
+    let mut game = carded_game();
+    let owner = game.public.active_player;
+    give_played_card(&mut game, owner, "C053");
+    give_improvement(&mut game, owner, Improvement::Fireplace2);
+    game.public.players[owner].supply.food = 0;
+    add_pasture(&mut game, owner, 0, &[2, 3], Some(Animal::Sheep), 2);
+
+    for _ in 0..2 {
+        game.apply_free(
+            owner,
+            FreeAction::CookAnimal {
+                animal: Animal::Sheep,
+                source: AnimalLocation::Pasture(0),
+                quantity: 1,
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        game.public.players[owner].supply.food, 5,
+        "two separate single-sheep cooks in one turn form one pair: 2 + 2 food + 1 bonus"
+    );
+    assert_eq!(
+        game.public.players[owner]
+            .special_ops
+            .c053_cooking_goods_this_turn,
+        2
+    );
+    game.validate().unwrap();
+}
+
 /* --------------------------------------------- anytime crop conversion */
 
 /// Converting 2 vegetables through the fireplace in one anytime action

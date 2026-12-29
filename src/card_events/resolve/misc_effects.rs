@@ -136,6 +136,9 @@ pub(super) fn resolve_misc_effects(
         // D097 無心する学生: scheduled and executed by the AfterReturningHome
         // machinery, never by the generic dispatcher.
         | CardEffect::HarvestStartFreeOccupation
+        // C092 秋の母: scheduled and executed by the AfterReturningHome
+        // machinery, never by the generic dispatcher.
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         // C097 種子研究者: both halves are owned by the returning-home
         // machinery (`returning_home::scheduled_gains` for the mandatory
         // 2 food and `seed_pair_free_occupation_effects` for the optional
@@ -170,21 +173,26 @@ pub(super) fn resolve_misc_effects(
             trigger_data,
         )?,
         // E026 日時計: the printed 「種をまく」 offer is an optional player
-        // choice. The work-phase-end dispatcher cannot represent a pause
-        // (see `dispatch_work_phase_end`), and the pending-decision
-        // mechanism for end-of-work-phase offers is tracked in Issue #2168 /
-        // #2171 (E026 wiring: Issue #2700). Until that lands, the offer
-        // resolves as the printed decline (「～ことができる」 permits doing
-        // nothing). The round gate (rounds 7 and 9 ONLY) is enforced in
-        // `conditions::farm_and_other_condition_holds`, so this arm is only
-        // reached on allowed rounds. Ported from PR #919's chapter where the
-        // same arm is the explicit `TODO: Implement
-        // handle_end_of_work_phase_grant_sow` stub.
+        // choice. The work-phase-end dispatcher cannot pause (see
+        // `dispatch_work_phase_end`), so the live offer is opened by the
+        // work-phase-end boundary (`engine::pause_at_night_school` /
+        // `resume_after_work_phase_rooms`) through `crate::e026_sundial`;
+        // this scan arm stays a no-op so the same effect never opens twice.
+        // The round gate (rounds 7 and 9 ONLY) is still enforced in
+        // `conditions::farm_and_other_condition_holds`.
         CardEffect::WorkPhaseEndOfferSow { .. } => EffectResult::Resolved,
         CardEffect::SpecialBreed {
             grain,
             allow_field_grain,
-        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        } => {
+            if matches!(card_id, "A084" | "C084") {
+                // Offered once per harvest-free round end through the
+                // resumable returning-home queue (scheduled_round_end_effects).
+                EffectResult::Resolved
+            } else {
+                handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?
+            }
+        }
         CardEffect::NonHarvestRoundEndChooseExchange { options } => {
             handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
         }
@@ -317,6 +325,10 @@ pub(super) fn resolve_misc_effects(
         // decision at 5..=6 wood.
         CardEffect::AfterWoodDepositThresholdExchange => {
             handle_after_wood_deposit_threshold_exchange(ctx, card_id, trigger_data)?
+        }
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { spaces, .. } => {
+            handle_after_turn_wood_paid_refund(ctx, card_id, trigger_data, spaces)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,

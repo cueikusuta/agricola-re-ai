@@ -32,24 +32,18 @@
 // needs_resolution` and the ledger keeps `implementation_status: in_progress`
 // (machine-synced to this partial per-card implementation, whose open parts
 // stay recorded in the spec):
-// - Executing the return itself. The prerequisite only requires *owning* a
-//   Fireplace; no engine path removes it from the owner and pushes it back to
-//   the supply board yet (V08 `return_improvement`). A060 and D060 are held open
-//   the same way.
-// - The multi-type counting rule (playable via the Minor OR the Major
-//   Improvement action, and scoring as exactly one minor or one major
-//   improvement, never both). `CardKind::MultiType` records the printed kind and
-//   fail-closes the card out of the deal pool (`registry.rs`
-//   `has_unwired_gameplay_effect`), so no game is dealt a card whose printed
-//   return cost cannot be paid.
-// - The Bake Bread rate (1 grain -> 2 food). It is this card's *facility* rate
-//   for the shared "Bake Bread" action, usable for any number of grain, while
-//   the only per-bake hooks (`BeforeBakeBreadOptionalExchange` /
-//   `AfterBakeBreadOptionalExchange`) resolve exactly one give -> receive unit
-//   per bake action and `engine::baking::can_bake` / `bake_allocated` only read
-//   the ten supply-board `Improvement`s. Faking the rate with a one-unit hook
-//   would silently cap the conversion, so no bake effect is defined until the
-//   V04 facility hook exists (the same decision A060 recorded in #1540).
+// - Executing the return itself is implemented since Issue #3983: the play
+//   dispatcher (`src/card_events/dispatch/play.rs`) moves the owned Fireplace
+//   back to the supply board once, after the Replace prerequisite saw it, and
+//   `registry::deal_kind` deals D059 through its minor card back.
+// - The multi-type counting rule is registered in
+//   `crate::multi_role_card_ops` (minor or major, one role per check).
+// - The Bake Bread rate (1 grain -> 2 food) rides the shared minor baking
+//   slot: `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(
+//   MinorBakingSlot::EarthOven) }` (profile: unlimited grain, 2 food per
+//   grain, cooking symbol), the same live route E063/E064/A060 use. The
+//   ordinary Bake Bread action and the granted on-play bake quote every owned
+//   `BakingSource::Minor` alongside the physical major improvements.
 //
 // Sources for the printed wording and the readings above (details in
 // docs/rule-decisions.md and the PR body):
@@ -64,9 +58,11 @@
 // data/bga-card-tests/D059.json.
 
 use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
+use crate::baking_capability::MinorBakingSlot;
 use crate::cards::{
     AnytimeActionKind, AnytimeExchangeRate, AnytimeFrequency, AnytimeSpec, AnytimeWindowKind,
-    CardDefinition, CardEffect, CardKind, CardRequirement, CommitBoundary, PostPlayDestination,
+    CardDefinition, CardEffect, CardKind, CardRequirement, CommitBoundary, PassiveRule,
+    PostPlayDestination,
 };
 use crate::model::{Animal, Good, Improvement};
 
@@ -183,6 +179,9 @@ pub fn card_definition() -> CardDefinition {
             CardEffect::Anytime(own_turn_envelope(sheep_action())),
             CardEffect::Anytime(own_turn_envelope(boar_action())),
             CardEffect::Anytime(own_turn_envelope(cattle_action())),
+            CardEffect::Passive {
+                rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven),
+            },
         ],
         post_play: PostPlayDestination::PlayedArea,
     }
@@ -190,16 +189,16 @@ pub fn card_definition() -> CardDefinition {
 
 #[cfg(test)]
 mod tests {
-    use super::card_definition;
+    use super::{card_definition, MinorBakingSlot};
     use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, default_registry,
         verified_band_a_cards, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
         AnytimeSpec, AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardSet,
-        CommitBoundary, PostPlayDestination,
+        CommitBoundary, PassiveRule, PostPlayDestination,
     };
-    use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, Improvement, Player};
+    use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
+    use crate::model::{Animal, Config, Game, Good, Improvement, Player, Space};
     use crate::multi_type_hearth_ops::{
         can_return_for_earth_oven, earth_oven_anytime_rate, HearthConvertible, ReturnableHearth,
         EARTH_OVEN_VP,
@@ -305,7 +304,7 @@ mod tests {
         assert_eq!(ledger_field("card_text"), PRINTED_CARD_TEXT);
 
         // Prerequisite: a Fireplace of either size, never a Cooking Hearth.
-        assert_eq!(definition.effects.len(), 5);
+        assert_eq!(definition.effects.len(), 6);
         match &definition.effects[PREREQUISITE_EFFECT] {
             CardEffect::Prerequisite { rule } => {
                 let fireplaces = vec![Improvement::Fireplace2, Improvement::Fireplace3];
@@ -317,7 +316,7 @@ mod tests {
             other => panic!("unexpected D059 prerequisite effect: {other:?}"),
         }
 
-        for index in 1..definition.effects.len() {
+        for index in 1..=usize::from(CATTLE_EFFECT) {
             let spec = anytime(&definition, index);
             let windows = &spec.allowed_windows;
             assert_eq!(windows.len(), 2);
@@ -354,6 +353,22 @@ mod tests {
             assert_eq!(food_amount(rule), food);
         }
 
+        // The printed 「パンを焼く」 rate is the shared unlimited Earth Oven slot.
+        assert_eq!(
+            definition.effects[5],
+            CardEffect::Passive {
+                rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven),
+            }
+        );
+        assert_eq!(
+            crate::baking_capability::BakingSource::Minor(MinorBakingSlot::EarthOven).profile(),
+            Some(crate::baking_capability::BakingProfile {
+                max_grain: u32::MAX,
+                food_per_grain: 2,
+                cooking_symbol: true,
+            })
+        );
+
         // The spec and the contract carry the same printed card.
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D059 spec JSON");
         assert_eq!(spec["card_id"], CARD);
@@ -362,7 +377,10 @@ mod tests {
         assert_eq!(spec["identity"]["name_en"], "Earth Oven");
         assert_eq!(spec["play"]["action"], "special");
         assert_eq!(spec["play"]["cost"], serde_json::json!([]));
-        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(
+            spec["play"]["prerequisites"],
+            serde_json::json!([{"predicate": "has_improvement", "params": {"kind": "fireplace"}}])
+        );
         assert_eq!(spec["play"]["printed_points"], 3);
         assert_eq!(spec["play"]["cost_expr"]["item"]["kind"], "return_improvement");
         assert_eq!(
@@ -446,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn d059_is_collected_and_registered_but_stays_out_of_the_deal_pool() {
+    fn d059_is_collected_and_dealt_through_its_minor_card_back() {
         // build.rs collects src/cards/per_card/*.rs into
         // all_per_card_definitions(), which verified_band_a_cards() chains.
         let collected = all_per_card_definitions();
@@ -454,17 +472,15 @@ mod tests {
         assert_eq!(defined, Some(card_definition()));
         assert!(verified_band_a_cards().iter().any(|card| card.id == CARD));
 
-        // The registry keeps the definition (audit and observation surface), but
-        // a MultiType card is fail-closed out of the dealing pool while its
-        // printed return cost still cannot be paid.
+        // Issue #3983: the Fireplace return is executed by the play dispatcher,
+        // so the registry deals D059 through its minor card back while the
+        // printed multi-type role stays in the per-card definition.
         let registry = default_registry();
         assert!(registry.get_by_external(CARD).is_some());
         for players in 2..=4usize {
             let set = card_set_for_game(players, true);
-            assert!(
-                set.definition(CARD).is_none(),
-                "D059 stays out of the {players}-player pool until the cost is live"
-            );
+            let dealt = set.definition(CARD).expect("D059 is dealt");
+            assert_eq!(dealt.kind, CardKind::MinorImprovement);
         }
     }
 
@@ -591,14 +607,10 @@ mod tests {
         assert_eq!(player.pet, Some(Animal::Boar));
     }
 
-    /// The two printed parts this file does NOT implement stay recorded as
-    /// unresolved: the Bake Bread facility rate and the executed Fireplace
-    /// return. When the V04/V08 vocabulary lands, this test is updated in the
-    /// same PR that implements them.
+    /// The printed Bake Bread rate is the shared minor baking slot, not a
+    /// one-unit bake exchange, and the spec records no unresolved field.
     #[test]
-    fn d059_bake_rate_and_return_cost_stay_recorded_as_unresolved() {
-        // No bake hook is defined, so a one-unit exchange cannot stand in for
-        // the printed facility rate.
+    fn d059_bake_rate_is_the_shared_earth_oven_slot() {
         for effect in &card_definition().effects {
             let single_exchange = matches!(
                 effect,
@@ -613,17 +625,111 @@ mod tests {
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D059 spec JSON");
         assert_eq!(spec["review"]["status"], "needs_resolution");
-        let entries = spec["review"]["unresolved_fields"].as_array();
-        let unresolved: Vec<&str> = entries
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        let unresolved: Vec<&str> = spec["review"]["unresolved_fields"]
+            .as_array()
             .expect("unresolved_fields")
             .iter()
             .map(|item| item.as_str().expect("unresolved field text"))
             .collect();
-        let mentions = |needle: &str| unresolved.iter().any(|text| text.contains(needle));
-        assert_eq!(unresolved.len(), 3);
-        assert!(mentions("return_improvement"), "the Fireplace return stays open");
-        assert!(mentions("multi_type"), "the multi-type rule stays open");
-        assert!(mentions("パン焼き"), "the Bake Bread rate stays open");
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        assert_eq!(unresolved.len(), 1);
+        assert!(unresolved[0].contains("MinorBakingSlot::EarthOven"));
+    }
+
+    /// Issue #3983: the engine play path returns the owned Fireplace to the
+    /// supply board. Seat 0 owns Fireplace2, plays D059 from hand on the
+    /// Meeting Place minor channel, and the Fireplace is back on the board
+    /// exactly once while the card lands in the played area with 3 points.
+    #[test]
+    fn d059_engine_play_returns_the_fireplace_to_the_supply_board() {
+        let set = card_set_for_game(2, true);
+        assert!(
+            set.definition(CARD).is_some(),
+            "D059 must be in the default 2-player deal pool"
+        );
+        let mut hands: Vec<Vec<String>> = vec![vec![CARD.to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for hand in &mut hands {
+                let count = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(
+                    available
+                        .by_ref()
+                        .take(7 - count)
+                        .map(|card| card.id.clone()),
+                );
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3983,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("D059 play scenario");
+        let market = &mut game.public.improvement_market;
+        let position = market
+            .iter()
+            .position(|improvement| *improvement == Improvement::Fireplace2)
+            .expect("Fireplace2 starts on the supply board");
+        market.remove(position);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+
+        // Before the play the Earth Oven slot is not owned, so its bake is rejected.
+        game.public.players[0].supply.grain = 2;
+        let earth = crate::baking_capability::BakingSourceAllocation {
+            source: crate::baking_capability::BakingSource::Minor(MinorBakingSlot::EarthOven),
+            grain: 2,
+        };
+        assert!(
+            game.preview_registered_baking(0, &[earth]).is_err(),
+            "the Earth Oven slot cannot be quoted before D059 is played"
+        );
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .expect("playing D059 with Fireplace2 owned must succeed");
+
+        // The printed Bake Bread rate is the owned Earth Oven slot.
+        let food_before = game.public.players[0].supply.food;
+        let quote = game
+            .preview_registered_baking(0, &[earth])
+            .expect("the played Earth Oven bakes 2 grain");
+        assert_eq!(quote.supply.food, food_before + 4);
+
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 3);
+        assert!(
+            !owner.improvements.contains(&Improvement::Fireplace2),
+            "the returned Fireplace leaves the owner"
+        );
+        assert_eq!(
+            game.public
+                .improvement_market
+                .iter()
+                .filter(|improvement| **improvement == Improvement::Fireplace2)
+                .count(),
+            1,
+            "the Fireplace is back on the supply board exactly once"
+        );
+        game.validate()
+            .expect("valid state after the D059 play returned the Fireplace");
     }
 }

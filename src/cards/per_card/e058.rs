@@ -111,6 +111,10 @@ mod tests {
         assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
 
         let effect = &spec["effects"][0];
         assert_eq!(effect["trigger"], "harvest_start");

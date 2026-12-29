@@ -85,7 +85,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Place 3 reed and 4 clay on the card; the next player reaching 3 pastures / 5 field tiles takes them (not retroactive)."
   }
 }

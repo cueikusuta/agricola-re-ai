@@ -339,3 +339,104 @@ fn c081_play_rejected_without_reed_or_stone() {
         "play without stone must be rejected"
     );
 }
+
+#[test]
+fn c081_real_saved_multiset_must_match_logged_replay() {
+    let set = set_with_c081();
+    let mut hands = vec![Vec::new(); 2];
+    hands[0].push("C081".to_owned());
+    for kind in [
+        agricola_re_ai::cards::CardKind::MinorImprovement,
+        agricola_re_ai::cards::CardKind::Occupation,
+    ] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C081");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == agricola_re_ai::cards::CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 5,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    };
+    work(&mut game, 0, Space::Forest);
+    work(&mut game, 1, Space::Fishing);
+    work(&mut game, 0, Space::ClayPit);
+    work(&mut game, 1, Space::DayLaborer);
+    work(&mut game, 0, Space::ReedBank);
+    work(&mut game, 1, Space::Forest);
+    work(&mut game, 0, Space::Fishing);
+    work(&mut game, 1, Space::DayLaborer);
+
+    while !game.legal_spaces().contains(&Space::WesternQuarry) {
+        assert!(game.public.round < 8);
+        work(&mut game, 0, Space::Fishing);
+        work(&mut game, 1, Space::Forest);
+        work(&mut game, 0, Space::DayLaborer);
+        work(&mut game, 1, Space::ClayPit);
+    }
+    work(&mut game, 0, Space::WesternQuarry);
+    work(&mut game, 1, Space::Forest);
+    assert_eq!(game.public.active_player, 0);
+    let supply = game.public.players[0].supply.clone();
+    assert!(supply.get(Good::Wood) >= 1);
+    assert!(supply.get(Good::Clay) >= 1);
+    assert!(supply.get(Good::Reed) >= 1);
+    assert!(supply.get(Good::Stone) >= 1);
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "C081".into(),
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Wood),
+        supply.get(Good::Wood) - 1
+    );
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Clay),
+        supply.get(Good::Clay) - 1
+    );
+    assert_eq!(c081_stack_len(&game, 0), 8);
+    for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+        assert_eq!(marker_count(&game, 0, good), 2);
+    }
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+
+    let mut forged = game.clone();
+    let stack =
+        agricola_re_ai::card_stack::get_stack_mut(&mut forged.public.card_stacks, 0, "C081")
+            .unwrap();
+    stack.add(CardStackToken::Good(Good::Wood), 1).unwrap();
+    assert_eq!(marker_count(&forged, 0, Good::Wood), 3);
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved C081 stack"), "{error}");
+}

@@ -44,7 +44,7 @@ use round::*;
 mod counters;
 use counters::*;
 pub(crate) use counters::{
-    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    apply_room_build_counter, consume_card_field_tile, react_to_stock_receipt,
     settle_game_grain_receipt, settle_grain_receipt,
 };
 mod action_handlers;
@@ -66,7 +66,6 @@ pub(crate) use animal_bonuses::{
     auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
     build_choose_animal_double_decision,
 };
-pub(crate) use dispatch::dispatch_clay_construction_phases;
 pub(crate) use dispatch::trigger_charcoal_burner_for_major;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
@@ -87,10 +86,14 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards, dispatch_room_construction_reactions,
-    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
-    trigger_claypit_owner_improvement, wares_salesman_work_offer,
+    cord_maker_offer, dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
+    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
+    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
+    trigger_claypit_owner_for_new_improvements, trigger_claypit_owner_improvement,
+    wares_salesman_work_offer,
+};
+pub(crate) use dispatch::{
+    dispatch_after_worker_cross_player_tail, dispatch_clay_construction_phases,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -544,7 +547,9 @@ pub(crate) fn e095_miller_offer(
         }) else {
             continue;
         };
-        if !crate::engine::can_bake_bread(owner) {
+        if !crate::engine::can_bake_bread(owner)
+            && !crate::baking_capability::can_open_typed_bake_grant(card_set, owner)
+        {
             continue;
         }
         consume_budget(event_budget)?;
@@ -904,6 +909,8 @@ fn resolve_phase_scan(
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
             worker_is_last: trigger_data.worker_is_last,
+            d074_wood_paid: trigger_data.d074_wood_paid,
+            d074_qualifying: trigger_data.d074_qualifying,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -1210,6 +1217,10 @@ pub struct PhaseTriggerData {
     /// closed for effects that require the last-person predicate.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub worker_is_last: bool,
+    #[serde(default)]
+    pub d074_wood_paid: u32,
+    #[serde(default)]
+    pub d074_qualifying: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1236,6 +1247,10 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             all_accumulated_animals_accommodated: bool,
             #[serde(default)]
             worker_is_last: bool,
+            #[serde(default)]
+            d074_wood_paid: u32,
+            #[serde(default)]
+            d074_qualifying: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1258,6 +1273,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
             worker_is_last: h.worker_is_last,
+            d074_wood_paid: h.d074_wood_paid,
+            d074_qualifying: h.d074_qualifying,
         })
     }
 }
@@ -1338,7 +1355,7 @@ pub(crate) fn execute_ordered_effects_with_players<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     all_players: &[Player],
-    allow_e131_pause: bool,
+    allow_worker_order_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     execute_ordered_effects_with_card_play(
         ctx,
@@ -1349,7 +1366,7 @@ pub(crate) fn execute_ordered_effects_with_players<'a>(
         effects,
         None,
         all_players,
-        allow_e131_pause,
+        allow_worker_order_pause,
     )
 }
 
@@ -1376,7 +1393,7 @@ fn execute_ordered_effects_with_card_play<'a>(
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     card_play_accumulation_people: Option<u32>,
     all_players: &[Player],
-    allow_e131_pause: bool,
+    allow_worker_order_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     // Respect the caller's pause policy. Legacy workers expect an immediate
     // scan, while E013's saved ordered suffix can resume a typed B016 child.
@@ -1438,10 +1455,15 @@ fn execute_ordered_effects_with_card_play<'a>(
             &[]
         };
         let previous_pause_permitted = ctx.pause_permitted;
-        if allow_e131_pause && trigger.card_id == "E131" {
-            // A saved post-work order can attach E131's typed child to its
-            // parent continuation. Do not enable this for legacy fallbacks or
-            // for any other card's optional decisions.
+        if allow_worker_order_pause
+            && (trigger.card_id == "E131"
+                || (trigger.card_id == "A048"
+                    && matches!(effect, CardEffect::AfterWoodDepositThresholdExchange)))
+        {
+            // A genuine saved post-work order may attach these specific
+            // typed children to its parent. A048 must still ask at 5–6 wood,
+            // even when another after-worker effect was ordered before it.
+            // Do not enable this for legacy fallbacks or unrelated cards.
             ctx.pause_permitted = true;
         }
         let result = resolve_effect(
@@ -1536,6 +1558,29 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// E033 ビーバーの巣 (Beaver Colony): the empty stable pasture restriction and the
+// +1 bonus point for taking reed from an action space.
+#[cfg(test)]
+mod e033_beaver_colony_scenario_tests;
+
+// E127 勤勉な農夫 (Diligent Farmer): the free room with three maxed scoring categories.
+#[cfg(test)]
+mod e127_diligent_farmer_scenario_tests;
+
+// E096 長老 (Elder): the occupation play path and its no-other-effect behaviour.
+#[cfg(test)]
+mod e096_elder_scenario_tests;
+
+// C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
+// granted when an owned action space is used next to the owner's own worker.
+#[cfg(test)]
+mod c117_legworker_scenario_tests;
+
+// C132 こけら葺き職人 (Timber Shingle Maker): stone renovation wood placement
+// on rooms and the per-room end-game bonus.
+#[cfg(test)]
+mod c132_timber_shingle_maker_scenario_tests;
+
 #[cfg(test)]
 mod a103_portmonger_tests;
 
@@ -1557,6 +1602,9 @@ mod a161_patch_caretaker_scenario_tests;
 // offered while a payable major is.
 #[cfg(test)]
 mod a095_angler_scenario_tests;
+// C096 商人 scenario tests (Issue #3720): food-paid repeat of the improvement action through real Game::apply paths.
+#[cfg(test)]
+mod c096_merchant_scenario_tests;
 
 // A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
 // through the real Lessons play chain (costless first play, paid second-

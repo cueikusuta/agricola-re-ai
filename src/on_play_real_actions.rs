@@ -324,7 +324,7 @@ pub(crate) fn post_play_offer(
     // another decision must offer the same purchase. Other
     // `OnPlayExchangeGain` cards keep their unconditional-if-affordable
     // resolution and fall through to the shelter check below.
-    if card.id == "C057" {
+    if matches!(card.id.as_str(), "C057" | "C143") {
         if let CardEffect::OnPlayExchangeGain {
             give,
             give_amount,
@@ -770,7 +770,7 @@ pub fn execute_on_play_real_action(
         let OnPlayRealActionChoice::BuildMajor { improvement, mode } = choice else {
             return Err("A139 requires choosing an offered Fireplace".into());
         };
-        if matches!(mode, PurchaseMode::Exchange(_)) {
+        if matches!(mode, PurchaseMode::Exchange(_) | PurchaseMode::ExchangeD025) {
             return Err("A139 does not authorize an improvement exchange".into());
         }
         let improvement_index = options
@@ -876,7 +876,9 @@ pub fn execute_on_play_real_action(
                     "improvement {improvement:?} is not permitted by {source_card_id}"
                 ));
             }
-            if !major_grant.allow_hearth_exchange && matches!(mode, PurchaseMode::Exchange(_)) {
+            if !major_grant.allow_hearth_exchange
+                && matches!(mode, PurchaseMode::Exchange(_) | PurchaseMode::ExchangeD025)
+            {
                 return Err(format!(
                     "fireplace exchange is not permitted by {source_card_id}"
                 ));

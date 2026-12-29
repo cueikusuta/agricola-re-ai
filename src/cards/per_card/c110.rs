@@ -42,15 +42,10 @@
 // same earned-points ledger the sibling harvest exchanges (D133, E153,
 // A062) report through, so `card_points` keeps equaling printed points.
 //
-// Why not the spec's `harvest_feeding` approximation or the V01
-// `after_field_phase` draft trigger: the live engine already has the exact
-// printed window as `SpendResourceTrigger::HarvestFieldPhase` (after the
-// fields yield, before feeding), so the exchange needs neither the
-// approximation nor the unregistered V01 trigger. The spec JSON keeps its
-// `needs_resolution` note and both the ledger and the spec keep
-// `implementation_status: not_started`; they must agree
-// (`scripts/validate_bga_card_specs.py`), so the status flip stays with the
-// batch step that owns the ledger CSV (the A061/D133/D155 precedent).
+// The live engine uses the exact printed window through
+// `SpendResourceTrigger::HarvestFieldPhase` (after the fields yield, before
+// feeding). The spec records the same window as `after_field_phase`, and the
+// card's spec/ledger implementation status is synchronized to `tested`.
 //
 // Spec: data/bga-card-specs/C110.json, contract: data/bga-card-tests/C110.json
 // (cases C110-normal / C110-edge / C110-declined /
@@ -206,7 +201,9 @@ mod tests {
         assert_eq!(spec["post_play"]["destination"], "played_area");
         // The printed either/or payoff: the same 1 grain buys 3 food or a point.
         let effect = &spec["effects"][0];
+        assert_eq!(effect["trigger"], "after_field_phase");
         assert_eq!(effect["optional"], serde_json::json!(true));
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         assert_eq!(effect["frequency"], "once_per_harvest");
         let options = effect["steps"][0]["params"]["options"]
             .as_array()

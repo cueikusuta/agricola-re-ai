@@ -90,6 +90,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Each time you play a minor improvement or build a major improvement, gain 1 wood beforehand."
   }
 }
