@@ -17,7 +17,11 @@ from scripts.audit_card_reachability import (
     _production,
 )
 from scripts.card_impl_diff import collect_sources, index_cards
-from scripts.per_card_audit_sources import registered_per_card_pool, registered_per_card_routes
+from scripts.per_card_audit_sources import (
+    registered_direct_per_card_routes,
+    registered_per_card_pool,
+    registered_per_card_routes,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -509,6 +513,52 @@ class OutOfLineCfgTestAuditTest(unittest.TestCase):
             self.assertEqual(len(idx.defined["A001"]), 1)
             self.assertTrue(idx.defined["A001"][0].endswith("src/web.rs"))
             self.assertEqual(len(idx.tested["A001"]), 3)
+
+
+class DirectPerCardRouteTest(unittest.TestCase):
+    def routes_for(self, call):
+        source = (
+            "pub fn verified_build_stable_cards() -> Vec<CardDefinition> {\n"
+            "    vec![\n"
+            f"        {call},\n"
+            "    ]\n"
+            "}\n"
+        )
+        production = {
+            "src/cards/presets.rs": source,
+            "src/cards/per_card/a001.rs": "pub fn per_card_a001() {}\n",
+        }
+        return registered_direct_per_card_routes(
+            production, {"verified_build_stable_cards"}
+        )
+
+    def test_direct_call_registers_the_card_in_the_seed_pool(self):
+        routes = self.routes_for("crate::cards::per_card_generated::a001::card_definition()")
+        self.assertEqual(len(routes), 1)
+        route, = routes
+        self.assertEqual(route.pool, "verified_build_stable_cards")
+        self.assertTrue(route.covers("A001"))
+        self.assertFalse(route.covers("A002"))
+
+    def test_direct_call_to_unknown_module_is_ignored(self):
+        routes = self.routes_for("crate::cards::per_card_generated::z999::card_definition()")
+        self.assertEqual(routes, [])
+
+    def test_seed_function_must_be_registered(self):
+        source = (
+            "pub fn verified_build_stable_cards() -> Vec<CardDefinition> {\n"
+            "    vec![\n"
+            "        crate::cards::per_card_generated::a001::card_definition(),\n"
+            "    ]\n"
+            "}\n"
+        )
+        production = {
+            "src/cards/presets.rs": source,
+            "src/cards/per_card/a001.rs": "pub fn per_card_a001() {}\n",
+        }
+        self.assertEqual(
+            registered_direct_per_card_routes(production, set()), []
+        )
 
 
 if __name__ == "__main__":

@@ -37,6 +37,12 @@ PER_CARD_PREFIX_TERM = re.compile(r"(!?)\s*card\.id\.starts_with\('([A-Z])'\)")
 PER_CARD_ID_EXCLUSION_TERM = re.compile(r'card\.id\s*!=\s*"([A-Z][0-9]{3})"')
 PER_CARD_ID_INCLUSION_TERM = re.compile(r'card\.id\s*==\s*"([A-Z][0-9]{3})"')
 PER_CARD_OR_TERM = re.compile(r"([\s(]*)" + PER_CARD_ID_INCLUSION_TERM.pattern + r"([\s)]*)")
+# A registry seed function outside the band files may pull one generated
+# per-card module directly, for example
+# `crate::cards::per_card_generated::a001::card_definition()`.
+DIRECT_PER_CARD_DEFINITION_CALL = re.compile(
+    r"crate::cards::per_card_generated::([a-z0-9_]+)::card_definition\(\)"
+)
 
 
 def card_id_constants(source: str) -> dict[str, str]:
@@ -219,6 +225,38 @@ def registered_per_card_routes(
             route = _route_from_wrapper(name, match.group("wrapper"))
             if route is not None and route not in routes:
                 routes.append(route)
+    return routes
+
+
+def registered_direct_per_card_routes(
+    production: Mapping[str, str], registry_collectors: Collection[str]
+) -> list[PerCardRoute]:
+    """Recognize per-card definitions pulled by a registry seed function.
+
+    A registered seed function outside ``src/cards/band_*.rs`` may call one
+    generated per-card module directly, for example
+    ``crate::cards::per_card_generated::a001::card_definition()``.
+    Each such call is a route that registers that card in the seed pool.
+    """
+    routes: list[PerCardRoute] = []
+    seen: set[PerCardRoute] = set()
+    per_card_stems = {
+        PurePosixPath(path).stem for path in production if is_per_card_source(path)
+    }
+    for path in sorted(production):
+        source = production[path]
+        for name in sorted(set(registry_collectors)):
+            body = rustfmt_public_function_body(source, name)
+            if not body:
+                continue
+            for match in DIRECT_PER_CARD_DEFINITION_CALL.finditer(body):
+                stem = match.group(1)
+                if stem not in per_card_stems:
+                    continue
+                route = PerCardRoute(pool=name, required_ids=frozenset({stem.upper()}))
+                if route not in seen:
+                    seen.add(route)
+                    routes.append(route)
     return routes
 
 
