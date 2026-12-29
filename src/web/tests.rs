@@ -16800,18 +16800,16 @@ fn b024_web_free_action_hint_declares_lasso() {
         hand.retain(|id| id != "B024");
     }
     game.cards.undealt.retain(|id| id != "B024");
-    game.public.start_player = 0;
-    game.public.active_player = 0;
-    game.public.players[0].played_cards.push("B024".to_owned());
-    if !game
+    while !game
         .public
         .revealed
         .contains(&crate::model::RoundCard::SheepMarket)
     {
-        game.public
-            .revealed
-            .push(crate::model::RoundCard::SheepMarket);
+        game.start_round().expect("round start must succeed");
     }
+    game.public.start_player = 0;
+    game.public.active_player = 0;
+    game.public.players[0].played_cards.push("B024".to_owned());
     game.grant_b024_consecutive_bonus(0);
     let mut session = Session::new(config).unwrap();
     session.game = game;
