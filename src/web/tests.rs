@@ -16822,6 +16822,7 @@ fn b024_web_free_action_hint_declares_lasso() {
     );
     session.free(&json!({"action": action})).unwrap();
     assert_eq!(session.game.public.consecutive_bonus_remaining[0], 2);
+}
 
 #[test]
 fn d027_web_offers_the_optional_retraining_swap_after_renovation() {
