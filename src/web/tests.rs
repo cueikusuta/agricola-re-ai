@@ -16582,8 +16582,7 @@ fn b024_web_free_action_hint_declares_lasso() {
         players: 2,
         seed: 24,
         additional_action_space_enabled: false,
-    })
-    .unwrap();
+    });
     game.public.start_player = 0;
     game.public.active_player = 0;
     game.public.players[0].played_cards.push("B024".to_owned());
