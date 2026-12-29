@@ -16530,6 +16530,208 @@ fn e087_conservator_can_choose_clay_or_direct_stone_without_losing_harvest() {
     }
 }
 
+fn e015_before_forest(last: bool) -> Game {
+    e015_before_forest_for_owner(last, 0)
+}
+
+fn e015_before_forest_for_owner(last: bool, owner: usize) -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+    let cards = card_set_for_game(2, true);
+    let mut hands = vec![Vec::new(), Vec::new()];
+    hands[owner].push("E015".to_owned());
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "E015");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = usize::from(seat == owner && kind == CardKind::MinorImprovement);
+            hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 4015,
+            additional_action_space_enabled: true,
+        },
+        cards,
+        hands,
+        owner,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        let seat = if seat == 0 { owner } else { 1 - owner };
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(&mut game, 0, Space::ReedBank, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E015".into(),
+        },
+    );
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::ResourceMarket, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    if last {
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::MeetingPlace, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        assert_eq!(game.public.round, 4);
+    } else {
+        assert_eq!(game.public.round, 2);
+    }
+    assert_eq!(game.public.players[owner].supply.stone, 1);
+    assert!(game.public.players[owner].pastures.is_empty());
+    assert_eq!(game.will_harvest_after_work(), last);
+    game
+}
+
+#[test]
+fn e015_web_native_fences_return_stone_decline_and_replay() {
+    for last in [false, true] {
+        let game = e015_before_forest(last);
+        let before_wood = game.public.players[0].supply.wood;
+        let gained = game.public.accumulations[&Space::Forest];
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        session
+            .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "e015_fences");
+        assert!(!decision["hints"]["proposals"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        let id = decision["decision_id"].as_u64().unwrap();
+        for bad in [
+            json!({"decision_id":id+1,"detail":Detail::Fence {pastures:vec![vec![6]]}}),
+            json!({"decision_id":id,"detail":Detail::Fence {pastures:vec![vec![0]]}}),
+            json!({"decision_id":id,"detail":Detail::None}),
+            json!({"decision_id":id,"detail":null,"stone":0}),
+        ] {
+            assert!(session.resolve_decision(&bad).is_err());
+            assert_eq!(session.view()["decision"], decision);
+        }
+        if !last {
+            // The live (non-final) game is paused at the unresolved E015
+            // decision, so a full event replay is not available yet.
+            // Verify the save/import path instead; the resolved branches
+            // below are replayed with assert_session_replay.
+            let saved = session.export_save().unwrap();
+            session.import_save(&saved).unwrap();
+            assert_eq!(session.view()["decision"], decision);
+        }
+        let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
+        for accept in [false, true] {
+            let mut branch = session.clone();
+            branch
+                .resolve_decision(&json!({"decision_id":id,"detail":
+                accept.then_some(Detail::Fence {pastures:vec![vec![6]]})}))
+                .unwrap();
+            if last {
+                let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+                    panic!("E015 must precede manual feeding");
+                };
+                let preview = work.preview(&branch.game, None).unwrap();
+                assert_eq!(preview.players[0].pastures.len(), usize::from(accept));
+                assert_eq!(preview.players[0].supply.stone, 1 - u32::from(accept));
+                assert_eq!(
+                    preview
+                        .space_extra_goods
+                        .get(&Space::Forest)
+                        .and_then(|goods| goods.get(&Good::Stone))
+                        .copied()
+                        .unwrap_or(0),
+                    u32::from(accept)
+                );
+                e132_finish_web_harvest(&mut branch, false);
+            }
+            let owner = &branch.game.public.players[0];
+            assert_eq!(owner.pastures.len(), usize::from(accept));
+            assert_eq!(
+                owner.supply.wood,
+                before_wood + gained - 4 * u32::from(accept)
+            );
+            assert_eq!(owner.supply.stone, 1 - u32::from(accept));
+            let deposited = branch
+                .game
+                .public
+                .space_extra_goods
+                .get(&Space::Forest)
+                .and_then(|goods| goods.get(&Good::Stone))
+                .copied()
+                .unwrap_or(0);
+            if !last {
+                assert_eq!(deposited, u32::from(accept));
+            }
+            replay::assert_session_replay(&mut branch);
+        }
+    }
+}
+
+#[test]
+fn e015_real_cpu_native_decline_and_final_worker_harvest() {
+    for last in [false, true] {
+        let game = e015_before_forest_for_owner(last, 1);
+        assert_eq!(game.public.active_player, 1);
+        let before = game.public.players[1].clone();
+        let gained = game.public.accumulations[&Space::Forest];
+        let action = Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        };
+        let (transition, _) = game.probe_action(&action).unwrap();
+        let Transition::Paused(offer) = transition else {
+            panic!("legal CPU turn must reach the native E015 choice");
+        };
+        assert!(nail_basket_fences(&offer, 1));
+        assert_eq!(
+            cpu_nail_basket_default(&offer),
+            Some(PendingResolution::AfterWorkerPlaceStoneBuildFences { detail: None })
+        );
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        if last {
+            assert!(session.try_cpu_candidate(&action));
+            let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+                panic!("CPU E015 decline must preserve human feeding");
+            };
+            let preview = work.preview(&session.game, None).unwrap();
+            assert_eq!(preview.players[1].supply.stone, before.supply.stone);
+            assert_eq!(preview.players[1].supply.wood, before.supply.wood + gained);
+            assert_eq!(preview.players[1].pastures, before.pastures);
+            e132_finish_web_harvest(&mut session, false);
+        } else {
+            // Exercise the real native pause and the Web CPU answer dispatch.
+            assert!(matches!(
+                session.game.apply_with_decisions(action).unwrap(),
+                Transition::Paused(_)
+            ));
+            session.advance_cpu().unwrap();
+            assert!(!session.game.has_pending());
+            assert_eq!(session.game.public.active_player, 0);
+        }
+        let owner = &session.game.public.players[1];
+        assert_eq!(owner.supply.stone, before.supply.stone);
+        assert_eq!(owner.supply.wood, before.supply.wood + gained);
+        assert_eq!(owner.pastures, before.pastures);
+        replay::assert_session_replay(&mut session);
+    }
+}
+
 #[test]
 fn b069_web_free_action_hints_expose_anytime_placement() {
     use crate::cards::verified_basic_card_set;
