@@ -49,7 +49,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
     "buy_building_resource": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
-    "e106_emergency_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
     "full_peasant_followup": "existing custom pending without a Web view",
     "harvest_decision_window": "existing pending context without a Web view",
@@ -76,7 +75,6 @@ PENDING_KIND_ALLOWLIST = {
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
     "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
     "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
-    "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
