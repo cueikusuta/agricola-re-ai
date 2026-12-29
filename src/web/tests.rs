@@ -16112,7 +16112,8 @@ fn b015_real_web_hints_are_only_payable_new_pastures() {
     // displayed quote must actually settle through the real Web endpoint.
     for proposal in proposals {
         assert_eq!(proposal["kind"], "new");
-        let regions: Vec<Vec<usize>> = serde_json::from_value(proposal["pastures"].clone()).unwrap();
+        let regions: Vec<Vec<usize>> =
+            serde_json::from_value(proposal["pastures"].clone()).unwrap();
         assert_eq!(regions.len(), 1);
         assert!(regions[0]
             .iter()
