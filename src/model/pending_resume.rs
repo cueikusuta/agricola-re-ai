@@ -477,6 +477,25 @@ impl Game {
         )
     }
 
+    /// Resolve an E069/E070 immediate field-phase choice before manual harvest.
+    pub(crate) fn preview_resume_immediate_card_field(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            (pending.is_e069_immediate_plow_offer() || pending.is_e070_immediate_resow_offer())
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an E069/E070 immediate field-phase choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve a D093 answer at the actual post-work boundary, before harvest.
     pub(crate) fn preview_resume_d093_return(
         &mut self,
@@ -2800,6 +2819,12 @@ impl Game {
                 }
                 if pending.is_e167_dairy_offer() {
                     return self.apply_e167_dairy_choice(pending, payload);
+                }
+                if pending.is_e069_immediate_plow_offer() {
+                    return self.apply_e069_immediate_plow(pending, payload);
+                }
+                if pending.is_e070_immediate_resow_offer() {
+                    return self.apply_e070_immediate_resow(pending, payload);
                 }
                 if pending.is_c138_day_laborer_offer() {
                     return self.apply_c138_day_laborer_choice(pending, payload);
@@ -6460,6 +6485,193 @@ impl Game {
         child.continuation = pending.continuation.clone();
         child.state_hash_before = self.state_hash();
         self.pending = Some(child);
+        Ok(())
+    }
+
+    fn apply_e069_immediate_plow(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let PendingKind::Custom {
+            payload: offer_payload,
+            ..
+        } = &pending.kind
+        else {
+            return Err("expected E069 immediate plow offer".into());
+        };
+        let cell_value = payload
+            .get("cell")
+            .ok_or("E069 immediate plow answer must provide 'cell' (cell index or null)")?;
+        if !cell_value.is_null() {
+            let cell = cell_value
+                .as_u64()
+                .and_then(|v| usize::try_from(v).ok())
+                .ok_or("E069 immediate plow cell must be a non-negative integer or null")?;
+            let valid_cells: Vec<usize> = offer_payload
+                .get("valid_cells")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("E069 immediate plow offer missing valid_cells")?;
+            if !valid_cells.contains(&cell) {
+                return Err("E069 plow cell is not in the offered legal cells".into());
+            }
+            let owner = pending.player;
+            if !(self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "E069")
+                && self.card_set.definition("E069").is_some())
+            {
+                return Err("e069 plow requires a played E069".into());
+            }
+            crate::engine::plow_at(&mut self.public.players[owner], cell, true)?;
+        }
+        self.queue_after_immediate_field_phase(pending)
+    }
+
+    fn apply_e070_immediate_resow(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let PendingKind::Custom {
+            payload: offer_payload,
+            ..
+        } = &pending.kind
+        else {
+            return Err("expected E070 immediate resow offer".into());
+        };
+        let resow = payload
+            .get("resow")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("E070 immediate resow answer must provide boolean 'resow'")?;
+        if resow {
+            let slot_index = offer_payload
+                .get("slot_index")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|v| usize::try_from(v).ok())
+                .ok_or("E070 immediate resow offer missing slot_index")?;
+            let opposite: crate::card_field::CardFieldCrop = serde_json::from_value(
+                offer_payload
+                    .get("opposite")
+                    .cloned()
+                    .ok_or("E070 immediate resow offer missing opposite crop")?,
+            )
+            .map_err(|_| "E070 immediate resow offer has invalid opposite crop")?;
+            let owner = pending.player;
+            if !(self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "E070")
+                && self.card_set.definition("E070").is_some())
+            {
+                return Err("e070 resow requires a played E070".into());
+            }
+            crate::card_field::sow_card_field(
+                &mut self.public.players[owner],
+                "E070",
+                slot_index,
+                opposite,
+                false,
+            )?;
+        }
+        self.queue_after_immediate_field_phase(pending)
+    }
+
+    fn queue_after_immediate_field_phase(
+        &mut self,
+        pending: &PendingDecision,
+    ) -> Result<(), String> {
+        let owner = pending.player;
+        if let Some(next_e070) = pending.context.get("next_e070_resow") {
+            let slot_index = next_e070
+                .get("slot_index")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|v| usize::try_from(v).ok())
+                .ok_or("queued E070 resow missing slot_index")?;
+            let opposite: crate::card_field::CardFieldCrop = serde_json::from_value(
+                next_e070
+                    .get("opposite")
+                    .cloned()
+                    .ok_or("queued E070 resow missing opposite crop")?,
+            )
+            .map_err(|_| "queued E070 resow has invalid opposite crop")?;
+            if self.public.players[owner].supply.get(opposite.to_good()) >= 1 {
+                let mut context =
+                    serde_json::json!({ "card": "E070", "type": "e070_immediate_resow" });
+                if let Some(c072) = pending.context.get("after_c072_improvement") {
+                    context["after_c072_improvement"] = c072.clone();
+                }
+                let mut child = PendingDecision::new(
+                    self.next_decision_id,
+                    owner,
+                    PendingKind::Custom {
+                        source_card: "E070".to_string(),
+                        payload: serde_json::json!({
+                            "type": "e070_immediate_resow",
+                            "slot_index": slot_index,
+                            "opposite": opposite,
+                        }),
+                    },
+                    String::new(),
+                    context,
+                );
+                self.next_decision_id = self
+                    .next_decision_id
+                    .checked_add(1)
+                    .ok_or("decision ID overflow")?;
+                child.continuation = pending.continuation.clone();
+                child.state_hash_before = self.state_hash();
+                self.pending = Some(child);
+                return Ok(());
+            }
+        }
+        if let Some(after_c072) = pending.context.get("after_c072_improvement") {
+            let source_card = after_c072
+                .get("source_card")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("queued C072 improvement missing source_card")?
+                .to_string();
+            let trigger_space: Space = serde_json::from_value(
+                after_c072
+                    .get("trigger_space")
+                    .cloned()
+                    .ok_or("queued C072 improvement missing trigger_space")?,
+            )
+            .map_err(|_| "queued C072 improvement has invalid trigger_space")?;
+            let options = crate::card_events::major_or_minor_improvement_options(
+                &self.card_set,
+                &self.public.players[owner],
+                &self.cards.hands[owner],
+                &self.public.improvement_market,
+                self.public.round,
+            );
+            if !options.is_empty() {
+                let mut child = PendingDecision::new(
+                    self.next_decision_id,
+                    owner,
+                    PendingKind::MajorOrMinorImprovementAction {
+                        source_card: source_card.clone(),
+                        options,
+                        trigger_space,
+                        declinable: false,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": source_card,
+                        "space": trigger_space,
+                        "after_immediate_field_phase": true,
+                    }),
+                );
+                self.next_decision_id = self
+                    .next_decision_id
+                    .checked_add(1)
+                    .ok_or("decision ID overflow")?;
+                child.continuation = pending.continuation.clone();
+                child.state_hash_before = self.state_hash();
+                self.pending = Some(child);
+            }
+        }
         Ok(())
     }
 }

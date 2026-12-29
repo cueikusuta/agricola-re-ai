@@ -1358,6 +1358,25 @@ if(decision.type==="b097_play"){
   const decline=document.createElement("button");decline.type="button";decline.id="d093Decline";decline.textContent="辞退する";
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,return_space:null});
   $("actions").append(decline);
+ }else if(decision.type==="e069_immediate_plow"){
+  $("notice").textContent="スイカ畑：最後の野菜を収穫したので畑1を耕せます（任意）。";
+  for(const cell of decision.valid_cells){
+   const b=document.createElement("button");b.type="button";b.id="e069Plow_"+cell;
+   b.textContent="畑 "+cell+" を耕す";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="e069PlowDecline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
+  $("actions").append(decline);
+ }else if(decision.type==="e070_immediate_resow"){
+  const cropLabel=goods[decision.opposite]??decision.opposite;
+  $("notice").textContent="輪作畑：最後の作物を取り除いたので手持ちの"+cropLabel+"1をこのカードに播けます（任意）。";
+  const accept=document.createElement("button");accept.type="button";accept.id="e070ResowAccept";accept.textContent=cropLabel+"を播く";
+  accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,resow:true});
+  const decline=document.createElement("button");decline.type="button";decline.id="e070ResowDecline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,resow:false});
+  $("actions").append(accept,decline);
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent="紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
@@ -2636,6 +2655,12 @@ if(lettuce>0){
  const options=[["0","辞退"],...Array.from({length:lettuce},(_,i)=>[String(i+1),"このカードの野菜"+(i+1)+" → 食料"+((i+1)*4)])];
  select("レタス畑：今回このカードから収穫した野菜を変換する数","c070Cook",options,"0");
 }
+const melonPlowFields=state.feeding_hints?.e069_plow_fields??[];
+if(melonPlowFields.length){
+ const options=[["","辞退"],...melonPlowFields.map(cell=>[String(cell),"畑 "+cell+" を耕す"])];
+ select("スイカ畑：最後の野菜を収穫したので畑1を耕す（任意）","e069PlowField",options,"");
+}
+if(state.feeding_hints?.e070_resow){add("輪作畑：最後の作物を取り除いたので手持ちの"+(goods[state.feeding_hints.e070_resow]??state.feeding_hints.e070_resow)+"1をこのカードに播く（任意）","e070Resow","checkbox",false);}
 if(state.feeding_hints?.a059_exchange_optional){add("じゃがいも畝立て機：野菜1を食料6に交換する","a059Exchange","checkbox",false);}
 if(state.feeding_hints?.a059_exchange_mandatory){const note=document.createElement("p");note.textContent="じゃがいも畝立て機：野菜4以上なので、野菜1を食料6に必ず交換します。";$("fields").append(note);}
 const smuggler=owner.played_cards?.includes("E142")&&!owner.c108_next_harvest_skip?.armed;
@@ -2721,7 +2746,7 @@ const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
 if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
 const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("e069PlowField")&&$("e069PlowField").value!==""?{e069_plow_field:Number($("e069PlowField").value)}:{}),...($("e070Resow")?.checked?{e070_resow:true}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);

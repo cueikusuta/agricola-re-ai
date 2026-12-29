@@ -8,7 +8,8 @@
       "setup": {
         "card_played": true,
         "card_field_grain": 0,
-        "card_field_vegetable": 1
+        "card_field_vegetable": 1,
+        "owner_grain": 1
       },
       "action": {
         "remove_last": {
@@ -18,10 +19,11 @@
         "resow": "opposite"
       },
       "expected": {
-        "card_field_grain": 1,
-        "card_field_vegetable": 0
+        "card_field_grain": 3,
+        "card_field_vegetable": 0,
+        "owner_grain_delta": -1
       },
-      "notes": "Removing the last vegetable immediately re-sows 1 grain from the supply."
+      "notes": "Removing the last vegetable immediately lets the owner sow 1 grain from personal supply (placing a normal grain stack of 3, per 2016 rulebook p.9 and docs/rule-decisions.md #728)."
     },
     {
       "id": "E070-no-resow-partial",
@@ -49,7 +51,8 @@
       "setup": {
         "card_played": true,
         "card_field_vegetable": 0,
-        "card_field_grain": 1
+        "card_field_grain": 1,
+        "owner_vegetable": 1
       },
       "action": {
         "remove_last": {
@@ -58,10 +61,11 @@
         }
       },
       "expected": {
-        "card_field_vegetable": 1,
-        "card_field_grain": 0
+        "card_field_vegetable": 2,
+        "card_field_grain": 0,
+        "owner_vegetable_delta": -1
       },
-      "notes": "The opposite direction: the last grain re-sows 1 vegetable."
+      "notes": "The opposite direction: removing the last grain lets the owner sow 1 vegetable from personal supply (placing a normal vegetable stack of 2)."
     },
     {
       "id": "E070-decline-resow",
@@ -89,19 +93,21 @@
       "setup": {
         "card_played": true,
         "card_field_vegetable": 1,
+        "owner_grain": 1,
         "phase": "work"
       },
       "action": {
         "remove_last": {
           "good": "vegetable",
           "from": "card:E070",
-          "cause": "cooking"
+          "cause": "immediate_field_phase_or_card_effect"
         }
       },
       "expected": {
-        "card_field_grain": 1
+        "card_field_grain": 3,
+        "owner_grain_delta": -1
       },
-      "notes": "Removal, not harvest, is the trigger: taking the last vegetable for cooking also re-sows."
+      "notes": "Removal, not regular harvest, is the trigger: emptying E070 in an immediate field phase (E025/C072) or non-harvest removal lets the owner sow 1 grain from personal supply."
     }
   ]
 }

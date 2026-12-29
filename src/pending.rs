@@ -1301,6 +1301,31 @@ impl PendingDecision {
                 == Some("e167_dairy_crier")
     }
 
+    /// E069 スイカ畑 (Melon Patch): optional 1-field plow after harvesting the
+    /// last vegetable from E069 during an immediate field phase (E025 / C072).
+    pub(crate) fn is_e069_immediate_plow_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "E069"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("e069_immediate_plow")
+        )
+    }
+
+    /// E070 輪作畑 (Crop Rotation Field): optional opposite-crop re-sow (from
+    /// personal supply) after removing the last grain/vegetable from E070
+    /// during an immediate field phase (E025 / C072).
+    pub(crate) fn is_e070_immediate_resow_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "E070"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("e070_immediate_resow")
+        )
+    }
+
     /// C138 家畜餌やり (Animal Feeder): the owner's one-of-four choice after
     /// using Day Laborer (sheep, grain, buy boar, buy cattle).
     pub(crate) fn is_c138_day_laborer_offer(&self) -> bool {
@@ -1814,6 +1839,27 @@ impl PendingKind {
             } if source_card == "C060" && payload["type"] == "c060_before_bake_build" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"build": null}),
+                })
+            }
+            // E069 スイカ畑: immediate field-phase optional plow declines on
+            // the one-shot headless path (never auto-plows the first cell).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E069" && payload["type"] == "e069_immediate_plow" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "cell": null }),
+                })
+            }
+            // E070 輪作畑: immediate field-phase optional opposite-crop re-sow
+            // declines on the one-shot headless path (never spends supply
+            // without an explicit decision).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E070" && payload["type"] == "e070_immediate_resow" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "resow": false }),
                 })
             }
             Self::Custom {
