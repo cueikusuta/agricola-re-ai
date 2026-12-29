@@ -5,6 +5,7 @@ mod a037;
 mod a048;
 mod a129;
 mod a131;
+mod after_worker;
 mod c140;
 mod e106;
 mod replay;
