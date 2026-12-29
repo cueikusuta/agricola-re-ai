@@ -1539,7 +1539,15 @@ impl PendingDecision {
             });
         }
 
-        if crate::round_boundary::acquirer_offer(self).is_some() {
+        if let Some(offer) = crate::round_boundary::opening_offer(self) {
+            if let crate::round_boundary::RoundBoundaryOfferKind::FenceMaster { options } =
+                offer.kind
+            {
+                let (wood, _) = options.first()?;
+                return Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "choice": "build_fences", "wood": wood }),
+                });
+            }
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "choice": "decline" }),
             });
@@ -1656,6 +1664,86 @@ impl PendingDecision {
             .is_some_and(|selected| selected.iter().any(|planting| !options.contains(planting)))
         {
             return Err("chosen sow planting was not offered by the harvest decision".into());
+        }
+        Ok(plantings)
+    }
+
+    /// D115 Fodder Planter (飼い葉の栽培人) breeding-phase sow offer: returns
+    /// `(1, valid_sow_plantings)`. Each queued offer represents exactly one
+    /// legally obtained, non-discarded newborn; the next newborn is a later
+    /// continuation offer.
+    pub(crate) fn d115_sow_offer(&self) -> Option<(usize, &[crate::engine::Plant])> {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        let Continuation::HarvestWindow(window) = &self.continuation else {
+            return None;
+        };
+        if window.paused_stage != HarvestSubStage::BreedingPhase {
+            return None;
+        }
+        let kept = window
+            .breeding
+            .get(self.player)
+            .map(crate::cards::per_card_generated::d115::kept_newborns)
+            .unwrap_or(0);
+        if kept == 0 {
+            return None;
+        }
+        let PendingKind::HarvestDecisionWindow(payload) = &self.kind else {
+            return None;
+        };
+        let offer = &payload.offer;
+        if offer.card_id != "D115"
+            || offer.player != self.player
+            || offer.stage != HarvestSubStage::BreedingPhase
+            || !offer.optional
+            || offer.follow_up != Some(HarvestFollowUpAction::Sow)
+        {
+            return None;
+        }
+        let newborn_index =
+            crate::cards::per_card_generated::d115::offer_newborn_index(&offer.offer_id)?;
+        if newborn_index >= kept {
+            return None;
+        }
+        Some((1, &payload.valid_sow_plantings))
+    }
+
+    pub(crate) fn d115_sow_options(&self) -> Option<&[crate::engine::Plant]> {
+        self.d115_sow_offer().map(|(_, options)| options)
+    }
+
+    /// Decode the exact D115 owner answer against its frozen quote and
+    /// one-field-per-obtained-newborn cap.
+    pub(crate) fn d115_sow_selection(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<Vec<crate::engine::Plant>>, String> {
+        let (max_fields, options) = self.d115_sow_offer().ok_or("D115 sow offer required")?;
+        if !payload
+            .as_object()
+            .is_some_and(|object| object.len() == 1 && object.contains_key("plantings"))
+        {
+            return Err("D115 requires an explicit planting list or decline".into());
+        }
+        let plantings: Option<Vec<crate::engine::Plant>> =
+            serde_json::from_value(payload["plantings"].clone()).map_err(|e| e.to_string())?;
+        if let Some(selected) = &plantings {
+            if selected.len() > max_fields {
+                return Err(
+                    "D115 allows sowing at most 1 field per accommodated newborn animal".into(),
+                );
+            }
+            let mut seen_cells = std::collections::BTreeSet::new();
+            for planting in selected {
+                if !seen_cells.insert(planting.cell) {
+                    return Err("D115 cannot sow the same field twice".into());
+                }
+                if !options.contains(planting) {
+                    return Err(
+                        "chosen sow planting was not offered by the harvest decision".into(),
+                    );
+                }
+            }
         }
         Ok(plantings)
     }
@@ -2612,6 +2700,11 @@ impl PendingDecision {
             {
                 self.c071_sow_selection(payload).map(|_| ())
             }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if self.d115_sow_options().is_some() =>
+            {
+                self.d115_sow_selection(payload).map(|_| ())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
@@ -2724,7 +2817,24 @@ impl PendingDecision {
                         return Err("a bonus-point exchange does not take farm sites".into());
                     }
                     Some(HarvestFollowUpAction::Sow) => {
-                        // C071: every chosen site must be an offered planting cell.
+                        // C071 / D115: every chosen site must be an offered planting cell.
+                        if payload.offer.card_id == "D115" {
+                            let (max_fields, _) = self
+                                .d115_sow_offer()
+                                .ok_or("D115 sow offer requires accommodated newborns")?;
+                            if sites.len() > max_fields {
+                                return Err(
+                                    "D115 allows sowing at most 1 field per accommodated newborn animal"
+                                        .into(),
+                                );
+                            }
+                            let mut seen = std::collections::BTreeSet::new();
+                            for site in sites {
+                                if !seen.insert(*site) {
+                                    return Err("D115 cannot sow the same field twice".into());
+                                }
+                            }
+                        }
                         for site in sites {
                             if !valid_sow_plantings.iter().any(|p| &p.cell == site) {
                                 return Err(

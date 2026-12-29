@@ -1451,22 +1451,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
-        CardDefinition {
-            use_limit: None,
-            id: "A004".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
-                },
-                CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople,
-                CardEffect::PostPlayPassLeft,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A009 子供の動物市場 (Young Animal Market): pay 1 sheep, gain 1 cattle; pass left.
         CardDefinition {
             use_limit: None,
@@ -1905,6 +1889,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             .into_iter()
             .filter(|card| {
                 !card.id.starts_with('C')
+                    // Shelter stays in verified_build_stable_cards.
+                    && card.id != "A001"
                     && card.id != "D009"
                     && card.id != "A036"
                     && card.id != "D024"

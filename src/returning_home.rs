@@ -1723,11 +1723,6 @@ pub(crate) fn straw_hat_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffec
     if !matches!(game.public.round, 3 | 6) {
         return offers;
     }
-    let free_spaces: Vec<Space> = game
-        .available_spaces_for_resume()
-        .into_iter()
-        .filter(|space| !space.is_virtual_action_space())
-        .collect();
     for (owner, player) in game.public.players.iter().enumerate() {
         for id in &player.played_cards {
             let Some(card) = game.card_set.definition(id) else {
@@ -1750,11 +1745,7 @@ pub(crate) fn straw_hat_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffec
                 {
                     continue;
                 }
-                let candidates: Vec<Space> = free_spaces
-                    .iter()
-                    .copied()
-                    .filter(|space| *space != Space::Farmland)
-                    .collect();
+                let candidates = straw_hat_free_spaces(game, owner);
                 offers.push(ScheduledHomeEffect {
                     stage: ReturningHomeStage::ReturningHomeStart,
                     owner,
@@ -1770,6 +1761,21 @@ pub(crate) fn straw_hat_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffec
         }
     }
     offers
+}
+
+/// The last ordinary worker may belong to another seat. Quote only
+/// the real E010 owner's unoccupied, currently available native spaces.
+pub(crate) fn straw_hat_free_spaces(game: &Game, owner: usize) -> Vec<Space> {
+    let mut quote = game.search_clone();
+    quote.public.active_player = owner;
+    quote.available_spaces_for_resume()
+        .into_iter()
+        .filter(|space| !space.is_virtual_action_space()
+            && *space != Space::Farmland
+            && !game.public.used.contains(space)
+            && game.public.space_occupants.get(space).copied().unwrap_or(0) == 0
+            && !game.public.round_placement_history.is_blocked_after_retrieval(*space))
+        .collect()
 }
 
 pub(crate) fn is_straw_hat_offer(pending: &PendingDecision) -> bool {
@@ -2857,10 +2863,15 @@ pub fn apply_returning_home_resolution(
                 return Err("Straw Hat relocation target was not offered".into());
             }
             let owner = effect.owner;
-            let second = crate::engine::Action {
-                space: target,
-                detail: crate::engine::Detail::None,
+            if !straw_hat_free_spaces(game, owner).contains(&target) {
+                return Err("Straw Hat relocation target is no longer available to the owner".into());
+            }
+            let detail = match payload.get("detail") {
+                None => crate::engine::Detail::None,
+                Some(value) => serde_json::from_value(value.clone())
+                    .map_err(|err| format!("invalid Straw Hat action detail: {err}"))?,
             };
+            let second = crate::engine::Action { space: target, detail };
             // Validate the target before mutating anything so a refused
             // move leaves the live game (and pending) untouched.
             {
@@ -2891,6 +2902,8 @@ pub fn apply_returning_home_resolution(
             let before = game.public.players[owner].clone();
             let goods = game.public.accumulations.clone();
             let animals = game.public.animal_accumulations.clone();
+            let last_worker = game.public.active_player;
+            game.public.active_player = owner;
             game.execute_worker_with_field_gains(&before, &second)?;
             let (transition, _) = game.apply_post_work_card_effects(
                 owner,
@@ -2900,6 +2913,7 @@ pub fn apply_returning_home_resolution(
                 &goods,
                 &animals,
             )?;
+            game.public.active_player = last_worker;
             if !matches!(transition, Transition::Completed) {
                 return Err("unresolved Straw Hat relocation follow-up choice".into());
             }

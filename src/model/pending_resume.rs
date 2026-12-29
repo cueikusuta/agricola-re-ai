@@ -3936,8 +3936,8 @@ impl Game {
                         let resolution: crate::round_boundary::RoundBoundaryResolution =
                             serde_json::from_value(payload.clone())
                                 .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
-                        if let Some(offer) = crate::round_boundary::acquirer_offer(pending) {
-                            return crate::round_boundary::resolve_acquirer(
+                        if let Some(offer) = crate::round_boundary::opening_offer(pending) {
+                            return crate::round_boundary::resolve_opening_offer(
                                 self, &offer, resolution,
                             );
                         }
@@ -5207,6 +5207,12 @@ impl Game {
                 let plantings = pending.c071_sow_selection(payload)?;
                 self.apply_c071_sow_plantings(pending, plantings.as_deref())
             }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if pending.d115_sow_options().is_some() =>
+            {
+                let plantings = pending.d115_sow_selection(payload)?;
+                self.apply_d115_sow_plantings(pending, plantings.as_deref())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow { choice, sites, .. },
@@ -5217,6 +5223,17 @@ impl Game {
                     == Some(&crate::harvest_window_and_adjacency::HarvestFollowUpAction::Sow) =>
             {
                 self.apply_c071_sow_offer(pending, payload, *choice, sites)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload.offer.stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
+                && payload.offer.card_id == "D115"
+                && payload.offer.follow_up.as_ref()
+                    == Some(&crate::harvest_window_and_adjacency::HarvestFollowUpAction::Sow) =>
+            {
+                self.apply_d115_sow_offer(pending, payload, *choice, sites)
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),

@@ -34,8 +34,9 @@ pub use fencing::{
 };
 pub(crate) use fencing::{
     build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
-    build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
-    can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
+    build_pastures_at_printed_fence_price, build_pastures_with_plan,
+    build_pastures_with_plan_on_space, build_specified_pasture, can_fence,
+    can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 use baking::*;
@@ -3991,7 +3992,8 @@ impl Game {
                         || crate::returning_home::is_d102_minor_child(pending)
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
-                        || pending.c071_sow_options().is_some())
+                        || pending.c071_sow_options().is_some()
+                        || pending.d115_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -4069,6 +4071,7 @@ impl Game {
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || pending.c071_sow_options().is_some()
+                    || pending.d115_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())
                     || (pending.player == 0
                         && matches!(
