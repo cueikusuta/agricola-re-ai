@@ -1104,7 +1104,10 @@ mod tests {
     #[test]
     fn e105_on_play_with_b109_in_play_confirmed_resolves_both_decisions_in_order() {
         // PR #3688 P1 regression (confirmed composite path): confirming the
-        // B109 offer (pay 1 wood, gain 1 food for the 1 prior occupation)
+        // B109 offer (pay 1 wood, gain 2 food for the 2 occupations already
+        // in play: the round-1 occupation AND B109 itself, which is also an
+        // occupation — see b109_paper_maker_offers_wood_for_food_per_existing_
+        // occupation and the ledger row B109 「自分の前にある職業カード1枚につき」)
         // must hand the typed queue to the PostWork resume, which opens
         // E105's ChooseGain for its recorded owner; the Lessons work step
         // then completes exactly once and the whole flow replays.
@@ -1162,7 +1165,8 @@ mod tests {
         assert_eq!(queued[0].source_card, "E105");
         assert_eq!(queued[0].options.len(), 4);
 
-        // Confirm B109: pays the wood, gains 1 food, then opens E105.
+        // Confirm B109: pays the wood, gains 2 food (2 occupations already
+        // in play), then opens E105.
         let next_tr = game
             .resolve_pending_and_resume(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed": true}),
@@ -1177,7 +1181,7 @@ mod tests {
         ));
         assert_eq!(e105_pending.player, 0);
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 4);
 
         let done = game
             .resolve_pending_and_resume(PendingResolution::ChooseGain {
@@ -1195,7 +1199,7 @@ mod tests {
         assert!(game.public.used.contains(&Space::Lessons));
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 4);
         game.validate().expect("post B109+E105 state must validate");
         assert_save_load_and_replay(&game, &hands);
     }
