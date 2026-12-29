@@ -517,11 +517,12 @@ class OutOfLineCfgTestAuditTest(unittest.TestCase):
 
 class DirectPerCardRouteTest(unittest.TestCase):
     def routes_for(self, call):
+        return self.routes_for_body(f"    vec![\n        {call},\n    ]")
+
+    def routes_for_body(self, body):
         source = (
             "pub fn verified_build_stable_cards() -> Vec<CardDefinition> {\n"
-            "    vec![\n"
-            f"        {call},\n"
-            "    ]\n"
+            f"{body}\n"
             "}\n"
         )
         production = {
@@ -539,6 +540,29 @@ class DirectPerCardRouteTest(unittest.TestCase):
         self.assertEqual(route.pool, "verified_build_stable_cards")
         self.assertTrue(route.covers("A001"))
         self.assertFalse(route.covers("A002"))
+
+    def test_discarded_and_nested_calls_do_not_register(self):
+        call = "crate::cards::per_card_generated::a001::card_definition()"
+        for body in (
+            f"    let _ = {call};\n    vec![]",
+            f"    let _ = vec![{call}];\n    vec![]",
+            f"    vec![{call}];\n    vec![other()]",
+            f"    vec![wrapper(other(), {call})]",
+            f"    vec![{{ let _ = {call}; other() }}]",
+            f"    vec![{call}].into_iter().take(0).collect()",
+            f"    vec![{call}; 0]",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.routes_for_body(body), [])
+
+    def test_only_returned_elements_count_after_setup(self):
+        call = "crate::cards::per_card_generated::a001::card_definition()"
+        routes = self.routes_for_body(
+            f"    let minor = CardKind::MinorImprovement;\n"
+            f"    vec![other(minor, vec![1, 2]), {call},]"
+        )
+        self.assertEqual(len(routes), 1)
+        self.assertTrue(routes[0].covers("A001"))
 
     def test_direct_call_to_unknown_module_is_ignored(self):
         routes = self.routes_for("crate::cards::per_card_generated::z999::card_definition()")

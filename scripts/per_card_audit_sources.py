@@ -228,6 +228,38 @@ def registered_per_card_routes(
     return routes
 
 
+def _split_outer(source: str, separator: str) -> list[str]:
+    """Split comment-stripped Rust at outer separators, keeping the tail."""
+    parts = []
+    start = 0
+    stack = []
+    closing = {")": "(", "]": "[", "}": "{"}
+    for token in re.finditer(r'"(?:\\.|[^"\\])*"|[][(){};,]', source):
+        value = token[0]
+        if value in "([{":
+            stack.append(value)
+        elif value in closing:
+            if not stack or stack.pop() != closing[value]:
+                return []
+        elif value == separator and not stack:
+            parts.append(source[start:token.start()].strip())
+            start = token.end()
+    if stack:
+        return []
+    return parts + [source[start:].strip()]
+
+
+def _returned_vec_elements(body: str) -> list[str]:
+    """Accept only a literal tail vec!, never a discarded setup expression."""
+    statements = _split_outer(body, ";")
+    if not statements:
+        return []
+    tail = statements[-1]
+    if not tail.startswith("vec![") or not tail.endswith("]"):
+        return []
+    return _split_outer(tail[5:-1], ",")
+
+
 def registered_direct_per_card_routes(
     production: Mapping[str, str], registry_collectors: Collection[str]
 ) -> list[PerCardRoute]:
@@ -236,7 +268,7 @@ def registered_direct_per_card_routes(
     A registered seed function outside ``src/cards/band_*.rs`` may call one
     generated per-card module directly, for example
     ``crate::cards::per_card_generated::a001::card_definition()``.
-    Each such call is a route that registers that card in the seed pool.
+    Only direct elements of the returned vector register cards.
     """
     routes: list[PerCardRoute] = []
     seen: set[PerCardRoute] = set()
@@ -249,7 +281,12 @@ def registered_direct_per_card_routes(
             body = rustfmt_public_function_body(source, name)
             if not body:
                 continue
-            for match in DIRECT_PER_CARD_DEFINITION_CALL.finditer(body):
+            if "per_card_generated::" not in body:
+                continue
+            for element in _returned_vec_elements(body):
+                match = DIRECT_PER_CARD_DEFINITION_CALL.fullmatch(element)
+                if not match:
+                    continue
                 stem = match.group(1)
                 if stem not in per_card_stems:
                     continue
