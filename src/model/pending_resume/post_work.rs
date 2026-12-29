@@ -135,6 +135,82 @@ impl Game {
             // Clone players for all_players parameter to avoid borrow checker issues
             let mut all_players = players.clone();
 
+            // C146 工房の助手: a play-time pause stamped during the core
+            // action (e.g. the B109 offer, whose resume step is
+            // AfterWorker) never re-runs the AfterCardPlay re-derivation
+            // below, so a placement pre-empted in `dispatch_play` would
+            // still be lost there. Re-derive it at the paused AfterWorker
+            // step instead when this action newly played the card, the
+            // resume position has not passed the placement effect, and
+            // no pairs are stored yet. The stamp keeps the AfterWorker
+            // step, so resolving the placement resumes the paused step
+            // exactly once.
+            if is_paused_step && step == crate::pending::ChainStep::AfterWorker {
+                let prev_len = completion.previous_player.played_cards.len();
+                let placement_pos = played_cards
+                    .iter()
+                    .enumerate()
+                    .skip(prev_len)
+                    .find_map(|(card_index, card_id)| {
+                        let card = card_set.definition(card_id)?;
+                        let effect_index = card.effects.iter().position(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                            )
+                        })?;
+                        Some((card_index, effect_index, card_id.clone()))
+                    });
+                if let Some((card_index, effect_index, source_card)) = placement_pos {
+                    let pos = crate::pending::ChainPosition {
+                        card_index,
+                        effect_index,
+                    };
+                    let already_stored = next
+                        .public
+                        .card_storage(player, &source_card)
+                        .is_some_and(|storage| !storage.pairs.is_empty());
+                    let count = crate::cards::improvement_count_in_front(
+                        &card_set,
+                        &players[player],
+                    )
+                    .min(6) as usize;
+                    if resume.after < pos && !already_stored && count > 0 {
+                        let dec = crate::pending::PendingDecision::new(
+                            0,
+                            player,
+                            crate::pending::PendingKind::PlaceResourcePairsOnCard {
+                                source_card: source_card.clone(),
+                                candidate_pairs: crate::cards::C146_RESOURCE_PAIRS.to_vec(),
+                                count,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": source_card,
+                                "card_index": card_index,
+                                "effect_index": effect_index,
+                                "phase": "Interrupt",
+                            }),
+                        );
+                        next.cards = cards;
+                        next.public.players = players;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            &dec,
+                            player,
+                            step,
+                            &completion,
+                        );
+                    }
+                }
+            }
+
             match step {
                 crate::pending::ChainStep::FinishPlacement => {}
                 crate::pending::ChainStep::AfterCardPlay => {
