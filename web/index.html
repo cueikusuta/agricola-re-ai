@@ -1778,7 +1778,8 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
- }else if(decision.type==="a003_granted_purchase"){
+ 
+}else if(decision.type==="a003_granted_purchase"){
   $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
   decision.options.forEach((option,index)=>{
    const cost=Object.entries(option.cost).map(([good,n])=>(goods[good]??good)+n).join("＋");
@@ -1937,6 +1938,21 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="e087_d130_order"){
+  $("notice").textContent="労働終了：先に解決する効果を選んでください。";
+  for(const card of decision.cards){const b=document.createElement("button");b.type="button";b.textContent=cardLabel(card);
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_first:card});$("actions").append(b);}
+ }else if(decision.type==="work_phase_end_renovate"){
+  $("notice").textContent="改築名人：軽減する建築資材を選ぶか、辞退してください。";
+  for(const option of decision.options){
+   const payments=option.stock.map(({good,amount})=>goods[good]+amount).concat(option.e123_pile.map(({good,amount})=>"E123から"+goods[good]+amount));
+   const label={material:"レンガ・石を軽減",reed:"葦を軽減",no_resource_cost:"無料"}[option.choice];
+   const b=document.createElement("button");b.type="button";b.textContent=(option.target_house==="clay"?"レンガの家":"石の家")+"・"+label+"："+(payments.join("、")||"支払い不要");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_choice:option.choice,target_house:option.target_house});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_choice:"decline"});$("actions").append(decline);
  }else if(decision.type==="renovate_offer"){
   const target=decision.target_house==="clay"?"レンガの家":"石の家";
   const payment=decision.payment.map(({good,amount})=>goods[good]+amount);
