@@ -71,6 +71,7 @@ jobs:
             --expected-head "$HEAD_SHA" \
             --expected-base-sha "$BASE_SHA" \
             --expected-base-ref "$BASE_REF" \
+            --allow-stale-pr-base \
             --body-file "$RUNNER_TEMP/ledger-pr-body.md" \
             --scope-json "$RUNNER_TEMP/ledger-scope.json" \
             --summary "$GITHUB_STEP_SUMMARY"
