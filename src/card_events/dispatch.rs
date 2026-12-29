@@ -1285,6 +1285,29 @@ pub fn dispatch_before_work_step(
                 continue;
             };
             for effect in &card.effects {
+                if let CardEffect::BeforeWorkerSpaceBuildFences { space } = effect {
+                    if action.space == *space && crate::engine::can_fence(&players[actor]) {
+                        consume_budget(event_budget)?;
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::GrantedAction {
+                                source_card: card_id.clone(),
+                                action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                                trigger_space: action.space,
+                                optional: true,
+                            },
+                            String::new(),
+                            serde_json::json!({"card": card_id, "stage": "before_worker_space"}),
+                        );
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                            start_owner,
+                        )));
+                    }
+                }
                 if let Some(decision) =
                     before_space_exchange(effect, card_id, actor, &players[actor], action.space)
                 {
@@ -1384,20 +1407,16 @@ pub fn dispatch_before_work_step(
         crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
     ) && crate::engine::is_bake_bread_detail(&action.detail)
     {
-        // A097 Freshman: before the optional-exchange scan, offer the
-        // printed replacement of this Bake Bread action with a free
-        // occupation play. The offer opens only when A097 is in play,
-        // neither cap ledger (once per turn / once per harvest) is
-        // consumed, and the hand holds an occupation playable at an
-        // occupation cost of 0 (the B028 fee-0 gate shape). Declining
-        // lets the Bake Bread proceed normally.
+        // ActorBake resumes after declining A097, before the other bake offers.
         for card_id in &players[actor].played_cards {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
-            if !card.effects.iter().any(|effect| {
-                matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation)
-            }) {
+            if stage == crate::pending::BeforeWorkStage::ActorBake
+                || !card.effects.iter().any(|effect| {
+                    matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation)
+                })
+            {
                 continue;
             }
             let turn_key = crate::pending::a097_turn_key(actor, round, turn_ordinal);
@@ -1405,10 +1424,6 @@ pub fn dispatch_before_work_step(
                 continue;
             }
             let completed_harvests = crate::cards::completed_harvest_count(round) as u8;
-            let harvest_key = crate::pending::a097_harvest_key(actor, completed_harvests);
-            if card_uses_game.get(&harvest_key).copied().unwrap_or(0) > 0 {
-                continue;
-            }
             let player = &players[actor];
             let play_context = crate::cards::CardPlayContext::with_worker_spaces(round, None);
             let hand_has_free_occupation = hands.get(actor).is_some_and(|hand| {

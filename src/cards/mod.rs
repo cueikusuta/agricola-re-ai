@@ -4309,9 +4309,31 @@ pub enum CardEffect {
     BeforeBakeBuildMajorImprovement {
         options: Vec<Improvement>,
     },
-    /// A097 Freshman: before a Bake Bread action, may replace it with playing
-    /// 1 occupation without paying its occupation cost. Capped once per turn
-    /// and once per harvest. Appended at enum tail.
+    /// A081 Interim Storage releases all stored units of each listed good
+    /// together at the start of the specified rounds.
+    StartRoundMoveAllFromCardInRounds {
+        rounds: RoundFilter,
+        goods: Vec<Good>,
+    },
+    /// C015 Trellis: before the owner uses Pig Market, optionally take one
+    /// ordinary Build Fences action. The before-work continuation guarantees
+    /// that payment and fence placement resolve before the boars are taken.
+    BeforeWorkerSpaceBuildFences {
+        space: Space,
+    },
+    /// E088 柵作りの達人 (Master Fencer): once the owner lives in a stone
+    /// house, at the start of each round the owner MAY pay wood to build
+    /// fences, choosing one of `options` (printed, in order: pay 2 wood to
+    /// build 3 fences, or pay 3 wood to build 4 fences), each
+    /// `(wood_cost, fences_built)`. The round boundary records a tier or decline.
+    /// Only a legal layout with exactly the selected count is committed.
+    /// Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    StartRoundBuildFencesIfStoneHouse {
+        options: Vec<(u32, u32)>,
+    },
+    /// A097 Freshman replaces a bake with a free occupation.
     BeforeBakeBreadReplaceWithFreeOccupation,
 }
 
@@ -5363,6 +5385,12 @@ pub(crate) fn apply_on_play_with_receipts(
             // the on-play projection. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::StartRoundChooseGainIfStoneHouse { .. } => {}
+            // E088 柵作りの達人: the stone-house round-start fence build
+            // belongs to the round-start dispatch
+            // (`handle_start_round_build_fences_if_stone_house`), never to
+            // the on-play projection. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::StartRoundBuildFencesIfStoneHouse { .. } => {}
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}

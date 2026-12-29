@@ -14,6 +14,7 @@ mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
 pub(crate) use construction::available_field;
+pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
     action_renovation_payment, build_free_stable, build_room_with_payment,
@@ -33,8 +34,9 @@ pub use fencing::{
 };
 pub(crate) use fencing::{
     build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
-    build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
-    can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
+    build_pastures_at_printed_fence_price, build_pastures_with_plan,
+    build_pastures_with_plan_on_space, build_specified_pasture, can_fence,
+    can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 use baking::*;
@@ -152,6 +154,7 @@ fn source_baking_detail(
 // an accepted replacement action can still execute without baking.
 fn a097_detail_without_bake(detail: &Detail) -> Option<Detail> {
     match detail {
+        Detail::BakeWithSources { .. } | Detail::SubstituteBakeBread => Some(Detail::None),
         Detail::Sow { plantings, .. } => Some(Detail::Sow {
             plantings: plantings.clone(),
             bake: 0,
@@ -1506,6 +1509,44 @@ impl Game {
             }
         }
 
+        // C003 馬車旅行 (Carriage Trip): offer the optional immediate extra
+        // placement when played during the work phase and the owner still
+        // has an unplaced person after the current placement. The current
+        // placement has not committed yet, so `workers_placed` is one short;
+        // requiring a strict gap below the quota means one person remains
+        // after the commit. The offer pauses through the post-work chain,
+        // and confirming grants the extra turn via
+        // `immediate_extra_worker_player`.
+        if self.pending.is_none()
+            && self.public.active_player == player
+            && self.public.work_quota.get(player).copied().unwrap_or(0)
+                > self
+                    .public
+                    .workers_placed
+                    .get(player)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(1)
+            && card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, crate::cards::CardEffect::OnPlayCarriageTrip))
+        {
+            self.pending = Some(crate::pending::PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::Custom {
+                    source_card: "C003".to_owned(),
+                    payload: serde_json::json!({
+                        "type": "c003_extra_placement",
+                        "card": "C003",
+                    }),
+                },
+                String::new(),
+                serde_json::json!({"phase": "After", "card_index": 0, "effect_index": 0}),
+            ));
+        }
+
         // Register card-provided action spaces (A039, A162, D116, E161).
         self.register_card_action_spaces(player, card_id);
 
@@ -1805,6 +1846,7 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        let a144_before = crate::a144_milestone::snapshot(self);
         if self.e155_family_growth_blocked(before.id)
             && matches!(
                 action.space,
@@ -1825,14 +1867,17 @@ impl Game {
                     self.public.card_uses_game.insert("E092".into(), 1);
                 } else if self.delivery_nurse_growth_available(p, action.space) {
                     self.public.card_uses_game.insert("E151".into(), 1);
-                    return self
-                        .execute_worker_with_field_gains_with_delivery_nurse(before, action);
+                    self.execute_worker_with_field_gains_with_delivery_nurse(before, action)?;
+                    crate::a144_milestone::settle(self, &a144_before);
+                    return Ok(());
                 } else if !self.can_grow_on_room_space(p, action.space) {
                     return Err("family growth not permitted".into());
                 }
             }
         }
-        self.execute_worker_with_field_gains(before, action)
+        self.execute_worker_with_field_gains(before, action)?;
+        crate::a144_milestone::settle(self, &a144_before);
+        Ok(())
     }
 
     // A097 Freshman: the owner accepted replacing this Bake Bread action
@@ -1852,9 +1897,10 @@ impl Game {
             space: action.space,
             detail: a097_detail_without_bake(&action.detail).unwrap_or(Detail::None),
         };
-        let is_empty_sow = matches!(&stripped.detail, Detail::Sow { plantings, bake } if plantings.is_empty() && *bake == 0)
+        let is_empty_sow = matches!(&stripped.detail, Detail::None)
+            || matches!(&stripped.detail, Detail::Sow { plantings, bake } if plantings.is_empty() && *bake == 0)
             || matches!(&stripped.detail, Detail::SowDetailed { plantings, baking } if plantings.is_empty() && baking.is_empty())
-            || matches!(&stripped.detail, Detail::AgrarianFences { plantings, baking, .. } if plantings.is_empty() && baking.is_empty());
+            || matches!(&stripped.detail, Detail::AgrarianFences { pastures, plantings, baking, .. } if pastures.is_empty() && plantings.is_empty() && baking.is_empty());
         if is_bake_bread_detail(&action.detail)
             && is_empty_sow
             && matches!(action.space, Space::GrainUtilization)
@@ -3691,6 +3737,10 @@ impl Game {
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
+        // A144 係争物取り扱人: snapshot farm counts before the action runs so
+        // the commit paths below can settle milestone claims on the
+        // post-action state (see `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         // A before-work pause must not commit an impossible typed bake.
         // This stage accepts only the standalone bake detail, not a nested
         // construction/substitution/relocation protocol.
@@ -3785,6 +3835,7 @@ impl Game {
             {
                 if !allow_pause {
                     let original = self.clone();
+                    crate::a144_milestone::settle(&mut next, &a144_before);
                     let result = self
                         .commit_before_work_pause_decision(
                             next,
@@ -3807,6 +3858,7 @@ impl Game {
                     }
                     return result;
                 }
+                crate::a144_milestone::settle(&mut next, &a144_before);
                 return self.commit_before_work_pause_decision(
                     next,
                     Box::new(before_decision),
@@ -3861,6 +3913,7 @@ impl Game {
                 // byte-for-byte unchanged.
                 let original = self.clone();
                 let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
+                crate::a144_milestone::settle(&mut next, &a144_before);
                 let result = self
                     .commit_pause_decision(
                         next,
@@ -3897,6 +3950,7 @@ impl Game {
                 if !offer_trigger_order && post_work_stamp == PostWorkStamp::None {
                     return Err("recorded automatic post-work mode did not bypass an order".into());
                 }
+                crate::a144_milestone::settle(&mut next, &a144_before);
                 let transition = self.commit_pause_decision(
                     next,
                     pending,
@@ -3929,6 +3983,8 @@ impl Game {
                 next.record_work_phase_commit(player, action.space, &self.public.players[player]);
             }
         }
+        // Post-work farm changes must also settle before returning-home and harvest.
+        crate::a144_milestone::settle(&mut next, &a144_before);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         if let Some(transition) = next.pause_at_night_school()? {
@@ -3939,6 +3995,7 @@ impl Game {
             if matches!(resolution, WorkResolution::ReplayComplete) {
                 return Err("recorded Night-School Student decision is missing".into());
             }
+            crate::a144_milestone::settle(&mut next, &a144_before);
             if record {
                 next.log.events.push(Event {
                     player: Some(player),
@@ -4014,6 +4071,7 @@ impl Game {
             None
         };
         next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
+        crate::a144_milestone::settle(&mut next, &a144_before);
         crate::validation::check_incremental_or_full(&next, self)?;
         if record {
             let after = next.state_hash();
@@ -4505,10 +4563,12 @@ impl Game {
         next_owner: usize,
         next_card_index: usize,
         mut completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
     ) -> Result<Transition> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
         }
+        let a144_before = crate::a144_milestone::snapshot(self);
         let mut next = self.clone();
         if next.card_set.enabled() {
             if let Some((mut decision, next_stage, next_idx, next_next_owner)) =
@@ -4569,6 +4629,8 @@ impl Game {
             &pre_work_accum,
             &pre_work_animal_accum,
         )?;
+        // Preserve the actual post-work claim before any new decision is stamped.
+        crate::a144_milestone::settle(&mut next, &a144_before);
         let (card_transition, pause_step) =
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         if let Transition::Paused(mut pending) = card_transition {
@@ -4635,6 +4697,13 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if let Some(space) = stop_before_harvest {
+            if !will_harvest || completion.action.space != space {
+                return Err("expected the specified final worker before harvest".into());
+            }
+            *self = next;
+            return Ok(Transition::Completed);
+        }
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
@@ -4799,6 +4868,7 @@ impl Game {
         {
             return Err("not a legal last placement before harvest".into());
         }
+        let a144_before = crate::a144_milestone::snapshot(self);
         let mut next = self.clone();
         let id = next.public.active_player;
         let action = &action.clone().canonical_market_detail();
@@ -4914,6 +4984,8 @@ impl Game {
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
+        // The discarded projection must expose the same milestone reward before feeding.
+        crate::a144_milestone::settle(&mut next, &a144_before);
         // PR #392 headless contract inside the read-only preview: a decision
         // with a deterministic, legal default (the A-deck after_worker_space
         // cards) is resolved with that default on the discarded clone, so the
@@ -4980,6 +5052,7 @@ impl Game {
                 next.record_work_phase_commit(id, action.space, &self.public.players[id]);
             }
         }
+        crate::a144_milestone::settle(&mut next, &a144_before);
         Ok(next)
     }
 

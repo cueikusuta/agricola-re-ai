@@ -810,9 +810,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_pay_to_schedule_food",
             &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerPlaceOnCard { .. } => {
-            row(TriggerPhase::After, "after_worker_place_on_card", &[])
-        }
+        CardEffect::AfterWorkerPlaceOnCard { .. } => row(
+            TriggerPhase::After,
+            "after_worker_place_on_card",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerPlowExtraFromCard { .. } => row(
             TriggerPhase::After,
             "after_worker_plow_extra_from_card",
@@ -1701,6 +1703,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_build_stable_if_stone_house",
             &[RoundStart],
         ),
+        CardEffect::StartRoundBuildFencesIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_build_fences_if_stone_house",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => row(
             TriggerPhase::After,
             "start_round_buy_crops_if_harvest_round",
@@ -1823,6 +1830,16 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainInRounds { .. } => row(
             TriggerPhase::After,
             "start_round_gain_in_rounds",
+            &[RoundStart],
+        ),
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => row(
+            TriggerPhase::Before,
+            "before_worker_space_build_fences",
+            &[],
+        ),
+        CardEffect::StartRoundMoveAllFromCardInRounds { .. } => row(
+            TriggerPhase::After,
+            "start_round_move_all_from_card_in_rounds",
             &[RoundStart],
         ),
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => row(

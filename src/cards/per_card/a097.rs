@@ -27,8 +27,8 @@
 // from dispatch_before_work_step's Actor/ActorBake bake scan, pauses as
 // PendingKind::A097ReplaceBakeBreadWithFreeOccupation, and on acceptance
 // plays the chosen occupation free via the replacement-food-cost channel
-// while cancelling the bake. Caps live in card_uses (turn key) and
-// card_uses_game (harvest key).
+// while cancelling the bake. Only the native work-turn path is supported.
+// Harvest, card grants, nested choices and Web selection remain unsupported.
 // Test contract: data/bga-card-tests/A097.json
 // (A097-normal, A097-not-triggered, A097-boundary).
 
@@ -111,6 +111,14 @@ mod tests {
         let mut set = verified_basic_card_set(2).expect("verified 2-player set");
         if set.definition(CARD).is_none() {
             set.definitions.push(card_definition());
+        }
+        if set.definition("D066").is_none() {
+            set.definitions.push(
+                crate::cards::verified_band_d_cards()
+                    .into_iter()
+                    .find(|card| card.id == "D066")
+                    .unwrap(),
+            );
         }
         set.definitions.push(scenario_occupation());
         let config = Config {
@@ -256,15 +264,14 @@ mod tests {
         assert_eq!(player.supply.grain, 1, "no grain was consumed by baking");
         assert_eq!(player.supply.food, food_before, "the printed cost is waived");
         assert_eq!(game.public.workers_placed, vec![1, 0]);
-        // The accepted replacement consumes both caps for this turn and
-        // harvest window (the keys the dispatch scan consults).
+        // A work turn must leave the separate harvest allowance untouched.
         let turn_key = crate::pending::a097_turn_key(0, game.public.round, 1);
         assert_eq!(game.public.card_uses.get(&turn_key).copied(), Some(1));
         let harvest_key = crate::pending::a097_harvest_key(
             0,
             crate::cards::completed_harvest_count(game.public.round) as u8,
         );
-        assert_eq!(game.public.card_uses_game.get(&harvest_key).copied(), Some(1));
+        assert_eq!(game.public.card_uses_game.get(&harvest_key).copied(), None);
         game.validate().expect("the replacement leaves a valid state");
     }
 
@@ -317,36 +324,87 @@ mod tests {
         game.validate().expect("the turn-capped path leaves a valid state");
     }
 
-    // Once per harvest: with this harvest window's replacement ledger
-    // already consumed, a Bake Bread action in a later turn of the same
-    // harvest window must not offer again even though the turn cap is free.
     #[test]
-    fn a097_replacement_is_capped_once_per_harvest() {
+    fn typed_fireplace_replacement_round_trips() {
+        use crate::baking_capability::{BakingSource, BakingSourceAllocation};
+        let mut game = a097_game(3310, true);
+        reveal(&mut game, RoundCard::GrainUtilization);
+        prepare_baker(&mut game);
+        let food = game.public.players[0].supply.food;
+        let action = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::BakeWithSources {
+                baking: vec![BakingSourceAllocation {
+                    source: BakingSource::Major(Improvement::Fireplace2),
+                    grain: 1,
+                }],
+            },
+        };
+        assert!(matches!(
+            game.apply_with_decisions(action).unwrap(),
+            Transition::Paused(_)
+        ));
+        let saved = game.save_json().unwrap();
+        for accept in [true, false] {
+            let mut restored = Game::load_json(&saved).unwrap();
+            let mut original = game.clone();
+            for branch in [&mut original, &mut restored] {
+                let choice = if accept {
+                    accept_free_occupation()
+                } else {
+                    PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: None }
+                };
+                assert_eq!(
+                    branch.resolve_pending_and_resume(choice).unwrap(),
+                    Transition::Completed
+                );
+                let owner = &branch.public.players[0];
+                assert_eq!(owner.supply.grain, u32::from(accept));
+                assert_eq!(owner.supply.food, food + if accept { 0 } else { 2 });
+                assert_eq!(owner.played_cards.iter().any(|id| id == FREE_OCC), accept);
+            }
+            assert_eq!(original.state_hash(), restored.state_hash());
+        }
+    }
+
+    #[test]
+    fn declining_freshman_preserves_potter_ceramics() {
+        let mut game = a097_game(3311, true);
+        reveal(&mut game, RoundCard::GrainUtilization);
+        prepare_baker(&mut game);
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "D066");
+        }
+        game.cards.undealt.retain(|id| id != "D066");
+        game.public.players[0].played_cards.push("D066".into());
+        game.public.players[0].supply.clay = 1;
+        game.apply_with_decisions(bake_only_action()).unwrap();
+        game.resolve_pending_and_resume(
+            PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: None },
+        )
+        .unwrap();
+        assert!(matches!(
+            game.pending.as_ref().map(|pending| &pending.kind),
+            Some(PendingKind::BeforeWorkerExchange { source_card, .. }) if source_card == "D066"
+        ));
+    }
+
+    #[test]
+    fn a097_work_turn_is_independent_of_harvest() {
         let mut game = a097_game(3305, true);
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
-        let food_before = game.public.players[0].supply.food;
-        let harvest_key = crate::pending::a097_harvest_key(
+        let key = crate::pending::a097_harvest_key(
             0,
             crate::cards::completed_harvest_count(game.public.round) as u8,
         );
-        game.public.card_uses_game.insert(harvest_key, 1);
-        // Consume seat 0's first placement elsewhere so the bake happens on
-        // a later turn of the same round/harvest window (turn ordinal 2).
+        game.public.card_uses_game.insert(key, 1);
         work(&mut game, Space::Forest);
         work(&mut game, Space::DayLaborer);
-        assert_eq!(game.public.active_player, 0);
-        assert_eq!(game.public.workers_placed, vec![1, 1]);
-        let transition = game
-            .apply_with_decisions(bake_only_action())
-            .expect("harvest-capped bake applies without an A097 offer");
-        assert_eq!(transition, Transition::Completed);
-        assert!(game.pending.is_none());
-        let player = &game.public.players[0];
-        assert!(!player.played_cards.iter().any(|id| id == FREE_OCC));
-        assert_eq!(player.supply.grain, 0, "the capped bake executed normally");
-        assert_eq!(player.supply.food, food_before + 2);
-        game.validate().expect("the harvest-capped path leaves a valid state");
+        assert!(matches!(
+            game.apply_with_decisions(bake_only_action()).unwrap(),
+            Transition::Paused(_)
+        ));
     }
 
     // Contract A097-not-triggered: without A097 in play the Bake Bread

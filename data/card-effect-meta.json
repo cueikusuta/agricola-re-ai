@@ -1027,6 +1027,11 @@
       "tag": "before_worker_gain_if_revealed_in_rounds"
     },
     {
+      "variant": "BeforeWorkerSpaceBuildFences",
+      "phase": "before",
+      "tag": "before_worker_space_build_fences"
+    },
+    {
       "variant": "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable",
       "phase": "after",
       "tag": "breeding_phase_start_gain_animal_if_unfenced_empty_stable"
@@ -2055,6 +2060,11 @@
       "variant": "StartRoundGainInRounds",
       "phase": "after",
       "tag": "start_round_gain_in_rounds"
+    },
+    {
+      "variant": "StartRoundMoveAllFromCardInRounds",
+      "phase": "after",
+      "tag": "start_round_move_all_from_card_in_rounds"
     },
     {
       "variant": "StartRoundPlaceFoodAndPlayMinor",

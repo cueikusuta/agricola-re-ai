@@ -532,6 +532,33 @@ impl Game {
         Ok(())
     }
 
+    /// D134 牡蠣食べ (Oyster Eater) consumes one pending skip when the owner
+    /// would take their next work turn, then continues the clockwise search.
+    /// The skipped person is not spent and remains available later this round.
+    fn next_active_player_with_skips(&mut self, current: usize) -> usize {
+        let n = self.public.players.len();
+        let mut cursor = current;
+        loop {
+            let next = expected_active_player(
+                cursor,
+                &self.public.workers_placed,
+                &self.public.work_quota,
+            );
+            if next >= n {
+                return n;
+            }
+            let skips = &mut self.public.players[next]
+                .special_ops
+                .d134_skip_next_placements;
+            if *skips > 0 {
+                *skips -= 1;
+                cursor = next;
+                continue;
+            }
+            return next;
+        }
+    }
+
     pub(crate) fn next_worker_or_round(
         &mut self,
         feeding: Option<&[FeedingPlan]>,
@@ -600,11 +627,7 @@ impl Game {
                 return Ok(());
             }
         }
-        let next = expected_active_player(
-            self.public.active_player,
-            &self.public.workers_placed,
-            &self.public.work_quota,
-        );
+        let next = self.next_active_player_with_skips(self.public.active_player);
         if next < n {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;
@@ -1764,6 +1787,14 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         cost_option: Option<usize>,
     ) -> Result<()> {
+        let unplaced_people = self
+            .public
+            .work_quota
+            .get(player)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0))
+            .saturating_sub(1);
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
@@ -1772,7 +1803,8 @@ impl Game {
         .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
             &self.card_set.definitions,
             &self.public.players,
-        )));
+        )))
+        .with_unplaced_people(Some(unplaced_people));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
@@ -1808,6 +1840,14 @@ impl Game {
         if let (Some(spaces), Some(space)) = (worker_spaces.as_mut(), in_flight_space) {
             spaces.insert(space);
         }
+        let unplaced_people = self
+            .public
+            .work_quota
+            .get(player)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0))
+            .saturating_sub(1);
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             worker_spaces.as_ref(),
@@ -1816,7 +1856,8 @@ impl Game {
         .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
             &self.card_set.definitions,
             &self.public.players,
-        )));
+        )))
+        .with_unplaced_people(Some(unplaced_people));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
@@ -2075,6 +2116,7 @@ impl Game {
                     Space::MeetingPlace,
                     Detail::PlayMinor { .. }
                         | Detail::PlayMinorChoice { .. }
+                        | Detail::PlayMinorCostOption { .. }
                         | Detail::Buy { .. }
                         | Detail::BuyDetailed { .. }
                         | Detail::BuyWithMode { .. }
@@ -2087,12 +2129,13 @@ impl Game {
                 ) | (Space::GrainUtilization, Detail::AgrarianFences { .. })
                     | (
                         Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-                        Detail::GrowWithMinor { .. }
+                        Detail::GrowWithMinor { .. } | Detail::PlayMinorCostOption { .. }
                     )
                     | (
                         Space::MajorImprovement,
                         Detail::PlayMinor { .. }
                             | Detail::PlayMinorChoice { .. }
+                            | Detail::PlayMinorCostOption { .. }
                             | Detail::Buy { .. }
                             | Detail::BuyDetailed { .. }
                             | Detail::BuyWithMode { .. }
@@ -2987,25 +3030,30 @@ impl Game {
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
-                    Detail::GrowWithMinor { card_id } => Some((card_id, None)),
+                    Detail::GrowWithMinor { card_id } => Some((card_id, None, None)),
                     Detail::PlayMinorChoice { card_id, option }
                         if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
                     {
-                        Some((card_id, Some(*option)))
+                        Some((card_id, Some(*option), None))
                     }
+                    Detail::PlayMinorCostOption {
+                        card_id,
+                        cost_option,
+                    } if card_id == "B048" => Some((card_id, None, Some(*cost_option))),
                     _ => None,
                 };
-                if let Some((card_id, payment)) = growth_minor {
+                if let Some((card_id, payment, cost_option)) = growth_minor {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
                     // Validate and pay costs
-                    self.pay_for_card_play(
+                    self.pay_for_card_play_with_cost_option(
                         id,
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
                         0,
                         substitution_plan,
+                        cost_option,
                     )?;
                     if let Some(option) = payment {
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;

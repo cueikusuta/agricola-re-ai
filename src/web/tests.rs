@@ -1,223 +1,13 @@
 use super::*;
 use crate::evaluation::EvaluationPolicy;
-fn a129_web_game(with_b145: bool) -> Game {
-    use crate::cards::{card_set_for_game, CardKind};
 
-    let config = Config {
-        players: 3,
-        seed: 129,
-        additional_action_space_enabled: false,
-    };
-    let set = card_set_for_game(3, true);
-    let named = if with_b145 {
-        &["A129", "B145"][..]
-    } else {
-        &["A129"][..]
-    };
-    let mut hands = vec![
-        named.iter().map(|id| (*id).to_owned()).collect(),
-        Vec::new(),
-        Vec::new(),
-    ];
-    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut cards = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == kind && !named.contains(&c.id.as_str()));
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let take = if seat == 0 && kind == CardKind::Occupation {
-                7 - named.len()
-            } else {
-                7
-            };
-            hand.extend(cards.by_ref().take(take).map(|card| card.id.clone()));
-        }
-    }
-    Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap()
-}
+mod a037;
+mod a129;
+mod replay;
 
 fn a129_use_space(game: &mut Game, seat: usize, space: Space, detail: Detail) {
     assert_eq!(game.public.active_player, seat);
     game.apply(Action { space, detail }).unwrap();
-}
-
-fn a129_first_round(game: &mut Game) {
-    a129_use_space(
-        game,
-        0,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: "A129".into(),
-        },
-    );
-    a129_use_space(game, 1, Space::Fishing, Detail::None);
-    a129_use_space(game, 2, Space::Forest, Detail::None);
-    a129_use_space(game, 0, Space::Grove, Detail::None);
-    a129_use_space(game, 1, Space::DayLaborer, Detail::None);
-    a129_use_space(game, 2, Space::MeetingPlace, Detail::None);
-    assert_eq!(game.public.round, 2);
-}
-
-fn assert_a129_session_replay(session: &mut Session) {
-    let saved = session.export_save().unwrap();
-    session.import_save(&saved).unwrap();
-    let replay = Game::replay_with_setup_and_start_player(
-        session.game.config.clone(),
-        (*session.game.card_set).clone(),
-        session.game.log.initial_hands.clone(),
-        session.game.log.initial_start_player_override,
-        &session.game.log.events,
-    )
-    .unwrap();
-    assert_eq!(replay.public, session.game.public);
-}
-
-#[test]
-fn a129_web_can_accept_or_decline_after_either_work_space() {
-    use crate::model::Good;
-
-    for (from, to) in [
-        (Space::FarmExpansion, Space::GrainSeeds),
-        (Space::GrainSeeds, Space::FarmExpansion),
-    ] {
-        let mut game = a129_web_game(false);
-        let config = game.config.clone();
-        let mut unused = Session::new(config.clone()).unwrap();
-        unused.game = game.clone();
-        assert!(unused.view()["detail_hints"]["grain_seeds"]["swagman"].is_null());
-
-        a129_first_round(&mut game);
-        let construction = Detail::Build {
-            rooms: vec![],
-            stables: vec![2],
-        };
-        a129_use_space(
-            &mut game,
-            2,
-            to,
-            if to == Space::FarmExpansion {
-                construction.clone()
-            } else {
-                Detail::None
-            },
-        );
-        let before = game.public.players[0].clone();
-        let mut session = Session::new(config).unwrap();
-        session.game = game;
-        let space = serde_json::to_value(from).unwrap();
-        let key = space.as_str().unwrap();
-        let hints = session.view()["detail_hints"][key].clone();
-        assert_eq!(hints["swagman"], true);
-        assert!(hints["stable_cells"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|site| site == 2));
-        for accept in [false, true] {
-            let mut branch = session.clone();
-            let detail = if accept {
-                Detail::WithConstructionPayment {
-                    detail: Box::new(construction.clone()),
-                    payment: crate::engine::ConstructionPayment::SwagmanBuild,
-                }
-            } else if from == Space::FarmExpansion {
-                construction.clone()
-            } else {
-                Detail::None
-            };
-            branch
-                .play(&json!({"space":space,"detail":detail}))
-                .unwrap();
-            let after = &branch.game.public.players[0];
-            assert_eq!(
-                after.supply.get(Good::Grain),
-                before.supply.get(Good::Grain) + u32::from(accept || from == Space::GrainSeeds)
-            );
-            let built = accept || from == Space::FarmExpansion;
-            assert_eq!(after.farm[2].stable, built);
-            assert_eq!(
-                after.supply.wood,
-                before.supply.wood - if built { 2 } else { 0 }
-            );
-            assert_eq!(branch.game.public.workers_placed[0], 1);
-            for (space, expected) in [(from, !accept), (to, accept)] {
-                let occupants = branch
-                    .game
-                    .public
-                    .space_occupancy_ledger
-                    .occupants_of(space);
-                assert_eq!(occupants.iter().any(|token| token.player == 0), expected);
-            }
-            assert_a129_session_replay(&mut branch);
-        }
-    }
-}
-
-#[test]
-fn a129_web_room_payment_can_substitute_wood_for_reed_after_grain_seeds() {
-    use crate::engine::ConstructionPayment;
-
-    let mut game = a129_web_game(true);
-    a129_first_round(&mut game);
-    a129_use_space(&mut game, 2, Space::ReedBank, Detail::None);
-    a129_use_space(
-        &mut game,
-        0,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: "B145".into(),
-        },
-    );
-    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
-    a129_use_space(&mut game, 2, Space::Hollow, Detail::None);
-    a129_use_space(&mut game, 0, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
-    assert_eq!(game.public.round, 3);
-    a129_use_space(
-        &mut game,
-        2,
-        Space::FarmExpansion,
-        Detail::Build {
-            rooms: vec![],
-            stables: vec![2],
-        },
-    );
-    a129_use_space(&mut game, 0, Space::Grove, Detail::None);
-    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
-    a129_use_space(&mut game, 2, Space::DayLaborer, Detail::None);
-
-    let before = game.public.players[0].clone();
-    assert_eq!(before.supply.reed, 0);
-    let mut session = Session::new(game.config.clone()).unwrap();
-    session.game = game;
-    let hint = session.view()["detail_hints"]["grain_seeds"].clone();
-    assert_eq!(hint["swagman"], true);
-    let site = usize::try_from(hint["room_cells"][0].as_u64().unwrap()).unwrap();
-    let payment = &hint["payment"];
-    assert_eq!(payment["ordinary"], false);
-    let wood = (payment["amount"].as_u64().unwrap() + payment["wood"].as_u64().unwrap()) as u32;
-    assert!(wood > 5);
-    let detail = Detail::WithConstructionPayment {
-        detail: Box::new(Detail::WithConstructionPayment {
-            detail: Box::new(Detail::Build {
-                rooms: vec![site],
-                stables: vec![],
-            }),
-            payment: ConstructionPayment::Rooms {
-                wood_sites: vec![site],
-            },
-        }),
-        payment: ConstructionPayment::SwagmanBuild,
-    };
-    session
-        .play(&json!({"space":Space::GrainSeeds,"detail":detail}))
-        .unwrap();
-    let after = &session.game.public.players[0];
-    assert_eq!(after.rooms(), before.rooms() + 1);
-    assert_eq!(after.supply.wood, before.supply.wood - wood);
-    assert_eq!(after.supply.reed, 0);
-    assert_eq!(after.supply.grain, before.supply.grain + 1);
-    assert_a129_session_replay(&mut session);
 }
 
 #[test]
@@ -267,6 +57,54 @@ fn e152_web_c016_quotes_the_owner_even_when_another_player_starts() {
     assert_eq!(fences["type"], "c016_fences");
     assert_eq!(fences["hints"]["available_wood"], 3);
     assert_eq!(session.game.public.active_player, 1);
+}
+
+/// B026 耕地の垣根: the Grain Utilization replacement offer is presented and
+/// answered by the Web layer instead of falling through to `unsupported`
+/// (Issue #3897). The offer reuses the fencing editor, so the Web answer is a
+/// `Detail::Fence` / `FenceDetailed` (optionally cost-substituted) or
+/// `detail: null` to decline the printed "may".
+#[test]
+fn b026_web_offer_accepts_fencing_and_declines() {
+    use crate::cards::per_card_generated::b026::tests::web_pause_fixture;
+
+    let paused = web_pause_fixture();
+    let id = paused.pending().unwrap().id;
+
+    // The post-work sequence presents the offer with the fencing hints.
+    let offer = post_work_sequence_offer(&paused, id).expect("B026 must be presented");
+    assert_eq!(offer["type"], "b026_fences");
+    assert_eq!(offer["source_card"], "B026");
+    assert_eq!(offer["decision_id"], id);
+    assert!(offer["hints"]["remaining_segments"].is_number());
+
+    // Only the current decision and a fencing detail are accepted.
+    assert!(b026_answer(&json!({"decision_id": id + 1, "detail": null}), id).is_err());
+    assert!(b026_answer(&json!({"decision_id": id, "detail": "None"}), id).is_err());
+
+    // Declining keeps the printed "may": no fence, no wood.
+    let declined = b026_answer(&json!({"decision_id": id, "detail": null}), id).unwrap();
+    let mut game = paused.clone();
+    game.resolve_pending_and_resume(declined).unwrap();
+    let owner = &game.public.players[0];
+    assert!(matches!(owner.farm[4].tile, crate::model::Tile::Empty));
+    assert_eq!(owner.supply.wood, 4, "declining pays nothing");
+
+    // Accepting builds the fences at their normal cost, like the native
+    // Build Fences replacement.
+    let accepted = b026_answer(
+        &json!({"decision_id": id, "detail": {"Fence": {"pastures": [[4]]}}}),
+        id,
+    )
+    .unwrap();
+    let mut game = paused.clone();
+    game.resolve_pending_and_resume(accepted).unwrap();
+    let owner = &game.public.players[0];
+    assert!(matches!(
+        owner.farm[4].tile,
+        crate::model::Tile::Pasture { .. }
+    ));
+    assert_eq!(owner.supply.wood, 0, "the fences cost their normal 4 wood");
 }
 
 #[test]
@@ -406,6 +244,103 @@ fn e144_web_retains_human_choice_after_cpu_e122_with_and_without_harvest() {
         let loaded = Game::load_json(&saved["game"].to_string()).unwrap();
         assert_eq!(loaded.public.players[0].supply.stone, initial_stone + 1);
         assert_eq!(loaded.public.players[0].supply.reed, before_reed + 1);
+    }
+}
+
+#[test]
+fn c092_web_payment_and_decline_both_leave_feeding_to_the_player() {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let config = Config {
+        players: 2,
+        seed: 92,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C092".to_owned()], Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C092")
+            .map(|card| card.id.clone());
+        let reserved = usize::from(kind == CardKind::Occupation);
+        hands[0].extend(pool.by_ref().take(7 - reserved));
+        hands[1].extend(pool.take(7));
+    }
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 1).unwrap();
+    let mut work = |space, detail| game.apply(Action { space, detail }).unwrap();
+    // Seat 1 starts each round, leaving the final placement to the human.
+    work(Space::ClayPit, Detail::None);
+    work(
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C092".into(),
+        },
+    );
+    work(Space::GrainSeeds, Detail::None);
+    work(Space::DayLaborer, Detail::None);
+    // R2: collect the accumulated wood and reed for a third room.
+    work(Space::ClayPit, Detail::None);
+    work(Space::Forest, Detail::None);
+    work(Space::GrainSeeds, Detail::None);
+    work(Space::ReedBank, Detail::None);
+    // R3: build before the first harvest.
+    work(Space::ClayPit, Detail::None);
+    work(
+        Space::FarmExpansion,
+        Detail::Build {
+            rooms: vec![1],
+            stables: vec![],
+        },
+    );
+    work(Space::GrainSeeds, Detail::None);
+    work(Space::DayLaborer, Detail::None);
+    // R4: leave enough food to pay and feed without begging.
+    work(Space::ClayPit, Detail::None);
+    work(Space::Fishing, Detail::None);
+    work(Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].rooms(), 3);
+    assert!(game.will_harvest_after_work());
+    let mut session = Session::new(config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::DayLaborer,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "returning_home_decision");
+    assert_eq!(offer["source_card"], "C092");
+    assert_eq!(offer["op"]["op"], "optional_payment");
+    let food = session.game.public.players[0].supply.food;
+    assert!(food >= 8);
+    let saved = session.export_save().unwrap();
+    for accept in [false, true] {
+        let mut branch = Session::new(config.clone()).unwrap();
+        branch.import_save(&saved).unwrap();
+        assert_eq!(branch.view()["decision"], offer);
+        branch
+            .resolve_decision(&json!({
+                "decision_id": offer["decision_id"],
+                "returning_home_response": accept,
+            }))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 4);
+        assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+        let owner = &branch.game.public.players[0];
+        assert_eq!(owner.supply.food, food - 3 * u32::from(accept));
+        assert_eq!(owner.family, 2 + u8::from(accept));
+        assert_eq!(owner.newborns, u8::from(accept));
+        branch
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let breeding = BreedingPlan::simple(&branch.game.public.players[0]);
+        branch.harvest(&json!({"breeding": breeding})).unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        let remaining = branch.game.public.players[0].supply.food;
+        assert_eq!(remaining, food - if accept { 8 } else { 4 });
     }
 }
 
@@ -694,6 +629,286 @@ fn a029_web_owner_choice_survives_round_end_and_save() {
         let mut again = restored.clone();
         again.import_save(&updated_save).unwrap();
         assert_eq!(again.game.public, restored.game.public);
+    }
+}
+
+/// A web session with a stone-house E088 owner. Only the resources are
+/// injected here; the card is played and the house renovated through ordinary
+/// actions by the regression test below.
+fn e088_web_session() -> Session {
+    let mut session = Session {
+        game: Game::with_cards(
+            Config {
+                players: 2,
+                seed: 42,
+                additional_action_space_enabled: false,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .unwrap(),
+        mcts: false,
+        budget: 8,
+        pending: None,
+        draft: None,
+        clock_match_id: next_clock_match_id(),
+        clock: crate::game_clock::GameClock::from_preset(
+            2,
+            crate::game_clock::ClockPreset::Unlimited,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )
+        .unwrap(),
+    };
+    session.game.public.start_player = 0;
+    session
+}
+
+fn e088_cells(value: &Value) -> Vec<Vec<usize>> {
+    serde_json::from_value(value.clone()).expect("fence regions")
+}
+
+fn e088_edges(regions: &[Vec<usize>]) -> std::collections::BTreeSet<(u8, u8)> {
+    let mut edges = std::collections::BTreeSet::new();
+    for cells in regions {
+        edges.extend(crate::engine::boundary(cells));
+    }
+    edges
+}
+
+fn e088_tier(decision: &Value, wood: u32) -> Value {
+    decision["tiers"]
+        .as_array()
+        .expect("fence master tiers")
+        .iter()
+        .find(|tier| tier["wood"] == json!(wood))
+        .cloned()
+        .expect("the printed tier is offered")
+}
+
+#[test]
+fn e088_web_owner_chooses_the_exact_fence_layout() {
+    let mut session = e088_web_session();
+    let owner = &mut session.game.public.players[0];
+    owner.played_cards.push("E088".into());
+    owner.house = crate::model::House::Stone;
+    owner.supply.wood = 5;
+
+    session.game.start_round().unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "fence_master");
+    assert_eq!(decision["source_card"], "E088");
+    assert_eq!(decision["options"], json!([[3, 4]]));
+    let id = decision["decision_id"].as_u64().unwrap();
+    let tier = e088_tier(&decision, 3);
+    assert_eq!(tier["fences"], 4);
+    assert_eq!(tier["cost_wood"], 3, "the printed price is quoted");
+    let proposals = tier["proposals"].as_array().cloned().expect("proposals");
+    assert!(
+        proposals.len() > 1,
+        "the owner must be able to pick between several exact layouts"
+    );
+    assert!(proposals.iter().all(|p| p["cost_wood"] == json!(3)));
+
+    let original = session.game.state_hash();
+    for answer in [
+        json!({"decision_id":id + 1, "wood":3, "detail":{"Fence":{"pastures":proposals[0]["pastures"]}}}),
+        json!({"decision_id":id, "wood":2, "detail":{"Fence":{"pastures":proposals[0]["pastures"]}}}),
+        // A build must name the layout: the engine default is not a human choice.
+        json!({"decision_id":id, "wood":3}),
+        // A layout that does not add the printed four segments is refused.
+        json!({"decision_id":id, "wood":3, "detail":{"Fence":{"pastures":[[0, 1, 2, 3]]}}}),
+        json!({"decision_id":id, "wood":3, "detail":{"Plow":{"cell":0}}}),
+    ] {
+        assert!(
+            session.resolve_decision(&answer).is_err(),
+            "{answer} must fail"
+        );
+        assert_eq!(
+            session.game.state_hash(),
+            original,
+            "a refusal changes nothing"
+        );
+    }
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id":id, "wood":null}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.wood, 5);
+    assert!(decline.game.public.players[0].fences.is_empty());
+    assert!(!decline.game.has_pending());
+
+    // The second offered layout (not the engine's first) is what gets built.
+    let chosen = e088_cells(&proposals[1]["pastures"]);
+    let expected = e088_edges(&chosen);
+    // A second session from the same pause settles the same owner answer.
+    let mut replay = session.clone();
+    session
+        .resolve_decision(&json!({
+            "decision_id":id, "wood":3,
+            "detail":{"Fence":{"pastures":proposals[1]["pastures"]}}
+        }))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(
+        player.fences, expected,
+        "the owner's own regions are fenced"
+    );
+    assert_eq!(player.supply.wood, 2);
+    assert_eq!(player.pastures.len(), chosen.len());
+    assert!(!session.game.has_pending());
+    // The recorded resolution carries the exact layout for replay.
+    let recorded = json!(crate::engine::RecordedAction::PendingResolution {
+        player: 0,
+        decision_id: id,
+        resolution: crate::pending::PendingResolution::Custom {
+            payload: json!(
+                crate::round_boundary::RoundBoundaryResolution::BuildFences {
+                    wood: 3,
+                    detail: Some(Detail::Fence {
+                        pastures: chosen.clone(),
+                    }),
+                }
+            ),
+        },
+        from_resume: true,
+    });
+    assert!(
+        session
+            .game
+            .log
+            .events
+            .iter()
+            .any(|event| event.kind == "pending_resolution" && event.payload == recorded),
+        "the recorded resolution keeps the exact layout"
+    );
+    assert!(!player
+        .round_start_plans
+        .plans_by_card_and_round
+        .contains_key("E088"));
+
+    let replay_id = replay.view()["decision"]["decision_id"]
+        .as_u64()
+        .expect("the same decision id");
+    assert_eq!(replay_id, id);
+    replay
+        .resolve_decision(&json!({
+            "decision_id":replay_id, "wood":3,
+            "detail":{"Fence":{"pastures":proposals[1]["pastures"]}}
+        }))
+        .unwrap();
+    assert_eq!(replay.game.public, session.game.public);
+
+    // Next round the geometry allows the 3-fence tier; the owner still picks.
+    session.game.start_round().unwrap();
+    let next = session.view()["decision"].clone();
+    assert_eq!(next["type"], "fence_master");
+    let next_id = next["decision_id"].as_u64().unwrap();
+    let tier = e088_tier(&next, 2);
+    assert_eq!(tier["fences"], 3);
+    let proposals = tier["proposals"].as_array().cloned().expect("proposals");
+    let chosen = e088_cells(&proposals[proposals.len() - 1]["pastures"]);
+    let before = session.game.public.players[0].fences.clone();
+    let expected: std::collections::BTreeSet<(u8, u8)> =
+        before.union(&e088_edges(&chosen)).copied().collect();
+    session
+        .resolve_decision(&json!({
+            "decision_id":next_id, "wood":2,
+            "detail":{"Fence":{"pastures":proposals[proposals.len() - 1]["pastures"]}}
+        }))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(player.fences, expected);
+    assert_eq!(player.supply.wood, 0);
+    assert!(!session.game.has_pending());
+}
+
+#[test]
+fn e088_web_refuses_an_offer_owned_by_another_seat() {
+    let mut session = e088_web_session();
+    let other = &mut session.game.public.players[1];
+    other.played_cards.push("E088".into());
+    other.house = crate::model::House::Stone;
+    other.supply.wood = 5;
+    session.game.start_round().unwrap();
+    let pending = session.game.pending().cloned().expect("seat 1's offer");
+    assert_eq!(pending.player, 1);
+    assert_ne!(session.view()["decision"]["type"], "fence_master");
+    let id = pending.id;
+    assert!(session
+        .resolve_decision(&json!({
+            "decision_id":id, "wood":2,
+            "detail":{"Fence":{"pastures":[[0]]}}
+        }))
+        .is_err());
+    assert!(session.game.public.players[1].fences.is_empty());
+    assert!(session.game.public.players[1]
+        .played_cards
+        .iter()
+        .any(|card| card == "E088"));
+}
+
+#[test]
+fn e088_web_split_layouts_keep_the_animals_and_quote_the_printed_price() {
+    let mut session = e088_web_session();
+    let owner = &mut session.game.public.players[0];
+    owner.played_cards.push("E088".into());
+    owner.house = crate::model::House::Stone;
+    owner.supply.wood = 20;
+    // One occupied 3x2 pasture and no vacant land: every printed tier has to
+    // subdivide it, which needs an explicit animal allocation.
+    crate::engine::build_pastures_with_plan(owner, &[vec![2, 3, 4, 7, 8, 9]], None, None).unwrap();
+    owner.pastures[0].animal = Some(crate::model::Animal::Sheep);
+    owner.pastures[0].quantity = 8;
+    for cell in &mut owner.farm {
+        if matches!(cell.tile, crate::model::Tile::Empty) {
+            cell.tile = crate::model::Tile::Room;
+        }
+    }
+    let fences_before = owner.fences.clone();
+
+    for wood in [2u32, 3] {
+        let mut branch = session.clone();
+        branch.game.start_round().unwrap();
+        let decision = branch.view()["decision"].clone();
+        assert_eq!(decision["type"], "fence_master");
+        let id = decision["decision_id"].as_u64().unwrap();
+        let tier = e088_tier(&decision, wood);
+        let printed_fences = tier["fences"].as_u64().expect("printed fences") as usize;
+        let proposals = tier["proposals"].as_array().cloned().expect("proposals");
+        let split = proposals
+            .iter()
+            .find(|proposal| !proposal["occupancy"].is_null())
+            .expect("the split offers its animal allocation");
+        assert_eq!(split["cost_wood"], json!(wood));
+        let chosen = e088_cells(&split["pastures"]);
+        branch
+            .resolve_decision(&json!({
+                "decision_id":id, "wood":wood,
+                "detail":{"FenceDetailed":{
+                    "pastures":split["pastures"],
+                    "occupancy":split["occupancy"],
+                }}
+            }))
+            .unwrap();
+        let player = &branch.game.public.players[0];
+        assert!(fences_before.is_subset(&player.fences));
+        assert_eq!(
+            player.fences.len(),
+            fences_before.len() + printed_fences,
+            "the printed number of fences for this tier"
+        );
+        assert_eq!(player.animal_count(crate::model::Animal::Sheep), 8);
+        assert!(player.pastures.len() > 1);
+        for pasture in &player.pastures {
+            assert!(pasture.quantity <= player.pasture_capacity(pasture));
+        }
+        let chosen_edges = e088_edges(&chosen);
+        assert!(
+            chosen_edges.is_subset(&player.fences),
+            "the split uses the owner's regions"
+        );
+        assert!(!branch.game.has_pending());
     }
 }
 
@@ -2523,445 +2738,13 @@ fn a095_paper_knife_and_harpooner_complete_in_both_fishing_trigger_orders() {
     }
 }
 
-fn e013_web_ordinary_renovation_fixture(extra_minor: &str) -> (Game, FreeAction) {
-    use crate::cards::{card_set_for_game, CardKind};
-    use crate::model::{House, RoundCard};
-
-    let cards = card_set_for_game(4, true);
-
-    let ids = ["D081", "B016", "E013", "D111", extra_minor];
-    let mut hands = vec![
-        ids.map(str::to_owned).to_vec(),
-        vec!["D163".to_owned()],
-        vec![],
-        vec![],
-    ];
-    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = cards.definitions.iter().filter(|card| {
-            card.kind == kind && !ids.contains(&card.id.as_str()) && card.id != "D163"
-        });
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = match (seat, kind) {
-                (0, CardKind::MinorImprovement) => 3,
-                (0 | 1, CardKind::Occupation) => 6,
-                _ => 7,
-            };
-            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
-        }
-    }
-    let mut game = (1..=128)
-        .find_map(|seed| {
-            let game = Game::with_cards_and_hands_with_start_player(
-                Config {
-                    players: 4,
-                    seed,
-                    additional_action_space_enabled: false,
-                },
-                cards.clone(),
-                hands.clone(),
-                0,
-            )
-            .unwrap();
-            (game.hidden_round_deck.iter().rev().nth(3) == Some(&RoundCard::HouseRedevelopment))
-                .then_some(game)
-        })
-        .unwrap();
-    let other_spaces = [
-        Space::ClayPit,
-        Space::Fishing,
-        Space::ReedBank,
-        Space::Copse,
-        Space::Grove,
-        Space::DayLaborer,
-    ];
-    let work = |game: &mut Game, seat, space, detail| {
-        assert_eq!(game.public.active_player, seat);
-        assert!(game.available_spaces().contains(&space));
-        game.apply(Action { space, detail }).unwrap();
-    };
-    for round in 1..=4 {
-        assert_eq!(game.public.round, round);
-        let (first, detail) = match round {
-            1 => (Space::Forest, Detail::None),
-            2 => (
-                Space::Lessons,
-                Detail::PlayOccupation {
-                    card_id: "D111".into(),
-                },
-            ),
-            _ => (Space::ResourceMarket, Detail::None),
-        };
-        work(&mut game, 0, first, detail);
-        for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
-            if round == 1 && seat == 0 {
-                work(
-                    &mut game,
-                    1,
-                    Space::Lessons,
-                    Detail::PlayOccupation {
-                        card_id: "D163".into(),
-                    },
-                );
-            } else {
-                work(&mut game, seat + 1, space, Detail::None);
-            }
-        }
-        if round == 4 {
-            work(&mut game, 0, Space::Hollow, Detail::None);
-        } else {
-            work(
-                &mut game,
-                0,
-                Space::MeetingPlace,
-                Detail::PlayMinor {
-                    card_id: ids[usize::from(round) - 1].into(),
-                },
-            );
-        }
-        for (seat, space) in other_spaces[3..].iter().copied().enumerate() {
-            work(&mut game, seat + 1, space, Detail::None);
-        }
-    }
-    assert_eq!(game.public.round, 5);
-    assert_eq!(game.public.players[0].house, House::Wood);
-    assert_eq!(game.public.players[0].supply.clay, 8);
-    assert_eq!(game.public.players[0].supply.stone, 1);
-    let free = FreeAction::CardAnytime {
-        card_id: "E013".into(),
-        effect_index: 0,
-        payload: crate::engine::AnytimePayload::Simple,
-    };
-    assert!(!game.legal_anytime_actions(0).contains(&free));
-    assert!(game.validate_free(0, &free).is_err());
-    work(&mut game, 0, Space::ResourceMarket, Detail::None);
-    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
-        work(&mut game, seat + 1, space, Detail::None);
-    }
-    work(
-        &mut game,
-        0,
-        Space::HouseRedevelopment,
-        Detail::Renovate {
-            bonus_improvement: None,
-            instant_bake: 0,
-            pastures: vec![],
-        },
-    );
-    for (seat, space) in other_spaces[3..].iter().copied().enumerate() {
-        work(&mut game, seat + 1, space, Detail::None);
-    }
-    assert_eq!(game.public.round, 6);
-    assert_eq!(game.public.active_player, 0);
-    assert_eq!(game.public.players[0].house, House::Clay);
-    assert_eq!(
-        game.public.players[0].supply.stone, 3,
-        "D081 rewarded the ordinary first renovation"
-    );
-    work(
-        &mut game,
-        0,
-        Space::MeetingPlace,
-        Detail::PlayMinor {
-            card_id: extra_minor.into(),
-        },
-    );
-    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
-        work(&mut game, seat + 1, space, Detail::None);
-    }
-    work(&mut game, 0, Space::Forest, Detail::None);
-    for (seat, space) in other_spaces[3..].iter().copied().enumerate() {
-        work(&mut game, seat + 1, space, Detail::None);
-    }
-    assert_eq!(game.public.round, 7);
-    assert_eq!(game.public.active_player, 0);
-    (game, free)
-}
-#[test]
-fn a037_web_e013_granted_renovation_preserves_pending_save_and_worker() {
-    let (game, free) = e013_web_ordinary_renovation_fixture("A037");
-    let mut session = Session::new(game.config.clone()).unwrap();
-    session.game = game;
-    let before = session.game.public.clone();
-    session.free(&json!({"action":free})).unwrap();
-    let order = session.view()["decision"].clone();
-    assert_eq!(order["type"], "e013_trigger_order");
-    let mut indices = (0..order["cards"].as_array().unwrap().len()).collect::<Vec<_>>();
-    let first = indices
-        .iter()
-        .position(|&i| order["cards"][i] == "A037")
-        .unwrap();
-    indices.swap(0, first);
-    session
-        .resolve_decision(&json!({
-            "decision_id":order["decision_id"], "order":indices,
-        }))
-        .unwrap();
-    let exchange = session.view()["decision"].clone();
-    assert_eq!(exchange["type"], "a037_renovation_exchange");
-    let paused = session.export_save().unwrap();
-    for confirmed in [false, true] {
-        let mut branch = session.clone();
-        branch.import_save(&paused).unwrap();
-        assert_eq!(branch.view()["decision"], exchange);
-        branch
-            .resolve_decision(&json!({
-                "decision_id":exchange["decision_id"], "confirmed":confirmed,
-            }))
-            .unwrap();
-        let stable = branch.view()["decision"].clone();
-        assert_eq!(stable["type"], "e013_renovation_stable");
-        branch
-            .resolve_decision(&json!({
-                "decision_id":stable["decision_id"], "stable_cell":null,
-            }))
-            .unwrap();
-        let after = &branch.game.public;
-        assert_eq!(after.workers_placed, before.workers_placed);
-        assert_eq!(after.used, before.used);
-        assert_eq!(after.players[0].house, crate::model::House::Stone);
-        assert_eq!(
-            after.players[0].supply.wood,
-            before.players[0].supply.wood - u32::from(confirmed)
-        );
-        assert_eq!(
-            after.players[0].supply.grain,
-            before.players[0].supply.grain + u32::from(confirmed)
-        );
-        assert_eq!(
-            after.players[0].bonus_points,
-            before.players[0].bonus_points + i32::from(confirmed)
-        );
-        assert_a037_session_replay(&mut branch);
-    }
-}
-
-fn assert_a037_session_replay(session: &mut Session) {
-    let before = session.game.public.clone();
-    let save = session.export_save().unwrap();
-    session.import_save(&save).unwrap();
-    assert_eq!(session.game.public, before);
-    let replay = Game::replay_with_setup_and_start_player(
-        session.game.config.clone(),
-        (*session.game.card_set).clone(),
-        session.game.log.initial_hands.clone(),
-        session.game.log.initial_start_player_override,
-        &session.game.log.events,
-    )
-    .unwrap();
-    assert_eq!(session.game.public, replay.public);
-}
-
-#[test]
-fn a037_web_terminal_non_harvest_renovation_preserves_ale_benches() {
-    let mut game = crate::engine::renovation_followup_tests::a037_before_normal_renovation(true);
-    let work = |game: &mut Game, seat, space, detail| {
-        assert_eq!(game.public.active_player, seat);
-        game.apply(Action { space, detail }).unwrap();
-    };
-    for round in [5, 6, 7] {
-        assert_eq!(game.public.round, round);
-        let (first, detail) = if round == 6 {
-            (
-                Space::MeetingPlace,
-                Detail::PlayMinor {
-                    card_id: "A029".into(),
-                },
-            )
-        } else {
-            (Space::DayLaborer, Detail::None)
-        };
-        work(&mut game, 0, first, detail);
-        work(&mut game, 1, Space::Fishing, Detail::None);
-        let (second, detail) = if round == 5 {
-            (
-                Space::Lessons,
-                Detail::PlayOccupation {
-                    card_id: "A104".into(),
-                },
-            )
-        } else {
-            (Space::ReedBank, Detail::None)
-        };
-        work(&mut game, 0, second, detail);
-        work(
-            &mut game,
-            1,
-            if round == 7 {
-                Space::MeetingPlace
-            } else {
-                Space::Forest
-            },
-            Detail::None,
-        );
-    }
-    assert_eq!(game.public.round, 8);
-    work(&mut game, 1, Space::Forest, Detail::None);
-    work(&mut game, 0, Space::GrainSeeds, Detail::None);
-    work(&mut game, 1, Space::Fishing, Detail::None);
-    assert!(!game.will_harvest_after_work());
-    let before = game.public.players[0].clone();
-    let mut session = Session::new(game.config.clone()).unwrap();
-    session.game = game;
-    session
-        .play(&json!({
-            "space":Space::HouseRedevelopment,
-            "detail":Detail::Renovate {bonus_improvement:None,instant_bake:0,pastures:vec![]},
-        }))
-        .unwrap();
-    let order = session.view()["decision"].clone();
-    assert_eq!(order["type"], "e013_trigger_order");
-    let cards = order["cards"].as_array().unwrap();
-    let index = |id: &str| cards.iter().position(|card| card == id).unwrap();
-    session
-        .resolve_decision(&json!({
-            "decision_id":order["decision_id"],"order":[index("A037"),index("B016"),index("D081")],
-        }))
-        .unwrap();
-    let exchange = session.view()["decision"].clone();
-    assert_eq!(exchange["type"], "a037_renovation_exchange");
-    for confirmed in [false, true] {
-        let mut branch = session.clone();
-        branch
-            .resolve_decision(&json!({
-                "decision_id":exchange["decision_id"],"confirmed":confirmed,
-            }))
-            .unwrap();
-        let stable = branch.view()["decision"].clone();
-        assert_eq!(stable["type"], "e013_renovation_stable");
-        branch
-            .resolve_decision(&json!({
-                "decision_id":stable["decision_id"],"stable_cell":null,
-            }))
-            .unwrap();
-        let home = branch.view()["decision"].clone();
-        assert_eq!(home["type"], "ale_benches");
-        let paused = branch.export_save().unwrap();
-        for pay in [false, true] {
-            let mut finished = branch.clone();
-            finished.import_save(&paused).unwrap();
-            assert_eq!(finished.view()["decision"], home);
-            finished
-                .resolve_decision(&json!({
-                    "decision_id":home["decision_id"],"ale_benches":pay,
-                }))
-                .unwrap();
-            assert_eq!(finished.game.public.round, 9);
-            let owner = &finished.game.public.players[0];
-            assert_eq!(
-                owner.supply.grain,
-                before.supply.grain + u32::from(confirmed) - u32::from(pay)
-            );
-            assert_eq!(
-                owner.bonus_points,
-                before.bonus_points + i32::from(confirmed) + i32::from(pay)
-            );
-            assert_a037_session_replay(&mut finished);
-        }
-    }
-}
-
-#[test]
-fn a037_web_terminal_renovation_returns_to_manual_r7_harvest() {
-    let mut game = crate::engine::renovation_followup_tests::a037_before_normal_renovation(false);
-    let work = |game: &mut Game, seat, space| {
-        assert_eq!(game.public.active_player, seat);
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .unwrap();
-    };
-    for round in [5, 6] {
-        assert_eq!(game.public.round, round);
-        work(&mut game, 0, Space::ClayPit);
-        work(&mut game, 1, Space::Fishing);
-        work(&mut game, 0, Space::ReedBank);
-        work(
-            &mut game,
-            1,
-            if round == 5 {
-                Space::Forest
-            } else {
-                Space::MeetingPlace
-            },
-        );
-    }
-    assert_eq!(game.public.round, 7);
-    work(&mut game, 1, Space::Forest);
-    work(&mut game, 0, Space::DayLaborer);
-    work(&mut game, 1, Space::Fishing);
-    let before = game.public.players[0].clone();
-    assert!(game.will_harvest_after_work());
-    let mut session = Session::new(game.config.clone()).unwrap();
-    session.game = game;
-    session
-        .play(&json!({
-            "space":Space::HouseRedevelopment,
-            "detail":Detail::Renovate {bonus_improvement:None,instant_bake:0,pastures:vec![]},
-        }))
-        .unwrap();
-    let order = session.view()["decision"].clone();
-    assert_eq!(order["type"], "e013_trigger_order");
-    let cards = order["cards"].as_array().unwrap();
-    let index = |id: &str| cards.iter().position(|card| card == id).unwrap();
-    session
-        .resolve_decision(&json!({
-            "decision_id":order["decision_id"],"order":[index("A037"),index("B016"),index("D081")],
-        }))
-        .unwrap();
-    let exchange = session.view()["decision"].clone();
-    assert_eq!(exchange["type"], "a037_renovation_exchange");
-    for confirmed in [false, true] {
-        let mut branch = session.clone();
-        branch
-            .resolve_decision(&json!({
-                "decision_id":exchange["decision_id"],"confirmed":confirmed,
-            }))
-            .unwrap();
-        let stable = branch.view()["decision"].clone();
-        assert_eq!(stable["type"], "e013_renovation_stable");
-        branch
-            .resolve_decision(&json!({
-                "decision_id":stable["decision_id"],"stable_cell":null,
-            }))
-            .unwrap();
-        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
-            panic!("manual feeding must follow terminal A037");
-        };
-        let projected = work.final_work_projection(&branch.game).unwrap();
-        assert_eq!(
-            projected.public.players[0].supply.grain,
-            before.supply.grain + u32::from(confirmed)
-        );
-        assert_eq!(
-            projected.public.players[0].supply.wood,
-            before.supply.wood - u32::from(confirmed)
-        );
-        branch
-            .harvest(&json!({"feeding":FeedingPlan::default()}))
-            .unwrap();
-        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
-            panic!("manual breeding must follow");
-        };
-        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
-        let breeding = BreedingPlan::simple(&fed.players[0]);
-        branch.harvest(&json!({"breeding":breeding})).unwrap();
-        assert_eq!(branch.game.public.round, 8);
-        assert_eq!(
-            branch.game.public.players[0].bonus_points,
-            before.bonus_points + i32::from(confirmed)
-        );
-        assert_a037_session_replay(&mut branch);
-    }
-}
-
 #[test]
 fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::model::{House, RoundCard};
 
     let cards = card_set_for_game(4, true);
-    let ids = ["D081", "B016", "E013", "D111", "B055"];
+    let ids = ["D081", "B016", "E013", "D111", "B055", "C106"];
     let mut hands = vec![
         ids.map(str::to_owned).to_vec(),
         vec!["D163".to_owned()],
@@ -2975,7 +2758,8 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = match (seat, kind) {
                 (0, CardKind::MinorImprovement) => 3,
-                (0 | 1, CardKind::Occupation) => 6,
+                (0, CardKind::Occupation) => 5,
+                (1, CardKind::Occupation) => 6,
                 _ => 7,
             };
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
@@ -3089,6 +2873,18 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
         game.public.players[0].supply.stone, 3,
         "D081 rewarded the ordinary first renovation"
     );
+    // Spend the food from round 5's Resource Market on a second occupation.
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C106".into(),
+        },
+    );
+    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
+        work(&mut game, seat + 1, space, Detail::None);
+    }
     work(
         &mut game,
         0,
@@ -3097,16 +2893,17 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
             card_id: "B055".into(),
         },
     );
-    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
-        work(&mut game, seat + 1, space, Detail::None);
-    }
-    work(&mut game, 0, Space::Forest, Detail::None);
+    let stock = |game: &Game| game.public.card_accumulations[&0]["B055"][&crate::model::Good::Food];
+    assert_eq!(stock(&game), 3);
     for (seat, space) in other_spaces[3..].iter().copied().enumerate() {
         work(&mut game, seat + 1, space, Detail::None);
     }
     assert_eq!(game.public.round, 7);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
+        work(&mut game, seat + 1, space, Detail::None);
+    }
     assert_eq!(game.public.active_player, 0);
-    let stock = |game: &Game| game.public.card_accumulations[&0]["B055"][&crate::model::Good::Food];
     assert_eq!(
         stock(&game),
         2,
@@ -3115,7 +2912,7 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     let before = session.game.public.clone();
-    assert_eq!(before.players[0].supply.stone, 2);
+    assert_eq!(before.players[0].supply.stone, 3, "B055 costs no stone");
     assert_eq!(
         before.players[1].supply.stone, 2,
         "D163 did not react to the first clay renovation"
@@ -7372,6 +7169,299 @@ fn check_c016_harvest(session: Session, toolbox: bool) {
         )
         .unwrap();
         assert_eq!(replay.public, branch.game.public);
+    }
+}
+
+fn before_web_baking(owner: usize, last: bool, fences: bool) -> Session {
+    use crate::cards::{verified_band_c_cards, verified_basic_card_set, CardKind};
+    let mut set = verified_basic_card_set(2).unwrap();
+    if set.definition("C061").is_none() {
+        let card = verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C061")
+            .unwrap();
+        set.definitions.push(card);
+    }
+    let mut hands = vec![Vec::new(), Vec::new()];
+    if fences {
+        if set.definition("B026").is_none() {
+            set.definitions
+                .push(crate::cards::per_card_generated::b026::card_definition());
+        }
+        if set.definition("A030").is_none() {
+            let card = crate::cards::verified_band_a_cards()
+                .into_iter()
+                .find(|card| card.id == "A030")
+                .unwrap();
+            set.definitions.push(card);
+        }
+        hands[owner].extend(["A030".to_owned(), "B026".to_owned()]);
+    } else {
+        hands[owner].push("C061".to_owned());
+    }
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| {
+            !["C061", "A030", "B026"].contains(&card.id.as_str()) && card.kind == kind
+        });
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == owner && kind == CardKind::MinorImprovement {
+                6 - usize::from(fences)
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 0xA030,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, owner).unwrap();
+    let mut work = |space, detail| game.apply(Action { space, detail }).unwrap();
+    let minor = |id: &str| Detail::PlayMinor { card_id: id.into() };
+    if fences {
+        work(Space::MeetingPlace, minor("A030"));
+        work(Space::Fishing, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+        work(Space::DayLaborer, Detail::None);
+        work(Space::MeetingPlace, minor("B026"));
+        work(Space::Fishing, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+        work(Space::DayLaborer, Detail::None);
+        work(Space::Forest, Detail::None);
+    } else {
+        work(Space::ClayPit, Detail::None);
+        work(Space::Fishing, Detail::None);
+        work(Space::MeetingPlace, minor("C061"));
+        work(Space::Forest, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+        work(Space::Fishing, Detail::None);
+        work(Space::DayLaborer, Detail::None);
+        work(Space::Forest, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+    }
+    work(Space::Fishing, Detail::None);
+    work(Space::ClayPit, Detail::None);
+    if last {
+        work(Space::MeetingPlace, Detail::None);
+        work(Space::Fishing, Detail::None);
+    } else {
+        work(Space::Forest, Detail::None);
+    }
+    work(
+        Space::MajorImprovement,
+        Detail::Buy {
+            improvement: crate::model::Improvement::Fireplace2,
+            instant_bake: 0,
+        },
+    );
+    work(Space::Forest, Detail::None);
+    assert_eq!(game.public.active_player, owner);
+    assert_eq!(game.will_harvest_after_work(), last);
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+}
+
+fn web_exchange_bake_action() -> Action {
+    Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![],
+            bake: 1,
+        },
+    }
+}
+
+#[test]
+fn c061_live_exchange_replays_and_rejects_changed_terms() {
+    let mut session = before_web_baking(0, false, false);
+    session.play(&json!(web_exchange_bake_action())).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["source_card"], "C061");
+    let save = session.export_save().unwrap();
+    let mut changed = session.game.clone();
+    let PendingKind::AfterBakeBreadOptionalExchange { bonus_points, .. } =
+        &mut changed.pending.as_mut().unwrap().kind
+    else {
+        panic!("expected an exchange");
+    };
+    *bonus_points += 1;
+    assert!(Game::load_json(&changed.save_json().unwrap()).is_err());
+    for confirmed in [false, true] {
+        session.import_save(&save).unwrap();
+        assert_eq!(session.view()["decision"], offer);
+        session
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],"confirmed":confirmed}))
+            .unwrap();
+        let player = &session.game.public.players[0];
+        assert_eq!(player.bonus_points, i32::from(confirmed));
+        assert_eq!(player.supply.grain, u32::from(!confirmed));
+    }
+}
+
+#[test]
+fn final_bake_allows_cancel_and_cpu_declines_exchange_and_fences_before_harvest() {
+    for (owner, fences) in [(0, false), (1, false), (1, true)] {
+        let mut session = before_web_baking(owner, true, fences);
+        let before = session.game.public.clone();
+        if owner == 0 {
+            let action = json!(web_exchange_bake_action());
+            session.play(&action).unwrap();
+            let offer = session.view()["decision"].clone();
+            assert_eq!(offer["cancellable"], true);
+            assert!(session.export_save().is_err());
+            session
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"cancel":true}))
+                .unwrap();
+            assert_eq!(session.game.public, before);
+            session.play(&action).unwrap();
+            let id = session.view()["decision"]["decision_id"].clone();
+            session
+                .resolve_decision(&json!({"decision_id":id,"confirmed":true}))
+                .unwrap();
+        } else {
+            session.queue_or_apply(web_exchange_bake_action()).unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+            panic!("manual feeding must follow baking");
+        };
+        if fences {
+            let HarvestWork::PostWorkSequence { answers, .. } = work else {
+                panic!("expected the CPU baking sequence");
+            };
+            assert_eq!(
+                answers.as_slice(),
+                &[
+                    PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false },
+                    PendingResolution::AfterWorkerBuildFencesReplacement { detail: None },
+                ]
+            );
+        }
+        let preview = work.preview(&session.game, None).unwrap();
+        assert_eq!(preview.players[owner].supply.grain, owner as u32);
+        assert_eq!(session.game.public, before);
+        session
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+            panic!("manual breeding must follow feeding");
+        };
+        let fed = work.preview(&session.game, Some(feeding)).unwrap();
+        session
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(session.game.public.round, 5);
+        assert_eq!(
+            session.game.public.players[owner].bonus_points,
+            i32::from(owner == 0)
+        );
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+    }
+}
+
+fn a030_web_session() -> Session {
+    use crate::cards::{verified_basic_card_set, CardKind};
+
+    let mut set = verified_basic_card_set(2).expect("basic set");
+    if set.definition("A030").is_none() {
+        if let Some(a030) = crate::cards::verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A030")
+        {
+            set.definitions.push(a030);
+        }
+    }
+    let minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|d| d.kind == CardKind::MinorImprovement && d.id != "A030")
+        .map(|d| d.id.clone())
+        .collect();
+    let occupations: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|d| d.kind == CardKind::Occupation)
+        .map(|d| d.id.clone())
+        .collect();
+    let mut hands = vec![Vec::new(), Vec::new()];
+    hands[0].extend(minors[0..7].iter().cloned());
+    hands[1].extend(minors[7..14].iter().cloned());
+    hands[0].extend(occupations[0..7].iter().cloned());
+    hands[1].extend(occupations[7..14].iter().cloned());
+
+    // Seed 0xA030 reveals Grain Utilization in round 1 (same fixture as the
+    // per-card A030 tests); seat 0 owns A030 and a Fireplace 2 to bake with.
+    let config = Config {
+        players: 2,
+        seed: 0xA030,
+        additional_action_space_enabled: false,
+    };
+    let mut game = Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+        .expect("game setup");
+    game.public.players[0].played_cards.push("A030".into());
+    game.public.players[0]
+        .improvements
+        .push(crate::model::Improvement::Fireplace2);
+    game.public.players[0].supply.grain = 2;
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+}
+
+#[test]
+fn a030_web_after_bake_exchange_offer_can_confirm_or_decline() {
+    for accepted in [false, true] {
+        let mut session = a030_web_session();
+        session
+            .play(&json!({"space":Space::GrainUtilization,"detail":Detail::Sow { plantings: vec![], bake: 1 }}))
+            .unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "after_bake_bread_optional_exchange");
+        assert_eq!(offer["source_card"], "A030");
+        assert_eq!(offer["cancellable"], false);
+        assert_eq!(offer["give"], "grain");
+        assert_eq!(offer["give_amount"], 1);
+        assert_eq!(offer["receive"], "food");
+        assert_eq!(offer["receive_amount"], 2);
+        assert_eq!(offer["bonus_points"], 1);
+        let id = offer["decision_id"].as_u64().unwrap();
+        // Malformed answers are rejected without consuming the offer.
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id+1,"confirmed":true}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"confirmed":true,"extra":1}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"cancel":true}))
+            .is_err());
+        assert_eq!(session.view()["decision"], offer);
+
+        let grain_at_offer = session.game.public.players[0].supply.grain;
+        let food_at_offer = session.game.public.players[0].supply.food;
+        let bonus_at_offer = session.game.public.players[0].bonus_points;
+        session
+            .resolve_decision(&json!({"decision_id":id,"confirmed":accepted}))
+            .unwrap();
+        assert!(session.view()["decision"].is_null());
+        let owner = &session.game.public.players[0];
+        if accepted {
+            assert_eq!(owner.supply.grain, grain_at_offer - 1);
+            assert_eq!(owner.supply.food, food_at_offer + 2);
+            assert_eq!(owner.bonus_points, bonus_at_offer + 1);
+        } else {
+            assert_eq!(owner.supply.grain, grain_at_offer);
+            assert_eq!(owner.supply.food, food_at_offer);
+            assert_eq!(owner.bonus_points, bonus_at_offer);
+        }
     }
 }
 
@@ -12144,10 +12234,39 @@ fn c138_real_web_nonfinal_choice_and_native_pending_save() {
     let mut replay = Session::new(session.game.config.clone()).unwrap();
     replay.import_save(&saved).unwrap();
     assert_eq!(replay.view()["decision"], offer);
-    replay
-        .resolve_decision(&json!({"decision_id":offer["decision_id"],"choice":"grain"}))
-        .unwrap();
-    assert_eq!(replay.game.public.players[0].supply.grain, before + 1);
+    let id = offer["decision_id"].as_u64().unwrap();
+    for invalid in [
+        json!({"decision_id":id+1,"choice":"none"}),
+        json!({"decision_id":id,"choice":"buy_sheep"}),
+        json!({"decision_id":id}),
+        json!({"decision_id":id,"c060_build":null}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.export_save().unwrap(), saved);
+        assert_eq!(session.view()["decision"], offer);
+    }
+    let options = offer["options"].as_array().unwrap();
+    assert_eq!(options.len(), 4);
+    for choice in options
+        .iter()
+        .map(|option| option["choice"].as_str().unwrap())
+        .chain(["none"])
+    {
+        let input = json!({"decision_id":id,"choice":choice});
+        let mut branch = session.clone();
+        branch.resolve_decision(&input).unwrap();
+        assert_eq!(
+            branch.game.public.players[0].supply.grain,
+            before + u32::from(choice == "grain")
+        );
+        let mut restored = replay.clone();
+        restored.resolve_decision(&input).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+        restored
+            .import_save(&branch.export_save().unwrap())
+            .unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
 }
 
 #[test]
@@ -12209,12 +12328,14 @@ fn c138_real_web_final_worker_all_choices_precede_manual_harvest() {
     assert_eq!(offer["type"], "c138_day_laborer_choice");
     assert_eq!(offer["options"].as_array().unwrap().len(), 4);
     let id = offer["decision_id"].as_u64().unwrap();
+    let before_answer = session.game.save_json().unwrap();
     for invalid in [
         json!({"decision_id":id+1,"choice":"none"}),
         json!({"decision_id":id,"choice":"buy_sheep"}),
         json!({"decision_id":id}),
     ] {
         assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.save_json().unwrap(), before_answer);
         assert_eq!(session.view()["decision"], offer);
     }
     for (choice, animal, cost) in [
@@ -13288,13 +13409,27 @@ fn c060_web_before_bake_offer_builds_and_declines() {
     assert_eq!(view["options"], json!(["clay_oven", "stone_oven"]));
     let id = view["decision_id"].as_u64().unwrap();
 
-    let mut accept = session.clone();
-    accept
-        .resolve_decision(&json!({"decision_id": id, "c060_build": "clay_oven"}))
-        .unwrap();
-    assert!(accept.game.public.players[0]
-        .improvements
-        .contains(&Improvement::ClayOven));
+    let before = session.game.save_json().unwrap();
+    for invalid in [
+        json!({"decision_id":id+1,"c060_build":null}),
+        json!({"decision_id":id}),
+        json!({"decision_id":id,"c060_build":false}),
+        json!({"decision_id":id,"c060_build":"fireplace"}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.save_json().unwrap(), before);
+        assert_eq!(session.view()["decision"], view);
+    }
+    for (key, oven) in [
+        ("clay_oven", Improvement::ClayOven),
+        ("stone_oven", Improvement::StoneOven),
+    ] {
+        let mut accept = session.clone();
+        accept
+            .resolve_decision(&json!({"decision_id": id, "c060_build": key}))
+            .unwrap();
+        assert!(accept.game.public.players[0].improvements.contains(&oven));
+    }
 
     let mut decline = session.clone();
     decline
@@ -13304,6 +13439,123 @@ fn c060_web_before_bake_offer_builds_and_declines() {
         .improvements
         .contains(&Improvement::ClayOven));
     assert!(decline.game.public.players[0].supply.food > 0);
+}
+
+#[test]
+fn c060_web_real_before_bake_save_and_replay() {
+    use crate::cards::{card_set_for_game, per_card_generated::c060::card_definition, CardKind};
+
+    let mut set = card_set_for_game(2, true);
+    if set.definition("C060").is_none() {
+        set.definitions.push(card_definition());
+    }
+    set.definitions.sort_by_key(|card| card.id != "C060");
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in &mut hands {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 3600,
+        additional_action_space_enabled: true,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
+    for (space, detail) in [
+        (Space::ResourceMarket, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::ClayOven,
+                instant_bake: 0,
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "C060".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        // Playing C060 returned the Clay Oven. Buy a Fireplace in round 7
+        // so declining the Stone Oven still leaves a legal bake.
+        (Space::ClayPit, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+        let space = if game.public.used.contains(&Space::Forest) {
+            Space::Fishing
+        } else {
+            Space::Forest
+        };
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    let owner = &game.public.players[0];
+    assert!(owner.improvements.contains(&Improvement::Fireplace2));
+    assert!(!owner.improvements.contains(&Improvement::ClayOven));
+    let grain = owner.supply.grain;
+    game.apply_with_decisions(Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![],
+            bake: 1,
+        },
+    })
+    .unwrap();
+    let mut session = Session::new(config.clone()).unwrap();
+    session.game = game;
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c060_before_bake_build");
+    assert_eq!(offer["options"], json!(["stone_oven"]));
+    let id = offer["decision_id"].as_u64().unwrap();
+    let saved = session.export_save().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id,"c060_build":"clay_oven"}))
+        .is_err());
+    assert_eq!(session.export_save().unwrap(), saved);
+    for build in [json!("stone_oven"), Value::Null] {
+        let mut restored = Session::new(config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.view()["decision"], offer);
+        restored
+            .resolve_decision(&json!({"decision_id":id,"c060_build":build}))
+            .unwrap();
+        let mut replay = Session::new(config.clone()).unwrap();
+        replay
+            .import_save(&restored.export_save().unwrap())
+            .unwrap();
+        assert_eq!(replay.game.public.players[0].supply.grain, grain - 1);
+        assert_eq!(replay.game.public, restored.game.public);
+        assert_eq!(
+            replay.game.public.players[0]
+                .improvements
+                .contains(&Improvement::StoneOven),
+            !build.is_null()
+        );
+    }
 }
 
 #[test]
@@ -13411,4 +13663,582 @@ fn d016_web_stable_offer_builds_and_declines_before_sheep_market() {
         .unwrap();
     assert_eq!(decline.game.public.players[0].supply.wood, 1);
     assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
+}
+
+#[test]
+fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::Action;
+
+    let cards = card_set_for_game(4, true);
+    let featured = ["B048", "A101"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                pool.by_ref()
+                    .take(if seat == 0 { 6 } else { 7 })
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let config = Config {
+        players: 4,
+        seed: 48048,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), cards, hands, 0).unwrap();
+    let others = |game: &mut Game| {
+        for space in [Space::ClayPit, Space::Fishing, Space::ReedBank] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    };
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A101".into(),
+        },
+    })
+    .unwrap();
+    others(&mut game);
+    for space in [Space::Forest, Space::Copse, Space::Grove, Space::DayLaborer] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let request = |option: usize| {
+        json!({
+            "kind": "work", "space": Space::MeetingPlace,
+            "detail": {"PlayMinorCostOption": {"card_id": "B048", "cost_option": option}}
+        })
+    };
+    let before = session.game.save_json().unwrap();
+    assert_eq!(session.preview_action(&request(0)).unwrap()["legal"], true);
+    assert_eq!(session.preview_action(&request(1)).unwrap()["legal"], false);
+    assert!(session.play(&request(1)).is_err());
+    assert_eq!(session.game.save_json().unwrap(), before);
+
+    session
+        .game
+        .apply(Action {
+            space: Space::ResourceMarket,
+            detail: Detail::None,
+        })
+        .unwrap();
+    others(&mut session.game);
+    let wood = session.game.public.players[0].supply.wood;
+    assert!(wood >= 2);
+    assert_eq!(session.game.public.players[0].supply.stone, 1);
+    for (option, expected) in [(0, (wood - 2, 1)), (1, (wood, 0))] {
+        let mut branch = session.clone();
+        let input = request(option);
+        assert_eq!(branch.preview_action(&input).unwrap()["legal"], true);
+        branch.play(&input).unwrap();
+        let supply = &branch.game.public.players[0].supply;
+        assert_eq!((supply.wood, supply.stone), expected);
+        assert_eq!(
+            branch.game.public.card_accumulations[&0]["B048"][&Good::Food],
+            2
+        );
+        let saved = branch.export_save().unwrap();
+        let mut restored = session.clone();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
+}
+
+#[test]
+fn a015_build_stable_web_offer_and_resolution() {
+    use crate::model::{Config, Game, Good};
+
+    let config = Config {
+        seed: 42,
+        ..Config::default()
+    };
+    let set = crate::cards::card_set_for_game(2, true);
+    let mut game = Game::with_cards(config.clone(), set).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "A015");
+    }
+    game.cards.undealt.retain(|id| id != "A015");
+    game.public.players[0].played_cards.push("A015".into());
+    game.public.players[0].supply.set(Good::Wood, 4);
+    game.public.active_player = 0;
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "build_stable");
+    assert_eq!(decision["source_card"], "A015");
+    assert_eq!(decision["wood_cost"], 1);
+    let id = decision["decision_id"].as_u64().unwrap();
+    let sites = decision["valid_sites"].as_array().unwrap();
+    let index = sites.len() - 1;
+    let site = sites[index].as_u64().unwrap() as usize;
+    for bad in [
+        json!({"decision_id":id + 1,"build_stable_site":0}),
+        json!({"decision_id":id,"build_stable_site":sites.len()}),
+    ] {
+        assert!(session.resolve_decision(&bad).is_err());
+        assert_eq!(session.view()["decision"], decision);
+    }
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id":id,"build_stable_site":index}))
+        .unwrap();
+    assert_eq!(accept.game.public.players[0].supply.wood, 6);
+    assert!(accept.game.public.players[0].farm[site].stable);
+
+    session
+        .resolve_decision(&json!({"decision_id":id,"build_stable_site":null}))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].supply.wood, 7);
+    assert_eq!(session.game.public.players[0].occupied_stables(), 0);
+}
+
+#[test]
+fn a015_final_forest_choice_precedes_manual_harvest_and_replays() {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let mut set = card_set_for_game(2, true);
+    set.definitions.sort_by_key(|card| card.id != "A015");
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in &mut hands {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        seed: 42,
+        ..Config::default()
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "A015".into(),
+            },
+        ),
+        (Space::DayLaborer, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (Space::MeetingPlace, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.will_harvest_after_work());
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "build_stable");
+    assert!(session.view()["save_blocker"].is_string());
+    assert!(session.export_save().is_err());
+    for site in [Some(0), None] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({
+                "decision_id":offer["decision_id"],"build_stable_site":site
+            }))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding must follow the stable decision");
+        };
+        assert!(branch.view()["save_blocker"].is_string());
+        let preview = work.preview(&branch.game, None).unwrap();
+        let expected = usize::from(site.is_some());
+        assert_eq!(preview.players[0].occupied_stables(), expected);
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding must follow feeding");
+        };
+        assert!(branch.view()["save_blocker"].is_string());
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        assert_eq!(branch.game.public.players[0].occupied_stables(), expected);
+        assert!(branch.view()["save_blocker"].is_null());
+        let mut restored = session.clone();
+        restored
+            .import_save(&branch.export_save().unwrap())
+            .unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
+}
+
+/// Issue #3917: a card-triggered optional renovation (`PendingKind::Renovate`)
+/// reaches the human through the Web layer. A013 改築事業所 grants a free
+/// renovation at play time, so seat 0's MeetingPlace play pauses on the plain
+/// offer; the Web view must name it and both answers must resolve it.
+fn a013_web_renovation_offer_game(start: usize) -> (Config, Game) {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let config = Config {
+        players: 2,
+        seed: 13,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    assert!(
+        set.definition("A013").is_some(),
+        "A013 must be in the 2-player pool"
+    );
+    let named = ["A013"];
+    let mut hands = vec![vec!["A013".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(cards.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let game = Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, start)
+        .expect("A013 Web fixture");
+    (config, game)
+}
+
+#[test]
+fn a013_web_card_renovation_offer_confirms_and_declines() {
+    use crate::engine::Detail;
+    use crate::model::House;
+
+    let (config, mut game) = a013_web_renovation_offer_game(0);
+    for space in [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::Forest,
+        Space::ClayPit,
+    ] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    let mut session = Session::new(config).expect("web session");
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::MeetingPlace,
+            "detail": Detail::PlayMinor { card_id: "A013".to_owned() },
+        }))
+        .expect("A013 is playable at the MeetingPlace");
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "renovate_offer");
+    assert_eq!(decision["source_card"], "A013");
+    assert_eq!(decision["player"], 0);
+    assert_eq!(
+        decision["cost"],
+        serde_json::json!("free_building_resources")
+    );
+    assert_eq!(decision["target_house"], "clay");
+    assert_eq!(decision["payment"], json!([]));
+    assert_eq!(decision["pile_payment"], json!([]));
+    let id = decision["decision_id"].as_u64().expect("decision id");
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    let saved = session.export_save().unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], decision);
+    let before = session.game.public.players[0].supply.clone();
+
+    for bad in [
+        json!({"decision_id": id, "renovate_confirmed": true, "extra": 1}),
+        json!({"decision_id": id + 1, "renovate_confirmed": true}),
+        json!({"decision_id": id, "renovate_confirmed": "yes"}),
+    ] {
+        let mut rejected = session.clone();
+        assert!(rejected.resolve_decision(&bad).is_err());
+        assert_eq!(rejected.game.public.players[0].supply, before);
+        assert_eq!(rejected.game.public.players[0].house, House::Wood);
+    }
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "renovate_confirmed": true}))
+        .expect("confirming the card renovation resolves");
+    assert_eq!(accept.game.public.players[0].house, House::Clay);
+    // A013 pays no building resources and no reed for this renovation.
+    assert_eq!(accept.game.public.players[0].supply, before);
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "renovate_confirmed": false}))
+        .expect("declining the card renovation resolves");
+    assert_eq!(decline.game.public.players[0].house, House::Wood);
+    assert_eq!(decline.game.public.players[0].supply, before);
+    assert!(decline.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == "A013"));
+}
+
+#[test]
+fn a013_web_final_worker_renovation_precedes_feeding() {
+    use crate::model::House;
+
+    let (config, mut game) = a013_web_renovation_offer_game(1);
+    for round in 1..=4 {
+        for space in [Space::ClayPit, Space::Forest, Space::Fishing] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        if round < 4 {
+            game.apply(Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+    assert!(game.will_harvest_after_work());
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::MeetingPlace,
+            "detail": Detail::PlayMinor { card_id: "A013".to_owned() },
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "renovate_offer");
+    for confirmed in [true, false] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({
+                "decision_id": offer["decision_id"], "renovate_confirmed": confirmed,
+            }))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("expected manual feeding")
+        };
+        let preview = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            preview.players[0].house,
+            if confirmed { House::Clay } else { House::Wood }
+        );
+    }
+}
+
+#[test]
+fn b128_web_quotes_discounted_material_and_reed_before_confirmation() {
+    use crate::model::{House, Improvement, RoundCard, Tile};
+
+    let config = Config {
+        players: 3,
+        seed: 128,
+        additional_action_space_enabled: false,
+    };
+    let mut set = crate::cards::card_set_for_game(3, true);
+    if set.definition("B128").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("B128").unwrap());
+    }
+    let mut game = Game::with_cards(config.clone(), set).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "B128");
+    }
+    game.cards.undealt.retain(|id| id != "B128");
+    game.public.active_player = 0;
+    game.public.round = 2;
+    game.public.revealed = vec![RoundCard::MajorImprovement];
+    let owner = &mut game.public.players[0];
+    owner.played_cards.push("B128".into());
+    owner.farm[1].tile = Tile::Room;
+    owner.supply.clay = 3;
+    owner.supply.reed = 1;
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::MajorImprovement,
+            "detail": Detail::Buy { improvement: Improvement::Fireplace2, instant_bake: 0 },
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "renovate_offer");
+    assert_eq!(offer["source_card"], "B128");
+    assert_eq!(offer["target_house"], "clay");
+    assert_eq!(
+        offer["payment"],
+        json!([{"good":"clay","amount":1},{"good":"reed","amount":1}])
+    );
+    assert_eq!(offer["pile_payment"], json!([]));
+    let before = &session.game.public.players[0].supply;
+    assert_eq!((before.clay, before.reed), (1, 1));
+    session
+        .resolve_decision(&json!({
+            "decision_id": offer["decision_id"], "renovate_confirmed": true,
+        }))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.house, House::Clay);
+    assert_eq!((owner.supply.clay, owner.supply.reed), (0, 0));
+}
+
+#[test]
+fn c015_write_browser_fixtures() {
+    if let Some(dir) = std::env::var_os("AGRICOLA_C015_FIXTURE_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        for (name, final_worker) in [("normal", false), ("final", true)] {
+            let game = crate::cards::per_card_generated::c015::real_game_for_test(final_worker);
+            let mut session = Session::new(game.config.clone()).unwrap();
+            session.game = game;
+            let save = session.export_save().unwrap();
+            std::fs::write(
+                dir.join(format!("{name}.json")),
+                serde_json::to_vec(&save).unwrap(),
+            )
+            .unwrap();
+            let mut restored = Session::new(session.game.config.clone()).unwrap();
+            restored.import_save(&save).unwrap();
+            assert_eq!(restored.game.public, session.game.public);
+        }
+    }
+}
+
+#[test]
+fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
+    use crate::engine::AnimalPlan;
+    use crate::model::Animal;
+    let game = crate::cards::per_card_generated::c015::real_game_for_test(true);
+    let count = game.public.animal_accumulations[&Space::PigMarket];
+    let wood = game.public.players[0].supply.wood;
+    let mut plan = AnimalPlan::discard_all(Animal::Boar, count - 1);
+    plan.pet = true;
+    let action = json!({
+        "space": Space::PigMarket,
+        "detail": Detail::Animals(plan),
+    });
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.save_json().unwrap();
+    session.play(&action).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c015_fences");
+    assert_eq!(offer["source_card"], "C015");
+    assert_eq!(offer["cancellable"], true);
+    assert!(session.export_save().is_err());
+    let stale_id = offer["decision_id"].clone();
+    session
+        .resolve_decision(&json!({"decision_id":stale_id,"cancel":true}))
+        .unwrap();
+    assert_eq!(session.game.save_json().unwrap(), before);
+    session.play(&action).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_ne!(offer["decision_id"], stale_id);
+    let mut rejected = session.clone();
+    assert!(rejected
+        .resolve_decision(&json!({"decision_id":stale_id,"detail":null}))
+        .is_err());
+    assert_eq!(rejected.view()["decision"], offer);
+    for confirmed in [false, true] {
+        let mut branch = session.clone();
+        let detail = confirmed.then(|| Detail::Fence {
+            pastures: vec![vec![1]],
+        });
+        branch
+            .resolve_decision(&json!({
+                "decision_id": offer["decision_id"], "detail": detail,
+            }))
+            .unwrap();
+        if confirmed {
+            let placement = branch.view()["decision"].clone();
+            assert_eq!(placement["type"], "c015_market_placement");
+            assert_eq!(placement["amount"], count);
+            assert_eq!(
+                placement["player_projection"]["pastures"][0]["cells"],
+                json!([1])
+            );
+            assert_ne!(placement["decision_id"], offer["decision_id"]);
+            assert_eq!(branch.game.save_json().unwrap(), before);
+            let mut plan = AnimalPlan::discard_all(Animal::Boar, count - 1);
+            plan.to_pastures = vec![(0, 1)];
+            assert!(branch
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"plan":plan}))
+                .is_err());
+            assert_eq!(branch.view()["decision"], placement);
+            branch
+                .resolve_decision(&json!({"decision_id":placement["decision_id"],"plan":plan}))
+                .unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("C015 must finish the original final worker before manual feeding");
+        };
+        let preview = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            preview.players[0].supply.wood,
+            wood - if confirmed { 4 } else { 0 }
+        );
+        assert_eq!(preview.players[0].pastures.len(), usize::from(confirmed));
+        assert_eq!(preview.players[0].animal_count(Animal::Boar), 1);
+        assert_eq!(branch.game.save_json().unwrap(), before);
+        assert!(branch.export_save().is_err());
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding must follow feeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 10);
+        assert_eq!(
+            branch.game.public.players[0].pastures.len(),
+            usize::from(confirmed)
+        );
+        let save = branch.export_save().unwrap();
+        let mut restored = Session::new(branch.game.config.clone()).unwrap();
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
 }

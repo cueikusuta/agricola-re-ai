@@ -1324,7 +1324,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayCarriageTrip],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasUnplacedPerson,
+                },
+                CardEffect::OnPlayCarriageTrip,
+            ],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
