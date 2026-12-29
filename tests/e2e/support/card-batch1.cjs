@@ -9,7 +9,7 @@ const BUILDING_SPACES = [
   "western_quarry", "eastern_quarry",
 ];
 const IDLE_SPACES = [
-  "day_laborer", "fishing", "grain_seeds", "resource_market", "traveling_players",
+  "day_laborer", "fishing", "grain_seeds", "traveling_players",
   "meeting_place", "clay_pit", "reed_bank", "western_quarry", "eastern_quarry",
   "hollow", "copse", "grove", "forest",
 ];

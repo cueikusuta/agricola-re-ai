@@ -169,6 +169,10 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
         players: 2, cardIds: ["B124", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
       })).view;
       view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      view = (await playOccupationWithUi(page, "B124")).view;
+      assert.ok(owner(view).played_cards.includes("B124"));
       view = await advanceUntil(api, view, v => v.legal.includes("fencing"), v => idleAction(v));
       const before = owner(view);
       await reload(page);
@@ -190,7 +194,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       const api = apiFor(page);
       const setup = setupOccupation("E2E_SETUP", {wood: 4, food: 8, grain: 1});
       let view = (await dealWithCards(api, {
-        players: 2, cardIds: ["B130", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+        players: 3, cardIds: ["B130", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
       })).view;
       view = await lessonsRun(api, view, "E2E_SETUP");
       view = await advanceUntil(api, view, v => v.legal.includes("farmland"), v => idleAction(v));
@@ -459,14 +463,27 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     const {page, errors} = await newPage();
     try {
       const api = apiFor(page);
-      let view = (await dealWithCards(api, {players: 4, cardIds: ["D165"]})).view;
+      const setup = setupOccupation("E2E_SETUP", {wood: 6, clay: 6, reed: 3, stone: 4, food: 8});
+      let view = (await dealWithCards(api, {
+        players: 4, cardIds: ["D165", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
       view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
       await reload(page);
-      const played = await playOccupationWithUi(page, "D165");
-      view = played.view;
-      const above = ["lessons", "day_laborer", "forest", "clay_pit"];
+      view = (await playOccupationWithUi(page, "D165")).view;
+      const playNeighbor = async (space, current) => {
+        if (space === "major_improvement") {
+          const hint = current.detail_hints?.major_improvement?.improvements?.[0];
+          const improvement = typeof hint === "string" ? hint : "fireplace2";
+          return api("/api/play", {space, detail: {Buy: {improvement, instant_bake: 0}}});
+        }
+        if (space === "grain_utilization") {
+          return api("/api/play", {space, detail: {Sow: {plantings: [], bake: 0}}});
+        }
+        return api("/api/play", {space, detail: "None"});
+      };
       let done = false;
-      for (let step = 0; step < 320 && !done; step++) {
+      for (let step = 0; step < 400 && !done; step++) {
         if (view.harvest) {
           view = await finishHarvestApi(api, view);
           continue;
@@ -478,30 +495,30 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
         }
         const revealed = view.public.revealed || [];
         const index = revealed.indexOf("sheep_market");
-        if (index >= 0 && index < above.length) {
-          const neighbor = above[index];
-          const occupied = (view.public.used_by_player?.[0] ?? []).includes(neighbor);
-          if (occupied && view.legal.includes("sheep_market")) {
-            const sheep = view.public.animal_accumulations?.sheep_market ?? 0;
-            await reload(page);
-            await openSpace(page, "sheep_market");
-            await page.locator("#discard").fill(String(sheep || 1));
-            const used = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
-            assert.equal(owner(used.view).pet, "boar");
-            done = true;
-            break;
-          }
-          if (!occupied && view.legal.includes(neighbor) && view.legal.includes("sheep_market")) {
-            view = await api("/api/play", {space: neighbor, detail: "None"});
-            continue;
-          }
-          const action = idleAction(view, ["sheep_market", neighbor]);
-          assert.ok(action, "no idle action");
-          view = await api("/api/play", {space: action[0], detail: "None"});
+        const ours = view.public.used_by_player?.[0] ?? [];
+        const neighbors = index >= 0
+          ? [revealed[index - 1], revealed[index + 1]]
+              .filter(space => ["major_improvement", "grain_utilization"].includes(space))
+          : [];
+        const held = neighbors.find(space => ours.includes(space));
+        if (held && view.legal.includes("sheep_market")) {
+          const sheep = view.public.animal_accumulations?.sheep_market ?? 0;
+          await reload(page);
+          await openSpace(page, "sheep_market");
+          await page.locator("#discard").fill(String(sheep || 1));
+          const used = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
+          assert.equal(owner(used.view).pet, "boar");
+          done = true;
+          break;
+        }
+        const freeNeighbor = neighbors.find(
+          space => !ours.includes(space) && view.legal.includes(space));
+        if (freeNeighbor) {
+          view = await playNeighbor(freeNeighbor, view);
           continue;
         }
-        const action = idleAction(view, ["sheep_market"]);
-        assert.ok(action, "no idle action");
+        const action = idleAction(view, ["sheep_market", ...neighbors]);
+        assert.ok(action, `no idle action at round ${view.public.round}; legal=${JSON.stringify(view.legal)}`);
         view = await api("/api/play", {space: action[0], detail: "None"});
       }
       assert.ok(done, "D165 did not trigger within the step budget");
