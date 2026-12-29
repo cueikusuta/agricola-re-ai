@@ -778,6 +778,7 @@ impl HarvestWork {
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
                             || nail_basket_fences(p, 0)
+                            || cpu_nail_basket_default(p).is_some()
                             || b015_pasture_pending(p, 0)
                             || before_bake_bread_exchange_pending(p, 0)
                             || cpu_before_bake_bread_exchange_default(p).is_some()
