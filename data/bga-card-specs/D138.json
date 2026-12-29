@@ -140,6 +140,8 @@
     "checked_by": "AI source comparison (Issue #2262 implementation)",
     "checked_on": "2026-12-26",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Implemented and verified on the normal play path (Issue #2262, successors of PRs #1613/#2163). CardEffect::AfterWorkerAnimalSpaceLeaveOne in verified_band_d_cards (3+ players, free, 0 VP): using Sheep/Pig/Cattle Market with exactly 1 animal offers an optional decision; accepting leaves that animal on the space, removes the normally-taken animal from the player, places 1 same-kind animal from the common supply, and gains 3 food + 1 grain (src/card_events/worker.rs handle_after_worker_animal_space_leave_one / animal_space_leave_one resolution). Declining takes the animal normally. Two animals do not trigger. Sources: ledger card_text (data/bga-card-base-ledger.csv D138, primary), BGA wiki ?p=2783 (non-official), Unofficial Compendium v4.1 p.41 (non-official), BGA #75103 optional choice (platform). Contract cases in data/bga-card-tests/D138.json are covered by normal-path scenario tests in src/cards/band_d_tests.rs."
   }
 }

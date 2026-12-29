@@ -112,6 +112,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Using Reed Bank grants +1 grain; using Grain Seeds grants +1 reed. Verified against Compendium v4.1 and BGA #133097."
   }
 }
