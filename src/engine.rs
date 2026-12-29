@@ -64,7 +64,7 @@ pub(crate) use improvements::{
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space_with_e123_stack, buy_improvement_with_e123_stack,
-    can_buy, major_cost_with_cards, PurchaseArgs,
+    buy_major_pair, can_buy, major_cost_with_cards, PurchaseArgs,
 };
 pub use replay::expected_active_player;
 pub use types::*;
@@ -3022,7 +3022,7 @@ impl Game {
         player: usize,
         payload: crate::sow_hooks::SowPayload,
     ) -> Result<()> {
-        crate::card_events::dispatch_after_sow_with_payload(
+        crate::card_events::dispatch_after_sow_with_payload_and_pause(
             &self.card_set,
             player,
             Some(&payload),
@@ -3979,6 +3979,57 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        // C056 給餌柵 (Feed Fence): the owner chooses explicitly whether one
+        // stable of this Build action is paid with 1 clay instead of 2 wood.
+        // The choice pauses before execution and resumes with the recorded
+        // ConstructionPayment, so neither path silently spends clay.
+        if allow_pause
+            && self.pending.is_none()
+            && action.space == Space::FarmExpansion
+            && self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "C056")
+        {
+            if let Detail::Build { stables, .. } = &action.detail {
+                if !stables.is_empty() {
+                    let owner = &self.public.players[player];
+                    let can_clay = owner.supply.clay >= 1;
+                    let can_wood = owner.supply.wood >= 2 * stables.len() as u32;
+                    if can_clay || can_wood {
+                        let payload = serde_json::json!({
+                            "type": "c056_stable_cost_choice",
+                            "can_clay": can_clay,
+                            "can_wood": can_wood,
+                        });
+                        let decision = crate::pending::PendingDecision::new(
+                            0,
+                            player,
+                            crate::pending::PendingKind::Custom {
+                                source_card: "C056".into(),
+                                payload: payload.clone(),
+                            },
+                            String::new(),
+                            payload,
+                        );
+                        crate::a144_milestone::settle(&mut next, &a144_before);
+                        return self.commit_before_work_pause_decision(
+                            next,
+                            Box::new(decision),
+                            player,
+                            &action,
+                            &forced,
+                            &forced_breeding,
+                            0,
+                            crate::pending::BeforeWorkStage::Actor,
+                            0,
+                            before,
+                            record,
+                        );
+                    }
+                }
+            }
+        }
         // Before-work card triggers (e.g., D017 Drill Harrow: optional plow before
         // unconditional Sow). Runs BEFORE `execute_work` so the action sees the
         // modified board/supply after resolution.
@@ -4292,6 +4343,7 @@ impl Game {
                             && crate::returning_home::is_returning_home_choice_offer(pending))
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
+                        || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
                         || pending.d115_sow_options().is_some())
                 {
@@ -4370,6 +4422,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.is_e027_after_harvest_deposit()
                     || pending.c071_sow_options().is_some()
                     || pending.d115_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())

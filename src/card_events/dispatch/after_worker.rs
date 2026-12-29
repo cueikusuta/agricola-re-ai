@@ -538,6 +538,12 @@ fn dispatch_after_worker_any_player(
                         if c151_grants_sow_action(actor, card_owner, space) {
                             let owner = &mut players[card_owner];
                             owner.granted_sow_actions = owner.granted_sow_actions.saturating_add(1);
+                            if crate::engine::can_sow(owner) {
+                                owner.granted_actions.push(crate::model::GrantedAction {
+                                    kind: "sow".to_string(),
+                                    source_card: "C151".to_string(),
+                                });
+                            }
                         }
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {

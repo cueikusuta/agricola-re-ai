@@ -378,6 +378,12 @@ pub enum Detail {
     /// serialized details stay unchanged.
     #[serde(rename = "substitute_bake_bread", alias = "SubstituteBakeBread")]
     SubstituteBakeBread,
+    /// D026 大工の敷地 (Carpenter's Yard): build Joinery and Well together
+    /// with one Major Improvement action, paying both printed costs at once.
+    /// Appended at the enum tail so existing serialized details are unchanged.
+    BuyPair {
+        improvements: [Improvement; 2],
+    },
 }
 
 impl Detail {
@@ -428,6 +434,13 @@ pub enum ConstructionPayment {
     /// tail so existing serialized payments stay unchanged.
     JobContractUseLessons {
         second: Box<Action>,
+    },
+    /// C056 給餌柵 (Feed Fence): the owner's explicit once-per-build alternate
+    /// stable payment (1 clay instead of 2 wood). `use_clay == false` records
+    /// the deliberate wood payment so the engine does not re-offer it.
+    C056StablePayment {
+        #[serde(default)]
+        use_clay: bool,
     },
 }
 

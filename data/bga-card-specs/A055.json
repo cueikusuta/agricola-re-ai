@@ -107,7 +107,7 @@
     "checked_by": "Japanese card face, AgricolaDB transcription, BGA Wiki and Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-18",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "The Japanese card face shows two required resources (1 wood and 1 clay, not an alternative). There is no prerequisite or printed point value. The effect is 1 food after each own major or minor improvement, including this card. Standard 2-4 player definitions are unchanged. Issue #91 tracks source review; no verification ledger entry is changed here."
   }

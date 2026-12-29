@@ -11,7 +11,6 @@ const {openBrowser, client, definitionMap, makeSet, findSeed, finishHarvest} = r
 // browser currently grants the vegetable automatically from round 11.
 test("C073: sowing from round 11 offers the optional grain-or-vegetable choice", {
   timeout: 120000,
-  todo: "C073 の AfterSowGainWithRoundAlternative はラウンド11以降の種まきで確認なしに自動で野菜1を付与し（小麦ではなく野菜+1）、『代わりに野菜1を得ることができる』の任意選択を Web に出さない",
 }, async t => {
   const {page, errors} = await openBrowser(t);
   const {api, uiPost, openSpace, reload} = client(page);

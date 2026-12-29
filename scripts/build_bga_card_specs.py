@@ -2447,7 +2447,7 @@ CARDS = {
                                        improvements=["joinery", "well"])],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action. Only the Minor-action clause is implemented (PassiveRule::AllowMajorViaMinor); the both-at-once Major-action clause is not implemented yet.",
+        "notes": "Joinery and Well may be built with a Minor Improvement action (PassiveRule::AllowMajorViaMinor). Both may also be built together with one Major Improvement action: Detail::BuyPair builds the pair on Space::MajorImprovement for the sum of both printed costs, with each build running the normal improvement hooks. Covered by tests/d026_e024_major_via_minor.rs.",
  "implementation_status": "in_progress",
         "tests": [
             case("D026-normal", {"hand": ["joinery"]}, {"use_space": "minor_improvement"},
