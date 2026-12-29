@@ -393,6 +393,8 @@ mod tests {
                             && player.supply.clay >= 2
                             && player.supply.reed >= 2
                             && game.public.active_player == 0
+                            // Assert placement counters before round cleanup resets them.
+                            && game.public.workers_placed[0] + 1 < game.public.work_quota[0]
                             && game.legal_spaces().contains(&Space::DayLaborer)
                     };
                     if ready {
