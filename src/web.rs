@@ -36,7 +36,9 @@ mod decisions;
 mod draft_save;
 mod mushroom;
 mod paid_plow;
-use decisions::{c060_answer, c060_before_bake_offer, c138_answer, c138_offer};
+use decisions::{
+    b087_answer, b087_offer, c060_answer, c060_before_bake_offer, c138_answer, c138_offer,
+};
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
@@ -789,6 +791,7 @@ impl HarvestWork {
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
+                            || p.is_b087_build_or_renovate_offer()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
@@ -1315,6 +1318,12 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| p.is_c138_day_laborer_offer())
     {
         return game.preview_resume_c138_choice(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| p.is_b087_build_or_renovate_offer())
+    {
+        return game.preview_resume_b087_choice(choice, space);
     }
     if game
         .pending()
@@ -2316,6 +2325,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = b087_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = e167_offer(decision, id) {
         return Some(offer);
     }
@@ -2619,6 +2631,11 @@ impl Session {
             Some("c138_day_laborer_choice") => c138_answer(
                 input,
                 game.pending().ok_or("日雇いの選択がありません。")?,
+                *id,
+            )?,
+            Some("b087_build_or_renovate") => b087_answer(
+                input,
+                game.pending().ok_or("日雇い農夫の選択がありません。")?,
                 *id,
             )?,
             Some("e167_dairy_crier") => e167_answer(
@@ -4597,6 +4614,11 @@ impl Session {
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_c138_day_laborer_offer() => {
                     c138_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && pending.is_b087_build_or_renovate_offer() =>
+                {
+                    b087_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
+                }
                 PendingKind::Custom { .. } if e167_offer(pending, pending.id).is_some() => {
                     e167_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -6250,7 +6272,9 @@ impl Session {
             }
         }
         if projection.pending().is_some_and(|p| {
-            c138_offer(p, p.id).is_some() || renovate_offer_view(&projection, p, p.id).is_some()
+            c138_offer(p, p.id).is_some()
+                || b087_offer(p, p.id).is_some()
+                || renovate_offer_view(&projection, p, p.id).is_some()
         }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -8233,6 +8257,9 @@ impl Session {
             }
             _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
+            _ if pending.is_b087_build_or_renovate_offer() => {
+                b087_answer(input, pending, pending.id)?
+            }
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?
             }

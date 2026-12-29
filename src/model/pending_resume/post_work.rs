@@ -499,6 +499,7 @@ impl Game {
                             worker_ordinal: 0,
                             animal_accumulations_mut: None,
                             space_extra_goods: None,
+                            card_stacks: Some(&next.public.card_stacks),
                             player_count: next.public.players.len(),
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
@@ -674,6 +675,7 @@ impl Game {
                         worker_ordinal: 0,
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
+                        card_stacks: Some(&next.public.card_stacks),
                         player_count: next.public.players.len(),
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
@@ -782,6 +784,7 @@ impl Game {
                         worker_ordinal: 0,
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
+                        card_stacks: Some(&next.public.card_stacks),
                         player_count: next.public.players.len(),
                     };
                     // Interrupt phase (resume only for an Interrupt-phase pause).
@@ -889,6 +892,7 @@ impl Game {
                         worker_ordinal: placement.map_or(0, |p| p.ordinal),
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
+                        card_stacks: Some(&next.public.card_stacks),
                         player_count: next.public.players.len(),
                     };
                     let sow_detail = if matches!(

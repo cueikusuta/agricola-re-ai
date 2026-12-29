@@ -200,6 +200,12 @@ pub enum Continuation {
         #[serde(deserialize_with = "deserialize_boxed_previous_player")]
         previous: Box<Player>,
         resume_interrupt: bool,
+        /// B087 日雇い農夫: the chain to resume once the renovation phases are
+        /// done (the Day Laborer work step that offered the renovation).
+        /// `None` keeps the original free-renovation behaviour; the field is
+        /// skipped when absent so existing saves keep their exact bytes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<Box<Continuation>>,
     },
     /// Work-phase gains have settled. Start returning home after the room decision.
     AfterWorkPhaseRooms,
@@ -1301,6 +1307,18 @@ impl PendingDecision {
                 == Some("e167_dairy_crier")
     }
 
+    /// B087 日雇い農夫 (Cottager): the owner's build-1-room-or-renovate choice
+    /// after using Day Laborer.
+    pub(crate) fn is_b087_build_or_renovate_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B087"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("b087_build_or_renovate")
+        )
+    }
+
     /// C138 家畜餌やり (Animal Feeder): the owner's one-of-four choice after
     /// using Day Laborer (sheep, grain, buy boar, buy cattle).
     pub(crate) fn is_c138_day_laborer_offer(&self) -> bool {
@@ -2042,6 +2060,50 @@ impl PendingKind {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "choice": choice }),
                 })
+            }
+            // B087 日雇い農夫 (Cottager): both options pay the normal cost, so
+            // the one-shot headless path takes the first available option in
+            // printed order (build 1 room, then renovate); interactive callers
+            // still get the owner's choice.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B087"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("b087_build_or_renovate") =>
+            {
+                let can_build = payload
+                    .get("can_build_room")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let can_renovate = payload
+                    .get("can_renovate")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                // `build_sites` is stamped only after each site has passed the
+                // same paid-room probe used by resolution. Never fall back to
+                // the raw candidate list here: doing so could select an
+                // unaffordable site and strand the headless action.
+                let first_affordable_site = if can_build {
+                    payload
+                        .get("build_sites")
+                        .and_then(serde_json::Value::as_array)
+                        .and_then(|sites| sites.first().and_then(serde_json::Value::as_u64))
+                } else {
+                    None
+                };
+                let (choice, site) = if let Some(site) = first_affordable_site {
+                    ("build_room", Some(site))
+                } else if can_renovate {
+                    ("renovate", None)
+                } else {
+                    ("none", None)
+                };
+                let mut body = serde_json::json!({ "choice": choice });
+                if let Some(site) = site {
+                    body["site"] = serde_json::json!(site);
+                }
+                Some(PendingResolution::Custom { payload: body })
             }
             // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
             // moves one standing item to the owner, so the one-shot headless

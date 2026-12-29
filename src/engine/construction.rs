@@ -1051,7 +1051,7 @@ fn build_room_paid_at_round_preference(
     )
 }
 
-fn build_room_paid_at_round_preference_with_e123_stack(
+pub(crate) fn build_room_paid_at_round_preference_with_e123_stack(
     p: &mut Player,
     i: usize,
     selected: Option<&crate::cards::CardSet>,

@@ -264,6 +264,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
         | CardEffect::AfterWorkerDayLaborerChoice { .. }
+        | CardEffect::AfterWorkerDayLaborerBuildOrRenovate { .. }
         | CardEffect::AfterWorkerGainPerAnimal { .. }
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }

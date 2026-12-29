@@ -547,6 +547,11 @@
       "tag": "after_worker_choice_gain"
     },
     {
+      "variant": "AfterWorkerDayLaborerBuildOrRenovate",
+      "phase": "after",
+      "tag": "after_worker_day_laborer_build_or_renovate"
+    },
+    {
       "variant": "AfterWorkerDayLaborerChoice",
       "phase": "after",
       "tag": "after_worker_day_laborer_choice"

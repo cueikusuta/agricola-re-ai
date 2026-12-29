@@ -1039,6 +1039,23 @@ impl Game {
         previous: &Player,
         phase: crate::card_effect_meta::TriggerPhase,
     ) -> Result<crate::pending::Transition> {
+        self.advance_renovation_phases(player, previous, phase, None)
+    }
+
+    /// The canonical renovation After/Interrupt phases, optionally handing the
+    /// turn back to `parent` when they finish. B087 日雇い農夫 uses this: its
+    /// renovation is chosen during the Day Laborer work step, so the ordinary
+    /// post-work `AfterClayConstruction` scan has already passed and the
+    /// renovation's own triggers (`AfterRenovationGain` and friends) must be
+    /// re-run here. `parent` is the Day Laborer continuation, resumed after the
+    /// phases so the work action's worker commit still happens exactly once.
+    pub(crate) fn advance_renovation_phases(
+        &mut self,
+        player: usize,
+        previous: &Player,
+        phase: crate::card_effect_meta::TriggerPhase,
+        parent: Option<Box<crate::pending::Continuation>>,
+    ) -> Result<crate::pending::Transition> {
         use crate::pending::{Continuation, PendingKind, Transition};
         let transition = crate::card_events::dispatch_clay_construction_phases(
             &self.card_set,
@@ -1059,6 +1076,7 @@ impl Game {
             &mut self.pending,
             true,
             Some(phase),
+            &self.public.card_stacks,
         )?;
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);
@@ -1089,6 +1107,7 @@ impl Game {
             player,
             previous: Box::new(previous.clone()),
             resume_interrupt,
+            parent,
         };
         self.pending = Some((*child).clone());
         Ok(Transition::Paused(child))

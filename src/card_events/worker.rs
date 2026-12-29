@@ -735,6 +735,88 @@ pub(super) fn handle_after_worker_day_laborer_choice(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// B087 日雇い農夫 (Cottager): after the owner uses the Day Laborer space, the
+// owner may build exactly `max_rooms` room (printed: 1) at the normal payment,
+// or renovate once at the normal payment. Both options are gated on the normal
+// affordability/site checks at offer time; the stamped `can_*` flags gate the
+// resolution again (`model::pending_resume`). A decline (`none`) changes
+// nothing, and when neither option is available no decision is offered.
+pub(super) fn handle_after_worker_day_laborer_build_or_renovate(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    max_rooms: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(Space::DayLaborer) {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let player: &Player = ctx.player;
+    // Exactly one room is printed. Only sites that are legal right now can be
+    // built by this grant; `room_build_candidates` also lists cells that would
+    // become reachable through further builds, which a single room cannot use.
+    let build_sites: Vec<usize> = if max_rooms == 1 {
+        crate::engine::room_build_candidates(player)
+            .into_iter()
+            .filter(|&site| crate::engine::room_build_site_available(player, site))
+            .filter(|&site| {
+                // Probe every legal site, not just the first one. Site order is
+                // not an affordability order: a later site must remain offered
+                // when the first legal site cannot be paid for. Each probe uses
+                // a cloned player and stack registry so E123 payment is tested
+                // without consuming the live stack.
+                let mut projected = player.clone();
+                let mut trial_stacks = ctx.card_stacks.cloned().unwrap_or_default();
+                crate::engine::build_room_paid_at_round_preference_with_e123_stack(
+                    &mut projected,
+                    site,
+                    Some(ctx.card_set),
+                    Some(ctx.round),
+                    false,
+                    &mut trial_stacks,
+                )
+                .is_ok()
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    // The payload now contains exactly the currently legal and affordable
+    // sites. Resolution repeats the real payment on the chosen site.
+    let can_build_room = !build_sites.is_empty();
+    let can_renovate = {
+        let mut projected = player.clone();
+        let mut trial_stacks = ctx.card_stacks.cloned().unwrap_or_default();
+        crate::engine::settle_renovation_decision_with_e123_stack(
+            &mut projected,
+            ctx.card_set,
+            crate::cards::RenovateCost::Normal,
+            None,
+            &crate::pending::PendingResolution::Renovate { confirmed: true },
+            &mut trial_stacks,
+        )
+        .is_ok()
+    };
+    if !can_build_room && !can_renovate {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "b087_build_or_renovate",
+        "card": card_id,
+        "max_rooms": max_rooms,
+        "can_build_room": can_build_room,
+        "can_renovate": can_renovate,
+        "build_sites": build_sites,
+        "owner": owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // B147 緑衣の狩人: after the owner uses `space` (a wood accumulation space —
 // Forest / Copse / Grove), the owner MAY pay `pay_amount` of `pay_good` (1
 // grain) to gain `amount` of `animal` (1 boar).

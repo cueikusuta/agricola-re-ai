@@ -1088,7 +1088,7 @@ impl Game {
             .iter()
             .copied()
             .find(|&i| !previous.improvements.contains(&i));
-        let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
+        let result = crate::card_events::dispatch_clay_construction_phases(
             &self.card_set,
             player,
             previous,
@@ -1106,6 +1106,8 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            None,
+            &self.public.card_stacks,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((

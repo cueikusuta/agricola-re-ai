@@ -17,14 +17,15 @@ pub(crate) use construction::available_field;
 pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
-    action_renovation_payment, build_free_stable, build_room_with_payment,
+    action_renovation_payment, build_free_stable,
+    build_room_paid_at_round_preference_with_e123_stack, build_room_with_payment,
     build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
     build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
     can_renovate_with_cost, check_wood_sites, default_room_build_sites,
     free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
-    renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
-    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
-    work_renovation_quotes, ConstructionQuote,
+    renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates,
+    room_build_site_available, room_quote, settle_renovation_decision_with_e123_stack,
+    stable_site_available, take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -594,6 +595,7 @@ impl PostWorkStamp {
         if space == Space::Fishing && pending.is_b060_fishing_offer() {
             Self::B060
         } else if crate::paper_knife::web_offer(pending).is_some()
+            || pending.is_b087_build_or_renovate_offer()
             || (pending
                 .context
                 .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
