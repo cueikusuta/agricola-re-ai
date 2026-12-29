@@ -213,6 +213,12 @@ impl RegisteredCard {
                     | StartRoundCopyUnusedRoundSpace { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // E026 now has a live work-phase-end offer
+                    // (`crate::e026_sundial`), but keeping it out of the
+                    // shared deal pools preserves the seeded M1/M2/M7
+                    // benchmark distributions; pool inclusion is a separate
+                    // change.
+                    | WorkPhaseEndOfferSow { .. }
             )
         })
     }
