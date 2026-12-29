@@ -202,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn c069_is_rejected_after_placement_until_own_turn_returns() {
+    fn c069_is_accepted_after_placement_on_another_players_turn() {
         let mut game = game_with_c069();
         game.apply(Action {
             space: Space::DayLaborer,
@@ -210,16 +210,9 @@ mod tests {
         })
         .expect("player 0 places a worker");
         assert_eq!(game.public.active_player, 1);
-        assert_rejected(&mut game);
-
-        game.apply(Action {
-            space: Space::GrainSeeds,
-            detail: Detail::None,
-        })
-        .expect("player 1 places a worker");
-        assert_eq!(game.public.active_player, 0);
+        assert!(game.legal_anytime_actions(0).contains(&replace_action(2)));
         game.apply_free(0, replace_action(2))
-            .expect("C069 replacement should succeed on the next own turn");
+            .expect("C069 is printed at any time, including another player's turn");
         assert_replaced(&game);
     }
 
