@@ -394,6 +394,72 @@ impl Game {
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
                                 }
+                                if card_index >= prev_len
+                                    && matches!(
+                                        effect,
+                                        crate::cards::CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                                    )
+                                {
+                                    // C146 工房の助手: re-derive the on-play
+                                    // pair placement here for the same reason
+                                    // E022/E138 are re-derived above. When an
+                                    // earlier play-time pause pre-empts
+                                    // `dispatch_play`'s dedicated placement
+                                    // scan — e.g. B109 紙すき stamps its
+                                    // optional-pay offer into the single
+                                    // pending slot first — the placement
+                                    // decision is never created on the fresh
+                                    // path, and the generic on-play scan stays
+                                    // dormant for this effect. Re-deriving it
+                                    // on resume (once per play: the resume
+                                    // position skips this effect afterwards,
+                                    // and already-stored pairs suppress it)
+                                    // keeps the printed placement from being
+                                    // lost in that combination.
+                                    let already_stored = next
+                                        .public
+                                        .card_storage(player, card_id)
+                                        .is_some_and(|storage| !storage.pairs.is_empty());
+                                    let count = crate::cards::improvement_count_in_front(
+                                        &card_set,
+                                        &players[player],
+                                    )
+                                    .min(6) as usize;
+                                    if !already_stored && count > 0 {
+                                        let dec = crate::pending::PendingDecision::new(
+                                            0,
+                                            player,
+                                            crate::pending::PendingKind::PlaceResourcePairsOnCard {
+                                                source_card: card_id.clone(),
+                                                candidate_pairs:
+                                                    crate::cards::C146_RESOURCE_PAIRS.to_vec(),
+                                                count,
+                                            },
+                                            String::new(),
+                                            serde_json::json!({
+                                                "card": card_id,
+                                                "card_index": card_index,
+                                                "effect_index": effect_index,
+                                                "phase": "Interrupt",
+                                            }),
+                                        );
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        return self.commit_second_pause(
+                                            next,
+                                            &dec,
+                                            player,
+                                            step,
+                                            &completion,
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
@@ -1399,6 +1465,16 @@ impl Game {
                 || matches!(
                     &p.kind,
                     crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
+                )
+                // C146 工房の助手: the pair claim belongs to the card owner
+                // (another seat), not to the renovating actor. Without this
+                // preservation the manual re-offer in `resume_post_work`
+                // (scan-pause path) would stamp the actor as decider and
+                // the claim could never move a pair out of the owner's
+                // storage.
+                || matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::ClaimPlacedResourcePair { .. }
                 )
                 || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
             {
