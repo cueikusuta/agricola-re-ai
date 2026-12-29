@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-26",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=2847）: 事前割引（discount_cost）ではなく、アクションスペース「農場拡充」を使用するか大小進歩を建設した自分の手番の終わりに、それらのアクションで実際に支払った木材2につき木材1（切り捨て）を払い戻す効果。全額の木材を先に支払えることが前提。旧specの passive discount_cost 表現は誤りのため effects=null に戻してフェイルクローズ化。残課題は V01（on_turn_end）および V02（対象アクションで当該手番に支払った木材総数カウント）の語彙・エンジン基盤不足。 PR #3420: paid wood is accumulated at payment sites and settled once at turn end. See unresolved_fields for remaining boundaries."
   }
 }
