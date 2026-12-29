@@ -83,6 +83,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types (both enforced)."
+    "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types (both enforced).",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed"
   }
 }

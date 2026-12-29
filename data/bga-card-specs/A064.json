@@ -118,6 +118,8 @@
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-12-17",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Printed cost line 「1 木,4 レンガ/2 石」 follows the wiki's comma/slash cost convention (A055 '1 木,1 レンガ' = wood 1 + clay 1; C044 '2 木/2 レンガ,1 葦' = 1 reed plus a choice of 2 wood or 2 clay), so the base resource cost IS stated: 1 wood plus a choice of 4 clay or 2 stone. Field phase: 1 food per grain field harvested (shared GrainFieldsGrowing count)."
   }
 }

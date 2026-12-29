@@ -82,6 +82,8 @@
     "checked_by": "Lane-C C4-2 Issue #1327: ledger + BGA wiki re-check (https://agricola.cloudfree.jp/?p=2832 re-fetched 2026-12-18)",
     "checked_on": "2026-12-18",
     "implementation_status": "tested",
-    "notes": "任意・柵建設1動作につき厩1棟（柵の本数によらない）。追加木材0。人数2/3/4人可。data/bga-card-tests/D089.json の誤契約（柵3本で厩3棟）は柵3本で厩1棟へ修正済み。"
+    "notes": "任意・柵建設1動作につき厩1棟（柵の本数によらない）。追加木材0。人数2/3/4人可。data/bga-card-tests/D089.json の誤契約（柵3本で厩3棟）は柵3本で厩1棟へ修正済み。",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed"
   }
 }

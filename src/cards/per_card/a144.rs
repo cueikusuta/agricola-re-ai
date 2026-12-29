@@ -157,7 +157,9 @@ mod tests {
             .find(|line| line.starts_with("A144,"))
             .expect("A144 row must exist in data/bga-card-base-ledger.csv");
         let cols: Vec<&str> = ledger_row.split(',').collect();
-        assert_eq!(cols.len(), 33, "ledger columns for A144: {ledger_row}");
+        assert_eq!(cols.len(), 35, "ledger columns for A144: {ledger_row}");
+        assert_eq!(cols[33], "not_run", "web_test_status");
+        assert_eq!(cols[34], "passed", "simulator_test_status");
         assert_eq!(cols[0], "A144");
         assert_eq!(cols[1], "A");
         assert_eq!(cols[2], "occupation");
