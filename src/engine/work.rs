@@ -2187,6 +2187,7 @@ impl Game {
                             | Detail::Buy { .. }
                             | Detail::BuyDetailed { .. }
                             | Detail::BuyWithMode { .. }
+                            | Detail::BuyPair { .. }
                     )
                     | (
                         Space::HouseRedevelopment,
@@ -3727,6 +3728,49 @@ impl Game {
                         &mut self.public.players,
                         *improvement,
                     )?;
+                }
+                Detail::BuyPair { improvements } => {
+                    if !crate::cards::major_pair_build_allowed(
+                        &self.card_set,
+                        &self.public.players[id].played_cards,
+                        *improvements,
+                    ) {
+                        return Err(
+                            "building Joinery and Well together requires a played D026 大工の敷地"
+                                .into(),
+                        );
+                    }
+                    let p = &mut self.public.players[id];
+                    buy_major_pair(
+                        p,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
+                        self.public.round,
+                        *improvements,
+                        substitution_plan,
+                        &self.card_set.definitions,
+                        &mut self.public.card_stacks,
+                    )?;
+                    for &improvement in improvements.iter() {
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                improvement,
+                            ),
+                            None,
+                        );
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            improvement,
+                        )?;
+                    }
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
                 Detail::None if self.b103_owner(id) => {

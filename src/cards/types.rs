@@ -1643,6 +1643,28 @@ pub fn major_via_minor_allowed(
     major_via_minor_allowed_for_defs(&card_set.definitions, played_cards, improvement)
 }
 
+/// D026 大工の敷地 (Carpenter's Yard): a played passive that names exactly
+/// Joinery and Well also allows building both with a single Major Improvement
+/// action. Cards whose scope is `Any` (E024 野心) do not grant this pair.
+pub fn major_pair_build_allowed(
+    card_set: &CardSet,
+    played_cards: &[String],
+    improvements: [Improvement; 2],
+) -> bool {
+    if !(improvements.contains(&Improvement::Joinery) && improvements.contains(&Improvement::Well))
+    {
+        return false;
+    }
+    major_via_minor_permissions_for_defs(&card_set.definitions, played_cards)
+        .iter()
+        .any(|permission| match &permission.scope {
+            MajorViaMinorScope::Only(items) => {
+                items.contains(&Improvement::Joinery) && items.contains(&Improvement::Well)
+            }
+            _ => false,
+        })
+}
+
 /// D021 男児希望 (Recruitment): whether `played_cards` already carries the
 /// printed 「小さい進歩」アクション→「家族を増やす」アクション substitution
 /// (`PassiveRule::MinorActionFamilyGrowthSubstitute`). Derived live from the
