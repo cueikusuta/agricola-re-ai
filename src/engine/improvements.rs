@@ -454,9 +454,10 @@ pub(super) fn buy_major_pair(
     if items.iter().any(|item| !market.contains(item)) {
         return Err("improvement unavailable".into());
     }
-    let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
-    let mut base = BTreeMap::<Good, u32>::new();
+    let mut planning = p.clone();
+    let mut item_costs: Vec<BTreeMap<Good, u32>> = Vec::with_capacity(items.len());
     for item in items {
+        let credit = crate::cards::payer_before_improvement_cost(card_defs, &planning)?;
         let costs = major_improvement_cost_on_space(
             card_defs,
             &credit,
@@ -464,19 +465,27 @@ pub(super) fn buy_major_pair(
             false,
             Some(Space::MajorImprovement),
         )?;
-        for (good, amount) in costs {
-            if amount > 0 {
-                *base.entry(good).or_default() += amount;
-            }
+        planning.supply = credit.supply.clone();
+        item_costs.push(
+            costs
+                .into_iter()
+                .filter(|(_, amount)| *amount > 0)
+                .collect(),
+        );
+    }
+    let mut base = BTreeMap::<Good, u32>::new();
+    for costs in &item_costs {
+        for (&good, &amount) in costs {
+            *base.entry(good).or_default() += amount;
         }
     }
-    let mut supply = credit.supply.clone();
-    let paid_costs = match credit.resolve_cost_with_substitution_plan(
+    let paid_costs = match planning.resolve_cost_with_substitution_plan(
         crate::model::CostSubstitutionScope::ImprovementCost,
         &base,
         substitution_plan,
     ) {
         Ok(costs) => {
+            let mut supply = planning.supply.clone();
             let paid_from_card = crate::cards::per_card_generated::e123::try_pay_with_e123(
                 e123_stacks,
                 p,
@@ -488,24 +497,25 @@ pub(super) fn buy_major_pair(
                     supply.pay(*good, *amount)?;
                 }
             }
+            planning.supply = supply;
             costs
         }
         Err(error) => {
-            let mut trial_supply = supply.clone();
+            let mut trial_supply = planning.supply.clone();
             if crate::cards::per_card_generated::e123::try_pay_with_e123(
                 e123_stacks,
                 p,
                 &mut trial_supply,
                 &base,
             )? {
-                supply = trial_supply;
+                planning.supply = trial_supply;
                 base
             } else {
                 return Err(error);
             }
         }
     };
-    p.supply = supply;
+    p.supply = planning.supply;
     let paid_wood = paid_costs.get(&Good::Wood).copied().unwrap_or_default();
     crate::cards::per_card_generated::d074::record_payment(p, paid_wood);
     for item in items {
@@ -514,8 +524,8 @@ pub(super) fn buy_major_pair(
         }
         p.improvements.push(item);
     }
-    for item in items {
-        crate::trigger_phase::emit_after_improvement_event(item, true, &paid_costs);
+    for (index, item) in items.into_iter().enumerate() {
+        crate::trigger_phase::emit_after_improvement_event(item, true, &item_costs[index]);
         if item == Improvement::Well {
             for r in round + 1..=14u8.min(round.saturating_add(5)) {
                 delayed_well.entry(r).or_default().push(p.id);

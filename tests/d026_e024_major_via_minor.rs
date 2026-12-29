@@ -744,7 +744,10 @@ fn d026_builds_joinery_and_well_together_on_major_improvement() {
     assert!(player.improvements.contains(&Improvement::Well));
     assert_eq!(player.supply.wood, 0);
     assert_eq!(player.supply.stone, 0);
-    assert!(!game.public.improvement_market.contains(&Improvement::Joinery));
+    assert!(!game
+        .public
+        .improvement_market
+        .contains(&Improvement::Joinery));
     assert!(!game.public.improvement_market.contains(&Improvement::Well));
 }
 
@@ -759,7 +762,10 @@ fn d026_pair_requires_played_d026() {
     assert!(result.is_err());
     assert!(result.unwrap_err().contains("D026"));
     assert!(game.public.players[0].improvements.is_empty());
-    assert!(game.public.improvement_market.contains(&Improvement::Joinery));
+    assert!(game
+        .public
+        .improvement_market
+        .contains(&Improvement::Joinery));
     assert!(game.public.improvement_market.contains(&Improvement::Well));
 }
 
@@ -830,7 +836,10 @@ fn d026_pair_requires_both_costs() {
     assert!(game.public.players[0].improvements.is_empty());
     assert_eq!(game.public.players[0].supply.wood, 3);
     assert_eq!(game.public.players[0].supply.stone, 4);
-    assert!(game.public.improvement_market.contains(&Improvement::Joinery));
+    assert!(game
+        .public
+        .improvement_market
+        .contains(&Improvement::Joinery));
     assert!(game.public.improvement_market.contains(&Improvement::Well));
 }
 
@@ -863,4 +872,80 @@ fn d026_pair_detail_round_trips_web_json() {
     );
     let decoded: Action = serde_json::from_value(encoded).unwrap();
     assert_eq!(decoded, action);
+}
+
+fn setup_major_improvement_fixture_with_b075() -> Game {
+    let set = set_with_d026_e024();
+    let b075 = agricola_re_ai::cards::all_per_card_definitions()
+        .into_iter()
+        .find(|card| card.id == "B075")
+        .expect("B075 must exist in the per-card definitions");
+    let mut definitions = set.definitions.clone();
+    definitions.push(b075);
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 42,
+            additional_action_space_enabled: false,
+        },
+        CardSet { definitions },
+    )
+    .expect("game with B075 definition");
+    game.start_round().unwrap();
+    game.public.used.remove(&Space::MeetingPlace);
+    game.public.players[0].supply.wood = 10;
+    game.public.players[0].supply.reed = 10;
+    game.public.players[0].supply.clay = 10;
+    game.public.players[0].supply.stone = 10;
+    game.public.players[0].supply.food = 10;
+    game.public.active_player = 0;
+    game.public.workers_placed = game.public.work_quota.clone();
+    game.public.workers_placed[0] -= 1;
+    game.public.revealed.push(RoundCard::MajorImprovement);
+    game.hidden_round_deck
+        .retain(|card| *card != RoundCard::MajorImprovement);
+    game.public.round = game.public.revealed.len() as u8;
+    game
+}
+
+#[test]
+fn d026_pair_applies_each_improvements_pre_cost_credit() {
+    let mut game = setup_major_improvement_fixture_with_b075();
+    put_card_in_played(&mut game, "D026");
+    put_card_in_played(&mut game, "B075");
+    // B075 grants 1 wood before EACH major build, so two builds cover the
+    // total 3 wood from 1 wood + 2 credits. Stone must still cover 5.
+    game.public.players[0].supply.wood = 1;
+    game.public.players[0].supply.stone = 5;
+
+    game.apply_with_harvest_policy(d026_pair_action(), &SimpleHarvestDetails)
+        .expect("B075's per-build wood credits should help fund the pair");
+
+    let player = &game.public.players[0];
+    assert!(player.improvements.contains(&Improvement::Joinery));
+    assert!(player.improvements.contains(&Improvement::Well));
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.stone, 0);
+}
+
+#[test]
+fn d026_pair_rejects_atomically_when_the_second_build_is_unaffordable() {
+    let mut game = setup_major_improvement_fixture_with_b075();
+    put_card_in_played(&mut game, "D026");
+    put_card_in_played(&mut game, "B075");
+    game.public.players[0].supply.wood = 1;
+    game.public.players[0].supply.stone = 4;
+
+    let result = game.apply_with_harvest_policy(d026_pair_action(), &SimpleHarvestDetails);
+
+    assert!(result.is_err());
+    let player = &game.public.players[0];
+    assert!(player.improvements.is_empty());
+    assert_eq!(player.supply.wood, 1);
+    assert_eq!(player.supply.stone, 4);
+    assert!(game
+        .public
+        .improvement_market
+        .contains(&Improvement::Joinery));
+    assert!(game.public.improvement_market.contains(&Improvement::Well));
 }
