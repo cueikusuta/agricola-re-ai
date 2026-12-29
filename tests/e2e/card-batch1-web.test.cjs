@@ -192,15 +192,19 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     const {page, errors} = await newPage();
     try {
       const api = apiFor(page);
-      const setup = setupOccupation("E2E_SETUP", {wood: 4, food: 8, grain: 1});
+      const setup = setupOccupation("E2E_SETUP", {wood: 4, clay: 4, food: 8, grain: 1});
       let view = (await dealWithCards(api, {
-        players: 3, cardIds: ["B130", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+        players: 3, cardIds: ["B130", "E064", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
       })).view;
       view = await lessonsRun(api, view, "E2E_SETUP");
       view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
       await reload(page);
       view = (await playOccupationWithUi(page, "B130")).view;
       assert.ok(owner(view).played_cards.includes("B130"));
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      await reload(page);
+      view = (await playMinorWithUi(page, "E064")).view;
+      assert.ok(owner(view).played_cards.includes("E064"));
       view = await advanceUntil(api, view, v => v.legal.includes("farmland"), v => idleAction(v));
       view = await api("/api/play", {space: "farmland", detail: {Plow: {cell: 2}}});
       for (let step = 0; step < 160; step++) {
@@ -221,7 +225,8 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       }
       await reload(page);
       await openSpace(page, "grain_utilization");
-      await page.locator("#plants").fill("2:小麦");
+      await page.locator("#typedBakingMode").selectOption("sources");
+      await page.locator("#typedBake0").fill("1");
       const sown = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
       assert.equal(sown.view.decision?.type, "b130_fences");
       assert.match(await page.locator("#notice").textContent(), /汎農/);
@@ -479,7 +484,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     const {page, errors} = await newPage();
     try {
       const api = apiFor(page);
-      const setup = setupOccupation("E2E_SETUP", {wood: 50, clay: 6, reed: 3, stone: 4, food: 60});
+      const setup = setupOccupation("E2E_SETUP", {wood: 24, clay: 6, reed: 3, stone: 4, food: 24});
       let view = (await dealWithCards(api, {
         players: 4, cardIds: ["D165", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
       })).view;
