@@ -8533,6 +8533,17 @@ impl Session {
             return Ok(());
         }
         if input.get("e148_reserve_stables").is_some() {
+            if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
+                if game
+                    .pending()
+                    .is_some_and(|p| e148_reserve_stables_offer(p, p.id).is_some())
+                {
+                    return self.resolve_post_work_sequence(input);
+                }
+            }
+            if self.pending.is_some() {
+                return Err("現在の怠け者の予約選択ではありません。".into());
+            }
             let pending = self
                 .game
                 .pending()
