@@ -1801,7 +1801,7 @@ if(decision.type==="b097_play"){
   const houseName={wood:"木の家",clay:"レンガの家",stone:"石の家"}[decision.target_house]||decision.target_house;
   const payment=decision.payment.map(({good,amount})=>goods[good]+amount);
   const price=payment.length?"支払い："+payment.join("、"):"支払い不要";
-  $(\"notice\").textContent="労働フェイズ終了：改築名人の改築で"+houseName+"に改築しますか？ "+price+"。";
+  $("notice").textContent="労働フェイズ終了：改築名人の改築で"+houseName+"に改築しますか？ "+price+"。";
   for(const accepted of [true,false]){
    const b=document.createElement("button");b.type="button";b.textContent=accepted?"改築する":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_accept:accepted});
