@@ -1,6 +1,6 @@
 # カード受入ポリシー（implemented→tested）
 
-本書は、カードの `implementation_status` を `implemented` から `tested` へ上げる受入条件の正本である。ゲームルールの解釈は [`docs/rule-decisions.md`](rule-decisions.md)、機械的整合ゲートの説明は [`docs/rust-effect-migration.md`](rust-effect-migration.md) を参照する。
+本書は、カードの `implementation_status` を `implemented` から `tested` へ上げる受入条件の正本である。ゲームルールの解釈は [`docs/rule-decisions.md`](rule-decisions.md)、機械的整合ゲートの説明は [`docs/rust-effect-migration.md`](rust-effect-migration.md)、カードごとの3点検証（静的データ・テキスト整合・Web 実機）の手順と報告形式は [`docs/card-verification-rules.md`](card-verification-rules.md) を参照する。
 
 ## 0. この文書を作った背景（2026-12-28）
 
