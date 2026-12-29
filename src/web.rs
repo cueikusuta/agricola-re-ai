@@ -1345,9 +1345,10 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_a048_exchange(choice, space);
     }
-    if game.pending().is_some_and(|p| {
-        mushroom::cpu_wood_choice_default(p).is_some()
-    }) {
+    if game
+        .pending()
+        .is_some_and(|p| mushroom::cpu_wood_choice_default(p).is_some())
+    {
         return game.preview_resume_mushroom_exchange(choice, space);
     }
     if game.pending().is_some_and(|p| b026_fences(p, p.player)) {
@@ -6513,8 +6514,14 @@ impl Session {
         // A048 and the earlier wood-exchange cards share one logged choice
         // sequence. Otherwise either handler can silently consume the other's
         // owner choice before the next UI screen (including before harvest).
-        if self.game.public.players[0].played_cards.iter().any(|id| id == "A048")
-            && self.game.public.players[0].played_cards.iter().any(|id| matches!(id.as_str(), "A108" | "A164"))
+        if self.game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A048")
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| matches!(id.as_str(), "A108" | "A164"))
         {
             if let Some(stage) = MushroomSequence::stage(&self.game, &action, &probe)? {
                 self.pending = Some(PendingHarvest::MushroomSequence(stage));
