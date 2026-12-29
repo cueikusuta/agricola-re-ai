@@ -34,8 +34,9 @@ pub use fencing::{
 };
 pub(crate) use fencing::{
     build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
-    build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
-    can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
+    build_pastures_at_printed_fence_price, build_pastures_with_plan,
+    build_pastures_with_plan_on_space, build_specified_pasture, can_fence,
+    can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 use baking::*;
@@ -3607,19 +3608,33 @@ impl Game {
         // post-action state (see `crate::a144_milestone`).
         let a144_before = crate::a144_milestone::snapshot(self);
         // A before-work pause must not commit an impossible typed bake.
-        // This stage accepts only the standalone bake detail, not a nested
-        // construction/substitution/relocation protocol.
+        // Ordinary standalone Grain Utilization and C140's exact minor-action
+        // substitution have distinct legal sites. Other wrappers cannot turn
+        // this into an arbitrary bake or relocation protocol.
         if let Some(baking) = source_baking_detail(&action.detail) {
-            if !matches!(&action.detail, Detail::BakeWithSources { .. })
-                || action.space != Space::GrainUtilization
-                || baking.is_empty()
-            {
+            if baking.is_empty() {
                 return Err("typed baking requires a standalone Grain Utilization bake".into());
             }
+            let standalone = matches!(&action.detail, Detail::BakeWithSources { .. });
+            let c140 = (standalone
+                && matches!(action.space, Space::MeetingPlace | Space::MajorImprovement | Space::HouseRedevelopment))
+                || (action.space == Space::HouseRedevelopment
+                    && matches!(&action.detail,
+                        Detail::WithConstructionPayment { detail, payment:
+                            ConstructionPayment::Renovation | ConstructionPayment::RenovationTo { .. }
+                        } if matches!(detail.as_ref(), Detail::BakeWithSources { .. })));
             let mut quote = self.clone();
             quote.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
-            quote.apply_before_bake_gains_for(player)?;
-            quote.preview_registered_baking(player, baking)?;
+            if c140 {
+                // Reuse the real worker's C140 ownership, renovation payment,
+                // and registered allocation checks on a disposable clone.
+                quote.execute_work(player, &action)?;
+            } else if standalone && action.space == Space::GrainUtilization {
+                quote.apply_before_bake_gains_for(player)?;
+                quote.preview_registered_baking(player, baking)?;
+            } else {
+                return Err("typed baking requires a standalone Grain Utilization bake".into());
+            }
         }
         let action = self.canonical_typed_action(&action)?.unwrap_or(action);
 
@@ -3984,7 +3999,8 @@ impl Game {
                         || crate::returning_home::is_d102_minor_child(pending)
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
-                        || pending.c071_sow_options().is_some())
+                        || pending.c071_sow_options().is_some()
+                        || pending.d115_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -4062,6 +4078,7 @@ impl Game {
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || pending.c071_sow_options().is_some()
+                    || pending.d115_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())
                     || (pending.player == 0
                         && matches!(

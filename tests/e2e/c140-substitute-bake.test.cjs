@@ -192,6 +192,8 @@ test("C140 substitute Bake Bread gates on owned baking facility and supports acc
     assert.equal(await page.locator("#c140Action").inputValue(), "minor");
     assert.ok(await page.locator("#minor").isVisible());
     await page.locator("#c140Action").selectOption("bake");
+    assert.ok(await page.locator("#typedBakingFields").isVisible());
+    await page.locator("#typedBake0").fill("1");
     assert.equal(await page.locator("#minor").isVisible(), false, "minor picker hides when C140 bake is selected");
     const afterAccept = await uiPost("/api/play", () => page.locator("#confirm").click());
     assert.equal(

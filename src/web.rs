@@ -845,95 +845,72 @@ fn b097_entry(pending: &PendingDecision) -> Option<usize> {
     entries.iter().position(|entry| entry.card_id == "B097")
 }
 
-// C140 Packaging Artist: gate Web presentation on the engine's canonical
-// alternative-action legality check (which requires C140 in play, grain >= 1,
-// and an owned baking facility via `engine::can_bake_bread`).
-fn c140_can_substitute_bake_bread(player: &crate::model::Player) -> bool {
-    player.played_cards.iter().any(|id| id == "C140")
-        && crate::alt_action_access::legal_alternative_actions(
-            player,
-            crate::alt_action_access::ActionSourceKind::MinorImprovement,
-        )
-        .iter()
-        .any(|option| {
-            option.card_id == "C140"
-                && option.replacement == crate::alt_action_access::ActionSourceKind::BakeBread
+// Quote the existing registered baking sources, and retain only those for
+// which a one-grain full action or reservation dry run is actually legal.
+fn c140_baking_source_hints(
+    game: &Game,
+    mut legal: impl FnMut(Detail) -> bool,
+) -> Vec<Value> {
+    let player = &game.public.players[0];
+    if !crate::alt_action_access::c140_registered_substitute_available(
+        game.card_set.card_set(),
+        player,
+    ) {
+        return Vec::new();
+    }
+    crate::baking_capability::owned_baking_sources(&game.card_set.definitions, player)
+        .into_iter()
+        .filter_map(|source| {
+            let profile = source.profile()?;
+            let detail = Detail::BakeWithSources {
+                baking: vec![crate::baking_capability::BakingSourceAllocation {
+                    source,
+                    grain: 1,
+                }],
+            };
+            legal(detail).then(|| json!({
+                "source": source, "max_grain": profile.max_grain,
+                "food_per_grain": profile.food_per_grain,
+            }))
         })
+        .collect()
 }
 
-fn c140_substitute_bake_bread_available(game: &Game, space: Space) -> bool {
-    if !c140_can_substitute_bake_bread(&game.public.players[0]) {
-        return false;
-    }
-    match space {
-        Space::MeetingPlace | Space::MajorImprovement => game
-            .validate_action(&Action {
-                space,
-                detail: Detail::SubstituteBakeBread,
-            })
-            .is_ok(),
-        Space::HouseRedevelopment => {
-            if game
-                .validate_action(&Action {
-                    space,
-                    detail: Detail::SubstituteBakeBread,
-                })
-                .is_ok()
-            {
-                return true;
-            }
-            if game
-                .validate_action(&Action {
-                    space,
-                    detail: Detail::WithConstructionPayment {
-                        detail: Box::new(Detail::SubstituteBakeBread),
+fn c140_work_baking_hints(game: &Game, space: Space) -> Vec<Value> {
+    c140_baking_source_hints(game, |detail| {
+        let validates = |detail| game.validate_action(&Action { space, detail }).is_ok();
+        match space {
+            Space::MeetingPlace | Space::MajorImprovement => validates(detail),
+            Space::HouseRedevelopment => {
+                validates(detail.clone())
+                    || validates(Detail::WithConstructionPayment {
+                        detail: Box::new(detail.clone()),
                         payment: crate::engine::ConstructionPayment::Renovation,
-                    },
-                })
-                .is_ok()
-            {
-                return true;
-            }
-            game.worker_renovation_quotes(space)
-                .into_iter()
-                .any(|quote| {
-                    [false, true].into_iter().any(|with_wood| {
-                        game.validate_action(&Action {
-                            space,
-                            detail: Detail::WithConstructionPayment {
-                                detail: Box::new(Detail::SubstituteBakeBread),
+                    })
+                    || game.worker_renovation_quotes(space).into_iter().any(|quote| {
+                        [false, true].into_iter().any(|with_wood| {
+                            validates(Detail::WithConstructionPayment {
+                                detail: Box::new(detail.clone()),
                                 payment: crate::engine::ConstructionPayment::RenovationTo {
                                     target: quote.target,
                                     with_wood,
                                 },
-                            },
+                            })
                         })
-                        .is_ok()
                     })
-                })
+            }
+            _ => false,
         }
-        _ => false,
-    }
+    })
 }
 
-// C140 Packaging Artist: a round-space reservation that grants a Minor
-// Improvement action may instead bake bread. Dry-run the actual
-// reservation (which also gates on the granted options containing
-// MinorImprovement) and offer the substitution only when it succeeds
-// for this owner.
-fn c140_round_space_substitute_option(game: &Game, entry: usize) -> Option<(String, Detail)> {
-    if !c140_can_substitute_bake_bread(&game.public.players[0]) {
-        return None;
-    }
-    let detail = Detail::SubstituteBakeBread;
-    let answer = PendingResolution::RoundSpace {
-        entry,
-        detail: Some(detail.clone()),
-    };
-    game.clone()
-        .resolve_pending_and_resume(answer)
-        .is_ok()
-        .then(|| ("パンを焼く（C140）".to_owned(), detail))
+fn c140_round_space_baking_hints(game: &Game, entry: usize) -> Vec<Value> {
+    c140_baking_source_hints(game, |detail| {
+        game.clone().resolve_pending_and_resume(PendingResolution::RoundSpace {
+            entry,
+            detail: Some(detail),
+        }).is_ok()
+    })
 }
 
 // B097 Scholar: dry-run each hand branch against the actual reservation
@@ -962,9 +939,6 @@ fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
         if game.clone().resolve_pending_and_resume(answer).is_ok() {
             options.push((id.clone(), detail));
         }
-    }
-    if let Some(option) = c140_round_space_substitute_option(game, entry) {
-        options.push(option);
     }
     options
 }
@@ -1051,9 +1025,6 @@ fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
                 options.push((label, detail));
             }
         }
-    }
-    if let Some(option) = c140_round_space_substitute_option(game, entry) {
-        options.push(option);
     }
     options
 }
@@ -3161,7 +3132,7 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             PendingResolution::Custom {
                 payload: json!({"purchase":null}),
             }
-        } else if pending.c071_sow_options().is_some() {
+        } else if pending.c071_sow_options().is_some() || pending.d115_sow_options().is_some() {
             // CPU default remains a genuine logged decline. Never consume a
             // human's sow choice while draining another player's harvest.
             PendingResolution::Custom {
@@ -3232,6 +3203,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_d102_minor_child(pending)
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
+            || pending.d115_sow_options().is_some()
         {
             return Ok(transition);
         }
@@ -3255,6 +3227,7 @@ pub(crate) fn finish_web_followups(
             || pending.asset_value_options().is_some()
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
+            || pending.d115_sow_options().is_some()
         {
             return finish_cpu_final_bonus(game);
         }
@@ -3476,6 +3449,74 @@ fn b026_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
         Some(detail)
     };
     Ok(PendingResolution::AfterWorkerBuildFencesReplacement { detail })
+}
+
+// E088 柵作りの達人: the owner picks one printed wood tier *and* the exact fence
+// layout. The editor payload is the canonical Build Fences hint set (complete
+// new regions per changed pasture plus the animal allocation a split needs),
+// and every tier is quoted at its printed flat wood price, so the preview and
+// the settlement cannot disagree.
+fn fence_master_view(game: &Game, id: u64, options: &[(u32, u32)]) -> Value {
+    let player = &game.public.players[0];
+    let hints = Game::fence_hints_for_payer(player);
+    let tiers: Vec<Value> = options
+        .iter()
+        .map(|&(wood, fences)| {
+            let proposals = serde_json::to_value(crate::round_boundary::fence_master::proposals(
+                player, wood, fences,
+            ))
+            .unwrap_or_else(|_| json!([]));
+            json!({
+                "wood": wood,
+                "fences": fences,
+                "cost_wood": wood,
+                "available_wood": player.supply.wood,
+                "available_clay": player.supply.clay,
+                "free_fence_wood": 0,
+                "remaining_segments": hints.remaining_segments,
+                "extendable_cells": hints.extendable_cells,
+                "proposals": proposals,
+            })
+        })
+        .collect();
+    json!({
+        "type":"fence_master", "player":0, "source_card":"E088", "decision_id":id,
+        "options":options, "tiers":tiers
+    })
+}
+
+// E088 answers: `{"decision_id":N,"wood":null}` declines the printed "may";
+// `{"decision_id":N,"wood":2,"detail":<Build Fences detail>}` builds the exact
+// layout the owner chose. A build without a layout is refused here so the
+// human choice is never replaced by the engine's default.
+fn fence_master_answer(
+    input: &Value,
+) -> Result<crate::round_boundary::RoundBoundaryResolution, String> {
+    use crate::round_boundary::RoundBoundaryResolution;
+    let wood: Option<u32> = serde_json::from_value(
+        input
+            .get("wood")
+            .cloned()
+            .ok_or("柵を建てるか、辞退してください。")?,
+    )
+    .map_err(|_| "木材の選択が不正です。")?;
+    let Some(wood) = wood else {
+        return Ok(RoundBoundaryResolution::Decline);
+    };
+    let detail: Detail = serde_json::from_value(
+        input
+            .get("detail")
+            .cloned()
+            .ok_or("建てる柵の配置を指定してください。")?,
+    )
+    .map_err(|_| "柵の配置が不正です。")?;
+    if !matches!(detail, Detail::Fence { .. } | Detail::FenceDetailed { .. }) {
+        return Err("通常の柵の建て方を指定してください。".into());
+    }
+    Ok(RoundBoundaryResolution::BuildFences {
+        wood,
+        detail: Some(detail),
+    })
 }
 
 // Native C147 offers exactly one animal of the market species. Generate
@@ -4373,10 +4414,10 @@ impl Session {
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
-                if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
+                if pending.player != 0 && crate::round_boundary::opening_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()
-                        .ok_or("missing E102 default")?;
+                        .ok_or("missing round opening default")?;
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
@@ -4546,7 +4587,12 @@ impl Session {
                         .into_iter()
                         .map(|(label, _)| label)
                         .collect();
-                    json!({"type":"e152_minor","decision_id":pending.id,"options":options})
+                    let mut view = json!({"type":"e152_minor","decision_id":pending.id,"options":options});
+                    let baking = c140_round_space_baking_hints(&self.game, entry);
+                    if !baking.is_empty() {
+                        view["c140_baking_sources"] = json!(baking);
+                    }
+                    view
                 },
                 PendingKind::RoundSpace { .. } if b097_entry(pending).is_some() => {
                     let entry = b097_entry(pending).unwrap();
@@ -4554,7 +4600,12 @@ impl Session {
                         .into_iter()
                         .map(|(label, _)| label)
                         .collect();
-                    json!({"type":"b097_play","decision_id":pending.id,"options":options})
+                    let mut view = json!({"type":"b097_play","decision_id":pending.id,"options":options});
+                    let baking = c140_round_space_baking_hints(&self.game, entry);
+                    if !baking.is_empty() {
+                        view["c140_baking_sources"] = json!(baking);
+                    }
+                    view
                 },
                 PendingKind::Custom { source_card, payload }
                     if payload["type"] == "before_worker_gain_or_exchange" =>
@@ -4743,9 +4794,14 @@ impl Session {
                     major_or_minor_improvement_view(pending, pending.id)
                         .unwrap_or(json!({"type": "unsupported"}))
                 }
-                PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
-                    use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
-                    match acquirer_offer(pending).map(|offer| offer.kind) {
+                PendingKind::Custom { source_card, .. }
+                    if matches!(source_card.as_str(), "E102" | "E088") && pending.player == 0 =>
+                {
+                    use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
+                    match opening_offer(pending).map(|offer| offer.kind) {
+                        Some(RoundBoundaryOfferKind::FenceMaster { options }) => {
+                            fence_master_view(&self.game, pending.id, &options)
+                        }
                         Some(RoundBoundaryOfferKind::AcquirerPurchase { cost, options }) => json!({
                             "type":"acquirer_purchase", "player":0, "source_card":"E102",
                             "decision_id":pending.id, "cost":cost, "options":options
@@ -4829,6 +4885,19 @@ impl Session {
                         })).collect();
                     json!({"type":"c071_breeding_sow","player":0,"source_card":"C071",
                         "decision_id":pending.id,"options":pending.c071_sow_options(),"card_field_sites":fields})
+                }
+                PendingKind::HarvestDecisionWindow(_)
+                    if pending.player == 0 && pending.d115_sow_offer().is_some() =>
+                {
+                    let (max_fields, options) =
+                        pending.d115_sow_offer().expect("checked above");
+                    let fields: Vec<_> = self.game.public.players[0].card_fields.iter().enumerate()
+                        .flat_map(|(index,field)| field.slots.iter().enumerate().map(move |(slot,_)| {
+                            json!({"cell":crate::engine::card_field_sow_cell(index,slot),
+                                "card_id":field.spec.card_id,"slot":slot})
+                        })).collect();
+                    json!({"type":"d115_breeding_sow","player":0,"source_card":"D115",
+                        "decision_id":pending.id,"max_fields":max_fields,"options":options,"card_field_sites":fields})
                 }
                 PendingKind::HarvestDecisionWindow(_)
                     if pending.player == 0 && pending.is_d132_exemption_offer() =>
@@ -5004,9 +5073,12 @@ impl Session {
                             Space::MeetingPlace
                                 | Space::MajorImprovement
                                 | Space::HouseRedevelopment
-                        ) && c140_substitute_bake_bread_available(&self.game, space)
-                        {
-                            value["c140_substitute_bake_bread"] = json!(true);
+                        ) {
+                            let baking = c140_work_baking_hints(&self.game, space);
+                            if !baking.is_empty() {
+                                value["c140_substitute_bake_bread"] = json!(true);
+                                value["c140_baking_sources"] = json!(baking);
+                            }
                         }
                         map.insert(key, value);
                     }
@@ -7317,6 +7389,28 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if let Some(value) = input.get("c140_baking") {
+            if !input.as_object().is_some_and(|object| object.len() == 2) {
+                return Err("現在のC140のパン焼き選択ではありません。".into());
+            }
+            let entry = self.game.pending()
+                .filter(|pending| pending.player == 0 && input["decision_id"].as_u64() == Some(pending.id))
+                .and_then(|pending| b097_entry(pending).or_else(|| e152_entry(pending)))
+                .ok_or("現在のC140のパン焼き選択ではありません。")?;
+            if c140_round_space_baking_hints(&self.game, entry).is_empty() {
+                return Err("C140のパン焼きができません。".into());
+            }
+            let baking = serde_json::from_value(value.clone())
+                .map_err(|_| "窯と小麦の配分が不正です。")?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry,
+                detail: Some(Detail::BakeWithSources { baking }),
+            })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if let Some(value) = input.get("b097_play") {
             let entry = self
                 .game
@@ -7719,6 +7813,27 @@ impl Session {
                     .is_some_and(|object| object.len() == 2 && object.contains_key("plantings"))
             {
                 return Err("現在の液体肥料の種まき選択ではありません。".into());
+            }
+            let plantings: Option<Vec<Plant>> =
+                serde_json::from_value(input["plantings"].clone()).map_err(|e| e.to_string())?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"plantings":plantings}),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.d115_sow_options().is_some() {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || !input
+                    .as_object()
+                    .is_some_and(|object| object.len() == 2 && object.contains_key("plantings"))
+            {
+                return Err("現在の飼い葉の栽培人の種まき選択ではありません。".into());
             }
             let plantings: Option<Vec<Plant>> =
                 serde_json::from_value(input["plantings"].clone()).map_err(|e| e.to_string())?;
@@ -8189,23 +8304,27 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if crate::round_boundary::acquirer_offer(pending).is_some() {
+        if let Some(offer) = crate::round_boundary::opening_offer(pending) {
             use crate::round_boundary::{AcquirerPurchase, RoundBoundaryResolution};
             if pending.player != 0
                 || input.get("decision_id").and_then(Value::as_u64) != Some(pending.id)
             {
                 return Err("現在の購入選択ではありません。".into());
             }
-            let purchase: Option<AcquirerPurchase> = serde_json::from_value(
-                input
-                    .get("purchase")
-                    .cloned()
-                    .ok_or("品物を選ぶか、辞退してください。")?,
-            )
-            .map_err(|_| "この品物は選択できません。")?;
-            let choice = purchase.map_or(RoundBoundaryResolution::Decline, |purchase| {
-                RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
-            });
+            let choice = if offer.card_id == "E088" {
+                fence_master_answer(input)?
+            } else {
+                let purchase: Option<AcquirerPurchase> = serde_json::from_value(
+                    input
+                        .get("purchase")
+                        .cloned()
+                        .ok_or("品物を選ぶか、辞退してください。")?,
+                )
+                .map_err(|_| "この品物は選択できません。")?;
+                purchase.map_or(RoundBoundaryResolution::Decline, |purchase| {
+                    RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
+                })
+            };
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::Custom {
