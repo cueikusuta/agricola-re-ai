@@ -87,7 +87,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Returning-home phase with at least 3 own persons returning from accumulation spaces: pay 1 food for 1 bonus point."
   }
