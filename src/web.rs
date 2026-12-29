@@ -3836,17 +3836,17 @@ impl Session {
                 let PendingKind::ChooseGain { options, .. } = &pending.kind else {
                     return Err("追加選択が不正です。".into());
                 };
-                if !input
-                    .as_object()
-                    .is_some_and(|object| object.len() == 2)
-                {
+                if !input.as_object().is_some_and(|object| object.len() == 2) {
                     return Err("得る品物を選んでください。".into());
                 }
                 let index = input["gain_index"]
                     .as_u64()
                     .and_then(|n| usize::try_from(n).ok())
                     .ok_or("得る品物を選んでください。")?;
-                let chosen = options.get(index).cloned().ok_or("提示された品物を選んでください。")?;
+                let chosen = options
+                    .get(index)
+                    .cloned()
+                    .ok_or("提示された品物を選んでください。")?;
                 PendingResolution::ChooseGain { chosen }
             }
             Some("spend_resource") => {
@@ -3857,9 +3857,10 @@ impl Session {
                 else {
                     return Err("資源交換の選択が不正です。".into());
                 };
-                if !input.as_object().is_some_and(|object| {
-                    object.len() == 2 && object.contains_key("option_index")
-                }) {
+                if !input
+                    .as_object()
+                    .is_some_and(|object| object.len() == 2 && object.contains_key("option_index"))
+                {
                     return Err("提示された資源交換を選ぶか、辞退してください。".into());
                 }
                 let option_index: Option<usize> = match input.get("option_index") {
@@ -3870,9 +3871,7 @@ impl Session {
                             .and_then(|n| usize::try_from(n).ok())
                             .ok_or("invalid spend_resource option_index")?,
                     ),
-                    None => {
-                        return Err("提示された資源交換を選ぶか、辞退してください。".into())
-                    }
+                    None => return Err("提示された資源交換を選ぶか、辞退してください。".into()),
                 };
                 if option_index.is_some_and(|index| index >= options.len()) {
                     return Err("提示された資源交換を選んでください。".into());

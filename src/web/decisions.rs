@@ -147,8 +147,8 @@ pub(super) fn e082_choice(
     {
         return Err("交換する資材を選ぶか、辞退してください。".into());
     }
-    let offer = e082_offer(pending, pending.id)
-        .ok_or("現在の不当利得の交換選択ではありません。")?;
+    let offer =
+        e082_offer(pending, pending.id).ok_or("現在の不当利得の交換選択ではありません。")?;
     let options = offer["options"]
         .as_array()
         .map(Vec::as_slice)
