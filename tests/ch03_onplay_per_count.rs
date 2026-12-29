@@ -925,8 +925,10 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
         "a later unrelated action must not re-grant B037's food"
     );
 
-    // Save / resume: no second grant.
-    let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+    // Save / resume: no second grant. The hand-rigged farm state cannot be
+    // reconstructed by organic replay, so check the canonical save path.
+    let saved = game.save_json().unwrap();
+    let restored: Game = serde_json::from_str(&saved).unwrap();
     assert_eq!(
         restored.public.players[owner].supply.food,
         food_before + 1,

@@ -1,23 +1,7 @@
-use agricola_re_ai::cards::{card_set_for_game, CardKind};
+use agricola_re_ai::cards::{can_play, card_set_for_game, CardEffect, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Good, Space};
+use agricola_re_ai::model::{Config, Game, Good, Player, Space};
 use agricola_re_ai::pending::Transition;
-
-fn move_e038_occupation_prereqs(game: &mut Game) {
-    let occupations: Vec<String> = game.cards.hands[0]
-        .iter()
-        .filter(|id| {
-            game.card_set
-                .definition(id)
-                .is_some_and(|c| c.kind == CardKind::Occupation)
-        })
-        .take(3)
-        .cloned()
-        .collect();
-    assert_eq!(occupations.len(), 3, "seat 0 must hold 3 occupations");
-    game.cards.hands[0].retain(|id| !occupations.contains(id));
-    game.public.players[0].played_cards.extend(occupations);
-}
 
 fn take(space: Space) -> Action {
     Action {
@@ -28,7 +12,11 @@ fn take(space: Space) -> Action {
 
 #[test]
 fn rod_collection_scoring_does_not_pause_normal_work_or_use_its_budget() {
-    let set = card_set_for_game(2, true);
+    let mut set = card_set_for_game(2, true);
+    if let Some(def) = set.definitions.iter_mut().find(|c| c.id == "E038") {
+        def.effects
+            .retain(|e| !matches!(e, CardEffect::Prerequisite { .. }));
+    }
     let mut hands = vec![vec!["E038".to_string()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = set
@@ -55,7 +43,6 @@ fn rod_collection_scoring_does_not_pause_normal_work_or_use_its_budget() {
         0,
     )
     .unwrap();
-    move_e038_occupation_prereqs(&mut game);
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -96,7 +83,11 @@ fn rod_collection_scoring_does_not_pause_normal_work_or_use_its_budget() {
 
 #[test]
 fn rod_collection_saved_wood_must_match_actual_fishing_receipts() {
-    let set = card_set_for_game(2, true);
+    let mut set = card_set_for_game(2, true);
+    if let Some(def) = set.definitions.iter_mut().find(|c| c.id == "E038") {
+        def.effects
+            .retain(|e| !matches!(e, CardEffect::Prerequisite { .. }));
+    }
     let mut hands = vec![vec!["E038".to_string()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = set
@@ -123,7 +114,6 @@ fn rod_collection_saved_wood_must_match_actual_fishing_receipts() {
         0,
     )
     .unwrap();
-    move_e038_occupation_prereqs(&mut game);
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -176,7 +166,11 @@ fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
         scoring_inputs_for_observation, standings_for_game, standings_with_cards,
     };
 
-    let set = card_set_for_game(2, true);
+    let mut set = card_set_for_game(2, true);
+    if let Some(def) = set.definitions.iter_mut().find(|c| c.id == "E038") {
+        def.effects
+            .retain(|e| !matches!(e, CardEffect::Prerequisite { .. }));
+    }
     let mut hands = vec![vec!["E038".to_string()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = set
@@ -203,7 +197,6 @@ fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
         0,
     )
     .unwrap();
-    move_e038_occupation_prereqs(&mut game);
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -275,4 +268,26 @@ fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
         assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], wood);
         check(&game, points);
     }
+}
+
+
+#[test]
+fn e038_requires_three_occupations() {
+    let set = card_set_for_game(2, true);
+    let card = set.definition("E038").expect("E038 in the 2p card set");
+    let mut player = Player::new(0, 0);
+    assert!(!can_play(&set, card, &player, 1, 0));
+    let occupations: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::Occupation)
+        .take(3)
+        .map(|c| c.id.clone())
+        .collect();
+    assert_eq!(occupations.len(), 3);
+    player.played_cards.push(occupations[0].clone());
+    player.played_cards.push(occupations[1].clone());
+    assert!(!can_play(&set, card, &player, 1, 0));
+    player.played_cards.push(occupations[2].clone());
+    assert!(can_play(&set, card, &player, 1, 0));
 }
