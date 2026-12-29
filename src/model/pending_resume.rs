@@ -283,7 +283,7 @@ impl Game {
         )
     }
 
-    /// Stop the real C147 market continuation before manual harvest.
+    /// Stop the real C147 / B137 market continuation before manual harvest.
     pub(crate) fn preview_resume_c147_animal(
         &mut self,
         resolution: PendingResolution,
@@ -303,7 +303,10 @@ impl Game {
         if !exact_order
             && (!matches!(&pending.kind, PendingKind::ChooseAnimalPlacement {
                 source_card, animal, amount: 1,
-            } if source_card == "C147" && *animal == expected_animal)
+            } if (source_card == "C147"
+                || (source_card == "B137"
+                    && matches!(space, Space::PigMarket | Space::CattleMarket)))
+                && *animal == expected_animal)
                 || !matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
                     if completion.action.space == space))
         {
@@ -730,6 +733,9 @@ impl Game {
             animal_accumulations_mut: None,
             space_extra_goods: None,
             player_count: self.config.players,
+            // B137 卸売業者: a token take resolved through the chosen trigger
+            // order must reach the on-card multiset registry.
+            card_stacks: Some(&mut self.public.card_stacks),
         };
 
         let previous_family = ctx.player.family;
@@ -1971,6 +1977,71 @@ impl Game {
         Ok(())
     }
 
+    /// E103 狼 (Wolf), confirmed top-good take: `accept == false` is the
+    /// printed decline and changes nothing. Accepting pops the current top
+    /// good of this card's pile into the owner's supply (credited directly, so
+    /// the moved good never re-fires the trigger) and places 1 wild boar
+    /// through the ordinary `place_animals` funnel, so accommodation rules
+    /// apply. The offer payload's good is re-checked against the live top, an
+    /// emptied stack entry is pruned, and a shortage anywhere errors with the
+    /// caller's snapshot transaction leaving the paused state intact.
+    fn apply_e103_wolf_take(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("E103 requires a custom offer".into());
+        };
+        let accept = payload
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("E103 resolution missing accept flag")?;
+        if !accept {
+            return Ok(());
+        }
+        let good_name = offer
+            .get("good")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("E103 offer missing good")?;
+        let good = crate::cards::per_card_generated::e103::good_from_name(good_name)
+            .ok_or("E103 offer carries an unknown good")?;
+        let player_idx = pending.player;
+        let top =
+            crate::cards::per_card_generated::e103::top_good(&self.public.card_stacks, player_idx)
+                .ok_or("E103 pile is empty")?;
+        if top != good {
+            return Err("E103 top good changed since the offer".into());
+        }
+        let key = crate::card_stack::CardStackKey {
+            player: player_idx,
+            card_id: crate::cards::per_card_generated::e103::CARD_ID.to_owned(),
+        };
+        let stack = self
+            .public
+            .card_stacks
+            .get_mut(&key)
+            .ok_or("E103 pile is missing")?;
+        let popped = stack.pop().map_err(|e| e.to_string())?;
+        if !matches!(popped, crate::card_stack::CardStackToken::Good(g) if g == good) {
+            return Err("E103 pile top is not the offered good".into());
+        }
+        let emptied = stack.is_empty();
+        if emptied {
+            self.public.card_stacks.remove(&key);
+        }
+        let owner = &mut self.public.players[player_idx];
+        let next = owner
+            .supply
+            .get(good)
+            .checked_add(1)
+            .ok_or("resource overflow")?;
+        owner.supply.set(good, next);
+        let plan = crate::card_events::auto_animal_plan(owner, crate::model::Animal::Boar, 1);
+        crate::engine::place_animals(owner, &plan, 1, &self.card_set.definitions)
+            .map_err(|e| format!("E103 boar placement failed: {e}"))
+    }
+
     /// E053 ボアスピア (Boar Spear), confirmed conversion: convert `count` of
     /// the wild boars gained by the current work action into 4 food each.
     /// `count == 0` is the printed decline and changes nothing. The converted
@@ -2806,6 +2877,9 @@ impl Game {
                 }
                 if pending.is_e053_boar_spear_offer() {
                     return self.apply_e053_boar_spear_convert(pending, payload);
+                }
+                if pending.is_e103_wolf_offer() {
+                    return self.apply_e103_wolf_take(pending, payload);
                 }
                 if let Some(result) = self.try_apply_worker_placement(pending, payload) {
                     return result;
@@ -5057,6 +5131,104 @@ impl Game {
                         *receive_amount,
                         crate::trigger_phase::GainSource::CardEffect,
                     )?;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::PlaceResourcePairsOnCard {
+                    source_card,
+                    candidate_pairs,
+                    count,
+                },
+                PendingResolution::PlaceResourcePairsOnCard { pairs },
+            ) => {
+                // C146 工房の助手: place the chosen distinct pairs from
+                // the general supply onto the card. Every pair is
+                // normalized to its canonical candidate form and checked
+                // against the pairs already stored before anything is
+                // recorded, so a rejected placement leaves storage intact.
+                let owner = pending.player;
+                if !self.public.players[owner]
+                    .played_cards
+                    .contains(source_card)
+                {
+                    return Err("C146 placement requires its played card".into());
+                }
+                if pairs.len() != *count {
+                    return Err(format!(
+                        "C146 placement must choose exactly {count} pairs, got {}",
+                        pairs.len()
+                    ));
+                }
+                let mut normalized: Vec<(Good, Good)> = Vec::with_capacity(pairs.len());
+                for pair in pairs {
+                    let canonical = candidate_pairs
+                        .iter()
+                        .copied()
+                        .find(|&(a, b)| {
+                            (a == pair.0 && b == pair.1) || (a == pair.1 && b == pair.0)
+                        })
+                        .ok_or("C146 pair was not offered for placement")?;
+                    if normalized.contains(&canonical) {
+                        return Err("C146 placed pairs must all be different".into());
+                    }
+                    normalized.push(canonical);
+                }
+                if let Some(storage) = self.public.card_storage(owner, source_card) {
+                    if normalized.iter().any(|pair| storage.pairs.contains(pair)) {
+                        return Err("C146 pair is already placed on the card".into());
+                    }
+                }
+                let storage = self.public.card_storage_mut(owner, source_card);
+                for (a, b) in normalized {
+                    storage.push_pair(a, b);
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ClaimPlacedResourcePair {
+                    source_card,
+                    available_pairs,
+                },
+                PendingResolution::ClaimPlacedResourcePair { pair },
+            ) => {
+                // C146 工房の助手: move one placed pair into the owner's
+                // own supply. Declining changes nothing. The supply
+                // credit is checked before the pair leaves the card, and
+                // the storage entry is pruned when it empties.
+                let Some(pair) = *pair else {
+                    return Ok(());
+                };
+                if !available_pairs.contains(&pair) {
+                    return Err("C146 claimed pair is not placed on the card".into());
+                }
+                let owner = pending.player;
+                if !self.public.players[owner]
+                    .played_cards
+                    .contains(source_card)
+                {
+                    return Err("C146 claim requires its played card".into());
+                }
+                for good in [pair.0, pair.1] {
+                    self.public.players[owner]
+                        .supply
+                        .get(good)
+                        .checked_add(1)
+                        .ok_or("resource overflow")?;
+                }
+                let removed = {
+                    let storage = self.public.card_storage_mut(owner, source_card);
+                    let index = storage.pairs.iter().position(|stored| *stored == pair);
+                    index.map(|index| storage.pairs.remove(index))
+                };
+                if removed.is_none() {
+                    return Err("C146 claimed pair is no longer on the card".into());
+                }
+                self.public.prune_empty_card_storage(owner, source_card);
+                let player = &mut self.public.players[owner];
+                for good in [pair.0, pair.1] {
+                    let next = player.supply.get(good) + 1;
+                    player.supply.set(good, next);
                 }
                 Ok(())
             }

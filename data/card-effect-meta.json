@@ -292,6 +292,11 @@
       "tag": "after_other_player_fifth_person_gain"
     },
     {
+      "variant": "AfterOtherPlayerRenovationClaimPlacedPair",
+      "phase": "after",
+      "tag": "after_other_player_renovation_claim_placed_pair"
+    },
+    {
       "variant": "AfterOtherPlayerRenovationGain",
       "phase": "after",
       "tag": "after_other_player_renovation_gain"
@@ -930,6 +935,11 @@
       "variant": "AfterWorkerSpendPlowField",
       "phase": "after",
       "tag": "after_worker_spend_plow_field"
+    },
+    {
+      "variant": "AfterWorkerTakeCardStackToken",
+      "phase": "after",
+      "tag": "after_worker_take_card_stack_token"
     },
     {
       "variant": "AfterWorkerUnusedAccumulationAtLeastGain",
@@ -1665,6 +1675,11 @@
       "variant": "OnPlayPlaceOnRoundSpaces",
       "phase": "before",
       "tag": "on_play_place_on_round_spaces"
+    },
+    {
+      "variant": "OnPlayPlaceResourcePairsOnImprovements",
+      "phase": "before",
+      "tag": "on_play_place_resource_pairs_on_improvements"
     },
     {
       "variant": "OnPlayPlowField",

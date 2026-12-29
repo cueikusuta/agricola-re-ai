@@ -1499,6 +1499,10 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
   - BGA バグ報告 `#72146`: https://br.boardgamearena.com/bug?id=72146
   - BGA アグリコラカード情報 wiki（B137）: https://agricola.cloudfree.jp/?p=3120
 
+#### 2026-12-29 B137 石切場の訂正（#4317 / #3866）
+
+上記2件の「西の石切場」を「東の石切場」に訂正する。台帳の card_text が指定するラウンドスペース8〜11はステージ3・4に当たる。[Lookout 公式付録 p.7](https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=7) では西はステージ2、東はステージ4。西を使っても石はカード上に残り、東を使うと蓄積分に加えてその石を1回だけ得る。上記の非公式資料は公式裁定として扱わない。
+
 ## Lane-C Batch C2-4（D110 / D114 / D115 / D121 / D124）仕様調査・裁定記録（2026-12-14）
 
 対象5枚（いずれも D デッキ職業・コストなし・前提なし・0点・2/3/4人適格）について、2016年改訂版 Lookout 公式ルール、Unofficial Compendium v4.1、BGA カード情報 Wiki、および BGA バグ報告を照合し、確定したルール意味論と未解決の語彙・エンジン制約／ルール論点を分離した。

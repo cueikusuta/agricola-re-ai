@@ -1088,25 +1088,27 @@ impl Game {
             .iter()
             .copied()
             .find(|&i| !previous.improvements.contains(&i));
-        let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
-            &self.card_set,
-            player,
-            previous,
-            bought,
-            &mut self.cards,
-            &mut self.public.players,
-            &mut self.public.card_accumulations,
-            &mut self.public.improvement_market,
-            &mut self.delayed_well,
-            self.public.round,
-            &self.public.used,
-            &mut self.event_budget,
-            &mut self.public.card_uses,
-            &mut self.public.card_uses_game,
-            &self.card_use_limits,
-            &mut self.pending,
-            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-        )?;
+        let result =
+            crate::card_events::dispatch_after_clay_construction_with_accumulations_and_storage(
+                &self.card_set,
+                player,
+                previous,
+                bought,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.card_storage,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            )?;
         if let Transition::Paused(_) = result {
             return Ok((
                 result,
@@ -1513,6 +1515,30 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            // E103 狼 (Wolf): each time the owner gains a good matching the top
+            // item piled on this card, the owner may move that item to the
+            // supply and gain 1 wild boar. The typed vocabulary has no generic
+            // good-gain trigger, so the per-card file owns the offer and this
+            // hook supplies the pre-action snapshot and the card-stacks
+            // registry. It precedes the C080 offer below.
+            {
+                use crate::cards::per_card_generated::e103;
+                let owner = &self.public.players[player];
+                if let Some(mut offer) = e103::wolf_offer(owner, previous, &self.public.card_stacks)
+                {
+                    if !order_is_interactive {
+                        // Same FinishPlacement contract as the offers above:
+                        // the one-shot path records the printed decline.
+                        offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                            serde_json::Value::Bool(true);
+                    }
+                    return Ok((
+                        Transition::Paused(Box::new(offer)),
+                        Some(crate::pending::ChainStep::FinishPlacement),
+                    ));
+                }
+            }
+
             // C080 岩石地帯 (Rocky Terrain): each time the owner plows a field
             // (a field tile or a card that gives one) they may buy 1 stone for
             // 1 food. The typed vocabulary has no paid field/plow trigger, so

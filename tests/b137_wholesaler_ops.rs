@@ -25,9 +25,10 @@ fn b137_grants_each_matching_token_once_in_any_order_and_cleans_up() {
     assert_eq!(placed, 4);
     assert_eq!(remaining_b137_tokens(&game, 0), 4);
 
-    // Non-matching spaces do nothing.
+    // Non-matching spaces do nothing: the stage-2 Western Quarry is not one of
+    // the round-8-11 cards, so only the Eastern Quarry pays the stone token.
     assert_eq!(
-        on_after_worker_space_b137(&mut game, 0, Space::EasternQuarry, None).expect("east"),
+        on_after_worker_space_b137(&mut game, 0, Space::WesternQuarry, None).expect("west"),
         None
     );
     assert_eq!(
@@ -36,14 +37,14 @@ fn b137_grants_each_matching_token_once_in_any_order_and_cleans_up() {
     );
     assert_eq!(remaining_b137_tokens(&game, 0), 4);
 
-    // Take in arbitrary order: Stone (WesternQuarry), Boar (PigMarket), Vegetable, Cattle.
+    // Take in arbitrary order: Stone (EasternQuarry), Boar (PigMarket), Vegetable, Cattle.
     assert_eq!(
-        on_after_worker_space_b137(&mut game, 0, Space::WesternQuarry, None).expect("stone"),
+        on_after_worker_space_b137(&mut game, 0, Space::EasternQuarry, None).expect("stone"),
         Some(CardStackToken::Good(Good::Stone))
     );
-    // Second use of WesternQuarry is a no-op (already taken).
+    // Second use of EasternQuarry is a no-op (already taken).
     assert_eq!(
-        on_after_worker_space_b137(&mut game, 0, Space::WesternQuarry, None).expect("stone 2"),
+        on_after_worker_space_b137(&mut game, 0, Space::EasternQuarry, None).expect("stone 2"),
         None
     );
     assert!(!b137_has_token(

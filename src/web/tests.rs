@@ -14242,3 +14242,511 @@ fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+#[test]
+fn c146_web_placement_and_claim_round_trip() {
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+
+    let mut session = Session::new(Config {
+        players: 3,
+        seed: 146,
+        additional_action_space_enabled: false,
+    })
+    .unwrap();
+    // Fixture setup: C146 already in play, and the placement offer the engine
+    // raises on play injected directly so the Web view/answer path is isolated.
+    session.game.public.players[0]
+        .played_cards
+        .push("C146".into());
+    let pairs = vec![(Good::Wood, Good::Clay), (Good::Reed, Good::Stone)];
+    session.game.pending = Some(PendingDecision {
+        id: 6001,
+        player: 0,
+        kind: PendingKind::PlaceResourcePairsOnCard {
+            source_card: "C146".into(),
+            candidate_pairs: pairs.clone(),
+            count: 1,
+        },
+        state_hash_before: session.game.state_hash(),
+        context: json!({}),
+        continuation: Continuation::None,
+    });
+
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c146_place_pairs");
+    assert_eq!(view["count"], 1);
+    assert_eq!(
+        view["candidate_pairs"].as_array().map(Vec::len),
+        Some(pairs.len())
+    );
+    let id = view["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "pair_indexes": [0]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [9]}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [1]}))
+        .unwrap();
+    let placed = session
+        .game
+        .public
+        .card_storage(0, "C146")
+        .map(|storage| storage.pairs.clone())
+        .unwrap_or_default();
+    assert_eq!(placed, vec![pairs[1]]);
+
+    // The retrieval offer shows the placed pair and pays it into the supply.
+    let stone_before = session.game.public.players[0].supply.stone;
+    session.game.pending = Some(PendingDecision {
+        id: 6002,
+        player: 0,
+        kind: PendingKind::ClaimPlacedResourcePair {
+            source_card: "C146".into(),
+            available_pairs: placed.clone(),
+        },
+        state_hash_before: session.game.state_hash(),
+        context: json!({}),
+        continuation: Continuation::None,
+    });
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c146_claim_pair");
+    assert_eq!(view["available_pairs"].as_array().map(Vec::len), Some(1));
+    let id = view["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "pair_index": 5}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "pair_index": 0}))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert!(owner.supply.stone > stone_before);
+}
+
+fn b137_real_3p_game(owner_seat: usize, start_player: usize) -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+    let set = card_set_for_game(3, true);
+    let mut hands = vec![Vec::new(), Vec::new(), Vec::new()];
+    hands[owner_seat].push("B137".to_owned());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "B137");
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 3,
+            seed: 137,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        start_player,
+    )
+    .unwrap()
+}
+
+fn b137_tokens_remaining(game: &Game, seat: usize) -> usize {
+    use crate::card_stack::CardStackKey;
+    game.public
+        .card_stacks
+        .get(&CardStackKey {
+            player: seat,
+            card_id: "B137".into(),
+        })
+        .map_or(0, |stack| stack.len())
+}
+
+#[test]
+fn b137_actual_normal_web_owner_answers_boar_and_replays_save() {
+    use crate::engine::AnimalPlan;
+    use crate::pending::PendingKind;
+
+    let mut game = b137_real_3p_game(0, 0);
+    let work = |g: &mut Game, seat, space, detail| {
+        assert_eq!(g.public.active_player, seat);
+        g.apply(Action { space, detail }).unwrap();
+    };
+    // Round 1: seat 0 plays B137 through Lessons.
+    for (seat, space, detail) in [
+        (
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "B137".into(),
+            },
+        ),
+        (1, Space::Forest, Detail::None),
+        (2, Space::ClayPit, Detail::None),
+        (0, Space::DayLaborer, Detail::None),
+        (1, Space::ReedBank, Detail::None),
+        (2, Space::Fishing, Detail::None),
+    ] {
+        work(&mut game, seat, space, detail);
+    }
+    assert_eq!(b137_tokens_remaining(&game, 0), 4);
+
+    // Advance with real recorded placements to round 10 (non-harvest; Pig Market
+    // is a stage-3 round 8-9 card and guaranteed face up by round 10).
+    for _ in 2..=9 {
+        for (seat, space) in [
+            (0, Space::DayLaborer),
+            (1, Space::Forest),
+            (2, Space::ClayPit),
+            (0, Space::Fishing),
+            (1, Space::ReedBank),
+            (2, Space::GrainSeeds),
+        ] {
+            work(&mut game, seat, space, Detail::None);
+        }
+    }
+    assert_eq!(game.public.round, 10);
+    assert!(game.available_spaces().contains(&Space::PigMarket));
+    assert!(!game.will_harvest_after_work());
+
+    let total = game.public.animal_accumulations[&Space::PigMarket];
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::PigMarket,
+            "detail": Detail::Animals(AnimalPlan::discard_all(Animal::Boar, total)),
+        }))
+        .unwrap();
+
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c147_animal_placement");
+    assert_eq!(offer["source_card"], "B137");
+    assert_eq!(offer["animal"], json!(Animal::Boar));
+    assert_eq!(offer["amount"], 1);
+    let id = offer["decision_id"].as_u64().unwrap();
+    let options = offer["options"].as_array().unwrap();
+    let pet_idx = options.iter().position(|p| p["pet"] == true).unwrap();
+    let discard_idx = options.iter().position(|p| p["discard"] == 1).unwrap();
+
+    // Genuine Web save/restore round trip while paused on B137.
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], offer);
+    assert_eq!(restored.game.pending, session.game.pending);
+
+    // Tampering with the pending animal quantity must fail load validation.
+    let mut forged = session.game.clone();
+    let PendingKind::ChooseAnimalPlacement { amount, .. } =
+        &mut forged.pending.as_mut().unwrap().kind
+    else {
+        panic!("expected ChooseAnimalPlacement")
+    };
+    *amount = 2;
+    assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+
+    // Wrong decision_id, out-of-range option, and foreign seat are rejected
+    // without mutating game state.
+    let before = restored.game.save_json().unwrap();
+    assert!(restored
+        .resolve_decision(&json!({"decision_id": id + 1, "c147_animal_option": pet_idx}))
+        .is_err());
+    assert!(restored
+        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": options.len()}))
+        .is_err());
+    let mut foreign = restored.clone();
+    foreign.game.pending.as_mut().unwrap().player = 1;
+    assert!(foreign
+        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": pet_idx}))
+        .is_err());
+    assert_eq!(restored.game.save_json().unwrap(), before);
+
+    // Keeping the boar in the pet slot and returning it both resolve cleanly
+    // and survive Web save/restore replay.
+    let mut kept = restored.clone();
+    kept.resolve_decision(&json!({"decision_id": id, "c147_animal_option": pet_idx}))
+        .unwrap();
+    assert!(kept.game.pending().is_none());
+    assert_eq!(kept.game.public.players[0].pet, Some(Animal::Boar));
+    assert_eq!(kept.game.public.players[0].animal_count(Animal::Boar), 1);
+    assert_eq!(b137_tokens_remaining(&kept.game, 0), 3);
+    let kept_save = kept.export_save().unwrap();
+    let mut kept_reloaded = Session::new(kept.game.config.clone()).unwrap();
+    kept_reloaded.import_save(&kept_save).unwrap();
+    assert_eq!(kept_reloaded.game.public, kept.game.public);
+
+    let mut returned = restored;
+    returned
+        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": discard_idx}))
+        .unwrap();
+    assert!(returned.game.pending().is_none());
+    assert_eq!(
+        returned.game.public.players[0].animal_count(Animal::Boar),
+        0
+    );
+    assert_eq!(b137_tokens_remaining(&returned.game, 0), 3);
+    let ret_save = returned.export_save().unwrap();
+    let mut ret_reloaded = Session::new(returned.game.config.clone()).unwrap();
+    ret_reloaded.import_save(&ret_save).unwrap();
+    assert_eq!(ret_reloaded.game.public, returned.game.public);
+}
+
+#[test]
+fn b137_actual_final_web_market_stages_cattle_before_harvest() {
+    use crate::breeding::BreedingPlan;
+    use crate::engine::AnimalPlan;
+    use crate::harvest::FeedingPlan;
+
+    // Start player 1 -> turn order 1, 2, 0, 1, 2, 0 so seat 0 takes the final
+    // worker of harvest round 11.
+    let mut game = b137_real_3p_game(0, 1);
+    let work = |g: &mut Game, seat, space, detail| {
+        assert_eq!(g.public.active_player, seat);
+        g.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=11 {
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 2, Space::ClayPit, Detail::None);
+        if round == 1 {
+            work(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "B137".into(),
+                },
+            );
+        } else {
+            work(&mut game, 0, Space::DayLaborer, Detail::None);
+        }
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        work(&mut game, 2, Space::Fishing, Detail::None);
+        if round == 11 {
+            break;
+        }
+        work(
+            &mut game,
+            0,
+            if round == 1 {
+                Space::DayLaborer
+            } else {
+                Space::GrainSeeds
+            },
+            Detail::None,
+        );
+    }
+    assert_eq!(game.public.round, 11);
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.available_spaces().contains(&Space::CattleMarket));
+    assert!(game.will_harvest_after_work());
+
+    let total = game.public.animal_accumulations[&Space::CattleMarket];
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.public.clone();
+
+    for keep in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .play(&json!({
+                "space": Space::CattleMarket,
+                "detail": Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, total)),
+            }))
+            .unwrap();
+        let offer = branch.view()["decision"].clone();
+        assert_eq!(offer["type"], "c147_animal_placement");
+        assert_eq!(offer["source_card"], "B137");
+        assert_eq!(offer["animal"], json!(Animal::Cattle));
+        assert!(branch.view()["harvest"].is_null());
+        let options = offer["options"].as_array().unwrap();
+        let index = options
+            .iter()
+            .position(|p| {
+                if keep {
+                    p["pet"] == true
+                } else {
+                    p["discard"] == 1
+                }
+            })
+            .unwrap();
+        assert!(branch
+            .resolve_decision(
+                &json!({"decision_id": offer["decision_id"], "c147_animal_option": options.len()})
+            )
+            .is_err());
+        assert_eq!(branch.game.public, before);
+        branch
+            .resolve_decision(
+                &json!({"decision_id": offer["decision_id"], "c147_animal_option": index}),
+            )
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding must follow B137 final-worker animal placement");
+        };
+        let preview = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            preview.players[0].animal_count(Animal::Cattle),
+            u32::from(keep)
+        );
+        assert_eq!(branch.game.public, before);
+        branch
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding must follow feeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding": BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 12);
+        assert_eq!(
+            branch.game.public.players[0].animal_count(Animal::Cattle),
+            u32::from(keep)
+        );
+        assert_eq!(b137_tokens_remaining(&branch.game, 0), 3);
+        let save = branch.export_save().unwrap();
+        let mut restored = Session::new(branch.game.config.clone()).unwrap();
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
+}
+
+#[test]
+fn b137_actual_cpu_market_resolves_without_softlock_including_pre_harvest() {
+    use crate::breeding::BreedingPlan;
+    use crate::engine::AnimalPlan;
+    use crate::harvest::FeedingPlan;
+    use crate::pending::Transition;
+
+    // Seat 2 (CPU) owns B137; start player 0 -> order 0, 1, 2, 0, 1, 2.
+    let mut game = b137_real_3p_game(2, 0);
+    let work = |g: &mut Game, seat, space, detail| {
+        assert_eq!(g.public.active_player, seat);
+        g.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=9 {
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        if round == 1 {
+            work(
+                &mut game,
+                2,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "B137".into(),
+                },
+            );
+        } else {
+            work(&mut game, 2, Space::ClayPit, Detail::None);
+        }
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        work(&mut game, 2, Space::GrainSeeds, Detail::None);
+    }
+    assert_eq!(game.public.round, 10);
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    assert_eq!(game.public.active_player, 2);
+    assert!(game.available_spaces().contains(&Space::PigMarket));
+
+    // Branch A (non-harvest): CPU B137 pending must resolve via advance_cpu
+    // rather than soft-locking the session.
+    {
+        let mut non_harvest = Session::new(game.config.clone()).unwrap();
+        non_harvest.game = game.clone();
+        let pigs = non_harvest.game.public.animal_accumulations[&Space::PigMarket];
+        let step = non_harvest
+            .game
+            .apply_with_decisions(Action {
+                space: Space::PigMarket,
+                detail: Detail::Animals(AnimalPlan::discard_all(Animal::Boar, pigs)),
+            })
+            .unwrap();
+        assert!(matches!(step, Transition::Paused(_)));
+        non_harvest.advance_cpu().unwrap();
+        assert!(non_harvest.game.pending().is_none());
+        assert_eq!(non_harvest.game.public.active_player, 0);
+        assert_eq!(non_harvest.game.public.players[2].pet, Some(Animal::Boar));
+        assert_eq!(b137_tokens_remaining(&non_harvest.game, 2), 3);
+    }
+
+    // Branch B (final worker before harvest in round 11): CPU candidate retains
+    // its native B137 auto-placement through manual feeding and breeding.
+    work(&mut game, 2, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::Fishing, Detail::None);
+    work(&mut game, 1, Space::ReedBank, Detail::None);
+    work(&mut game, 2, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.round, 11);
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 2, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::Fishing, Detail::None);
+    work(&mut game, 1, Space::ReedBank, Detail::None);
+    assert_eq!(game.public.active_player, 2);
+    assert!(game.will_harvest_after_work());
+
+    let pigs = game.public.animal_accumulations[&Space::PigMarket];
+    let market = Action {
+        space: Space::PigMarket,
+        detail: Detail::Animals(AnimalPlan::discard_all(Animal::Boar, pigs)),
+    };
+    let mut native = game.clone();
+    native.apply(market.clone()).unwrap();
+    assert_eq!(native.public.round, 12);
+    assert_eq!(native.public.players[2].pet, Some(Animal::Boar));
+    assert_eq!(native.public.players[2].animal_count(Animal::Boar), 1);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.public.clone();
+    assert!(session.try_cpu_candidate(&market));
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("CPU final B137 market must offer manual feeding");
+    };
+    let HarvestWork::PostWorkSequence { action, answers } = work else {
+        panic!("CPU final B137 must record its native answer");
+    };
+    assert_eq!(answers.len(), 1);
+    let forged = HarvestWork::PostWorkSequence {
+        action: action.clone(),
+        answers: vec![PendingResolution::ChooseAnimalPlacement {
+            plan: AnimalPlan::discard_all(Animal::Boar, 1),
+        }],
+    };
+    assert!(forged.preview(&session.game, None).is_err());
+    let projected = work.preview(&session.game, None).unwrap();
+    assert_eq!(projected.players[2].pet, Some(Animal::Boar));
+    assert_eq!(projected.players[2].animal_count(Animal::Boar), 1);
+    assert_eq!(session.game.public, before);
+
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding must follow feeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding": BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 12);
+    assert_eq!(
+        session.game.public.players[2].pet,
+        native.public.players[2].pet
+    );
+    assert_eq!(
+        session.game.public.players[2].animal_count(Animal::Boar),
+        native.public.players[2].animal_count(Animal::Boar)
+    );
+    assert_eq!(b137_tokens_remaining(&session.game, 2), 3);
+    let save = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&save).unwrap();
+    assert_eq!(restored.game.public, session.game.public);
+}

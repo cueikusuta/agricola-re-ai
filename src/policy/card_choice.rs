@@ -1881,6 +1881,21 @@ fn card_priority(
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
+                                // B137 卸売業者: one on-card token per revealed
+                                // round-8-11 action space (vegetable, boar, stone
+                                // or cattle), so a modest fixed value stands in
+                                // for the mixed good/animal payload.
+                                CardEffect::AfterWorkerTakeCardStackToken { .. } => 2,
+                                // C146 工房の助手: the placed pairs bank two
+                                // building resources each for later retrieval
+                                // (one pair per other player's renovation), so
+                                // value the bank modestly at placement time.
+                                CardEffect::OnPlayPlaceResourcePairsOnImprovements => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {
+                                    horizon * 4
+                                }
                             };
     }
     Some(value)

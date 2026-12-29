@@ -644,6 +644,14 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerGainFromCard { .. } => {
             row(TriggerPhase::After, "after_worker_gain_from_card", &[])
         }
+        // B137 卸売業者: on-card multiset token taken after the owner uses a
+        // round-8-11 action-space card. Routed through the generic After
+        // phase scan so an animal may pause on `ChooseAnimalPlacement`.
+        CardEffect::AfterWorkerTakeCardStackToken { .. } => row(
+            TriggerPhase::After,
+            "after_worker_take_card_stack_token",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_if_animal_accumulation_at_least",
@@ -2100,6 +2108,20 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_wood_deposit_threshold_exchange",
             &[WorkerPlaced],
+        ),
+        // C146 工房の助手 (Workshop Assistant): on play, place one distinct
+        // building-resource pair from the general supply per improvement.
+        CardEffect::OnPlayPlaceResourcePairsOnImprovements => row(
+            TriggerPhase::Before,
+            "on_play_place_resource_pairs_on_improvements",
+            &[CardPlayed],
+        ),
+        // C146: after another player's renovation, optionally reclaim one
+        // placed pair into the owner's supply.
+        CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => row(
+            TriggerPhase::After,
+            "after_other_player_renovation_claim_placed_pair",
+            &[ClayConstruction],
         ),
     }
 }

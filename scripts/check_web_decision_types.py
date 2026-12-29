@@ -61,6 +61,7 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "night_school_site_manager": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "one_of": "E030 card effect JSON, not a pending decision payload",
     "optional_family_growth_after_room": "existing custom pending without a Web view",
+    "wolf_take_top": "E103 payload type; Web view deliberately deferred and tracked in data/bga-card-specs/E103.json review.unresolved_fields (Issue #3610)",
 }
 PENDING_KIND_ALLOWLIST = {
     "ReserveStablesOnActionSpaces": "E148: existing pending kind without a Web view",
