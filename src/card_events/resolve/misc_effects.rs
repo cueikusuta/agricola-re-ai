@@ -173,16 +173,13 @@ pub(super) fn resolve_misc_effects(
             trigger_data,
         )?,
         // E026 日時計: the printed 「種をまく」 offer is an optional player
-        // choice. The work-phase-end dispatcher cannot represent a pause
-        // (see `dispatch_work_phase_end`), and the pending-decision
-        // mechanism for end-of-work-phase offers is tracked in Issue #2168 /
-        // #2171 (E026 wiring: Issue #2700). Until that lands, the offer
-        // resolves as the printed decline (「～ことができる」 permits doing
-        // nothing). The round gate (rounds 7 and 9 ONLY) is enforced in
-        // `conditions::farm_and_other_condition_holds`, so this arm is only
-        // reached on allowed rounds. Ported from PR #919's chapter where the
-        // same arm is the explicit `TODO: Implement
-        // handle_end_of_work_phase_grant_sow` stub.
+        // choice. The work-phase-end dispatcher cannot pause (see
+        // `dispatch_work_phase_end`), so the live offer is opened by the
+        // work-phase-end boundary (`engine::pause_at_night_school` /
+        // `resume_after_work_phase_rooms`) through `crate::e026_sundial`;
+        // this scan arm stays a no-op so the same effect never opens twice.
+        // The round gate (rounds 7 and 9 ONLY) is still enforced in
+        // `conditions::farm_and_other_condition_holds`.
         CardEffect::WorkPhaseEndOfferSow { .. } => EffectResult::Resolved,
         CardEffect::SpecialBreed {
             grain,

@@ -6551,6 +6551,24 @@ impl Game {
                     result
                 }
             }
+            (
+                PendingKind::WorkPhaseEndSowOffer {
+                    max_plantings,
+                    allow_bake,
+                    ..
+                },
+                PendingResolution::WorkPhaseEndSow { detail, .. },
+            ) => {
+                if let Some(detail) = detail {
+                    self.execute_work_phase_end_sow(
+                        pending.player,
+                        *max_plantings,
+                        *allow_bake,
+                        detail,
+                    )?;
+                }
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
