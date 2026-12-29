@@ -2080,6 +2080,30 @@ const explicitMinorPayments={
 const explicitMinorCostOptions={
  B048:["木2","石1"]
 };
+function minorAlternatingPayloads(id){
+ const effect=state.card_definitions.find(card=>card.id===id)?.effects?.find(effect=>effect.OnPlayPlaceAlternatingPayloads)?.OnPlayPlaceAlternatingPayloads;
+ return effect?[effect.first,effect.second]:null;
+}
+function roundSpacePayloadLabel(payload){
+ if(payload&&typeof payload==="object"){
+  if(payload.good)return (goods[payload.good.good]||payload.good.good)+payload.good.amount;
+  if(payload.animal)return (animals[payload.animal.animal]||payload.animal.animal)+payload.animal.amount;
+ }
+ const names={field_tile:"畑",stable:"厩",room:"部屋",marker:"しるし"};
+ return names[payload]||String(payload);
+}
+function minorRoundSpaceOrderField(minor){
+ const order=select("ラウンドスペースに置く順番","minorOrder",[["","選んでください"]]);
+ const refresh=()=>{
+  const payloads=minorAlternatingPayloads(minor.value);
+  order.parentElement.style.display=payloads?"":"none";
+  const choices=payloads?[["","選んでください"],["0",roundSpacePayloadLabel(payloads[0])+"が先"],["1",roundSpacePayloadLabel(payloads[1])+"が先"]]:[["","選んでください"]];
+  order.replaceChildren(...choices.map(([value,text])=>new Option(text,value)));
+  order.value="";
+ };
+ minor.addEventListener("change",refresh);refresh();
+ return order;
+}
 function minorPaymentField(minor,buyKind=null){
  const cost=select("小改善の支払い","coopPayment",[["","資材を選ぶ"]],"");
  const refresh=()=>{
@@ -2113,6 +2137,12 @@ function ordinaryMinorDetail(space){
  if(c140BakeSelected()&&["meeting_place","major_improvement"].includes(space))return {BakeWithSources:{baking:typedBakingAllocations()}};
  const id=val("minor");
  if(!id)return "None";
+ const alternating=minorAlternatingPayloads(id);
+ if(alternating){
+  const order=val("minorOrder");
+  if(order!=="0"&&order!=="1")throw Error("ラウンドスペースに置く順番を選んでください。");
+  return {PlayMinorRoundSpaceOrder:{card_id:id,first_payload:alternating[Number(order)]}};
+ }
  if(explicitMinorPayments[id]){
   const choice=$("coopPayment")?.value;
   if(!choice)throw Error("小改善の支払いを選んでください。");
@@ -2290,6 +2320,7 @@ case "major_improvement":{
  buyFields("");
  const minor=select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true));
  minorPaymentField(minor,kind);
+ minorRoundSpaceOrderField(minor);
  const c140=c140ActionField(hints);
  if(c140){
   const refreshC140=()=>{
@@ -2357,6 +2388,7 @@ case "meeting_place":{
  const minors=hints.minors?.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement"));
  const minor=select("使う小改善","minor",choiceFrom(minors,true));
  minorPaymentField(minor,kind);
+ minorRoundSpaceOrderField(minor);
  if(kind){
   const refresh=()=>{
    const major=kind.value==="major";
@@ -2390,7 +2422,7 @@ case "meeting_place":{
  }
  break;
 }
-case "family_growth_with_room":case "modest_family_growth":minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)));break;
+case "family_growth_with_room":case "modest_family_growth":{const minor=select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true));minorPaymentField(minor);minorRoundSpaceOrderField(minor);break;}
 default:throw Error("未対応アクション: "+space);
 }}
 function parsePlant(){return pairs("plants").map(([cell,crop])=>({cell:Number(cell),crop:crop==="小麦"?"grain":crop==="野菜"?"vegetable":crop==="木材"?"wood":crop}));}

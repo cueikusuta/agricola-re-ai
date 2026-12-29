@@ -793,6 +793,7 @@ impl HarvestWork {
                             || cpu_a048_exchange_default(p).is_some()
                             || c042_extra_accumulation_offer(&projected, p.id).is_some()
                             || place_on_other_and_extra_worker_offer(&projected, p.id).is_some()
+                            || d096_improvement_offer(p, p.id).is_some()
                             || d027_swap_view(p, p.id).is_some()
                             || after_worker_optional_offer(p, p.id).is_some()
                             || p.is_c003_offer()
@@ -1511,6 +1512,12 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
+        .is_some_and(|p| d096_improvement_offer(p, p.id).is_some())
+    {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
+    if game
+        .pending()
         .is_some_and(|p| c112_exchange_pending(p, 0) || cpu_c112_exchange_default(p).is_some())
     {
         return game.preview_resume_card_before_harvest(choice, space);
@@ -1999,6 +2006,14 @@ pub(crate) fn major_or_minor_improvement_answer(
         None => return Err("進歩を選ぶか、辞退してください。".into()),
     };
     Ok(PendingResolution::MajorOrMinorImprovementAction { option })
+}
+
+fn d096_improvement_offer(decision: &PendingDecision, id: u64) -> Option<Value> {
+    if decision.player == 0 && decision.is_d096_improvement_offer() {
+        major_or_minor_improvement_view(decision, id)
+    } else {
+        None
+    }
 }
 
 fn b027_workshop_view(decision: &PendingDecision, id: u64) -> Option<Value> {
@@ -3380,6 +3395,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             "player": 0,
         }));
     }
+    if let Some(value) = d096_improvement_offer(decision, id) {
+        return Some(value);
+    }
     if let Some(offer) = place_on_other_and_extra_worker_offer(game, id) {
         return Some(offer);
     }
@@ -3722,6 +3740,10 @@ impl Session {
                 game.pending().ok_or("脱穀者の交換がありません。")?,
                 *id,
             )?,
+            Some("major_or_minor_improvement") => {
+                let pending = game.pending().ok_or("進歩の選択がありません。")?;
+                major_or_minor_improvement_answer(input, pending)?
+            }
             Some("b026_fences") => b026_answer(input, *id)?,
             Some("c147_animal_placement") => {
                 if !input.as_object().is_some_and(|input| input.len() == 2) {
@@ -8576,6 +8598,26 @@ impl Session {
         if projection.pending().is_some_and(|p| a073_sow(p, 0)) {
             if self.game.will_harvest_after_work() {
                 self.pending = Some(PendingHarvest::A073Sow { action, id: None });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|pending| d096_improvement_offer(pending, pending.id).is_some())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("家具調達人の進歩選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
             } else {
                 self.game.apply_with_decisions(action)?;
             }
