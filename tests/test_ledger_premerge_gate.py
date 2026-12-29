@@ -370,6 +370,36 @@ class WorkflowContractTests(unittest.TestCase):
             with self.subTest(**kwargs):
                 self._check(**kwargs, expect_error=True)
 
+    def test_base_ref_retarget_is_rejected(self):
+        pr_meta = {"head": {"sha": HEAD}, "base": {"ref": "dev", "sha": BASE}}
+        with mock.patch.object(
+            module.subprocess,
+            "check_output",
+            return_value=json.dumps(pr_meta),
+        ):
+            with self.assertRaises(module.GateError):
+                module.fetch_pr_base_state("o/r", 7, HEAD, "main")
+
+    def test_retry_fails_closed_when_base_ref_retargets_mid_run(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            scope = base / "scope.json"
+            scope.write_text(json.dumps(_scope()), encoding="utf-8")
+            summary = base / "summary.md"
+            argv = [
+                "--mode", "required", "--scope-json", str(scope),
+                "--base-sha", BASE, "--base-ref", "main",
+                "--head-sha", HEAD, "--summary", str(summary),
+                "--require-up-to-date", "--repo", "o/r", "--pr", "7",
+                "--base-advanced-policy", "retry",
+            ]
+            with mock.patch.object(
+                module, "fetch_pr_base_state",
+                side_effect=module.GateError("PR base ref changed (dev != main)"),
+            ):
+                code = module.main(argv)
+            self.assertEqual(code, 2)
+
     def test_base_advanced_retry_uses_latest_base_and_fails_on_limit(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             base = Path(temp_dir)

@@ -96,6 +96,7 @@ jobs:
               --mode "$LEDGER_GATE_MODE" \
               --scope-json "$RUNNER_TEMP/ledger-scope.json" \
               --base-sha "$BASE_SHA" \
+              --base-ref "$BASE_REF" \
               --head-sha "$HEAD_SHA" \
               --evaluate-head-worktree \
               --require-up-to-date \

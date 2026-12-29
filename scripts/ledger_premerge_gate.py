@@ -210,7 +210,7 @@ def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> tuple[
 
 
 def fetch_pr_base_state(
-    repo: str, pr: int, head_sha: str
+    repo: str, pr: int, head_sha: str, expected_base_ref: str | None = None
 ) -> tuple[str, str, str, int]:
     pr_data = json.loads(
         subprocess.check_output(
@@ -228,6 +228,10 @@ def fetch_pr_base_state(
         )
     if not base_ref:
         raise GateError("PR metadata has no base ref")
+    if expected_base_ref and base_ref != expected_base_ref:
+        raise GateError(
+            f"PR base ref changed ({base_ref} != {expected_base_ref}); refusing retry"
+        )
     ref_data = json.loads(
         subprocess.check_output(
             [
@@ -339,7 +343,7 @@ def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int 
     base_sha = args.base_sha or ""
     for _ in range(max_retries + 1):
         base_ref, current_base, status, behind_by = fetch_pr_base_state(
-            args.repo, args.pr, head_sha
+            args.repo, args.pr, head_sha, getattr(args, "base_ref", None)
         )
         if (
             current_base != base_sha
@@ -355,7 +359,7 @@ def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int 
         )
         if eval_scope.get("kind") == "error" or eval_scope.get("error"):
             latest_ref, latest_base, _, _ = fetch_pr_base_state(
-                args.repo, args.pr, head_sha
+                args.repo, args.pr, head_sha, getattr(args, "base_ref", None)
             )
             if latest_ref == base_ref and latest_base != base_sha:
                 base_sha = latest_base
@@ -365,8 +369,10 @@ def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int 
             )
         args.evaluate_head_sha = eval_head_sha
         rc, verdict = evaluate(eval_scope, args)
-        _, latest_base, _, _ = fetch_pr_base_state(args.repo, args.pr, head_sha)
-        if latest_base == base_sha:
+        latest_ref, latest_base, _, _ = fetch_pr_base_state(
+            args.repo, args.pr, head_sha, getattr(args, "base_ref", None)
+        )
+        if latest_ref == base_ref and latest_base == base_sha:
             return rc, verdict
     raise GateError(
         f"base branch kept advancing after {max_retries} retries; failing closed"
@@ -528,6 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ledger-ids-file", type=Path)
     parser.add_argument("--base-sha")
     parser.add_argument("--head-sha")
+    parser.add_argument("--base-ref")
     parser.add_argument("--repo")
     parser.add_argument("--pr", type=int)
     parser.add_argument("--override-actors", default=os.environ.get("LEDGER_OVERRIDE_ACTORS", ""))
