@@ -1365,17 +1365,6 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
    $("actions").append(b);
   }
- }else if(decision.type==="b015_pasture"){
-  $("notice").textContent=cardLabel(decision.source_card)+"：得た木材"+decision.wood_budget+"で新しい牧場を1つ建てられます（無料の柵"+decision.free_fence_segments+"区画）。建てるマスを選ぶか、辞退してください。";
-  for(const cell of decision.cells){
-   const b=document.createElement("button");b.type="button";b.id="b015Cell_"+cell;
-   b.textContent="マス"+(cell+1)+"に牧場を建てる";
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
-   $("actions").append(b);
-  }
-  const decline=document.createElement("button");decline.type="button";decline.id="b015Decline";decline.textContent="建てない";
-  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
-  $("actions").append(decline);
  }else if(decision.type==="c147_animal_placement"){
   $("notice").textContent=cardLabel(decision.source_card)+"："+animals[decision.animal]+"1頭の置き先を選んでください。";
   for(const [index,plan] of decision.options.entries()){
