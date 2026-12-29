@@ -16852,3 +16852,70 @@ fn d027_web_offers_the_optional_retraining_swap_after_renovation() {
         .contains(&Improvement::Pottery));
     assert!(!session.game.has_pending());
 }
+
+#[test]
+fn b014_web_offers_the_free_stone_house_room_reservation() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::{House, RoundSpaceAction, RoundSpacePayload, Tile};
+
+    let config = Config {
+        players: 2,
+        seed: 14,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![Vec::new(), Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in hands.iter_mut() {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    game.public.players[0].house = House::Stone;
+    game.public.players[0]
+        .reserve_round_space_action(
+            1,
+            2,
+            "B014",
+            RoundSpacePayload::Room,
+            RoundSpaceAction::BuildRoom {
+                required_house: Some(House::Stone),
+            },
+        )
+        .unwrap();
+    game.start_round().unwrap();
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "b014_room");
+    let cells = decision["cells"].as_array().unwrap().clone();
+    assert!(!cells.is_empty());
+    let cell = cells[0].as_u64().unwrap() as usize;
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "b014_build": true, "b014_cell": cell}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "b014_build": true, "b014_cell": 99}))
+        .is_err());
+
+    let rooms_before = session.game.public.players[0].rooms();
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "b014_build": false}))
+        .unwrap();
+    assert_eq!(declined.game.public.players[0].rooms(), rooms_before);
+    assert!(!declined.game.has_pending());
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "b014_build": true, "b014_cell": cell}))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].rooms(), rooms_before + 1);
+    assert!(matches!(
+        session.game.public.players[0].farm[cell].tile,
+        Tile::Room
+    ));
+    assert!(!session.game.has_pending());
+}

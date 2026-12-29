@@ -1147,6 +1147,47 @@ fn free_plow_offer(game: &Game) -> Option<FreePlowOffer> {
 /// D069 小温室's optional round-start purchase: returns the human pending
 /// decision id, the matching queued entry, its food cost, and whether food is
 /// available to confirm it.
+/// B014 鷹の塔's round-12 free stone-house room reservation. Only offered
+/// while the owner lives in a stone house; otherwise the engine's printed
+/// discard branch applies.
+fn b014_offer(game: &Game) -> Option<(u64, usize)> {
+    use crate::model::{House, RoundSpaceAction, RoundSpacePayload};
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    if *round != game.public.round || game.public.players.first()?.house != House::Stone {
+        return None;
+    }
+    entries.iter().enumerate().find_map(|(index, entry)| {
+        (entry.card_id == "B014"
+            && matches!(entry.payload, RoundSpacePayload::Room)
+            && matches!(
+                entry.action,
+                Some(RoundSpaceAction::BuildRoom {
+                    required_house: Some(House::Stone)
+                })
+            ))
+        .then_some((pending.id, index))
+    })
+}
+
+fn b014_room_cells(game: &Game, entry: usize) -> Vec<usize> {
+    (0..crate::model::FARM_CELLS)
+        .filter(|&cell| {
+            game.clone()
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry,
+                    detail: Some(Detail::Build {
+                        rooms: vec![cell],
+                        stables: vec![],
+                    }),
+                })
+                .is_ok()
+        })
+        .collect()
+}
+
 fn d069_offer(game: &Game) -> Option<(u64, usize, u32, bool)> {
     use crate::model::{RoundSpaceAction, RoundSpacePayload};
     let pending = game.pending().filter(|pending| pending.player == 0)?;
@@ -5952,6 +5993,11 @@ impl Session {
                 PendingKind::RoundSpace { .. } if !d091_stable_offers(&self.game).is_empty() => {
                     json!({"type":"d091_stable","decision_id":pending.id,"stables":d091_stable_offers(&self.game)})
                 },
+                PendingKind::RoundSpace { .. } if b014_offer(&self.game).is_some() => {
+                    let (id, entry) = b014_offer(&self.game).unwrap();
+                    let cells = b014_room_cells(&self.game, entry);
+                    json!({"type":"b014_room","decision_id":id,"entry":entry,"cells":cells})
+                },
                 _ if pending.player == 0 && crate::paper_knife::web_sequence_offer(&self.game, pending).is_some() =>
                 {
                     crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap_or(Value::Null)
@@ -9156,6 +9202,36 @@ impl Session {
         if let Some(answer) = c060_answer(input, self.game.pending())? {
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("b014_build").is_some() {
+            let (id, entry) =
+                b014_offer(&self.game).ok_or("現在の鷹の塔の部屋建設選択ではありません。")?;
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在の鷹の塔の部屋建設選択ではありません。".into());
+            }
+            let build = input["b014_build"]
+                .as_bool()
+                .ok_or("部屋を建てるか辞退するかを指定してください。")?;
+            let detail = if build {
+                let cell = input
+                    .get("b014_cell")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .filter(|cell| b014_room_cells(&self.game, entry).contains(cell))
+                    .ok_or("部屋を建てるマスを指定してください。")?;
+                Some(Detail::Build {
+                    rooms: vec![cell],
+                    stables: vec![],
+                })
+            } else {
+                None
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
