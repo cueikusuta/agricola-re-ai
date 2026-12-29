@@ -526,7 +526,7 @@ mod tests {
         assert_eq!(columns[7], "none");
         assert_eq!(columns[8], "小麦畑1");
         assert_eq!(columns[9], "0");
-        assert_eq!(columns[26], "inventory_only");
+        assert_eq!(columns[26], "bga_checked");
         assert_eq!(columns[27], "tested");
         let printed = columns[32];
         assert_eq!(

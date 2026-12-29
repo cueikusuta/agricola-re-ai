@@ -85,8 +85,9 @@ E148 / E159 / E166 は実装が `CardRequirement::MinimumPlayers(4)`、注記も
 - 台帳 `cost=unknown` で代替欄に実コストがある E002 / E047 / E052 / E053 / E061 / E075 は、
   仕様の構造化コストと同じ値（例: E002=`clay:3;reed:1`）を台帳 `cost` にも記録した
   （`cost_alternative` は保持）。
-- 返却コスト型の A060 と、コスト未確認の D025 / D159 は、仕様 `play.cost` を
-  `null` にして台帳 `unknown` と一致させた（推測で `[]` にしない）。
+- 返却コスト型の A060 は仕様 `play.cost` を `null` にして台帳 `unknown` と一致させた
+  （返却は `cost_expr` に保持）。D025 / D159 は実装が `cost: vec![]`、本文にコスト記載が
+  ないため、台帳 `cost` を `none` に揃えた。
 - `scripts/card_spec_diff.py` の台帳印刷点パーサが `unknown` を spec の `null` と
   比較できるよう正規化した（D025 / D159）。
 
@@ -119,3 +120,7 @@ C143/C148/D001/D023/D040 など）は `needs_resolution` / `unresolved_fields` �
 - `python3 scripts/sync_card_review_status.py --check` — exit 0
 - `python3 scripts/card_spec_diff.py <ID> --check` — 全 840 枚で差分なし
 - `python3 scripts/run_script_tests.py --profile card` — PASS
+- 旧状態を固定していたテスト（`tests/test_bga_card_eligibility.py`、
+  `tests/test_card_zone_vocabulary_contract.py`、`src/cards/per_card/b032.rs` の
+  台帳パリティ検査）は、新方針（E148/E159/E166 の人数規則適用、台帳
+  `review_status` は仕様の写し）に合わせて期待値を更新した。
