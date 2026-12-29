@@ -835,8 +835,11 @@ mod tests {
                 };
                 Some((Space::HouseRedevelopment, detail))
             } else if owner.fences.is_empty() {
+                // Two adjacent cells: a one-cell pasture fenced on all four
+                // sides could only grow by three or five segments, which would
+                // leave the four-fence tier without a legal layout.
                 let detail = Detail::Fence {
-                    pastures: vec![vec![7]],
+                    pastures: vec![vec![7, 8]],
                 };
                 Some((Space::Fencing, detail))
             } else {
