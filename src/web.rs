@@ -8054,7 +8054,10 @@ impl Session {
             }
         }
         if !self.game.will_harvest_after_work()
-            && matches!(action.space, Space::HouseRedevelopment | Space::FarmRedevelopment)
+            && matches!(
+                action.space,
+                Space::HouseRedevelopment | Space::FarmRedevelopment
+            )
             && self.game.public.players[0]
                 .played_cards
                 .iter()
