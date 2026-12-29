@@ -15768,24 +15768,23 @@ fn b015_web_offers_and_builds_a_pasture_from_the_gained_forest_wood() {
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "b015_pasture");
     assert_eq!(decision["source_card"], "B015");
-    let cells: Vec<u64> = decision["cells"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|cell| cell.as_u64())
-        .collect();
+    let proposals = decision["hints"]["proposals"].as_array().unwrap();
     assert!(
-        cells.contains(&4),
-        "cell 4 is the affordable single-cell pasture: {cells:?}"
+        proposals
+            .iter()
+            .any(|proposal| proposal["pastures"] == json!([[4]])),
+        "cell 4 is the affordable single-cell pasture: {proposals:?}"
     );
     let id = decision["decision_id"].as_u64().unwrap();
     assert!(session
-        .resolve_decision(&json!({"decision_id": id, "cell": 99}))
+        .resolve_decision(
+            &json!({"decision_id": id, "detail": Detail::Fence { pastures: vec![vec![99]] }})
+        )
         .is_err());
 
     let mut declined = session.clone();
     declined
-        .resolve_decision(&json!({"decision_id": id, "cell": null}))
+        .resolve_decision(&json!({"decision_id": id, "detail": null}))
         .unwrap();
     assert!(!declined.game.has_pending());
     assert!(!matches!(
@@ -15794,7 +15793,9 @@ fn b015_web_offers_and_builds_a_pasture_from_the_gained_forest_wood() {
     ));
 
     session
-        .resolve_decision(&json!({"decision_id": id, "cell": 4}))
+        .resolve_decision(
+            &json!({"decision_id": id, "detail": Detail::Fence { pastures: vec![vec![4]] }}),
+        )
         .unwrap();
     assert!(!session.game.has_pending());
     assert!(matches!(
