@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, setupOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E077: Mattock gains 1 clay when taking reed or stone from an action space", {
   timeout: 120000,
@@ -30,5 +30,8 @@ test("E077: Mattock gains 1 clay when taking reed or stone from an action space"
   const after = worked.view.public.players[0];
   assert.equal(after.supply.clay, before.supply.clay + 1, "extra 1 clay from Mattock");
   assert.ok(after.supply.reed > before.supply.reed, "Reed Bank still gives reed");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

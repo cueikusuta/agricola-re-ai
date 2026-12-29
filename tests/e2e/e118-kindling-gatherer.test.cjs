@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E118: Kindling Gatherer gains 1 wood when taking food from an action space", {
   timeout: 120000,
@@ -24,5 +24,8 @@ test("E118: Kindling Gatherer gains 1 wood when taking food from an action space
   const after = worked.view.public.players[0];
   assert.equal(after.supply.food, before.supply.food + 2, "Day Laborer gives 2 food");
   assert.equal(after.supply.wood, before.supply.wood + 1, "Kindling Gatherer adds 1 wood");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

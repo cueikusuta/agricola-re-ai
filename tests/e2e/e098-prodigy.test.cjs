@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E098: Prodigy gains 1 bonus point per owned improvement as the first occupation", {
   timeout: 120000,
@@ -25,5 +25,8 @@ test("E098: Prodigy gains 1 bonus point per owned improvement as the first occup
   const after = played.public.players[0];
   assert.ok(after.played_cards.includes("E098"));
   assert.equal(after.bonus_points ?? 0, (before.bonus_points ?? 0) + 1, "1 bonus point for the 1 owned improvement");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, saveReload} = require("./support/verify.cjs");
 
 function picklerWood(round) {
   const remaining = 15 - round;
@@ -32,6 +32,9 @@ async function playAtRound(t, round) {
   assert.ok(after.played_cards.includes("E135"));
   assert.equal(after.supply.wood, before.supply.wood + picklerWood(view.public.round),
     `round ${view.public.round} gives ${picklerWood(view.public.round)} wood`);
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
   await page.close();
 }

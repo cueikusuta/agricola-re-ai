@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, setupOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E165: Master Huntsman gains 1 boar on play and 1 boar for each major improvement built", {
   timeout: 120000,
@@ -33,5 +33,8 @@ test("E165: Master Huntsman gains 1 boar on play and 1 boar for each major impro
   assert.equal(afterBuild.supply.clay, beforeBuild.supply.clay - 2, "Fireplace costs 2 clay");
   assert.equal(afterBuild.supply.food, beforeBuild.supply.food + 2,
     "the major-improvement boar has no pen and is cooked for 2 food");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

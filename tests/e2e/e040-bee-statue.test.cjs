@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, setupOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E040: Bee Statue stacks goods and gives the top one on Day Laborer", {
   timeout: 120000,
@@ -31,5 +31,8 @@ test("E040: Bee Statue stacks goods and gives the top one on Day Laborer", {
   const after = worked.view.public.players[0];
   assert.equal(after.supply.food, before.supply.food + 2, "Day Laborer gives 2 food");
   assert.equal(after.supply.grain, before.supply.grain + 1, "top stacked good is 1 grain");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

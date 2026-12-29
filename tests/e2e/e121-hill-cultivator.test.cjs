@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E121: Hill Cultivator gains 2 clay after using Grain Seeds", {
   timeout: 120000,
@@ -24,5 +24,8 @@ test("E121: Hill Cultivator gains 2 clay after using Grain Seeds", {
   const after = worked.view.public.players[0];
   assert.equal(after.supply.grain, before.supply.grain + 1, "Grain Seeds gives 1 grain");
   assert.equal(after.supply.clay, before.supply.clay + 2, "Hill Cultivator adds 2 clay");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

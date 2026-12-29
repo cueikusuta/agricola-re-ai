@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare} = require("./support/verify.cjs");
+const {advanceUntil, prepare, saveReload} = require("./support/verify.cjs");
 
 test("E065: Almsbag gains floor(completed rounds / 2) grain with no occupation in play", {
   timeout: 120000,
@@ -23,5 +23,8 @@ test("E065: Almsbag gains floor(completed rounds / 2) grain with no occupation i
   assert.equal(after.supply.grain, before.supply.grain + expected,
     `round ${view.public.round} gives ${expected} grain`);
   assert.ok(after.played_cards.includes("E065"));
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

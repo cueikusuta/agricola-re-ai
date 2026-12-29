@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E111: Recluse gains 1 food at the start of a round while no minor improvement is in play", {
   timeout: 120000,
@@ -22,5 +22,8 @@ test("E111: Recluse gains 1 food at the start of a round while no minor improvem
   }
   assert.equal(current.public.players[0].supply.food, before + 1,
     "Recluse grants 1 food at the next round start");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, setupOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E045: Fruit Ladder places 1 food on every remaining even round", {
   timeout: 120000,
@@ -32,5 +32,8 @@ test("E045: Fruit Ladder places 1 food on every remaining even round", {
       assert.equal(entries.length, 0, `odd round ${r} should not receive E045 food`);
     }
   }
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

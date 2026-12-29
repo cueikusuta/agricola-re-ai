@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, saveReload} = require("./support/verify.cjs");
 
 const NO_CLAY_SPACES = ["forest", "copse", "grove", "reed_bank", "farmland", "meeting_place"];
 
@@ -45,5 +45,8 @@ test("E143: Hewer gains 1 stone and 1 food when every clay accumulation space is
   const after = current.public.players[0].supply;
   assert.equal(after.stone, before.stone + 1, "Hewer adds 1 stone");
   assert.equal(after.food, before.food + 1, "Hewer adds 1 food");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

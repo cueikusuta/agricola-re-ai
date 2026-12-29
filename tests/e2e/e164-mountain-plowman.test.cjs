@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, saveReload} = require("./support/verify.cjs");
 
 test("E164: Mountain Plowman gains 1 sheep when plowing a field", {
   timeout: 120000,
@@ -29,5 +29,8 @@ test("E164: Mountain Plowman gains 1 sheep when plowing a field", {
   await reload();
   assert.equal(await page.evaluate(() => state.public.players[0].pet), "sheep",
     "the sheep stays after a reload");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });

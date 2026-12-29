@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
+const {prepare, playOccupation, saveReload, setupOccupation} = require("./support/verify.cjs");
 
 const BONUS_BY_ACCUMULATED = {0: 4, 1: 3, 2: 2, 3: 1};
 
@@ -78,6 +78,9 @@ test("E055: Stone Weir adds 4/3/2/1 food for 0/1/2/3 accumulated Fishing food an
     assert.equal(fished.ok, true, fished.text);
     assert.equal(fished.view.public.players[0].supply.food, before.food + accumulated + bonus,
       "Fishing gives 3 food plus the E055 bonus 1");
+    const preSave = await (await ctx.page.request.get(new URL("/api/state", ctx.page.url()).href)).json();
+    const restored = await saveReload(ctx.page);
+    assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
     assert.deepEqual(ctx.errors, []);
     await ctx.page.close();
   });
@@ -97,6 +100,9 @@ test("E055: Stone Weir adds 4/3/2/1 food for 0/1/2/3 accumulated Fishing food an
     assert.equal(fished.ok, true, fished.text);
     assert.equal(fished.view.public.players[0].supply.food, before.food + accumulated,
       "Fishing gives 4 food and no E055 bonus");
+    const preSave = await (await ctx.page.request.get(new URL("/api/state", ctx.page.url()).href)).json();
+    const restored = await saveReload(ctx.page);
+    assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
     assert.deepEqual(ctx.errors, []);
     await ctx.page.close();
   });
@@ -111,6 +117,9 @@ test("E055: Stone Weir adds 4/3/2/1 food for 0/1/2/3 accumulated Fishing food an
     const worked = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
     assert.equal(worked.ok, true, worked.text);
     assert.equal(worked.view.public.players[0].supply.food, before.food, "Reed Bank gives no food");
+    const preSave = await (await ctx.page.request.get(new URL("/api/state", ctx.page.url()).href)).json();
+    const restored = await saveReload(ctx.page);
+    assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
     assert.deepEqual(ctx.errors, []);
     await ctx.page.close();
   });

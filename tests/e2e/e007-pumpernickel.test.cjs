@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, setupOccupation, saveReload} = require("./support/verify.cjs");
 
 async function savedHands(page) {
   const response = await page.request.post(new URL("/api/save", page.url()).href, {data: {}});
@@ -37,5 +37,8 @@ test("E007: Pumpernickel costs 1 grain, gains 4 food and passes to the left neig
   await reload();
   const reloaded = await page.evaluate(() => state.public.players[0].supply);
   assert.deepEqual(reloaded, after.supply, "the state survives a reload");
+  const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
+  const restored = await saveReload(page);
+  assert.deepEqual(restored.view.public.players[0].supply, preSave.public.players[0].supply, "save -> load restores the supply");
   assert.deepEqual(errors, []);
 });
