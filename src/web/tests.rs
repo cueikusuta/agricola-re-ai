@@ -15777,7 +15777,9 @@ fn b015_web_offers_and_builds_a_pasture_from_the_gained_forest_wood() {
     );
     let id = decision["decision_id"].as_u64().unwrap();
     assert!(session
-        .resolve_decision(&json!({"decision_id": id, "detail": Detail::Fence { pastures: vec![vec![99]] }}))
+        .resolve_decision(
+            &json!({"decision_id": id, "detail": Detail::Fence { pastures: vec![vec![99]] }})
+        )
         .is_err());
 
     let mut declined = session.clone();
@@ -15791,7 +15793,9 @@ fn b015_web_offers_and_builds_a_pasture_from_the_gained_forest_wood() {
     ));
 
     session
-        .resolve_decision(&json!({"decision_id": id, "detail": Detail::Fence { pastures: vec![vec![4]] }}))
+        .resolve_decision(
+            &json!({"decision_id": id, "detail": Detail::Fence { pastures: vec![vec![4]] }}),
+        )
         .unwrap();
     assert!(!session.game.has_pending());
     assert!(matches!(
