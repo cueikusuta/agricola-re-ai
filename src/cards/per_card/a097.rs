@@ -120,6 +120,14 @@ mod tests {
                     .unwrap(),
             );
         }
+        if set.definition("C061").is_none() {
+            set.definitions.push(
+                crate::cards::verified_band_c_cards()
+                    .into_iter()
+                    .find(|card| card.id == "C061")
+                    .unwrap(),
+            );
+        }
         set.definitions.push(scenario_occupation());
         let config = Config {
             players: 2,
@@ -375,6 +383,111 @@ mod tests {
                 replay.apply_recorded_at(events, index, false).unwrap();
             }
             assert_eq!(replay.state_hash(), original.state_hash());
+        }
+    }
+
+    #[test]
+    fn freshman_only_triggers_beer_stein_after_an_actual_bake() {
+        use crate::baking_capability::{BakingSource, BakingSourceAllocation};
+        use crate::engine::{BakeAllocation, Plant};
+        use crate::model::{Crop, Tile};
+        for round in 4..=7 {
+            let mut game = a097_game(3312, true);
+            while game.public.round < round {
+                game.public.revealed.push(game.hidden_round_deck.pop().unwrap());
+                game.public.round += 1;
+            }
+            prepare_baker(&mut game);
+            for hand in &mut game.cards.hands {
+                hand.retain(|id| id != "C061");
+            }
+            game.cards.undealt.retain(|id| id != "C061");
+            game.public.players[0].played_cards.push("C061".into());
+            if round == 5 {
+                game.public.start_player = 1;
+                game.public.active_player = 1;
+                for space in [
+                    Space::Forest,
+                    Space::ReedBank,
+                    Space::ClayPit,
+                    Space::Fishing,
+                    Space::DayLaborer,
+                ] {
+                    work(&mut game, space);
+                }
+                assert_eq!(game.public.workers_placed, vec![2, 3]);
+            }
+            let sow = round >= 6;
+            let owner = &mut game.public.players[0];
+            owner.supply.grain = if sow { 3 } else { 2 };
+            let food = owner.supply.food;
+            let detail = if sow {
+                owner.farm[2].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+                Detail::SowDetailed {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    baking: vec![BakeAllocation {
+                        improvement: Improvement::Fireplace2,
+                        grain: 1,
+                    }],
+                }
+            } else {
+                Detail::BakeWithSources {
+                    baking: vec![BakingSourceAllocation {
+                        source: BakingSource::Major(Improvement::Fireplace2),
+                        grain: 1,
+                    }],
+                }
+            };
+            let checkpoint = game.clone();
+            game.apply_with_decisions(Action {
+                space: Space::GrainUtilization,
+                detail,
+            })
+            .unwrap();
+            let mut accepted: Game = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+            assert_eq!(
+                accepted.resolve_pending_and_resume(accept_free_occupation()).unwrap(),
+                Transition::Completed
+            );
+            assert!(accepted.pending.is_none());
+            let owner = &accepted.public.players[0];
+            assert_eq!((owner.supply.grain, owner.supply.food), (2, food));
+            if sow {
+                assert!(matches!(owner.farm[2].tile, Tile::Field { remaining: 3, .. }));
+            }
+            let mut replay = checkpoint;
+            let events = &accepted.log.events;
+            for index in replay.log.events.len()..events.len() {
+                replay.apply_recorded_at(events, index, false).unwrap();
+            }
+            assert_eq!(replay.state_hash(), accepted.state_hash());
+            game.resolve_pending_and_resume(
+                PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: None },
+            )
+            .unwrap();
+            let pending = game.pending.as_ref().unwrap();
+            assert!(matches!(
+                &pending.kind,
+                PendingKind::AfterBakeBreadOptionalExchange { source_card, .. }
+                    if source_card == "C061"
+            ));
+            assert_eq!(game.public.players[0].supply.grain, 1);
+            let crate::pending::Continuation::PostWork { completion, .. } = &pending.continuation else {
+                panic!("Beer Stein must resume post-work");
+            };
+            let mut receipt = completion.clone();
+            assert!(receipt.baked_for_post_work());
+            receipt.a097_bake_cancelled = true;
+            assert!(!receipt.baked_for_post_work());
+            receipt.site_manager_baked = true;
+            assert!(receipt.baked_for_post_work());
         }
     }
 

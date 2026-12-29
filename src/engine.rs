@@ -1885,12 +1885,13 @@ impl Game {
     // resolver). Execute only the non-bake portion of the action so the
     // placement income and commit path run exactly once without baking.
     // A bake-only action has no non-bake portion; granting placement
-    // income and returning Ok completes the turn.
-    pub(crate) fn execute_a097_cancelled_worker(
+    // income completes the action. Return the action actually executed so
+    // later hooks and suspended continuations see the same non-bake detail.
+    fn execute_a097_cancelled_worker(
         &mut self,
         before: &Player,
         action: &Action,
-    ) -> Result<()> {
+    ) -> Result<Action> {
         let player = before.id;
         let before = self.public.players[player].clone();
         let stripped = Action {
@@ -1920,9 +1921,10 @@ impl Game {
                 _ => FieldGainSource::CardPlow,
             };
             settle_field_gains(self, &before, source, &[])?;
-            return Ok(());
+            return Ok(stripped);
         }
-        self.execute_worker_with_field_gains(&before, &stripped)
+        self.execute_worker_with_field_gains(&before, &stripped)?;
+        Ok(stripped)
     }
 
     /// A094 怠惰な種まき (Lazy Sowman) follow-up placement stage for `player`.
@@ -4617,7 +4619,8 @@ impl Game {
         // committing the worker placement exactly once below. The
         // non-bake portion (if any) of the same action still runs.
         if completion.a097_bake_cancelled {
-            next.execute_a097_cancelled_worker(&pre_work_player, &completion.action)?;
+            completion.action =
+                next.execute_a097_cancelled_worker(&pre_work_player, &completion.action)?;
         } else {
             next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
         }
