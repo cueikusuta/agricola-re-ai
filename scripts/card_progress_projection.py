@@ -24,11 +24,14 @@ CARD_PATH = re.compile(r"src/cards/per_card/([a-e][0-9]{3})\.rs\Z")
 SHA_RE = re.compile(r"[0-9a-f]{40}\Z")
 VERDICT = re.compile(r"^[- ]*判定[:：]\s*(不合格|合格|対象外)(?:\s|$|[（(])", re.M)
 SIGNATURE = re.compile(r"^Agent:\s*([^|\n]+)\|")
+TARGET_HEAD = re.compile(r"^[- ]*対象\s*HEAD\s*[:：]\s*`?([0-9a-f]{40})`?(?=\s|$|[（(])", re.M | re.I)
 SUPERSEDED = "atelier:superseded"
 
 
 def labels(item):
-    return sorted(label["name"] for label in item.get("labels", []))
+    if not isinstance(item.get("labels"), list):
+        raise ValueError("label inventory missing")
+    return sorted(label["name"] for label in item["labels"])
 
 
 def claims(item):
@@ -125,11 +128,18 @@ def review_states(pr):
     """Exact-head formal text records only; old reviews and generic comments are not evidence."""
     latest = {}
     head = sha(pr["head"]["sha"])
-    for review in pr.get("reviews", []):
+    if not isinstance(pr.get("reviews"), list):
+        raise ValueError(f"review inventory missing for PR #{pr.get('number')}")
+    for review in pr["reviews"]:
         body = str(review.get("body") or "")
         match = VERDICT.search(body)
         signature = SIGNATURE.match(body)
         if review.get("commit_id") != head or review.get("state") == "DISMISSED" or not match or not signature:
+            continue
+        # GitHub's review commit identity alone does not authenticate a
+        # stale copied verdict. Require exactly one matching target line.
+        targets = {target.lower() for target in TARGET_HEAD.findall(body)}
+        if targets != {head}:
             continue
         if not any(heading in body for heading in ("## 独立レビュー判定", "## 独立再レビュー判定", "## 自己レビュー判定（Persistent 専用例外）")):
             continue
@@ -171,8 +181,10 @@ def project(snapshot):
         if pr.get("state") != "open":
             raise ValueError("non-open PR in open snapshot")
         head = sha(pr["head"]["sha"])
-        if len(pr["files"]) != pr["changed_files"]:
+        if not isinstance(pr.get("files"), list) or len(pr["files"]) != pr["changed_files"]:
             raise ValueError("incomplete file inventory")
+        if not isinstance(pr.get("reviews"), list) or not isinstance(pr.get("checks"), list):
+            raise ValueError(f"review/check inventory missing for PR #{pr.get('number')}")
         declared = set(CARD_RE.findall(pr["title"]))
         for line in str(pr.get("body") or "").splitlines():
             if re.match(r"^[- ]*(?:Card|Cards)\s*:", line, re.I):

@@ -17,7 +17,7 @@ def fixture():
            "reviews":[],"checks":[]}
         if verdict:
             p["reviews"].append({"id":1,"commit_id":"c"*40 if stale else "b"*40,"state":"COMMENTED","user":{"login":"reviewer"},
-                "body":f"Agent: test | model: unverified\n## 独立レビュー判定\n- 判定: {verdict}","submitted_at":"2026-12-29T00:00:00Z"})
+                "body":f"Agent: test | model: unverified\n## 独立レビュー判定\n- 対象HEAD: {'c'*40 if stale else 'b'*40}\n- 判定: {verdict}","submitted_at":"2026-12-29T00:00:00Z"})
         return p
     return {"main":"a"*40,"repo":"test/repo","observed_at":"fixture","ledger":stream.getvalue(),
             "prs":[pr(1,"A001",verdict="不合格"),pr(2,"A005",verdict="不合格"),pr(3,"A006","atelier:superseded"),
@@ -79,6 +79,26 @@ class ProjectionTests(unittest.TestCase):
             {"id":1,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"failure"},
             {"id":2,"app":{"id":7},"name":"Rust","status":"completed","conclusion":"success"}]
         self.assertEqual(self.rows()["A007"]["candidates"][0]["checks_failed"],[])
+    def test_missing_review_inventory_denied(self):
+        del self.snapshot["prs"][0]["reviews"]
+        with self.assertRaises(ValueError): project(self.snapshot)
+    def test_missing_check_inventory_denied(self):
+        del self.snapshot["prs"][0]["checks"]
+        with self.assertRaises(ValueError): project(self.snapshot)
+    def test_missing_label_inventory_denied(self):
+        del self.snapshot["prs"][0]["labels"]
+        with self.assertRaises(ValueError): project(self.snapshot)
+    def test_stale_body_target_does_not_assert_fix(self):
+        review=self.snapshot["prs"][0]["reviews"][0]
+        review["body"]=review["body"].replace("b"*40,"c"*40)
+        self.assertFalse(self.rows()["A001"]["needs_fix"])
+        self.assertEqual(self.rows()["A001"]["candidates"][0]["review"],"未確認")
+    def test_missing_or_conflicting_target_unconfirmed(self):
+        review=self.snapshot["prs"][0]["reviews"][0]
+        review["body"]=review["body"].replace("- 対象HEAD: "+"b"*40,"")
+        self.assertFalse(self.rows()["A001"]["needs_fix"])
+        review["body"]+="\n- 対象HEAD: "+"b"*40+"\n- 対象HEAD: "+"c"*40
+        self.assertFalse(self.rows()["A001"]["needs_fix"])
     def test_nonopen_denied(self):
         self.snapshot["prs"][0]["state"]="closed"
         with self.assertRaises(ValueError): project(self.snapshot)
