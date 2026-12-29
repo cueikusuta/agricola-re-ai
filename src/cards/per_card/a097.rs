@@ -331,6 +331,9 @@ mod tests {
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
         let food = game.public.players[0].supply.food;
+        // Fixture edits are outside the event log. Replay from this exact
+        // checkpoint so both the work and the resolution hashes are checked.
+        let checkpoint = game.clone();
         let action = Action {
             space: Space::GrainUtilization,
             detail: Detail::BakeWithSources {
@@ -346,7 +349,8 @@ mod tests {
         ));
         let saved = game.save_json().unwrap();
         for accept in [true, false] {
-            let mut restored = Game::load_json(&saved).unwrap();
+            let mut restored: Game = serde_json::from_str(&saved).unwrap();
+            assert_eq!(restored.state_hash(), game.state_hash());
             let mut original = game.clone();
             for branch in [&mut original, &mut restored] {
                 let choice = if accept {
@@ -364,6 +368,13 @@ mod tests {
                 assert_eq!(owner.played_cards.iter().any(|id| id == FREE_OCC), accept);
             }
             assert_eq!(original.state_hash(), restored.state_hash());
+            let mut replay = checkpoint.clone();
+            let events = &restored.log.events;
+            assert!(events.len() >= checkpoint.log.events.len() + 2);
+            for index in checkpoint.log.events.len()..events.len() {
+                replay.apply_recorded_at(events, index, false).unwrap();
+            }
+            assert_eq!(replay.state_hash(), original.state_hash());
         }
     }
 
