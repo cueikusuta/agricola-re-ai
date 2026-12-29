@@ -18,8 +18,12 @@ test("E116: Fir Cutter gains 1 food on play and wood when using an animal space 
   assert.ok(after.played_cards.includes("E116"));
   assert.equal(after.supply.food, before.supply.food + 1, "immediate 1 food");
 
+  // Scope: family 2 can reach worker ordinals 1 and 2 only; both give 1 wood.
+  // The 3rd+ worker tiers (2/2/3 wood) are not exercised by this test.
   view = await advanceUntil(api, played, v => v.legal.includes("sheep_market") && !v.decision);
   await reload();
+  assert.equal(view.public.workers_placed[0], 1,
+    "the owner has placed one worker this round, so the sheep market is the 2nd worker");
   const beforeSheep = view.public.players[0];
   await ctx.openSpace("sheep_market");
   await page.locator("#pet").check();

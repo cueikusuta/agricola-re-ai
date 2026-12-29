@@ -25,6 +25,7 @@ async function playAtRound(t, round) {
       v => v.public.round >= round && v.legal.includes("lessons") && !v.decision, 600);
   }
   await reload();
+  assert.equal(view.public.round, round, `reached round ${round} exactly`);
   const before = view.public.players[0];
   const played = await playOccupation(api, page, ctx, "E135");
   const after = played.public.players[0];
