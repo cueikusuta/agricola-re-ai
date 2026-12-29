@@ -5876,6 +5876,34 @@ impl Session {
             if !crop_moves.is_empty() {
                 hints["crop_moves"] = json!(crop_moves);
             }
+            let future_rounds: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime { card_id, .. }
+                            if matches!(card_id.as_str(), "B069" | "D046" | "D106" | "C046")
+                    )
+                })
+                .collect();
+            if !future_rounds.is_empty() {
+                hints["future_round_placements"] = json!(future_rounds);
+            }
+            let lasso = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .find(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime { card_id, .. } if card_id == "B024"
+                    )
+                });
+            if let Some(action) = lasso {
+                hints["b024_lasso"] = json!(action);
+            }
             let renovation = self.game.legal_anytime_actions(0).into_iter().find(|action| {
                 matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "E013")
             });

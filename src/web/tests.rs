@@ -15472,3 +15472,49 @@ fn d115_real_web_r7_breeding_sow_enforces_cap_and_cpu_decline() {
         cpu.public
     );
 }
+
+#[test]
+fn b069_web_free_action_hints_expose_anytime_placement() {
+    use crate::cards::verified_basic_card_set;
+
+    let mut set = verified_basic_card_set(2).expect("two-player base set");
+    set.definitions
+        .push(crate::cards::per_card_generated::b069::card_definition());
+    let config = Config {
+        players: 2,
+        seed: 69,
+        additional_action_space_enabled: false,
+    };
+    let mut game = Game::with_cards(config.clone(), set).expect("game setup");
+    for hand in game.cards.hands.iter_mut() {
+        hand.retain(|id| id != "B069");
+    }
+    game.cards.undealt.retain(|id| id != "B069");
+    game.public.start_player = 0;
+    game.public.active_player = 0;
+    game.public.players[0].played_cards.push("B069".into());
+    game.public.players[0].card_points += 1;
+    while game.public.round < 5 {
+        game.start_round().expect("round start must succeed");
+    }
+    game.public.active_player = 0;
+    game.public.players[0].supply.clay = 3;
+    game.public.players[0].supply.food = 2;
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let placements = session.view()["free_action_hints"]["future_round_placements"].clone();
+    assert!(
+        placements.as_array().is_some_and(|list| !list.is_empty()),
+        "B069 must be exposed in the Web anytime picker: {placements}"
+    );
+    let action = placements[0].clone();
+    assert_eq!(
+        session
+            .preview_action(&json!({"kind": "free", "action": action.clone()}))
+            .unwrap()["legal"],
+        true
+    );
+    session.free(&json!({"action": action})).unwrap();
+    assert_eq!(session.game.public.players[0].supply.clay, 0);
+    assert_eq!(session.game.public.players[0].supply.food, 0);
+}
