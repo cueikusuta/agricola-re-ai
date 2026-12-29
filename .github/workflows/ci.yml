@@ -344,7 +344,7 @@ jobs:
           cargo nextest run --cargo-profile ci-test-unit --locked --lib 2>&1 | tee /tmp/unit.out
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            body=$(grep -E -A3 '^[[:space:]]+FAIL |panicked at|^error:' /tmp/unit.out | tail -60 | sed 's/%/%25/g' | tr '\n' '\036')
+            body=$(grep -E -A3 '^[[:space:]]+FAIL |panicked at|^error:|C061DBG' /tmp/unit.out | tail -80 | sed 's/%/%25/g' | tr '\n' '\036')
             body=${body//$'\036'/%0A}
             echo "::error title=unit failures::${body:0:6000}"
           fi

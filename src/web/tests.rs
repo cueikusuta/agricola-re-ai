@@ -11470,6 +11470,14 @@ fn last_cpu_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harves
         panic!("CPU C025 must preserve manual breeding");
     };
     let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    eprintln!(
+        "C061DBG pre-breeding validate={:?} pending={:?}",
+        session.game.cards.validate_location_invariant(
+            session.game.card_set.card_set(),
+            &session.game.public.players,
+        ),
+        session.game.pending().map(|p| format!("{:?}", p.kind)),
+    );
     session
         .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
         .unwrap();
@@ -14517,6 +14525,18 @@ fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
         branch
             .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
             .unwrap();
+        assert_eq!(branch.game.public.round, 10);
+        assert_eq!(
+            branch.game.public.players[0].pastures.len(),
+            usize::from(confirmed)
+        );
+        let save = branch.export_save().unwrap();
+        let mut restored = Session::new(branch.game.config.clone()).unwrap();
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
+}
+p();
         assert_eq!(branch.game.public.round, 10);
         assert_eq!(
             branch.game.public.players[0].pastures.len(),
