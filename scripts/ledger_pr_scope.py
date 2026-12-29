@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import os
 from pathlib import Path
@@ -29,6 +31,44 @@ def ledger_ids_from_patch(patch: str) -> list[str]:
         if match:
             ids.add(match.group(1))
     return sorted(ids)
+
+
+def ledger_ids_from_csv_diff(base_text: str, head_text: str) -> list[str]:
+    """Return card IDs whose ledger row differs between two CSV snapshots."""
+    def rows_by_id(text: str) -> dict[str, dict[str, str]]:
+        reader = csv.DictReader(io.StringIO(text, newline=""))
+        fields = list(reader.fieldnames or [])
+        if "card_id" not in fields:
+            raise ValueError("ledger snapshot has no card_id column")
+        rows: dict[str, dict[str, str]] = {}
+        for row in reader:
+            card_id = row.get("card_id", "")
+            if not re.fullmatch(r"[A-E][0-9]{3}", card_id):
+                raise ValueError("ledger snapshot has an invalid card id")
+            rows[card_id] = row
+        return rows
+
+    base = rows_by_id(base_text)
+    head = rows_by_id(head_text)
+    return sorted(
+        card_id
+        for card_id in set(base) | set(head)
+        if base.get(card_id) != head.get(card_id)
+    )
+
+
+def _gh_raw(repo: str, path: str, ref: str) -> str:
+    return subprocess.check_output(
+        [
+            "gh",
+            "api",
+            f"repos/{repo}/contents/{path}?ref={ref}",
+            "-H",
+            "Accept: application/vnd.github.raw",
+        ],
+        text=True,
+        encoding="utf-8",
+    )
 
 
 def cards_from_body(body: str) -> set[str]:
@@ -227,14 +267,22 @@ def resolve_github_pr_scope(
         if ledger_items:
             patches = [item.get("patch") for item in ledger_items]
             if any(not isinstance(patch, str) for patch in patches):
-                return error("ledger CSV changed without a full diff patch")
-            ledger_ids = sorted({
-                card_id
-                for patch in patches
-                for card_id in ledger_ids_from_patch(patch)
-            })
-            if not ledger_ids:
-                return error("ledger CSV patch contains no card rows")
+                try:
+                    base_text = _gh_raw(repo, LEDGER_PATH, base_sha_before)
+                    head_text = _gh_raw(repo, LEDGER_PATH, head_before)
+                    ledger_ids = ledger_ids_from_csv_diff(base_text, head_text)
+                except Exception:
+                    return error("ledger CSV changed without a full diff patch")
+                if not ledger_ids:
+                    return error("ledger CSV snapshot diff contains no card rows")
+            else:
+                ledger_ids = sorted({
+                    card_id
+                    for patch in patches
+                    for card_id in ledger_ids_from_patch(patch)
+                })
+                if not ledger_ids:
+                    return error("ledger CSV patch contains no card rows")
         after = _gh_json("api", f"repos/{repo}/pulls/{pr}")
         if not isinstance(after, dict):
             return error("unexpected PR metadata response after files fetch")

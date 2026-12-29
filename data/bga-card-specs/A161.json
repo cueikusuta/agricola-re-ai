@@ -99,6 +99,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Whenever the owner uses an accumulation space after already taking the same kind of goods from an accumulation space earlier in this work phase, gain 1 vegetable."
   }
 }

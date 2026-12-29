@@ -978,6 +978,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "before_bake_build_major_improvement",
             &[BeforeBakeBread],
         ),
+        // A097: replacement is offered by dispatch_before_work_step, not the generic scan.
+        CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => row(
+            TriggerPhase::Interrupt,
+            "before_bake_bread_replace_with_free_occupation",
+            &[],
+        ),
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => row(
             TriggerPhase::Before,
             "before_bake_gain_per_accumulation_worker",
@@ -2094,6 +2100,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "harvest_feeding_end_gain_if_no_food",
             &[],
+        ),
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { .. } => row(
+            TriggerPhase::After,
+            "after_turn_wood_paid_refund",
+            &[WorkerPlaced],
         ),
         // A048 削り馬 (Shaving Horse): post-deposit wood threshold exchange
         CardEffect::AfterWoodDepositThresholdExchange => row(

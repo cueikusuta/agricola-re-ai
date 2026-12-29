@@ -125,6 +125,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "4-player only. After each Lessons or 4p ExtraLessons use (not when playing A168 itself): may additionally buy 1 sheep/wild boar/cattle for 0/1/2 food."
   }
 }

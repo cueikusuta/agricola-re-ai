@@ -387,6 +387,7 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFieldGainIfNoMinorPlayed { .. }
         | CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. }
         | CardEffect::AfterHarvestBakeGain { .. }
+        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
         | CardEffect::BeforeBakeBuildMajorImprovement { .. }
@@ -597,6 +598,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnUnusedFarmSpaceGain { .. }
         | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::AfterWoodDepositThresholdExchange
+        | CardEffect::AfterTurnWoodPaidRefund { .. }
         | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }

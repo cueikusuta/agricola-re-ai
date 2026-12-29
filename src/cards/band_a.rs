@@ -1889,6 +1889,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             .into_iter()
             .filter(|card| {
                 !card.id.starts_with('C')
+                    // Shelter stays in verified_build_stable_cards.
+                    && card.id != "A001"
                     && card.id != "D009"
                     && card.id != "A036"
                     && card.id != "D024"

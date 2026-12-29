@@ -3885,6 +3885,33 @@ pub(super) fn handle_after_wood_deposit_threshold_exchange(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// D074 settles only when the turn closes, after any repeat placements.
+pub(super) fn handle_after_turn_wood_paid_refund(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+    spaces: &[Space],
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(prev) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !prev.played_cards.iter().any(|id| id == card_id) {
+        return Ok(EffectResult::Resolved);
+    }
+    let _spaces = spaces;
+    if !trigger.d074_qualifying {
+        return Ok(EffectResult::Resolved);
+    }
+    // Settlement happens once in next_worker_or_round; no-op here.
+    Ok(EffectResult::Resolved)
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(
@@ -4939,6 +4966,8 @@ mod tests {
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
             worker_is_last: false,
+            d074_wood_paid: 0,
+            d074_qualifying: false,
         };
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));

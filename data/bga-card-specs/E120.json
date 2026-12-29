@@ -152,6 +152,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "On play, place 1 wood and 1 clay alternately on the next 6 round spaces starting with wood (round N+1 wood, N+2 clay, ...; rounds past 14 discarded). At each round start, gain the resource placed there. The official appendix confirms future-only placement and discard after round 14; the BGA card text agrees with the base ledger. E-deck player-count eligibility remains unknown."
   }
 }

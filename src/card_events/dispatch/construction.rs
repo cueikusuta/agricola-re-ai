@@ -169,6 +169,8 @@ pub(crate) fn dispatch_stable_build_rewards(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     for card_id in &previous.played_cards {
         let Some(card) = card_set.definition(card_id) else {
@@ -688,6 +690,8 @@ pub(crate) fn dispatch_clay_construction_phases(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
