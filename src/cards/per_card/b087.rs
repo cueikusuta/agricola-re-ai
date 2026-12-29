@@ -67,6 +67,7 @@ mod tests {
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, House, Space, Tile};
     use crate::pending::{PendingKind, PendingResolution, Transition};
+    use crate::policy::{DetailPolicy, SimpleDetails};
 
     const ID: &str = "B087";
 
@@ -291,6 +292,196 @@ mod tests {
             .iter()
             .map(|v| v.as_u64().expect("site") as usize)
             .collect()
+    }
+
+    /// A setup action that cannot play a card or open another detail choice.
+    /// Setup drivers use it so the only interactive decision in the fixture is
+    /// the B087 choice under test.
+    fn simple_none_action(game: &Game, space: Space) -> Option<Action> {
+        let obs = game.observation(game.public.active_player).ok()?;
+        let action = SimpleDetails.produce(&obs, space)?;
+        if matches!(action.detail, Detail::None) {
+            Some(action)
+        } else {
+            None
+        }
+    }
+
+    fn setup_simple_action(game: &Game) -> Option<Action> {
+        game.legal_spaces()
+            .into_iter()
+            .filter(|space| *space != Space::DayLaborer && !space.is_card_action_space())
+            .find_map(|space| simple_none_action(game, space))
+    }
+
+    /// Build a real three-player game from the normal card pools. B087 and the
+    /// requested minor improvements are played through the ordinary Lessons /
+    /// MeetingPlace actions, and all resources are gathered through logged work
+    /// actions. The returned game is ready for player 0 to use Day Laborer with
+    /// enough goods for either a normal room or a normal renovation.
+    fn real_3p_ready(extras: &[&str]) -> Game {
+        let set = card_set_for_game(3, true);
+        let mut named = vec!["B087", "D081"];
+        named.extend_from_slice(extras);
+        assert!(
+            named.iter().all(|id| set.definition(id).is_some()),
+            "fixture cards must be in the real pools: {named:?}"
+        );
+        let minors: Vec<String> = named
+            .iter()
+            .filter(|id| {
+                set.definition(id)
+                    .is_some_and(|card| card.kind == CardKind::MinorImprovement)
+            })
+            .map(|id| (*id).to_owned())
+            .collect();
+        let mut hands = vec![Vec::new(); 3];
+        for id in &named {
+            hands[0].push((*id).to_owned());
+        }
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let already = hand
+                    .iter()
+                    .filter(|id| {
+                        set.definition(id)
+                            .is_some_and(|card| card.kind == kind)
+                    })
+                    .count();
+                hand.extend(
+                    pool.by_ref()
+                        .take(7 - already)
+                        .map(|card| card.id.clone()),
+                );
+            }
+            assert!(hands.iter().all(|hand| {
+                hand.iter()
+                    .filter(|id| {
+                        set.definition(id)
+                            .is_some_and(|card| card.kind == kind)
+                    })
+                    .count()
+                    == 7
+            }));
+        }
+        (1..=64)
+            .find_map(|seed| {
+                let config = Config {
+                    players: 3,
+                    seed,
+                    additional_action_space_enabled: false,
+                };
+                let mut game = Game::with_cards_and_hands_with_start_player(
+                    config,
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .ok()?;
+                for _ in 0..90 {
+                    let ready = {
+                        let player = &game.public.players[0];
+                        player.played_cards.iter().any(|id| id == "B087")
+                            && minors.iter().all(|id| {
+                                player.played_cards.iter().any(|played| played == id)
+                            })
+                            && player.supply.wood >= 5
+                            && player.supply.clay >= 2
+                            && player.supply.reed >= 2
+                            && game.public.active_player == 0
+                            && game.legal_spaces().contains(&Space::DayLaborer)
+                    };
+                    if ready {
+                        return Some(game);
+                    }
+                    let seat = game.public.active_player;
+                    let legal = game.legal_spaces();
+                    let action = if seat == 0 {
+                        let player = &game.public.players[0];
+                        let b087_played = player.played_cards.iter().any(|id| id == "B087");
+                        let next_minor = minors.iter().find(|id| {
+                            !player.played_cards.iter().any(|played| played == *id)
+                        });
+                        let play = if !b087_played && legal.contains(&Space::Lessons) {
+                            Some(Action {
+                                space: Space::Lessons,
+                                detail: Detail::PlayOccupation {
+                                    card_id: "B087".to_owned(),
+                                },
+                            })
+                        } else if let Some(card_id) = next_minor {
+                            if legal.contains(&Space::MeetingPlace)
+                                && player.supply.wood >= 1
+                            {
+                                Some(Action {
+                                    space: Space::MeetingPlace,
+                                    detail: Detail::PlayMinor {
+                                        card_id: card_id.clone(),
+                                    },
+                                })
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        };
+                        play.or_else(|| {
+                            let player = &game.public.players[0];
+                            let space = if player.supply.wood < 5 {
+                                [Space::Copse, Space::Grove, Space::Forest]
+                                    .into_iter()
+                                    .find(|space| legal.contains(space))
+                            } else if player.supply.clay < 2
+                                && legal.contains(&Space::ClayPit)
+                            {
+                                Some(Space::ClayPit)
+                            } else if player.supply.reed < 2
+                                && legal.contains(&Space::ReedBank)
+                            {
+                                Some(Space::ReedBank)
+                            } else {
+                                None
+                            };
+                            space.and_then(|space| simple_none_action(&game, space))
+                        })
+                    } else {
+                        None
+                    };
+                    let action = match action {
+                        Some(action) => action,
+                        None => setup_simple_action(&game)?,
+                    };
+                    game.apply(action).ok()?;
+                    if game.pending().is_some() {
+                        return None;
+                    }
+                }
+                None
+            })
+            .expect("a real three-player B087 fixture");
+    }
+
+    /// Save/load and recorded-log replay must both preserve the complete public
+    /// state for a real B087 action, including its pending resolutions.
+    fn assert_real_replay(game: &Game) {
+        let replay = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            game.log.initial_hands.clone(),
+            game.log.initial_start_player_override,
+            &game.log.events,
+        )
+        .expect("recorded B087 game replays");
+        assert_eq!(replay.state_hash(), game.state_hash());
+        assert_eq!(replay.public, game.public);
+        let saved = game.save_json().expect("save");
+        let loaded = Game::load_json(&saved).expect("load");
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(loaded.public, game.public);
     }
 
     /// Contract B087-build-room: with 5 wood and 2 reed the owner builds
@@ -671,6 +862,190 @@ mod tests {
         assert_eq!(room_count(&game, 0), 3);
         assert!(game.public.used.contains(&Space::DayLaborer));
         assert_eq!(game.public.workers_placed[0], 1);
+    }
+
+    /// Every offered room site must pass the same paid-room probe used at
+    /// resolution, and every legal site that can actually be paid for must be
+    /// offered. This guards against offering a legal but unaffordable cell (or
+    /// dropping an affordable later cell because the first one failed).
+    #[test]
+    fn b087_offers_exactly_the_legal_affordable_room_sites() {
+        let mut game = setup();
+        game.public.players[0].supply.set(Good::Wood, 5);
+        game.public.players[0].supply.set(Good::Reed, 2);
+        game.public.players[0].supply.set(Good::Clay, 4);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        let offered = build_sites(&payload);
+        let mut expected = Vec::new();
+        for site in crate::engine::room_build_candidates(&game.public.players[0]) {
+            if !crate::engine::room_build_site_available(&game.public.players[0], site) {
+                continue;
+            }
+            let mut projected = game.public.players[0].clone();
+            let mut stacks = game.public.card_stacks.clone();
+            if crate::engine::build_room_paid_at_round_preference_with_e123_stack(
+                &mut projected,
+                site,
+                Some(&game.card_set),
+                Some(game.public.round),
+                false,
+                &mut stacks,
+            )
+            .is_ok()
+            {
+                expected.push(site);
+            }
+        }
+        assert_eq!(offered, expected);
+        assert!(!offered.is_empty());
+    }
+
+    /// Real three-player pools, real card plays and logged resource gathering:
+    /// build, renovate and decline all commit the Day Laborer worker exactly
+    /// once, and both save/load and recorded-log replay preserve the result.
+    #[test]
+    fn b087_real_three_player_choices_commit_once_and_replay() {
+        let mut game = real_3p_ready(&[]);
+        assert_eq!(game.public.players[0].house, House::Wood);
+        assert!(
+            game.public.players[0].renovation_reed_discount >= 1,
+            "D081 was played through the engine and installed its discount"
+        );
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        assert_eq!(payload["can_build_room"], serde_json::json!(true));
+        assert_eq!(payload["can_renovate"], serde_json::json!(true));
+        let sites = build_sites(&payload);
+        assert!(!sites.is_empty());
+        let paused = game.clone();
+
+        let mut build = paused.clone();
+        let rooms = room_count(&build, 0);
+        let workers = build.public.workers_placed[0];
+        let site = sites[0];
+        let transition = build
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice":"build_room","site":site}),
+            })
+            .expect("real three-player room build resolves");
+        assert!(matches!(transition, Transition::Completed), "{transition:?}");
+        assert_eq!(room_count(&build, 0), rooms + 1);
+        assert!(matches!(build.public.players[0].farm[site].tile, Tile::Room));
+        assert_eq!(build.public.workers_placed[0], workers + 1);
+        assert!(build.public.used.contains(&Space::DayLaborer));
+        assert!(build.pending().is_none());
+        assert_real_replay(&build);
+
+        let mut renovate = paused.clone();
+        let stone = renovate.public.players[0].supply.stone;
+        let workers = renovate.public.workers_placed[0];
+        let transition = renovate
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice":"renovate"}),
+            })
+            .expect("real three-player renovation resolves");
+        assert!(matches!(transition, Transition::Completed), "{transition:?}");
+        assert_eq!(renovate.public.players[0].house, House::Clay);
+        assert_eq!(
+            renovate.public.players[0].supply.stone,
+            stone + 1,
+            "D081 fires exactly once"
+        );
+        assert_eq!(renovate.public.workers_placed[0], workers + 1);
+        assert!(renovate.public.used.contains(&Space::DayLaborer));
+        assert!(renovate.pending().is_none());
+        assert_real_replay(&renovate);
+
+        let mut decline = paused.clone();
+        let rooms = room_count(&decline, 0);
+        let workers = decline.public.workers_placed[0];
+        let transition = decline
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice":"none"}),
+            })
+            .expect("real three-player decline resolves");
+        assert!(matches!(transition, Transition::Completed), "{transition:?}");
+        assert_eq!(decline.public.players[0].house, House::Wood);
+        assert_eq!(room_count(&decline, 0), rooms);
+        assert_eq!(decline.public.workers_placed[0], workers + 1);
+        assert!(decline.pending().is_none());
+        assert_real_replay(&decline);
+
+        let mut invalid = paused.clone();
+        let unoffered = (0..crate::model::FARM_CELLS)
+            .find(|site| !sites.contains(site))
+            .expect("an unoffered cell");
+        let before = invalid.save_json().expect("save before invalid answer");
+        let error = invalid
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice":"build_room","site":unoffered}),
+            })
+            .expect_err("an unoffered real-game site is rejected");
+        assert!(error.contains("was not offered"), "{error}");
+        assert_eq!(invalid.save_json().expect("save"), before);
+    }
+
+    /// A real renovation with D081, A037 and B016 pauses for trigger ordering,
+    /// the optional exchange and the optional stable. Every nested answer must
+    /// resume the Day Laborer parent exactly once, without repeating D081.
+    #[test]
+    fn b087_real_renovation_nested_pauses_resume_parent_once_and_replay() {
+        let mut game = real_3p_ready(&["A037", "B016"]);
+        let tr = use_day_laborer(&mut game);
+        assert_offer_payload(&tr);
+        let before = game.public.players[0].clone();
+        let workers = game.public.workers_placed[0];
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice":"renovate"}),
+            })
+            .expect("renovation starts the canonical phases");
+        assert!(
+            matches!(transition, Transition::Paused(_)),
+            "D081/A037/B016 must pause the renovation chain, got {transition:?}"
+        );
+        let mut orders = 0;
+        let mut exchanges = 0;
+        let mut stables = 0;
+        while let Some(pending) = game.pending().cloned() {
+            // Each nested decision must survive the canonical save format.
+            let saved = game.save_json().expect("nested save");
+            game = Game::load_json(&saved).expect("nested load");
+            let answer = match pending.kind {
+                PendingKind::ChooseTriggerOrder { triggers, .. } => {
+                    orders += 1;
+                    PendingResolution::ChooseTriggerOrder {
+                        chosen_order: (0..triggers.len()).collect(),
+                    }
+                }
+                PendingKind::RenovationExchange { .. } => {
+                    exchanges += 1;
+                    PendingResolution::RenovationExchange { confirmed: true }
+                }
+                PendingKind::AfterRenovationBuildStable { .. } => {
+                    stables += 1;
+                    PendingResolution::AfterRenovationBuildStable { cell: Some(2) }
+                }
+                other => panic!("unexpected nested B087 decision: {other:?}"),
+            };
+            game.resolve_pending_and_resume(answer)
+                .expect("nested renovation resolution");
+        }
+        assert_eq!(orders, 1, "one renovation trigger-order choice");
+        assert_eq!(exchanges, 1, "A037 fires exactly once");
+        assert_eq!(stables, 1, "B016 fires exactly once");
+        let player = &game.public.players[0];
+        assert_eq!(player.house, House::Clay);
+        assert_eq!(player.supply.stone, before.supply.stone + 1);
+        assert_eq!(player.supply.grain, before.supply.grain + 1);
+        assert_eq!(player.bonus_points, before.bonus_points + 1);
+        assert_eq!(player.supply.wood, before.supply.wood - 1);
+        assert!(player.farm[2].stable);
+        assert_eq!(game.public.workers_placed[0], workers + 1);
+        assert!(game.public.used.contains(&Space::DayLaborer));
+        assert!(game.pending().is_none());
+        assert_real_replay(&game);
     }
 
     /// B087's Web decision type is emitted by the Web layer and answered there,

@@ -11879,6 +11879,275 @@ fn a061_real_web_after_fields_choice_requires_baking_improvement_and_replays() {
     assert_eq!(results[1], (1, results[0].1 + 2));
 }
 
+/// Real B087 definition in a three-player Web fixture. The driver plays B087
+/// through Lessons, avoids Day Laborer during setup, and stops either at an
+/// ordinary player-0 Day Laborer turn or at the final worker of a harvest round.
+fn b087_web_ready_game(final_worker: bool) -> Game {
+    use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
+    use crate::policy::{DetailPolicy, SimpleDetails};
+
+    fn simple_action(game: &Game) -> Option<Action> {
+        let obs = game.observation(game.public.active_player).ok()?;
+        game.legal_spaces()
+            .into_iter()
+            .filter(|space| *space != Space::DayLaborer && !space.is_card_action_space())
+            .find_map(|space| {
+                let action = SimpleDetails.produce(&obs, space)?;
+                if matches!(action.detail, Detail::None) {
+                    Some(action)
+                } else {
+                    None
+                }
+            })
+    }
+
+    let actual = card_set_for_game(3, true)
+        .definition("B087")
+        .unwrap()
+        .clone();
+    let mut definitions = vec![actual];
+    let mut hands = vec![Vec::new(); 3];
+    hands[0].push("B087".into());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if kind == CardKind::Occupation && seat == 0 {
+                6
+            } else {
+                7
+            };
+            for index in 0..count {
+                let id = format!("B087_WEB_{kind:?}_{seat}_{index}");
+                definitions.push(CardDefinition {
+                    id: id.clone(),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+        }
+    }
+    let start = if final_worker { 1 } else { 0 };
+    (1..=64)
+        .find_map(|seed| {
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 3,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                CardSet {
+                    definitions: definitions.clone(),
+                },
+                hands.clone(),
+                start,
+            )
+            .ok()?;
+            for _ in 0..90 {
+                let ready = {
+                    let player = &game.public.players[0];
+                    let played = player.played_cards.iter().any(|id| id == "B087");
+                    played
+                        && game.public.active_player == 0
+                        && game.legal_spaces().contains(&Space::DayLaborer)
+                        && (if final_worker {
+                            game.will_harvest_after_work()
+                        } else {
+                            !game.will_harvest_after_work()
+                        })
+                };
+                if ready {
+                    return Some(game);
+                }
+                let seat = game.public.active_player;
+                let play_card = seat == 0
+                    && !game.public.players[0]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "B087")
+                    && game.legal_spaces().contains(&Space::Lessons);
+                if play_card {
+                    game.apply(Action {
+                        space: Space::Lessons,
+                        detail: Detail::PlayOccupation {
+                            card_id: "B087".into(),
+                        },
+                    })
+                    .ok()?;
+                } else {
+                    let action = simple_action(&game)?;
+                    game.apply(action).ok()?;
+                }
+                if game.pending().is_some() {
+                    return None;
+                }
+            }
+            None
+        })
+        .expect("a three-player B087 Web fixture");
+}
+
+fn fund_b087_web_player(game: &mut Game) {
+    let player = &mut game.public.players[0];
+    player.supply.wood = 10;
+    player.supply.reed = 5;
+    player.supply.clay = 10;
+    player.supply.food = 10;
+}
+
+#[test]
+fn b087_real_web_nonfinal_choice_and_native_pending_save() {
+    use crate::model::{House, Tile};
+
+    let mut game = b087_web_ready_game(false);
+    fund_b087_web_player(&mut game);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::DayLaborer,"detail":Detail::None}))
+        .unwrap();
+    assert!(session.pending.is_none(), "ordinary non-final work");
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "b087_build_or_renovate");
+    let options = offer["options"].as_array().unwrap();
+    assert!(options.iter().any(|option| option["choice"] == "renovate"));
+    let build_option = options
+        .iter()
+        .find(|option| option["choice"] == "build_room")
+        .expect("an affordable room option");
+    let site = build_option["site"].as_u64().unwrap() as usize;
+    let id = offer["decision_id"].as_u64().unwrap();
+    let saved = session.export_save().unwrap();
+    let mut replay = Session::new(session.game.config.clone()).unwrap();
+    replay.import_save(&saved).unwrap();
+    assert_eq!(replay.view()["decision"], offer);
+    for invalid in [
+        json!({"decision_id":id+1,"choice":"none"}),
+        json!({"decision_id":id,"choice":"build_two_rooms"}),
+        json!({"decision_id":id}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.export_save().unwrap(), saved);
+        assert_eq!(session.view()["decision"], offer);
+    }
+
+    let rooms = |game: &Game| {
+        game.public.players[0]
+            .farm
+            .iter()
+            .filter(|cell| matches!(cell.tile, Tile::Room))
+            .count()
+    };
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id":id,"choice":"none"}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].house, House::Wood);
+    assert!(decline.game.pending().is_none());
+    let saved = decline.export_save().unwrap();
+    let mut restored = Session::new(decline.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, decline.game.public);
+
+    let mut renovate = session.clone();
+    let clay = renovate.game.public.players[0].supply.clay;
+    renovate
+        .resolve_decision(&json!({"decision_id":id,"choice":"renovate"}))
+        .unwrap();
+    assert_eq!(renovate.game.public.players[0].house, House::Clay);
+    assert!(renovate.game.public.players[0].supply.clay < clay);
+    assert!(renovate.game.pending().is_none());
+    let saved = renovate.export_save().unwrap();
+    let mut restored = Session::new(renovate.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, renovate.game.public);
+
+    let mut build = session.clone();
+    let before_rooms = rooms(&build.game);
+    build
+        .resolve_decision(&json!({"decision_id":id,"choice":"build_room","site":site}))
+        .unwrap();
+    assert_eq!(rooms(&build.game), before_rooms + 1);
+    assert!(matches!(build.game.public.players[0].farm[site].tile, Tile::Room));
+    assert!(build.game.pending().is_none());
+    let saved = build.export_save().unwrap();
+    let mut restored = Session::new(build.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, build.game.public);
+}
+
+#[test]
+fn b087_real_web_final_worker_choice_precedes_manual_harvest() {
+    use crate::model::{House, Tile};
+
+    let mut game = b087_web_ready_game(true);
+    fund_b087_web_player(&mut game);
+    let before = game.public.players[0].clone();
+    let workers = game.public.workers_placed[0];
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::DayLaborer,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "b087_build_or_renovate");
+    let options = offer["options"].as_array().unwrap();
+    let site = options
+        .iter()
+        .find(|option| option["choice"] == "build_room")
+        .expect("an affordable room option")["site"]
+        .as_u64()
+        .unwrap() as usize;
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before_answer = session.game.save_json().unwrap();
+    for invalid in [
+        json!({"decision_id":id+1,"choice":"none"}),
+        json!({"decision_id":id,"choice":"build_two_rooms"}),
+        json!({"decision_id":id}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.save_json().unwrap(), before_answer);
+        assert_eq!(session.view()["decision"], offer);
+    }
+    for choice in ["none", "renovate", "build_room"] {
+        let mut branch = session.clone();
+        let input = if choice == "build_room" {
+            json!({"decision_id":id,"choice":choice,"site":site})
+        } else {
+            json!({"decision_id":id,"choice":choice})
+        };
+        branch.resolve_decision(&input).unwrap();
+        assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+        assert_eq!(branch.game.public.workers_placed[0], workers + 1);
+        let player = &branch.game.public.players[0];
+        match choice {
+            "none" => assert_eq!(player.house, House::Wood),
+            "renovate" => assert_eq!(player.house, House::Clay),
+            "build_room" => {
+                assert!(matches!(player.farm[site].tile, Tile::Room));
+                assert_eq!(
+                    player
+                        .farm
+                        .iter()
+                        .filter(|cell| matches!(cell.tile, Tile::Room))
+                        .count(),
+                    before
+                        .farm
+                        .iter()
+                        .filter(|cell| matches!(cell.tile, Tile::Room))
+                        .count()
+                        + 1
+                );
+            }
+            _ => unreachable!(),
+        }
+    }
+}
+
 fn c138_real_web_game(start: usize) -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 
