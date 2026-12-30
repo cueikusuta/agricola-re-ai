@@ -115,7 +115,7 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Confirmed via Compendium v4.1: on play, add 1 cattle from general supply to Cattle Market, then gain 1 grain and 1 food per cattle on Cattle Market. 2026-12-27 (Issue #3984 follow-up): effects を登録済み語彙で記入し bga_checked へ揃えた。2026-12-27 (Issue #3984): 追加家畜と累積スペースのカウント源を docs/bga-card-effect-vocabulary.md の追補へ登録した（operation: other の kind add_animal_to_accumulation、カウント源 animals_on_accumulation_space）。Rust の CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal は累積スペースへ牛1を加えたうえで、そのスペースに立つ牛1頭につき小麦1と食料1を与える（実行テストあり）。未解決フィールドを空にし implementation_status を tested へ同期。"
   }
