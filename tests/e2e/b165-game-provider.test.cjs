@@ -77,14 +77,15 @@ test("B165: Game Provider pays 1 grain from each chosen field for wild boars bef
 });
 
 async function openB165WithC029(t) {
-  const setup = setupOccupation("E2E_SETUP_B165C029", {food: 20, wood: 8, grain: 1}, [
+  const setup = setupOccupation("E2E_SETUP_B165C029", {food: 20, wood: 8}, [
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
     {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
   ]);
+  const grainSetup = setupOccupation("E2E_SETUP_GRAIN1", {grain: 1});
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["B165", "C029", "E2E_SETUP_B165C029"],
-    definitions: {E2E_SETUP_B165C029: setup},
+    cardIds: ["B165", "C029", "E2E_SETUP_B165C029", "E2E_SETUP_GRAIN1"],
+    definitions: {E2E_SETUP_B165C029: setup, E2E_SETUP_GRAIN1: grainSetup},
   });
   const {api} = ctx;
   const SAFE = ["fishing", "day_laborer", "reed_bank", "clay_pit", "hollow", "copse",
@@ -94,36 +95,42 @@ async function openB165WithC029(t) {
     return space ? [space, "None"] : null;
   };
   const ready = (view, pred) => view.public.active_player === 0 && !view.decision &&
-    !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] &&
-    view.public.players[0].supply.grain === 0 && pred(view);
+    !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] && pred(view);
   let view = ctx.view;
-  while (view.public.players[0].supply.wood < 3) {
+
+  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
+  view = await playOccupation(ctx, "E2E_SETUP_GRAIN1");
+  assert.ok(view.public.players[0].played_cards.includes("E2E_SETUP_GRAIN1"));
+
+  while (view.public.players[0].supply.wood < 2) {
     view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("forest")), safe, 2000);
     view = await api("/api/play", {space: "forest", detail: "None"});
   }
-
-  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
-  view = await playMinor(ctx, "C029");
-  assert.ok(view.public.players[0].played_cards.includes("C029"));
 
   view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
   view = await playOccupation(ctx, "B165");
   assert.ok(view.public.players[0].played_cards.includes("B165"));
 
   view = await driveUntil(api, view,
-    v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons")),
+    v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons") &&
+      (x.legal.includes("meeting_place") || x.legal.includes("major_improvement"))),
     safe, 2000);
   view = await playOccupation(ctx, "E2E_SETUP_B165C029");
   let owner = view.public.players[0];
-  assert.equal(owner.supply.grain, 0, "the setup field leaves no grain in stock");
+  assert.equal(owner.supply.grain, 0, "the setup field consumes the stored grain");
   const cells = fieldCells(owner)
     .filter(cell => owner.farm[cell].tile.Field.crop === "grain");
   assert.equal(cells.length, 1);
   assert.equal(owner.farm[cells[0]].tile.Field.remaining, 3);
 
-  const action = safe(view);
-  assert.ok(action);
-  view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  view = await driveUntil(api, view,
+    v => ready(v, x => x.public.workers_placed[0] < x.public.work_quota[0] &&
+      (x.legal.includes("meeting_place") || x.legal.includes("major_improvement"))),
+    safe, 600);
+  view = await playMinor(ctx, "C029",
+    view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
+  assert.ok(view.public.players[0].played_cards.includes("C029"));
+
   for (let step = 0; step < 900; step++) {
     if (view.decision?.source_card === "C029") break;
     if (view.harvest) throw new Error("harvest began without the C029 field-phase decision");
@@ -215,55 +222,51 @@ test("B165 stays applied when C029 is declined", {
 });
 
 async function openB165WithC029LastGrain(t) {
-  const setup = setupOccupation("E2E_SETUP_B165LAST", {food: 20, wood: 8, grain: 1}, [
+  const setup = setupOccupation("E2E_SETUP_B165LAST", {food: 20, wood: 8}, [
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
     {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
   ]);
+  const grainSetup = setupOccupation("E2E_SETUP_GRAIN1", {grain: 1});
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["B165", "C029", "A071", "E2E_SETUP_B165LAST"],
-    definitions: {E2E_SETUP_B165LAST: setup},
+    cardIds: ["B165", "C029", "A071", "E2E_SETUP_B165LAST", "E2E_SETUP_GRAIN1"],
+    definitions: {E2E_SETUP_B165LAST: setup, E2E_SETUP_GRAIN1: grainSetup},
   });
   const {api, page} = ctx;
   const SAFE = ["fishing", "day_laborer", "reed_bank", "clay_pit", "hollow", "copse",
     "grove", "forest", "traveling_players"];
   const safe = view => {
     const space = SAFE.find(id => view.legal.includes(id));
-    if (space) return [space, "None"];
-    if (view.legal.includes("resource_market") && view.public.players.length === 2) {
-      return ["resource_market", "None"];
-    }
-    return null;
+    return space ? [space, "None"] : null;
   };
   const ready = (view, pred) => view.public.active_player === 0 && !view.decision &&
-    !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] &&
-    view.public.players[0].supply.grain === 0 && pred(view);
+    !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] && pred(view);
   let view = ctx.view;
+
+  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
+  view = await playOccupation(ctx, "E2E_SETUP_GRAIN1");
+  assert.ok(view.public.players[0].played_cards.includes("E2E_SETUP_GRAIN1"));
+
   while (view.public.players[0].supply.wood < 3) {
     view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("forest")), safe, 2000);
     view = await api("/api/play", {space: "forest", detail: "None"});
   }
 
-  view = await driveUntil(api, view,
-    v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
-  view = await playMinor(ctx, "C029");
-  assert.ok(view.public.players[0].played_cards.includes("C029"));
-
-  view = await driveUntil(api, view,
-    v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
+  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
   view = await playMinor(ctx, "A071");
   assert.ok(view.public.players[0].played_cards.includes("A071"));
 
   view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
-  view = await playOccupation(ctx, "B165", "lessons");
+  view = await playOccupation(ctx, "B165");
   assert.ok(view.public.players[0].played_cards.includes("B165"));
 
   view = await driveUntil(api, view,
-    v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons")),
+    v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons") &&
+      (x.legal.includes("meeting_place") || x.legal.includes("major_improvement"))),
     safe, 2000);
-  view = await playOccupation(ctx, "E2E_SETUP_B165LAST", "lessons");
+  view = await playOccupation(ctx, "E2E_SETUP_B165LAST");
   let owner = view.public.players[0];
-  assert.equal(owner.supply.grain, 0, "sowing the setup field leaves no grain in stock");
+  assert.equal(owner.supply.grain, 0, "the setup field consumes the stored grain");
   const allCells = fieldCells(owner);
   assert.ok(allCells.length >= 4, "four fields are available for the crop moves");
   const sown = allCells.find(cell => owner.farm[cell].tile.Field.crop === "grain");
@@ -292,9 +295,14 @@ async function openB165WithC029LastGrain(t) {
     assert.equal(owner.farm[cell].tile.Field.remaining, 1);
   }
 
-  const next = safe(view);
-  assert.ok(next);
-  view = await api("/api/play", {space: next[0], detail: next[1] ?? "None"});
+  view = await driveUntil(api, view,
+    v => ready(v, x => x.public.workers_placed[0] < x.public.work_quota[0] &&
+      (x.legal.includes("meeting_place") || x.legal.includes("major_improvement"))),
+    safe, 600);
+  view = await playMinor(ctx, "C029",
+    view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
+  assert.ok(view.public.players[0].played_cards.includes("C029"));
+
   for (let step = 0; step < 900; step++) {
     if (view.decision?.source_card === "C029") break;
     if (view.harvest) throw new Error("harvest began without the C029 field-phase decision");
