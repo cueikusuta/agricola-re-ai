@@ -30,14 +30,6 @@ const {definitionMap, openBrowser} = require("./optional-choice-helpers.cjs");
 // payment) must hold in every bundle. Adjacent house upgrades count as one
 // renovation; a wood->stone window is conservatively counted as 1..2.
 
-// Diagnostics are also emitted as workflow commands so a failure remains
-// attributable from check annotations when raw logs are unavailable.
-function note(message) {
-  const text = String(message).replaceAll("%", "%25")
-    .replaceAll("\r", " ").replaceAll("\n", " ");
-  console.log(`::warning title=C144::${text.slice(0, 450)}`);
-}
-
 const CARD = "C144";
 
 // Feeding priorities without reed crafting (no basketry), so resolving a
@@ -211,76 +203,119 @@ async function saveReloadView(page, send, currentView) {
   return loaded;
 }
 
+// Deal a 4-player game with C144 in the human hand and play it through the
+// browser Lessons UI; assert the 4-player on-play reed expectation.
+async function dealAndPlay4(page, send, cardSet, seed) {
+  let view = await h.startGame(send, 4, cardSet, seed);
+  if (!view.hand.includes(CARD)) return null;
+  const reedBeforePlay = view.public.players[0].supply.reed;
+  await h.syncPage(page);
+  const played = await h.uiPlay(page, "lessons", async () => {
+    await page.locator("#occupation").selectOption(CARD);
+  });
+  view = played.view;
+  assert.ok(view.public.players[0].played_cards.includes(CARD),
+    "C144 is in the played area");
+  assert.equal(
+    view.public.players[0].supply.reed, reedBeforePlay,
+    "C144-two-or-four-player: no immediate reed in a 4-player game",
+  );
+  return view;
+}
+
 test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
   timeout: 120000,
 }, async t => {
   const ctx = await start(t, {players: 3, cardIds: [CARD]});
   const {errors} = ctx;
-  try {
-    const reedBeforePlay = ctx.view.public.players[0].supply.reed;
-    const view = await playOccupation(ctx, CARD, "lessons");
-    assert.ok(view.public.players[0].played_cards.includes(CARD),
-      "C144 is in the played area");
-    assert.equal(
-      view.public.players[0].supply.reed, reedBeforePlay + 1,
-      "C144-three-player: playing in a 3-player game immediately gains 1 reed",
-    );
-    await saveReload(ctx, loaded => {
-      assert.deepEqual(loaded.public, view.public, "save/reload after on-play");
-      assert.ok(loaded.public.players[0].played_cards.includes(CARD));
-    });
-  } catch (error) {
-    note(`3p on-play failed: ${error.message}`);
-    throw error;
-  }
+  const reedBeforePlay = ctx.view.public.players[0].supply.reed;
+  const view = await playOccupation(ctx, CARD, "lessons");
+  assert.ok(view.public.players[0].played_cards.includes(CARD),
+    "C144 is in the played area");
+  assert.equal(
+    view.public.players[0].supply.reed, reedBeforePlay + 1,
+    "C144-three-player: playing in a 3-player game immediately gains 1 reed",
+  );
+  await saveReload(ctx, loaded => {
+    assert.deepEqual(loaded.public, view.public, "save/reload after on-play");
+    assert.ok(loaded.public.players[0].played_cards.includes(CARD));
+  });
   assert.deepEqual(errors, []);
 });
 
-test("C144: 4-player other-seat renovations, own room/renovation negatives, save/replay", {
-  timeout: 300000,
+test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
+  timeout: 240000,
 }, async t => {
   const {page, errors, send} = await h.openPage(t);
-  let completed = false;
-
   const cardSet = await h.cardSetFor(send, 4, [CARD]);
-  for (let seed = 1; seed <= 60 && !completed; seed++) {
-    let view = await h.startGame(send, 4, cardSet, seed);
-    if (!view.hand.includes(CARD)) continue;
+  let completed = false;
+  let drives = 0;
+
+  for (let seed = 1; seed <= 80 && !completed && drives < 4; seed++) {
+    let view = await dealAndPlay4(page, send, cardSet, seed);
+    if (!view) continue;
+    drives++;
+    view = await saveReloadView(page, send, view);
     const tracker = makeTracker();
+    try {
+      for (let step = 0; step < 80 && !completed; step++) {
+        if (view.decision || view.harvest) {
+          view = (await resolvePauses(send, view)).view;
+          continue;
+        }
+        if (tracker.totalCpuRenovations >= 2 && tracker.leakChecked) {
+          await saveReloadView(page, send, view);
+          completed = true;
+          break;
+        }
+        const current = view.public.players[0];
+        assert.equal(view.public.finished, false, "game finished during drive");
+        if (view.public.round > 12) {
+          throw new SeedAbort(
+            `round ${view.public.round} cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`,
+          );
+        }
+        const space = pickGather(view, [
+          [current.supply.food < 3, ["day_laborer", "fishing"]],
+          [current.supply.clay < 2, ["clay_pit", "hollow"]],
+          [current.supply.wood < 1, ["forest", "copse", "grove"]],
+        ]);
+        if (!space) throw new SeedAbort(`no safe idle space at round ${view.public.round}`);
+        view = await advance(send, view, space, "None", 0, tracker, "phase-1 idle");
+      }
+    } catch (error) {
+      if (!(error instanceof SeedAbort)) throw error;
+    }
+  }
+
+  assert.ok(completed, "no 4-player game with two tracked other-seat renovations completed");
+  assert.deepEqual(errors, []);
+});
+
+test("C144: owner room-only build and own renovation grant nothing (negatives)", {
+  timeout: 240000,
+}, async t => {
+  const {page, errors, send} = await h.openPage(t);
+  const cardSet = await h.cardSetFor(send, 4, [CARD]);
+  let completed = false;
+  let drives = 0;
+
+  for (let seed = 1; seed <= 80 && !completed && drives < 4; seed++) {
+    let view = await dealAndPlay4(page, send, cardSet, seed);
+    if (!view) continue;
+    drives++;
+    const tracker = makeTracker();
+    const startRooms = roomsOf(view.public.players[0]);
     let roomBuilt = false;
     let ownRenovated = false;
     try {
-      const startRooms = roomsOf(view.public.players[0]);
-      const reedBeforePlay = view.public.players[0].supply.reed;
-
-      // Play C144 through the browser Lessons UI (real dealt hand, cost 0).
-      await h.syncPage(page);
-      const played = await h.uiPlay(page, "lessons", async () => {
-        await page.locator("#occupation").selectOption(CARD);
-      });
-      view = played.view;
-      assert.ok(view.public.players[0].played_cards.includes(CARD),
-        "C144 is in the played area");
-      assert.equal(
-        view.public.players[0].supply.reed, reedBeforePlay,
-        "C144-two-or-four-player: no immediate reed in a 4-player game",
-      );
-      view = await saveReloadView(page, send, view);
-
-      let phase1Steps = 0;
-      let roomSteps = 0;
-      let ownSteps = 0;
-      for (let step = 0; step < 180 && !completed; step++) {
+      for (let step = 0; step < 140 && !completed; step++) {
         if (view.decision || view.harvest) {
           view = (await resolvePauses(send, view)).view;
           continue;
         }
         if (ownRenovated) {
-          assert.ok(tracker.totalCpuRenovations >= 2,
-            "at least two other-seat renovations observed");
-          assert.ok(tracker.leakChecked,
-            "clean renovator-payment bundle observed (no leak)");
-          assert.ok(roomBuilt, "room-only negative observed");
+          assert.ok(roomBuilt, "room-only negative observed before own renovation");
           assert.equal(roomsOf(view.public.players[0]), startRooms + 1,
             "exactly the one deliberately built extra room was added by the owner");
           await saveReloadView(page, send, view);
@@ -289,12 +324,9 @@ test("C144: 4-player other-seat renovations, own room/renovation negatives, save
         }
         const current = view.public.players[0];
         const legal = legalSpaces(view);
-        assert.equal(view.public.finished, false, "game finished during setup");
+        assert.equal(view.public.finished, false, "game finished during drive");
 
-        if (tracker.totalCpuRenovations >= 2 && tracker.leakChecked && !roomBuilt) {
-          if (++roomSteps > 40 || view.public.round >= 13) {
-            throw new SeedAbort(`room phase budget at round ${view.public.round}`);
-          }
+        if (!roomBuilt) {
           const cell = roomCell(view);
           if (legal.includes("farm_expansion") && cell >= 0 &&
               current.supply.wood >= 1) {
@@ -311,67 +343,48 @@ test("C144: 4-player other-seat renovations, own room/renovation negatives, save
             roomBuilt = true;
             continue;
           }
+          if (view.public.round >= 12) {
+            throw new SeedAbort(`room phase reached round ${view.public.round}`);
+          }
           const space = pickGather(view, [
-            [current.supply.wood < 2, ["forest", "copse", "grove"]],
+            [current.supply.wood < 1, ["forest", "copse", "grove"]],
             [current.supply.food < 4, ["day_laborer", "fishing"]],
-          ]);
-          if (!space) throw new SeedAbort("no wood-gathering space for room phase");
-          view = await advance(send, view, space, "None", 0, tracker, "gather wood for room");
-          continue;
-        }
-
-        if (roomBuilt && !ownRenovated) {
-          if (++ownSteps > 50 || view.public.round >= 14) {
-            throw new SeedAbort(`own-renovation phase budget at round ${view.public.round}`);
-          }
-          if (legal.includes("house_redevelopment") &&
-              current.supply.clay >= 2 && current.supply.reed >= 1 &&
-              current.house === "wood") {
-            view = await advance(
-              send, view, "house_redevelopment",
-              {Renovate: {bonus_improvement: null, instant_bake: 0, pastures: []}},
-              -1, tracker, "owner own renovation",
-            );
-            assert.equal(view.public.players[0].house, "clay",
-              "the owner's own renovation really renovated wood -> clay");
-            ownRenovated = true;
-            continue;
-          }
-          const space = pickGather(view, [
             [current.supply.clay < 2, ["clay_pit", "hollow"]],
-            [current.supply.food < 4, ["day_laborer", "fishing"]],
           ]);
-          if (!space) throw new SeedAbort("no clay-gathering space for renovation phase");
-          view = await advance(send, view, space, "None", 0, tracker, "gather clay for own renovation");
+          if (!space) throw new SeedAbort("no gathering space for room phase");
+          view = await advance(send, view, space, "None", 0, tracker, "gather for room");
           continue;
         }
 
-        if (++phase1Steps > 70 || view.public.round > 12) {
-          throw new SeedAbort(
-            `round ${view.public.round} cpuRenovations=${tracker.totalCpuRenovations} leakChecked=${tracker.leakChecked}`,
+        if (view.public.round >= 14) {
+          throw new SeedAbort(`own-renovation phase reached round ${view.public.round}`);
+        }
+        if (legal.includes("house_redevelopment") &&
+            current.supply.clay >= 2 && current.supply.reed >= 1 &&
+            current.house === "wood") {
+          view = await advance(
+            send, view, "house_redevelopment",
+            {Renovate: {bonus_improvement: null, instant_bake: 0, pastures: []}},
+            -1, tracker, "owner own renovation",
           );
+          assert.equal(view.public.players[0].house, "clay",
+            "the owner's own renovation really renovated wood -> clay");
+          ownRenovated = true;
+          continue;
         }
         const space = pickGather(view, [
-          [current.supply.food < 3, ["day_laborer", "fishing"]],
           [current.supply.clay < 2, ["clay_pit", "hollow"]],
-          [current.supply.wood < 1, ["forest", "copse", "grove"]],
+          [current.supply.food < 4, ["day_laborer", "fishing"]],
         ]);
-        if (!space) throw new SeedAbort(`no safe idle space at round ${view.public.round}`);
-        view = await advance(send, view, space, "None", 0, tracker, "phase-1 idle");
-      }
-      if (!completed) {
-        note(`seed ${seed} guard exhausted cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked} room=${roomBuilt} own=${ownRenovated}`);
+        if (!space) throw new SeedAbort("no gathering space for own-renovation phase");
+        view = await advance(send, view, space, "None", 0, tracker, "gather clay for own renovation");
       }
     } catch (error) {
-      if (!(error instanceof SeedAbort)) {
-        note(`seed ${seed} hard failure: ${error.message}`);
-        throw error;
-      }
-      note(`seed ${seed} abort: ${error.message} cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`);
+      if (!(error instanceof SeedAbort)) throw error;
     }
   }
 
-  assert.ok(completed, "no genuine 4-player C144 game completed (see C144 annotations)");
+  assert.ok(completed, "no 4-player game with room-only and own-renovation negatives completed");
   assert.deepEqual(errors, []);
 });
 
@@ -379,15 +392,10 @@ test("C144: excluded from the 2-player pool, present for 3 players", {
   timeout: 120000,
 }, async t => {
   const {page, errors} = await openBrowser(t);
-  try {
-    const defs2 = await definitionMap(page, 2);
-    assert.equal(defs2.C144, undefined,
-      "C144 is not eligible/dealt in a 2-player game (spec eligibility 2: no)");
-    const defs3 = await definitionMap(page, 3);
-    assert.ok(defs3.C144, "C144 is in the real 3-player card pool");
-  } catch (error) {
-    note(`2p pool check failed: ${error.message}`);
-    throw error;
-  }
+  const defs2 = await definitionMap(page, 2);
+  assert.equal(defs2.C144, undefined,
+    "C144 is not eligible/dealt in a 2-player game (spec eligibility 2: no)");
+  const defs3 = await definitionMap(page, 3);
+  assert.ok(defs3.C144, "C144 is in the real 3-player card pool");
   assert.deepEqual(errors, []);
 });
