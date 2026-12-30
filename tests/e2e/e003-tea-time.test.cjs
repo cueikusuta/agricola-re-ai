@@ -182,14 +182,32 @@ test("E003: Tea Time returns Grain Utilization worker, allows same-round re-plac
   await ctx.openSpace(replaySpace);
   const replayed = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   assert.equal(replayed.ok, true, replayed.text);
+  assert.equal(replayed.payload.space, replaySpace, "the selected extra placement was submitted");
   let afterReplay = replayed.view;
   if (afterReplay.harvest) afterReplay = await finishHarvest(api, afterReplay);
-  assert.ok(afterReplay.public.round > roundPlayed,
-    "re-placing the returned worker completes the round");
-
+  // Returning a worker licenses another placement, not unconditional round
+  // completion. The left neighbor owns E003 now and may also have a remaining
+  // or retrieved worker. Prove the actual re-placement when the round stays
+  // open, and reject a stuck round after all players exhausted their quotas.
+  assert.ok(afterReplay.public.round === roundPlayed || afterReplay.public.round === roundPlayed + 1);
+  if (afterReplay.public.round === roundPlayed) {
+    assert.equal(afterReplay.public.workers_placed[0], 2,
+      "the actual extra placement consumes P0's returned second worker");
+    assert.equal(afterReplay.public.used_by_player[0].includes(replaySpace), true,
+      "the extra placement is committed on the selected action space");
+    assert.ok(afterReplay.public.workers_placed.some((placed, seat) =>
+      placed < afterReplay.public.work_quota[seat]),
+      "a same-round state requires an actual unplaced worker");
+    assert.ok(afterReplay.public.active_player !== 0 ||
+      afterReplay.public.workers_placed[0] < afterReplay.public.work_quota[0],
+      "P0 must not be asked to place a worker after its quota is exhausted");
+  }
+  const committedReplay = await readSave(ctx);
   await saveReload(ctx, loaded => {
-    assert.equal(loaded.public.round, afterReplay.public.round);
+    assert.deepEqual(loaded.public, afterReplay.public);
   });
+  assert.equal((await readSave(ctx)).game.log.integrity_hash,
+    committedReplay.game.log.integrity_hash);
   assert.deepEqual(errors, []);
 });
 
