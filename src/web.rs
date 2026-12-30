@@ -2222,6 +2222,10 @@ fn b150_move_offer_view(pending: &PendingDecision, id: u64) -> Option<Value> {
         "other_space": payload.get("other_space"),
         "cost_good": payload.get("cost_good"),
         "cost_amount": payload.get("cost_amount"),
+        "improvements": payload.get("improvements").cloned().unwrap_or(json!([])),
+        "minors": payload.get("minors").cloned().unwrap_or(json!([])),
+        "room_cells": payload.get("room_cells").cloned().unwrap_or(json!([])),
+        "stable_cells": payload.get("stable_cells").cloned().unwrap_or(json!([])),
     }))
 }
 

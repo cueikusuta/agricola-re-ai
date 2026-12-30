@@ -2162,6 +2162,7 @@ impl Game {
         if self.public.card_uses.contains_key(&key) {
             return None;
         }
+        let hints = self.detail_hints(other_space);
         Some(crate::pending::PendingDecision::new(
             0,
             player,
@@ -2173,6 +2174,10 @@ impl Game {
                     "other_space": other_space,
                     "cost_good": Good::Food,
                     "cost_amount": b150::MOVE_FOOD_COST,
+                    "improvements": hints.improvements,
+                    "minors": hints.minors,
+                    "room_cells": hints.room_cells,
+                    "stable_cells": hints.stable_cells,
                 }),
             },
             String::new(),

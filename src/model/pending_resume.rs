@@ -2955,7 +2955,7 @@ impl Game {
         self.execute_worker_with_field_gains(&before, &second)?;
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();
-        let (transition, _) = self.apply_post_work_card_effects(
+        let (transition, step) = self.apply_post_work_card_effects(
             player,
             &second,
             &before,
@@ -2963,11 +2963,14 @@ impl Game {
             &goods,
             &animals,
         )?;
-        if !matches!(transition, Transition::Completed) {
-            return Err("unresolved B150 follow-up choice".into());
-        }
         completion.action = second;
-        Ok(None)
+        match transition {
+            Transition::Completed => Ok(None),
+            Transition::Paused(child) => Ok(Some((
+                *child,
+                step.unwrap_or(crate::pending::ChainStep::AfterWorker),
+            ))),
+        }
     }
 
     /// Deterministic legal detail for B150's second space when the caller

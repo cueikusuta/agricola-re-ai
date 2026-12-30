@@ -2048,13 +2048,14 @@ if(decision.type==="sow_one_field"){
   const occupations=state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation"));
   for(const space of decision.targets||[]){
    const b=document.createElement("button");b.type="button";
-   if(space==="TravelingPlayers"){
+   if(space==="traveling_players"){
     b.textContent="小劇場へ移動する";
     b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space});
    }else{
     const sel=document.createElement("select");sel.className="b152Occupation";
     for(const card of occupations){const o=document.createElement("option");o.value=card;o.textContent=cardLabel(card);sel.append(o);}
-    b.textContent=(space==="ExtraLessons"?"追加の授業":"授業")+"へ移して職業を出す";
+    b.textContent=(space==="extra_lessons"?"追加の授業":"授業")+"へ移して職業を出す";
+    b.disabled=!occupations.length;
     b.onclick=()=>{if(!sel.value)return;request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space,detail:{PlayOccupation:{card_id:sel.value}}});};
     $("actions").append(sel);
    }
@@ -2066,14 +2067,35 @@ if(decision.type==="sow_one_field"){
 }else if(decision.type==="b150_move_to_other"){
   const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って同じ人物を空いているもう一方のスペース（"+(names[decision.other_space]??decision.other_space)+"）へ移して使えます。";
-  for(const [id,label,confirmed] of [
-   ["b150MoveAccept","支払って移動する",true],
-   ["b150MoveDecline","辞退する",false],
-  ]){
-   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
-   $("actions").append(b);
+  const actions=$("actions");
+  for(const imp of decision.improvements||[]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=(improvements[imp]||imp)+"を買って移動する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{Buy:{improvement:imp,instant_bake:0}}});
+   actions.append(b);
   }
+  for(const card of decision.minors||[]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=cardLabel(card)+"を出して移動する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{PlayMinor:{card_id:card}}});
+   actions.append(b);
+  }
+  if((decision.room_cells||[]).length||(decision.stable_cells||[]).length){
+   const boxes=[];
+   for(const cell of decision.room_cells||[]){const l=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.className="b150Room";c.value=String(cell);l.append(c,document.createTextNode("部屋"+cell));actions.append(l);boxes.push([c,"room"]);}
+   for(const cell of decision.stable_cells||[]){const l=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.className="b150Stable";c.value=String(cell);l.append(c,document.createTextNode("厩"+cell));actions.append(l);boxes.push([c,"stable"]);}
+   const build=document.createElement("button");build.type="button";build.id="b150MoveBuild";build.textContent="選んだ施設を建てて移動する";
+   build.onclick=()=>{
+    const rooms=[...actions.querySelectorAll(".b150Room:checked")].map(x=>Number(x.value));
+    const stables=[...actions.querySelectorAll(".b150Stable:checked")].map(x=>Number(x.value));
+    if(!rooms.length&&!stables.length)return;
+    request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{Build:{rooms,stables}}});
+   };
+   actions.append(build);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b150MoveDecline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
+  actions.append(decline);
 
 }else if(decision.type==="a082_take_building_resource"){
  $("notice").textContent="労働証明書：建設資材を4つ以上積んでいる累積スペースから1つ取得できます。";
