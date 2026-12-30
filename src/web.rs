@@ -3441,6 +3441,11 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         return None;
     }
     let action = payload.get("action").and_then(Value::as_str)?;
+    // C154 双子の研究者 rides the same shared decision shape: its handler
+    // emits `after_worker_optional` / `buy_bonus_point` with the printed
+    // 1 food -> 1 bonus point, and `points` is projected below. Without this
+    // entry the owner's placement fell through `stage_human_work` to the
+    // headless default, which silently declines the printed purchase.
     if !matches!(
         (source_card.as_str(), action),
         ("B017", "spend_plow_field")
@@ -3448,6 +3453,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("A034", "after_fence_build_exchange")
             | ("A056", "optional_exchange")
             | ("A138", "optional_food_per_person_and_good")
+            | ("C154", "buy_bonus_point")
     ) {
         return None;
     }
