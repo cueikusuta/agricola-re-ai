@@ -58,6 +58,73 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
     view
 }
 
+/// A166 草干し (Haydryer): the optional before-harvest cattle purchase and
+/// the concrete placement plans the owner can choose in the feeding form.
+fn web_a166_cattle_buy_options(owner: &crate::model::Player, card_set: &CardSet) -> Option<Value> {
+    use crate::engine::{AnimalPlan, CardAnimalMove};
+    let (base_food, discount_per_pasture) = owner.played_cards.iter().find_map(|id| {
+        card_set.definition(id).and_then(|card| {
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture {
+                    animal,
+                    base_food,
+                    discount_per_pasture,
+                } if *animal == crate::model::Animal::Cattle => {
+                    Some((*base_food, *discount_per_pasture))
+                }
+                _ => None,
+            })
+        })
+    })?;
+    let cost =
+        base_food.saturating_sub(discount_per_pasture.saturating_mul(owner.pastures.len() as u32));
+    if owner.supply.food < cost {
+        return None;
+    }
+    let empty = AnimalPlan::discard_all(crate::model::Animal::Cattle, 0);
+    let mut options: Vec<Value> = Vec::new();
+    let mut offer = |label: String, plan: AnimalPlan| {
+        if crate::engine::place_animals(&mut owner.clone(), &plan, 1, &card_set.definitions).is_ok()
+        {
+            options.push(json!({ "label": label, "plan": plan }));
+        }
+    };
+    let mut pet = empty.clone();
+    pet.pet = true;
+    offer("家で飼う".to_owned(), pet);
+    for pasture in &owner.pastures {
+        let mut plan = empty.clone();
+        plan.to_pastures.push((pasture.id, 1));
+        offer(format!("牧場{}で飼う", pasture.id + 1), plan);
+    }
+    for (index, cell) in owner.farm.iter().enumerate() {
+        if cell.stable {
+            let mut plan = empty.clone();
+            plan.to_stables.push(index);
+            offer(format!("厩{}で飼う", index + 1), plan);
+        }
+    }
+    for holding in &owner.card_animal_holdings {
+        let mut plan = empty.clone();
+        plan.to_cards.push(CardAnimalMove {
+            card_id: holding.card_id.clone(),
+            quantity: 1,
+        });
+        offer(format!("{}の上に置く", holding.card_id), plan);
+    }
+    let mut cooked = empty;
+    cooked.cook = 1;
+    offer("食料にする".to_owned(), cooked);
+    offer(
+        "返す".to_owned(),
+        AnimalPlan::discard_all(crate::model::Animal::Cattle, 1),
+    );
+    if options.is_empty() {
+        return None;
+    }
+    Some(json!({ "cost": cost, "options": options }))
+}
+
 /// Quote the existing breeding plan's optional E090 payment against the
 /// actual post-feeding player. No change to the authoritative game state.
 fn web_breeding_hints(player: &crate::model::Player) -> Value {
@@ -693,6 +760,16 @@ impl HarvestWork {
             }
         });
         Ok((preview, count, vegetable_receipt))
+    }
+
+    /// The owner's state immediately before the harvest field phase (after
+    /// final-work projection and pre-harvest preparation), used to quote
+    /// harvest-start card offers such as A166 against the state the real
+    /// pipeline validates them on.
+    fn pre_field_owner(&self, game: &Game) -> Option<crate::model::Player> {
+        let mut projected = self.final_work_projection(game).ok()?;
+        projected.prepare_pre_harvest().ok()?;
+        projected.public.players.first().cloned()
     }
 
     fn final_work_projection(&self, game: &Game) -> Result<Game, String> {
@@ -8015,41 +8092,53 @@ impl Session {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
                 feeding_hints_for_owner(&stage.staged.public.players[0])
             }
-            Some(PendingHarvest::Feeding(action)) => action
-                .feeding_preview_with_receipts(&self.game)
-                .ok()
-                .map(|(preview, c070_receipt, vegetable_receipt)| {
-                    let owner = &preview.players[0];
-                    let mut hints = feeding_hints_for_owner(owner);
-                    if c070_receipt > 0 {
-                        hints["c070_harvested_vegetables"] = json!(c070_receipt);
-                    }
-                    if self.game.card_set.definition("A059").is_some()
-                        && owner.played_cards.iter().any(|id| id == "A059")
-                        && !owner.c108_next_harvest_skip.armed
-                    {
-                        use crate::harvest_conversion_ops::PotatoRidgerDecision;
-                        match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
-                            vegetable_receipt,
-                            owner.supply.vegetable,
-                        ) {
-                            PotatoRidgerDecision::Optional { .. } => {
-                                hints["a059_exchange_optional"] = json!(true);
-                            }
-                            PotatoRidgerDecision::Mandatory { .. } => {
-                                hints["a059_exchange_mandatory"] = json!(true);
-                            }
-                            PotatoRidgerDecision::NotEligible => {}
+            Some(PendingHarvest::Feeding(action)) => {
+                let pre_field_owner = action.pre_field_owner(&self.game);
+                action
+                    .feeding_preview_with_receipts(&self.game)
+                    .ok()
+                    .map(|(preview, c070_receipt, vegetable_receipt)| {
+                        let owner = &preview.players[0];
+                        let mut hints = feeding_hints_for_owner(owner);
+                        if c070_receipt > 0 {
+                            hints["c070_harvested_vegetables"] = json!(c070_receipt);
                         }
-                    }
-                    if crate::harvest::a061_winnowing_fan_terms(owner, &self.game.card_set)
-                        .is_some()
-                    {
-                        hints["a061_bake_available"] = json!(true);
-                    }
-                    hints
-                })
-                .unwrap_or(Value::Null),
+                        if self.game.card_set.definition("A059").is_some()
+                            && owner.played_cards.iter().any(|id| id == "A059")
+                            && !owner.c108_next_harvest_skip.armed
+                        {
+                            use crate::harvest_conversion_ops::PotatoRidgerDecision;
+                            match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
+                                vegetable_receipt,
+                                owner.supply.vegetable,
+                            ) {
+                                PotatoRidgerDecision::Optional { .. } => {
+                                    hints["a059_exchange_optional"] = json!(true);
+                                }
+                                PotatoRidgerDecision::Mandatory { .. } => {
+                                    hints["a059_exchange_mandatory"] = json!(true);
+                                }
+                                PotatoRidgerDecision::NotEligible => {}
+                            }
+                        }
+                        if crate::harvest::a061_winnowing_fan_terms(owner, &self.game.card_set)
+                            .is_some()
+                        {
+                            hints["a061_bake_available"] = json!(true);
+                        }
+                        // A166's purchase is settled before the field phase,
+                        // so quote it against the pre-field owner rather than
+                        // the post-harvest preview.
+                        if let Some(a166) = pre_field_owner.as_ref().and_then(|owner| {
+                            web_a166_cattle_buy_options(owner, &self.game.card_set)
+                        }) {
+                            hints["a166_cattle_buy_cost"] = a166["cost"].clone();
+                            hints["a166_cattle_buy_options"] = a166["options"].clone();
+                        }
+                        hints
+                    })
+                    .unwrap_or(Value::Null)
+            }
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {

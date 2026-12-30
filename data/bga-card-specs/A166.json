@@ -104,7 +104,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Immediately before each harvest, may buy 1 cattle for 4 food minus 1 per pasture (min 0)."
   }
