@@ -479,10 +479,14 @@ fn c089_a_real_rearrange_holds_three_in_one_unfenced_stable() {
             vec![(first, 1), (second, 1)],
         ),
     );
+    // The live capacity check already refuses an extra animal in a cell that is
+    // not the enhanced one, and `validate()` pins the same rule on a seeded
+    // layout; either way the rearrangement is refused.
+    let refusal = both.expect_err("two unfenced stables may not both hold extra animals");
     assert!(
-        both.as_ref()
-            .is_err_and(|error| error.contains("only one unfenced stable")),
-        "only one unfenced stable may hold extra animals: {both:?}"
+        refusal.contains("bad extra stable animal")
+            || refusal.contains("only one unfenced stable"),
+        "unexpected refusal: {refusal}"
     );
     assert_eq!(
         game.save_json().expect("the state serializes"),
