@@ -2692,6 +2692,12 @@ case "lessons":case "extra_lessons":{
  const b093Rounds=select("腹心の友：予約するラウンド数","b093Rounds",[["2","次の2ラウンド"],["3","次の3ラウンド"],["4","次の4ラウンド"]],"2");
  const update=()=>{picks.hidden=occupation.value!=="A089";b093Rounds.parentElement.hidden=occupation.value!=="B093";};
  occupation.addEventListener("change",update);update();$("fields").append(picks);
+ // E145 Parvenu: in round 7 or earlier the owner must pick clay or reed to
+ // double; from round 8 the plain play carries no effect. The engine rejects
+ // a plain PlayOccupation in round <= 7, offers in decision paths aside.
+ const e145Double=select("成金で倍にする資材","e145Double",[["0","粘土（レンガ）"],["1","葦"]],"0");
+ const e145Update=()=>{e145Double.parentElement.style.display=(occupation.value==="E145"&&state.public.round<=7)?"":"none";};
+ occupation.addEventListener("change",e145Update);e145Update();
  const player=state.public.players[0];
  if((player?.played_cards??[]).includes("E060")){
   const fee=occupationFeeFor(space,player);
@@ -2932,6 +2938,11 @@ case "lessons":case "extra_lessons":{
   const rounds=[];for(let i=1;i<=count;i++){const round=state.public.round+i;if(round<=14)rounds.push(round);}
   if(rounds.length<2)throw Error("予約できる将来のラウンドが足りません。");
   return {PlayOccupationWithRoundSpaces:{card_id,rounds}};
+ }
+ if(card_id==="E145"&&state.public.round<=7){
+  const picker=$("e145Double");
+  if(!picker)throw Error("成金で倍にする資材を選んでください。");
+  return {PlayOccupationChoice:{card_id,option:Number(picker.value)}};
  }
  return {PlayOccupation:{card_id}};
 }
