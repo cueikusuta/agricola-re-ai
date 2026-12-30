@@ -67,13 +67,12 @@ test("A166: Haydryer offers to buy 1 cattle for 4 food minus 1 per pasture befor
   const response = await ctx.uiPost("/api/harvest", () => ctx.page.locator("#confirm").click());
   assert.equal(response.ok, true, response.text);
   assert.equal(response.view.harvest?.phase, "breeding", "the feeding plan is accepted");
-  const after = response.view.harvest.preview.players[0];
+  const finished = await finishHarvest(ctx.api, response.view);
+  assert.equal(finished.harvest ?? null, null, "the harvest finished");
+  const after = finished.public.players[0];
   assert.equal(animalCount(after, "cattle"), 1, "the purchased cattle is placed");
   assert.equal(after.supply.food, player.supply.food - cost - owedFood,
     "the owner pays the discounted cattle price and the family's feeding");
-  const finished = await finishHarvest(ctx.api, response.view);
-  assert.equal(animalCount(finished.public.players[0], "cattle"), 1,
-    "the cattle remains after the harvest");
   const reloaded = await saveReload(ctx);
   assert.equal(animalCount(reloaded.public.players[0], "cattle"), 1,
     "saving and reloading keeps the purchased cattle");
