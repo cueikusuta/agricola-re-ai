@@ -2053,9 +2053,9 @@ fn cpu_before_bake_bread_exchange_default(pending: &PendingDecision) -> Option<P
 }
 
 fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
-    game.pending().is_some_and(|p| {
-        matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108")
-    }) || post_work_sequence_offer(game, 0).is_some()
+    game.pending().is_some_and(
+        |p| matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108"),
+    ) || post_work_sequence_offer(game, 0).is_some()
         || game.pending().is_some_and(|pending| {
             crate::paper_knife::fishing_sibling_default(pending).as_ref() == Some(answer)
                 || cpu_paper_knife_work_default(game, pending).as_ref() == Some(answer)
@@ -10712,7 +10712,10 @@ impl Session {
                 ),
             };
             let detail = match option {
-                Some(index) => Detail::PlayOccupationChoice { card_id, option: index },
+                Some(index) => Detail::PlayOccupationChoice {
+                    card_id,
+                    option: index,
+                },
                 None => Detail::PlayOccupation { card_id },
             };
             let mut next = self.clone();
@@ -11347,9 +11350,7 @@ impl Session {
             let resolution = farmland_plow_resolution(input, &offer)?;
             let mut next = self.clone();
             next.pending = None;
-            let transition = next
-                .game
-                .resolve_pending_and_resume(resolution)?;
+            let transition = next.game.resolve_pending_and_resume(resolution)?;
             finish_web_followups(&mut next.game, transition)?;
             next.advance_cpu()?;
             *self = next;
