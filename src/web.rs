@@ -9332,6 +9332,27 @@ impl Session {
         }
         if projection
             .pending()
+            .is_some_and(|p| p.player == 0 && p.is_b085_center_stable_offer())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("作手の中心の厩の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+                self.bind_stage_id();
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
             .is_some_and(|p| d092_growth_offer(p, p.id).is_some())
         {
             if self.game.will_harvest_after_work() {
