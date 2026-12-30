@@ -4303,6 +4303,7 @@ impl Session {
             Some("a147_animal_purchase") => {
                 let pending = game.pending().ok_or("家畜購入の選択がありません。")?;
                 a147_animal_purchase_answer(game, input, pending, *id)?
+            }
             Some("a027_oven_build") => {
                 let pending = game.pending().ok_or("窯置き場の選択がありません。")?;
                 a027_oven_answer(input, pending, *id)?
