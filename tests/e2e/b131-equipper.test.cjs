@@ -44,7 +44,7 @@ test("B131: Equipper offers to play a minor improvement after using a wood accum
     v => v.legal.includes("forest") && v.public.active_player === 0 &&
       v.public.workers_placed[0] < 2 && !v.decision && !v.harvest, quietPick, 400);
   view = await api("/api/play", {space: "forest", detail: "None"});
-  assert.ok(view.decision, "B131 must offer playing 1 minor improvement after Forest");
+  assert.ok(view.decision, "B131 must offer playing 1 minor improvement after Forest " + JSON.stringify({round:view.public.round,active:view.public.active_player,workers:view.public.workers_placed,legal:view.legal,played:view.public.players[0].played_cards,decision:view.decision}));
   assert.equal(view.decision.options.filter(option => option.card_id === "E2E_MINOR_B131_CHOICE").length, 2,
     "a choice minor exposes one option per printed choice");
   await page.reload();
