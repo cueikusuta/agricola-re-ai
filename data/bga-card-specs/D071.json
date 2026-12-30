@@ -115,7 +115,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Cost: none. Prereq: none. Effect: After harvest, if any field has exactly 1 good remaining, may discard that good and sow 1 crop in that field (counts as sow action). Complex compound effect needs vocabulary for 'single good field after harvest' and the discard-then-sow sequence."
   }
