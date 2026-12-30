@@ -80,7 +80,7 @@ test("B088: Lessons normal accept/decline and no-wood renovation", {timeout: 120
     assert.equal(paused.decision?.type, "c016_fences");
     assert.equal(paused.decision?.source_card, "B088");
     assert.equal(paused.decision?.cancellable, false);
-    assert.equal(owner(paused).house, "Clay");
+    assert.equal(owner(paused).house, "clay");
     assert.equal(owner(paused).supply.wood, woodBefore);
     assert.equal(owner(paused).supply.reed, reedBefore);
     assert.equal(owner(paused).supply.clay, clayBefore);
@@ -100,13 +100,13 @@ test("B088: Lessons normal accept/decline and no-wood renovation", {timeout: 120
     await ctx.page.locator("#pastures").fill("13,14");
     const done = await uiPost(ctx.page, "/api/decision", () => ctx.page.locator("#confirm").click());
     assert.equal(done.decision, null);
-    assert.equal(owner(done).house, "Clay");
+    assert.equal(owner(done).house, "clay");
     assert.equal(owner(done).fences.length, 6);
     assert.equal(owner(done).supply.wood, woodBefore - 6);
     assert.equal(owner(done).supply.reed, reedBefore);
     assert.equal(owner(done).supply.clay, clayBefore);
     await saveReload(ctx, loaded => {
-      assert.equal(owner(loaded).house, "Clay");
+      assert.equal(owner(loaded).house, "clay");
       assert.equal(owner(loaded).fences.length, 6);
       assert.equal(owner(loaded).supply.wood, woodBefore - 6);
     });
@@ -125,7 +125,7 @@ test("B088: Lessons normal accept/decline and no-wood renovation", {timeout: 120
       ctx.page.locator("#actions").getByRole("button", {name: "辞退する", exact: true}).click()
     );
     assert.equal(done.decision, null);
-    assert.equal(owner(done).house, "Clay");
+    assert.equal(owner(done).house, "clay");
     assert.equal(owner(done).fences.length, 0);
     assert.equal(owner(done).supply.wood, woodBefore);
     assert.deepEqual(ctx.errors, []);
@@ -140,7 +140,7 @@ test("B088: Lessons normal accept/decline and no-wood renovation", {timeout: 120
     }
     const done = await playOccupation(ctx, "B088", "lessons");
     assert.equal(done.decision, null);
-    assert.equal(owner(done).house, "Clay");
+    assert.equal(owner(done).house, "clay");
     assert.equal(owner(done).fences.length, 0);
     assert.deepEqual(ctx.errors, []);
   });
@@ -174,7 +174,7 @@ test("B088: D097 harvest-start free occupation offers paid fences before manual 
       assert.equal(fenceView.decision?.type, "c016_fences");
       assert.equal(fenceView.decision?.source_card, "B088");
       assert.equal(fenceView.decision?.cancellable, false);
-      assert.equal(owner(fenceView).house, "Clay");
+      assert.equal(owner(fenceView).house, "clay");
       assert.equal(owner(fenceView).supply.wood, woodBefore);
       assert.equal(owner(fenceView).supply.reed, reedBefore);
       assert.match(await ctx.page.locator("#notice").textContent(), /^成功者：/);
@@ -201,15 +201,15 @@ test("B088: D097 harvest-start free occupation offers paid fences before manual 
       }
       assert.equal(afterFence.decision, null);
       assert.equal(afterFence.harvest?.phase, "feeding");
-      assert.equal(owner(afterFence).house, "Clay");
+      assert.equal(owner(afterFence).house, "clay");
       assert.equal(owner(afterFence).fences.length, build ? 6 : 0);
       assert.equal(owner(afterFence).supply.wood, woodBefore - (build ? 6 : 0));
-      assert.equal(afterFence.harvest.preview.players[0].house, "Clay");
+      assert.equal(afterFence.harvest.preview.players[0].house, "clay");
       assert.equal(afterFence.harvest.preview.players[0].fences.length, build ? 6 : 0);
 
       const nextRound = await finishHarvestApi(ctx.api, afterFence);
       assert.equal(nextRound.public.round, 5);
-      assert.equal(owner(nextRound).house, "Clay");
+      assert.equal(owner(nextRound).house, "clay");
       assert.equal(owner(nextRound).fences.length, build ? 6 : 0);
       assert.deepEqual(ctx.errors, []);
     });

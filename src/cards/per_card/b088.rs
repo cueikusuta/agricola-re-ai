@@ -212,31 +212,46 @@ pub(crate) mod tests {
             work(&mut game, Space::ClayPit, Detail::None);
             work(&mut game, Space::DayLaborer, Detail::None);
             work(&mut game, Space::ReedBank, Detail::None);
-            // Round 2: play D097 (costs 1 food); decline B109 so wood stays intact.
-            assert!(matches!(
-                work(
-                    &mut game,
-                    Space::Lessons,
-                    Detail::PlayOccupation {
-                        card_id: "D097".into(),
-                    },
-                ),
-                Transition::Paused(_)
-            ));
-            assert_eq!(
-                game.resolve_pending_and_resume(PendingResolution::Custom {
-                    payload: serde_json::json!({ "confirmed": false }),
-                })
-                .unwrap(),
-                Transition::Completed
+            // Round 2: gather wood (6 from Forest) before playing D097 so B109 can fire.
+            work(
+                &mut game,
+                if with_wood {
+                    Space::Forest
+                } else {
+                    Space::GrainSeeds
+                },
+                Detail::None,
             );
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(&mut game, Space::DayLaborer, Detail::None);
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 3: play D097 (costs 1 food); decline B109 so wood stays intact.
+            let paused = work(
+                &mut game,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "D097".into(),
+                },
+            );
+            if with_wood {
+                assert!(matches!(paused, Transition::Paused(_)));
+                assert_eq!(
+                    game.resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: serde_json::json!({ "confirmed": false }),
+                    })
+                    .unwrap(),
+                    Transition::Completed
+                );
+            } else {
+                assert_eq!(paused, Transition::Completed);
+            }
             work(&mut game, Space::ClayPit, Detail::None);
             work(
                 &mut game,
                 if with_wood {
                     Space::Forest
                 } else {
-                    Space::DayLaborer
+                    Space::GrainSeeds
                 },
                 Detail::None,
             );
@@ -262,7 +277,20 @@ pub(crate) mod tests {
                 if with_wood {
                     Space::Forest
                 } else {
-                    Space::DayLaborer
+                    Space::GrainSeeds
+                },
+                Detail::None,
+            );
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(&mut game, Space::DayLaborer, Detail::None);
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 3: gather 3 more wood (total 9) or keep 0 wood.
+            work(
+                &mut game,
+                if with_wood {
+                    Space::Forest
+                } else {
+                    Space::GrainSeeds
                 },
                 Detail::None,
             );
@@ -270,19 +298,6 @@ pub(crate) mod tests {
             work(&mut game, Space::DayLaborer, Detail::None);
             work(&mut game, Space::ReedBank, Detail::None);
         }
-        // Round 3: gather 3 more wood (total 9) or keep 0 wood.
-        work(
-            &mut game,
-            if with_wood {
-                Space::Forest
-            } else {
-                Space::DayLaborer
-            },
-            Detail::None,
-        );
-        work(&mut game, Space::ClayPit, Detail::None);
-        work(&mut game, Space::DayLaborer, Detail::None);
-        work(&mut game, Space::ReedBank, Detail::None);
         // Round 4: last worker triggers the harvest-start D097 offer.
         work(&mut game, Space::DayLaborer, Detail::None);
         work(&mut game, Space::ClayPit, Detail::None);
