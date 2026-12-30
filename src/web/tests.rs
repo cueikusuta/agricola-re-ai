@@ -18727,6 +18727,7 @@ fn c_deck_final_minor_harvest_session(minor_card: &str) -> Session {
         owner.supply.clay = 10;
         owner.supply.reed = 10;
         owner.supply.stone = 10;
+        owner.supply.grain = 2;
     }
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
