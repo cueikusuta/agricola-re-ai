@@ -12390,6 +12390,493 @@ fn last_cpu_b025_uses_existing_max_bake_default_before_manual_harvest() {
     );
 }
 
+#[test]
+fn last_human_c025_bakes_with_registered_oven_before_manual_harvest() {
+    // E064 is injected for test coverage only (held from default 2p pool).
+    last_human_c025_bakes_before_manual_harvest(true);
+}
+
+#[test]
+fn last_human_c025_bakes_with_normal_oven_before_manual_harvest() {
+    last_human_c025_bakes_before_manual_harvest(false);
+}
+
+fn c025_finish_manual_r7_and_verify_replay(session: &mut Session) {
+    for _ in 0..3 {
+        if matches!(session.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| session.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        session
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("C025 choice must preserve manual breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 8);
+    let saved = Game::load_json(&session.game.save_json().unwrap()).unwrap();
+    assert_eq!(saved.public, session.game.public);
+    assert_eq!(saved.state_hash(), session.game.state_hash());
+    let replayed = Game::replay_with_setup_and_start_player(
+        session.game.config.clone(),
+        (*session.game.card_set).clone(),
+        session.game.log.initial_hands.clone(),
+        session.game.log.initial_start_player_override,
+        &session.game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replayed.state_hash(), session.game.state_hash());
+}
+
+/// Issue #3454: the human owner's round-7 last worker on Forest must reach
+/// the canonical `registered_bake_grant` decision with explicit per-oven
+/// grain allocation, settle only inside the pre-harvest projection, reject
+/// stale/empty/over-cap answers, and survive manual harvest plus full replay.
+fn last_human_c025_bakes_before_manual_harvest(registered: bool) {
+    use crate::baking_capability::tests::final_c025_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    let game = final_c025_game(0, registered);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let grain_before = session.game.public.players[0].supply.grain;
+    let food_before = session.game.public.players[0].supply.food;
+    assert_eq!(grain_before, 2);
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "registered_bake_grant");
+    assert_eq!(decision["source_card"], "C025");
+    assert_eq!(decision["can_accept"], true);
+    assert_eq!(decision["optional"], true);
+    let id = decision["decision_id"].as_u64().unwrap();
+    let baking = if registered {
+        vec![BakingSourceAllocation {
+            source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+            grain: 1,
+        }]
+    } else {
+        vec![BakingSourceAllocation {
+            source: BakingSource::Major(Improvement::Fireplace2),
+            grain: 2,
+        }]
+    };
+    // Stale decision id and empty allocation must be rejected.
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id.wrapping_add(1),"baking_sources":baking}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id,"baking_sources":[]}))
+        .is_err());
+    if registered {
+        let over_cap = vec![BakingSourceAllocation {
+            source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+            grain: 2,
+        }];
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"baking_sources":over_cap}))
+            .is_err());
+    }
+    assert_eq!(session.view()["decision"], decision);
+    let (accepted_grain, accepted_food_gain) = if registered { (1, 3) } else { (0, 4) };
+    for accept in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({
+                "decision_id": id,
+                "baking_sources": if accept { json!(baking) } else { Value::Null }
+            }))
+            .unwrap();
+        for _ in 0..3 {
+            if matches!(branch.pending, Some(PendingHarvest::Feeding(_))) {
+                break;
+            }
+            let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+                .into_iter()
+                .find(|space| branch.game.legal_spaces().contains(space))
+                .expect("opponent filler space");
+            branch
+                .play(&json!({"space":space,"detail":Detail::None}))
+                .unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("C025 choice must precede feeding");
+        };
+        assert_eq!(branch.game.public.players[0].supply.grain, grain_before);
+        assert_eq!(branch.game.public.players[0].supply.food, food_before);
+        let projected = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            projected.players[0].supply.grain,
+            if accept { accepted_grain } else { grain_before }
+        );
+        assert_eq!(
+            projected.players[0].supply.food,
+            food_before + if accept { accepted_food_gain } else { 0 }
+        );
+        c025_finish_manual_r7_and_verify_replay(&mut branch);
+    }
+}
+
+/// Exact P1 reproduction from PR #4373 independent review: real default 2p
+/// pool (no E064), ClayOven only, C025 + C061 played through the engine,
+/// 2 grain entering round 7, last Forest placement. Baking 1 grain on ClayOven
+/// must immediately chain C061 (accept and decline both work), and declining
+/// C025 must skip C061.
+#[test]
+fn c025_last_human_clay_oven_and_c061_chains_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_clay_oven_exchange_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation};
+    let game = final_c025_clay_oven_exchange_game(0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let grain_before = session.game.public.players[0].supply.grain;
+    let food_before = session.game.public.players[0].supply.food;
+    let bonus_before = session.game.public.players[0].bonus_points;
+    assert_eq!(grain_before, 2);
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "registered_bake_grant");
+    assert_eq!(decision["source_card"], "C025");
+    assert_eq!(decision["can_accept"], true);
+    assert_eq!(decision["optional"], true);
+    let id = decision["decision_id"].as_u64().unwrap();
+    let clay_bake = vec![BakingSourceAllocation {
+        source: BakingSource::Major(Improvement::ClayOven),
+        grain: 1,
+    }];
+
+    // Branch A: decline C025 -> no C061 offer.
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id":id,"baking_sources":Value::Null}))
+        .unwrap();
+    assert!(declined.view()["decision"].is_null());
+    for _ in 0..3 {
+        if matches!(declined.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| declined.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        declined
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &declined.pending else {
+        panic!("declined C025 must reach feeding");
+    };
+    let projected = work.preview(&declined.game, None).unwrap();
+    assert_eq!(projected.players[0].supply.grain, grain_before);
+    assert_eq!(projected.players[0].supply.food, food_before);
+    assert_eq!(projected.players[0].bonus_points, bonus_before);
+    c025_finish_manual_r7_and_verify_replay(&mut declined);
+
+    // Branch B/C: bake 1 grain on ClayOven -> C061 chains -> accept & decline.
+    for accept_c061 in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"baking_sources":clay_bake}))
+            .unwrap();
+        let exchange = branch.view()["decision"].clone();
+        assert_eq!(exchange["type"], "after_bake_bread_optional_exchange");
+        assert_eq!(exchange["source_card"], "C061");
+        let c061_id = exchange["decision_id"].as_u64().unwrap();
+        branch
+            .resolve_decision(&json!({"decision_id":c061_id,"confirmed":accept_c061}))
+            .unwrap();
+        for _ in 0..3 {
+            if matches!(branch.pending, Some(PendingHarvest::Feeding(_))) {
+                break;
+            }
+            let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+                .into_iter()
+                .find(|space| branch.game.legal_spaces().contains(space))
+                .expect("opponent filler space");
+            branch
+                .play(&json!({"space":space,"detail":Detail::None}))
+                .unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("C025 + C061 must precede manual feeding");
+        };
+        assert_eq!(branch.game.public.players[0].supply.grain, grain_before);
+        let projected = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            projected.players[0].supply.grain,
+            if accept_c061 { 0 } else { 1 }
+        );
+        assert_eq!(
+            projected.players[0].supply.food,
+            food_before + if accept_c061 { 7 } else { 5 }
+        );
+        assert_eq!(
+            projected.players[0].bonus_points,
+            bonus_before + i32::from(accept_c061)
+        );
+        c025_finish_manual_r7_and_verify_replay(&mut branch);
+    }
+}
+
+/// CPU seats decline optional GrantedAction C025 (matching E115/B016/E015
+/// and docs/card-acceptance-policy.md §2.3) and preserve manual feeding.
+#[test]
+fn last_cpu_c025_declines_optional_grant_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_game;
+    // E064 is injected for test coverage only (held from default 2p pool).
+    let game = final_c025_game(1, true);
+    let grain = game.public.players[1].supply.grain;
+    let food = game.public.players[1].supply.food;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+    for _ in 0..3 {
+        if matches!(session.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| session.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        session
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("CPU C025 must preserve manual feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    assert_eq!(projected.players[1].supply.grain, grain);
+    assert_eq!(projected.players[1].supply.food, food);
+    assert_eq!(projected.workers_placed, vec![2, 2]);
+    c025_finish_manual_r7_and_verify_replay(&mut session);
+}
+
+/// Fireplace2 + C061 + 2 grain: the owner can explicitly bake 1 grain to leave
+/// 1 grain for C061 (accept or decline), OR bake all 2 grain without C061.
+#[test]
+fn last_human_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_exchange_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation};
+    let game = final_c025_exchange_game(0);
+    assert!(
+        !crate::baking_capability::can_open_typed_bake_grant(
+            game.card_set.card_set(),
+            &game.public.players[0],
+        ),
+        "precondition: C061 must hold the generic typed route closed"
+    );
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let grain_before = session.game.public.players[0].supply.grain;
+    let food_before = session.game.public.players[0].supply.food;
+    let bonus_before = session.game.public.players[0].bonus_points;
+    assert_eq!(grain_before, 2);
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "registered_bake_grant");
+    assert_eq!(decision["source_card"], "C025");
+    assert_eq!(decision["can_accept"], true);
+    assert_eq!(decision["optional"], true);
+    let id = decision["decision_id"].as_u64().unwrap();
+
+    // Partial bake (1 of 2 grain) must offer C061.
+    for accept_c061 in [false, true] {
+        let mut branch = session.clone();
+        let one = vec![BakingSourceAllocation {
+            source: BakingSource::Major(Improvement::Fireplace2),
+            grain: 1,
+        }];
+        branch
+            .resolve_decision(&json!({"decision_id":id,"baking_sources":one}))
+            .unwrap();
+        let exchange = branch.view()["decision"].clone();
+        assert_eq!(exchange["type"], "after_bake_bread_optional_exchange");
+        assert_eq!(exchange["source_card"], "C061");
+        let c061_id = exchange["decision_id"].as_u64().unwrap();
+        branch
+            .resolve_decision(&json!({"decision_id":c061_id,"confirmed":accept_c061}))
+            .unwrap();
+        for _ in 0..3 {
+            if matches!(branch.pending, Some(PendingHarvest::Feeding(_))) {
+                break;
+            }
+            let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+                .into_iter()
+                .find(|space| branch.game.legal_spaces().contains(space))
+                .expect("opponent filler space");
+            branch
+                .play(&json!({"space":space,"detail":Detail::None}))
+                .unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("C025 partial bake + C061 must precede feeding");
+        };
+        let projected = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            projected.players[0].supply.grain,
+            if accept_c061 { 0 } else { 1 }
+        );
+        assert_eq!(
+            projected.players[0].supply.food,
+            food_before + if accept_c061 { 4 } else { 2 }
+        );
+        assert_eq!(
+            projected.players[0].bonus_points,
+            bonus_before + i32::from(accept_c061)
+        );
+        c025_finish_manual_r7_and_verify_replay(&mut branch);
+    }
+
+    // Full bake (2 of 2 grain) leaves 0 grain -> no C061 offer.
+    let mut full = session;
+    let two = vec![BakingSourceAllocation {
+        source: BakingSource::Major(Improvement::Fireplace2),
+        grain: 2,
+    }];
+    full.resolve_decision(&json!({"decision_id":id,"baking_sources":two}))
+        .unwrap();
+    assert!(full.view()["decision"].is_null());
+    for _ in 0..3 {
+        if matches!(full.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| full.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        full.play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &full.pending else {
+        panic!("C025 full bake must precede feeding");
+    };
+    let projected = work.preview(&full.game, None).unwrap();
+    assert_eq!(projected.players[0].supply.grain, 0);
+    assert_eq!(projected.players[0].supply.food, food_before + 4);
+    assert_eq!(projected.players[0].bonus_points, bonus_before);
+    c025_finish_manual_r7_and_verify_replay(&mut full);
+}
+
+/// E064 (injected for test coverage only; held from default 2p pool) + C061:
+/// baking 1 grain on SimpleOven (+3 food) leaves 1 grain and chains C061.
+#[test]
+fn c025_last_human_minor_oven_and_c061_chains_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_minor_oven_exchange_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    let game = final_c025_minor_oven_exchange_game(0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let food_before = session.game.public.players[0].supply.food;
+    let bonus_before = session.game.public.players[0].bonus_points;
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "registered_bake_grant");
+    assert_eq!(decision["source_card"], "C025");
+    let id = decision["decision_id"].as_u64().unwrap();
+    let bake = vec![BakingSourceAllocation {
+        source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+        grain: 1,
+    }];
+    session
+        .resolve_decision(&json!({"decision_id":id,"baking_sources":bake}))
+        .unwrap();
+    let exchange = session.view()["decision"].clone();
+    assert_eq!(exchange["type"], "after_bake_bread_optional_exchange");
+    assert_eq!(exchange["source_card"], "C061");
+    let c061_id = exchange["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id":c061_id,"confirmed":true}))
+        .unwrap();
+    for _ in 0..3 {
+        if matches!(session.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| session.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        session
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("C025 + E064 + C061 must precede feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    assert_eq!(projected.players[0].supply.grain, 0);
+    assert_eq!(projected.players[0].supply.food, food_before + 5);
+    assert_eq!(projected.players[0].bonus_points, bonus_before + 1);
+    c025_finish_manual_r7_and_verify_replay(&mut session);
+}
+
+/// CPU counterpart with C061 played: CPU declines optional C025 and preserves
+/// manual feeding and replay integrity.
+#[test]
+fn last_cpu_c025_with_exchange_card_declines_optional_grant_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_exchange_game;
+    let game = final_c025_exchange_game(1);
+    assert!(
+        !crate::baking_capability::can_open_typed_bake_grant(
+            game.card_set.card_set(),
+            &game.public.players[1],
+        ),
+        "precondition: C061 must hold the generic typed route closed"
+    );
+    let grain = game.public.players[1].supply.grain;
+    let food = game.public.players[1].supply.food;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+    for _ in 0..3 {
+        if matches!(session.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| session.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        session
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("CPU C025 must preserve manual feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    assert_eq!(projected.players[1].supply.grain, grain);
+    assert_eq!(projected.players[1].supply.food, food);
+    assert_eq!(projected.workers_placed, vec![2, 2]);
+    c025_finish_manual_r7_and_verify_replay(&mut session);
+}
+
 fn final_b130_registered_sibling_game(owner: usize) -> (Game, usize) {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);

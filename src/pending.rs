@@ -331,7 +331,7 @@ pub enum PendingKind {
     },
     /// A024 Threshing Board: additional Bake Bread action.
     BakeBread {
-        /// Source card ID (always "A024").
+        /// Source card ID ("A024", "B025" or "C025").
         source_card: String,
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,

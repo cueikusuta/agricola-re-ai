@@ -14,13 +14,40 @@ impl crate::pending::WorkCompletion {
 
 impl Game {
     /// Execute the post-work continuation after a decision resolves.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn resume_post_work(
+        &mut self,
+        player: usize,
+        resume: crate::pending::PostWorkResume,
+        completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
+        keep_fencing_actor: bool,
+        c025_parent: Option<(crate::pending::PostWorkResume, Option<serde_json::Value>)>,
+        relocated: bool,
+    ) -> Result<Transition, String> {
+        let orig_space_applied = resume.space_applied;
+        self.resume_post_work_with_origin(
+            player,
+            resume,
+            completion,
+            stop_before_harvest,
+            keep_fencing_actor,
+            c025_parent,
+            orig_space_applied,
+            relocated,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resume_post_work_with_origin(
         &mut self,
         player: usize,
         resume: crate::pending::PostWorkResume,
         mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
+        c025_parent: Option<(crate::pending::PostWorkResume, Option<serde_json::Value>)>,
+        orig_space_applied: bool,
         relocated: bool,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
@@ -560,8 +587,9 @@ impl Game {
                 }
                 crate::pending::ChainStep::AfterHarvestBake
                 | crate::pending::ChainStep::AfterBakeBread => {
-                    // Only run if this action actually baked bread.
-                    if completion.baked_for_post_work() {
+                    // Only run if this action actually baked bread (or C025's
+                    // granted bake just finished and carries a parent resume).
+                    if completion.baked_for_post_work() || c025_parent.is_some() {
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
@@ -662,9 +690,19 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
+                            let mut child = p.as_ref().clone();
+                            if let Some((parent, outer_tail)) = c025_parent.as_ref() {
+                                let mut saved = *parent;
+                                saved.space_applied = true;
+                                child.context["c025_parent_resume"] =
+                                    serde_json::to_value(saved).map_err(|e| e.to_string())?;
+                                if let Some(outer) = outer_tail {
+                                    child.context["c025_outer_ordered_effects"] = outer.clone();
+                                }
+                            }
                             return self.commit_second_pause(
                                 next,
-                                p.as_ref(),
+                                &child,
                                 player,
                                 step,
                                 &completion,
@@ -714,9 +752,19 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
+                            let mut child = p.as_ref().clone();
+                            if let Some((parent, outer_tail)) = c025_parent.as_ref() {
+                                let mut saved = *parent;
+                                saved.space_applied = true;
+                                child.context["c025_parent_resume"] =
+                                    serde_json::to_value(saved).map_err(|e| e.to_string())?;
+                                if let Some(outer) = outer_tail {
+                                    child.context["c025_outer_ordered_effects"] = outer.clone();
+                                }
+                            }
                             return self.commit_second_pause(
                                 next,
-                                p.as_ref(),
+                                &child,
                                 player,
                                 step,
                                 &completion,
@@ -725,6 +773,80 @@ impl Game {
                     }
                 }
                 crate::pending::ChainStep::AfterClayConstruction => {
+                    // C025's granted bake jumped into AfterHarvestBake /
+                    // AfterBakeBread without re-running clay construction or
+                    // restarting AfterWorker from card 0. Now restore the
+                    // parent AfterWorker cursor strictly after C025.
+                    if let Some((mut parent, outer_tail)) = c025_parent {
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        next.pending = None;
+                        parent.space_applied = true;
+                        if let Some(outer_tail) = outer_tail {
+                            let order: OrderedEffects =
+                                serde_json::from_value(outer_tail).map_err(|e| e.to_string())?;
+                            if !order.effects.is_empty() {
+                                let mut synth = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::ChooseTriggerOrder {
+                                        phase: crate::card_events::TriggerPhase::After,
+                                        site: order.trigger_data.site,
+                                        triggers: Vec::new(),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({}),
+                                );
+                                synth.continuation = crate::pending::Continuation::PostWork {
+                                    player,
+                                    resume: parent,
+                                    completion: Box::new(completion.clone()),
+                                };
+                                next.run_ordered_effects(&synth, order)?;
+                                if let Some(child) = next.pending.clone() {
+                                    if !relocated && stop_before_harvest.is_none() {
+                                        use crate::validation;
+                                        if orig_space_applied {
+                                            validation::check_incremental_resume_completion_or_full(
+                                                &next, self,
+                                            )?;
+                                        } else {
+                                            validation::check_incremental_or_full(&next, self)?;
+                                        }
+                                    }
+                                    *self = next;
+                                    return Ok(Transition::Paused(Box::new(child)));
+                                }
+                            }
+                        }
+                        let transition = next.resume_post_work_with_origin(
+                            player,
+                            parent,
+                            completion,
+                            stop_before_harvest,
+                            keep_fencing_actor,
+                            None,
+                            true,
+                            relocated,
+                        )?;
+                        if !relocated && stop_before_harvest.is_none() {
+                            if orig_space_applied {
+                                crate::validation::check_incremental_resume_completion_or_full(
+                                    &next, self,
+                                )?;
+                            } else {
+                                crate::validation::check_incremental_or_full(&next, self)?;
+                            }
+                        }
+                        *self = next;
+                        return Ok(transition);
+                    }
                     if !is_paused_step {
                         crate::card_events::dispatch_other_player_renovation(
                             &card_set,
@@ -1537,7 +1659,7 @@ impl Game {
         // space); a second segment resumes an already-applied action (no
         // worker/space delta). Every other mid-round law is unchanged for both
         // segments (validation.rs).
-        if resume.space_applied {
+        if orig_space_applied {
             crate::validation::check_incremental_resume_completion_or_full(&next, self)?;
         } else {
             crate::validation::check_incremental_or_full(&next, self)?;
