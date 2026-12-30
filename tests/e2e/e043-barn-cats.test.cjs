@@ -71,7 +71,7 @@ async function collectRound(ctx, view, round, due) {
 
 async function runScenario(t, {stables, late = false, checkZeroPrereq = false}) {
   const setup = `E2E_SETUP_E043_${stables}${late ? "_LATE" : ""}`;
-  const definitions = {[setup]: setupOccupation(setup, {wood: stables * 2, food: 40})};
+  const definitions = {[setup]: setupOccupation(setup, {wood: stables * 2, food: 30})};
   const ctx = await start(t, {players: 2, cardIds: [CARD, setup], definitions});
   let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
   view = await playOccupation(ctx, setup);

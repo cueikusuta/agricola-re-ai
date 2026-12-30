@@ -94,7 +94,7 @@ test("E044: 2-field rejection, round 6 marks strictly unplayed odd rounds [7,9,1
   timeout: 300000,
 }, async t => {
   const setup = "E2E_SETUP_E044_R6";
-  const definitions = {[setup]: setupOccupation(setup, {food: 40})};
+  const definitions = {[setup]: setupOccupation(setup, {food: 30})};
   const ctx = await start(t, {players: 2, cardIds: [CARD, setup], definitions});
   let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
   view = await playOccupation(ctx, setup);
@@ -153,7 +153,7 @@ test("E044: played in odd round 13 marks zero unplayed odd rounds, canonical rep
   timeout: 300000,
 }, async t => {
   const setup = "E2E_SETUP_E044_R13";
-  const definitions = {[setup]: setupOccupation(setup, {food: 40})};
+  const definitions = {[setup]: setupOccupation(setup, {food: 30})};
   const ctx = await start(t, {players: 2, cardIds: [CARD, setup], definitions});
   let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
   view = await playOccupation(ctx, setup);
