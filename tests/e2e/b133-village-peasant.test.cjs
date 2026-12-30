@@ -55,8 +55,12 @@ test("B133: Village Peasant adds vegetables at end scoring equal to the smallest
   assert.equal(view.standings.scores[0].categories.vegetables, 1,
     "B133 contributes 1 vegetable to the end scoring (min of 1 major, 1 minor, 2 occupations)");
 
+  const scoresBeforeReload = JSON.parse(JSON.stringify(view.standings.scores[0]));
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.finished, true);
+    assert.deepEqual(loaded.standings.scores[0], scoresBeforeReload);
+    assert.equal(loaded.standings.scores[0].categories.vegetables, 1,
+      "B133 still contributes 1 vegetable after save/reload");
   });
   assert.deepEqual(errors, []);
 });

@@ -41,9 +41,13 @@ test("B109: Paper Maker offers to pay 1 wood for 1 food per occupation when anot
   assert.ok(view.public.players[0].played_cards.includes("B117"));
   assert.ok(view.decision, "the B109 optional pay-wood offer must be presented as a decision");
   assert.equal(view.decision.source_card, "B109");
-  assert.equal(view.public.players[0].supply.wood, woodBefore, "wood is not paid before the choice");
+  assert.equal(view.public.players[0].supply.wood, woodBefore + 1,
+    "B117 adds 1 wood on play; the B109 payment is still pending");
   const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#choices button").first().click());
-  assert.equal(accepted.public.players[0].supply.wood, woodBefore - 1);
-  assert.ok(accepted.public.players[0].supply.food >= foodBefore + 1);
+  assert.equal(accepted.ok, true, accepted.text);
+  assert.equal(accepted.view.public.players[0].supply.wood, woodBefore,
+    "1 wood is paid after accepting the B109 offer (B117 +1, B109 -1)");
+  assert.ok(accepted.view.public.players[0].supply.food >= foodBefore + 1,
+    "B109 gains 1 food per duty-filled occupation after paying the play cost");
   assert.deepEqual(errors, []);
 });

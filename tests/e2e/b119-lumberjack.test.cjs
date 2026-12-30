@@ -49,7 +49,12 @@ test("B119: Lumberjack gains 1 wood on play and places 1 wood on future round sp
   assert.ok(view.public.players[0].played_cards.includes("B119"));
   assert.equal(view.public.players[0].supply.wood, woodBeforePlay + 1, "+1 wood on play");
 
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 4; i++) {
+    if (i === 2) {
+      view = await saveReload(ctx, loaded => {
+        assert.ok(loaded.public.players[0].played_cards.includes("B119"));
+      });
+    }
     const woodBefore = view.public.players[0].supply.wood;
     view = await advanceOneRound(api, view);
     assert.equal(view.public.players[0].supply.wood, woodBefore + 1,

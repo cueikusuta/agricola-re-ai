@@ -42,11 +42,17 @@ test("B125: Estate Worker places wood, clay, reed and stone on the next four rou
   view = await playOccupation(ctx, "B125");
   assert.ok(view.public.players[0].played_cards.includes("B125"));
 
-  for (const good of ["wood", "clay", "reed", "stone"]) {
-    const before = view.public.players[0].supply[good];
+  const goods = ["wood", "clay", "reed", "stone"];
+  for (let i = 0; i < goods.length; i++) {
+    if (i === 2) {
+      view = await saveReload(ctx, loaded => {
+        assert.ok(loaded.public.players[0].played_cards.includes("B125"));
+      });
+    }
+    const before = view.public.players[0].supply[goods[i]];
     view = await advanceOneRound(api, view);
-    assert.equal(view.public.players[0].supply[good], before + 1,
-      `B125 pays 1 ${good} at the start of the next round space`);
+    assert.equal(view.public.players[0].supply[goods[i]], before + 1,
+      `B125 pays 1 ${goods[i]} at the start of the next round space`);
   }
 
   await saveReload(ctx, loaded => {
