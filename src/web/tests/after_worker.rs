@@ -430,11 +430,8 @@ fn a147_web_final_worker_purchase_uses_public_offer_id_and_replays_after_harvest
         restored.game.public.players[0].animal_count(Animal::Sheep),
         1
     );
-    assert!(matches!(
-        &restored.game.public.players[0]
-            .played_cards
-            .iter()
-            .find(|id| id.as_str() == "A147"),
-        Some(_)
-    ));
+    assert!(restored.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A147"));
 }
