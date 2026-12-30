@@ -58,6 +58,73 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
     view
 }
 
+/// A166 草干し (Haydryer): the optional before-harvest cattle purchase and
+/// the concrete placement plans the owner can choose in the feeding form.
+fn web_a166_cattle_buy_options(owner: &crate::model::Player, card_set: &CardSet) -> Option<Value> {
+    use crate::engine::{AnimalPlan, CardAnimalMove};
+    let (base_food, discount_per_pasture) = owner.played_cards.iter().find_map(|id| {
+        card_set.definition(id).and_then(|card| {
+            card.effects.iter().find_map(|effect| match effect {
+                CardEffect::HarvestStartBuyAnimalPerPasture {
+                    animal,
+                    base_food,
+                    discount_per_pasture,
+                } if *animal == crate::model::Animal::Cattle => {
+                    Some((*base_food, *discount_per_pasture))
+                }
+                _ => None,
+            })
+        })
+    })?;
+    let cost =
+        base_food.saturating_sub(discount_per_pasture.saturating_mul(owner.pastures.len() as u32));
+    if owner.supply.food < cost {
+        return None;
+    }
+    let empty = AnimalPlan::discard_all(crate::model::Animal::Cattle, 0);
+    let mut options: Vec<Value> = Vec::new();
+    let mut offer = |label: String, plan: AnimalPlan| {
+        if crate::engine::place_animals(&mut owner.clone(), &plan, 1, &card_set.definitions).is_ok()
+        {
+            options.push(json!({ "label": label, "plan": plan }));
+        }
+    };
+    let mut pet = empty.clone();
+    pet.pet = true;
+    offer("家で飼う".to_owned(), pet);
+    for pasture in &owner.pastures {
+        let mut plan = empty.clone();
+        plan.to_pastures.push((pasture.id, 1));
+        offer(format!("牧場{}で飼う", pasture.id + 1), plan);
+    }
+    for (index, cell) in owner.farm.iter().enumerate() {
+        if cell.stable {
+            let mut plan = empty.clone();
+            plan.to_stables.push(index);
+            offer(format!("厩{}で飼う", index + 1), plan);
+        }
+    }
+    for holding in &owner.card_animal_holdings {
+        let mut plan = empty.clone();
+        plan.to_cards.push(CardAnimalMove {
+            card_id: holding.card_id.clone(),
+            quantity: 1,
+        });
+        offer(format!("{}の上に置く", holding.card_id), plan);
+    }
+    let mut cooked = empty;
+    cooked.cook = 1;
+    offer("食料にする".to_owned(), cooked);
+    offer(
+        "返す".to_owned(),
+        AnimalPlan::discard_all(crate::model::Animal::Cattle, 1),
+    );
+    if options.is_empty() {
+        return None;
+    }
+    Some(json!({ "cost": cost, "options": options }))
+}
+
 /// Quote the existing breeding plan's optional E090 payment against the
 /// actual post-feeding player. No change to the authoritative game state.
 fn web_breeding_hints(player: &crate::model::Player) -> Value {
@@ -7541,6 +7608,10 @@ impl Session {
                         .is_some()
                     {
                         hints["a061_bake_available"] = json!(true);
+                    }
+                    if let Some(a166) = web_a166_cattle_buy_options(owner, &self.game.card_set) {
+                        hints["a166_cattle_buy_cost"] = a166["cost"].clone();
+                        hints["a166_cattle_buy_options"] = a166["options"].clone();
                     }
                     hints
                 })

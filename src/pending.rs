@@ -1527,6 +1527,19 @@ impl PendingDecision {
             });
         }
         if crate::returning_home::is_returning_home_choice_offer(self) {
+            // B053 彫刻学科: the owner's optional round-end exchange keeps the
+            // deterministic headless choice (the best printed conversion, the
+            // last affordable option) while interactive Web callers choose.
+            if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "B053")
+            {
+                let index = self.context["effect"]["op"]["options"]
+                    .as_array()
+                    .map(|options| options.len().saturating_sub(1))
+                    .unwrap_or(0);
+                return Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "action": "choose_option", "index": index }),
+                });
+            }
             // D107 釣鐘鋳造師 family: the printed
             // discard-all-clay choice is DECLINED on the one-shot headless
             // path, so simulations never discard the clay without a

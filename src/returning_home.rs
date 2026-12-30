@@ -1210,6 +1210,55 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             allow_decline: true,
                         }
                     }
+                    // B053 彫刻学科: at the end of a non-harvest round the
+                    // owner may exchange 1 wood for 2 food or 1 stone for
+                    // 4 food (or decline). The printed options are offered
+                    // through the resumable round-end queue so the Web owner
+                    // chooses instead of the engine applying the best one.
+                    CardEffect::NonHarvestRoundEndChooseExchange { options } => {
+                        if HARVEST_ROUNDS.contains(&game.public.round) {
+                            continue;
+                        }
+                        let label = |good: Good| match good {
+                            Good::Wood => "木材",
+                            Good::Clay => "レンガ",
+                            Good::Reed => "葦",
+                            Good::Stone => "石材",
+                            Good::Food => "食料",
+                            Good::Grain => "小麦",
+                            Good::Vegetable => "野菜",
+                        };
+                        let choices: Vec<ReturningHomeChoiceOption> = options
+                            .iter()
+                            .filter(|(give, give_amount, _, _)| {
+                                player.supply.get(*give) >= *give_amount
+                            })
+                            .map(|(give, give_amount, receive, receive_amount)| {
+                                ReturningHomeChoiceOption {
+                                    label: format!(
+                                        "{}{}を{}{}に交換",
+                                        label(*give),
+                                        give_amount,
+                                        label(*receive),
+                                        receive_amount
+                                    ),
+                                    cost: BTreeMap::from([(*give, *give_amount)]),
+                                    gain_goods: BTreeMap::from([(*receive, *receive_amount)]),
+                                    gain_points: 0,
+                                    extra_action: None,
+                                    workerless_space: None,
+                                    discard_all_clay: false,
+                                }
+                            })
+                            .collect();
+                        if choices.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options: choices,
+                            allow_decline: true,
+                        }
+                    }
                     _ => continue,
                 };
                 effects.push(ScheduledHomeEffect {
