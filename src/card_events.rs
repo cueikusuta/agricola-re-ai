@@ -2114,6 +2114,9 @@ pub(crate) fn maybe_offer_after_improvement_pay_printed_cost_for_action(
         other => other,
     };
     let new_card_id = match detail {
+        crate::engine::Detail::PlayMinorCostOption { card_id, .. } if card_id == "D080" => {
+            card_id.as_str()
+        }
         crate::engine::Detail::PlayMinor { card_id }
         | crate::engine::Detail::PlayMinorChoice { card_id, .. }
         | crate::engine::Detail::PlayMinorRoundSpaceOrder { card_id, .. }

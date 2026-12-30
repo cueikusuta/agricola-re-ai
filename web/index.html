@@ -2600,7 +2600,8 @@ const explicitMinorPayments={
  C065:["木材3","レンガ3"]
 };
 const explicitMinorCostOptions={
- B048:["木2","石1"]
+ B048:["木2","石1"],
+ D080:["木1","食料1"]
 };
 function minorAlternatingPayloads(id){
  const effect=state.card_definitions.find(card=>card.id===id)?.effects?.find(effect=>effect.OnPlayPlaceAlternatingPayloads)?.OnPlayPlaceAlternatingPayloads;

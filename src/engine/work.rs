@@ -3159,7 +3159,9 @@ impl Game {
                     Detail::PlayMinorCostOption {
                         card_id,
                         cost_option,
-                    } if card_id == "B048" => Some((card_id, None, Some(*cost_option))),
+                    } if matches!(card_id.as_str(), "B048" | "D080") => {
+                        Some((card_id, None, Some(*cost_option)))
+                    }
                     _ => None,
                 };
                 if let Some((card_id, payment, cost_option)) = growth_minor {
