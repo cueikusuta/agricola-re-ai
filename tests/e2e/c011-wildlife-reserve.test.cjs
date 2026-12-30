@@ -33,7 +33,7 @@ test("C011: Wildlife Reserve holds one sheep, boar and cattle on the card", {
   view = await driveQuiet(ctx, view,
     v => v.public.active_player === 0 && !v.decision && !v.harvest &&
       v.public.workers_placed[0] < v.public.work_quota[0] &&
-      v.legal.includes("meeting_place") && view.public.round >= 3, 600);
+      v.legal.includes("meeting_place") && v.public.round >= 3, 600);
   view = await playMinor(ctx, "C011");
   const played = view.public.players[0];
   assert.ok(played.played_cards.includes("C011"));

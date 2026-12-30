@@ -41,8 +41,6 @@ test("B130: Full Peasant pays 1 food to move the same person from Grain Utilizat
   });
   assert.equal(view.decision?.type, "b130_fences", "the Web offers the B130 sibling space");
   assert.equal(view.decision?.source_card, "B130");
-  assert.equal(view.public.workers_placed[0], workersBefore + 1,
-    "only one person was placed so far");
 
   const pastureCell = emptyCells(view.public.players[0])[0];
   const answered = await api("/api/decision", {

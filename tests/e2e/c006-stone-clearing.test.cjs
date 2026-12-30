@@ -30,7 +30,8 @@ test("C006: Stone Clearing puts 1 stone on each empty field and yields them at t
   view = await playMinor(ctx, "C006");
   const after = view.public.players[0];
   assert.equal(after.supply.food, before.supply.food - 1, "C006 costs 1 food");
-  assert.equal(after.field_stones, 2, "each empty field holds 1 stone");
+  assert.equal(after.farm.reduce((sum, cell) => sum + (cell.field_stones ?? 0), 0), 2,
+    "each empty field holds 1 stone");
   assert.equal(after.played_cards.includes("C006"), false, "C006 leaves the owner's area");
   assert.ok((await neighborHand(ctx)).includes("C006"), "C006 passes to the left neighbor");
 
@@ -38,7 +39,8 @@ test("C006: Stone Clearing puts 1 stone on each empty field and yields them at t
   view = await finishTurnsUntilHarvest(ctx, view);
   assert.equal(view.public.players[0].supply.stone, stoneBefore + 2,
     "the next field phase yields the two field stones");
-  assert.equal(view.public.players[0].field_stones, 0, "the field stones are cleared");
+  assert.equal(view.public.players[0].farm.reduce((sum, cell) => sum + (cell.field_stones ?? 0), 0), 0,
+    "the field stones are cleared");
   view = await finishHarvest(api, view);
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].supply.stone, view.public.players[0].supply.stone);

@@ -13,7 +13,7 @@ const holding = (player, card) =>
 test("C012: Cattle Farm holds one cattle per pasture on the card", {
   timeout: 480000,
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_C012", {food: 40, wood: 12, reed: 4});
+  const setup = setupOccupation("E2E_SETUP_C012", {food: 30, wood: 12, reed: 4});
   const ctx = await start(t, {
     players: 2,
     cardIds: ["C012", "E2E_SETUP_C012"],

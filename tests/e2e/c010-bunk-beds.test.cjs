@@ -29,7 +29,7 @@ const rooms = player => player.farm.filter(cell => cell.tile === "Room").length;
 test("C010: Bunk Beds lets a four-room house hold five family members", {
   timeout: 480000,
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_C010", {wood: 40, reed: 12, clay: 24, stone: 12, food: 30});
+  const setup = setupOccupation("E2E_SETUP_C010", {wood: 20, reed: 8, clay: 20, stone: 8, food: 25});
   const ctx = await start(t, {
     players: 2,
     cardIds: ["C010", "E2E_SETUP_C010"],
