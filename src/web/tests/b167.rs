@@ -47,14 +47,122 @@ fn b167_web_game(seed: u64, players: usize) -> Game {
     .unwrap()
 }
 
-fn seed_b167_housing(game: &mut Game) {
-    use crate::model::Good;
+/// Four-player game reached through legal actions only: seat 0 plays a setup
+/// occupation for 20 food and 12 wood, builds two one-cell pastures with
+/// Fencing, and both rounds' actions are recorded so save/replay validation
+/// covers the B167 decision.
+fn b167_actual_game(seed: u64) -> Game {
+    use crate::cards::{
+        verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
+    };
+    use crate::engine::{Action, Detail};
 
-    let player = &mut game.public.players[0];
-    player.supply.set(Good::Food, 20);
-    for cell in player.farm.iter_mut().take(4).skip(1) {
-        cell.stable = true;
+    let b167 = verified_band_b_cards()
+        .into_iter()
+        .find(|card| card.id == "B167")
+        .expect("B167 definition in band B");
+    let setup = CardDefinition {
+        id: "B167_SETUP".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 20,
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Wood,
+                amount: 12,
+            },
+        ],
+        use_limit: None,
+        post_play: PostPlayDestination::PlayedArea,
+    };
+    let mut definitions = vec![b167, setup];
+    let mut hands = vec![
+        vec!["B167_SETUP".to_owned(), "B167".to_owned()],
+        vec![],
+        vec![],
+        vec![],
+    ];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let num = if kind == CardKind::Occupation && seat == 0 {
+                6
+            } else {
+                7
+            };
+            for index in 0..num {
+                let id = format!("B167_ACT_{kind:?}_{seat}_{index}");
+                definitions.push(CardDefinition {
+                    id: id.clone(),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+        }
     }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed,
+            additional_action_space_enabled: false,
+        },
+        CardSet { definitions },
+        hands,
+        0,
+    )
+    .unwrap();
+    let quiet = [
+        Space::DayLaborer,
+        Space::Fishing,
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+        Space::ResourceMarket,
+    ];
+    super::a129_use_space(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "B167_SETUP".to_owned(),
+        },
+    );
+    let other_round = |game: &mut Game| {
+        for seat in 1..=3 {
+            let space = quiet
+                .iter()
+                .copied()
+                .find(|space| game.available_spaces().contains(space))
+                .expect("a quiet action space for the opponent");
+            super::a129_use_space(game, seat, space, Detail::None);
+        }
+        assert_eq!(game.public.active_player, 0);
+    };
+    other_round(&mut game);
+    assert_eq!(game.public.round, 1);
+    super::a129_use_space(
+        &mut game,
+        0,
+        Space::Fencing,
+        Detail::Fence {
+            pastures: vec![vec![1], vec![2]],
+        },
+    );
+    other_round(&mut game);
+    assert_eq!(game.public.round, 2);
+    assert!(!game.public.finished);
+    game
 }
 
 fn play_b167(game: &mut Game) -> Result<crate::pending::Transition, String> {
@@ -75,8 +183,7 @@ fn b167_play_offers_optional_pay_two_food_bundle() {
     use crate::model::{Animal, Good};
     use crate::pending::Transition;
 
-    let mut game = b167_web_game(167, 4);
-    seed_b167_housing(&mut game);
+    let mut game = b167_actual_game(167);
     let transition = play_b167(&mut game).unwrap();
     assert!(matches!(transition, Transition::Paused(_)));
 
@@ -102,11 +209,12 @@ fn b167_play_offers_optional_pay_two_food_bundle() {
         assert_eq!(session.game.save_json().unwrap(), before);
     }
 
+    let food_before = session.game.public.players[0].supply.get(Good::Food);
     session
         .resolve_decision(&json!({"decision_id": id, "confirmed": true}))
         .unwrap();
     let player = &session.game.public.players[0];
-    assert_eq!(player.supply.get(Good::Food), 18);
+    assert_eq!(player.supply.get(Good::Food), food_before - 2);
     assert_eq!(player.animal_count(Animal::Sheep), 1);
     assert_eq!(player.animal_count(Animal::Boar), 1);
     assert_eq!(player.animal_count(Animal::Cattle), 1);
@@ -120,8 +228,7 @@ fn b167_decline_keeps_food_and_grants_nothing() {
     use crate::model::{Animal, Good};
     use crate::pending::Transition;
 
-    let mut game = b167_web_game(168, 4);
-    seed_b167_housing(&mut game);
+    let mut game = b167_actual_game(168);
     assert!(matches!(play_b167(&mut game), Ok(Transition::Paused(_))));
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -130,11 +237,12 @@ fn b167_decline_keeps_food_and_grants_nothing() {
     restored.import_save(&saved).unwrap();
     assert_eq!(restored.view()["decision"]["type"], "b167_stable_master");
     let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
+    let food_before = session.game.public.players[0].supply.get(Good::Food);
     session
         .resolve_decision(&json!({"decision_id": id, "confirmed": false}))
         .unwrap();
     let player = &session.game.public.players[0];
-    assert_eq!(player.supply.get(Good::Food), 20);
+    assert_eq!(player.supply.get(Good::Food), food_before);
     assert_eq!(player.animal_count(Animal::Sheep), 0);
     assert_eq!(player.animal_count(Animal::Boar), 0);
     assert_eq!(player.animal_count(Animal::Cattle), 0);
@@ -146,7 +254,6 @@ fn b167_decline_keeps_food_and_grants_nothing() {
 fn b167_is_rejected_below_four_players() {
     for players in [2, 3] {
         let mut game = b167_web_game(167, players);
-        seed_b167_housing(&mut game);
         assert!(
             play_b167(&mut game).is_err(),
             "B167 must not be playable with {players} players"
