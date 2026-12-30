@@ -418,6 +418,7 @@ struct CubeCutterHarvest {
     staged: Box<Game>,
     work: HarvestWork,
     id: Option<u64>,
+    b165_fields: Vec<usize>,
 }
 
 impl CubeCutterHarvest {
@@ -7461,6 +7462,7 @@ impl Session {
                 staged: Box::new(self.game.clone()),
                 work,
                 id: None,
+                b165_fields: Vec::new(),
             })
         } else {
             PendingHarvest::Feeding(work)
@@ -7487,6 +7489,7 @@ impl Session {
                         staged,
                         work,
                         id: None,
+                        b165_fields: Vec::new(),
                     }));
                     return Ok(());
                 }
@@ -7986,9 +7989,13 @@ impl Session {
                         .map(str::to_owned))
                         .unwrap_or_else(|| "C098".to_owned());
                     let e112_fields = self.cube_cutter_e112_fields(stage).unwrap_or_default();
+                    let b165_fields = self.cube_cutter_b165_fields(stage).unwrap_or_default();
                     let mut view = json!({"type":"cube_cutter","player":0,"source_card":source,"decision_id":id});
                     if !e112_fields.is_empty() {
                         view["e112_fields"] = json!(e112_fields);
+                    }
+                    if !b165_fields.is_empty() {
+                        view["b165_fields"] = json!(b165_fields);
                     }
                     view
                 }),
@@ -8763,9 +8770,13 @@ impl Session {
                 | PendingHarvest::OccupationPurchase { .. },
             ) => Value::Null,
             Some(PendingHarvest::CubeCutter(stage)) => stage.phase().map_or(Value::Null, |phase| {
-                json!({
+                let mut view = json!({
                     "phase":phase,"preview":&stage.staged.public,"decision_id":stage.id,
-                })
+                });
+                if !stage.b165_fields.is_empty() {
+                    view["b165_fields"] = json!(stage.b165_fields);
+                }
+                view
             }),
             Some(PendingHarvest::Feeding(action)) => {
                 let mut projected = action
@@ -11726,6 +11737,40 @@ impl Session {
         ))
     }
 
+    fn cube_cutter_b165_fields(&self, stage: &CubeCutterHarvest) -> Result<Vec<usize>, String> {
+        if !matches!(stage.work, HarvestWork::Ordinary(_))
+            || !CubeCutterHarvest::is_offer(&stage.staged)
+            || !self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "B165")
+            || self.game.card_set.definition("B165").is_none()
+        {
+            return Ok(Vec::new());
+        }
+        let mut projected = stage.work.final_work_projection(&self.game)?;
+        projected.prepare_pre_harvest()?;
+        let owner = &projected.public.players[0];
+        if owner.c108_next_harvest_skip.armed {
+            return Ok(Vec::new());
+        }
+        Ok(owner
+            .farm
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| {
+                matches!(
+                    cell.tile,
+                    crate::model::Tile::Field {
+                        crop: Some(crate::model::Crop::Grain),
+                        remaining,
+                    } if remaining >= 1
+                )
+            })
+            .map(|(index, _)| index)
+            .collect())
+    }
+
     fn resolve_cube_cutter(&mut self, input: &Value) -> Result<(), String> {
         if input.get("cube_cutter").and_then(Value::as_bool) != Some(true) {
             return Err("サイコロ彫りの選択を指定してください。".into());
@@ -11753,24 +11798,53 @@ impl Session {
                 }
             }
             (None, Some(Value::Bool(confirmed))) if CubeCutterHarvest::is_offer(&stage.staged) => {
-                if let Some(raw) = input.get("e112_leave_crop_fields") {
-                    let fields: Vec<usize> =
-                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
-                    if !fields.is_empty() {
-                        let candidates = next.cube_cutter_e112_fields(&stage)?;
-                        if fields.iter().any(|field| !candidates.contains(field)) {
-                            return Err("小麦を残せる畑を指定してください。".into());
-                        }
-                        let mut feeding = vec![FeedingPlan::default(); next.game.config.players];
-                        feeding[0].e112_leave_crop_fields = fields;
-                        stage.staged = next
-                            .replay_final_work_to_card_offer_with_feeding(
-                                &stage.work,
-                                Some(feeding),
-                            )?
-                            .filter(|game| CubeCutterHarvest::is_offer(game))
-                            .ok_or("この畑の指定ではサイコロ彫りの選択を再現できません。")?;
+                let e112_fields: Vec<usize> = match input.get("e112_leave_crop_fields") {
+                    Some(raw) => {
+                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?
                     }
+                    None => Vec::new(),
+                };
+                let b165_fields: Vec<usize> = match input.get("b165_grain_fields") {
+                    Some(raw) => {
+                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?
+                    }
+                    None => stage.b165_fields.clone(),
+                };
+                if !e112_fields.is_empty() {
+                    let candidates = next.cube_cutter_e112_fields(&stage)?;
+                    if e112_fields
+                        .iter()
+                        .any(|field| !candidates.contains(field))
+                    {
+                        return Err("小麦を残せる畑を指定してください。".into());
+                    }
+                }
+                if !b165_fields.is_empty() {
+                    let candidates = next.cube_cutter_b165_fields(&stage)?;
+                    if b165_fields
+                        .iter()
+                        .any(|field| !candidates.contains(field))
+                    {
+                        return Err("B165 で小麦を捨てる畑を指定してください。".into());
+                    }
+                }
+                if !e112_fields.is_empty()
+                    || !b165_fields.is_empty()
+                    || input.get("b165_grain_fields").is_some()
+                {
+                    let mut feeding = vec![FeedingPlan::default(); next.game.config.players];
+                    feeding[0].e112_leave_crop_fields = e112_fields.clone();
+                    feeding[0].b165_grain_fields = b165_fields.clone();
+                    let plans = if e112_fields.is_empty() && b165_fields.is_empty() {
+                        None
+                    } else {
+                        Some(feeding)
+                    };
+                    stage.staged = next
+                        .replay_final_work_to_card_offer_with_feeding(&stage.work, plans)?
+                        .filter(|game| CubeCutterHarvest::is_offer(game))
+                        .ok_or("収穫前の指定ではサイコロ彫りの選択を再現できません。")?;
+                    stage.b165_fields = b165_fields;
                 }
                 stage.staged.resolve_pending_and_resume(
                     PendingResolution::HarvestBonusAndRefreshPlans {

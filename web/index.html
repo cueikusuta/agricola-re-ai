@@ -2003,11 +2003,23 @@ if(decision.type==="sow_one_field"){
    }
    $("actions").append(group);
   }
+  const b165=decision.b165_fields??[];
+  if(b165.length){
+   const group=document.createElement("fieldset");
+   const legend=document.createElement("legend");legend.textContent="B165 獲物調達人：収穫前に小麦を捨てる畑（1枚→猪1、3枚→猪2、4枚→猪3）";
+   group.append(legend);
+   for(const cell of b165){
+    const label=document.createElement("label"), box=document.createElement("input");
+    box.type="checkbox"; box.id="b165BeforeC098_"+cell;
+    label.append(box,document.createTextNode("畑 "+cell+" の小麦を捨てる"));group.append(label);
+   }
+   $("actions").append(group);
+  }
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";
    b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
    b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":furniture?"食料2を払う（＋1点）":"木材1・食料1を払う（＋1点）"):"辞退する";
-   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{})});
+   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{}),...(b165.length?{b165_grain_fields:b165.filter(cell=>checked("b165BeforeC098_"+cell))}:{})});
    $("actions").append(b);
   }
  }else if(decision.type==="build_rooms"){
@@ -2609,8 +2621,10 @@ function minorChoiceOptions(id){
    }
   }
   if(effect.OnPlayBuyAnimalWithFood){
-   effect.OnPlayBuyAnimalWithFood.options.forEach(([animal,food],index)=>{
-    options.push([String(index+1),(animals[animal]??animal)+"1匹を購入（食料"+food+"）"]);
+   const food=state.public.players[0]?.supply?.food??0;
+   effect.OnPlayBuyAnimalWithFood.options.forEach(([animal,cost],index)=>{
+    if(cost>food)return;
+    options.push([String(index+1),(animals[animal]??animal)+"1匹を購入（食料"+cost+"）"]);
    });
    options.push(["0","購入しない"]);
   }
@@ -2637,9 +2651,9 @@ function minorPaymentField(minor,buyKind=null){
   cost.parentElement.style.display=visible?"":"none";
   cost.parentElement.firstChild.textContent=generic?"小改善の選択":"小改善の支払い";
   const choices=payments?[["","資材を選ぶ"],...payments.map((label,index)=>[String(index),label])]
-   :generic??[["","資材を選ぶ"]];
+   :generic?[["","選んでください"],...generic]:[["","資材を選ぶ"]];
   cost.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
-  cost.value=generic?generic[0][0]:"";
+  cost.value="";
  };
  minor.addEventListener("change",refresh); if(buyKind)buyKind.addEventListener("change",refresh); refresh();
 }
@@ -3714,6 +3728,10 @@ if(retained.length){
   const title=document.createElement("p");title.textContent="穀物泥棒：小麦を畑に残し、代わりに共通の倉庫から1つ取る（畑ごとに任意）";$("fields").append(title);
   for(const cell of retained)add("畑 "+cell+" の小麦を残す","e112_"+cell,"checkbox",false);
 }
+const retainedB165=state.harvest.b165_fields??[];
+if(retainedB165.length){
+  const title=document.createElement("p");title.textContent="B165 獲物調達人：畑 "+retainedB165.join(",")+" の小麦1を収穫前に捨てます。";$("fields").append(title);
+}
 const owner=state.harvest.preview.players[0];
 const spend=state.feeding_hints?.spend_choices??[];
 for(const choice of spend){
@@ -3836,9 +3854,10 @@ const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
 if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
+const b165Selected=state.harvest?.b165_fields??($("b165Fields")?.value.trim()?$("b165Fields").value.split(/[,\s、]+/).map(Number).filter(Number.isInteger):[]);
 const a166Buy=$("a166Buy")?.value??"";
 const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
-return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("c105Buy")?.checked?{c105_basket_carrier_purchase:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...($("c049Buys")&&num("c049Buys")>0?{c049_buys:num("c049Buys")}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{}),...($("b165Fields")?.value.trim()?{b165_grain_fields:$("b165Fields").value.split(/[,\s、]+/).map(Number).filter(Number.isInteger)}:{})}};
+return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("c105Buy")?.checked?{c105_basket_carrier_purchase:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...($("c049Buys")&&num("c049Buys")>0?{c049_buys:num("c049Buys")}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{}),...(b165Selected.length?{b165_grain_fields:b165Selected}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);

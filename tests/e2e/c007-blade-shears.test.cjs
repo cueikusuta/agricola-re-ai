@@ -34,14 +34,21 @@ test("C007: Blade Shears offers the flat 3 food or 1 food per sheep choice", {
   await ctx.reload();
   await ctx.openSpace("meeting_place");
   await page.locator("#minor").selectOption("C007");
+  const choice = page.locator("#coopPayment");
+  assert.equal(await choice.count(), 1, "the Web offers C007's printed choice");
+  const options = await choice.locator("option").evaluateAll(items => items.map(item => item.value));
+  assert.ok(options.includes("0") && options.includes("1"));
+  assert.equal(await choice.inputValue(), "", "the player must choose explicitly");
+  await choice.selectOption("0");
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
-  assert.equal(played.ok, true, "the Web lets the owner play C007 with its printed choice");
+  assert.equal(played.ok, true, played.text);
   const after = played.view.public.players[0];
   assert.equal(after.supply.food, before.supply.food + 3,
     "choosing 3 food gains 3 food");
   assert.equal(after.supply.wood, before.supply.wood - 1, "C007 costs 1 wood");
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].supply.food, after.supply.food);
+    assert.equal(loaded.public.players[0].supply.wood, after.supply.wood);
   });
   assert.deepEqual(errors, []);
 });

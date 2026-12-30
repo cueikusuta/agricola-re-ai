@@ -34,8 +34,14 @@ test("C009: Automatic Water Trough lets the owner buy an animal on play for 0/1/
   await ctx.reload();
   await ctx.openSpace("meeting_place");
   await page.locator("#minor").selectOption("C009");
+  const choice = page.locator("#coopPayment");
+  assert.equal(await choice.count(), 1, "the Web offers C009's printed purchase options");
+  const options = await choice.locator("option").evaluateAll(items => items.map(item => item.value));
+  assert.ok(options.includes("0") && options.includes("1"));
+  assert.equal(await choice.inputValue(), "", "the player must choose explicitly");
+  await choice.selectOption("1");
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
-  assert.equal(played.ok, true, "the Web lets the owner play C009 with its purchase option");
+  assert.equal(played.ok, true, played.text);
   const after = played.view.public.players[0];
   assert.equal(animalCount(after, "sheep"), animalCount(before, "sheep") + 1,
     "the 0-food sheep purchase is applied");
@@ -43,6 +49,7 @@ test("C009: Automatic Water Trough lets the owner buy an animal on play for 0/1/
   assert.equal(after.supply.wood, before.supply.wood - 1, "C009 costs 1 wood");
   await saveReload(ctx, loaded => {
     assert.equal(animalCount(loaded.public.players[0], "sheep"), animalCount(after, "sheep"));
+    assert.equal(loaded.public.players[0].supply.wood, after.supply.wood);
   });
   assert.deepEqual(errors, []);
 });

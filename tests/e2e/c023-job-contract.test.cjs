@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveQuiet, playMinor, start,
+  driveQuiet, playMinor, saveReload, start,
 } = require("./support/verify-batch14.cjs");
 
 test("C023: Job Contract uses Day Laborer and Lessons with one person", {
@@ -42,7 +42,18 @@ test("C023: Job Contract uses Day Laborer and Lessons with one person", {
     "one person covers both spaces");
   assert.equal((view.public.space_occupants?.lessons ?? 0) >= 1, true,
     "the same person also uses the Lessons space");
+  assert.equal((view.public.space_occupants?.day_laborer ?? 0) >= 1, true,
+    "the Day Laborer space remains occupied");
   assert.ok(view.public.players[0].played_cards.includes("E2E_OCC_C023"),
     "the Lessons step plays an occupation");
+  assert.equal(view.public.players[0].supply.food, before.public.players[0].supply.food + 2,
+    "the Day Laborer step pays 2 food and the Lessons occupation costs 0");
+  await saveReload(ctx, loaded => {
+    const after = loaded.public;
+    assert.equal(after.workers_placed[0], view.public.workers_placed[0]);
+    assert.equal((after.space_occupants?.lessons ?? 0) >= 1, true);
+    assert.ok(after.players[0].played_cards.includes("E2E_OCC_C023"));
+    assert.equal(after.players[0].supply.food, view.public.players[0].supply.food);
+  });
   assert.deepEqual(errors, []);
 });
