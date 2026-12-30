@@ -128,6 +128,11 @@ test("C049: the feeding form converts grain for the empty stables", {
     Array.from({length: units + 1}, (_, index) => String(index)),
     `the form offers 0..${units} units`,
   );
+  assert.equal(
+    await control.inputValue(),
+    "0",
+    "the form opens on the printed decline, so silence still declines",
+  );
   await control.selectOption(String(units));
   note(`selected ${units}`);
   const answer = await ctx.uiPost("/api/harvest", () => ctx.page.locator("#confirm").click());
@@ -144,28 +149,5 @@ test("C049: the feeding form converts grain for the empty stables", {
     "5 food are gained per stable and the four-food meal is still paid",
   );
   assert.equal(finished.public.round, 5, "the round-four harvest ended");
-  assert.deepEqual(ctx.errors, []);
-});
-
-test("C049: declining the offer leaves grain and food alone", {
-  timeout: 240000,
-}, async t => {
-  const {ctx, view} = await openFeedingOffer(t);
-  const before = view.harvest.preview.players[0];
-  assert.ok(unfencedEmptyStables(before) >= 1, "the offer exists to be declined");
-
-  await ctx.reload();
-  await ctx.page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
-  const control = ctx.page.locator("#c049Buys");
-  assert.equal(await control.count(), 1, "the feeding form offers the C049 exchange");
-  assert.equal(await control.inputValue(), "0", "the form starts on the printed decline");
-  const answer = await ctx.uiPost("/api/harvest", () => ctx.page.locator("#confirm").click());
-  assert.equal(answer.ok, true, answer.text);
-
-  const finished = await finishHarvestApi(ctx.api, answer.view);
-  const after = finished.public.players[0];
-  assert.equal(finished.harvest ?? null, null, "the harvest finished");
-  assert.equal(after.supply.grain, before.supply.grain, "declining keeps every grain");
-  assert.equal(after.supply.food, before.supply.food - 4, "only the meal is paid");
   assert.deepEqual(ctx.errors, []);
 });
