@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
 const {
-  drive, idleAction, playMinor, playOccupation, start,
+  drive, idleAction, playMinor, playOccupation, saveReload, start,
 } = require("./support/verify-b-batch.cjs");
 
 test("B024: Lasso lets the owner place two family members in a row when one goes to a livestock market", {
@@ -26,6 +26,9 @@ test("B024: Lasso lets the owner place two family members in a row when one goes
   await page.locator("#freeKind").selectOption("b024-lasso");
   const declared = await ctx.uiPost("/api/free", () => page.locator("#confirm").click());
   assert.equal(declared.ok, true, declared.text);
+  await saveReload(ctx, loaded => {
+    assert.ok(loaded.public.players[0].played_cards.includes("B024"));
+  });
 
   const round = declared.view.public.round;
   assert.equal(declared.view.public.workers_placed[0], 0, "the pair starts with two unplaced workers");

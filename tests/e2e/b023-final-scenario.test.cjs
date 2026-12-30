@@ -16,7 +16,6 @@ test("B023: Final Scenario makes the round-14 action space available privately b
   assert.ok(view.public.players[0].played_cards.includes("B023"));
   assert.ok(view.available.includes("farm_redevelopment"),
     "the round-14 action space (改築・柵) is revealed early to its owner");
-  assert.equal(view.legal.includes("farm_redevelopment") || view.available.includes("farm_redevelopment"), true);
 
   await ctx.reload();
   const button = await revealActionButton(ctx, "farm_redevelopment");

@@ -40,8 +40,22 @@ test("B020: Chain Float reserves fields for rounds 8, 9 and 10 and offers a free
   const after = resolved.view.public.players[0];
   assert.equal(fieldCount(after), 1, "the chosen cell becomes a field");
   assert.equal(after.supply.food, before.supply.food, "the reserved plow is free");
-  await saveReload(ctx, loaded => {
+  const loadedAfterFirst = await saveReload(ctx, loaded => {
     assert.equal(fieldCount(loaded.public.players[0]), 1);
+  });
+  let current = loadedAfterFirst;
+  for (const [index, expectedRound] of [[2, playRound + 8], [3, playRound + 9]]) {
+    current = await advanceUntil(ctx, current,
+      v => v.decision?.type === "a019_plow" && v.public.round === expectedRound, safeIdle, 300);
+    assert.equal(current.public.round, expectedRound, "the next reserved round opens its free plow");
+    assert.equal(current.decision?.type, "a019_plow");
+    const nextCell = current.decision.cells[0];
+    current = await api("/api/decision", {decision_id: current.decision.decision_id, a019_cell: nextCell});
+    assert.equal(current.decision, null);
+    assert.equal(fieldCount(current.public.players[0]), index, `field ${index} is plowed at round ${expectedRound}`);
+  }
+  await saveReload(ctx, loaded => {
+    assert.equal(fieldCount(loaded.public.players[0]), 3);
   });
   assert.deepEqual(errors, []);
 });

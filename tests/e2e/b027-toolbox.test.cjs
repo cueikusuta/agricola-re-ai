@@ -15,15 +15,18 @@ const {
 // Enable once the b027_workshop offer is presented after the build.
 test("B027: Toolbox offers a market workshop build after building a room in the work phase", {
   timeout: 150000,
-  skip: "B027 never offers the post-build workshop after building a room; reproduction in the PR body",
+  skip: "B027 never offers the post-build workshop after building a room or fence even with workshop costs affordable and workshops in the market; reproduction in the PR body",
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_B027", {wood: 10, reed: 4, clay: 4, stone: 4});
+  const setup = setupOccupation("E2E_SETUP_B027", {wood: 12, reed: 6, clay: 6, stone: 6});
   const ctx = await start(t, {cardIds: ["B027", "E2E_SETUP_B027"], definitions: {E2E_SETUP_B027: setup}});
   const {api} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_B027");
   view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
   view = await playMinor(ctx, "B027");
   assert.ok(view.public.players[0].played_cards.includes("B027"));
+  for (const workshop of ["joinery", "pottery", "basketry"]) {
+    assert.ok(view.public.improvement_market.includes(workshop), `${workshop} is still in the market`);
+  }
   const cell = view.public.players[0].farm.findIndex(cell => cell.tile === "Empty");
   const built = await buildRoomViaUi(ctx, cell);
   const saved = await readSavedGame(ctx);
