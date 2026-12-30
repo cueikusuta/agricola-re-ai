@@ -65,7 +65,7 @@ fn web_a166_cattle_buy_options(owner: &crate::model::Player, card_set: &CardSet)
     let (base_food, discount_per_pasture) = owner.played_cards.iter().find_map(|id| {
         card_set.definition(id).and_then(|card| {
             card.effects.iter().find_map(|effect| match effect {
-                CardEffect::HarvestStartBuyAnimalPerPasture {
+                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture {
                     animal,
                     base_food,
                     discount_per_pasture,
