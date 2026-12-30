@@ -1964,6 +1964,8 @@ if(decision.type==="sow_one_field"){
    ? `${(goods[decision.receive_good]||decision.receive_good)}${decision.receive_amount}を得る`
    : decision.action==="optional_food_per_person_and_good"
    ? `家族1人につき食料${decision.food_per_person}と${(goods[decision.bonus_good]||decision.bonus_good)}${decision.bonus_amount}を得る`
+   : decision.action==="optional_food_per_occupation"
+   ? `食料${decision.food_gain}を得る`
    : `次の${decision.rounds}ラウンドのラウンドスペースに食料1を置く`;
   const extra=decision.action==="after_fence_build_exchange"?"（ストックの柵"+decision.fence_amount+"本も支払います）":"";
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って"+effect+"ことができます。"+extra+"適用するか、辞退してください。";

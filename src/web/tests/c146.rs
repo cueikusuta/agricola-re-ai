@@ -181,7 +181,8 @@ fn c146_legal_four_player_b168_renovation_session(harvesting: bool) -> Session {
             )
             .is_ok_and(|g| {
                 g.public.revealed[0] == RoundCard::MajorImprovement
-                    && g.hidden_round_deck.get(3) == Some(&RoundCard::HouseRedevelopment)
+                    && g.hidden_round_deck.iter().rev().nth(3)
+                        == Some(&RoundCard::HouseRedevelopment)
             })
         })
         .expect("a natural 4p seed reveals MajorImprovement in R1 and HouseRedevelopment in R5");
@@ -197,17 +198,17 @@ fn c146_legal_four_player_b168_renovation_session(harvesting: bool) -> Session {
     )
     .expect("legal 4p game");
 
-    // R1: S0 collects 2 clay (Hollow) and food; S1 plays B168 (0 food) and collects 2 clay.
+    // R1: S0 collects 2 clay (Hollow) and food; S1 plays B168 (0 food) and collects 1 clay.
     legal_take(&mut game, 0, Space::Hollow);
     legal_play_occ(&mut game, 1, "B168");
     legal_take(&mut game, 2, Space::Forest);
     legal_take(&mut game, 3, Space::GrainSeeds);
     legal_take(&mut game, 0, Space::DayLaborer);
-    legal_take(&mut game, 1, Space::Hollow);
+    legal_take(&mut game, 1, Space::ClayPit);
     legal_take(&mut game, 2, Space::Fishing);
     legal_take(&mut game, 3, Space::TravelingPlayers);
 
-    // R2: S0 buys Fireplace2, S1 gathers reed+food, S0 plays C146 via Web Session.
+    // R2: S0 buys Fireplace2, S1 gathers reed+clay, S0 plays C146.
     legal_buy(&mut game, 0, Improvement::Fireplace2);
     legal_take(&mut game, 1, Space::ReedBank);
     legal_take(&mut game, 2, Space::Forest);
@@ -239,7 +240,7 @@ fn c146_legal_four_player_b168_renovation_session(harvesting: bool) -> Session {
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     // Resolve remaining R2 placements directly on session.game (no CPU loop).
-    legal_take(&mut session.game, 1, Space::DayLaborer);
+    legal_take(&mut session.game, 1, Space::ClayPit);
     legal_take(&mut session.game, 2, Space::Grove);
     legal_take(&mut session.game, 3, Space::Copse);
 
@@ -251,7 +252,7 @@ fn c146_legal_four_player_b168_renovation_session(harvesting: bool) -> Session {
     legal_take(&mut session.game, 0, Space::DayLaborer);
     legal_take(&mut session.game, 1, Space::Forest);
     legal_take(&mut session.game, 2, Space::TravelingPlayers);
-    legal_take(&mut session.game, 3, Space::Fishing);
+    legal_take(&mut session.game, 3, Space::Hollow);
 
     // R4: Feed all four seats through R4 harvest.
     legal_take(&mut session.game, 0, Space::Fishing);
@@ -283,19 +284,19 @@ fn c146_legal_four_player_b168_renovation_session(harvesting: bool) -> Session {
     legal_take(&mut session.game, 2, Space::TravelingPlayers);
     legal_take(&mut session.game, 3, Space::ClayPit);
     legal_take(&mut session.game, 0, Space::Forest);
-    legal_take(&mut session.game, 1, Space::ClayPit);
+    legal_take(&mut session.game, 1, Space::Hollow);
     legal_take(&mut session.game, 2, Space::Grove);
     legal_take(&mut session.game, 3, Space::ReedBank);
 
     // R6: S2 takes MeetingPlace so R7 runs S2 -> S3 -> S0 -> S1.
-    legal_take(&mut session.game, 0, Space::Fishing);
-    legal_take(&mut session.game, 1, Space::DayLaborer);
+    legal_take(&mut session.game, 0, Space::ClayPit);
+    legal_take(&mut session.game, 1, Space::Fishing);
     legal_take(&mut session.game, 2, Space::MeetingPlace);
-    legal_take(&mut session.game, 3, Space::TravelingPlayers);
+    legal_take(&mut session.game, 3, Space::DayLaborer);
     legal_take(&mut session.game, 0, Space::GrainSeeds);
     legal_take(&mut session.game, 1, Space::Forest);
-    legal_take(&mut session.game, 2, Space::DayLaborer);
-    legal_take(&mut session.game, 3, Space::Fishing);
+    legal_take(&mut session.game, 2, Space::TravelingPlayers);
+    legal_take(&mut session.game, 3, Space::Grove);
 
     // R7: advance to seat 1 worker 2 (final placement before R7 harvest).
     legal_take(&mut session.game, 2, Space::Forest);
@@ -569,6 +570,38 @@ fn c146_web_b109_c146_a168_legal_flow() {
             .iter()
             .position(|opt| opt["animal"] == "sheep" && opt["cost"] == 0)
             .expect("sheep at 0 food must be offered");
+        // Verify immediate post-A168 state before Session::resolve_decision
+        // advances CPU seats through the end of Round 4 harvest.
+        let mut immediate = session.game.clone();
+        let immediate_payload = if a168_accept {
+            a168_offer["options"][sheep_index].clone()
+        } else {
+            json!({"confirmed": false})
+        };
+        assert_eq!(
+            immediate
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: immediate_payload,
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(immediate.public.workers_placed[0], workers_before + 1);
+        assert_eq!(stored_pairs(&immediate), vec![(Good::Wood, Good::Stone)]);
+        let immediate_owner = &immediate.public.players[0];
+        assert_eq!(
+            immediate_owner.supply.wood,
+            before.wood - u32::from(b109_accept)
+        );
+        assert_eq!(
+            immediate_owner.supply.food,
+            before.food - 1 + 2 * u32::from(b109_accept)
+        );
+        assert_eq!(
+            immediate_owner.pet,
+            a168_accept.then_some(crate::model::Animal::Sheep)
+        );
+
         let option = a168_accept
             .then_some(json!(sheep_index))
             .unwrap_or(Value::Null);
@@ -580,18 +613,8 @@ fn c146_web_b109_c146_a168_legal_flow() {
             .unwrap();
 
         assert!(session.view()["decision"].is_null());
-        assert_eq!(session.game.public.workers_placed[0], workers_before + 1);
+        assert_eq!(session.game.public.round, 5);
         assert_eq!(stored_pairs(&session.game), vec![(Good::Wood, Good::Stone)]);
-        let owner = &session.game.public.players[0];
-        assert_eq!(owner.supply.wood, before.wood - u32::from(b109_accept));
-        assert_eq!(
-            owner.supply.food,
-            before.food - 1 + 2 * u32::from(b109_accept)
-        );
-        assert_eq!(
-            owner.pet,
-            a168_accept.then_some(crate::model::Animal::Sheep)
-        );
         assert_session_replay(&mut session);
     }
 }

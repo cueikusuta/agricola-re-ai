@@ -3310,6 +3310,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         (source_card.as_str(), action),
         ("B017", "spend_plow_field")
             | ("B060", "pay_to_schedule_food")
+            | ("B109", "optional_food_per_occupation")
             | ("A034", "after_fence_build_exchange")
             | ("A056", "optional_exchange")
             | ("A138", "optional_food_per_person_and_good")
@@ -3331,6 +3332,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "fence_amount": payload.get("fence_amount"),
         "food_amount": payload.get("food_amount"),
         "points": payload.get("points"),
+        "food_gain": payload.get("food_gain"),
         "food_per_person": payload.get("food_per_person"),
         "bonus_good": payload.get("bonus_good"),
         "bonus_amount": payload.get("bonus_amount"),
