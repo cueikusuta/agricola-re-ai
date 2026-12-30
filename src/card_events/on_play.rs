@@ -48,15 +48,59 @@ pub(super) fn handle_on_play_gain_begging(
 // ledger card_text: 「このときの建設コストはどちらを建設してもレンガ1と石材1だけ」).
 pub(super) fn handle_on_play_build_major_improvement(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     options: &[crate::model::Improvement],
     cost: &[(Good, u32)],
+    played_on_space: Option<crate::model::Space>,
 ) -> Result<EffectResult, String> {
-    let chosen = options.iter().copied().find(|item| {
-        ctx.improvement_market.contains(item)
-            && cost
-                .iter()
-                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
-    });
+    let payable: Vec<_> = options
+        .iter()
+        .copied()
+        .filter(|item| {
+            ctx.improvement_market.contains(item)
+                && cost
+                    .iter()
+                    .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+        })
+        .collect();
+    // A027 窯置き場: the printed 「建設できる」 is optional, so an interactive
+    // dispatch pauses with the payable oven choices (or a decline). Pin the
+    // offered market entries and fixed cost in the payload so a stale answer
+    // can never build a different improvement.
+    if card_id == "A027" && ctx.pause_permitted && played_on_space.is_some() && !payable.is_empty()
+    {
+        let mut cost_map = serde_json::Map::new();
+        for (good, amount) in cost {
+            let name = serde_json::to_value(good)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_string))
+                .ok_or("unknown cost good")?;
+            cost_map.insert(name, serde_json::json!(amount));
+        }
+        let offered: Vec<serde_json::Value> = payable
+            .iter()
+            .map(|item| {
+                let improvement_id = serde_json::to_value(item)
+                    .map_err(|error| format!("invalid improvement id: {error}"))?;
+                Ok(serde_json::json!({
+                    "improvement_id": improvement_id,
+                    "cost": cost_map.clone(),
+                }))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let context = serde_json::json!({
+            "type": "a027_oven_build",
+            "card": "A027",
+            "options": offered,
+        });
+        let kind = crate::pending::PendingKind::Custom {
+            source_card: "A027".to_string(),
+            payload: context.clone(),
+        };
+        let decision = PendingDecision::new(0, ctx.actor, kind, String::new(), context);
+        return Ok(EffectResult::Pending(Box::new(decision)));
+    }
+    let chosen = payable.first().copied();
     if let Some(item) = chosen {
         for &(good, amount) in cost {
             ctx.player.supply.pay(good, amount)?;
