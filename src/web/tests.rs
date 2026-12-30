@@ -18715,7 +18715,7 @@ fn c_deck_final_minor_harvest_session(minor_card: &str) -> Session {
                 },
                 cards.clone(),
                 hands.clone(),
-                0,
+                1,
             )
             .ok()
         })
@@ -18730,6 +18730,7 @@ fn c_deck_final_minor_harvest_session(minor_card: &str) -> Session {
     }
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
+    session.advance_cpu().unwrap();
     session
         .play(&json!({
             "space": Space::Lessons,

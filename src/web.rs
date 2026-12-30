@@ -7468,8 +7468,9 @@ impl Session {
         let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
         let field_bonus_offer = self.has_cube_cutter_rule()
             || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "B101").is_some();
-        let pre_field_plan_cards = work.plays_minor_card("C054")
-            || work.plays_minor_card("C063")
+        let human_work = self.game.public.active_player == 0;
+        let pre_field_plan_cards = (human_work
+            && (work.plays_minor_card("C054") || work.plays_minor_card("C063")))
             || work.pre_field_owner(&self.game).is_some_and(|owner| {
                 owner
                     .played_cards
@@ -7949,13 +7950,13 @@ impl Session {
             _ => return None,
         };
         let owner = &quote;
-        let played_by_work = match &self.pending {
-            Some(PendingHarvest::Feeding(action)) | Some(PendingHarvest::Breeding(action, _)) => {
-                action.plays_minor_card(card_id)
-            }
-            Some(PendingHarvest::CubeCutter(stage)) => stage.work.plays_minor_card(card_id),
-            _ => false,
-        };
+        let played_by_work = self.game.public.active_player == 0
+            && match &self.pending {
+                Some(PendingHarvest::Feeding(action))
+                | Some(PendingHarvest::Breeding(action, _)) => action.plays_minor_card(card_id),
+                Some(PendingHarvest::CubeCutter(stage)) => stage.work.plays_minor_card(card_id),
+                _ => false,
+            };
         if owner.c108_next_harvest_skip.armed
             || (!owner.played_cards.iter().any(|id| id.as_str() == card_id) && !played_by_work)
         {
@@ -11616,8 +11617,9 @@ impl Session {
                 let field_bonus_offer = next.has_cube_cutter_rule()
                     || crate::harvest::field_bonus_exchange_rule(&next.game.card_set, "B101")
                         .is_some();
-                let pre_field_plan_cards = action.plays_minor_card("C054")
-                    || action.plays_minor_card("C063")
+                let human_work = next.game.public.active_player == 0;
+                let pre_field_plan_cards = (human_work
+                    && (action.plays_minor_card("C054") || action.plays_minor_card("C063")))
                     || action.pre_field_owner(&next.game).is_some_and(|owner| {
                         owner
                             .played_cards
