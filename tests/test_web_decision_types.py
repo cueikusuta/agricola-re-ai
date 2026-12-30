@@ -55,8 +55,9 @@ class WebDecisionTypesTest(unittest.TestCase):
         self.assertEqual(check.check(root), [])
 
     def test_allowlisted_type_is_ignored(self):
-        root = self.make_tree('json!({"type": "plow_fields"})', "")
-        self.assertEqual(check.check(root), [])
+        root = self.make_tree('json!({"type": "allowlisted_view"})', "")
+        with mock.patch.dict(check.UNHANDLED_ALLOWLIST, {"allowlisted_view": "test entry"}):
+            self.assertEqual(check.check(root), [])
 
     def test_dynamic_paid_plow_types_are_extracted(self):
         root = self.make_tree(
