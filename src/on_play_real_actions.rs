@@ -375,6 +375,101 @@ pub(crate) fn post_play_offer(
     ))
 }
 
+/// B003 密造酒 / B009 むち: interactive on-play choices. The play executor
+/// cannot pause its Before phase, so the AfterCardPlay scan offers these
+/// once the card's other play triggers have settled, and resumes after this
+/// effect index when the owner answers.
+pub fn b_deck_post_play_offer(
+    card: &CardDefinition,
+    card_set: &crate::cards::CardSet,
+    hand: &[String],
+    owner: &Player,
+    round: u8,
+    card_index: usize,
+    effect_index: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let context = serde_json::json!({
+        "card_index": card_index,
+        "effect_index": effect_index,
+        "phase": "After",
+    });
+    match card.effects.get(effect_index)? {
+        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } if card.id == "B003" => {
+            let mut occupations: Vec<String> = hand
+                .iter()
+                .filter(|id| {
+                    card_set
+                        .definition(id)
+                        .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+                })
+                .cloned()
+                .collect();
+            occupations.sort();
+            let chosen = occupations.first()?;
+            let can_pay = card_set.definition(chosen).is_some_and(|occupation| {
+                crate::cards::payer_before_card_cost(&card_set.definitions, occupation, owner, None)
+                    .map(|payer| {
+                        payer.supply.food >= *food_cost
+                            && crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+                                occupation,
+                                payer.family,
+                                payer.supply.food - *food_cost,
+                                round,
+                            )
+                    })
+                    .unwrap_or(false)
+            });
+            let payload = serde_json::json!({
+                "type": "b003_moonshine",
+                "occupation": chosen,
+                "food_cost": food_cost,
+                "can_pay": can_pay,
+                "default": if can_pay { "pay" } else { "pass" },
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B003".to_owned(),
+                    payload: payload.clone(),
+                },
+                String::new(),
+                context,
+            ))
+        }
+        CardEffect::OnPlayGainOrExchangeAnimal {
+            gain_good,
+            gain_amount,
+            pay_good,
+            pay_amount,
+            animal,
+        } if card.id == "B009" => {
+            let can_exchange = owner.supply.get(*pay_good) >= *pay_amount;
+            let payload = serde_json::json!({
+                "type": "b009_choice",
+                "gain_good": gain_good,
+                "gain_amount": gain_amount,
+                "pay_good": pay_good,
+                "pay_amount": pay_amount,
+                "animal": animal,
+                "can_exchange": can_exchange,
+                "default": if can_exchange { "exchange" } else { "gain" },
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B009".to_owned(),
+                    payload: payload.clone(),
+                },
+                String::new(),
+                context,
+            ))
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn shelter_preceding_cottar(
     game: &Game,
     pending: &crate::pending::PendingDecision,

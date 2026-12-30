@@ -753,6 +753,21 @@ impl Game {
                                 card_index,
                                 effect_index,
                             )
+                        })
+                        .or_else(|| {
+                            if !matches!(card.id.as_str(), "B003" | "B009") {
+                                return None;
+                            }
+                            let hand = self.cards.hands[player].clone();
+                            crate::on_play_real_actions::b_deck_post_play_offer(
+                                card,
+                                &self.card_set,
+                                &hand,
+                                &self.public.players[player],
+                                self.public.round,
+                                card_index,
+                                effect_index,
+                            )
                         }) {
                             return Ok((
                                 Transition::Paused(Box::new(decision)),

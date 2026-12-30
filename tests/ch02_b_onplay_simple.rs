@@ -233,9 +233,17 @@ fn b003_normal_pay_2_food_play_occupation() {
     ]);
     let mut player = Player::new(0, 0);
     player.supply.food = 2;
-    let mut hand = vec!["B003".to_owned(), "test_occ".to_owned()];
-    let (shown, left, pending) = dispatch_card_with_pending(&set, &mut player, &mut hand, "B003");
-    let pending = pending.expect("B003 must queue its pay-or-pass choice");
+    let card = set.definition("B003").unwrap();
+    let pending = agricola_re_ai::on_play_real_actions::b_deck_post_play_offer(
+        card,
+        &set,
+        &["test_occ".to_owned()],
+        &player,
+        1,
+        0,
+        0,
+    )
+    .expect("B003 must queue its pay-or-pass choice");
     let agricola_re_ai::pending::PendingKind::Custom { payload, .. } = pending.kind else {
         panic!("B003 must queue a Custom choice");
     };
@@ -250,8 +258,6 @@ fn b003_normal_pay_2_food_play_occupation() {
         player.supply.food, 2,
         "no food moves before the owner chooses"
     );
-    assert!(shown.contains(&"test_occ".to_string()));
-    assert!(!left.contains(&"test_occ".to_string()));
 }
 
 #[test]
@@ -270,9 +276,17 @@ fn b003_pass_when_no_food() {
     ]);
     let mut player = Player::new(0, 0);
     player.supply.food = 0;
-    let mut hand = vec!["B003".to_owned(), "test_occ".to_owned()];
-    let (shown, left, pending) = dispatch_card_with_pending(&set, &mut player, &mut hand, "B003");
-    let pending = pending.expect("B003 must queue its pay-or-pass choice");
+    let card = set.definition("B003").unwrap();
+    let pending = agricola_re_ai::on_play_real_actions::b_deck_post_play_offer(
+        card,
+        &set,
+        &["test_occ".to_owned()],
+        &player,
+        1,
+        0,
+        0,
+    )
+    .expect("B003 must queue its pay-or-pass choice");
     let agricola_re_ai::pending::PendingKind::Custom { payload, .. } = pending.kind else {
         panic!("B003 must queue a Custom choice");
     };
@@ -281,11 +295,6 @@ fn b003_pass_when_no_food() {
     assert_eq!(
         payload["default"], "pass",
         "the one-shot path passes the drawn occupation to the left neighbour"
-    );
-    assert!(shown.contains(&"test_occ".to_string()));
-    assert!(
-        !left.contains(&"test_occ".to_string()),
-        "the neighbour receives the occupation only after the choice resolves"
     );
 }
 

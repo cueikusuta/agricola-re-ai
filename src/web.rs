@@ -2112,11 +2112,8 @@ fn b003_moonshine_view(decision: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
-fn b003_moonshine_answer(
-    input: &Value,
-    pending: &PendingDecision,
-) -> Result<PendingResolution, String> {
-    check_construction_id(input, pending.id)?;
+fn b003_moonshine_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
     if !input.as_object().is_some_and(|fields| fields.len() == 2) {
         return Err("支払うか左隣に渡すかを選んでください。".into());
     }
@@ -2155,11 +2152,8 @@ fn b009_choice_view(decision: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
-fn b009_choice_answer(
-    input: &Value,
-    pending: &PendingDecision,
-) -> Result<PendingResolution, String> {
-    check_construction_id(input, pending.id)?;
+fn b009_choice_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
     if !input.as_object().is_some_and(|fields| fields.len() == 2) {
         return Err("葦を得るか牛と交換するかを選んでください。".into());
     }
@@ -4184,12 +4178,8 @@ impl Session {
                 game.pending().ok_or("追加職業の選択がありません。")?,
                 *id,
             )?,
-            Some("b003_moonshine") => {
-                b003_moonshine_answer(input, game.pending().ok_or("密造酒の選択がありません。")?)?
-            }
-            Some("b009_choice") => {
-                b009_choice_answer(input, game.pending().ok_or("むちの選択がありません。")?)?
-            }
+            Some("b003_moonshine") => b003_moonshine_answer(input, *id)?,
+            Some("b009_choice") => b009_choice_answer(input, *id)?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("d027_retraining_swap") => {
                 let pending = game.pending().ok_or("再教育の交換がありません。")?;
@@ -11759,10 +11749,10 @@ impl Session {
                 a027_oven_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. } if b003_moonshine_view(pending, pending.id).is_some() => {
-                b003_moonshine_answer(input, pending)?
+                b003_moonshine_answer(input, pending.id)?
             }
             PendingKind::Custom { .. } if b009_choice_view(pending, pending.id).is_some() => {
-                b009_choice_answer(input, pending)?
+                b009_choice_answer(input, pending.id)?
             }
             PendingKind::Custom { .. }
                 if after_worker_optional_offer(pending, pending.id).is_some() =>
