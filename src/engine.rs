@@ -4485,7 +4485,10 @@ impl Game {
         // occupation cost or on-play effects are applied. Answering resumes
         // the stored BeforeWork action; non-Web paths retain the established
         // post-play offer path.
-        if matches!(resolution, WorkResolution::LiveWebRoundBoundary) && next.pending.is_none() {
+        if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+            && player == 0
+            && next.pending.is_none()
+        {
             let new_occupation = match &action.detail {
                 Detail::PlayOccupation { card_id }
                 | Detail::PlayOccupationChoice { card_id, .. }
