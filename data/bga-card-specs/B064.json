@@ -92,7 +92,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Cost 2 wood. On Grain Utilization use while Fishing is occupied, +2 food. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
