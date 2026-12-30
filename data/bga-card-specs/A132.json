@@ -97,6 +97,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "Before another player's unconditional Sow: may give them 1 grain for 1 point. web_test not_run (pool-held): CardPool excludes OtherPlayerInterruptCard kinds outside the live-dispatch allowlist (src/registry.rs); helper-only. Not a Web-specific failure."
+    "notes": "Before another player's unconditional Sow: may give them 1 grain for 1 point."
   }
 }

@@ -108,6 +108,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "When another player uses a food accumulation space, the owner may give that player 1 grain from supply for 1 bonus point. web_test not_run (pool-held): CardPool excludes OtherPlayerInterruptCard kinds outside the live-dispatch allowlist (src/registry.rs); helper-only, see docs/audit/A154-scenario-coverage-2026-12-20.md. Not a Web-specific failure."
+    "notes": "When another player uses a food accumulation space, the owner may give that player 1 grain from supply for 1 bonus point."
   }
 }
