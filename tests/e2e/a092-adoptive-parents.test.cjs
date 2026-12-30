@@ -29,4 +29,11 @@ test("A092: Adoptive Parents offers the optional 1-food same-round newborn actio
   assert.equal(after.supply.food, before.supply.food - 1, "accepting pays one food");
   assert.equal(view.public.work_quota[0], quotaBefore + 1, "accepting grants this round an extra placement");
   assert.ok(view.legal.length > 0, "the adopted newborn can act in the same round");
+  const placedBefore = view.public.workers_placed[0];
+  const extraSpace = ["day_laborer", "fishing", "grain_seeds", "traveling_players", "hollow"]
+    .find(id => view.legal.includes(id));
+  assert.ok(extraSpace, "a safe placeholder space is open for the adopted newborn");
+  const afterPlacement = await api("/api/play", {space: extraSpace, detail: "None"});
+  assert.equal(afterPlacement.public.workers_placed[0], placedBefore + 1,
+    "the adopted newborn is actually placed this round");
 });

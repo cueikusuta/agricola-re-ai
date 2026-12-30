@@ -1621,6 +1621,14 @@ fn preview_resume_post_work_sequence(
         return game.preview_resume_c138_choice(choice, space);
     }
     if game.pending().is_some_and(|p| {
+        a096_entry(p).is_some()
+            || p.is_a092_adopt_newborn_offer()
+            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if source_card == "A091")
+            || matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A086")
+    }) {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
+    if game.pending().is_some_and(|p| {
         p.is_e082_exchange_offer()
             || matches!(&p.kind, PendingKind::SpendResource { source_card, .. } if source_card == "E054")
             || (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. }
@@ -4430,27 +4438,27 @@ impl Session {
         };
         let returning_worker = offer["type"] == "d093_return_placed_person_home"
             && matches!(&choice, PendingResolution::Custom { payload } if !payload["space"].is_null());
-        let mut trial = (**game).clone();
-        // Accepting D093 makes a formerly last placement non-final. Commit
-        // the native continuation normally, not the pre-harvest projection.
-        // If an earlier staged answer was previewed, replay the prefix on
-        // the actual pre-work game before promoting the committed result.
-        if returning_worker && !answers.is_empty() {
-            trial = self.game.clone();
-            trial.apply_with_decisions(action.clone())?;
-            for answer in answers {
-                trial.resolve_pending_and_resume(answer.clone())?;
-            }
-            if trial.pending().map(|p| &p.kind) != game.pending().map(|p| &p.kind) {
-                return Err("人物帰宅の選択を再現できません。".into());
-            }
-        }
         let a092_extra_worker = offer["type"] == "a092_adopt_newborn"
             && matches!(
                 &choice,
                 PendingResolution::Custom { payload }
                     if payload.get("confirmed").and_then(Value::as_bool) == Some(true)
             );
+        let mut trial = (**game).clone();
+        // Accepting D093 or A092 makes a formerly last placement non-final.
+        // Commit the native continuation normally, not the pre-harvest
+        // projection. If an earlier staged answer was previewed, replay the
+        // prefix on the actual pre-work game before promoting the result.
+        if (returning_worker || a092_extra_worker) && !answers.is_empty() {
+            trial = self.game.clone();
+            trial.apply_with_decisions(action.clone())?;
+            for answer in answers {
+                trial.resolve_pending_and_resume(answer.clone())?;
+            }
+            if trial.pending().map(|p| &p.kind) != game.pending().map(|p| &p.kind) {
+                return Err("追加効果の選択を再現できません。".into());
+            }
+        }
         let harvesting =
             self.game.will_harvest_after_work() && !returning_worker && !a092_extra_worker;
         let mut step = if harvesting {
