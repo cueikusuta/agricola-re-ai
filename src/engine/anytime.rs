@@ -992,7 +992,7 @@ impl Game {
         card_id: &str,
         good: Good,
         amount: u32,
-    ) -> Result<(), String> {
+    ) -> Result<()> {
         if self.card_counter_amount(player, card_id, good) < amount {
             return Err(format!("not enough {good:?} stored on {card_id}"));
         }

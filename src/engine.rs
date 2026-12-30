@@ -4771,7 +4771,9 @@ impl Game {
                                 &pending.kind,
                                 crate::pending::PendingKind::BakeBread { source_card, .. }
                                     if source_card == "B108"
-                            )))
+                            ))
+                        || (pending.player == 0
+                            && crate::round_boundary::is_breeding_optional_buy_offer(pending)))
                 {
                     return Ok(current);
                 }
@@ -4981,7 +4983,11 @@ impl Game {
                     // C125 夜間労働者: the before-work-phase placement is a
                     // round-opening offer the Web renders for the human owner.
                     || (pending.player == 0
-                        && crate::round_boundary::is_c125_night_placement(pending)))
+                        && crate::round_boundary::is_c125_night_placement(pending))
+                    // C124 石材輸入業者: the breeding-phase optional purchase
+                    // is the human owner's choice during the staged breeding.
+                    || (pending.player == 0
+                        && crate::round_boundary::is_breeding_optional_buy_offer(pending)))
             {
                 return Ok(step);
             }

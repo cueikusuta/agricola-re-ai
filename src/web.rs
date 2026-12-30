@@ -4374,6 +4374,14 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         PendingKind::BakeBread { source_card, .. } if source_card == "B108" => {
             return Some(b108_bake_view(game, decision, id));
         }
+        PendingKind::BakeBread { source_card, .. } if source_card == "C107" => {
+            return Some(json!({
+                "type": "c107_bake_bread",
+                "player": 0,
+                "decision_id": id,
+                "source_card": source_card,
+            }));
+        }
         _ => {}
     }
     if let Some(offer) = a159_offer(decision, id) {
@@ -5356,6 +5364,12 @@ impl Session {
                     .ok_or("製パンまたは辞退を指定してください。")?;
                 PendingResolution::BakeBread { confirmed }
             }
+            Some("c107_bake_bread") => {
+                let confirmed = input["confirmed"]
+                    .as_bool()
+                    .ok_or("製パンまたは辞退を指定してください。")?;
+                PendingResolution::BakeBread { confirmed }
+            }
             Some("b166_c142_choice") => {
                 let confirmed = input
                     .get("confirmed")
@@ -5708,6 +5722,8 @@ fn finish_ordinary_harvest_before_final_bonus(
             || pending.c071_sow_options().is_some()
             || pending.d115_sow_options().is_some()
             || crate::round_boundary::is_c125_night_placement(pending)
+            || (pending.player == 0
+                && crate::round_boundary::is_breeding_optional_buy_offer(pending))
         {
             return Ok(transition);
         }
@@ -5768,6 +5784,8 @@ pub(crate) fn finish_web_followups(
         }
         if crate::round_boundary::keep_live_web_round_boundary(&pending)
             || crate::returning_home::keep_live_web_home_offer(&pending)
+            || (pending.player == 0
+                && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
             || (pending.player == 0
                 && matches!(
                     &pending.kind,
@@ -8502,6 +8520,34 @@ impl Session {
                 {
                     json!({"type":"c113_after_harvest_purchase","player":0,
                         "source_card":"C113","decision_id":pending.id})
+                }
+                PendingKind::HarvestDecisionWindow(payload)
+                    if pending.player == 0
+                        && crate::round_boundary::is_breeding_optional_buy_offer(pending) =>
+                {
+                    let rule = crate::harvest::harvest_index_for_round(self.game.public.round)
+                        .and_then(|idx| {
+                            crate::harvest::breeding_optional_buy_rule(
+                                &self.game.card_set,
+                                &payload.offer.card_id,
+                            )
+                            .map(|(costs, gain_good, gain_amount)| {
+                                (costs[idx], gain_good, gain_amount)
+                            })
+                        });
+                    match rule {
+                        Some((cost, gain_good, gain_amount)) => json!({
+                            "type": "breeding_optional_buy",
+                            "player": 0,
+                            "source_card": &payload.offer.card_id,
+                            "decision_id": pending.id,
+                            "cost_good": "food",
+                            "cost_amount": cost,
+                            "gain_good": gain_good,
+                            "gain_amount": gain_amount,
+                        }),
+                        None => json!({"type": "unsupported"}),
+                    }
                 }
                 PendingKind::HarvestDecisionWindow(payload)
                     if pending.player == 0
@@ -11245,6 +11291,9 @@ impl Session {
             other => (other, None),
         };
         match pending {
+            PendingHarvest::BreedingBuy { .. } => {
+                return Err("繁殖フェイズの購入を確定してください。".into())
+            }
             PendingHarvest::CubeCutter(mut stage) => {
                 stage.check_id(input)?;
                 match stage.phase() {
@@ -11491,23 +11540,24 @@ impl Session {
                                         == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
                         )
                 });
-                if offer.is_some() {
-                    let choice = if confirmed {
-                        crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept
-                    } else {
-                        crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline
-                    };
-                    let transition = next.game.resolve_pending_and_resume(
-                        PendingResolution::HarvestDecisionWindow {
-                            choice,
-                            chosen_follow_up: None,
-                            sites: Vec::new(),
-                        },
-                    )?;
-                    finish_web_followups(&mut next.game, transition)?;
-                    finish_cpu_final_bonus(&mut next.game)?;
-                    next.advance_cpu()?;
+                if offer.is_none() {
+                    return Err(format!("{card_id} の繁殖フェイズの購入を確認できません。"));
                 }
+                let choice = if confirmed {
+                    crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept
+                } else {
+                    crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline
+                };
+                let transition = next.game.resolve_pending_and_resume(
+                    PendingResolution::HarvestDecisionWindow {
+                        choice,
+                        chosen_follow_up: None,
+                        sites: Vec::new(),
+                    },
+                )?;
+                finish_web_followups(&mut next.game, transition)?;
+                finish_cpu_final_bonus(&mut next.game)?;
+                next.advance_cpu()?;
             }
         }
         *self = next;
@@ -12533,6 +12583,30 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if pending.player == 0 && crate::round_boundary::is_breeding_optional_buy_offer(pending) {
+            use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+            check_construction_id(input, pending.id)?;
+            let buy = input
+                .get("confirmed")
+                .and_then(Value::as_bool)
+                .ok_or("繁殖フェイズの購入を適用するか辞退してください。")?;
+            let choice = if buy {
+                HarvestDecisionChoice::Accept
+            } else {
+                HarvestDecisionChoice::Decline
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up: None,
+                    sites: Vec::new(),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.is_d132_exemption_offer() {
             use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
@@ -13204,7 +13278,9 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if matches!(&pending.kind, PendingKind::BakeBread { source_card, .. } if source_card == "C107")
+        if pending.player == 0
+            && self.game.public.active_player == 0
+            && matches!(&pending.kind, PendingKind::BakeBread { source_card, .. } if source_card == "C107")
         {
             check_construction_id(input, pending.id)?;
             let confirmed = input

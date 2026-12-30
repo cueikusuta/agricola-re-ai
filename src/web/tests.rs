@@ -4431,6 +4431,16 @@ fn play_simple(session: &mut Session, space: Space) {
                 let choice = BreedingPlan::simple(&preview.players[0]);
                 session.harvest(&json!({"breeding": choice})).unwrap();
             }
+            PendingHarvest::BreedingBuy {
+                work, feeding, id, ..
+            } => {
+                session
+                    .resolve_decision(&json!({"decision_id": id, "confirmed": false}))
+                    .unwrap();
+                let preview = work.preview(&session.game, Some(&feeding)).unwrap();
+                let choice = BreedingPlan::simple(&preview.players[0]);
+                session.harvest(&json!({"breeding": choice})).unwrap();
+            }
         }
     }
     // Engine-level decision windows (PendingDecision) are surfaced to the
@@ -5441,6 +5451,16 @@ fn play_turns(session: &mut Session, turns: usize) {
                     .unwrap(),
                 PendingHarvest::Breeding(action, feeding) => {
                     let preview = action.preview(&session.game, Some(&feeding)).unwrap();
+                    let choice = BreedingPlan::simple(&preview.players[0]);
+                    session.harvest(&json!({"breeding": choice})).unwrap();
+                }
+                PendingHarvest::BreedingBuy {
+                    work, feeding, id, ..
+                } => {
+                    session
+                        .resolve_decision(&json!({"decision_id": id, "confirmed": false}))
+                        .unwrap();
+                    let preview = work.preview(&session.game, Some(&feeding)).unwrap();
                     let choice = BreedingPlan::simple(&preview.players[0]);
                     session.harvest(&json!({"breeding": choice})).unwrap();
                 }
