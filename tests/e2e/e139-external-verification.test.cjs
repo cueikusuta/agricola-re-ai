@@ -35,6 +35,9 @@ async function saveAndReplay(ctx) {
   return loaded;
 }
 
+// The Web view omits round_space_deliveries entirely when empty.
+const deliveriesOf = player => player.round_space_deliveries ?? {};
+
 async function stepToRound(api, view, target, maxSteps = 160) {
   let current = view;
   for (let step = 0; step < maxSteps; step++) {
@@ -116,40 +119,43 @@ test("E139: normal Web play in R4 choosing R7 reserves 3 food, collected only at
   assert.equal(played.ok, true, played.text);
   view = played.view;
   assert.ok(view.public.players[0].played_cards.includes("E139"), "E139 stays in the played area");
-  assert.equal(view.public.players[0].supply.food, foodBefore, "no food is gained at play time");
-  const deliveries = view.public.players[0].round_space_deliveries;
+  // E139 is the second occupation played at Lessons, so the 1-food Lessons
+  // fee is due; the reservation itself gains nothing at play time.
+  assert.equal(view.public.players[0].supply.food, foodBefore - 1,
+    "only the 1-food Lessons fee is paid; no food is gained at play time");
+  const deliveries = deliveriesOf(view.public.players[0]);
   assert.equal(Object.keys(deliveries).length, 1, "only the chosen round gets a delivery");
   assert.deepEqual(deliveries["7"], [
     {card_id: "E139", payload: {Good: {good: "food", amount: 3}}},
   ]);
-  assert.deepEqual(view.public.players[1].round_space_deliveries, {},
+  assert.deepEqual(deliveriesOf(view.public.players[1]), {},
     "the other player receives no delivery");
 
   // Save/restore comparison with the reservation pending.
   const reserved = await saveAndReplay(ctx);
-  assert.deepEqual(reserved.public.players[0].round_space_deliveries, deliveries);
+  assert.deepEqual(deliveriesOf(reserved.public.players[0]), deliveries);
 
   // R5 and R6 starts do not collect. R4 harvest consumes stored food, so the
   // exact food baseline is taken at the start of R5 (no harvests in R5-R7).
   view = await stepToRound(api, view, 5);
   assert.equal(view.public.round, 5);
-  assert.ok(view.public.players[0].round_space_deliveries["7"], "R5 must not consume the R7 reservation");
+  assert.ok(deliveriesOf(view.public.players[0])["7"], "R5 must not consume the R7 reservation");
   const foodAtR5 = view.public.players[0].supply.food;
   view = await stepToRound(api, view, 6);
   assert.equal(view.public.round, 6);
   assert.equal(view.public.players[0].supply.food, foodAtR5, "R6 start must not collect the reservation");
-  assert.ok(view.public.players[0].round_space_deliveries["7"], "R6 must not consume the R7 reservation");
+  assert.ok(deliveriesOf(view.public.players[0])["7"], "R6 must not consume the R7 reservation");
   view = await stepToRound(api, view, 7);
   assert.equal(view.public.round, 7);
   assert.equal(view.public.players[0].supply.food, foodAtR5 + 3,
     "R7 start collects exactly 3 food once");
-  assert.ok(!view.public.players[0].round_space_deliveries["7"],
+  assert.ok(!deliveriesOf(view.public.players[0])["7"],
     "the collected delivery must be consumed");
 
   // Save/restore comparison after collection; no second collection at R8 start.
   const collected = await saveAndReplay(ctx);
   assert.equal(collected.public.players[0].supply.food, foodAtR5 + 3);
-  assert.ok(!collected.public.players[0].round_space_deliveries["7"]);
+  assert.ok(!deliveriesOf(collected.public.players[0])["7"]);
   view = await stepToRound(api, collected, 8);
   assert.equal(view.public.players[0].supply.food, foodAtR5 + 3,
     "the food is collected exactly once");
@@ -181,7 +187,7 @@ test("E139: round 14 play has no future-round choice and is a no-op", {
   assert.equal(played.ok, true, played.text);
   view = played.view;
   assert.ok(view.public.players[0].played_cards.includes("E139"));
-  assert.deepEqual(view.public.players[0].round_space_deliveries, {},
+  assert.deepEqual(deliveriesOf(view.public.players[0]), {},
     "round 14 play must schedule nothing");
   await saveAndReplay(ctx);
   assert.deepEqual(errors, []);
