@@ -6989,13 +6989,15 @@ impl Session {
             if source_card != "A115" {
                 return Err("現在の種まき選択ではありません。".into());
             }
-            let option_index: Option<usize> = match input.get("sow_one_field_option") {
-                Some(Value::Null) => None,
+            // A115 の種まきは必須選択で拒否位置がない（PendingResolution::
+            // SowOneField の doc 参照）。null や範囲外はエラーとし、提示された
+            // options 内の位置（usize）のみを受け付ける。
+            let option_index: usize = match input.get("sow_one_field_option") {
+                Some(Value::Null) => return Err("提示された種まきを選んでください。".into()),
                 Some(value) => value
                     .as_u64()
                     .and_then(|n| usize::try_from(n).ok())
                     .filter(|index| *index < options.len())
-                    .map(Some)
                     .ok_or("提示された種まきを選んでください。")?,
                 None => return Err("提示された種まきを選んでください。".into()),
             };

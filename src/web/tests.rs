@@ -13189,7 +13189,7 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
 
 #[test]
 fn a115_web_sow_one_field_quotes_each_option_and_replays() {
-    use crate::cards::per_card::a115::{game_with_a115, resolve_a115_sow};
+    use crate::cards::per_card_generated::a115::tests::game_with_a115;
     use crate::engine::Action;
 
     let config = crate::web::Config::default();
