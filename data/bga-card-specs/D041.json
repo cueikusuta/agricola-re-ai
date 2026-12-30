@@ -105,8 +105,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "On play, place 1 food and 1 sheep alternately on all remaining round spaces starting with food; collect each at its round start. Stays in played_area (Issue #715)."
+    "notes": "On play, place 1 food and 1 sheep alternately on all remaining round spaces starting with food; collect each at its round start. Stays in played_area (Issue #715). Dedicated Web coverage: true registry deal, printed prerequisite rejection and paid play, actual alternating delivery through round 14, free pet acceptance vs capacity discard, intermediate canonical save/replay, and late R14 empty schedule."
   }
 }
