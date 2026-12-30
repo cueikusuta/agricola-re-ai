@@ -14,9 +14,14 @@ pub struct Plant {
     pub extra: bool,
 }
 
-// Preserve the two-crop board API. Internally the upper half of each card
-// field's slot range denotes wood; the crop then describes the stack rule.
-// Web requests and replays always use the actual good and untagged cell.
+// Preserve the two-crop board API. Internally each card field's slot range
+// is partitioned: the low quarter denotes a standard grain/vegetable
+// planting, the second quarter stone (E080 石の庭, sown like vegetables),
+// and the upper half wood (D075/E068, sown like grain); the internal crop
+// then describes the stack rule a plain board field would use. Web
+// requests and replays always use the actual good and untagged cell, so
+// stone serializes as `stone`, never as a vegetable substitute.
+pub(super) const STONE_SLOT: usize = CARD_FIELD_SLOT_STRIDE / 4;
 pub(super) const WOOD_SLOT: usize = CARD_FIELD_SLOT_STRIDE / 2;
 
 #[derive(Serialize, Deserialize)]
@@ -43,6 +48,23 @@ impl Plant {
     pub(crate) fn is_wood(&self) -> bool {
         parse_card_field_sow_cell(self.cell).is_some_and(|(_, slot)| slot >= WOOD_SLOT)
     }
+
+    pub(crate) fn stone(cell: usize) -> Option<Self> {
+        let (_, slot) = parse_card_field_sow_cell(cell)?;
+        if slot >= STONE_SLOT {
+            return None;
+        }
+        Some(Self {
+            cell: cell.checked_add(STONE_SLOT)?,
+            crop: Crop::Vegetable,
+            extra: false,
+        })
+    }
+
+    pub(crate) fn is_stone(&self) -> bool {
+        parse_card_field_sow_cell(self.cell)
+            .is_some_and(|(_, slot)| (STONE_SLOT..WOOD_SLOT).contains(&slot))
+    }
 }
 
 impl TryFrom<PlantInput> for Plant {
@@ -53,13 +75,14 @@ impl TryFrom<PlantInput> for Plant {
 
         let mut plant = match input.crop {
             CardFieldCrop::Wood => Self::wood(input.cell).ok_or("invalid wood slot")?,
+            CardFieldCrop::Stone => Self::stone(input.cell).ok_or("invalid stone slot")?,
             crop => {
                 let plant = Self {
                     cell: input.cell,
                     crop: crop.as_crop().ok_or("unsupported crop")?,
                     extra: false,
                 };
-                if plant.is_wood() {
+                if plant.is_wood() || plant.is_stone() {
                     return Err("reserved card field slot");
                 }
                 plant
@@ -76,6 +99,8 @@ impl From<Plant> for PlantInput {
 
         let (cell, crop) = if plant.is_wood() {
             (plant.cell - WOOD_SLOT, CardFieldCrop::Wood)
+        } else if plant.is_stone() {
+            (plant.cell - STONE_SLOT, CardFieldCrop::Stone)
         } else {
             let crop = match plant.crop {
                 Crop::Grain => CardFieldCrop::Grain,
@@ -528,6 +553,11 @@ pub struct DetailHints {
     pub room_cells: Vec<usize>,
     pub stable_cells: Vec<usize>,
     pub sow_fields: Vec<usize>,
+    /// E080 石の庭: empty stone-only card-field cells (untagged, like the
+    /// wood cells inside `sow_fields`). Kept separate so clients do not
+    /// mislabel stone sowing as wood.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sow_stone_fields: Vec<usize>,
     pub occupations: Vec<String>,
     pub minors: Vec<String>,
     pub improvements: Vec<Improvement>,
