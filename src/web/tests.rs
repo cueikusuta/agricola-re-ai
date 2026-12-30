@@ -19232,3 +19232,213 @@ fn c054_final_work_play_offers_field_exchange() {
     assert_eq!(decision["type"], "spend_resource");
     assert_eq!(decision["source_card"], "C054");
 }
+
+fn c124_cpu_purchase_after_real_c071_game() -> Game {
+    let owner = 0;
+    use crate::cards::{
+        card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination,
+    };
+    use crate::engine::AnimalPlan;
+    let opponent = 1 - owner;
+    let mut set = card_set_for_game(2, true);
+    // A named supplemental occupation supplies only food to the opponent,
+    // so CPU C124 is genuinely affordable when it is played in round 11.
+    // Both printed cards are normally dealt and played; no state injection.
+    let setup = "E2E_C124_CPU_FOOD";
+    set.definitions.push(CardDefinition {
+        use_limit: None,
+        id: setup.into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::OnPlayGain {
+            good: Good::Food,
+            amount: 30,
+        }],
+        post_play: PostPlayDestination::PlayedArea,
+    });
+    let mut hands = vec![
+        vec!["C071".to_owned()],
+        vec!["C124".to_owned(), setup.to_owned()],
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| {
+            card.kind == kind && !matches!(card.id.as_str(), "C071" | "C124" | "E2E_C124_CPU_FOOD")
+        });
+        for seat in [owner, opponent] {
+            let count = hands[seat]
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hands[seat].extend(pool.by_ref().take(7 - count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 3365,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        owner,
+    )
+    .unwrap();
+    for (space, detail) in [
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "C071".into(),
+            },
+        ),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: setup.into(),
+            },
+        ),
+        (Space::Forest, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::FarmExpansion,
+            Detail::Build {
+                rooms: vec![],
+                stables: vec![9, 10],
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![12, 13, 14]],
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 5);
+    let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+    assert!(sheep >= 2);
+    let pasture = game.public.players[owner].pastures[0].id;
+    let mut take = AnimalPlan::discard_all(Animal::Sheep, sheep - 2);
+    take.to_pastures = vec![(pasture, 2)];
+    let cell = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[owner])[0];
+    for (space, detail) in [
+        (Space::SheepMarket, Detail::Animals(take)),
+        (Space::Forest, Detail::None),
+        (Space::Farmland, Detail::Plow { cell }),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::VegetableSeeds, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 10);
+    let boars = game.public.animal_accumulations[&Space::PigMarket];
+    assert!(boars >= 2);
+    let mut take = AnimalPlan::discard_all(Animal::Boar, boars - 2);
+    take.to_stables = vec![9, 10];
+    for (space, detail) in [
+        (Space::PigMarket, Detail::Animals(take)),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C124".into(),
+            },
+        ),
+        (Space::DayLaborer, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 11);
+    assert_eq!(game.public.active_player, opponent);
+    assert!(game.will_harvest_after_work());
+    assert!(game.public.players[owner].supply.food >= 4);
+    assert!(game.public.players[owner].supply.grain >= 1);
+    assert!(game.public.players[owner].supply.vegetable >= 1);
+    game
+}
+
+#[test]
+fn c124_cpu_purchase_does_not_strand_human_c071_breeding_choice() {
+    let game = c124_cpu_purchase_after_real_c071_game();
+    assert!(game.public.players[1]
+        .played_cards
+        .iter()
+        .any(|id| id == "C124"));
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    }));
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("actual manual breeding stage");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    let plan = BreedingPlan::simple(&fed.players[0]);
+    assert_eq!(
+        crate::cards::per_card_generated::c071::kept_newborn_types(&plan),
+        2
+    );
+    session.harvest(&json!({"breeding":plan})).unwrap();
+    let human = session.view()["decision"].clone();
+    assert_eq!(human["type"], "c071_breeding_sow");
+
+    // Independently prove the actual next engine offer is the CPU's buy:
+    // do not accept disappearance of the offer as sufficient evidence.
+    let mut engine = session.game.clone();
+    engine
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: json!({"plantings":null}),
+        })
+        .unwrap();
+    let cpu = engine.pending().expect("actual CPU C124 after C071");
+    assert_eq!(cpu.player, 1);
+    assert!(crate::round_boundary::is_breeding_optional_buy_offer(cpu));
+    let before = engine.public.players[1].supply.clone();
+
+    session
+        .resolve_decision(&json!({
+            "decision_id":human["decision_id"], "plantings":null
+        }))
+        .unwrap();
+    assert!(!session.game.has_pending());
+    assert!(session.view()["decision"].is_null());
+    assert_eq!(session.game.public.round, 12);
+    assert_eq!(session.game.public.players[1].supply.food, before.food);
+    assert_eq!(session.game.public.players[1].supply.stone, before.stone);
+    replay::assert_session_replay(&mut session);
+    let restored = Game::load_json(&session.game.save_json().unwrap()).unwrap();
+    assert_eq!(restored.integrity_hash(), session.game.integrity_hash());
+}
