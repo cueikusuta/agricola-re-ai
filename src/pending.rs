@@ -777,6 +777,19 @@ pub enum PendingKind {
         /// Whether the granted sow includes the optional Bake Bread.
         allow_bake: bool,
     },
+    /// A111 壁装飾人 (Wall Builder): after the owner builds at least one room,
+    /// the owner may place `amount` of `good` on each of the next `rounds`
+    /// round spaces and collect them when those rounds start. The printed
+    /// wording is optional (`optional: true`), so the owner answers with
+    /// accept or decline. Appended at the enum tail so pre-A111 saves keep
+    /// loading.
+    A111RoomBuildRoundFood {
+        source_card: String,
+        trigger_round: u8,
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
 }
 
 /// A single gain option.
@@ -1143,6 +1156,11 @@ pub enum PendingResolution {
         #[serde(default)]
         manual: bool,
     },
+    /// Resolution for [`PendingKind::A111RoomBuildRoundFood`]: `true` places
+    /// the printed food markers on the next rounds, `false` declines.
+    A111RoomBuildRoundFood {
+        accept: bool,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1494,6 +1512,7 @@ impl PendingDecision {
         if crate::returning_home::is_pre_harvest_offer(self)
             || crate::returning_home::is_copy_offer(self)
             || crate::returning_home::is_archway_offer(self)
+            || crate::returning_home::is_straw_hat_offer(self)
         {
             return Some(crate::returning_home::night_school_decline());
         }
@@ -2314,6 +2333,21 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": true }),
                 })
             }
+            // A076 わら粘土 (Cob): the work-phase-start exchange is optional,
+            // so the one-shot headless path confirms the printed exchange and
+            // keeps the legacy deterministic default. Interactive callers
+            // receive the accept/decline decision.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A076"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("a076_work_phase_start_exchange") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
             // A082 労働証明書 (Work Certificate): the take also costs nothing,
             // so the one-shot headless path confirms it; the resolver falls
             // back to the deterministic default choice recorded in the
@@ -2469,6 +2503,11 @@ impl PendingKind {
             // A095/A023 precedent). An empty list never reaches this method
             // (the handler resolves it without pausing).
             Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
+            // A111: headless/simulator path keeps the historical acceptance of
+            // the optional placement (spec marks it optional, owner choice).
+            Self::A111RoomBuildRoundFood { .. } => {
+                Some(PendingResolution::A111RoomBuildRoundFood { accept: true })
+            }
             // Optional spend_resource defaults to decline on the one-shot
             // headless path so MCTS/headless simulations never spend resources
             // unexpectedly or stall; mandatory spend takes option 0.
@@ -2743,6 +2782,10 @@ impl PendingDecision {
                     Some(_) => Err("invalid discounted improvement index".into()),
                 }
             }
+            (
+                PendingKind::A111RoomBuildRoundFood { .. },
+                PendingResolution::A111RoomBuildRoundFood { .. },
+            ) => Ok(()),
             (
                 PendingKind::SowOneField { options, .. },
                 PendingResolution::SowOneField { option },

@@ -139,8 +139,42 @@ pub(super) fn resolve_build_and_card_hooks(
             good,
             amount,
             rounds,
+        } => {
+            // A111 壁装飾人: the printed room-building reward is optional
+            // (`optional: true`, decision owner). Present the owner's choice
+            // when the dispatcher can pause; headless callers keep the
+            // deterministic default (accept) through PendingKind's default.
+            if card_id == "A111" {
+                let kind = crate::pending::PendingKind::A111RoomBuildRoundFood {
+                    source_card: card_id.to_owned(),
+                    trigger_round: ctx.round,
+                    good: *good,
+                    amount: *amount,
+                    rounds: *rounds,
+                };
+                EffectResult::Pending(Box::new(PendingDecision::new(
+                    0,
+                    ctx.card_owner,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                )))
+            } else {
+                let current = ctx.round;
+                for offset in 1..=*rounds {
+                    ctx.player.schedule_round_space_delivery(
+                        current + offset,
+                        card_id,
+                        crate::model::RoundSpacePayload::Good {
+                            good: *good,
+                            amount: *amount,
+                        },
+                    );
+                }
+                EffectResult::Resolved
+            }
         }
-        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
             good,
             amount,
             rounds,
