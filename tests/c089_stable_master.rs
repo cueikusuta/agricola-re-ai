@@ -336,9 +336,10 @@ fn c089_owner_chooses_which_unfenced_stable_holds_three() {
         assert_eq!(owner.unfenced_stable_cell_capacity(first), 3);
         assert_eq!(owner.unfenced_stable_cell_capacity(second), 3);
     }
-    // The owner decides by where the extra animal goes: the second stable now
-    // holds two sheep while the first keeps one.
-    game.public.players[0].farm[second].stable_extra = 1;
+    // The owner decides by where the extra animals go: the second stable now
+    // holds three sheep (`stable_extra` counts the animals beyond the first)
+    // while the first keeps one.
+    game.public.players[0].farm[second].stable_extra = 2;
     game.validate()
         .expect("one unfenced stable holding three is consistent");
     let owner = &game.public.players[0];

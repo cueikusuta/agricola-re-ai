@@ -68,7 +68,7 @@ test("C089: the owner declines the paid stable — no wood, no stable, card stay
   timeout: 120000,
 }, async t => {
   const {page, errors, send, view} = await openC089(t);
-  assert.ok(h.player(view).hand.includes("C089"));
+  assert.ok(view.hand.includes("C089"), "seat 0 holds C089 at the start");
 
   const played = await woodThenPlayC089(page);
   const offer = played.view.decision;
@@ -132,7 +132,7 @@ test("C089: without the 1 wood the play resolves with no offer and no stable", {
   timeout: 120000,
 }, async t => {
   const {page, errors, view} = await openC089(t);
-  assert.ok(h.player(view).hand.includes("C089"));
+  assert.ok(view.hand.includes("C089"), "seat 0 holds C089 at the start");
   // Lessons owns seat 0's first worker, so the owner holds no wood at all.
   const played = await h.uiPlay(page, "lessons", async p => {
     await p.locator("#occupation").selectOption("C089");
@@ -188,7 +188,7 @@ test("C089: the enhanced unfenced stable houses three of one type and refuses a 
   timeout: 180000,
 }, async t => {
   const {page, errors, send, view} = await openC089(t);
-  assert.ok(h.player(view).hand.includes("C089"));
+  assert.ok(view.hand.includes("C089"), "seat 0 holds C089 at the start");
   const played = await woodThenPlayC089(page);
   const site = played.view.decision.valid_sites[0];
   await page.locator(`#buildStable_${site}`).waitFor({state: "visible"});
