@@ -7123,6 +7123,15 @@ impl Session {
                 }
             }
             self.queue_harvest(HarvestWork::Ordinary(action))
+        } else if self.game.public.active_player == 0
+            && matches!(action.space, Space::Forest | Space::Copse | Space::Grove)
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "B131")
+        {
+            self.game.apply_with_decisions(action)?;
+            Ok(())
         } else {
             self.game
                 .apply_web_round_boundary(action, &SimpleHarvestDetails)
