@@ -5,14 +5,8 @@ const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
 const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-// Known gap: A118's fixed 1 wood per harvest field phase works, but the
-// optional "buy up to 2 wood for 1 food each" exchange has no browser
-// control: the harvest feeding form has no A118 input, `feeding_hints`
-// carries no A118 purchase option, and no decision is offered. Enable once
-// the purchase choice is presented.
 test("A118: Treegardener offers the optional 1 food -> 1 wood harvest purchase", {
   timeout: 180000,
-  skip: "A118's optional harvest wood purchase is not presented in the browser (fixed +1 wood only); reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A118", {food: 20});
   const ctx = await start(t, {cardIds: ["A118", "E2E_SETUP_A118"], definitions: {E2E_SETUP_A118: setup}});
@@ -27,7 +21,24 @@ test("A118: Treegardener offers the optional 1 food -> 1 wood harvest purchase",
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
   assert.ok(view.harvest, "a harvest reaches the feeding phase");
-  assert.equal(view.public.players[0].supply.wood, 1, "the fixed 1 wood is granted");
-  assert.ok(view.feeding_hints?.a118_wood_buys !== undefined || view.decision,
-    "A118's optional food-for-wood purchase must be available in the harvest UI");
+  await ctx.reload();
+  const previewWood = view.harvest.preview.players[0].supply.wood;
+  assert.equal(previewWood, view.public.players[0].supply.wood + 1,
+    "the field phase's fixed 1 wood is counted separately");
+  assert.equal(view.feeding_hints?.a118_wood_buys, 2,
+    "A118 offers up to 2 optional wood purchases when food allows");
+  await ctx.page.getByRole("button", {name: "収穫の詳細を指定"}).click();
+  await ctx.page.locator("#a118WoodBuys").selectOption("2");
+  const [response] = await Promise.all([
+    ctx.page.waitForResponse(r =>
+      new URL(r.url()).pathname === "/api/harvest" && r.request().method() === "POST"),
+    ctx.page.locator("#confirm").click(),
+  ]);
+  const text = await response.text();
+  assert.equal(response.ok(), true, `/api/harvest: ${text.slice(0, 400)}`);
+  const fed = JSON.parse(text);
+  assert.equal(fed.harvest?.phase, "breeding", "feeding advances to the breeding plan");
+  const finished = await api("/api/harvest", {breeding: {births: []}});
+  assert.equal(finished.public.players[0].supply.wood, previewWood + 2,
+    "selecting the 2-purchase option adds exactly 2 wood to the feeding preview baseline");
 });
