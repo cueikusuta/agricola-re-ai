@@ -6008,7 +6008,17 @@ fn finish_web_followups_keeping_breeding_buy(
 
 pub(crate) fn finish_web_followups(
     game: &mut Game,
+    transition: Transition,
+) -> Result<(), String> {
+    finish_web_followups_with_breeding_choice(game, transition, false)
+}
+
+// The seven answer_cards-based manual harvest paths must retain the real
+// owner C124 choice. Other callers keep their existing default-decline contract.
+fn finish_web_followups_with_breeding_choice(
+    game: &mut Game,
     mut transition: Transition,
+    keep_breeding_buy: bool,
 ) -> Result<(), String> {
     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
         let Transition::Paused(pending) = transition else {
@@ -6023,7 +6033,9 @@ pub(crate) fn finish_web_followups(
         {
             return finish_cpu_final_bonus(game);
         }
-        if (pending.player == 0 && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
+        if (keep_breeding_buy
+            && pending.player == 0
+            && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
             || crate::round_boundary::keep_live_web_round_boundary(&pending)
             || crate::returning_home::keep_live_web_home_offer(&pending)
             || (pending.player == 0
@@ -12188,7 +12200,11 @@ impl Session {
                             &policy,
                         )?;
                         let step = work.answer_cards(&mut next.game, first)?;
-                        finish_web_followups_keeping_breeding_buy(&mut next.game, step)?;
+                        finish_web_followups_with_breeding_choice(
+                            &mut next.game,
+                            step,
+                            true,
+                        )?;
                         next.game
                             .pending()
                             .filter(|pending| {
