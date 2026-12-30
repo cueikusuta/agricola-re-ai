@@ -132,6 +132,13 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - 固定費の内訳（同端末、warm）: サーバー起動 123ms、`node --test` 起動 + `playwright-core` 読込 367ms/ファイル、ブラウザ起動 130〜143ms + newPage 95〜112ms + goto/ready 180〜196ms + close 80ms、`/api/new`（preset implemented、150KB）24〜33ms、`/api/save` 125ms + UI load 203ms。アプリ側に wasm はなく、ネイティブ Rust サーバーが 236KB の inline HTML/JS を配信する。
 - 共有ブラウザに接続したテストはコンテキストを閉じてから切断するだけで、worker のブラウザプロセスはテストファイルをまたいで再利用される。
 
+### 共通ハーネスの重複排除（2026-12-30）
+
+- `verify-batch2.cjs` の `saveReload` は保存後に不要な `ctx.reload()` を挟んでから `/api/load` 後にもう一度 reload していた（2 reload）。先頭の reload を削除し、保存→load→reload の 1 回にした。assert は従来どおり load 後の復元状態で行う。
+- `verify-batch2.cjs` の `start` と `verify.cjs` の `prepare` は、seed 用 API 呼び出しの前に `openBrowser` でページを開いてから直後に reload していた。`openBrowser(t, {deferLoad: true})` で初回ロードを遅らせ、`client.reload()` が未ロード（`about:blank`）なら `goto`、それ以外は `reload` するようにした。ページロードは 1 回だけになる。
+- ローカル shard 1/4（145 ファイル・219 テスト、失敗集合は前後で同一）: 壁時計 85.2s → 74.8s（−12.2%）、テスト時間合計 357.0s → 312.5s（−12.5%）。1 ファイルあたりの固定費から初回ロード約 180ms と追加 reload 約 75ms を削減。
+- 直近 CI の上位ファイルは `c015-trellis` / `c016-field-fences`（各 100 秒超）で、内訳は e2e 内の `cargo test` によるテストバイナリのビルド。ハーネスではなくフィクスチャ生成側のコストで、別途 `cargo test` を分離または先にビルドする必要がある。並列 runner は `c015` / `c016` / `c019` / `e144` を同じ worker にまとめ、同一ジョブ内での二重ビルドを避ける。
+
 ## Script test suites のカード専用プロファイル（2026-12-28）
 
 - `script-tests.yml` は PR の全 changed files（rename は元パスと先パスの両方）が明示カード allowlist（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）内で、head と base（sha・ref）がイベントと前後で一致し、files API 件数が `changed_files` と完全一致したときだけ `scripts/run_script_tests.py --profile card` を実行する。判定は `scripts/script_tests_profile.py`（`CARD_PATH_PATTERNS` + `classify_profile`）が行い、混在パス・allowlist 外・API 失敗・件数不一致・head/base 不一致・空リスト・空白や制御文字やバックスラッシュを含む曖昧なパス・`..` や絶対パス、rename なのに `previous_filename` が欠落した files 応答はすべて `full` に倒す（fail closed）。パスは判定前に strip や区切り置換をしない。`$GITHUB_OUTPUT` には `profile=card|full` の enum だけを書き、理由（パス名や例外文字列を含み得る）はログに JSON で出す。

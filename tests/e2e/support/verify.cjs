@@ -60,7 +60,7 @@ const isField = cell => cell.tile === "Field" || (cell.tile && typeof cell.tile 
 const fieldCount = player => player.farm.filter(isField).length;
 
 async function prepare(t, setupCards, wanted, players = 2) {
-  const {page, errors} = await openBrowser(t);
+  const {page, errors} = await openBrowser(t, {deferLoad: true});
   const clientUi = client(page);
   const {api} = clientUi;
   const defs = await definitionMap(page, players);

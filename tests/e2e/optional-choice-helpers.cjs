@@ -12,7 +12,7 @@ const feed = {
   preserve_pairs_first: false,
 };
 
-async function openBrowser(t) {
+async function openBrowser(t, {deferLoad = false} = {}) {
   const browser = sharedBrowserWs
     ? await chromium.connect(sharedBrowserWs)
     : await chromium.launch({
@@ -27,8 +27,10 @@ async function openBrowser(t) {
   page.setDefaultTimeout(12000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(base);
-  await page.waitForFunction(() => !!state && !busy);
+  if (!deferLoad) {
+    await page.goto(base);
+    await page.waitForFunction(() => !!state && !busy);
+  }
   return {browser, page, errors};
 }
 
@@ -58,7 +60,8 @@ function client(page) {
     await tile.click();
   }
   async function reload() {
-    await page.reload();
+    if (page.url() === "about:blank") await page.goto(base);
+    else await page.reload();
     await page.waitForFunction(() => !!state && !busy);
   }
   return {api, uiPost, openSpace, reload};
