@@ -610,8 +610,14 @@ impl Game {
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
         let first = action.swagman_step(action.space);
         let action = first.as_ref().unwrap_or(action);
+        let committed = !matches!(mode, PostWorkMode::HarvestPreview { .. });
+        let worker_ordinal = match mode {
+            PostWorkMode::Relocated(ordinal, _) => ordinal,
+            _ => self.public.workers_placed[player] + 1,
+        };
         let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
         {
+            PostWorkMode::Relocated(_, allow_pause) => (allow_pause, None, None, None),
             PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
             PostWorkMode::HarvestPreview {
                 fireplace_choice,
@@ -632,7 +638,7 @@ impl Game {
         // bake or a plow is a declined unconditional Sow, so the follow-up
         // placement is owed at the end of this turn. Only the committing path
         // records it — the harvest preview runs on a throwaway projection.
-        if matches!(mode, PostWorkMode::Commit(_)) {
+        if committed {
             self.note_a094_board_declined_sow(player, action);
         }
         self.dispatch_room_build_rewards(player, previous)?;
@@ -1017,7 +1023,7 @@ impl Game {
             &action.detail,
             after,
         ) {
-            if matches!(mode, PostWorkMode::Commit(_)) {
+            if committed {
                 return Ok((
                     Transition::Paused(Box::new(decision)),
                     Some(crate::pending::ChainStep::AfterMinorFromHand),
@@ -1229,9 +1235,9 @@ impl Game {
             // round. This dispatch precedes `commit_worker_placement`.
             Some(previous_accumulations),
             Some(previous_animal_accumulations),
-            self.public.workers_placed[player] + 1,
+            worker_ordinal,
             action_accommodated_all_accumulated_animals(action),
-            self.public.workers_placed[player] + 1 == self.public.work_quota[player],
+            worker_ordinal == self.public.work_quota[player],
             self.public.revealed.clone(),
             // C081 資源拠点: the on-card multiset registry, so the
             // dedicated after-worker scan can move a marker from the
@@ -1254,7 +1260,7 @@ impl Game {
             let built_stable_this_action = action.space == Space::FarmExpansion
                 && matches!(&action.detail, Detail::Build { stables, .. } if !stables.is_empty());
             if built_stable_this_action
-                && matches!(mode, PostWorkMode::Commit(_))
+                && committed
                 && self
                     .public
                     .players
@@ -1354,10 +1360,7 @@ impl Game {
         // space, optionally exchange one building resource for a distinct one.
         // The play dispatcher registers the rule; this hook offers the choice
         // only when the owner can actually give a building resource.
-        if matches!(mode, PostWorkMode::Commit(_))
-            && action.space == Space::DayLaborer
-            && self.pending.is_none()
-        {
+        if committed && action.space == Space::DayLaborer && self.pending.is_none() {
             if let Some(pending) = self.e082_post_day_laborer_offer(player, action.space) {
                 self.pending = Some(pending.clone());
                 return Ok((
@@ -1445,7 +1448,7 @@ impl Game {
         // (BGA bug #118212/#193508, fixed 2026-07-31). The effect fires at
         // most once per round per owner; the cap lives in
         // `public.card_uses` (cleared at round start).
-        if let PostWorkMode::Commit(_) = mode {
+        if committed {
             // Family Growth from any source counts: the printed action
             // spaces and a card effect that grew the family during this
             // owner's second placement of the round. (The engine-specific
@@ -1455,7 +1458,6 @@ impl Game {
                 action.space,
                 Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
             ) || self.public.players[player].family > previous.family;
-            let worker_ordinal = self.public.workers_placed[player] + 1;
             let owns_d150 = self.public.players[player]
                 .played_cards
                 .iter()
@@ -1500,7 +1502,6 @@ impl Game {
             // compendium. At most once per round per owner; cap lives in
             // public.card_uses (cleared at round start).
             let is_build_room = action.space == Space::FarmExpansion;
-            let worker_ordinal = self.public.workers_placed[player] + 1;
             let owns_d094 = self.public.players[player]
                 .played_cards
                 .iter()
@@ -1535,7 +1536,8 @@ impl Game {
                 }
             }
         }
-        if let PostWorkMode::Commit(order_is_interactive) = mode {
+        if committed {
+            let order_is_interactive = allow_pause;
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &self.card_set,
                 &self.public.players,
@@ -1592,7 +1594,9 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
-            if let Some(mut offer) = self.full_peasant_offer(player, action.space) {
+            if let Some(mut offer) =
+                self.full_peasant_offer_for_ordinal(player, action.space, worker_ordinal)
+            {
                 if !order_is_interactive {
                     // Same FinishPlacement contract as the B094 offer above:
                     // preserve the After phase's bypass mode so the one-shot
@@ -1901,6 +1905,18 @@ impl Game {
         player: usize,
         space: Space,
     ) -> Option<crate::pending::PendingDecision> {
+        self.full_peasant_offer_for_ordinal(player, space, self.public.workers_placed[player] + 1)
+    }
+
+    /// An already-placed E010 worker continues with its original turn ordinal.
+    /// Reusing the next-placement ordinal would re-offer B130 after it moved
+    /// the same worker onto the sibling space and spent its once-per-turn use.
+    pub(crate) fn full_peasant_offer_for_ordinal(
+        &self,
+        player: usize,
+        space: Space,
+        ordinal: u8,
+    ) -> Option<crate::pending::PendingDecision> {
         let (spaces, cost_good, cost_amount, max_per_turn) = self.public.players[player]
             .played_cards
             .iter()
@@ -1926,7 +1942,6 @@ impl Game {
         {
             return None;
         }
-        let ordinal = self.public.workers_placed[player] + 1;
         let key = crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
         if self.public.card_uses.get(&key).copied().unwrap_or(0) >= max_per_turn {
             return None;

@@ -21,6 +21,7 @@ impl Game {
         mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
+        relocated: bool,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -1275,7 +1276,14 @@ impl Game {
         if resume.step != crate::pending::ChainStep::FinishPlacement
             && next.pending.is_none()
             && (will_harvest || next.stock_protector_offer(player, space, true).is_none())
-            && next.full_peasant_offer(player, space).is_none()
+            && if relocated {
+                completion.placement.as_ref().is_some_and(|placement| {
+                    next.full_peasant_offer_for_ordinal(player, space, placement.ordinal)
+                        .is_none()
+                })
+            } else {
+                next.full_peasant_offer(player, space).is_none()
+            }
             && next.junior_artist_offer(player, space).is_none()
         {
             use crate::cards::per_card_generated::c080;
@@ -1290,6 +1298,13 @@ impl Game {
                     &completion,
                 );
             }
+        }
+
+        // A moved worker belongs to the suspended home queue. Only that
+        // queue may advance the round once the work chain is exhausted.
+        if relocated {
+            *self = next;
+            return Ok(Transition::Completed);
         }
 
         if let Some(expected_space) = stop_before_harvest {
