@@ -168,10 +168,12 @@ async function idleUntil(send, view, done, maxSteps = 40) {
   throw new Error("idleUntil exhausted its step budget");
 }
 
-function sheepSource(view) {
+/** A sheep space whose whole pile still fits in the enhanced stable. */
+function sheepSource(view, free) {
   const market = view.public.animal_accumulations || {};
-  if (view.legal.includes("sheep_market") && (market.sheep_market ?? 0) >= 1) {
-    return {space: "sheep_market", amount: market.sheep_market};
+  const stock = market.sheep_market;
+  if (view.legal.includes("sheep_market") && Number.isInteger(stock) && stock > 0 && stock <= free) {
+    return {space: "sheep_market", amount: stock};
   }
   if (view.legal.includes("animal_market")) {
     return {space: "animal_market", amount: 1};
@@ -201,9 +203,10 @@ test("C089: the enhanced unfenced stable houses three of one type and refuses a 
   let current = accepted.view;
   let housed = 0;
   for (let step = 0; step < 6 && housed < 3; step++) {
-    current = await idleUntil(send, current, sheepSource);
-    const source = sheepSource(current);
-    const amount = Math.min(source.amount, 3 - housed);
+    const free = 3 - housed;
+    current = await idleUntil(send, current, view => sheepSource(view, free) !== null);
+    const source = sheepSource(current, free);
+    const amount = source.amount;
     await h.syncPage(page);
     const placed = await h.uiPlay(page, source.space, async p => {
       if (source.space === "animal_market") {
