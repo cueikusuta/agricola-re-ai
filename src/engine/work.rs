@@ -3162,6 +3162,24 @@ impl Game {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
+                    // D006's explicit 0..=3 exchange uses the same validation
+                    // as an ordinary minor purchase, before the growth commits.
+                    if card_id == "D006" {
+                        let option = payment.ok_or("D006 requires a selected payment")?;
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        crate::cards::validate_minor_choice_in_context(
+                            &self.card_set.definitions,
+                            card,
+                            &self.public.players[id],
+                            crate::cards::CardPlayContext::with_worker_spaces(
+                                self.public.round,
+                                self.public.used_by_player.get(id),
+                            )
+                            .with_card_counters(self.public.card_accumulations.get(&id)),
+                            substitution_plan,
+                            option,
+                        )?;
+                    }
                     // Validate and pay costs
                     self.pay_for_card_play_with_cost_option(
                         id,
