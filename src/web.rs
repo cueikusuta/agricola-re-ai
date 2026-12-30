@@ -2831,8 +2831,11 @@ pub(crate) fn e130_discounted_view(
 pub(crate) fn e130_discounted_answer(
     input: &Value,
     pending: &PendingDecision,
+    decision_id: u64,
 ) -> Result<PendingResolution, String> {
-    check_construction_id(input, pending.id)?;
+    // Live answers carry the engine decision id; staged final-worker answers
+    // carry the session stage id (same contract as `a048_answer`).
+    check_construction_id(input, decision_id)?;
     if !input.as_object().is_some_and(|v| v.len() == 2) {
         return Err("進歩を選ぶか、辞退してください。".into());
     }
@@ -5502,7 +5505,7 @@ impl Session {
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("e130_discounted_improvement") => {
                 let pending = game.pending().ok_or("現在の進歩選択ではありません。")?;
-                e130_discounted_answer(input, pending)?
+                e130_discounted_answer(input, pending, *id)?
             }
             Some("e015_fences") => nail_basket_answer(input, *id)?,
             Some("b015_pasture") => b015_pasture_answer(input, *id)?,
@@ -14652,7 +14655,9 @@ impl Session {
             }
             _ if c015_fences(pending, 0) => c015_answer(input, pending.id)?,
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
-            _ if e130_discounted_pending(pending, 0) => e130_discounted_answer(input, pending)?,
+            _ if e130_discounted_pending(pending, 0) => {
+                e130_discounted_answer(input, pending, pending.id)?
+            }
             _ if nail_basket_fences(pending, 0) => nail_basket_answer(input, pending.id)?,
             _ if b015_pasture_pending(pending, 0) => b015_pasture_answer(input, pending.id)?,
             _ if after_bake_bread_exchange_pending(pending, 0) => {
