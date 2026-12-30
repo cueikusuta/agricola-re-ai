@@ -1213,13 +1213,13 @@ impl Game {
         let substitution_plan: Option<crate::model::CostSubstitutionPlan> =
             serde_json::from_value(deferred["substitution_plan"].clone())
                 .map_err(|e| format!("invalid deferred substitution plan: {e}"))?;
-        let played_on_space: Option<Space> = serde_json::from_value(deferred["played_on_space"].clone())
-            .map_err(|e| format!("invalid deferred played space: {e}"))?;
-        let replace_printed_cost = deferred["replace_printed_cost"]
-            .as_bool()
-            .unwrap_or(false);
-        let in_flight_space: Option<Space> = serde_json::from_value(deferred["in_flight_space"].clone())
-            .map_err(|e| format!("invalid deferred in-flight space: {e}"))?;
+        let played_on_space: Option<Space> =
+            serde_json::from_value(deferred["played_on_space"].clone())
+                .map_err(|e| format!("invalid deferred played space: {e}"))?;
+        let replace_printed_cost = deferred["replace_printed_cost"].as_bool().unwrap_or(false);
+        let in_flight_space: Option<Space> =
+            serde_json::from_value(deferred["in_flight_space"].clone())
+                .map_err(|e| format!("invalid deferred in-flight space: {e}"))?;
         let owner_spaces: Option<std::collections::BTreeSet<Space>> =
             serde_json::from_value(deferred["owner_spaces"].clone())
                 .map_err(|e| format!("invalid deferred owner spaces: {e}"))?;
@@ -1323,9 +1323,9 @@ impl Game {
                 .played_cards
                 .iter()
                 .filter(|played| {
-                    self.card_set.definition(played).is_some_and(|def| {
-                        def.kind == crate::cards::CardKind::Occupation
-                    })
+                    self.card_set
+                        .definition(played)
+                        .is_some_and(|def| def.kind == crate::cards::CardKind::Occupation)
                 })
                 .count() as u32;
             if let Some((b109_id, give, give_amount, food_per_occupation)) = b109_terms {
