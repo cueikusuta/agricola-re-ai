@@ -5106,7 +5106,28 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::BakeBread { source_card, .. }
                                 if source_card == "B108"
-                        )))
+                        ))
+                    // C126 掘削人 / C131 個人教師 / C142 てき屋: the human
+                    // owner's optional after-worker offers are presented by
+                    // the Web instead of being auto-declined at the boundary.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if matches!(
+                                    (source_card.as_str(), payload["action"].as_str()),
+                                    ("C126", Some("optional_exchange"))
+                                        | ("C131", Some("play_occupation_for_food"))
+                                )
+                        ))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, .. }
+                                if source_card == "C142"
+                        )
+                        && pending.context.get("type").and_then(serde_json::Value::as_str)
+                            == Some("after_worker_optional_bundle_gain")))
             {
                 return Ok(step);
             }
