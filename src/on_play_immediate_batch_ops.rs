@@ -586,8 +586,7 @@ pub fn apply_e138_livestock_expert(
 pub fn is_deferred_optional_on_play(kind: ImmediateOnPlayKind) -> bool {
     matches!(
         kind,
-        ImmediateOnPlayKind::B123RooferStonePerRoom
-            | ImmediateOnPlayKind::B127LotharioFamilyGrowth
+        ImmediateOnPlayKind::B123RooferStonePerRoom | ImmediateOnPlayKind::B127LotharioFamilyGrowth
     )
 }
 

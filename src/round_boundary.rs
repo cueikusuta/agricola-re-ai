@@ -822,9 +822,9 @@ pub fn apply_offer_resolution(
         },
         RoundBoundaryResolution::AcceptResourceChoice { option_index } => match &offer.kind {
             RoundBoundaryOfferKind::ResourceChoice { options } => {
-                let chosen = options.get(*option_index).ok_or_else(|| {
-                    format!("resource choice index {option_index} out of range")
-                })?;
+                let chosen = options
+                    .get(*option_index)
+                    .ok_or_else(|| format!("resource choice index {option_index} out of range"))?;
                 chosen.grant_to(&mut player.supply)?;
                 Ok(RoundBoundaryResolutionRecord {
                     stage: offer.stage,

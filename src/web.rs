@@ -4569,9 +4569,7 @@ impl Session {
                 let pending = game.pending().ok_or("養父母の選択がありません。")?;
                 a092_answer(input, pending, *id)?
             }
-            Some("b131_minor_improvement") => {
-                b131_minor_answer(game, input, *id)?
-            }
+            Some("b131_minor_improvement") => b131_minor_answer(game, input, *id)?,
             Some("a096_minor") => {
                 let pending = game.pending().ok_or("受注生産職人の選択がありません。")?;
                 let entry = a096_entry(pending).ok_or("受注生産職人の選択がありません。")?;
