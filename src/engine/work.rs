@@ -2195,7 +2195,15 @@ impl Game {
                         Space::HouseRedevelopment | Space::FarmRedevelopment,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::RenovationToFrameBuilder { target },
-                    ) => (detail.as_ref(), &[][..], false, Some(*target), None, &[][..], true),
+                    ) => (
+                        detail.as_ref(),
+                        &[][..],
+                        false,
+                        Some(*target),
+                        None,
+                        &[][..],
+                        true,
+                    ),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
@@ -3237,11 +3245,7 @@ impl Game {
                     } else {
                         for (idx, &i) in rooms.iter().enumerate() {
                             if clay_supports_sites.contains(&i) {
-                                build_room_clay_supports_at_round(
-                                    p,
-                                    i,
-                                    Some(self.public.round),
-                                )?;
+                                build_room_clay_supports_at_round(p, i, Some(self.public.round))?;
                             } else if wood_sites.contains(&i) {
                                 build_room_paid_at_round(
                                     p,
