@@ -4446,7 +4446,8 @@ impl Game {
                                 &pending.kind,
                                 crate::pending::PendingKind::SowOneField { .. }
                                     | crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
-                            )))
+                            ))
+                        || (pending.player == 0 && pending.is_b131_minor_grant()))
                 {
                     return Ok(current);
                 }
@@ -4622,7 +4623,10 @@ impl Game {
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
-                        )))
+                        ))
+                    // B131 装備品揃え: the optional granted minor play after a
+                    // wood accumulation space stays interactive for the human.
+                    || (pending.player == 0 && pending.is_b131_minor_grant()))
             {
                 return Ok(step);
             }
