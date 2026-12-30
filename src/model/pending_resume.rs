@@ -3990,39 +3990,6 @@ impl Game {
                 }
                 Ok(())
             }
-            (
-                PendingKind::Custom {
-                    source_card,
-                    payload: offer,
-                },
-                PendingResolution::Custom { payload },
-            ) if source_card == "B109"
-                && offer
-                    .get("b109_pre_play")
-                    .and_then(serde_json::Value::as_bool)
-                    == Some(true) =>
-            {
-                let confirmed = payload
-                    .get("confirmed")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false);
-                if confirmed {
-                    let cost_good: Good = serde_json::from_value(offer["cost_good"].clone())
-                        .map_err(|e| format!("invalid B109 cost good: {e}"))?;
-                    let cost_amount = offer["cost_amount"]
-                        .as_u64()
-                        .and_then(|n| u32::try_from(n).ok())
-                        .ok_or("missing B109 cost amount")?;
-                    let food_gain = offer["food_gain"]
-                        .as_u64()
-                        .and_then(|n| u32::try_from(n).ok())
-                        .ok_or("missing B109 food gain")?;
-                    let player = &mut self.public.players[pending.player];
-                    player.supply.pay(cost_good, cost_amount)?;
-                    player.supply.gain(Good::Food, food_gain);
-                }
-                Ok(())
-            }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if matches!(
                     &pending.kind,

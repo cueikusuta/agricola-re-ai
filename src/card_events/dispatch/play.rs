@@ -227,13 +227,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let improvement_count_before = players[player].improvements.len();
-    // B109 紙すき (Paper Maker): non-worker occupation plays (for example
-    // Night-School Student's deferred play) keep the established post-play
-    // offer. Direct Lessons/ExtraLessons plays are handled before payment by
-    // the BeforeWork continuation so the printed "right before playing an
-    // occupation" timing is exact there.
+    // B109 紙すき (Paper Maker): whenever an occupation is played while B109 is
+    // already in play, offer paying 1 wood to gain 1 food per occupation
+    // already in play.
     if pending.is_none()
-        && !matches!(played_on_space, Some(Space::Lessons | Space::ExtraLessons))
         && card_set
             .definition(new_card_id)
             .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
