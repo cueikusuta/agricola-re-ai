@@ -1579,7 +1579,9 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
-            if let Some(mut offer) = self.full_peasant_offer(player, action.space) {
+            if let Some(mut offer) =
+                self.full_peasant_offer_for_ordinal(player, action.space, worker_ordinal)
+            {
                 if !order_is_interactive {
                     // Same FinishPlacement contract as the B094 offer above:
                     // preserve the After phase's bypass mode so the one-shot
@@ -1888,6 +1890,18 @@ impl Game {
         player: usize,
         space: Space,
     ) -> Option<crate::pending::PendingDecision> {
+        self.full_peasant_offer_for_ordinal(player, space, self.public.workers_placed[player] + 1)
+    }
+
+    /// An already-placed E010 worker continues with its original turn ordinal.
+    /// Reusing the next-placement ordinal would re-offer B130 after it moved
+    /// the same worker onto the sibling space and spent its once-per-turn use.
+    pub(crate) fn full_peasant_offer_for_ordinal(
+        &self,
+        player: usize,
+        space: Space,
+        ordinal: u8,
+    ) -> Option<crate::pending::PendingDecision> {
         let (spaces, cost_good, cost_amount, max_per_turn) = self.public.players[player]
             .played_cards
             .iter()
@@ -1913,7 +1927,6 @@ impl Game {
         {
             return None;
         }
-        let ordinal = self.public.workers_placed[player] + 1;
         let key = crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
         if self.public.card_uses.get(&key).copied().unwrap_or(0) >= max_per_turn {
             return None;

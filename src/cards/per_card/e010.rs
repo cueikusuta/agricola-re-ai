@@ -632,7 +632,8 @@ mod tests {
         let step = game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"confirmed":true,"detail":Detail::Fence { pastures:vec![vec![3]] }}),
         }).unwrap();
-        assert!(matches!(step, Transition::Completed));
+        assert!(matches!(step, Transition::Completed),
+            "the B130 once-per-turn cap must not reoffer the sibling move under a new ordinal: {step:?}");
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.food, food - 1);
         assert_eq!(game.public.players[0].supply.grain, grain - 1);

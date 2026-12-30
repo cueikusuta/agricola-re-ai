@@ -1247,7 +1247,14 @@ impl Game {
         if resume.step != crate::pending::ChainStep::FinishPlacement
             && next.pending.is_none()
             && (will_harvest || next.stock_protector_offer(player, space, true).is_none())
-            && next.full_peasant_offer(player, space).is_none()
+            && if relocated {
+                completion.placement.as_ref().is_some_and(|placement| {
+                    next.full_peasant_offer_for_ordinal(player, space, placement.ordinal)
+                        .is_none()
+                })
+            } else {
+                next.full_peasant_offer(player, space).is_none()
+            }
             && next.junior_artist_offer(player, space).is_none()
         {
             use crate::cards::per_card_generated::c080;
