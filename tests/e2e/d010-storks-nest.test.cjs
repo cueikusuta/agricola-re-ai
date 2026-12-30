@@ -9,7 +9,6 @@ const {plainOccupation, richSetup} = require("./support/verify-batch19.cjs");
 
 test("D010: Stork's Nest offers an optional family growth at round end when rooms exceed people", {
   timeout: 360000,
-  todo: "帰宅フェイズの D010 任意家族増員が Web に提示されず、部屋が家族より多い状態でもラウンドを自動で通過する",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D010");
   const occupations = ["S1", "S2", "S3", "S4", "S5"];

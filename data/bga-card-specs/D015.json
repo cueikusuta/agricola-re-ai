@@ -115,8 +115,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Cost wood 2. Each time a clay (brick) room is built the owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. The trigger is when_buying (payment-time cost substitution), the substitution is optional, and the documented discount_cost cost_override for scope clay_room (brick_room in the V04 proposal table, renamed under the Issue #423 brick -> clay unification) (docs/bga-card-effect-vocabulary.md) replaces the derived-table discount; the D121 non-stacking rule listed there for this card is recorded. Resource name standardized brick -> clay. Migrated 2026-12-25 to src/cards/per_card/d015.rs (Issue #3551): definition moved verbatim from band_d.rs and single-card tests live with the file; build.rs collects it into all_per_card_definitions(), verified_band_d_cards() chains the id by exact id and verified_band_a_cards() drops it, so the registry still receives D015 exactly once. web_test failed: レンガの部屋の建設で D015 の代替費用（レンガ2・木材1・葦1）を選ぶ Web の導線が無く、通常費用（レンガ5・葦2）で建つ。"
+    "notes": "Cost wood 2. Each time a clay (brick) room is built the owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. The trigger is when_buying (payment-time cost substitution), the substitution is optional, and the documented discount_cost cost_override for scope clay_room (brick_room in the V04 proposal table, renamed under the Issue #423 brick -> clay unification) (docs/bga-card-effect-vocabulary.md) replaces the derived-table discount; the D121 non-stacking rule listed there for this card is recorded. Resource name standardized brick -> clay. Migrated 2026-12-25 to src/cards/per_card/d015.rs (Issue #3551): definition moved verbatim from band_d.rs and single-card tests live with the file; build.rs collects it into all_per_card_definitions(), verified_band_d_cards() chains the id by exact id and verified_band_a_cards() drops it, so the registry still receives D015 exactly once."
   }
 }
