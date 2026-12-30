@@ -55,6 +55,26 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
         let max_buys = player.supply.food.min(crate::harvest::A118_MAX_WOOD_BUYS);
         view["a118_wood_buys"] = json!(max_buys);
     }
+    if !player.c108_next_harvest_skip.armed {
+        if player.played_cards.iter().any(|id| id == "C034") && player.supply.reed >= 1 {
+            view["c034_reed_exchange_available"] = json!(true);
+        }
+        if player.played_cards.iter().any(|id| id == "C055") {
+            let mut options = Vec::new();
+            if player.supply.get(Good::Wood) >= 1 {
+                options.push((Good::Wood, 2_u32));
+            }
+            if player.supply.get(Good::Clay) >= 1 {
+                options.push((Good::Clay, 2_u32));
+            }
+            if player.supply.get(Good::Stone) >= 1 {
+                options.push((Good::Stone, 3_u32));
+            }
+            if !options.is_empty() {
+                view["c055_convert_options"] = json!(options);
+            }
+        }
+    }
     view
 }
 
@@ -232,6 +252,9 @@ pub struct Session {
     clock: crate::game_clock::GameClock,
     // A fresh epoch invalidates work forms from before new game or restore.
     clock_match_id: u64,
+    // C041/C054 harvest SpendResource offers already applied in the Web
+    // session, keyed by card id and the harvest round.
+    harvest_spend_done: Vec<(String, u8)>,
 }
 
 const STALE_TIMED_WORK: &str = "手番が変わりました。現在の盤面から手を選び直してください。";
@@ -3800,6 +3823,12 @@ fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> 
     }))
 }
 
+const HARVEST_SPEND_DECISION_ID_BASE: u64 = 0x5EED_0000;
+
+fn harvest_spend_decision_id(round: u8) -> u64 {
+    HARVEST_SPEND_DECISION_ID_BASE + u64::from(round)
+}
+
 fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -3853,6 +3882,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("A056", "optional_exchange")
             | ("A138", "optional_food_per_person_and_good")
             | ("C154", "buy_bonus_point")
+            | ("C036", "space_return_or_place_exchange")
     ) {
         return None;
     }
@@ -3875,6 +3905,9 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "food_per_person": payload.get("food_per_person"),
         "bonus_good": payload.get("bonus_good"),
         "bonus_amount": payload.get("bonus_amount"),
+        "place_on_space": payload.get("place_on_space"),
+        "gain_goods": payload.get("gain_goods"),
+        "gain_bonus_points": payload.get("gain_bonus_points"),
     }))
 }
 
@@ -6470,6 +6503,7 @@ impl Session {
             draft: None,
             clock,
             clock_match_id: next_clock_match_id(),
+            harvest_spend_done: Vec::new(),
         };
         session.advance_cpu()?;
         Ok(session)
@@ -7665,6 +7699,85 @@ impl Session {
             && self.game.log.events.iter().all(|event| event.player != Some(0))
     }
 
+    /// Resolve the Web-only optional harvest SpendResource offers (C054 in the
+    /// pre-feeding harvest stage, C041 after the feeding phase). The engine
+    /// executes these plan-driven from `FeedingPlan::spend_choices`; the Web
+    /// presents the printed exchange as a decision and applies the chosen
+    /// option to the live state immediately.
+    fn harvest_spend_offer_resolved(
+        &self,
+    ) -> Option<(String, Vec<crate::cards::ResolvedSpendOption>, bool)> {
+        let (card_id, trigger, quote) = match &self.pending {
+            Some(PendingHarvest::Feeding(action)) => {
+                let (preview, _, _) = action.feeding_preview_with_receipts(&self.game).ok()?;
+                (
+                    "C054",
+                    crate::cards::SpendResourceTrigger::HarvestFieldPhase,
+                    preview.players.first()?.clone(),
+                )
+            }
+            Some(PendingHarvest::Breeding(action, feeding)) => {
+                let preview = action.preview(&self.game, Some(feeding)).ok()?;
+                (
+                    "C041",
+                    crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                    preview.players.first()?.clone(),
+                )
+            }
+            _ => return None,
+        };
+        let owner = self.game.public.players.first()?;
+        if owner.c108_next_harvest_skip.armed
+            || !owner.played_cards.iter().any(|id| id.as_str() == card_id)
+        {
+            return None;
+        }
+        let round = self.game.public.round;
+        if self
+            .harvest_spend_done
+            .iter()
+            .any(|(done_card, done_round)| done_card.as_str() == card_id && *done_round == round)
+        {
+            return None;
+        }
+        let definition = self.game.card_set.definition(card_id)?;
+        for effect in &definition.effects {
+            let crate::cards::CardEffect::SpendResource {
+                trigger: effect_trigger,
+                options,
+                optional,
+            } = effect
+            else {
+                continue;
+            };
+            if *effect_trigger != trigger {
+                continue;
+            }
+            let resolved: Vec<_> = options
+                .iter()
+                .map(|option| option.resolve(&quote, None))
+                .filter(|option| option.is_affordable(&quote))
+                .collect();
+            if resolved.is_empty() {
+                return None;
+            }
+            return Some((card_id.to_string(), resolved, *optional));
+        }
+        None
+    }
+
+    fn harvest_spend_offer(&self) -> Option<Value> {
+        let (card_id, options, optional) = self.harvest_spend_offer_resolved()?;
+        Some(json!({
+            "type": "spend_resource",
+            "player": 0,
+            "source_card": card_id,
+            "decision_id": harvest_spend_decision_id(self.game.public.round),
+            "options": options,
+            "optional": optional,
+        }))
+    }
+
     /// C064 穀物蒸留酒製造所's optional round-start choice is recorded ahead
     /// of the round (the round-start dispatcher cannot pause). Offer the
     /// upcoming round's pay/skip decision while the owner can still answer.
@@ -8512,7 +8625,9 @@ impl Session {
             }),
         };
         let decision = match decision {
-            None => self.c064_plan_offer(),
+            None => self
+                .harvest_spend_offer()
+                .or_else(|| self.c064_plan_offer()),
             other => other,
         };
         let straw_hat_owner = self.game.pending().is_some_and(|pending| {
@@ -8795,6 +8910,24 @@ impl Session {
                     .map(|(preview, c070_receipt, vegetable_receipt)| {
                         let owner = &preview.players[0];
                         let mut hints = feeding_hints_for_owner(owner);
+                        if let Some(pre_field) = pre_field_owner.as_ref() {
+                            if self.game.card_set.definition("C063").is_some()
+                                && pre_field.played_cards.iter().any(|id| id == "C063")
+                                && !pre_field.c108_next_harvest_skip.armed
+                                && pre_field.supply.grain >= 1
+                                && pre_field.farm.iter().any(|cell| {
+                                    matches!(
+                                        &cell.tile,
+                                        crate::model::Tile::Field {
+                                            crop: Some(crate::model::Crop::Grain),
+                                            remaining
+                                        } if *remaining > 0
+                                    )
+                                })
+                            {
+                                hints["c063_brew_available"] = json!(true);
+                            }
+                        }
                         if c070_receipt > 0 {
                             hints["c070_harvested_vegetables"] = json!(c070_receipt);
                         }
@@ -9803,6 +9936,7 @@ impl Session {
         }
         self.game = game;
         self.clock_match_id = next_clock_match_id();
+        self.harvest_spend_done.clear();
         self.mcts = mcts;
         self.budget = budget as usize;
         // Restore the saved clock when present. A legacy save without a
@@ -9909,6 +10043,7 @@ impl Session {
             draft: None,
             clock,
             clock_match_id: next_clock_match_id(),
+            harvest_spend_done: Vec::new(),
         };
         next.advance_cpu()?;
         *self = next;
@@ -11334,6 +11469,43 @@ impl Session {
             };
             self.game.public.players[0].record_round_start_plan("C064", round, choice);
             return Ok(());
+        }
+        if let Some(offer) = self.harvest_spend_offer() {
+            if input.get("decision_id").and_then(Value::as_u64)
+                == offer.get("decision_id").and_then(Value::as_u64)
+            {
+                let Some((card_id, options, optional)) = self.harvest_spend_offer_resolved() else {
+                    return Err("現在の収穫の資源交換ではありません。".into());
+                };
+                let option_index: Option<usize> = match input.get("option_index") {
+                    None => return Err("提示された資源交換を選ぶか、辞退してください。".into()),
+                    Some(Value::Null) => None,
+                    Some(value) => Some(
+                        value
+                            .as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .ok_or("提示された資源交換を選んでください。")?,
+                    ),
+                };
+                if option_index.is_some_and(|index| index >= options.len()) {
+                    return Err("提示された資源交換を選んでください。".into());
+                }
+                if option_index.is_none() && !optional {
+                    return Err("この資源交換は辞退できません。".into());
+                }
+                if let Some(index) = option_index {
+                    let option = options[index].clone();
+                    let card_set = self.game.card_set.clone();
+                    crate::card_events::apply_resolved_spend_option(
+                        &mut self.game.public.players[0],
+                        &option,
+                        &card_set,
+                    )?;
+                }
+                self.harvest_spend_done
+                    .push((card_id, self.game.public.round));
+                return Ok(());
+            }
         }
         if let Some(PendingHarvest::OccupationPurchase {
             prior,

@@ -8,7 +8,6 @@ const {
 
 test("C054: Market Stall is paid with a supply stable and offers 1 grain plus 1 fence for 5 food after the field phase", {
   timeout: 240000,
-  todo: "C054 can be played with a supply stable, but the optional harvest field-phase spend_resource decision is not offered by the Web",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C054", {food: 20, grain: 3});
   const ctx = await start(t, {
@@ -29,12 +28,12 @@ test("C054: Market Stall is paid with a supply stable and offers 1 grain plus 1 
 
   let reached = false;
   for (let step = 0; step < 400 && !reached; step++) {
-    assert.equal(view.decision, null, "no unexpected decision before the harvest field phase");
     if (view.public.finished) break;
     if (view.harvest) {
       reached = true;
       break;
     }
+    assert.equal(view.decision, null, "no unexpected decision before the harvest field phase");
     const action = safe(view);
     assert.ok(action, `no quiet action at round ${view.public.round}`);
     view = await api("/api/play", {space: action[0], detail: action[1]});

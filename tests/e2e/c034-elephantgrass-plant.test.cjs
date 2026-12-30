@@ -3,13 +3,12 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  confirmHarvestUi, driveUntil, openHarvestEditor, playMinor, playOccupation, reachFeeding,
-  safe, saveReload, setupOccupation, start,
+  confirmHarvestUi, driveUntil, finishHarvest, openHarvestEditor, playMinor, playOccupation,
+  reachFeeding, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch15.cjs");
 
 test("C034: Elephantgrass Plant offers to exchange 1 reed for 1 bonus point after harvest", {
   timeout: 240000,
-  todo: "the Web feeding form has no control for C034's post-harvest reed-for-bonus-point exchange; the harvest plan never sends c034_reed_exchange",
 }, async t => {
   const setupA = setupOccupation("E2E_SETUP_C034A", {food: 20, clay: 3, stone: 2, reed: 4});
   const setupB = setupOccupation("E2E_SETUP_C034B", {});
@@ -37,7 +36,8 @@ test("C034: Elephantgrass Plant offers to exchange 1 reed for 1 bonus point afte
   const before = view.public.players[0].bonus_points ?? 0;
   const confirmed = await confirmHarvestUi(page);
   assert.equal(confirmed.ok, true, confirmed.text);
-  const after = confirmed.view.public.players[0];
+  view = await finishHarvest(api, confirmed.view);
+  const after = view.public.players[0];
   assert.equal(after.bonus_points ?? 0, before + 1, "C034 grants 1 bonus point for 1 reed");
   assert.equal(after.supply.reed, view.public.players[0].supply.reed - 1, "1 reed is paid");
 

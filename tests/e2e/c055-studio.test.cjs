@@ -3,13 +3,12 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  confirmHarvestUi, driveUntil, openHarvestEditor, playMinor, playOccupation, reachFeeding,
-  safe, saveReload, setupOccupation, start,
+  confirmHarvestUi, driveUntil, finishHarvest, openHarvestEditor, playMinor, playOccupation,
+  reachFeeding, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch15.cjs");
 
 test("C055: Studio offers to turn wood or clay into 2 food or stone into 3 food in the feeding phase", {
   timeout: 240000,
-  todo: "the Web feeding form has no control for C055's wood/clay/stone conversion; the harvest plan never sends c055_convert",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C055", {food: 20, clay: 3, reed: 3, wood: 2, stone: 2});
   const ctx = await start(t, {
@@ -32,7 +31,8 @@ test("C055: Studio offers to turn wood or clay into 2 food or stone into 3 food 
   const before = view.public.players[0].supply;
   const confirmed = await confirmHarvestUi(page);
   assert.equal(confirmed.ok, true, confirmed.text);
-  const after = confirmed.view.public.players[0].supply;
+  view = await finishHarvest(api, confirmed.view);
+  const after = view.public.players[0].supply;
   assert.notDeepEqual({wood: after.wood, food: after.food}, {wood: before.wood, food: before.food},
     "C055 converts one resource into food");
 

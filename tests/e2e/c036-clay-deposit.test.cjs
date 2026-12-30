@@ -12,11 +12,8 @@ function quietPick(v) {
   return space ? [space, "None"] : null;
 }
 
-// Known Web gap: after using Clay Pit, the engine's optional C036 offer is
-// not presented by the Web; the play response returns decision null.
 test("C036: Clay Deposit offers 1 clay for 1 bonus point after using Clay Pit and returns the clay to the space", {
   timeout: 180000,
-  todo: "C036's optional clay-for-bonus-point offer after Clay Pit is not presented by the Web; the play response returns decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C036", {food: 20});
   const ctx = await start(t, {
