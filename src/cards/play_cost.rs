@@ -1466,6 +1466,21 @@ fn prerequisites_met_in_context(
             return false;
         }
     }
+    // E036 ハーブ園 (Herbal Garden): "From now on, at least one of your
+    // pastures must contain no animals." Require an empty pasture at play
+    // time so playing the card cannot immediately violate its invariant
+    // (data/bga-card-tests/E036.json E036-violation).
+    if card.effects.iter().any(|effect| {
+        matches!(
+            effect,
+            CardEffect::Passive {
+                rule: PassiveRule::RequireEmptyPasture
+            }
+        )
+    }) && !player.pastures.iter().any(|pasture| pasture.quantity == 0)
+    {
+        return false;
+    }
     if player.played_cards.iter().any(|id| id == "D025") {
         use crate::multi_role_card_ops::CardRole;
         return [

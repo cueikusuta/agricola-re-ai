@@ -2746,6 +2746,7 @@ mod passive_cards_tests {
         }
         let mut p = Player::new(0, 0);
         p.supply.wood = 5;
+        crate::engine::build_pastures_with_plan(&mut p, &[vec![2]], None, None).unwrap();
         activate("E036", &mut p);
         assert_eq!(
             p.must_have_empty_pasture, 1,

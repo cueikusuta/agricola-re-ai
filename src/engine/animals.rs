@@ -95,6 +95,24 @@ pub fn place_animals(
     if plan.cook > 0 && cook_value(p, plan.animal).is_none() {
         return Err("cannot cook without improvement".into());
     }
+    // E036 ハーブ園: reject placements that would leave fewer than the
+    // required number of empty pastures before mutating any player field.
+    if p.must_have_empty_pasture > 0 && !p.pastures.is_empty() {
+        let filling: BTreeSet<u8> = plan
+            .to_pastures
+            .iter()
+            .filter(|(_, qty)| *qty > 0)
+            .map(|(id, _)| *id)
+            .collect();
+        let empty_after = p
+            .pastures
+            .iter()
+            .filter(|past| past.quantity == 0 && !filling.contains(&past.id))
+            .count() as u32;
+        if empty_after < p.must_have_empty_pasture {
+            return Err("herbal garden: a pasture must stay empty".into());
+        }
+    }
     // D036 品種登録 (Breed Registry): animals taken from a market space are
     // gained outside the breeding phase, and cooking here converts them to food.
     // Breeding-phase gains flow through a different path and stay untracked.
@@ -300,6 +318,12 @@ pub(crate) fn rearrange_animals(
         .any(|q| q.quantity > p.pasture_capacity(q))
     {
         return Err("pasture overflow".into());
+    }
+    if p.must_have_empty_pasture > 0 && !p.pastures.is_empty() {
+        let empty = p.pastures.iter().filter(|q| q.quantity == 0).count() as u32;
+        if empty < p.must_have_empty_pasture {
+            return Err("herbal garden: a pasture must stay empty".into());
+        }
     }
     Ok(())
 }

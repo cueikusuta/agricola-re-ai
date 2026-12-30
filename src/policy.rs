@@ -263,14 +263,28 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
         plan.pet = true;
         remaining -= 1;
     }
+    let mut remaining_empty = p
+        .pastures
+        .iter()
+        .filter(|pasture| pasture.quantity == 0)
+        .count() as u32;
     for pasture in &p.pastures {
         if remaining == 0 {
             break;
+        }
+        if p.must_have_empty_pasture > 0
+            && pasture.quantity == 0
+            && remaining_empty <= p.must_have_empty_pasture
+        {
+            continue;
         }
         if pasture.animal.is_none() || pasture.animal == Some(animal) {
             let free = p.pasture_capacity(pasture) - pasture.quantity;
             let add = remaining.min(free);
             if add > 0 {
+                if pasture.quantity == 0 {
+                    remaining_empty -= 1;
+                }
                 plan.to_pastures.push((pasture.id, add));
                 remaining -= add
             }

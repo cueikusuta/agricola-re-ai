@@ -445,7 +445,7 @@ pub(crate) fn build_pastures_with_plan_on_space(
     // C016's one-shot discount must survive a rejected fencing choice. The
     // ordinary builder can fail after payment/occupancy checks, so discard
     // all trial changes when that card's discount is active.
-    if p.free_field_fences_once {
+    if p.free_field_fences_once || p.must_have_empty_pasture > 0 {
         let mut trial = p.clone();
         build_pastures_inner(
             &mut trial,
@@ -684,6 +684,16 @@ fn build_pastures_inner(
     for pasture in &p.pastures {
         if pasture.quantity > p.pasture_capacity(pasture) {
             return Err("overfull pasture after fencing".into());
+        }
+    }
+    if p.must_have_empty_pasture > 0 && !p.pastures.is_empty() {
+        let empty = p
+            .pastures
+            .iter()
+            .filter(|pasture| pasture.quantity == 0)
+            .count() as u32;
+        if empty < p.must_have_empty_pasture {
+            return Err("herbal garden: a pasture must stay empty".into());
         }
     }
     let afterward = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));

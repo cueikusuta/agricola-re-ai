@@ -19,6 +19,7 @@ pub(crate) fn auto_animal_plan(
     };
     let mut remaining = amount;
     // 1. Pastures that already hold this species (or are empty), up to capacity.
+    let mut remaining_empty = p.pastures.iter().filter(|past| past.quantity == 0).count() as u32;
     for past in &p.pastures {
         if remaining == 0 {
             break;
@@ -26,9 +27,18 @@ pub(crate) fn auto_animal_plan(
         if past.animal.is_some() && past.animal != Some(animal) {
             continue;
         }
+        if p.must_have_empty_pasture > 0
+            && past.quantity == 0
+            && remaining_empty <= p.must_have_empty_pasture
+        {
+            continue;
+        }
         let free = p.pasture_capacity(past).saturating_sub(past.quantity);
         if free > 0 {
             let take = free.min(remaining);
+            if past.quantity == 0 {
+                remaining_empty -= 1;
+            }
             plan.to_pastures.push((past.id, take));
             remaining -= take;
         }

@@ -804,7 +804,9 @@ mod p1_2_repro_tests {
         for players in [2usize, 3, 4] {
             let live_mechanism_cards: Vec<_> = new_mechanism_card_definitions(players)
                 .into_iter()
-                .filter(|card| matches!(card.id.as_str(), "A040" | "B030" | "B038" | "B100"))
+                .filter(|card| {
+                    matches!(card.id.as_str(), "A040" | "B030" | "B038" | "B100" | "E036")
+                })
                 .collect();
             insert_cards(players, &live_mechanism_cards);
         }

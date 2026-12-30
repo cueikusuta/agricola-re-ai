@@ -87,6 +87,16 @@ impl BreedingPlan {
                         && pasture.quantity < preview.pasture_capacity(pasture)
                 })
                 .or_else(|| {
+                    let empty = preview
+                        .pastures
+                        .iter()
+                        .filter(|pasture| pasture.quantity == 0)
+                        .count() as u32;
+                    if preview.must_have_empty_pasture > 0
+                        && empty <= preview.must_have_empty_pasture
+                    {
+                        return None;
+                    }
                     preview.pastures.iter().find(|pasture| {
                         pasture.animal.is_none()
                             && pasture.quantity < preview.pasture_capacity(pasture)
@@ -230,6 +240,16 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
             }
             if pasture.quantity >= player.pasture_capacity(pasture) {
                 return Err("birth exceeds pasture capacity".into());
+            }
+            if player.must_have_empty_pasture > 0 && pasture.quantity == 0 {
+                let empty = player
+                    .pastures
+                    .iter()
+                    .filter(|item| item.quantity == 0)
+                    .count() as u32;
+                if empty <= player.must_have_empty_pasture {
+                    return Err("herbal garden: a pasture must stay empty".into());
+                }
             }
             let target = &mut player.pastures[index];
             target.quantity += 1;
