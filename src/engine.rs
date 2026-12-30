@@ -4489,10 +4489,7 @@ impl Game {
         // occupation cost or on-play effects are applied. Answering resumes
         // the stored BeforeWork action; non-Web paths retain the established
         // post-play offer path.
-        if (allow_pause || matches!(resolution, WorkResolution::LiveWebRoundBoundary))
-            && next.pending.is_none()
-            && !B109_PRE_OFFER_VALIDATION.with(|flag| flag.get())
-        {
+        if next.pending.is_none() && !B109_PRE_OFFER_VALIDATION.with(|flag| flag.get()) {
             let new_occupation = match &action.detail {
                 Detail::PlayOccupation { card_id }
                 | Detail::PlayOccupationChoice { card_id, .. }
@@ -4564,7 +4561,7 @@ impl Game {
                                 payload,
                             );
                             crate::a144_milestone::settle(&mut next, &a144_before);
-                            return self.commit_before_work_pause_decision(
+                            let paused = self.commit_before_work_pause_decision(
                                 next,
                                 Box::new(decision),
                                 player,
@@ -4576,7 +4573,13 @@ impl Game {
                                 0,
                                 before,
                                 record,
-                            );
+                            )?;
+                            if allow_pause
+                                || matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                            {
+                                return Ok(paused);
+                            }
+                            return self.finish_automatic_work_choices(paused, resolution, policy);
                         }
                     }
                 }
