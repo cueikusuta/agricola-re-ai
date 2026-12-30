@@ -612,12 +612,12 @@ impl Game {
         let action = first.as_ref().unwrap_or(action);
         let committed = !matches!(mode, PostWorkMode::HarvestPreview { .. });
         let worker_ordinal = match mode {
-            PostWorkMode::Relocated(ordinal) => ordinal,
+            PostWorkMode::Relocated(ordinal, _) => ordinal,
             _ => self.public.workers_placed[player] + 1,
         };
         let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
         {
-            PostWorkMode::Relocated(_) => (true, None, None, None),
+            PostWorkMode::Relocated(_, allow_pause) => (allow_pause, None, None, None),
             PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
             PostWorkMode::HarvestPreview {
                 fireplace_choice,

@@ -650,6 +650,11 @@ pub enum ExtraHomeAction {
         grain: u32,
         allow_field_grain: bool,
     },
+    /// A058 アスパラガスナイフ / A070 掘り取り機: take 1 vegetable from the
+    /// planted vegetable field at `cell` (the option's `gain_goods` /
+    /// `gain_points` carry the printed reward). Appended at the enum tail so
+    /// existing tagged payloads stay byte-identical.
+    TakeFieldVegetable { cell: usize },
 }
 
 /// Concrete effect of using an action space without placing a worker (D018 Steam Plow).
@@ -1128,6 +1133,83 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     discard_all_clay: false,
                                 })
                                 .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
+                            allow_decline: true,
+                        }
+                    }
+                    // A058 アスパラガスナイフ: rounds 8, 10 and 12 only; the
+                    // owner picks one planted vegetable field (or declines)
+                    // and exchanges its vegetable for 3 food + 1 bonus point.
+                    CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+                        if !crate::field_crop_ops::A058_ROUNDS.contains(&game.public.round) {
+                            continue;
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(cell, slot)| match slot.tile {
+                                Tile::Field {
+                                    crop: Some(Crop::Vegetable),
+                                    remaining,
+                                } if remaining >= 1 => Some(ReturningHomeChoiceOption {
+                                    label: format!(
+                                        "畑{}の野菜1を食料3とボーナス1点に交換",
+                                        cell + 1
+                                    ),
+                                    cost: BTreeMap::new(),
+                                    gain_goods: BTreeMap::from([(Good::Food, 3)]),
+                                    gain_points: 1,
+                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable {
+                                        cell,
+                                    }),
+                                    workerless_space: None,
+                                    discard_all_clay: false,
+                                }),
+                                _ => None,
+                            })
+                            .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
+                            allow_decline: true,
+                        }
+                    }
+                    // A070 掘り取り機: at the end of each non-harvest round
+                    // the owner picks one planted vegetable field (or
+                    // declines) and moves its vegetable to the supply.
+                    CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                        if HARVEST_ROUNDS.contains(&game.public.round) {
+                            continue;
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(cell, slot)| match slot.tile {
+                                Tile::Field {
+                                    crop: Some(Crop::Vegetable),
+                                    remaining,
+                                } if remaining >= 1 => Some(ReturningHomeChoiceOption {
+                                    label: format!("畑{}から野菜1を収入に移す", cell + 1),
+                                    cost: BTreeMap::new(),
+                                    gain_goods: BTreeMap::from([(Good::Vegetable, 1)]),
+                                    gain_points: 0,
+                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable {
+                                        cell,
+                                    }),
+                                    workerless_space: None,
+                                    discard_all_clay: false,
+                                }),
+                                _ => None,
+                            })
+                            .collect();
                         if options.is_empty() {
                             continue;
                         }
@@ -2432,6 +2514,19 @@ fn apply_extra_action(
                 return Err("special breed requires an eligible animal and payable grain".into());
             }
         }
+        ExtraHomeAction::TakeFieldVegetable { cell } => {
+            if !matches!(
+                player.farm.get(*cell).map(|slot| slot.tile),
+                Some(Tile::Field {
+                    crop: Some(Crop::Vegetable),
+                    remaining,
+                }) if remaining >= 1
+            ) {
+                return Err(format!("cell {cell} is not a planted vegetable field"));
+            }
+            crate::field_crop_ops::pop_crop(&mut player.farm, *cell, 1)
+                .map_err(|e| format!("cannot take a vegetable from field {cell}: {e}"))?;
+        }
     }
     public
         .returning_home
@@ -2773,6 +2868,31 @@ fn execute_sorted_queue(
                 allow_decline,
             } => {
                 let owner = effect.owner;
+                // Recompute field-vegetable options at execution: an earlier
+                // choice in this same queue (A058/A070 together) may have
+                // taken the last vegetable from a field that was planted
+                // when the option list was frozen.
+                let options: Vec<ReturningHomeChoiceOption> = options
+                    .iter()
+                    .filter(|opt| match &opt.extra_action {
+                        Some(ExtraHomeAction::TakeFieldVegetable { cell }) => matches!(
+                            game.public
+                                .players
+                                .get(owner)
+                                .and_then(|player| player.farm.get(*cell))
+                                .map(|slot| slot.tile),
+                            Some(Tile::Field {
+                                crop: Some(Crop::Vegetable),
+                                remaining,
+                            }) if remaining >= 1
+                        ),
+                        _ => true,
+                    })
+                    .cloned()
+                    .collect();
+                if options.is_empty() {
+                    continue;
+                }
                 let owned_clay = game
                     .public
                     .count_owned_good_including_card_storage(owner, Good::Clay);
@@ -2791,9 +2911,14 @@ fn execute_sorted_queue(
                     continue;
                 }
                 let remaining = effects[idx + 1..].to_vec();
+                let mut effect = effect.clone();
+                effect.op = ReturningHomeOp::Choice {
+                    options,
+                    allow_decline: *allow_decline,
+                };
                 let decision = build_returning_home_pending(
                     game,
-                    effect,
+                    &effect,
                     stage,
                     remaining,
                     already_applied_count,
@@ -3035,7 +3160,7 @@ pub fn apply_returning_home_resolution(
                 owner,
                 &second,
                 &before,
-                crate::engine::PostWorkMode::Relocated(ordinal),
+                crate::engine::PostWorkMode::Relocated(ordinal, true),
                 &goods,
                 &animals,
             )?;

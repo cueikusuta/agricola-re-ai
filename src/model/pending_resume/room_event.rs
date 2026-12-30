@@ -532,7 +532,7 @@ impl Game {
                     // commits the moved person there exactly once.
                     if pending.is_full_peasant_offer() {
                         if let Err(error) =
-                            self.apply_b130_full_peasant(player, &mut completion, &resolution)
+                            self.apply_b130_full_peasant(player, &mut completion, &resolution, parent.is_some())
                         {
                             *self = state_snapshot;
                             return Err(error);
@@ -543,7 +543,7 @@ impl Game {
                     // Laborer is vacated exactly once.
                     if pending.is_junior_artist_offer() {
                         if let Err(error) =
-                            self.apply_b152_junior_artist(player, &mut completion, &resolution)
+                            self.apply_b152_junior_artist(player, &mut completion, &resolution, parent.is_some())
                         {
                             *self = state_snapshot;
                             return Err(error);

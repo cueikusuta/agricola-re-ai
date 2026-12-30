@@ -200,13 +200,11 @@ pub(super) fn resolve_misc_effects(
         CardEffect::NonHarvestRoundEndBakeBread => {
             handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
         }
-        // A070 掘り取り機: the condition scan
-        // (`round_phase_condition_holds`) already gated the non-harvest
-        // round end and the planted-vegetable source; the handler only
-        // lifts via the shared card helper.
-        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
-            handle_non_harvest_round_end_move_field_vegetable_to_supply(ctx, trigger_data)?
-        }
+        // A070 掘り取り機: the printed optional field choice is offered by
+        // the resumable round-end queue (`returning_home::
+        // scheduled_round_end_effects`), never by the non-pausing round-end
+        // scan, so this arm is a no-op.
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => EffectResult::Resolved,
         CardEffect::NonHarvestRoundEndFoodDebt => {
             if ctx.player.supply.food > 0 {
                 ctx.player.supply.pay(Good::Food, 1)?;
@@ -219,9 +217,11 @@ pub(super) fn resolve_misc_effects(
             }
             EffectResult::Resolved
         }
-        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
-            handle_non_harvest_round_end_take_vegetable_from_field_exchange(ctx, trigger_data)?
-        }
+        // A058 アスパラガスナイフ: the printed optional returning-home field
+        // choice is offered by the resumable round-end queue
+        // (`returning_home::scheduled_round_end_effects`), so this scan arm
+        // stays a no-op.
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => EffectResult::Resolved,
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the
         // handler only picks the printed tier for the round and grants it.

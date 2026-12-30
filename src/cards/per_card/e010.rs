@@ -422,4 +422,202 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn e010_b152_moves_the_same_committed_person_again_and_replays() {
+        let mut set = card_set_for_game(4, true);
+        let named = [CARD, "B152"];
+        set.definitions
+            .sort_by_key(|c| !named.contains(&c.id.as_str()));
+        let mut hands = vec![Vec::new(); 4];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(deck.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 4,
+            seed: 3594,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        for (space, detail) in [
+            (Space::ReedBank, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Lessons, Detail::PlayOccupation { card_id: "B152".into() }),
+            (Space::Grove, Detail::None),
+            (Space::Hollow, Detail::None),
+            (Space::ResourceMarket, Detail::None),
+            (Space::MeetingPlace, Detail::PlayMinor { card_id: CARD.into() }),
+            (Space::Forest, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Grove, Detail::None),
+            (Space::Hollow, Detail::None),
+            (Space::ResourceMarket, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.active_player, 0);
+        for (space, detail) in [
+            (Space::Farmland, Detail::Plow { cell: 2 }),
+            (Space::Forest, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Grove, Detail::None),
+            (Space::Hollow, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        game.apply_with_decisions(Action {
+            space: Space::ResourceMarket,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let food = game.public.players[0].supply.food;
+        let theater = game.public.accumulations[&Space::TravelingPlayers];
+        let quota = game.public.work_quota.clone();
+        let step = game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"action":"accept","space":Space::DayLaborer}),
+        }).unwrap();
+        assert!(matches!(step, Transition::Paused(p) if p.is_junior_artist_offer()));
+        assert_eq!(game.public.workers_placed, quota);
+        assert_eq!(game.public.players[0].supply.food, food + 2);
+        assert_eq!(game.public.space_occupancy_ledger.occupant_count(Space::DayLaborer), 1);
+        assert_eq!(game.public.space_occupancy_ledger.occupant_count(Space::Farmland), 0);
+        let saved = game.save_json().unwrap();
+        let mut game = Game::load_json(&saved).unwrap();
+        let bad = game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed":true,"target_space":Space::Forest}),
+        });
+        assert!(bad.is_err());
+        assert_eq!(game.save_json().unwrap(), saved);
+        let mut decline = game.clone();
+        decline.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed":false}),
+        }).unwrap();
+        assert_eq!(decline.public.round, 4);
+        assert_eq!(decline.public.players[0].supply.food, food + 2);
+        let step = game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed":true,"target_space":Space::TravelingPlayers}),
+        }).unwrap();
+        assert!(matches!(step, Transition::Completed));
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.players[0].supply.food, food + 2 - 1 + theater);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            set,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        ).unwrap();
+        assert_eq!(replay.public, game.public);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    }
+
+    #[test]
+    fn e010_b130_relocation_keeps_one_worker_and_one_payment() {
+        use crate::model::RoundCard;
+        let mut set = card_set_for_game(4, true);
+        let named = [CARD, "B130"];
+        set.definitions
+            .sort_by_key(|c| !named.contains(&c.id.as_str()));
+        let mut hands = vec![Vec::new(); 4];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(deck.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        // Find an actual seeded round deck exposing both printed spaces in
+        // R3; never rewrite the deck or place resources/workers directly.
+        let (config, mut game) = (1..=96).find_map(|seed| {
+            let config = Config {
+                players: 4,
+                seed,
+                additional_action_space_enabled: false,
+            };
+            let game = Game::with_cards_and_hands_with_start_player(
+                config.clone(), set.clone(), hands.clone(), 0,
+            ).unwrap();
+            let first_three: Vec<_> = game.public.revealed.iter().copied()
+                .chain(game.hidden_round_deck.iter().rev().take(2).copied()).collect();
+            (first_three.contains(&RoundCard::Fencing)
+                && first_three.contains(&RoundCard::GrainUtilization))
+                .then_some((config, game))
+        }).expect("a seeded round deck with Fencing and Grain Utilization in R3");
+        for (space, detail) in [
+            (Space::ReedBank, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Lessons, Detail::PlayOccupation { card_id: "B130".into() }),
+            (Space::Grove, Detail::None),
+            (Space::Hollow, Detail::None),
+            (Space::ResourceMarket, Detail::None),
+            (Space::MeetingPlace, Detail::PlayMinor { card_id: CARD.into() }),
+            (Space::GrainSeeds, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Grove, Detail::None),
+            (Space::Hollow, Detail::None),
+            (Space::Farmland, Detail::Plow { cell: 2 }),
+            (Space::Forest, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Grove, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 3);
+        game.apply_with_decisions(Action {
+            space: Space::Hollow, detail: Detail::None,
+        }).unwrap();
+        let food = game.public.players[0].supply.food;
+        let grain = game.public.players[0].supply.grain;
+        let wood = game.public.players[0].supply.wood;
+        assert!(wood >= 4);
+        let quota = game.public.work_quota.clone();
+        let step = game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"action":"accept","space":Space::GrainUtilization,
+                "detail":Detail::Sow { plantings: vec![crate::engine::Plant {
+                    cell: 2, crop: crate::model::Crop::Grain, extra: false,
+                }], bake:0 }}),
+        }).unwrap();
+        assert!(matches!(step, Transition::Paused(p) if p.is_full_peasant_offer()));
+        assert_eq!(game.public.workers_placed, quota);
+        assert_eq!(game.public.players[0].supply.grain, grain - 1);
+        assert_eq!(game.public.space_occupancy_ledger.occupant_count(Space::GrainUtilization), 1);
+        let saved = game.save_json().unwrap();
+        let mut game = Game::load_json(&saved).unwrap();
+        let step = game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed":true,"detail":Detail::Fence { pastures:vec![vec![3]] }}),
+        }).unwrap();
+        assert!(matches!(step, Transition::Completed));
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.players[0].supply.food, food - 1);
+        assert_eq!(game.public.players[0].supply.grain, grain - 1);
+        assert_eq!(game.public.players[0].supply.wood, wood - 4);
+        let replay = Game::replay_with_setup_and_start_player(
+            config, set, Some(hands), Some(0), &game.log.events,
+        ).unwrap();
+        assert_eq!(replay.public, game.public);
+    }
+
 }

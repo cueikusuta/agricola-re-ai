@@ -2120,6 +2120,51 @@ impl Game {
         Ok(())
     }
 
+    /// Move a worker already relocated by E010 through a B130/B152 follow-up.
+    /// The round's original placement ordinal, history and both occupancy
+    /// views must agree before and after the move. Never commit another worker.
+    fn move_straw_hat_followup_worker(
+        &mut self,
+        player: usize,
+        completion: &crate::pending::WorkCompletion,
+        target: Space,
+    ) -> Result<u8, String> {
+        let source = completion.action.space;
+        let ordinal = completion
+            .placement
+            .as_ref()
+            .ok_or("missing Straw Hat placement ordinal")?
+            .ordinal;
+        let owns_source = self.public.round_placement_history.records.iter().rev().find(|r| {
+            r.player == player && r.currently_occupies(source)
+        }).is_some_and(|r| r.player_ordinal == ordinal);
+        if !owns_source
+            || self.public.space_occupant_owner.get(&source) != Some(&player)
+            || self.public.space_occupancy_ledger.occupant_count(source) != 1
+        {
+            return Err("invalid committed Straw Hat follow-up worker".into());
+        }
+        crate::worker_relocation::relocate_worker(
+            &mut self.public,
+            player,
+            source,
+            target,
+            crate::worker_relocation::WorkerRelocationMode::MoveAndVacate {
+                ignore_occupancy: false,
+            },
+        )?;
+        self.public.space_occupancy_ledger.move_latest_worker(source, target, player);
+        if self.public.space_occupancy_ledger.occupant_count(target) != 1
+            || self.public.space_occupant_owner.get(&target) != Some(&player)
+            || !self.public.round_placement_history.records.iter().any(|r| {
+                r.player == player && r.player_ordinal == ordinal && r.currently_occupies(target)
+            })
+        {
+            return Err("invalid relocated Straw Hat follow-up worker".into());
+        }
+        Ok(ordinal)
+    }
+
     /// B130 汎農 (Full Peasant), confirmed follow-up: pay the printed food,
     /// execute the sibling space's core action with the same person, run its
     /// post-work card effects, and rewrite the pending completion onto the
@@ -2132,6 +2177,7 @@ impl Game {
         player: usize,
         completion: &mut crate::pending::WorkCompletion,
         resolution: &PendingResolution,
+        relocated: bool,
     ) -> Result<(), String> {
         let PendingResolution::Custom { payload } = resolution else {
             return Err("B130 requires a custom resolution".into());
@@ -2253,19 +2299,47 @@ impl Game {
             space: other_space,
             detail,
         };
+        // E010 already committed this person on the trigger space. Move
+        // that exact worker again, without consuming a placement or changing
+        // its ordinal. Ordinary pending placements retain the original path.
+        let moved_ordinal = if relocated {
+            Some(self.move_straw_hat_followup_worker(player, completion, other_space)?)
+        } else {
+            None
+        };
+        let moved_goods = self.public.accumulations.clone();
+        let moved_animals = self.public.animal_accumulations.clone();
         self.execute_worker_with_field_gains(&before, &second)?;
-        let goods = self.public.accumulations.clone();
-        let animals = self.public.animal_accumulations.clone();
+        let goods = if relocated {
+            moved_goods
+        } else {
+            self.public.accumulations.clone()
+        };
+        let animals = if relocated {
+            moved_animals
+        } else {
+            self.public.animal_accumulations.clone()
+        };
         let (transition, _) = self.apply_post_work_card_effects(
             player,
             &second,
             &before,
-            crate::engine::PostWorkMode::Commit(false),
+            moved_ordinal.map_or(crate::engine::PostWorkMode::Commit(false), |ordinal| {
+                crate::engine::PostWorkMode::Relocated(ordinal, false)
+            }),
             &goods,
             &animals,
         )?;
         if !matches!(transition, crate::pending::Transition::Completed) {
             return Err("unresolved B130 follow-up choice".into());
+        }
+        if let Some(ordinal) = moved_ordinal {
+            completion.previous_player = before;
+            completion.placement = Some(crate::pending::PlacementSnapshot {
+                ordinal,
+                accumulations: goods,
+                animal_accumulations: animals,
+            });
         }
         completion.action = second;
         Ok(())
@@ -2320,6 +2394,7 @@ impl Game {
         player: usize,
         completion: &mut crate::pending::WorkCompletion,
         resolution: &PendingResolution,
+        relocated: bool,
     ) -> Result<(), String> {
         let PendingResolution::Custom { payload } = resolution else {
             return Err("B152 requires a custom resolution".into());
@@ -2400,19 +2475,47 @@ impl Game {
             space: target_space,
             detail,
         };
+        // E010 already committed this person on the trigger space. Move
+        // that exact worker again, without consuming a placement or changing
+        // its ordinal. Ordinary pending placements retain the original path.
+        let moved_ordinal = if relocated {
+            Some(self.move_straw_hat_followup_worker(player, completion, target_space)?)
+        } else {
+            None
+        };
+        let moved_goods = self.public.accumulations.clone();
+        let moved_animals = self.public.animal_accumulations.clone();
         self.execute_worker_with_field_gains(&before, &second)?;
-        let goods = self.public.accumulations.clone();
-        let animals = self.public.animal_accumulations.clone();
+        let goods = if relocated {
+            moved_goods
+        } else {
+            self.public.accumulations.clone()
+        };
+        let animals = if relocated {
+            moved_animals
+        } else {
+            self.public.animal_accumulations.clone()
+        };
         let (transition, _) = self.apply_post_work_card_effects(
             player,
             &second,
             &before,
-            crate::engine::PostWorkMode::Commit(false),
+            moved_ordinal.map_or(crate::engine::PostWorkMode::Commit(false), |ordinal| {
+                crate::engine::PostWorkMode::Relocated(ordinal, false)
+            }),
             &goods,
             &animals,
         )?;
         if !matches!(transition, crate::pending::Transition::Completed) {
             return Err("unresolved B152 follow-up choice".into());
+        }
+        if let Some(ordinal) = moved_ordinal {
+            completion.previous_player = before;
+            completion.placement = Some(crate::pending::PlacementSnapshot {
+                ordinal,
+                accumulations: goods,
+                animal_accumulations: animals,
+            });
         }
         completion.action = second;
         Ok(())

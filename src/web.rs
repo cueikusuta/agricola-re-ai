@@ -3166,7 +3166,9 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
     let action = payload.get("action").and_then(Value::as_str)?;
     if !matches!(
         (source_card.as_str(), action),
-        ("B017", "spend_plow_field") | ("B060", "pay_to_schedule_food")
+        ("B017", "spend_plow_field")
+            | ("B060", "pay_to_schedule_food")
+            | ("A056", "optional_exchange")
     ) {
         return None;
     }
@@ -3178,6 +3180,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "space": payload.get("space"),
         "cost_good": payload.get("cost_good"),
         "cost_amount": payload.get("cost_amount"),
+        "receive_good": payload.get("receive_good"),
+        "receive_amount": payload.get("receive_amount"),
         "plow": payload.get("plow"),
         "rounds": payload.get("rounds"),
     }))
@@ -7113,14 +7117,35 @@ impl Session {
                 .legal_anytime_actions(0)
                 .into_iter()
                 .filter(|action| {
-                    matches!(
-                        action,
-                        FreeAction::CardAnytime {
-                            payload: crate::engine::AnytimePayload::RateMix(_)
-                                | crate::engine::AnytimePayload::FarmAnimalExchange(_),
-                            ..
-                        }
-                    )
+                    let FreeAction::CardAnytime {
+                        card_id,
+                        effect_index,
+                        payload,
+                    } = action
+                    else {
+                        return false;
+                    };
+                    match payload {
+                        crate::engine::AnytimePayload::RateMix(_)
+                        | crate::engine::AnytimePayload::FarmAnimalExchange(_) => true,
+                        crate::engine::AnytimePayload::Quantity(_) => self
+                            .game
+                            .card_set
+                            .definition(card_id)
+                            .and_then(|card| card.effects.get(usize::from(*effect_index)))
+                            .is_some_and(|effect| {
+                                matches!(
+                                    effect,
+                                    crate::cards::CardEffect::Anytime(spec)
+                                        if matches!(
+                                            spec.action,
+                                            crate::cards::AnytimeActionKind::Exchange { .. }
+                                                | crate::cards::AnytimeActionKind::ExchangeWithPoints { .. }
+                                        )
+                                )
+                            }),
+                        _ => false,
+                    }
                 })
                 .collect();
             if !exchanges.is_empty() {
