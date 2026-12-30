@@ -8,7 +8,6 @@ const {
 
 test("C114: Soil Scientist offers its clay/stone accumulation exchange after using a clay pit", {
   timeout: 240000,
-  todo: "C114 Soil Scientist's optional after-worker exchange is not offered after using Clay Pit; the action returns decision null before any choice can be accepted.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C114",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});

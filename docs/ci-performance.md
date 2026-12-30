@@ -112,6 +112,33 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
 
+## Browser UI E2E の shard 分割（2026-12-30）
+
+- `web-e2e.yml` の `Browser UI E2E + Full Game` は 4 ジョブの matrix shard（`Browser UI E2E + Full Game (1/4)` 〜 `(4/4)`）で実行する。`package.json` の `test:e2e:shard` は `scripts/run-web-e2e-workers.cjs` を呼び、各 shard の `tests/e2e/*.test.cjs`（round-robin に 1/4）をさらに複数 worker に分割して並列実行する。各 worker は専用ポートのゲームサーバー・専用 Playwright ブラウザサーバー・別プロセスの `node --test` を持ち、テストファイルは worker ごとに重複なく割り当てられる。
+- ブラウザを使う共通ハーネス（`tests/e2e/optional-choice-helpers.cjs`）は `AGRICOLA_BROWSER_WS` があれば worker 共有の Playwright ブラウザに `chromium.connect` し、なければ従来どおり `chromium.launch` する。worker は `E2E_WORKERS`（既定は 4 と CPU 数の小さい方）、`E2E_SHARED_BROWSER=0` でブラウザ共有を無効化、`E2E_TEST_ISOLATION=none|process` で `node --test` の隔離方式を上書きできる（既定は Node 24+ で `none`、Node 22 では `process`）。`AGRICOLA_WEB_BIN` でサーバーバイナリを指定でき、既定は `target/debug/agricola-re-ai`。
+- サーバー（`src/web.rs` の `serve_on`）は 1 プロセスが単一のゲームセッションをシリアル処理するため、同じサーバーに対するテストの並列実行はできない。worker ごとに別サーバーを持たせることで状態競合を避けている。Full Game（`tests/e2e/full-game.cjs`）は shard 1 に残し、workflow が起動する 8787 のサーバーを再利用する。
+- 計測（2026-12-30、両方とも PR の成功 run）:
+  - before（run 52678879181、04:26Z 開始）: ジョブ 18m48s、セットアップ 1m43s（cargo build 74s）、E2E 16m42s、Full Game 0m39s。テスト 365 ファイル / 369 トップレベルテスト、合計テスト時間 861s。
+  - after（run 52682762464、04:56Z 開始）: run の壁時計 8m15s。shard 別ジョブ時間は 8m13s / 7m30s / 6m35s / 5m43s、E2E ステップは 6m02s / 5m47s / 4m53s / 4m04s、Full Game 0m38s。セットアップは各 shard 約 1m40s。
+  - 結果: 壁時計 18m48s → 8m15s（約 2.3 倍）。ただし shard ごとにセットアップを払うため、ランナー時間の合計は約 18.8 分 → 約 28 分（+49%、公開リポジトリ）。
+- 残る偏り: `c015-trellis`・`c016-field-fences`・`c019-swing-plow` はブラウザテストの中で `cargo test` を呼んでフィクスチャを生成する。4 並列ではそれぞれの shard がテストバイナリを個別にビルドするため、3 shard が約 96〜127 秒を追加で払っている。フィクスチャ生成をブラウザテストの外へ出す、または shard 分割数を増やす前にこの 3 件を軽くすると、最長 shard をさらに 2 分短縮できる見込み。
+
+### shard 内 worker 並列化とハーネス固定費の計測（2026-12-30）
+
+- ローカル（Windows、成功/失敗の既知集合は同一のキャッシュ済みバイナリ）で shard 1/4（145 ファイル・219 テスト）を計測:
+  - 変更前（単一サーバー・単一プロセス直列 `node --test --test-shard=1/4`）: 318.6s
+  - 変更後（4 worker・worker ごとの専用サーバー、ブラウザは worker 共有）: 93.4s
+  - 変更後（上記 + `--test-isolation=none`）: 85.2s（既定設定）
+- 固定費の内訳（同端末、warm）: サーバー起動 123ms、`node --test` 起動 + `playwright-core` 読込 367ms/ファイル、ブラウザ起動 130〜143ms + newPage 95〜112ms + goto/ready 180〜196ms + close 80ms、`/api/new`（preset implemented、150KB）24〜33ms、`/api/save` 125ms + UI load 203ms。アプリ側に wasm はなく、ネイティブ Rust サーバーが 236KB の inline HTML/JS を配信する。
+- 共有ブラウザに接続したテストはコンテキストを閉じてから切断するだけで、worker のブラウザプロセスはテストファイルをまたいで再利用される。
+
+### 共通ハーネスの重複排除（2026-12-30）
+
+- `verify-batch2.cjs` の `saveReload` は保存後に不要な `ctx.reload()` を挟んでから `/api/load` 後にもう一度 reload していた（2 reload）。先頭の reload を削除し、保存→load→reload の 1 回にした。assert は従来どおり load 後の復元状態で行う。
+- `verify-batch2.cjs` の `start` と `verify.cjs` の `prepare` は、seed 用 API 呼び出しの前に `openBrowser` でページを開いてから直後に reload していた。`openBrowser(t, {deferLoad: true})` で初回ロードを遅らせ、`client.reload()` が未ロード（`about:blank`）なら `goto`、それ以外は `reload` するようにした。ページロードは 1 回だけになる。
+- ローカル shard 1/4（145 ファイル・219 テスト、失敗集合は前後で同一）: 壁時計 85.2s → 74.8s（−12.2%）、テスト時間合計 357.0s → 312.5s（−12.5%）。1 ファイルあたりの固定費から初回ロード約 180ms と追加 reload 約 75ms を削減。
+- 直近 CI の上位ファイルは `c015-trellis` / `c016-field-fences`（各 100 秒超）で、内訳は e2e 内の `cargo test` によるテストバイナリのビルド。ハーネスではなくフィクスチャ生成側のコストで、別途 `cargo test` を分離または先にビルドする必要がある。並列 runner は `c015` / `c016` / `c019` / `e144` を同じ worker にまとめ、同一ジョブ内での二重ビルドを避ける。
+
 ## Script test suites のカード専用プロファイル（2026-12-28）
 
 - `script-tests.yml` は PR の全 changed files（rename は元パスと先パスの両方）が明示カード allowlist（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）内で、head と base（sha・ref）がイベントと前後で一致し、files API 件数が `changed_files` と完全一致したときだけ `scripts/run_script_tests.py --profile card` を実行する。判定は `scripts/script_tests_profile.py`（`CARD_PATH_PATTERNS` + `classify_profile`）が行い、混在パス・allowlist 外・API 失敗・件数不一致・head/base 不一致・空リスト・空白や制御文字やバックスラッシュを含む曖昧なパス・`..` や絶対パス、rename なのに `previous_filename` が欠落した files 応答はすべて `full` に倒す（fail closed）。パスは判定前に strip や区切り置換をしない。`$GITHUB_OUTPUT` には `profile=card|full` の enum だけを書き、理由（パス名や例外文字列を含み得る）はログに JSON で出す。

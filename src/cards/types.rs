@@ -562,6 +562,19 @@ pub enum AnytimeActionKind {
     /// tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     SpendCardCounterForTemporaryWorker { good: Good, cost: u32 },
+    /// C115 種まき人 (Sower): move 1 unit of `good` from this card's own
+    /// counter (`public.card_accumulations`) to the owner's supply. The
+    /// payload is `AnytimePayload::Simple` (nothing else to choose). Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    TakeCardCounterToSupply { good: Good },
+    /// C115 種まき人 (Sower): spend `cost` units of `good` from this card's
+    /// own counter to gain a granted Sow action (a `p.granted_actions` entry
+    /// with kind `"sow"`, executed later as `FreeAction::Sow`). The payload
+    /// is `AnytimePayload::Simple`. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// identical.
+    GrantCardCounterForSow { good: Good, cost: u32 },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].

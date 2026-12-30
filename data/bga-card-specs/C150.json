@@ -100,8 +100,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Confirmed via Compendium v4.1: pay 1 grain on own turn to use the space right neighbor just used (cannot target empty accumulation space; no explicit per-round cap). Kept needs_resolution due to missing turn-history predicate."
+    "notes": "Confirmed via Compendium v4.1: pay 1 grain on own turn to use the space right neighbor just used (cannot target empty accumulation space; no explicit per-round cap). Kept needs_resolution due to missing turn-history predicate. 2026-12-31 Web fix: web_test passed: the right neighbour last-used space appears in the Web legal list and is reusable for 1 grain."
   }
 }

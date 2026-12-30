@@ -121,6 +121,25 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
 pub(crate) fn is_c125_night_placement(pending: &PendingDecision) -> bool {
     matches!(&pending.kind,PendingKind::BeforeWorkPhaseWorkerPlacement {source_card,..} if source_card=="C125")
 }
+
+/// C124 石材輸入業者 (Stone Importer): the breeding-phase optional purchase
+/// (`HarvestDecisionWindow` with the `breeding_buy` follow-up) is a human
+/// choice the Web renders during the staged breeding step, so the round
+/// boundary must keep it live instead of auto-declining it.
+pub(crate) fn is_breeding_optional_buy_offer(pending: &PendingDecision) -> bool {
+    matches!(
+        &pending.kind,
+        PendingKind::HarvestDecisionWindow(payload)
+            if payload.offer.stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
+                && matches!(
+                    &payload.offer.follow_up,
+                    Some(
+                        crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(action)
+                    ) if action == "breeding_buy"
+                )
+    )
+}
 pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
     opening_offer(pending).is_some()
         || live_web_round_space_entry(pending).is_some()

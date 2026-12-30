@@ -6,14 +6,10 @@ const {
   animalCount, driveUntil, finishHarvest, playOccupation, quietPick, setupOccupation, start,
 } = require("./support/verify-batch17.cjs");
 
-// Known gap: scoring.rs counts ScoreBonusRule::CattleOnFarmSpaceWithCattle as
-// farm cells whose stable_animal == Some(Cattle). Cattle kept in a fenced
-// pasture (pasture.animal / pasture.quantity) score no C134 bonus, so the
-// printed "1 point per farm space holding at least 1 cattle" is only granted
-// for stabled cattle.
+// C134 scores 1 bonus point per farm space holding at least 1 cattle,
+// including cattle kept in a fenced pasture as well as in a stable.
 test("C134: Prince of the Ox scores 1 bonus point per farm space holding at least 1 cattle", {
   timeout: 300000,
-  todo: "C134 ignores cattle kept in fenced pastures; only stabled cattle score",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C134", {food: 30, wood: 12, reed: 2, clay: 4, stone: 2});
   const ctx = await start(t, {

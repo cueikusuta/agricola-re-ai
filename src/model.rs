@@ -4598,7 +4598,10 @@ impl Game {
             }
             let player = &p.players[*player_idx];
             for (card_id, resource_map) in card_map {
-                let base_card_id = card_id.strip_suffix("_empty_fired").unwrap_or(card_id);
+                let base_card_id = card_id
+                    .strip_suffix("_empty_fired")
+                    .or_else(|| card_id.strip_suffix("_boar_on_card"))
+                    .unwrap_or(card_id);
                 if !player.played_cards.iter().any(|c| c == base_card_id) {
                     return Err(format!(
                         "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"

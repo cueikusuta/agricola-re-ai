@@ -13,7 +13,6 @@ const FEED = {
 
 test("C124: Stone Importer offers its breeding-phase stone purchase in the Web", {
   timeout: 240000,
-  todo: "C124 Stone Importer's optional breeding-phase purchase (pay 2 food for 2 stone in the first harvest) is not offered by the Web; the breeding view returns decision null and stone does not change.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C124",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});

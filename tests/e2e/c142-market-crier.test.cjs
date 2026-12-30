@@ -6,13 +6,10 @@ const {
   driveUntil, playOccupation, quietPick, setupOccupation, start,
 } = require("./support/verify-batch17.cjs");
 
-// Known Web gap: the C142 optional bundle creates an
-// "after_worker_optional_bundle_gain" decision with a b166_c142_choice
-// presentation, but finish_web_followups does not keep it live, so the
-// Grain Seeds play returns decision null and the bundle is auto-declined.
+// The C142 optional bundle is presented as a b166_c142_choice decision
+// after Grain Seeds instead of being auto-declined.
 test("C142: Market Crier offers 1 grain and 1 vegetable (1 grain to each other player) after Grain Seeds", {
   timeout: 300000,
-  todo: "C142 optional bundle offer is auto-declined in the Web",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C142", {food: 30});
   const ctx = await start(t, {

@@ -8,7 +8,6 @@ const {
 
 test("C107: Baker presents the on-play Bake Bread action in the Web", {
   timeout: 240000,
-  todo: "C107 Baker's on-play Bake Bread action is not presented by the Web; playing it with grain and a fireplace returns decision null, and the feeding editor has no Baker control.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C107",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});
