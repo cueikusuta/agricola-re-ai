@@ -256,8 +256,10 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
         hands,
     )
     .expect("2697 save fixture game");
-    // Bank food through a logged action so the save replays cleanly
-    // (Day Laborer pays 2 food; the occupation fee is 1, leaving 1).
+    // Bank food through a logged action so the save replays cleanly. The
+    // honest initial state carries the printed starting food (the seed-derived
+    // first player starts with 2), so Day Laborer's +2 banks 4; the frozen
+    // 1-food occupation fee must leave exactly 3 after the resumed play.
     let seat = game.public.active_player;
     assert_eq!(seat, 1, "seed 2697 makes seat 1 the fixture hand owner");
     game.apply(Action {
@@ -265,9 +267,10 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
         detail: Detail::None,
     })
     .expect("Day Laborer banks food through a logged action");
-    assert!(
-        game.public.players[seat].supply.food >= 1,
-        "logged action banked the fee food"
+    let banked_food = game.public.players[seat].supply.food;
+    assert_eq!(
+        banked_food, 4,
+        "first player starts with 2 food; Day Laborer adds 2"
     );
     let decision = offer(&mut game, seat, occ_and_minor_options());
     assert!(game.pending().is_some(), "offer queued before the save");
@@ -285,8 +288,9 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
         "resumed occupation play accepted: {outcome:?}"
     );
     assert_eq!(
-        restored.public.players[1].supply.food, 1,
-        "2 banked food minus the 1-food occupation fee"
+        restored.public.players[1].supply.food,
+        banked_food - 1,
+        "banked food minus the frozen 1-food occupation fee"
     );
     assert!(restored.public.players[1]
         .played_cards
