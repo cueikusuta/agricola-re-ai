@@ -33,7 +33,6 @@ SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
-    "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
