@@ -129,7 +129,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "ルール解釈確定（BGA wiki ?p=2759・Compendium v4.1 完全一致、BGA Bug #115259・Lookout 2016改訂版付録のフリー変換規則とも整合）: プレイ時に即座にレンガ2を獲得（強制・on_play）。以後いつでも自分の手番（労働フェイズの前後）でレンガ2→石材1またはレンガ3→石材2に変換可能（任意・回数制限なし・連続適用可）。旧未解決項目だった V10（anytime フリーアクション受付窓）と V04（multi_rate_exchange）は基盤実装済みのため、docs/vocab-design/anytime-free-actions.md §5.3 の正規化プロファイル（allowed_windows=[own_turn_before_work, own_turn_after_work]、allow_batch_quantity=true、commit_boundary=reversible_until_barrier）に従い V10 Anytime Exchange として src/cards/band_d.rs に実装。"
   }

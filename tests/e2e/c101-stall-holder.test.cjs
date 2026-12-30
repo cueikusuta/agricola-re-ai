@@ -8,7 +8,6 @@ const {
 
 test("C101: Stall Holder offers its anytime 2 grain exchange in the Web free actions", {
   timeout: 240000,
-  todo: "C101 Stall Holder's anytime exchange (pay 2 grain for 1 bonus point and 1/2/3/4/5 food) is not offered in the Web free-action picker; free_action_hints has no exchanges and #freeKind lists only generic actions.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C101", {food: 20, grain: 5});
   const ctx = await start(t, {

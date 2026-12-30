@@ -10,7 +10,6 @@ const minor = id => ({id, kind: "minor_improvement", cost: [], points: 0, effect
 
 test("C096: Merchant offers to pay 1 food to repeat the improvement action", {
   timeout: 240000,
-  todo: "C096's optional repeat of the improvement action is not presented by the Web after Meeting Place; playing a minor improvement returns decision null.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C096", {food: 20, wood: 5});
   const ctx = await start(t, {
