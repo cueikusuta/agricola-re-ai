@@ -63,7 +63,7 @@ async function scenario(t,id){
     const result=await uiPost(page,"/api/play",()=>page.locator("#confirm").click());
     assert.equal(result.payload.space,"farm_expansion");
     const p=actor(result.view);
-    assert.equal(p.rooms,before.rooms+1);
+    assert.equal(p.farm.filter(c=>c.tile==="Room").length,before.farm.filter(c=>c.tile==="Room").length+1);
     for(const [good,delta] of Object.entries(expected))assert.equal(p.supply[good],prior[good]+delta);
     view=await finishHarvestApi(api,result.view);await replay();
   }
