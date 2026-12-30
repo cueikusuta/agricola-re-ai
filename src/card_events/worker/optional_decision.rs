@@ -723,6 +723,33 @@ pub fn apply_after_worker_optional_decision_with_board(
             player.bonus_points = bonus;
             Ok(())
         }
+        ("B123", "optional_stone_per_room") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let rooms = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("B123 optional decision missing receive_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .supply
+                .get(Good::Stone)
+                .checked_add(rooms)
+                .ok_or("resource overflow")?;
+            player.supply.set(Good::Stone, next);
+            Ok(())
+        }
+        ("B127", "optional_family_growth") => {
+            let round = payload
+                .get("round")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u8::try_from(v).ok())
+                .ok_or("B127 optional decision missing round")?;
+            if !crate::on_play_immediate_batch_ops::apply_b127_lothario(player, round) {
+                return Err("B127 family growth exchange cannot be applied".into());
+            }
+            Ok(())
+        }
         ("B109", "optional_food_per_occupation") => {
             let (cost_good, cost_amount) = get_cost()?;
             let food_gain = payload

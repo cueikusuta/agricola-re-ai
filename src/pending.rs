@@ -749,6 +749,26 @@ pub enum PendingKind {
         /// mandatory sibling can reuse the kind without guessing.
         declinable: bool,
     },
+    /// Issue #2697: play exactly one card from the owner's hand, right after
+    /// the source effect triggered. The generic nested-play vocabulary behind
+    /// the round-start / returning-home dormant handlers (B097 Scholar,
+    /// A152 Night-School Student): `options` freezes every hand occupation /
+    /// minor improvement playable at offer time, each named by its stable hand
+    /// card ID, so a stale decision can never play a different card. An
+    /// occupation offer charges its `extra_food_cost` occupation fee on top of
+    /// the printed cost; a minor improvement offer charges its normal printed
+    /// cost (`extra_food_cost == 0`). Resolving with `None` declines when
+    /// `declinable` (the printed optional); with no playable hand card the
+    /// offer is never created. Appended at the enum tail so pre-#2697 saves
+    /// keep loading.
+    PlayOneHandCard {
+        /// Source card ID that opened this decision (e.g. `"B097"`).
+        source_card: String,
+        /// Hand cards offered in offer order.
+        options: Vec<HandPlayOption>,
+        /// Whether an empty answer (decline) is accepted.
+        declinable: bool,
+    },
     /// C146 工房の助手 (Workshop Assistant): on play, the owner chooses
     /// exactly `count` distinct pairs from `candidate_pairs` to place on
     /// the card from the general supply (one pair per improvement in
@@ -963,6 +983,22 @@ pub enum MajorOrMinorOption {
     Minor {
         card_id: String,
         cost: BTreeMap<Good, u32>,
+    },
+}
+
+/// One candidate of a [`PendingKind::PlayOneHandCard`] (Issue #2697): a hand
+/// card the owner may play immediately, named by its stable hand card ID.
+/// `extra_food_cost` is the occupation fee charged on top of the printed cost
+/// (B097 pays 1 food per occupation); minor improvements carry 0.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HandPlayOption {
+    Occupation {
+        card_id: String,
+        extra_food_cost: u32,
+    },
+    Minor {
+        card_id: String,
     },
 }
 
@@ -1254,6 +1290,13 @@ pub enum PendingResolution {
         sites: Vec<usize>,
         wood_sites: Vec<usize>,
     },
+    /// Resolution for [`PendingKind::PlayOneHandCard`] (Issue #2697): the
+    /// chosen position in the offered `options` list, or `None` to decline
+    /// (legal only when the decision is declinable).
+    PlayOneHandCard {
+        /// `None` declines; `Some(i)` plays the offered hand card at `i`.
+        option: Option<usize>,
+    },
 
     /// Resolution for PendingKind::A097ReplaceBakeBreadWithFreeOccupation
     /// (A097): None declines the replacement and the Bake Bread action
@@ -1299,6 +1342,9 @@ pub(crate) enum OwnerPlowSource {
     /// C091 耕作の英雄 (Plow Hero): optional 1-food extra plow on the first
     /// Farmland / Cultivation use of the round.
     PlowHero,
+    /// D017 ドリル鍬 (Drill Harrow): optional pay-3-food plow before an
+    /// unconditional Sow action.
+    DrillHarrow,
 }
 
 impl OwnerPlowSource {
@@ -1330,6 +1376,7 @@ impl OwnerPlowSource {
             ("C091", Some((Good::Food, 1)), Space::Farmland | Space::Cultivation, false) => {
                 Self::PlowHero
             }
+            ("D017", Some((Good::Food, 3)), Space::GrainUtilization, false) => Self::DrillHarrow,
             _ => return None,
         };
         Some((source, valid_sites))
@@ -1385,6 +1432,19 @@ impl PendingDecision {
                         == Some("after_worker_optional")
                     && payload.get("action").and_then(serde_json::Value::as_str)
                         == Some("optional_food_per_occupation")
+        )
+    }
+
+    /// B131 装備品揃え: the optional minor-improvement play granted right
+    /// after a wood accumulation space, kept interactive in the Web UI.
+    pub(crate) fn is_b131_minor_grant(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::GrantedAction {
+                source_card,
+                action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                ..
+            } if source_card == "B131"
         )
     }
 
@@ -1509,6 +1569,14 @@ impl PendingDecision {
     pub(crate) fn is_e053_boar_spear_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "E053" && payload["type"] == "boar_spear_convert")
+    }
+
+    /// E103 Wolf: true for the engine's optional top-good take offer
+    /// (the E103 post-work hook in engine/card_hooks.rs). The payload
+    /// carries the matched top good's name.
+    pub(crate) fn is_e103_wolf_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "E103" && payload["type"] == "wolf_take_top")
     }
 
     pub(crate) fn is_junior_artist_offer(&self) -> bool {
@@ -1859,6 +1927,15 @@ impl PendingDecision {
             });
         }
 
+        // E103 Wolf: the printed optional top-good take is DECLINED on the
+        // one-shot headless path (the E053 precedent), so simulations never
+        // move the pile item or gain the boar without a decision.
+        // Interactive callers still receive the offer and may accept.
+        if self.is_e103_wolf_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"accept":false}),
+            });
+        }
         // B152 駆け出し画家: same one-shot decline default as B130 — the
         // printed 「〜できる」 move must never spend the food without a
         // decision, and the Lessons target would need an explicit
@@ -1933,6 +2010,14 @@ impl PendingDecision {
                             });
                         }
                     }
+                }
+                "B114" => {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "choice": "accept_resource_choice",
+                            "option_index": 0
+                        }),
+                    });
                 }
                 _ => {}
             }
@@ -2200,6 +2285,17 @@ impl PendingDecision {
                 ..
             } if source_card == "A149"
         )
+    }
+
+    /// Issue #2697: the generic nested hand-card play offer. Any source card
+    /// may open it; the decision belongs to the offer's owner and carries the
+    /// frozen hand-card options.
+    #[expect(
+        dead_code,
+        reason = "#2697 vocabulary: consumed when B097/A152 dormant handlers wire their offers"
+    )]
+    pub(crate) fn is_play_one_hand_card_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::PlayOneHandCard { .. })
     }
 
     /// A committed grant belongs to the actor of its real work continuation.
@@ -2940,6 +3036,23 @@ impl PendingKind {
             Self::WorkPhaseEndOptionalAction { .. } => {
                 Some(PendingResolution::WorkPhaseEndOptionalAction { accepted: false })
             }
+            // Issue #2697: the printed nested play is DECLINED on the
+            // one-shot headless path (the B028/E115/B016 precedent), so
+            // simulations never spend resources or play a hand card without
+            // a decision. The decline travels as a real `pending_resolution`
+            // event, so replay stays exact. A mandatory sibling
+            // (`declinable: false`) takes the first legal offer instead.
+            Self::PlayOneHandCard {
+                options,
+                declinable,
+                ..
+            } => Some(PendingResolution::PlayOneHandCard {
+                option: if *declinable || options.is_empty() {
+                    None
+                } else {
+                    Some(0)
+                },
+            }),
             // E026 日時計: the printed 「できる」 optional is DECLINED on the
             // one-shot headless path (E087/E115/B016 precedent), so
             // simulations never plant or bake without a decision.
@@ -3069,11 +3182,11 @@ impl PendingDecision {
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
                 // `optional: true`). Otherwise the required number is exact,
-                // except C019's printed "up to 2" which accepts 1..=amount.
+                // except C019/D020's printed "up to 2" which accepts 1..=amount.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if source_card == "C019" {
+                if source_card == "C019" || source_card == "D020" {
                     if site_indices.len() > *amount as usize {
                         return Err("cannot choose more fields than offered".into());
                     }
@@ -3768,6 +3881,23 @@ impl PendingDecision {
                 PendingKind::WorkPhaseEndOptionalAction { .. },
                 PendingResolution::WorkPhaseEndOptionalAction { .. },
             ) => Ok(()),
+            // Issue #2697: the chosen hand card must be one this decision
+            // offered. Each offered entry names its hand card by stable ID,
+            // so a stale position can never play a different card; declining
+            // is legal only when the decision is declinable.
+            (
+                PendingKind::PlayOneHandCard {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::PlayOneHandCard { option },
+            ) => match option {
+                None if *declinable => Ok(()),
+                None => Err("this hand-card play must be taken, not declined".into()),
+                Some(i) if *i < options.len() => Ok(()),
+                Some(_) => Err("invalid hand-card play index".into()),
+            },
             (
                 PendingKind::WorkPhaseEndOptionalAction { source_card, .. },
                 PendingResolution::E087Renovation { .. },

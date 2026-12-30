@@ -1,0 +1,22 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {openBrowser, client} = require("./optional-choice-helpers.cjs");
+
+// Pool-held: C153 原型製作者 is implemented and unit-tested, but the shared CardPool
+// excludes it from the Web implemented deal pool (OtherPlayerInterruptCard kind C153PatternMaker is outside the live-dispatch allowlist (has_unwired_gameplay_effect)). Without a
+// pool entry the card cannot be obtained in the browser, so the Web test
+// stays not_run (pool-held).
+test("C153: C153 原型製作者 stays out of the Web implemented deal pool for 2/3/4 players", {
+  timeout: 120000,
+}, async t => {
+  const {page} = await openBrowser(t);
+  const ui = client(page);
+  for (const players of [2, 3, 4]) {
+    const view = await ui.api("/api/new", {players, seed: 1, budget: 1, preset: "implemented"});
+    const cardIds = view.card_definitions.map(card => card.id);
+    assert.ok(!cardIds.includes("C153"),
+      "C153 stays held out of the " + players + "-player implemented pool");
+  }
+});

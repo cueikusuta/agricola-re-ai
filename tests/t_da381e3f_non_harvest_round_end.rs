@@ -2,7 +2,7 @@ use agricola_re_ai::cards::{
     card_set_for_game, verified_b_afterworker_simple_cards, verified_band_a_cards,
     verified_band_b_cards, verified_band_d_cards, verified_band_d_three_plus_player_cards,
 };
-use agricola_re_ai::model::{Animal, Config, Crop, Game, Improvement, Pasture, Tile};
+use agricola_re_ai::model::{Animal, Config, Crop, Game, Pasture, Tile};
 
 fn setup_game(players: usize, seed: u64, card_ids: &[&str]) -> Game {
     let mut set = card_set_for_game(players, true);
@@ -168,27 +168,45 @@ fn b053_sculpture_course_exchanges_stone_or_wood_on_non_harvest_round_only() {
 }
 
 #[test]
-fn d064_baking_course_bakes_on_non_harvest_round_only() {
+fn d064_baking_course_offers_optional_bake_on_non_harvest_round_only() {
+    use agricola_re_ai::pending::{PendingResolution, Transition};
+    use agricola_re_ai::returning_home::ReturningHomeResolution;
+
     let mut game = setup_game(2, 58903, &["D064"]);
     game.public.round = 2; // non-harvest round
     let p = &mut game.public.players[0];
-    p.improvements.push(Improvement::Fireplace2);
     p.supply.grain = 2;
     p.supply.food = 0;
 
-    game.dispatch_round_end().expect("non-harvest R2");
-    assert_eq!(game.public.players[0].supply.grain, 0);
+    let transition = game
+        .run_post_harvest_round_end_stage()
+        .expect("D064 offers its optional bake");
+    let Transition::Paused(pending) = transition else {
+        panic!("D064 must pause for the optional bake");
+    };
+    assert_eq!(pending.player, 0);
+    assert_eq!(game.public.players[0].supply.grain, 2);
+    assert_eq!(game.public.players[0].supply.food, 0);
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::to_value(ReturningHomeResolution::ChooseOption { index: 0 }).unwrap(),
+    })
+    .expect("D064 bake choice resolves");
+    assert_eq!(game.public.players[0].supply.grain, 1);
     assert_eq!(
-        game.public.players[0].supply.food, 4,
-        "D064 should bake 2 grain -> 4 food with Fireplace2"
+        game.public.players[0].supply.food, 2,
+        "D064 bakes 1 grain -> 2 food without needing an oven"
     );
 
     // Harvest round (R4) must NOT trigger D064.
     game.public.round = 4;
     game.public.players[0].supply.grain = 1;
+    let transition = game
+        .run_post_harvest_round_end_stage()
+        .expect("harvest round end");
+    assert!(!matches!(transition, Transition::Paused(_)));
     game.dispatch_round_end().expect("harvest R4");
     assert_eq!(game.public.players[0].supply.grain, 1);
-    assert_eq!(game.public.players[0].supply.food, 4);
+    assert_eq!(game.public.players[0].supply.food, 2);
 }
 
 #[test]

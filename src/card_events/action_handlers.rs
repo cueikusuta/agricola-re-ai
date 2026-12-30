@@ -537,19 +537,6 @@ pub(super) fn handle_non_harvest_round_end_choose_exchange(
     Ok(EffectResult::Resolved)
 }
 
-pub(super) fn handle_non_harvest_round_end_bake_bread(
-    ctx: &mut DispatchContext<'_>,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    if crate::engine::can_bake_bread(ctx.player) {
-        crate::engine::bake_bread_max(ctx.player)?;
-    }
-    Ok(EffectResult::Resolved)
-}
-
 /// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
 /// `predicate: round_in` effects.
 pub(super) fn grant_goods_and_points(

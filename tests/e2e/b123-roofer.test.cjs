@@ -11,12 +11,8 @@ function quietPick(v) {
   return space ? [space, "None"] : null;
 }
 
-// Known Web gap: B123's printed exchange is optional (pay 1 food for 1 stone
-// per room). The engine applies it automatically whenever 1 food is
-// affordable, with decision null, so the Web never offers accept or decline.
 test("B123: Roofer offers the optional 1 food for 1 stone per room exchange", {
   timeout: 180000,
-  todo: "B123 auto-pays 1 food for stone with decision null and never offers the optional exchange",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B123", {food: 20});
   const ctx = await start(t, {

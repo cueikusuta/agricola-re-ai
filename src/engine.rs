@@ -5,6 +5,10 @@ std::thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+std::thread_local! {
+    static B109_PRE_OFFER_VALIDATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 #[cfg(test)]
 pub(crate) fn take_missing_headless_default() -> Option<String> {
     MISSING_HEADLESS_DEFAULT.with(|slot| slot.borrow_mut().take())
@@ -21,7 +25,8 @@ pub(crate) use construction::{
     build_room_with_payment, build_room_with_reed_discount,
     build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
     can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
-    check_wood_sites, default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
+    check_clay_supports_sites, check_wood_sites, clay_supports_room_quote,
+    default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
     hammer_crusher_before_stone_renovation, hammer_crusher_boosted, hammer_crusher_room_offer,
     renovate_for_action, renovate_for_action_with_e123_stack, renovate_with_cost, renovation_offer,
     renovation_quote, room_build_candidates, room_quote, settle_e087_renovation,
@@ -3539,7 +3544,12 @@ impl Game {
                 self.dispatch_after_sow_with_payload(player, payload)?;
                 Ok(())
             }
-            (GrantedActionKind::PlayMinorImprovement, Detail::PlayMinor { card_id }) => {
+            (
+                GrantedActionKind::PlayMinorImprovement,
+                detail @ (Detail::PlayMinor { .. }
+                | Detail::PlayMinorChoice { .. }
+                | Detail::PlayMinorRoundSpaceOrder { .. }),
+            ) => {
                 // B131 装備品揃え (Equipper): "play 1 minor improvement from
                 // hand" after a wood accumulation space (ledger card_text).
                 // Normal cost and prerequisites go through the shared
@@ -3548,25 +3558,96 @@ impl Game {
                 // v4.1 / BGA #73640 this grant is not a "Minor Improvement"
                 // action (A109's action gate and D131's
                 // `allow_major_via_minor` never see the play).
-                let Some(card) = self.card_set.definition(card_id) else {
+                let order_set = if let Detail::PlayMinorRoundSpaceOrder {
+                    card_id,
+                    first_payload,
+                } = detail
+                {
+                    Some(selected_round_space_order_card_set(
+                        &self.card_set,
+                        card_id,
+                        *first_payload,
+                    )?)
+                } else {
+                    None
+                };
+                let active_set = order_set.unwrap_or_else(|| self.card_set.card_set().clone());
+                let (card_id, chosen_option) = match detail {
+                    Detail::PlayMinor { card_id } => (card_id, None),
+                    Detail::PlayMinorChoice { card_id, option } => (card_id, Some(*option)),
+                    Detail::PlayMinorRoundSpaceOrder { card_id, .. } => (card_id, None),
+                    _ => unreachable!(),
+                };
+                let Some(card) = self.card_set.definition(card_id).cloned() else {
                     return Err("unknown minor improvement in granted play".into());
                 };
                 if card.kind != crate::cards::CardKind::MinorImprovement {
                     return Err("granted play requires a minor improvement".into());
                 }
-                // Same channel limit as the offer filter above: a minor whose
-                // on-play effect asks for a choice has no option index in this
-                // Detail, so reject it instead of silently skipping its gain.
-                if card.effects.iter().any(|effect| {
-                    matches!(effect, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                }) {
-                    return Err("granted play cannot resolve a choice minor".into());
+                let is_order_choice = matches!(detail, Detail::PlayMinorRoundSpaceOrder { .. });
+                if !is_order_choice
+                    && matches!(
+                        detail,
+                        Detail::PlayMinor { .. } | Detail::PlayMinorChoice { .. }
+                    )
+                    && card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                        )
+                    })
+                {
+                    return Err("round-space order choice requires PlayMinorRoundSpaceOrder".into());
+                }
+                let choice_options = card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
+                    _ => None,
+                });
+                let return_stables_spec = card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                        max_stables,
+                        good,
+                        amount_per_stable,
+                    } => Some((*max_stables, *good, *amount_per_stable)),
+                    _ => None,
+                });
+                let has_choice = choice_options.is_some()
+                    || crate::cards::has_minor_choice(&card)
+                    || return_stables_spec.is_some();
+                if has_choice && chosen_option.is_none() && !is_order_choice {
+                    return Err(
+                        "card requires a choice: use PlayMinorChoice with the chosen option".into(),
+                    );
+                }
+                if !has_choice && chosen_option.is_some() {
+                    return Err("granted play minor has no on-play choice".into());
+                }
+                if let Some(option) = chosen_option {
+                    if let Some(options) = &choice_options {
+                        if option >= options.len() {
+                            return Err("granted play choice index out of range".into());
+                        }
+                    }
+                    if let Some((max_stables, _, _)) = return_stables_spec {
+                        if option > max_stables as usize {
+                            return Err("granted play choice index out of range".into());
+                        }
+                        if option > self.public.players[player].occupied_stables() {
+                            return Err("not enough stables on farm to return".into());
+                        }
+                    } else if crate::cards::has_minor_choice(&card) {
+                        crate::cards::validate_minor_choice(
+                            &card,
+                            &self.public.players[player],
+                            option,
+                        )?;
+                    }
                 }
                 if !self.cards.hands[player].iter().any(|id| id == card_id) {
                     return Err("minor improvement is not in hand".into());
                 }
                 crate::cards::play_validate_pay(
-                    &self.card_set,
+                    &active_set,
                     &mut self.cards.hands[player],
                     &mut self.public.players[player],
                     card_id,
@@ -3583,7 +3664,7 @@ impl Game {
                     .map_err(|e| e.to_string())?;
                 self.load_played_card_stacks(player, card_id);
                 dispatch_play_with_accumulations_and_space(
-                    &self.card_set,
+                    &active_set,
                     player,
                     card_id,
                     0,
@@ -3610,8 +3691,32 @@ impl Game {
                     &mut self.public.card_stacks,
                     &mut self.public.card_uses_game,
                 )?;
+                if let Some(option) = chosen_option {
+                    if let Some((max_stables, good, amount_per_stable)) = return_stables_spec {
+                        crate::cards::apply_return_stables_for_good(
+                            &mut self.public.players[player],
+                            max_stables,
+                            good,
+                            amount_per_stable,
+                            option,
+                        )?;
+                    } else if crate::cards::has_minor_choice(&card) {
+                        crate::cards::apply_minor_choice(
+                            &active_set.definitions,
+                            &card,
+                            &mut self.public.players[player],
+                            option,
+                        )?;
+                    }
+                    if let Some(options) = &choice_options {
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[player],
+                            options,
+                            option,
+                        )?;
+                    }
+                }
                 let num_players = self.public.players.len();
-                let card_set = self.card_set.clone();
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
                     players: &mut self.public.players,
@@ -3619,7 +3724,7 @@ impl Game {
                 };
                 crate::card_zones::handle_post_play_destination(
                     &mut ctx,
-                    &card_set,
+                    &active_set,
                     player,
                     card_id,
                     num_players,
@@ -4448,6 +4553,107 @@ impl Game {
                 }
             }
         }
+        // B109 紙すき (Paper Maker): on the live Web path the printed
+        // "right before playing an occupation" payment is offered before the
+        // occupation cost or on-play effects are applied. Answering resumes
+        // the stored BeforeWork action; non-Web paths retain the established
+        // post-play offer path.
+        if next.pending.is_none() && !B109_PRE_OFFER_VALIDATION.with(|flag| flag.get()) {
+            let new_occupation = match &action.detail {
+                Detail::PlayOccupation { card_id }
+                | Detail::PlayOccupationChoice { card_id, .. }
+                | Detail::PlayOccupationWithRoundSpaces { card_id, .. } => Some(card_id.as_str()),
+                _ => None,
+            };
+            if let Some(new_card_id) = new_occupation {
+                if next
+                    .card_set
+                    .definition(new_card_id)
+                    .is_some_and(|def| def.kind == crate::cards::CardKind::Occupation)
+                    && next.cards.hands[player].iter().any(|id| id == new_card_id)
+                {
+                    let b109_terms = next.public.players[player]
+                        .played_cards
+                        .iter()
+                        .find_map(|id| {
+                            let def = next.card_set.definition(id)?;
+                            def.effects.iter().find_map(|effect| match effect {
+                                crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    give,
+                                    give_amount,
+                                    food_per_occupation,
+                                } => Some((id.clone(), *give, *give_amount, *food_per_occupation)),
+                                _ => None,
+                            })
+                        });
+                    let occ_before = next.public.players[player]
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            id.as_str() != new_card_id
+                                && next.card_set.definition(id).is_some_and(|def| {
+                                    def.kind == crate::cards::CardKind::Occupation
+                                })
+                        })
+                        .count() as u32;
+                    if let Some((b109_id, give, give_amount, food_per_occupation)) = b109_terms {
+                        let food_gain = occ_before.saturating_mul(food_per_occupation);
+                        if food_gain > 0
+                            && next.public.players[player].supply.get(give) >= give_amount
+                        {
+                            let legal = B109_PRE_OFFER_VALIDATION.with(|flag| {
+                                flag.set(true);
+                                let legal = next.validate_action(&action).is_ok();
+                                flag.set(false);
+                                legal
+                            });
+                            if !legal {
+                                return Err("illegal occupation play cannot offer B109".into());
+                            }
+                            let payload = serde_json::json!({
+                                "type": "after_worker_optional",
+                                "card": "B109",
+                                "action": "optional_food_per_occupation",
+                                "cost_good": give,
+                                "cost_amount": give_amount,
+                                "food_gain": food_gain,
+                                "b109_pre_play": true,
+                            });
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::Custom {
+                                    source_card: b109_id,
+                                    payload: payload.clone(),
+                                },
+                                String::new(),
+                                payload,
+                            );
+                            crate::a144_milestone::settle(&mut next, &a144_before);
+                            let paused = self.commit_before_work_pause_decision(
+                                next,
+                                Box::new(decision),
+                                player,
+                                &action,
+                                &forced,
+                                &forced_breeding,
+                                0,
+                                crate::pending::BeforeWorkStage::Actor,
+                                0,
+                                before,
+                                record,
+                            )?;
+                            if allow_pause
+                                || matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                            {
+                                return Ok(paused);
+                            }
+                            return self.finish_automatic_work_choices(paused, resolution, policy);
+                        }
+                    }
+                }
+            }
+        }
         // Before-work card triggers (e.g., D017 Drill Harrow: optional plow before
         // unconditional Sow). Runs BEFORE `execute_work` so the action sees the
         // modified board/supply after resolution.
@@ -4942,6 +5148,10 @@ impl Game {
                         || crate::returning_home::is_d102_minor_child(pending)
                         || (pending.player == 0
                             && crate::returning_home::is_returning_home_choice_offer(pending))
+                        || (pending.player == 0
+                            && crate::returning_home::is_returning_home_optional_payment_offer(
+                                pending,
+                            ))
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
                         || pending.is_e027_after_harvest_deposit()
@@ -4959,6 +5169,7 @@ impl Game {
                                 crate::pending::PendingKind::SowOneField { .. }
                                     | crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
                             ))
+                        || (pending.player == 0 && pending.is_b131_minor_grant())
                         || (pending.player == 0
                             && matches!(
                                 &pending.kind,
@@ -4966,7 +5177,26 @@ impl Game {
                                     if source_card == "B108"
                             ))
                         || (pending.player == 0
-                            && crate::round_boundary::is_breeding_optional_buy_offer(pending)))
+                            && crate::round_boundary::is_breeding_optional_buy_offer(pending))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::HarvestDecisionWindow(payload)
+                                    if payload.offer.card_id == "D129"
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::SpendResource { source_card, optional: true, .. }
+                                    if matches!(source_card.as_str(), "D039" | "D073" | "D137")
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::Custom { payload, .. }
+                                    if payload.get("action").and_then(serde_json::Value::as_str)
+                                        == Some("animal_space_leave_one")
+                            )))
                 {
                     return Ok(current);
                 }
@@ -5077,7 +5307,7 @@ impl Game {
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::SpendResource { source_card, optional: true, .. }
-                                if source_card == "E054"
+                                if matches!(source_card.as_str(), "E054" | "D039" | "D073" | "D137")
                         ))
                     // E082 不当利得: the optional post-Day-Laborer exchange is
                     // presented to the human owner.
@@ -5143,6 +5373,9 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
                         ))
+                    // B131 装備品揃え: the optional granted minor play after a
+                    // wood accumulation space stays interactive for the human.
+                    || (pending.player == 0 && pending.is_b131_minor_grant())
                     // B146/B147: the optional after-worker exchange is the
                     // human owner's choice in the Web UI.
                     || (pending.player == 0
@@ -5202,6 +5435,27 @@ impl Game {
                         )
                         && pending.context.get("type").and_then(serde_json::Value::as_str)
                             == Some("after_worker_optional_bundle_gain")))
+                    // D039 トリュフスライサー / D073 補給ボート / D137 交易教師: the
+                    // optional after-worker purchases are presented to the human
+                    // owner instead of being auto-declined.
+                    // D138 動物好き: the optional leave-one-animal choice stays
+                    // open for the human owner.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if source_card == "D138"
+                                    && payload.get("action").and_then(serde_json::Value::as_str)
+                                        == Some("animal_space_leave_one")
+                        ))
+                    // D129 材木の名手: the harvest-entry Build Stables / Build
+                    // Wood Rooms offer is the human owner's choice.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::HarvestDecisionWindow(payload)
+                                if payload.offer.card_id == "D129"
+                        ))
             {
                 return Ok(step);
             }
@@ -5635,6 +5889,7 @@ impl Game {
             }
         }
         let pre_work_player = next.public.players[player].clone();
+        let prev_played_len = pre_work_player.played_cards.len();
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
         // A097 Freshman: the accepted replacement already played the
@@ -5689,7 +5944,34 @@ impl Game {
                     card_index: 0,
                     effect_index: 0,
                 });
-            let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
+            let c146_played_this_action = next.public.players[player]
+                .played_cards
+                .iter()
+                .skip(prev_played_len)
+                .any(|id| {
+                    next.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                            )
+                        })
+                    })
+                });
+            let step = if pause_step == Some(crate::pending::ChainStep::AfterWorker)
+                && (matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::PlaceResourcePairsOnCard { .. }
+                ) || (matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, .. }
+                        if source_card == "B109"
+                ) && c146_played_this_action))
+            {
+                crate::pending::ChainStep::AfterCardPlay
+            } else {
+                pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker)
+            };
             let pause_phase = pending
                 .context
                 .get("phase")

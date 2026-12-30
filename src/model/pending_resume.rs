@@ -230,6 +230,37 @@ impl Game {
         )
     }
 
+    /// E130's discounted improvement offer precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_e130_discounted(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::DiscountedImprovementAction { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            ) || matches!(
+                &pending.continuation,
+                crate::pending::Continuation::BeforeWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::MajorOrMinorImprovementAction { .. }
+        ) {
+            return Err("expected the recorded E130 discounted improvement choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// B015's gained-wood pasture offer precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_b015_pasture(
         &mut self,
@@ -2757,6 +2788,85 @@ impl Game {
     /// `count == 0` is the printed decline and changes nothing. The converted
     /// boars are removed from the owner's livestock directly, so the
     /// conversion never needs pasture/house capacity (the printed bypass).
+    /// E103 Wolf: confirmed top-good take. `accept == false` is the printed
+    /// decline and changes nothing. Accepting pops the current top good of
+    /// this card's pile into the owner's supply (credited directly, so the
+    /// moved good never re-fires the trigger) and places 1 wild boar through
+    /// the ordinary `place_animals` funnel, so accommodation rules apply.
+    /// The offer payload's good is re-checked against the live top, an
+    /// emptied stack entry is pruned, and a shortage anywhere errors with
+    /// the caller's snapshot transaction leaving the paused state intact.
+    fn apply_e103_wolf_take(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("E103 requires a custom offer".into());
+        };
+        let accept = payload
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("E103 resolution missing accept flag")?;
+        if !accept {
+            return Ok(());
+        }
+        let good_name = offer
+            .get("good")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("E103 offer missing good")?;
+        let good = crate::cards::per_card_generated::e103::good_from_name(good_name)
+            .ok_or("E103 offer carries an unknown good")?;
+        let player_idx = pending.player;
+        let top =
+            crate::cards::per_card_generated::e103::top_good(&self.public.card_stacks, player_idx)
+                .ok_or("E103 pile is empty")?;
+        if top != good {
+            return Err("E103 top good changed since the offer".into());
+        }
+        let key = crate::card_stack::CardStackKey {
+            player: player_idx,
+            card_id: crate::cards::per_card_generated::e103::CARD_ID.to_owned(),
+        };
+        let stack = self
+            .public
+            .card_stacks
+            .get_mut(&key)
+            .ok_or("E103 pile is missing")?;
+        let popped = stack.pop().map_err(|e| e.to_string())?;
+        if !matches!(popped, crate::card_stack::CardStackToken::Good(g) if g == good) {
+            return Err("E103 pile top is not the offered good".into());
+        }
+        let emptied = stack.is_empty();
+        if emptied {
+            self.public.card_stacks.remove(&key);
+        }
+        let owner = &mut self.public.players[player_idx];
+        let next = owner
+            .supply
+            .get(good)
+            .checked_add(1)
+            .ok_or("resource overflow")?;
+        owner.supply.set(good, next);
+        let plan = crate::card_events::auto_animal_plan(owner, crate::model::Animal::Boar, 1);
+        if let Err(e) = crate::engine::place_animals(owner, &plan, 1, &self.card_set.definitions) {
+            // Atomic resolution: undo the pile pop and the credited good so a
+            // failed boar placement leaves the pre-offer state untouched.
+            owner
+                .supply
+                .set(good, owner.supply.get(good).saturating_sub(1));
+            if emptied {
+                self.public.card_stacks.insert(
+                    key.clone(),
+                    crate::card_stack::CardStack::new_stack(vec![popped]),
+                );
+            } else if let Some(stack) = self.public.card_stacks.get_mut(&key) {
+                let _ = stack.push(popped);
+            }
+            return Err(format!("E103 boar placement failed: {e}"));
+        }
+        Ok(())
+    }
     fn apply_e053_boar_spear_convert(
         &mut self,
         pending: &PendingDecision,
@@ -3535,6 +3645,12 @@ impl Game {
         pending: &PendingDecision,
         resolution: &PendingResolution,
     ) -> Result<(), String> {
+        // Issue #2697: the generic nested hand-card play resolves through
+        // its dedicated helper before the big kind/resolution match, so the
+        // new vocabulary arm never disturbs the existing arms.
+        if matches!(pending.kind, PendingKind::PlayOneHandCard { .. }) {
+            return self.apply_play_one_hand_card(pending, resolution);
+        }
         match (&pending.kind, resolution) {
             (
                 PendingKind::BeforeWorkerExchange {
@@ -4031,6 +4147,42 @@ impl Game {
                 }
                 Ok(())
             }
+            (
+                PendingKind::Custom {
+                    source_card,
+                    payload: offer,
+                },
+                PendingResolution::Custom { payload },
+            ) if source_card == "B109"
+                && offer
+                    .get("b109_pre_play")
+                    .and_then(serde_json::Value::as_bool)
+                    == Some(true) =>
+            {
+                let confirmed = payload
+                    .get("confirmed")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                if confirmed {
+                    let cost_good: Good = serde_json::from_value(offer["cost_good"].clone())
+                        .map_err(|e| format!("invalid B109 cost good: {e}"))?;
+                    let cost_amount = offer["cost_amount"]
+                        .as_u64()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .ok_or("missing B109 cost amount")?;
+                    let food_gain = offer["food_gain"]
+                        .as_u64()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .ok_or("missing B109 food gain")?;
+                    let player = &mut self.public.players[pending.player];
+                    player.supply.pay(cost_good, cost_amount)?;
+                    player.supply.gain(Good::Food, food_gain);
+                }
+                if let Some(deferred) = offer.get("b109_deferred").cloned() {
+                    self.resume_occupation_after_b109(&deferred)?;
+                }
+                Ok(())
+            }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if matches!(
                     &pending.kind,
@@ -4107,6 +4259,9 @@ impl Game {
                 }
                 if pending.is_e053_boar_spear_offer() {
                     return self.apply_e053_boar_spear_convert(pending, payload);
+                }
+                if pending.is_e103_wolf_offer() {
+                    return self.apply_e103_wolf_take(pending, payload);
                 }
                 if let Some(result) = self.try_apply_worker_placement(pending, payload) {
                     return result;
@@ -5457,6 +5612,10 @@ impl Game {
                                 RoundBoundaryOfferKind::OptionalExchange { receive, .. },
                                 RoundBoundaryResolution::AcceptExchange,
                             ) => receive.grain,
+                            (
+                                RoundBoundaryOfferKind::ResourceChoice { options },
+                                RoundBoundaryResolution::AcceptResourceChoice { option_index },
+                            ) => options.get(*option_index).map_or(0, |bundle| bundle.grain),
                             _ => 0,
                         };
                         let beneficiary = pending.player;
@@ -5587,17 +5746,42 @@ impl Game {
                 if player.supply.food < food_cost_total {
                     return Err("field tile requires food payment (C037)".into());
                 }
-                if source_card == "B019" || source_card == "C019" {
+                if source_card == "B019" || source_card == "C019" || source_card == "D020" {
                     let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
                     let max_fields = if source_card == "B019" { 1 } else { 2 };
-                    if *trigger_space != Space::Farmland
+                    let valid_space = *trigger_space == Space::Farmland
+                        || (*source_card == "D020" && *trigger_space == Space::Cultivation);
+                    let sites_ok = if *source_card == "D020" {
+                        let mut preview = player.clone();
+                        let mut remaining = site_indices.clone();
+                        let mut ok = true;
+                        while !remaining.is_empty() {
+                            let step = crate::sow_hooks::valid_plow_sites_for_player(&preview);
+                            let Some(position) = remaining
+                                .iter()
+                                .position(|&index| step.contains(&valid_sites[index]))
+                            else {
+                                ok = false;
+                                break;
+                            };
+                            let site = valid_sites[remaining.remove(position)];
+                            preview.farm[site].tile = crate::model::Tile::Field {
+                                crop: None,
+                                remaining: 0,
+                            };
+                        }
+                        ok
+                    } else {
+                        site_indices
+                            .iter()
+                            .all(|&index| legal.contains(&valid_sites[index]))
+                    };
+                    if !valid_space
                         || site_indices.is_empty()
                         || site_indices.len() > max_fields
                         || cost.is_some()
                         || !player.played_cards.iter().any(|id| id == source_card)
-                        || !site_indices
-                            .iter()
-                            .all(|&index| legal.contains(&valid_sites[index]))
+                        || !sites_ok
                     {
                         return Err(format!("invalid {source_card} extra field"));
                     }
@@ -8300,6 +8484,142 @@ impl Game {
         .map_err(|error| format!("D093 could not return the person home: {error}"))?;
         let key = format!("{card_id}:once_per_work_phase:{player}");
         *self.public.card_uses.entry(key).or_insert(0) += 1;
+        Ok(())
+    }
+
+    /// Issue #2697: resolve the generic nested hand-card play. The chosen
+    /// entry is re-resolved by its stable hand card ID and played through
+    /// the canonical occupation / minor-improvement play paths, so payment,
+    /// zone move and on-play dispatch can never disagree with an ordinary
+    /// hand play. Every step runs against a snapshot and commits only when
+    /// all steps succeeded, so a rejected play never keeps a half-applied
+    /// grant (the B028 / A131 precedent). A nested decision the played card
+    /// raises is refused atomically: the caller restores the snapshot, and
+    /// the decision itself stays in place for a retry.
+    fn apply_play_one_hand_card(
+        &mut self,
+        pending: &PendingDecision,
+        resolution: &PendingResolution,
+    ) -> Result<(), String> {
+        let (options, declinable) = match &pending.kind {
+            PendingKind::PlayOneHandCard {
+                options,
+                declinable,
+                ..
+            } => (options, *declinable),
+            _ => return Err("hand-card play requires a PlayOneHandCard decision".into()),
+        };
+        let PendingResolution::PlayOneHandCard { option } = resolution else {
+            return Err("hand-card play requires a PlayOneHandCard resolution".into());
+        };
+        let Some(position) = option else {
+            if !declinable {
+                return Err("this hand-card play must be taken, not declined".into());
+            }
+            // Declined: the printed optional changes nothing.
+            return Ok(());
+        };
+        let candidate = options
+            .get(*position)
+            .ok_or("invalid hand-card play index")?;
+        let player_idx = pending.player;
+        let original = self.clone();
+        let result = (|| -> Result<(), String> {
+            match candidate {
+                crate::pending::HandPlayOption::Occupation {
+                    card_id,
+                    extra_food_cost,
+                } => {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        card_id,
+                        None,
+                        *extra_food_cost,
+                        None,
+                        None,
+                    )?;
+                }
+                crate::pending::HandPlayOption::Minor { card_id } => {
+                    // A minor improvement is a hand card, played through the
+                    // same chain as every grant: validate + pay its normal
+                    // printed cost, move hand -> played, then dispatch its
+                    // own on-play phases as a non-improvement-action play
+                    // (the B131 `execute_granted_action` precedent), so A109's
+                    // action gate never sees the nested play.
+                    crate::cards::play_validate_pay(
+                        &self.card_set,
+                        &mut self.cards.hands[player_idx],
+                        &mut self.public.players[player_idx],
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        self.public.round,
+                        0,
+                    )?;
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::play_from_hand(&mut ctx, player_idx, card_id)
+                        .map_err(|e| e.to_string())?;
+                    self.load_played_card_stacks(player_idx, card_id);
+                    crate::card_events::dispatch_play_with_accumulations_and_space(
+                        &self.card_set,
+                        player_idx,
+                        card_id,
+                        0,
+                        &mut self.cards,
+                        &mut self.public.players,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        self.public.round,
+                        crate::model::owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            player_idx,
+                            card_id,
+                            None,
+                        ),
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                        &mut self.pending,
+                        false, // not a Major-or-Minor Improvement action
+                        None,
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
+                    )?;
+                    let num_players = self.public.players.len();
+                    let card_set = self.card_set.clone();
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::handle_post_play_destination(
+                        &mut ctx,
+                        &card_set,
+                        player_idx,
+                        card_id,
+                        num_players,
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
+            // A nested decision the played card raised (its own on-play
+            // choice) is not supported here; the snapshot rollback makes
+            // the refusal atomic (the A131 precedent).
+            if self.pending.is_some() {
+                return Err("nested decision from the hand-card play is not supported".into());
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            *self = original;
+            return result;
+        }
         Ok(())
     }
 

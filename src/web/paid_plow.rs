@@ -54,6 +54,7 @@ impl PaidPlowOffer {
                 OwnerPlowSource::ReclamationPlow => ("additional_plow", "A017", 0),
                 OwnerPlowSource::FieldWatchman => ("additional_plow", "C090", 0),
                 OwnerPlowSource::PlowHero => ("paid_plow", "C091", 1),
+                OwnerPlowSource::DrillHarrow => ("paid_plow", "D017", 3),
             };
             json!({
                 "type":kind, "decision_id": id, "player":0, "source_card":card,
@@ -210,6 +211,7 @@ impl Session {
             Some(OwnerPlowSource::ReclamationPlow) => "現在の開墾鋤の選択を指定してください。",
             Some(OwnerPlowSource::FieldWatchman) => "現在の畑番の選択を指定してください。",
             Some(OwnerPlowSource::PlowHero) => "現在の耕作の英雄の選択を指定してください。",
+            Some(OwnerPlowSource::DrillHarrow) => "現在のドリル鍬の選択を指定してください。",
             _ => "現在の種子図鑑の選択を指定してください。",
         };
         let id = input

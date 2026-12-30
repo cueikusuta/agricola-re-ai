@@ -352,6 +352,10 @@ pub enum RoundBoundaryOfferKind {
     AccumulationTake {
         options: Vec<AccumulationTakeOption>,
     },
+    /// Choose one resource bundle to gain (e.g. `B114`: 1 grain or 1 vegetable).
+    ResourceChoice {
+        options: Vec<ResourceBundle>,
+    },
 }
 
 /// A queued round-boundary offer awaiting a player decision.
@@ -402,6 +406,9 @@ pub enum RoundBoundaryResolution {
     },
     AcceptAccumulationTake {
         space: Space,
+    },
+    AcceptResourceChoice {
+        option_index: usize,
     },
 }
 
@@ -564,6 +571,35 @@ pub(crate) fn start_opening_offers(
                 },
             },
             optional: true,
+        });
+    }
+    // B114 子なし (Childless): each round start with exactly 2 family and 3+
+    // rooms, choose 1 grain or 1 vegetable.
+    for player in &game.public.players {
+        let Some(played_order) = player.played_cards.iter().position(|id| id == "B114") else {
+            continue;
+        };
+        if player.family != 2 || player.rooms() < 3 {
+            continue;
+        }
+        queue.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::BeforeRoundStart,
+            player: player.id,
+            card_id: "B114".into(),
+            played_order,
+            kind: RoundBoundaryOfferKind::ResourceChoice {
+                options: vec![
+                    ResourceBundle {
+                        grain: 1,
+                        ..ResourceBundle::default()
+                    },
+                    ResourceBundle {
+                        vegetable: 1,
+                        ..ResourceBundle::default()
+                    },
+                ],
+            },
+            optional: false,
         });
     }
     // B070 新規購入 (New Purchase): at the start of every harvest round the
@@ -754,7 +790,7 @@ pub(crate) fn start_opening_offers(
 
 pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
     if !matches!(
-        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143" | "B070" | "B081" | "B089")
+        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114")
     ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
     {
         return None;
@@ -769,6 +805,7 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
             | ("B070", RoundBoundaryOfferKind::OptionalExchange { .. })
             | ("B081", RoundBoundaryOfferKind::AccumulationTake { .. })
             | ("B089", RoundBoundaryOfferKind::StoneHouseStable { .. })
+            | ("B114", RoundBoundaryOfferKind::ResourceChoice { .. })
     );
     (valid && offer.player == pending.player
         && matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == &offer.card_id))
@@ -793,6 +830,17 @@ pub(crate) fn resolve_opening_offer(
         let player = &mut game.public.players[offer.player];
         if !player.played_cards.iter().any(|id| id == "C143") {
             return Err("stale C143 purchase".into());
+        }
+        apply_offer_resolution(player, offer, &resolution)?;
+        return Ok(());
+    }
+    if offer.card_id == "B114" {
+        let player = &mut game.public.players[offer.player];
+        if !player.played_cards.iter().any(|id| id == "B114")
+            || player.family != 2
+            || player.rooms() < 3
+        {
+            return Err("stale B114 round-start choice".into());
         }
         apply_offer_resolution(player, offer, &resolution)?;
         return Ok(());
@@ -1075,6 +1123,23 @@ pub fn apply_offer_resolution(
         RoundBoundaryResolution::AcceptAccumulationTake { .. } => {
             Err("B081 requires the opening resolver".into())
         }
+        RoundBoundaryResolution::AcceptResourceChoice { option_index } => match &offer.kind {
+            RoundBoundaryOfferKind::ResourceChoice { options } => {
+                let chosen = options
+                    .get(*option_index)
+                    .ok_or_else(|| format!("resource choice index {option_index} out of range"))?;
+                chosen.grant_to(&mut player.supply)?;
+                Ok(RoundBoundaryResolutionRecord {
+                    stage: offer.stage,
+                    player: offer.player,
+                    card_id: offer.card_id.clone(),
+                    accepted: true,
+                    chosen_animal: None,
+                    granted_action_tag: None,
+                })
+            }
+            _ => Err("AcceptResourceChoice does not match offer kind".to_string()),
+        },
     }
 }
 
