@@ -8,7 +8,6 @@ const {
 
 test("C082: Hardware Store offers wood, clay, reed and stone for 2 food after Day Laborer", {
   timeout: 240000,
-  todo: "C082's optional after-Day-Laborer exchange is not presented by the Web; the action resolves with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C082", {food: 20, wood: 5, clay: 5});
   const ctx = await start(t, {
@@ -26,8 +25,8 @@ test("C082: Hardware Store offers wood, clay, reed and stone for 2 food after Da
   assert.equal(view.public.players[0].card_points, 1, "C082 prints 1 point");
 
   view = await driveUntil(api, view,
-    v => v.legal.includes("day_laborer") && v.public.workers_placed[0] === 0 &&
-      v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 400);
+    v => v.legal.includes("day_laborer") && v.public.active_player === 0 &&
+      !v.decision && !v.harvest, quietPick, 400);
   const before = JSON.parse(JSON.stringify(view.public.players[0].supply));
   view = await api("/api/play", {space: "day_laborer", detail: "None"});
   assert.equal(view.decision?.type, "after_worker_optional",

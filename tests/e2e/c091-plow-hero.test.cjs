@@ -8,7 +8,6 @@ const {
 
 test("C091: Plow Hero lets the first worker of a round pay 1 food to plow an extra field", {
   timeout: 240000,
-  todo: "C091's optional paid additional plow is not presented by the Web; Farmland resolves with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C091", {food: 20});
   const ctx = await start(t, {
@@ -18,6 +17,12 @@ test("C091: Plow Hero lets the first worker of a round pay 1 food to plow an ext
   });
   const {api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_C091");
+  view = await driveUntil(api, view,
+    v => v.legal.includes("lessons") && v.public.workers_placed[0] === 0 &&
+      v.public.active_player === 0 && !v.decision && !v.harvest && v.hand.includes("C091"),
+    quietPick, 400);
+  view = await playOccupation(ctx, "C091");
+  assert.ok(view.public.players[0].played_cards.includes("C091"), "C091 was played");
   view = await driveUntil(api, view,
     v => v.legal.includes("farmland") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 400);
@@ -29,7 +34,7 @@ test("C091: Plow Hero lets the first worker of a round pay 1 food to plow an ext
   assert.equal(view.decision.source_card, "C091");
 
   const resolved = await api("/api/decision", {
-    paid_plow: true, decision_id: view.decision.decision_id, cell: emptyCell(view),
+    paid_plow: true, decision_id: view.decision.decision_id, cell: view.decision.valid_sites[0],
   });
   const owner = resolved.public.players[0];
   assert.equal(resolved.decision, null);

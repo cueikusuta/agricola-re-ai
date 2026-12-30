@@ -16,7 +16,6 @@ async function playOccupationAt(ctx, api, view, id) {
 
 test("C072: Harvest Festival Planning grants a major or minor improvement action after play", {
   timeout: 300000,
-  todo: "C072 grants no major-or-minor improvement action in the Web: playing it returns decision null and adds no free action",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C072", {food: 20, wood: 12, clay: 8, reed: 6, stone: 6});
   const fill = setupOccupation("E2E_FILL_C072", {});
