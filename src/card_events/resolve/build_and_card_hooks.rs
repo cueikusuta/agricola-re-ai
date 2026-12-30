@@ -152,13 +152,13 @@ pub(super) fn resolve_build_and_card_hooks(
                     amount: *amount,
                     rounds: *rounds,
                 };
-                Ok(EffectResult::Pending(Box::new(PendingDecision::new(
+                EffectResult::Pending(Box::new(PendingDecision::new(
                     0,
                     ctx.card_owner,
                     kind,
                     String::new(),
                     serde_json::json!({ "card": card_id }),
-                ))))
+                )))
             } else {
                 let current = ctx.round;
                 for offset in 1..=*rounds {
