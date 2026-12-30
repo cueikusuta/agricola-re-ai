@@ -1239,7 +1239,7 @@ fn b093_entry(pending: &PendingDecision) -> Option<usize> {
         .position(|entry| entry.card_id == "B093" && entry.action.is_some())
 }
 
-fn b108_bake_view(game: &Game, decision: &PendingDecision, id: u64) -> Value {
+fn b108_bake_view(game: &Game, _decision: &PendingDecision, id: u64) -> Value {
     let owner = &game.public.players[0];
     let sources = crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner);
     json!({
