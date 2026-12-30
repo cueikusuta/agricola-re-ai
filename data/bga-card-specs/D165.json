@@ -54,10 +54,9 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
+    "status": "bga_checked",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足（V03）— 使用した家畜累積スペースの上下隣接アクションスペースに自分の人物がいる条件（adjacent_vertical_spaces）およびアクションボードの2次元隣接トポロジ定義が未実装・語彙案段階",
-      "effects: 盤面配置基準 — 物理版2016ボードとBGA盤面でラウンドスペースの上下隣接関係が異なる可能性があり（B120 と同構造）、BGA優先方針に基づく4人戦盤面の上下隣接テーブル定義が必要"
+      "effects: 印刷文の軸の相違（P3）— BGA wiki (ja) / Unofficial Compendium は「直上または直下」、旧記録 (PR #870 / Issue #871) と BGA フォーラム要約は「左右」。本プロジェクトは BoardLayout::revised_2016 の2016盤面座標（ステージ列は縦走）で上下隣接を採用し、既存 e2e もその前提で記述されている。BGA 実盤面との上下隣接テーブル最終照合は未実施だが、採用解釈と実装は一致しているため挙動未確定としては扱わない"
     ],
     "test_case_ids": [
       "D165-livestock-space-adjacent-occupied",
@@ -66,10 +65,11 @@
       "D165-no-vertical-adjacent-no-trigger"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
-    "web_test_status": "not_run",
-    "simulator_test_status": "not_run",
-    "notes": "基本解釈確定（BGA wiki ?p=2756・Compendium v4.1 一致、BGA 4+ weak banlist 確認済み）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用したとき、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（boar）を追加で得る（上下両方を占有していても追加は1頭のみ、他プレイヤーの占有は無効）。残課題は V03（adjacent_vertical_spaces）と2次元盤面トポロジ（BGA準拠の上下隣接テーブル）の基盤不足。"
+    "checked_on": "2026-12-30",
+
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "基本解釈確定（BGA wiki ?p=2756・Compendium v4.1 一致、BGA 4+ weak banlist 確認済み）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用したとき、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（boar）を追加で得る（上下両方を占有していても追加は1頭のみ、他プレイヤーの占有は無効）。隣接トポロジは BoardLayout::revised_2016（2016盤面座標）で実装済み（V03 解消）。2026-12-30: AnimalMarket（購入アクション）を累積スペースと誤認していた P1 を修正し、正規配札→Lessons で D165 を出した4人対局の専用テスト（tests/d165_pig_stalker.rs）と既存 Web e2e で検証。印刷文の軸相違は unresolved_fields の P3 として残す。"
   }
 }
