@@ -34,12 +34,13 @@ test("C034: Elephantgrass Plant offers to exchange 1 reed for 1 bonus point afte
   const text = await editor.textContent();
   assert.match(text, /C034|ナピアグラス/, "the feeding form must offer C034's reed-for-bonus-point exchange");
   const before = view.public.players[0].bonus_points ?? 0;
+  const reedBefore = view.public.players[0].supply.reed;
   const confirmed = await confirmHarvestUi(page);
   assert.equal(confirmed.ok, true, confirmed.text);
   view = await finishHarvest(api, confirmed.view);
   const after = view.public.players[0];
   assert.equal(after.bonus_points ?? 0, before + 1, "C034 grants 1 bonus point for 1 reed");
-  assert.equal(after.supply.reed, view.public.players[0].supply.reed - 1, "1 reed is paid");
+  assert.equal(after.supply.reed, reedBefore - 1, "1 reed is paid");
 
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("C034"));

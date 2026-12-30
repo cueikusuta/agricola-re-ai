@@ -25,6 +25,7 @@ test("C041: Farm Store offers to exchange 1 food for 2 different resources or 1 
   assert.ok(view.public.players[0].played_cards.includes("C041"));
 
   view = await reachFeeding(api, view, safe);
+  const meals = view.feeding_hints.owed_food;
   await openHarvestEditor(page);
   const confirmed = await confirmHarvestUi(page);
   assert.equal(confirmed.ok, true, confirmed.text);
@@ -42,12 +43,13 @@ test("C041: Farm Store offers to exchange 1 food for 2 different resources or 1 
   ]);
   assert.equal(response.ok(), true, await response.text());
   view = await response.json();
+  assert.equal(view.decision, null, "the C041 decision is settled");
+  view = await finishHarvest(api, view);
   const after = view.public.players[0];
-  assert.equal(after.supply.food, before.supply.food - 1, "1 food is paid");
+  assert.equal(after.supply.food, before.supply.food - meals - 1, "1 food is paid after the meals");
   assert.equal(after.supply.wood, before.supply.wood + 1, "1 wood is gained");
   assert.equal(after.supply.clay, before.supply.clay + 1, "1 clay is gained");
 
-  view = await finishHarvest(api, view);
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("C041"));
   });

@@ -38,6 +38,8 @@ test("C036: Clay Deposit offers 1 clay for 1 bonus point after using Clay Pit an
   assert.ok(view.decision, "C036 must present the optional clay-for-bonus-point exchange");
   assert.equal(view.decision.type, "after_worker_optional");
   assert.equal(view.decision.source_card, "C036");
+  const clayAfterPit = view.public.players[0].supply.clay;
+  assert.ok(clayAfterPit > clayBefore, "clay is taken from the Clay Pit");
 
   await ctx.reload();
   const accepted = await ctx.uiPost("/api/decision", () => page.locator("#afterWorkerOptionalAccept").click());
@@ -45,8 +47,8 @@ test("C036: Clay Deposit offers 1 clay for 1 bonus point after using Clay Pit an
   view = accepted.view;
   assert.equal((view.public.players[0].bonus_points ?? 0), pointsBefore + 1,
     "C036 grants 1 bonus point after paying 1 clay");
-  assert.equal(view.public.players[0].supply.clay, clayBefore,
-    "the paid clay went back to the Clay Pit accumulation space");
+  assert.equal(view.public.players[0].supply.clay, clayAfterPit - 1,
+    "1 clay is paid back to the Clay Pit accumulation space");
   const accumulated = view.public.accumulations?.clay_pit ?? view.public.accumulation?.clay_pit ?? null;
   if (accumulated !== null) {
     assert.ok(accumulated >= 1, "the Clay Pit accumulation holds the returned clay");

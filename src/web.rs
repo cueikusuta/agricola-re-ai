@@ -252,9 +252,11 @@ pub struct Session {
     clock: crate::game_clock::GameClock,
     // A fresh epoch invalidates work forms from before new game or restore.
     clock_match_id: u64,
-    // C041/C054 harvest SpendResource offers already applied in the Web
-    // session, keyed by card id and the harvest round.
+    // C041/C054 harvest SpendResource offers already answered in the Web
+    // session, keyed by card id and the harvest round, plus the selected
+    // option waiting for the feeding plan submission (C054).
     harvest_spend_done: Vec<(String, u8)>,
+    harvest_spend_choices: Vec<(String, usize)>,
 }
 
 const STALE_TIMED_WORK: &str = "手番が変わりました。現在の盤面から手を選び直してください。";
@@ -6504,6 +6506,7 @@ impl Session {
             clock,
             clock_match_id: next_clock_match_id(),
             harvest_spend_done: Vec::new(),
+            harvest_spend_choices: Vec::new(),
         };
         session.advance_cpu()?;
         Ok(session)
@@ -9937,6 +9940,7 @@ impl Session {
         self.game = game;
         self.clock_match_id = next_clock_match_id();
         self.harvest_spend_done.clear();
+        self.harvest_spend_choices.clear();
         self.mcts = mcts;
         self.budget = budget as usize;
         // Restore the saved clock when present. A legacy save without a
@@ -10044,6 +10048,7 @@ impl Session {
             clock,
             clock_match_id: next_clock_match_id(),
             harvest_spend_done: Vec::new(),
+            harvest_spend_choices: Vec::new(),
         };
         next.advance_cpu()?;
         *self = next;
@@ -11213,10 +11218,16 @@ impl Session {
                 return Err("先に職業の購入選択を確定してください。".into())
             }
             PendingHarvest::Feeding(action) => {
-                let plan: FeedingPlan = serde_json::from_value(
+                let mut plan: FeedingPlan = serde_json::from_value(
                     input.get("feeding").cloned().ok_or("feeding is required")?,
                 )
                 .map_err(|e| e.to_string())?;
+                for (chosen_card, chosen_index) in &next.harvest_spend_choices {
+                    if chosen_card == "C054" {
+                        plan.spend_choices
+                            .insert(chosen_card.clone(), *chosen_index);
+                    }
+                }
                 plan.validate()?;
                 let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                 plans[0] = plan;
@@ -11332,6 +11343,7 @@ impl Session {
                 };
                 finish_cpu_final_bonus(&mut next.game)?;
                 next.pending = None;
+                next.harvest_spend_choices.clear();
                 match transition {
                     Transition::Completed => next.advance_cpu()?,
                     Transition::Paused(_)
@@ -11494,13 +11506,13 @@ impl Session {
                     return Err("この資源交換は辞退できません。".into());
                 }
                 if let Some(index) = option_index {
-                    let option = options[index].clone();
-                    let card_set = self.game.card_set.clone();
-                    crate::card_events::apply_resolved_spend_option(
-                        &mut self.game.public.players[0],
-                        &option,
-                        &card_set,
-                    )?;
+                    if let Some(PendingHarvest::Breeding(_, plans)) = &mut self.pending {
+                        if let Some(plan) = plans.first_mut() {
+                            plan.spend_choices.insert(card_id.clone(), index);
+                        }
+                    } else {
+                        self.harvest_spend_choices.push((card_id.clone(), index));
+                    }
                 }
                 self.harvest_spend_done
                     .push((card_id, self.game.public.round));

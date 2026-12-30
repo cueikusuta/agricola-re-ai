@@ -45,14 +45,17 @@ test("C054: Market Stall is paid with a supply stable and offers 1 grain plus 1 
   await page.reload();
   await page.waitForFunction(() => state?.decision?.type === "spend_resource" && !busy);
   const before = view.public.players[0].supply;
+  const meals = view.feeding_hints.owed_food;
   const [response] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === "/api/decision" && r.request().method() === "POST"),
     page.locator("#spendResourceOption_0").click(),
   ]);
   assert.equal(response.ok(), true, await response.text());
   view = await response.json();
-  assert.equal(view.public.players[0].supply.food, before.food + 5, "C054 grants 5 food");
+  assert.equal(view.decision, null, "the C054 decision is settled");
   view = await finishHarvest(api, view);
+  assert.equal(view.public.players[0].supply.food, before.food - meals + 5, "C054 grants 5 food");
+  assert.equal(view.public.players[0].supply.grain, before.grain - 1, "1 grain is paid");
 
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("C054"));
