@@ -52,7 +52,9 @@ function freshWorker(view, space) {
 // plays a cattle-gaining occupation. With checkPrerequisite, first proves
 // the Web/API route rejects D038 with only 1 occupation and 1+ wood.
 async function preparePlayed(t, cattle, {checkPrerequisite = true} = {}) {
-  const setup = setupOccupation("E2E_SETUP_D038", {wood: 30, food: 40});
+  // Amounts stay within the card-structure bound (each amount <= 30);
+  // the server rejects a custom card set with a larger single amount.
+  const setup = setupOccupation("E2E_SETUP_D038", {wood: 24, food: 30});
   const second = {
     id: "E2E_OCC_D038", kind: "occupation", cost: [], points: 0,
     effects: [{OnPlayGain: {good: "grain", amount: 1}}],
