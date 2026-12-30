@@ -6006,10 +6006,7 @@ fn finish_web_followups_keeping_breeding_buy(
     finish_web_followups(game, transition)
 }
 
-pub(crate) fn finish_web_followups(
-    game: &mut Game,
-    transition: Transition,
-) -> Result<(), String> {
+pub(crate) fn finish_web_followups(game: &mut Game, transition: Transition) -> Result<(), String> {
     finish_web_followups_with_breeding_choice(game, transition, false)
 }
 
@@ -12200,11 +12197,7 @@ impl Session {
                             &policy,
                         )?;
                         let step = work.answer_cards(&mut next.game, first)?;
-                        finish_web_followups_with_breeding_choice(
-                            &mut next.game,
-                            step,
-                            true,
-                        )?;
+                        finish_web_followups_with_breeding_choice(&mut next.game, step, true)?;
                         next.game
                             .pending()
                             .filter(|pending| {
