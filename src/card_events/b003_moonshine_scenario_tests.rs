@@ -748,7 +748,10 @@ fn play_b003(game: &mut Game) {
         game.resolve_pending_and_resume(default)
             .expect("the one-shot B003 default resolves");
     }
-    assert!(!game.has_pending(), "the one-shot default leaves no pending");
+    assert!(
+        !game.has_pending(),
+        "the one-shot default leaves no pending"
+    );
 }
 
 fn take(game: &mut Game, seat: usize, space: Space) {
