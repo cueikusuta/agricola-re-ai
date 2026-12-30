@@ -2861,7 +2861,7 @@ fn b131_choice_count(card: &crate::cards::CardDefinition) -> Option<usize> {
 }
 
 fn b131_minor_options(game: &Game) -> Vec<(String, crate::engine::Detail, Option<usize>)> {
-    use crate::cards::CardKind;
+    use crate::cards::{CardEffect, CardKind};
     let mut options = Vec::new();
     for id in &game.cards.hands[0] {
         let Some(card) = game.card_set.definition(id) else {
@@ -2870,7 +2870,29 @@ fn b131_minor_options(game: &Game) -> Vec<(String, crate::engine::Detail, Option
         if card.kind != CardKind::MinorImprovement {
             continue;
         }
-        if let Some(count) = b131_choice_count(card) {
+        let alternating = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { first, second, .. } => {
+                Some([*first, *second])
+            }
+            _ => None,
+        });
+        if let Some(payloads) = alternating {
+            for (option, first_payload) in payloads.into_iter().enumerate() {
+                let detail = crate::engine::Detail::PlayMinorRoundSpaceOrder {
+                    card_id: id.clone(),
+                    first_payload,
+                };
+                if game
+                    .clone()
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                        detail: Some(detail.clone()),
+                    })
+                    .is_ok()
+                {
+                    options.push((id.clone(), detail, Some(option)));
+                }
+            }
+        } else if let Some(count) = b131_choice_count(card) {
             for option in 0..count {
                 let detail = crate::engine::Detail::PlayMinorChoice {
                     card_id: id.clone(),

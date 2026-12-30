@@ -3354,7 +3354,9 @@ impl Game {
             }
             (
                 GrantedActionKind::PlayMinorImprovement,
-                detail @ (Detail::PlayMinor { .. } | Detail::PlayMinorChoice { .. }),
+                detail @ (Detail::PlayMinor { .. }
+                | Detail::PlayMinorChoice { .. }
+                | Detail::PlayMinorRoundSpaceOrder { .. }),
             ) => {
                 // B131 装備品揃え (Equipper): "play 1 minor improvement from
                 // hand" after a wood accumulation space (ledger card_text).
@@ -3364,9 +3366,24 @@ impl Game {
                 // v4.1 / BGA #73640 this grant is not a "Minor Improvement"
                 // action (A109's action gate and D131's
                 // `allow_major_via_minor` never see the play).
+                let order_set = if let Detail::PlayMinorRoundSpaceOrder {
+                    card_id,
+                    first_payload,
+                } = detail
+                {
+                    Some(selected_round_space_order_card_set(
+                        &self.card_set,
+                        card_id,
+                        *first_payload,
+                    )?)
+                } else {
+                    None
+                };
+                let active_set = order_set.as_ref().unwrap_or(&self.card_set);
                 let (card_id, chosen_option) = match detail {
                     Detail::PlayMinor { card_id } => (card_id, None),
                     Detail::PlayMinorChoice { card_id, option } => (card_id, Some(*option)),
+                    Detail::PlayMinorRoundSpaceOrder { card_id, .. } => (card_id, None),
                     _ => unreachable!(),
                 };
                 let Some(card) = self.card_set.definition(card_id).cloned() else {
@@ -3375,12 +3392,26 @@ impl Game {
                 if card.kind != crate::cards::CardKind::MinorImprovement {
                     return Err("granted play requires a minor improvement".into());
                 }
+                let is_order_choice = matches!(detail, Detail::PlayMinorRoundSpaceOrder { .. });
+                if !is_order_choice
+                    && matches!(detail, Detail::PlayMinorChoice { .. })
+                    && card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                        )
+                    })
+                {
+                    return Err(
+                        "round-space order choice requires PlayMinorRoundSpaceOrder".into(),
+                    );
+                }
                 let choice_options = card.effects.iter().find_map(|effect| match effect {
                     crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
                     _ => None,
                 });
                 let has_choice = choice_options.is_some() || crate::cards::has_minor_choice(&card);
-                if has_choice && chosen_option.is_none() {
+                if has_choice && chosen_option.is_none() && !is_order_choice {
                     return Err(
                         "card requires a choice: use PlayMinorChoice with the chosen option".into(),
                     );
@@ -3406,7 +3437,7 @@ impl Game {
                     return Err("minor improvement is not in hand".into());
                 }
                 crate::cards::play_validate_pay(
-                    &self.card_set,
+                    active_set,
                     &mut self.cards.hands[player],
                     &mut self.public.players[player],
                     card_id,
@@ -3423,7 +3454,7 @@ impl Game {
                     .map_err(|e| e.to_string())?;
                 self.load_played_card_stacks(player, card_id);
                 dispatch_play_with_accumulations_and_space(
-                    &self.card_set,
+                    active_set,
                     player,
                     card_id,
                     0,
@@ -3453,7 +3484,7 @@ impl Game {
                 if let Some(option) = chosen_option {
                     if crate::cards::has_minor_choice(&card) {
                         crate::cards::apply_minor_choice(
-                            &self.card_set.definitions,
+                            &active_set.definitions,
                             &card,
                             &mut self.public.players[player],
                             option,
@@ -3468,7 +3499,6 @@ impl Game {
                     }
                 }
                 let num_players = self.public.players.len();
-                let card_set = self.card_set.clone();
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
                     players: &mut self.public.players,
@@ -3476,7 +3506,7 @@ impl Game {
                 };
                 crate::card_zones::handle_post_play_destination(
                     &mut ctx,
-                    &card_set,
+                    active_set,
                     player,
                     card_id,
                     num_players,
@@ -4301,6 +4331,92 @@ impl Game {
                             before,
                             record,
                         );
+                    }
+                }
+            }
+        }
+        // B109 紙すき (Paper Maker): before an occupation is paid or moved into
+        // play, the owner may pay wood to gain food per occupation already in
+        // play. The occupation action resumes through the stored BeforeWork
+        // continuation only after this optional payment is answered.
+        if (allow_pause || matches!(resolution, WorkResolution::LiveWebRoundBoundary))
+            && next.pending.is_none()
+        {
+            let new_occupation = match &action.detail {
+                Detail::PlayOccupation { card_id }
+                | Detail::PlayOccupationChoice { card_id, .. }
+                | Detail::PlayOccupationWithRoundSpaces { card_id, .. } => Some(card_id.as_str()),
+                _ => None,
+            };
+            if let Some(new_card_id) = new_occupation {
+                if next
+                    .card_set
+                    .definition(new_card_id)
+                    .is_some_and(|def| def.kind == crate::cards::CardKind::Occupation)
+                {
+                    let b109_terms = next.public.players[player]
+                        .played_cards
+                        .iter()
+                        .find_map(|id| {
+                            let def = next.card_set.definition(id)?;
+                            def.effects.iter().find_map(|effect| match effect {
+                                crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    give,
+                                    give_amount,
+                                    food_per_occupation,
+                                } => Some((id.clone(), *give, *give_amount, *food_per_occupation)),
+                                _ => None,
+                            })
+                        });
+                    let occ_before = next.public.players[player]
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            id.as_str() != new_card_id
+                                && next.card_set.definition(id).is_some_and(|def| {
+                                    def.kind == crate::cards::CardKind::Occupation
+                                })
+                        })
+                        .count() as u32;
+                    if let Some((b109_id, give, give_amount, food_per_occupation)) = b109_terms {
+                        let food_gain = occ_before.saturating_mul(food_per_occupation);
+                        if food_gain > 0
+                            && next.public.players[player].supply.get(give) >= give_amount
+                        {
+                            let payload = serde_json::json!({
+                                "type": "after_worker_optional",
+                                "card": "B109",
+                                "action": "optional_food_per_occupation",
+                                "cost_good": give,
+                                "cost_amount": give_amount,
+                                "food_gain": food_gain,
+                                "b109_pre_play": true,
+                            });
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::Custom {
+                                    source_card: b109_id,
+                                    payload: payload.clone(),
+                                },
+                                String::new(),
+                                payload,
+                            );
+                            crate::a144_milestone::settle(&mut next, &a144_before);
+                            return self.commit_before_work_pause_decision(
+                                next,
+                                Box::new(decision),
+                                player,
+                                &action,
+                                &forced,
+                                &forced_breeding,
+                                0,
+                                crate::pending::BeforeWorkStage::Actor,
+                                0,
+                                before,
+                                record,
+                            );
+                        }
                     }
                 }
             }
