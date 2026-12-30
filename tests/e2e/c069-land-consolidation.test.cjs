@@ -16,7 +16,17 @@ test("C069: Land Consolidation exposes the anytime 3 grain to 1 vegetable exchan
     definitions: {E2E_SETUP_C069: setup},
   });
   const {api, errors} = ctx;
+  const exchange = item => item.CardAnytime?.card_id === "C069";
+  const hasExchange = view => (view.free_action_hints?.exchanges ?? []).some(exchange);
+
   let view = await playOccupation(ctx, "E2E_SETUP_C069");
+  view = await driveUntil(api, view,
+    v => v.legal.includes("meeting_place") && v.public.workers_placed[0] === 0 &&
+      v.public.active_player === 0 && !v.decision && !v.harvest && v.hand.includes("C069"),
+    quietPick, 400);
+  view = await playMinor(ctx, "C069");
+  assert.ok(view.public.players[0].played_cards.includes("C069"));
+
   view = await driveUntil(api, view,
     v => v.legal.includes("farmland") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 400);
@@ -31,16 +41,10 @@ test("C069: Land Consolidation exposes the anytime 3 grain to 1 vegetable exchan
   });
   assert.equal(view.public.players[0].farm[field].tile.Field.remaining, 3,
     "one grain sowing stacks exactly 3 grain on the field");
+
   view = await driveUntil(api, view,
-    v => v.legal.includes("meeting_place") && v.public.workers_placed[0] === 0 &&
-      v.public.active_player === 0 && !v.decision && !v.harvest && v.hand.includes("C069"),
+    v => v.public.active_player === 0 && !v.decision && !v.harvest && hasExchange(v),
     quietPick, 400);
-  view = await playMinor(ctx, "C069");
-  assert.ok(view.public.players[0].played_cards.includes("C069"));
-  const exchange = item => item.CardAnytime?.card_id === "C069";
-  view = await driveUntil(api, view,
-    v => v.public.active_player === 0 && !v.decision && !v.harvest &&
-      (v.free_action_hints?.exchanges ?? []).some(exchange), quietPick, 400);
   const action = view.free_action_hints.exchanges.find(exchange);
   const grainBefore = view.public.players[0].supply.grain;
   const resolved = await api("/api/free", {action});
