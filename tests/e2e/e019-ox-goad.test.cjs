@@ -16,10 +16,11 @@ test("E019: Cattle Market offers the optional 2 food for 1 plowed field", {
 }, async t => {
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["E019", "E2E_SETUP_E019", "E2E_OCC_E019"],
+    cardIds: ["E019", "E2E_SETUP_E019", "E2E_OCC_E019", "E2E_OCC2_E019"],
     definitions: {
       E2E_SETUP_E019: richSetup("E2E_SETUP_E019", {food: 25}),
       E2E_OCC_E019: plainOccupation("E2E_OCC_E019"),
+      E2E_OCC2_E019: plainOccupation("E2E_OCC2_E019"),
     },
   });
   const {api, errors} = ctx;
@@ -29,6 +30,8 @@ test("E019: Cattle Market offers the optional 2 food for 1 plowed field", {
   view = await playOccupation(ctx, "E2E_SETUP_E019");
   view = await driveUntil(api, view, v => ready(v) && v.hand.includes("E2E_OCC_E019"), idle, 600);
   view = await playOccupation(ctx, "E2E_OCC_E019");
+  view = await driveUntil(api, view, v => ready(v) && v.hand.includes("E2E_OCC2_E019"), idle, 600);
+  view = await playOccupation(ctx, "E2E_OCC2_E019");
   view = await driveUntil(api, view,
     v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
       v.hand.includes("E019") && !v.decision && !v.harvest,
