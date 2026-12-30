@@ -38,6 +38,21 @@ test("B093: Confidant can be played from the browser by choosing 2-4 future roun
     assert.ok(played.view.public.players[0].played_cards.includes("B093"));
     assert.ok(played.view.public.players[0].supply.food <= foodBefore - 2,
       "2-4 food are reserved from stock");
+    let arrived = played.view;
+    for (let step = 0; step < 40 && !arrived.decision && !arrived.harvest; step += 1) {
+      const action = safe(arrived);
+      assert.ok(action, "an ordinary action is available while waiting for round 2");
+      arrived = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+    }
+    assert.equal(arrived.decision?.type, "b093_round_action",
+      "the reserved B093 food and Sow/Fence choice arrive at round 2 start");
+    await page.reload();
+    await page.waitForFunction(() => state?.decision?.type === "b093_round_action" && !busy);
+    assert.equal(await page.locator("#b093SowDecision").isVisible(), true);
+    assert.equal(await page.locator("#b093FenceDecision").isVisible(), true);
+    const declined = await ctx.uiPost("/api/decision", () => page.locator("#b093Decline").click());
+    assert.equal(declined.ok, true, declined.text);
+    assert.equal(declined.view.decision, null, "declining consumes the round-2 B093 delivery");
   }
   assert.deepEqual(errors, []);
 });

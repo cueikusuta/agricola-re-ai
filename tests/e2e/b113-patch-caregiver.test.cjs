@@ -32,15 +32,15 @@ test("B113: Patch Caregiver offers the grain/vegetable purchase choice in the br
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
   view = played.view;
-  assert.ok(view.public.players[0].played_cards.includes("B113"));
   assert.ok(view.decision, "the browser must offer B113's grain/vegetable purchase choice");
-  const afterPlay = {...view.public.players[0].supply};
   if (view.decision) {
     const grainButton = page.locator("#actions").getByRole("button", {name: /小麦1/}).first();
     const resolved = await ctx.uiPost("/api/decision", () => grainButton.click());
-    const after = resolved.view.public.players[0].supply;
-    assert.equal(after.food, afterPlay.food - 1, "1 food paid for grain");
-    assert.equal(after.grain, afterPlay.grain + 1, "+1 grain");
+    const final = resolved.view.public.players[0];
+    assert.ok(final.played_cards.includes("B113"));
+    assert.equal(final.supply.food, before.food - 2,
+      "1 food paid for the occupation fee and 1 food for grain");
+    assert.equal(final.supply.grain, before.grain + 1, "+1 grain");
   }
   assert.deepEqual(errors, []);
 });

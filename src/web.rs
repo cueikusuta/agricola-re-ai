@@ -1227,6 +1227,37 @@ fn round_space_minor_entry(pending: &PendingDecision, card_id: &str) -> Option<u
     entries.iter().position(|entry| entry.card_id == card_id)
 }
 
+fn b093_entry(pending: &PendingDecision) -> Option<usize> {
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        return None;
+    };
+    if pending.player != 0 {
+        return None;
+    }
+    entries
+        .iter()
+        .position(|entry| entry.card_id == "B093" && entry.action.is_some())
+}
+
+fn b108_bake_view(game: &Game, decision: &PendingDecision, id: u64) -> Value {
+    let owner = &game.public.players[0];
+    let sources = crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner);
+    json!({
+        "type": "registered_bake_grant",
+        "player": 0,
+        "source_card": "B108",
+        "decision_id": id,
+        "sibling": false,
+        "major_oven": false,
+        "can_accept": !sources.is_empty(),
+        "sources": sources.into_iter().filter_map(|source| source.profile().map(|profile| json!({
+            "source": source,
+            "max_grain": profile.max_grain,
+            "food_per_grain": profile.food_per_grain,
+        }))).collect::<Vec<_>>(),
+    })
+}
+
 fn a096_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
     use crate::cards::CardKind;
     let mut options = Vec::new();
@@ -4040,12 +4071,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             }));
         }
         PendingKind::BakeBread { source_card, .. } if source_card == "B108" => {
-            return Some(json!({
-                "type": "farmland_bake",
-                "player": 0,
-                "decision_id": id,
-                "source_card": source_card,
-            }));
+            return Some(b108_bake_view(game, decision, id));
         }
         _ => {}
     }
@@ -7395,8 +7421,34 @@ impl Session {
                 "amount": amount,
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
-            Some(PendingHarvest::OccupationPurchase { decision_id, .. }) => {
-                let food = self.game.public.players[0].supply.food;
+            Some(PendingHarvest::OccupationPurchase {
+                decision_id,
+                action,
+                ..
+            }) => {
+                let player = &self.game.public.players[0];
+                let occupations = player
+                    .played_cards
+                    .iter()
+                    .filter(|id| {
+                        self.game
+                            .card_set
+                            .definition(id)
+                            .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+                    })
+                    .count();
+                let fee = match action.space {
+                    Space::Lessons => u32::from(occupations > 0),
+                    Space::ExtraLessons => {
+                        if self.game.config.players == 3 || occupations >= 2 {
+                            2
+                        } else {
+                            1
+                        }
+                    }
+                    _ => 0,
+                };
+                let food = player.supply.food.saturating_sub(fee);
                 Some(json!({
                     "type": "b113_purchase",
                     "player": 0,
@@ -7443,6 +7495,30 @@ impl Session {
                     }
                     view
                 },
+                PendingKind::RoundSpace { .. } if b093_entry(pending).is_some() => {
+                    let entry = b093_entry(pending).unwrap_or(0);
+                    let mut options = Vec::new();
+                    if let PendingKind::RoundSpace { entries, .. } = &pending.kind {
+                        if let Some(crate::model::RoundSpaceAction::ChooseAction { options: granted }) =
+                            &entries.get(entry).and_then(|entry| entry.action.as_ref())
+                        {
+                            if granted.contains(&crate::model::RoundSpaceGrantedAction::Sow) {
+                                options.push("sow");
+                            }
+                            if granted.contains(&crate::model::RoundSpaceGrantedAction::Fence) {
+                                options.push("fence");
+                            }
+                        }
+                    }
+                    json!({
+                        "type": "b093_round_action",
+                        "decision_id": pending.id,
+                        "source_card": "B093",
+                        "player": 0,
+                        "options": options,
+                        "fence_hints": Game::fence_hints_for_payer(&self.game.public.players[0]),
+                    })
+                }
                 PendingKind::RoundSpace { .. }
                     if round_space_minor_entry(pending, "B096").is_some() =>
                 {
@@ -8004,12 +8080,10 @@ impl Session {
                     "rounds": rounds,
                 }),
             PendingKind::BakeBread { source_card, .. }
-                if pending.player == 0 && source_card == "B108" => json!({
-                    "type": "farmland_bake",
-                    "decision_id": pending.id,
-                    "source_card": source_card,
-                    "player": 0,
-                }),
+                if pending.player == 0 && source_card == "B108" =>
+            {
+                b108_bake_view(&self.game, pending, pending.id)
+            }
             _ if a073_sow(pending, 0) => a073_view(pending.id),
                 PendingKind::Renovate { .. } | PendingKind::RenovationPayment { .. } => {
                     renovate_offer_view(&self.game, pending, pending.id)
@@ -9496,9 +9570,6 @@ impl Session {
             && matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "B113")
         {
             let prior = self.game.clone();
-            let mut preview = self.game.clone();
-            preview.apply_with_decisions(action.clone())?;
-            self.game = preview;
             self.pending = Some(PendingHarvest::OccupationPurchase {
                 prior: Box::new(prior),
                 action,
@@ -11091,6 +11162,55 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if let Some(value) = input.get("b093_action") {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の腹心の友の選択ではありません。")?;
+            check_construction_id(input, pending.id)?;
+            let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+                return Err("現在の腹心の友の選択ではありません。".into());
+            };
+            let entry = entries
+                .iter()
+                .position(|entry| entry.card_id == "B093" && entry.action.is_some())
+                .ok_or("現在の腹心の友の選択ではありません。")?;
+            let detail = match value.as_str() {
+                Some("decline") => None,
+                Some("sow") => {
+                    let plantings: Vec<crate::engine::Plant> = serde_json::from_value(
+                        input.get("plantings").cloned().unwrap_or(Value::Null),
+                    )
+                    .map_err(|_| "種まきする畑と作物を指定してください。")?;
+                    if plantings.is_empty() {
+                        return Err("種まきする畑と作物を指定してください。".into());
+                    }
+                    Some(Detail::Sow { plantings, bake: 0 })
+                }
+                Some("fence") => {
+                    let detail: Detail = serde_json::from_value(
+                        input.get("detail").cloned().ok_or("柵を建てる牧場を指定してください。")?,
+                    )
+                    .map_err(|_| "柵を建てる牧場を指定してください。")?;
+                    if !matches!(
+                        detail,
+                        Detail::Fence { .. }
+                            | Detail::FenceDetailed { .. }
+                            | Detail::WithCostSubstitution { .. }
+                    ) {
+                        return Err("柵を建てる牧場を指定してください。".into());
+                    }
+                    Some(detail)
+                }
+                _ => return Err("腹心の友のアクションを選んでください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if let Some(value) = input.get("round_space_minor") {
             let entry = self
                 .game
@@ -12339,6 +12459,7 @@ impl Session {
         if matches!(&pending.kind, PendingKind::PlowFields { source_card, .. }
             if matches!(source_card.as_str(), "A091" | "B091"))
         {
+            check_construction_id(input, pending.id)?;
             let PendingKind::PlowFields {
                 source_card,
                 valid_sites,
@@ -12409,10 +12530,25 @@ impl Session {
             _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
             PendingKind::BakeBread { source_card, .. } if source_card == "B108" => {
                 check_construction_id(input, pending.id)?;
-                let confirmed = input["confirmed"]
-                    .as_bool()
-                    .ok_or("製パンまたは辞退を指定してください。")?;
-                PendingResolution::BakeBread { confirmed }
+                if let Some(value) = input.get("baking_sources") {
+                    if value.is_null() {
+                        PendingResolution::BakeBread { confirmed: false }
+                    } else {
+                        let baking = serde_json::from_value::<
+                            Vec<crate::baking_capability::BakingSourceAllocation>,
+                        >(value.clone())
+                        .map_err(|_| "invalid baking allocation")?;
+                        if baking.is_empty() {
+                            return Err("choose grain to bake or decline".into());
+                        }
+                        PendingResolution::BakeBreadWithSources { baking }
+                    }
+                } else {
+                    let confirmed = input["confirmed"]
+                        .as_bool()
+                        .ok_or("製パンまたは辞退を指定してください。")?;
+                    PendingResolution::BakeBread { confirmed }
+                }
             }
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_e082_exchange_offer() => e082_answer(input, pending, pending.id)?,

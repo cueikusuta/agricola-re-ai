@@ -20,7 +20,7 @@ test("B108: Oven Firing Boy offers the extra bake action after a wood space in t
     cardIds: ["B108", "E2E_SETUP_B108"],
     definitions: {E2E_SETUP_B108: setup},
   });
-  const {api, errors} = ctx;
+  const {api, errors, page} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_B108");
   view = await driveUntil(api, view,
     v => v.legal.includes("lessons") && v.public.workers_placed[0] === 0 &&
@@ -44,10 +44,18 @@ test("B108: Oven Firing Boy offers the extra bake action after a wood space in t
   const target = ["forest", "copse", "grove"].find(id => view.legal.includes(id));
   const before = {...view.public.players[0].supply};
   view = await api("/api/play", {space: target, detail: "None"});
-  assert.ok(view.decision, "the browser must offer the optional B108 bake action");
-  if (view.decision) {
-    assert.equal(view.public.players[0].supply.grain, before.grain,
-      "no bake happens before the owner confirms");
-  }
+  assert.equal(view.decision?.type, "registered_bake_grant", "the browser must offer the optional B108 bake action");
+  assert.equal(view.public.players[0].supply.grain, before.grain,
+    "no bake happens before the owner confirms");
+  await page.reload();
+  await page.waitForFunction(() => state?.decision?.type === "registered_bake_grant" && !busy);
+  await page.getByRole("button", {name: "使う窯を選ぶ"}).click();
+  await page.locator("#typedBake0").fill("1");
+  const baked = await ctx.uiPost("/api/decision", () => page.locator("#confirm").click());
+  assert.equal(baked.ok, true, baked.text);
+  assert.equal(baked.view.public.players[0].supply.grain, before.grain - 1,
+    "only the selected 1 grain is baked");
+  assert.equal(baked.view.public.players[0].supply.food, before.food + 2,
+    "the Fireplace converts the selected grain to food");
   assert.deepEqual(errors, []);
 });
