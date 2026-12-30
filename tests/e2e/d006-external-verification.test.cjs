@@ -27,7 +27,9 @@ const {
 
 const OCC_1 = "E2E_D006_OCC_1";
 const OCC_2 = "E2E_D006_OCC_2";
-const PAYMENT_LABELS = ["木0（交換なし）", "木1→石1", "木2→石2", "木3→石3"];
+// The payment select prepends the "choose a material" placeholder, exactly
+// like the other explicit minor payments (A004/B044).
+const PAYMENT_LABELS = ["資材を選ぶ", "木0（交換なし）", "木1→石1", "木2→石2", "木3→石3"];
 const WOOD_SPACES = ["forest", "copse", "grove"];
 
 const idleAvoidingWood = view =>
