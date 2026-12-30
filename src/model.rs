@@ -4236,6 +4236,15 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
+        // A076 わら粘土: the optional work-phase-start exchange is an owner
+        // choice; headless callers resolve it with the confirm default. It is
+        // offered before the round-space reservation queue, matching the
+        // original work-phase-start dispatch order, so a due reservation can
+        // never swallow the offer.
+        self.offer_work_phase_start_optional_exchange()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
         if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
@@ -4263,6 +4272,18 @@ impl Game {
     ) -> Result<Transition, String> {
         use crate::cards::per_card_generated::c016;
         use crate::engine::Detail;
+        if pending.context.get("type").and_then(|value| value.as_str())
+            == Some("a076_work_phase_start_exchange")
+        {
+            if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
+                return Ok(Transition::Paused(pending));
+            }
+            self.offer_before_work_phase_placement()?;
+            return Ok(match self.pending.clone() {
+                Some(pending) => Transition::Paused(Box::new(pending)),
+                None => Transition::Completed,
+            });
+        }
         let player = pending.player;
         let before = &previous.public.players[player];
         let owner = &mut self.public.players[player];

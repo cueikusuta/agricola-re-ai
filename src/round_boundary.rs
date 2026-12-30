@@ -125,6 +125,12 @@ pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
     opening_offer(pending).is_some()
         || live_web_round_space_entry(pending).is_some()
         || is_c125_night_placement(pending)
+        || matches!(
+            &pending.kind,
+            PendingKind::Custom { payload, .. }
+                if payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("a076_work_phase_start_exchange")
+        )
 }
 
 /// Context type tag stored in `PendingDecision::context["type"]`.
