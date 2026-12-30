@@ -113,7 +113,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-22",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Cost resolved (Issue #2583): the printed play cost is 1 wood OR 1 food with no separate base resource cost, recorded in play.cost_expr (docs/rule-decisions.md, E030 precedent). Effect resolved as PRINTED-cost judgment: each time the OWNER plays a minor improvement or builds a major improvement whose printed cost contains at least 2 clay, the owner gains 1 stone (not what was actually paid; Issue #2584). Choice-cost minors count through their clay branch. Kept needs_resolution because the V02 improvement_matches predicate is still a proposal in the vocabulary (same gate as E054/E062/E128)."
   }
