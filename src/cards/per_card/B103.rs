@@ -69,7 +69,7 @@ mod tests {
         all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Space};
+    use crate::model::{Config, Game, Good, RoundCard, Space};
 
     #[test]
     fn b103_definition_matches_the_printed_card() {
@@ -179,14 +179,21 @@ mod tests {
     fn b103_decline_major_gains_vegetable() {
         let mut game = b103_game();
         game.public.players[0].played_cards.push("B103".to_owned());
-        // Make the Major Improvement space legal: seat 0 holds an affordable
-        // minor improvement, so `minor_affordable` holds. Give a generous
-        // stock to cover the dealt minor's cost; the decline itself pays nothing.
-        game.public.players[0].supply.wood = 10;
-        game.public.players[0].supply.clay = 10;
-        game.public.players[0].supply.reed = 10;
-        game.public.players[0].supply.stone = 10;
-        game.public.players[0].supply.food = 10;
+        // Major Improvement is a round-card space (RoundCard::MajorImprovement,
+        // stage 1), not one of the nine base board spaces: it enters
+        // `space_pool()`/`available_spaces()` only through `public.revealed`
+        // (the engine reveals it via `Game::start_round`). Reveal it as the
+        // round-1 card, keeping Game::validate's invariants (revealed.len()
+        // == round and the exact revealed/hidden partition of the 14 round
+        // cards) — the d150/a072/E130 fixture pattern. The decline itself
+        // pays nothing, so no supply is needed.
+        if !game.public.revealed.contains(&RoundCard::MajorImprovement) {
+            game.public.revealed.push(RoundCard::MajorImprovement);
+            game.public.round = game.public.revealed.len() as u8;
+            let revealed = game.public.revealed.clone();
+            game.hidden_round_deck
+                .retain(|card| !revealed.contains(card));
+        }
         assert!(
             game.available_spaces().contains(&Space::MajorImprovement),
             "Major Improvement must be usable for the decline test"
