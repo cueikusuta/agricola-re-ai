@@ -1568,11 +1568,7 @@ fn round_phase_condition_holds(
         }
         CardEffect::StartRoundCollectOwnRoundSpace => trigger.site == EventKind::RoundStart,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
-        CardEffect::NonHarvestRoundEndBakeBread => {
-            trigger.site == EventKind::RoundEnd
-                && !crate::model::HARVEST_ROUNDS.contains(&round)
-                && crate::engine::can_bake_bread(player)
-        }
+        CardEffect::NonHarvestRoundEndBakeBread => false,
         // A070 掘り取り機: the printed lift offer only exists at the end of
         // a non-harvest round AND while the owner still has a planted
         // vegetable field to lift from; otherwise the round end declines.
