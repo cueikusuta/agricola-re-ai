@@ -131,7 +131,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       postTakeBelow: false,
       transitions: [],
     };
-    const covered = () => state.transitions.length >= 3;
+    const covered = () => state.transitions.length >= 5;
 
     // Assert one step's owner-food delta. `actionFood` is the played
     // action's own food effect (+pile for Fishing, +2 for Day Laborer, the
@@ -252,6 +252,12 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       if (view.harvest) { view = await stepHarvest(view); continue; }
       if (view.public.finished) break;
       assert.equal(view.decision, null, `unexpected decision ${view.decision?.type}`);
+      if (view.public.start_player !== 0 && view.legal.includes("meeting_place")) {
+        // Reclaim the start player (bare Meeting Place use) so later
+        // round-start transitions are judged from the owner's first view.
+        view = await stepPlay(view, {space: "meeting_place", detail: "None", food: 0});
+        continue;
+      }
       const action = neutralAction(view);
       assert.ok(action, `no neutral action at round ${view.public.round}`);
       view = await stepPlay(view, action);
