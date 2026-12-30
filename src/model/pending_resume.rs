@@ -5904,6 +5904,16 @@ impl Game {
                 }
                 Ok(())
             }
+            (PendingKind::BakeBread { .. }, PendingResolution::BakeBreadWithSources { baking }) => {
+                if baking.is_empty() {
+                    return Err("must bake at least one grain".into());
+                }
+                crate::engine::baking::bake_registered_sources(
+                    self.card_set.card_set(),
+                    &mut self.public.players[pending.player],
+                    baking,
+                )
+            }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's

@@ -40,7 +40,7 @@ pub(crate) use fencing::{
     build_pastures_with_plan_on_space, build_specified_pasture, can_fence,
     can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
-mod baking;
+pub(crate) mod baking;
 use baking::*;
 pub(crate) use baking::{bake_bread_max, bake_registered_max};
 mod animals;
@@ -4496,6 +4496,12 @@ impl Game {
                                 &pending.kind,
                                 crate::pending::PendingKind::SowOneField { .. }
                                     | crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::BakeBread { source_card, .. }
+                                    if source_card == "B108"
                             )))
                 {
                     return Ok(current);
@@ -4640,7 +4646,7 @@ impl Game {
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::PlowFields { source_card, .. }
-                                if source_card == "A091"
+                                if matches!(source_card.as_str(), "A091" | "B091")
                         ))
                     // A092 養父母: the optional 1-food same-round adoption is
                     // presented to the human owner.
@@ -4696,7 +4702,13 @@ impl Game {
                     // B152/B150: the optional same-person follow-up move is
                     // the human owner's choice in the Web UI.
                     || (pending.player == 0
-                        && (pending.is_junior_artist_offer() || pending.is_b150_move_offer())))
+                        && (pending.is_junior_artist_offer() || pending.is_b150_move_offer()))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::BakeBread { source_card, .. }
+                                if source_card == "B108"
+                        )))
             {
                 return Ok(step);
             }

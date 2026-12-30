@@ -960,6 +960,10 @@ pub enum PendingResolution {
     BakeBread {
         confirmed: bool,
     },
+    /// B108: explicit typed baking sources and grain counts for the granted bake.
+    BakeBreadWithSources {
+        baking: Vec<crate::baking_capability::BakingSourceAllocation>,
+    },
     /// B016 解体ハンマー stable placement: one of the offered farm cells, or
     /// `None` to decline the optional (printed "may") construction.
     AfterRenovationBuildStable {
@@ -3022,6 +3026,13 @@ impl PendingDecision {
                 PendingResolution::SiteManagerPurchase { option_index, .. },
             ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (PendingKind::BakeBread { .. }, PendingResolution::BakeBreadWithSources { baking }) => {
+                if baking.is_empty() {
+                    Err("choose grain to bake or decline".into())
+                } else {
+                    Ok(())
+                }
+            }
             (
                 PendingKind::GrantedAction {
                     source_card,
