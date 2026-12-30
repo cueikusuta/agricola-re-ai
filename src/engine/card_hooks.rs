@@ -2148,7 +2148,7 @@ impl Game {
         ordinal: u8,
     ) -> Option<crate::pending::PendingDecision> {
         use crate::cards::per_card_generated::b150;
-        if !self.player_has_passive(player, PassiveRule::LargeScaleFarmer) {
+        if !self.player_has_passive(player, crate::cards::PassiveRule::LargeScaleFarmer) {
             return None;
         }
         let other_space = b150::other_space(space)?;

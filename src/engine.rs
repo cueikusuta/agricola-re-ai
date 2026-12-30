@@ -4631,8 +4631,8 @@ impl Game {
                             crate::pending::PendingKind::Custom { source_card, payload }
                                 if matches!(
                                     (source_card.as_str(), payload["action"].as_str()),
-                                    (Some("B146"), Some("discard_for_building_resource"))
-                                        | (Some("B147"), Some("optional_pay_good_gain_animal"))
+                                    ("B146", Some("discard_for_building_resource"))
+                                        | ("B147", Some("optional_pay_good_gain_animal"))
                                 )
                         ))
                     // B156: the clay-or-grain choice after Resource Market is

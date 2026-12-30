@@ -813,9 +813,9 @@ pub(super) fn resolve_after_worker(
                         String::new(),
                         serde_json::json!({}),
                     );
-                    Ok(EffectResult::Pending(Box::new(decision)))
+                    EffectResult::Pending(Box::new(decision))
                 }
-                None => Ok(EffectResult::Resolved),
+                None => EffectResult::Resolved,
             }
         }
         _ => {

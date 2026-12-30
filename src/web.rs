@@ -4817,7 +4817,9 @@ impl Session {
                         payload: json!({"confirmed": false}),
                     }
                 } else {
-                    let pending = game.pending().ok_or("B152 の選択がありません。")?;
+                    let pending = game
+                        .pending()
+                        .ok_or("B152 の選択がありません。")?;
                     let offer = b152_junior_artist_offer(pending, pending.id)
                         .ok_or("B152 の選択を確認できません。")?;
                     let target = input
@@ -5400,8 +5402,8 @@ pub(crate) fn finish_web_followups(
                     PendingKind::Custom { source_card, payload }
                         if matches!(
                             (source_card.as_str(), payload["action"].as_str()),
-                            (Some("B146"), Some("discard_for_building_resource"))
-                                | (Some("B147"), Some("optional_pay_good_gain_animal"))
+                            ("B146", Some("discard_for_building_resource"))
+                                | ("B147", Some("optional_pay_good_gain_animal"))
                         )
                 ))
             || (pending.player == 0
@@ -12570,7 +12572,9 @@ impl Session {
                     PendingResolution::Custom { payload }
                 }
             }
-            PendingKind::Custom { .. } if b150_move_offer_view(pending, pending.id).is_some() => {
+            PendingKind::Custom { .. }
+                if b150_move_offer_view(pending, pending.id).is_some() =>
+            {
                 let confirmed = input
                     .get("confirmed")
                     .and_then(Value::as_bool)
