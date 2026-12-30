@@ -257,6 +257,7 @@ impl Game {
                         if delivery.card_id != "E152"
                             && options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
+                        self.check_night_loot_prereqs(card_id)?;
                         self.pay_for_card_play(
                             player,
                             card_id,
@@ -299,6 +300,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
+                        self.apply_night_loot_effects(player, card_id)?;
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
