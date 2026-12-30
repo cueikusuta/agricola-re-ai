@@ -275,15 +275,11 @@ impl Game {
         ) {
             return Err("D019 requires a clay accumulation space".into());
         }
-        let owns_d019 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(eff, crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow)
-                    })
-                })
-            })
-        });
+        let owns_d019 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D019"));
         if !owns_d019 {
             return Err("player does not own D019".into());
         }
@@ -313,18 +309,11 @@ impl Game {
         if space != Space::ReedBank {
             return Err("D068 requires ReedBank".into());
         }
-        let owns_d068 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(
-                            eff,
-                            crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
-                        )
-                    })
-                })
-            })
-        });
+        let owns_d068 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D068"));
         if !owns_d068 {
             return Err("player does not own D068".into());
         }
@@ -352,18 +341,11 @@ impl Game {
         if space != Space::GrainUtilization {
             return Err("D101 requires GrainUtilization".into());
         }
-        let owns_d101 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(
-                            eff,
-                            crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
-                        )
-                    })
-                })
-            })
-        });
+        let owns_d101 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D101"));
         if !owns_d101 {
             return Err("player does not own D101".into());
         }
@@ -537,6 +519,63 @@ impl Game {
         )
     }
 
+    /// E082 不当利得 (Profiteering): build the optional post-Day-Laborer
+    /// building-resource exchange offer when the owner has a legal swap.
+    pub(crate) fn e082_post_day_laborer_offer(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        if space != Space::DayLaborer {
+            return None;
+        }
+        let owner = self.public.players.get(player)?;
+        let rule = owner
+            .special_ops
+            .post_space_building_exchanges
+            .iter()
+            .find(|rule| rule.card_id == "E082" && rule.trigger_space == Space::DayLaborer)?
+            .clone();
+        let goods = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+        let mut options = Vec::new();
+        for give in goods {
+            if owner.supply.get(give) < rule.give_amount {
+                continue;
+            }
+            for receive in goods {
+                if receive == give {
+                    continue;
+                }
+                options.push(serde_json::json!({
+                    "give": give,
+                    "receive": receive,
+                }));
+            }
+        }
+        if options.is_empty() {
+            return None;
+        }
+        let payload = serde_json::json!({
+            "type": "e082_exchange",
+            "card": "E082",
+            "options": options,
+        });
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "E082".to_owned(),
+                payload,
+            },
+            String::new(),
+            serde_json::json!({
+                "card_index": usize::MAX,
+                "effect_index": 0,
+                "phase": "Interrupt",
+            }),
+        ))
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -698,7 +737,8 @@ impl Game {
                             crate::baking_capability::on_play_bake_offer(
                                 &self.card_set,
                                 &self.public.players[player],
-                                action,
+                                card_id,
+                                action.space,
                                 card_index,
                                 effect_index,
                             )
@@ -1221,6 +1261,53 @@ impl Game {
             };
             return Ok((Transition::Paused(offer), Some(step)));
         }
+        if allow_pause
+            && self.pending.is_none()
+            && self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "A040")
+        {
+            let mut collected = 0u32;
+            for cell in 0..crate::model::FARM_CELLS {
+                let before = previous.farm[cell].clay_tokens;
+                if before > 0 && self.public.players[player].farm[cell].clay_tokens == 0 {
+                    collected = collected.saturating_add(before);
+                }
+            }
+            if collected > 0 {
+                let food = collected.saturating_mul(2);
+                let owner = &mut self.public.players[player];
+                if owner.supply.food >= food {
+                    owner.supply.food -= food;
+                    owner.supply.clay += collected;
+                    let option = crate::cards::ResolvedSpendOption {
+                        costs: vec![(Good::Clay, collected)],
+                        gain_goods: vec![(Good::Food, food)],
+                        gain_animal: None,
+                        gain_animals: Vec::new(),
+                        gain_points: 0,
+                        fence_cost: 0,
+                    };
+                    let pending = crate::pending::PendingDecision::new(
+                        0,
+                        player,
+                        crate::pending::PendingKind::SpendResource {
+                            source_card: "A040".to_owned(),
+                            options: vec![option],
+                            optional: true,
+                        },
+                        String::new(),
+                        serde_json::json!({ "card": "A040", "clay": collected }),
+                    );
+                    self.pending = Some(pending.clone());
+                    return Ok((
+                        Transition::Paused(Box::new(pending)),
+                        Some(crate::pending::ChainStep::AfterWorker),
+                    ));
+                }
+            }
+        }
         // E040 蜂の彫像 (Bee Statue): each time the owner uses the Day Laborer
         // space, take the top good of the five-token pile the card loaded on
         // play (bottom to top: vegetable, stone, grain, stone, grain). The
@@ -1247,6 +1334,22 @@ impl Game {
         if e040_day_laborer {
             let _ =
                 crate::e040_bee_statue_ops::on_after_worker_space_e040(self, player, action.space)?;
+        }
+        // E082 不当利得 (Profiteering): after the owner uses the Day Laborer
+        // space, optionally exchange one building resource for a distinct one.
+        // The play dispatcher registers the rule; this hook offers the choice
+        // only when the owner can actually give a building resource.
+        if matches!(mode, PostWorkMode::Commit(_))
+            && action.space == Space::DayLaborer
+            && self.pending.is_none()
+        {
+            if let Some(pending) = self.e082_post_day_laborer_offer(player, action.space) {
+                self.pending = Some(pending.clone());
+                return Ok((
+                    Transition::Paused(Box::new(pending)),
+                    Some(crate::pending::ChainStep::AfterWorker),
+                ));
+            }
         }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
         // space and occupies an immediately above/below space on the 2016 Revised

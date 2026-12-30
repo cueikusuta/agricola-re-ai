@@ -34,11 +34,9 @@ UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
-    "spend_resource": "existing unhandled view (shared with C057 etc.)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
     "a092_adopt_newborn": "existing custom pending without a Web view",
-    "a159_joiner_of_the_sea": "existing custom pending without a Web view",
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
     "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
     "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
@@ -49,7 +47,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
     "buy_building_resource": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
-    "e106_emergency_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
     "full_peasant_followup": "existing custom pending without a Web view",
     "harvest_decision_window": "existing pending context without a Web view",
@@ -62,25 +59,14 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "optional_family_growth_after_room": "existing custom pending without a Web view",
 }
 PENDING_KIND_ALLOWLIST = {
-    "ReserveStablesOnActionSpaces": "E148: existing pending kind without a Web view",
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
-    "ChooseAnimalPlacement": "existing pending kind without a Web view",
-    "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
     "ChooseAnimalDouble": "existing pending kind without a Web view",
     "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
-    "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
-    "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
-    "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
-    "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
-    "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
-    "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
-    "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
-    "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}

@@ -190,6 +190,13 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "E087": (
+        "Game::pause_at_night_school opens the printed R7/R9 work-phase-end "
+        "offer and the E087/D130 order; explicit discount settlement and "
+        "manual harvest resume use the canonical construction and pending "
+        "paths (src/cards/per_card/e087.rs; src/engine/construction.rs; "
+        "src/model/pending_resume/room_event.rs; real Web regressions)"
+    ),
     "A162": (
         "Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); "
         "execute_work grants the fixed reward through the ordinary worker path "

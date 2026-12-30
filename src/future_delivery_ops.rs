@@ -304,7 +304,7 @@ pub fn build_livestock_delivery_plan(
         }
     }
 
-    if remaining > 0 && player.pet.is_none() {
+    if remaining > 0 && player.pet.is_none() && !player.forbids_house_animals() {
         plan.pet = true;
         remaining -= 1;
     }

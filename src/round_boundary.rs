@@ -43,7 +43,7 @@ pub(crate) fn is_free_plow_reservation(entry: &crate::model::RoundSpaceDelivery)
 /// round-space capabilities: an unsupported choice must not be published
 /// from an ordinary dealt card.
 pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<usize> {
-    use crate::model::{Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    use crate::model::{Good, House, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
         return None;
     };
@@ -68,6 +68,13 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
                 RoundSpaceAction::BuyPayload { food_cost: 1 },
             ) => true,
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            (
+                "B014",
+                RoundSpacePayload::Room,
+                RoundSpaceAction::BuildRoom {
+                    required_house: Some(House::Stone),
+                },
+            ) => true,
             ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
             ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
                 options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
@@ -110,8 +117,14 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
     })
 }
 
+/// Native C125 night placement is a round-opening offer, not a worker turn.
+pub(crate) fn is_c125_night_placement(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind,PendingKind::BeforeWorkPhaseWorkerPlacement {source_card,..} if source_card=="C125")
+}
 pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
-    opening_offer(pending).is_some() || live_web_round_space_entry(pending).is_some()
+    opening_offer(pending).is_some()
+        || live_web_round_space_entry(pending).is_some()
+        || is_c125_night_placement(pending)
 }
 
 /// Context type tag stored in `PendingDecision::context["type"]`.
@@ -466,6 +479,34 @@ pub(crate) fn start_opening_offers(
 ) -> Result<Transition, String> {
     let mut queue = RoundBoundaryQueue::new();
     fence_master::enqueue(game, planned, &mut queue);
+    // C143 石買い付け人 (Stone Buyer): once per round, from the round after
+    // the card was played, the owner may pay 2 food for 1 stone. The round
+    // boundary queues the choice so the printed "may" is not forced.
+    for player in &game.public.players {
+        let Some(played_order) = player.played_cards.iter().position(|id| id == "C143") else {
+            continue;
+        };
+        if player.supply.get(Good::Food) < 2 {
+            continue;
+        }
+        queue.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::BeforeRoundStart,
+            player: player.id,
+            card_id: "C143".into(),
+            played_order,
+            kind: RoundBoundaryOfferKind::OptionalExchange {
+                give: ResourceBundle {
+                    food: 2,
+                    ..ResourceBundle::default()
+                },
+                receive: ResourceBundle {
+                    stone: 1,
+                    ..ResourceBundle::default()
+                },
+            },
+            optional: true,
+        });
+    }
     if !game.card_set.definition("E102").is_some_and(|card| {
         card.effects.iter().any(|effect| {
             matches!(
@@ -500,7 +541,7 @@ pub(crate) fn start_opening_offers(
 
 pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
     if !matches!(
-        &pending.kind, PendingKind::Custom { source_card, .. } if source_card == "E102" || source_card == "E088"
+        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143")
     ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
     {
         return None;
@@ -511,6 +552,7 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
         (&*offer.card_id, &offer.kind),
         ("E102", RoundBoundaryOfferKind::AcquirerPurchase { .. })
             | ("E088", RoundBoundaryOfferKind::FenceMaster { .. })
+            | ("C143", RoundBoundaryOfferKind::OptionalExchange { .. })
     );
     (valid && offer.player == pending.player
         && matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == &offer.card_id))
@@ -530,6 +572,14 @@ pub(crate) fn resolve_opening_offer(
             options,
             resolution,
         );
+    }
+    if offer.card_id == "C143" {
+        let player = &mut game.public.players[offer.player];
+        if !player.played_cards.iter().any(|id| id == "C143") {
+            return Err("stale C143 purchase".into());
+        }
+        apply_offer_resolution(player, offer, &resolution)?;
+        return Ok(());
     }
     let RoundBoundaryOfferKind::AcquirerPurchase { cost, options } = &offer.kind else {
         return Err("invalid E102 offer".into());
@@ -947,5 +997,36 @@ mod tests {
             start_round_boundary_channel(&mut game, RoundBoundaryQueue::new()).expect("empty ok");
         assert_eq!(outcome, Transition::Completed);
         assert_eq!(game.state_hash(), before_hash);
+    }
+
+    #[test]
+    fn c143_round_opening_offers_optional_stone_purchase() {
+        use crate::cards::card_set_for_game;
+        let set = card_set_for_game(3, true);
+        assert!(set.definition("C143").is_some());
+        let mut game = Game::with_cards(
+            Config {
+                players: 3,
+                seed: 143,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        game.public.players[0].played_cards.push("C143".into());
+        game.public.players[0].supply.food = 2;
+        game.public.players[0].supply.stone = 0;
+        let transition = start_opening_offers(&mut game, &[]).expect("opening offers start");
+        let Transition::Paused(pending) = transition else {
+            panic!("C143 must open its optional round purchase, got {transition:?}");
+        };
+        assert_eq!(pending.player, 0);
+        assert!(opening_offer(&pending).is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::to_value(RoundBoundaryResolution::AcceptExchange).unwrap(),
+        })
+        .expect("accepting the C143 purchase resolves");
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].supply.stone, 1);
     }
 }

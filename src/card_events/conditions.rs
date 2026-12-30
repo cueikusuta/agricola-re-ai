@@ -430,6 +430,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterHarvestBakeGain { .. }
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
         | CardEffect::HarvestFieldGain { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -750,6 +751,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterHarvestPlaceOnCard { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::ReturningHomePlaceOnCard { .. } => {
+            round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -810,7 +814,8 @@ pub(super) fn effect_condition_holds(
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         | CardEffect::AfterTurnRetrainingSwapOffer
-        | CardEffect::AfterWoodDepositThresholdExchange => {
+        | CardEffect::AfterWoodDepositThresholdExchange
+        | CardEffect::AfterTurnWoodPaidRefund { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
@@ -1350,8 +1355,8 @@ fn on_play_condition_holds(
     let round = ctx.round;
     match effect {
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
-        CardEffect::OnPlayGainChoice { .. }
-        | CardEffect::AdditionalPlayCostInRounds { .. }
+        CardEffect::OnPlayGainChoice { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => false,
         CardEffect::OnPlayPlowUpTo { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayScheduleNonWoodHouse { .. } => {
@@ -1631,6 +1636,7 @@ fn round_phase_condition_holds(
                     crate::cards::RoundStartCardCondition::LastInTurnOrder => true,
                 }
         }
+        CardEffect::ReturningHomePlaceOnCard { .. } => trigger.site == EventKind::RoundEnd,
         CardEffect::StartRoundCardChoice { .. } => trigger.site == EventKind::RoundStart,
         _ => unreachable!("unexpected effect variant in round_phase_condition_holds"),
     }
@@ -1662,6 +1668,8 @@ fn harvest_condition_holds(
         CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
             trigger.site == EventKind::BeforeBakeBread && trigger.baked
         }
+        // A097: replacement is offered by dispatch_before_work_step.
+        CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => false,
         CardEffect::AfterBakeBreadOptionalExchange { .. } => {
             trigger.site == EventKind::AfterBakeBread && trigger.baked
         }
@@ -2230,6 +2238,16 @@ fn farm_and_other_condition_holds(
                         && player.supply.wood > prev.supply.wood
                         && player.supply.wood >= 5
                 })
+        }
+        // D074 uses the recorded payment even if the minor has passed left.
+        CardEffect::AfterTurnWoodPaidRefund { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|prev| prev.played_cards.iter().any(|id| id == card_id))
+                && trigger.d074_qualifying
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {
             min_stables,

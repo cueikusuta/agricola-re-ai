@@ -1766,6 +1766,57 @@ impl Game {
                     follow_up_choices: vec![],
                 });
             }
+            // C113 冬場の管理人 (Winter Caretaker): at the end of each harvest
+            // the owner may pay 2 food to buy exactly 1 vegetable. Offered after
+            // the harvest tail dispatch at the resumable post-harvest stage.
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || self.card_set.definition("C113").is_none()
+                    || !player.played_cards.iter().any(|id| id == "C113")
+                    || player.supply.get(Good::Food) < 2
+                {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("C113:{round}:{}", player.id),
+                        card_id: "C113".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![],
+                        follow_up: Some(HarvestFollowUpAction::Custom(
+                            "after_harvest_vegetable_purchase".to_string(),
+                        )),
+                        optional: true,
+                    },
+                    follow_up_choices: vec![],
+                });
+            }
+            // E027 貯金箱 (Piggy Bank): at the end of each harvest the owner may
+            // place 1 food from supply on this card.
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || self.card_set.definition("E027").is_none()
+                    || !player.played_cards.iter().any(|id| id == "E027")
+                    || player.supply.get(Good::Food) < 1
+                {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("E027:{round}:{}", player.id),
+                        card_id: "E027".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![],
+                        follow_up: Some(HarvestFollowUpAction::Custom(
+                            "e027_after_harvest_food_deposit".to_string(),
+                        )),
+                        optional: true,
+                    },
+                    follow_up_choices: vec![],
+                });
+            }
         }
         if stage == HarvestSubStage::BreedingPhase {
             // C071 Slurry: after the breeding phase, if the owner kept

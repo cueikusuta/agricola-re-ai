@@ -104,6 +104,8 @@
     "checked_by": "AI source comparison + anytime ruling review",
     "checked_on": "2026-12-28",
     "implementation_status": "in_progress",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. Printed points: 0. Any-time free action: Build Stables without a person for 1 wood + 1 food per stable, up to 4 stables, on an empty or pasture cell. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2995). Anytime ruling confirmed 2026-12-28: use is allowed outside the owner's own turn, during harvest, and in the interim between rounds, but a pending decision that is resolving an action cannot be interrupted. Implementation now covers OwnTurnBeforeWork, OwnTurnAfterWork, and OtherPlayerTurn (new window for the owner acting while another player is active with no pending decision). Harvest and inter-round windows remain in unresolved_fields because those phases are pending-decision states and the generic apply_free pending guard still blocks them."
   }
 }
