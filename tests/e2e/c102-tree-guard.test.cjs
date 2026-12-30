@@ -8,7 +8,6 @@ const {
 
 test("C102: Tree Guard offers its 4 wood exchange after using Forest", {
   timeout: 240000,
-  todo: "C102 Tree Guard's optional after-worker exchange (return 4 wood to the used wood accumulation space for 2 stone, 1 clay, 1 reed, 1 grain) is not offered after Forest; the play returns decision null.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C102",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});

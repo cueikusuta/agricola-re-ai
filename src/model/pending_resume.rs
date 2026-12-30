@@ -4403,6 +4403,119 @@ impl Game {
                     return Ok(());
                 }
                 if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("c103_round_start_exchange")
+                {
+                    let choice = payload
+                        .get("choice")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("decline");
+                    if choice == "decline" {
+                        return Ok(());
+                    }
+                    if choice != "accept" {
+                        return Err("invalid C103 exchange choice".into());
+                    }
+                    let option_index = payload
+                        .get("option_index")
+                        .and_then(|v| v.as_u64())
+                        .ok_or("C103 option index required")?;
+                    let options = pending
+                        .context
+                        .get("options")
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+                    let chosen = options
+                        .iter()
+                        .find(|option| {
+                            option.get("index").and_then(|v| v.as_u64()) == Some(option_index)
+                        })
+                        .ok_or("C103 option is not offered")?
+                        .clone();
+                    let give: Vec<(Good, u32)> = serde_json::from_value(
+                        chosen
+                            .get("give")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid C103 give goods: {e}"))?;
+                    let give_animals: Vec<(Animal, u32)> = serde_json::from_value(
+                        chosen
+                            .get("give_animals")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid C103 give animals: {e}"))?;
+                    let receive: Vec<(Good, u32)> = serde_json::from_value(
+                        chosen
+                            .get("receive")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid C103 receive goods: {e}"))?;
+                    let receive_animals: Vec<(Animal, u32)> = serde_json::from_value(
+                        chosen
+                            .get("receive_animals")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid C103 receive animals: {e}"))?;
+                    if !self.public.players[pending.player]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "C103")
+                    {
+                        return Err("stale C103 exchange".into());
+                    }
+                    let mut next = self.public.players[pending.player].clone();
+                    for (good, amount) in &give {
+                        next.supply.pay(*good, *amount)?;
+                    }
+                    for (animal, amount) in &give_animals {
+                        crate::field_sow_occ_ops::remove_animals_from_any_location(
+                            &mut next, *animal, *amount,
+                        )?;
+                    }
+                    let mut grain_receipt = 0;
+                    for (good, amount) in &receive {
+                        next.supply.gain(*good, *amount);
+                        if *good == Good::Grain {
+                            grain_receipt += *amount;
+                        }
+                    }
+                    for (animal, amount) in &receive_animals {
+                        let plan = crate::card_events::auto_animal_plan(&next, *animal, *amount);
+                        if plan.discard > 0 {
+                            return Err("C103 received animal has no room".into());
+                        }
+                        crate::engine::place_animals(
+                            &mut next,
+                            &plan,
+                            *amount,
+                            &self.card_set.definitions,
+                        )?;
+                    }
+                    if !receive_animals.is_empty() {
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut next,
+                        )?;
+                    }
+                    self.public.players[pending.player] = next;
+                    if grain_receipt > 0 {
+                        let player = &mut self.public.players[pending.player];
+                        crate::card_events::settle_grain_receipt(
+                            player,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.card_uses_game,
+                            self.public.round,
+                            grain_receipt,
+                            crate::trigger_phase::GainSource::CardEffect,
+                        )?;
+                    }
+                    return Ok(());
+                }
+                if pending.context.get("type").and_then(|v| v.as_str())
                     == Some(crate::returning_home::RETURNING_HOME_DECISION_TYPE)
                 {
                     return crate::returning_home::apply_returning_home_resolution(
