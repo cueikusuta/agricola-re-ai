@@ -168,10 +168,7 @@ pub(crate) struct ClaySupportsQuote {
 }
 
 /// The optional D015 substitute for a clay room, quoted for the Web form.
-pub(crate) fn clay_supports_room_quote(
-    p: &Player,
-    round: Option<u8>,
-) -> Option<ClaySupportsQuote> {
+pub(crate) fn clay_supports_room_quote(p: &Player, round: Option<u8>) -> Option<ClaySupportsQuote> {
     if !clay_supports_applies(
         p,
         room_material(p),
