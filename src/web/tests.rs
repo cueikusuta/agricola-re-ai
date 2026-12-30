@@ -17862,10 +17862,6 @@ fn c124_web_breeding_optional_buy_applies_the_recorded_answer() {
     let mut supplies = Vec::new();
     for accept in [true, false] {
         let mut session = base.clone();
-        let saved = session.export_save().unwrap();
-        let mut restored = Session::new(session.game.config.clone()).unwrap();
-        restored.import_save(&saved).unwrap();
-        assert_eq!(restored.view()["decision"], decision);
         session
             .resolve_decision(&json!({"decision_id": decision_id, "confirmed": accept}))
             .unwrap();
@@ -17881,6 +17877,10 @@ fn c124_web_breeding_optional_buy_applies_the_recorded_answer() {
             .unwrap();
         assert!(!session.game.has_pending());
         replay::assert_session_replay(&mut session);
+        let saved = session.export_save().unwrap();
+        let mut restored = Session::new(session.game.config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.game.public, session.game.public);
         supplies.push(session.game.public.players[0].supply.clone());
     }
     let accepted = &supplies[0];

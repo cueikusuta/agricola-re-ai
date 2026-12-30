@@ -5797,6 +5797,16 @@ fn breeding_buy_stage_offer(
     if player.c108_next_harvest_skip.armed {
         return None;
     }
+    // C071 液体肥料 and D115 飼い葉の栽培人 queue their own breeding offers
+    // ahead of the C124 purchase. Defer to the engine's real window so those
+    // human choices stay in order instead of being pre-answered.
+    if player
+        .played_cards
+        .iter()
+        .any(|id| matches!(id.as_str(), "C071" | "D115"))
+    {
+        return None;
+    }
     for card_id in &player.played_cards {
         let Some((costs, gain_good, gain_amount)) =
             crate::harvest::breeding_optional_buy_rule(&game.card_set, card_id)
