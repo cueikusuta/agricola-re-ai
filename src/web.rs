@@ -10690,8 +10690,7 @@ impl Session {
             return Ok(());
         }
         if projection.pending().is_some_and(|p| {
-            c072_improvement_offer(p, p.id).is_some()
-                || c057_crudite_offer(p, p.id).is_some()
+            c072_improvement_offer(p, p.id).is_some() || c057_crudite_offer(p, p.id).is_some()
         }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
