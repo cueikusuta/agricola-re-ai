@@ -2926,7 +2926,10 @@ mod verified_b_afterworker_simple_tests {
             game.public.players[0].supply.get(Good::Wood),
             wood_before - 1
         );
-        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 1
+        );
     }
 
     fn b056_after_worker_dispatch(

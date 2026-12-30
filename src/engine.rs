@@ -3394,7 +3394,10 @@ impl Game {
                 }
                 let is_order_choice = matches!(detail, Detail::PlayMinorRoundSpaceOrder { .. });
                 if !is_order_choice
-                    && matches!(detail, Detail::PlayMinorChoice { .. })
+                    && matches!(
+                        detail,
+                        Detail::PlayMinor { .. } | Detail::PlayMinorChoice { .. }
+                    )
                     && card.effects.iter().any(|effect| {
                         matches!(
                             effect,

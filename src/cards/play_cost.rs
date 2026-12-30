@@ -747,7 +747,6 @@ pub(crate) fn has_minor_choice(card: &CardDefinition) -> bool {
                 | CardEffect::OnPlayExchangeUpTo { .. }
                 | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. }
                 | CardEffect::OnPlayReturnStablesForGood { .. }
-                | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
         )
     })
 }
@@ -865,12 +864,6 @@ pub(crate) fn validate_minor_choice(
                 }
                 if option > player.occupied_stables() {
                     return Err("not enough stables on farm to return".into());
-                }
-                return Ok(());
-            }
-            CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
-                if option >= 2 {
-                    return Err("on-play choice index out of range".into());
                 }
                 return Ok(());
             }
