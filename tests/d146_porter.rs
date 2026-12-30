@@ -15,8 +15,8 @@
 //! accumulation_per_good_threshold / V03 same_good_as_taken) は、現 main では
 //! `CardEffect::AfterWorkerAccumulationCountGain` + `matcher=BuildingMaterials`
 //! + `AccumulationCountMode::AtLeast` + `bonus_same_good` により実装済み
-//! (`src/cards/band_d.rs` の `D146` 定義、`src/card_events/worker.rs` の
-//! `handle_after_worker_accumulation_count_gain` / `accumulation_pre_count`)。
+//!   (`src/cards/band_d.rs` の `D146` 定義、`src/card_events/worker.rs` の
+//!   `handle_after_worker_accumulation_count_gain` / `accumulation_pre_count`)。
 
 use agricola_re_ai::card_events::dispatch_after_worker_with_previous;
 use agricola_re_ai::cards::{
