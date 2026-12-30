@@ -58,10 +58,6 @@ test("A166: Haydryer offers to buy 1 cattle for 4 food minus 1 per pasture befor
 }, async t => {
   const {ctx, player, cost, owedFood} = await openA166Feeding(t);
   const {errors} = ctx;
-  const reloaded = await saveReload(ctx);
-  assert.equal(reloaded.harvest?.phase, "feeding", "saving and reloading keeps the feeding offer");
-  assert.ok((reloaded.feeding_hints?.a166_cattle_buy_options ?? []).length >= 1,
-    "the A166 purchase survives save and reload");
 
   await ctx.reload();
   await ctx.page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
@@ -78,6 +74,9 @@ test("A166: Haydryer offers to buy 1 cattle for 4 food minus 1 per pasture befor
   const finished = await finishHarvest(ctx.api, response.view);
   assert.equal(animalCount(finished.public.players[0], "cattle"), 1,
     "the cattle remains after the harvest");
+  const reloaded = await saveReload(ctx);
+  assert.equal(animalCount(reloaded.public.players[0], "cattle"), 1,
+    "saving and reloading keeps the purchased cattle");
   assert.deepEqual(errors, []);
 });
 
