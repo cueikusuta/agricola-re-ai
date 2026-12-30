@@ -62,6 +62,7 @@ PENDING_KIND_ALLOWLIST = {
     "ReturnStables": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
+    "PlayOneHandCard": "#2697: generic hand-card play vocabulary without a Web view (backend vocabulary only; dormant handlers wire the presentation)",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}
 
