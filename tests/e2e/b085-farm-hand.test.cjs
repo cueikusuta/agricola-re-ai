@@ -17,12 +17,10 @@ async function plowCells(ctx, view) {
   return view;
 }
 
-// Known gap: B085 prints "may build" once per game, but the Web never
-// offers that optional centre-stable decision; the engine applies it
-// automatically as soon as a Build Stables action finishes.
+// B085 作手: with four fields in a 2x2, after the Build Stables action the
+// owner may build the centre stable once per game. The Web offers that choice.
 test("B085: Farm Hand offers the optional centre stable after building a stable with four fields in a 2x2", {
   timeout: 300000,
-  todo: "B085's optional centre stable is applied automatically with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B085", {wood: 12, food: 24, clay: 4, reed: 4});
   const ctx = await start(t, {
@@ -54,13 +52,25 @@ test("B085: Farm Hand offers the optional centre stable after building a stable 
     space: "farm_expansion",
     detail: {Build: {rooms: [], stables: [site]}},
   });
+  assert.equal(view.decision?.type, "b085_center_stable",
+    "the printed optional centre stable is offered as a choice");
+  const pending = await readGame(ctx);
+  assert.equal(pending.public.players[0].farm.filter(cell => cell.stable).length, stablesBefore + 1,
+    "the ordinary stable is built");
+  assert.ok(!(pending.public.players[0].card_housing_latches ?? []).includes("B085"),
+    "the centre stable is not applied automatically");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.decision?.type, "b085_center_stable");
+  });
+  assert.equal(await ctx.page.locator("#b085Accept").isVisible(), true,
+    "the browser offers the optional centre stable");
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#b085Accept").click());
+  assert.equal(accepted.ok, true, accepted.text);
   const game = await readGame(ctx);
   const owner = game.public.players[0];
-  assert.equal(owner.farm.filter(cell => cell.stable).length, stablesBefore + 1,
-    "the ordinary stable is built");
   assert.ok((owner.card_housing_latches ?? []).includes("B085"),
-    "observed: the centre stable latch is set automatically for B085");
-  assert.ok(view.decision, "the printed optional centre stable must be offered as a choice");
+    "the centre stable is built after accepting");
+  assert.equal(owner.stables_removed_from_stock, 1, "one stable is consumed from stock");
 
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("B085"));

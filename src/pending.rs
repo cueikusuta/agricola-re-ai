@@ -1298,6 +1298,18 @@ impl PendingDecision {
         )
     }
 
+    /// B085 作手 (Farm Hand): true for the engine's optional centre-stable
+    /// offer opened after a Build Stables action with four fields in a 2x2.
+    pub(crate) fn is_b085_center_stable_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B085"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("b085_center_stable")
+        )
+    }
+
     pub(crate) fn is_c015_market_placement(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "C015" && payload["type"] == "c015_market_placement")
@@ -1695,16 +1707,56 @@ impl PendingDecision {
                     payload: serde_json::json!({ "choice": "build_fences", "wood": wood }),
                 });
             }
-            if matches!(
-                &offer.kind,
-                crate::round_boundary::RoundBoundaryOfferKind::ResourceChoice { .. }
-            ) {
-                return Some(PendingResolution::Custom {
-                    payload: serde_json::json!({
-                        "choice": "accept_resource_choice",
-                        "option_index": 0
-                    }),
-                });
+            // B070 offers each printed affordable crop purchase, B081 lists
+            // the qualifying accumulation spaces, and B089 offers one lawful
+            // stone-house stable build. The one-shot headless path keeps the
+            // legacy deterministic behavior by accepting each offer.
+            match offer.card_id.as_str() {
+                "B070" => {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({ "choice": "accept_exchange" }),
+                    })
+                }
+                "B089" => {
+                    if let crate::round_boundary::RoundBoundaryOfferKind::StoneHouseStable {
+                        cells,
+                        ..
+                    } = &offer.kind
+                    {
+                        if let Some(cell) = cells.first() {
+                            return Some(PendingResolution::Custom {
+                                payload: serde_json::json!({
+                                    "choice": "build_stone_house_stable",
+                                    "cell": cell,
+                                }),
+                            });
+                        }
+                    }
+                }
+                "B081" => {
+                    if let crate::round_boundary::RoundBoundaryOfferKind::AccumulationTake {
+                        options,
+                    } = &offer.kind
+                    {
+                        if let Some(first) = options.first() {
+                            return Some(PendingResolution::Custom {
+                                payload: serde_json::json!({
+                                    "choice": "accept_accumulation_take",
+                                    "space": first.space,
+                                }),
+                            });
+                        }
+                    }
+                }
+                "B114" => {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "choice": "accept_resource_choice",
+                            "option_index": 0
+                        }),
+                    });
+                }
+                _ => {}
             }
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "choice": "decline" }),
@@ -2390,6 +2442,20 @@ impl PendingKind {
             } if source_card == "A076"
                 && payload.get("type").and_then(serde_json::Value::as_str)
                     == Some("a076_work_phase_start_exchange") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // B085 作手 (Farm Hand): the printed centre stable is optional;
+            // the one-shot headless path keeps building it whenever the
+            // conditions hold while interactive callers choose.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B085"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("b085_center_stable") =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),

@@ -106,7 +106,7 @@
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
   "implementation_status": "tested",
-  "web_test_status": "not_run",
+  "web_test_status": "passed",
   "simulator_test_status": "passed",
   "notes": "Extra gain per player count via player_count_table (B102 precedent). 2p ineligible per ledger, so table omits key 2. Third-party BGA wiki check only; not official Lookout verification."
  }
