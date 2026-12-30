@@ -4402,7 +4402,8 @@ fn play_simple(session: &mut Session, space: Space) {
             | PendingHarvest::PostWorkSequence { .. }
             | PendingHarvest::MushroomSequence(_)
             | PendingHarvest::A073Sow { .. }
-            | PendingHarvest::CubeCutter(_) => {
+            | PendingHarvest::CubeCutter(_)
+            | PendingHarvest::OccupationPurchase { .. } => {
                 panic!("no card-specific Web choice in this fixture")
             }
             PendingHarvest::PlowFields {
@@ -5429,7 +5430,8 @@ fn play_turns(session: &mut Session, turns: usize) {
                 | PendingHarvest::MushroomSequence(_)
                 | PendingHarvest::A073Sow { .. }
                 | PendingHarvest::CubeCutter(_)
-                | PendingHarvest::PlowFields { .. } => {
+                | PendingHarvest::PlowFields { .. }
+                | PendingHarvest::OccupationPurchase { .. } => {
                     panic!("no card-specific Web choice in this fixture")
                 }
                 PendingHarvest::Feeding(_) => session
