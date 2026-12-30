@@ -35,22 +35,41 @@ async function advanceClayReedFree(api, view, done, maxSteps = 240) {
   throw new Error("setup did not reach the requested state within the step budget");
 }
 
+async function fetchState(ctx) {
+  return (await ctx.page.request.get(new URL("/api/state", ctx.page.url()).href)).json();
+}
+
 async function playParvenu(ctx, option) {
+  // The CPU may occupy Lessons right after the setup occupation, so spend
+  // clay/reed-free idle actions until Lessons is offered again. Returns the
+  // supplies snapshot taken immediately before the confirming click.
+  let current = await fetchState(ctx);
+  for (let step = 0; step < 240; step++) {
+    if (current.harvest) {
+      current = await finishHarvest(ctx.api, current);
+      continue;
+    }
+    if (current.decision) throw new Error(`unexpected decision ${current.decision.type} before E145`);
+    if (current.legal.includes("lessons")) break;
+    const space = CLAY_REED_FREE.find(id => current.legal.includes(id));
+    assert.ok(space, `no clay/reed-free idle action at round ${current.public.round}`);
+    current = await ctx.api("/api/play", {space, detail: "None"});
+  }
+  assert.ok(current.legal.includes("lessons"), "lessons offered before playing E145");
   await ctx.reload();
   await ctx.openSpace("lessons");
   await ctx.page.locator("#occupation").selectOption("E145");
   if (option === null) {
     // Round 8+: the doubling picker must be hidden and the plain play sent.
-    await assert.rejects(ctx.page.locator("#e145Double").selectOption("0").catch(() => {}),
-      () => true).catch(() => {});
     const picker = ctx.page.locator("#e145Double");
     assert.equal(await picker.isVisible(), false, "round 8+ hides the E145 doubling picker");
   } else {
     await ctx.page.locator("#e145Double").selectOption(String(option));
   }
+  const before = (await fetchState(ctx)).public.players.map(p => p.supply);
   const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
-  return played.view;
+  return {view: played.view, before};
 }
 
 test("E145: choosing clay in round <=7 doubles clay 3->6 via normal Lessons UI, reed and other seats untouched", {
@@ -68,36 +87,36 @@ test("E145: choosing clay in round <=7 doubles clay 3->6 via normal Lessons UI, 
 
   // Save before the choice so the same choice can be replayed after restore.
   const saved = await api("/api/save", {});
-  const beforePlay = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
-  const ownerBefore = beforePlay.public.players[0];
-  assert.equal(ownerBefore.supply.clay, 3);
-  assert.equal(ownerBefore.supply.reed, 2);
-  const otherBefore = beforePlay.public.players[1].supply;
 
-  const played = await playParvenu(ctx, 0);
+  const {view: played, before} = await playParvenu(ctx, 0);
   const owner = played.public.players[0];
+  assert.equal(before[0].clay, 3, "owner clay immediately before confirm is the built stock");
   assert.equal(owner.supply.clay, 6, "clay 3 doubled to 6");
   assert.equal(owner.supply.reed, 2, "reed unchanged when clay is chosen");
-  assert.equal(owner.supply.wood, ownerBefore.supply.wood, "E145 costs no wood");
-  assert.equal(owner.supply.food, ownerBefore.supply.food, "E145 costs no food");
-  assert.equal(owner.supply.stone, ownerBefore.supply.stone, "E145 grants no stone");
-  assert.equal(owner.supply.grain, ownerBefore.supply.grain, "E145 grants no grain");
+  assert.equal(owner.supply.wood, before[0].wood, "E145 costs no wood");
+  assert.equal(owner.supply.food, before[0].food, "E145 costs no food");
+  assert.equal(owner.supply.stone, before[0].stone, "E145 grants no stone");
+  assert.equal(owner.supply.grain, before[0].grain, "E145 grants no grain");
   assert.ok(owner.played_cards.includes("E145"), "E145 stays in the played area");
   assert.equal(played.hand.includes("E145"), false, "E145 leaves the hand once played");
   const otherAfter = played.public.players[1].supply;
-  // The trailing CPU move inside the same response can add at most one
-  // round-1 accumulation step (clay_pit/reed_bank hold 1 in round 1), and an
-  // occupied space cannot be retaken, so a doubling would be visible here.
-  assert.ok(otherAfter.clay <= otherBefore.clay + 1 && otherAfter.reed <= otherBefore.reed + 1,
+  // The trailing CPU move inside the same response may add one accumulation
+  // space's worth (bounded by the current round), but a doubling of the other
+  // seat's whole stock would add far more than that once stock >= 3. The
+  // owner-side absolutes above (own clay doubled, own reed untouched) are the
+  // primary owner-only proof; engine tests cover the same at unit level.
+  const bound = played.public.round + 1;
+  assert.ok(otherAfter.clay <= before[1].clay + bound && otherAfter.reed <= before[1].reed + bound,
     "other seat gains at most one trailing accumulation step");
-  assert.ok(otherBefore.clay === 0 || otherAfter.clay !== otherBefore.clay * 2,
-    "other seat clay is not doubled");
-  assert.ok(otherBefore.reed === 0 || otherAfter.reed !== otherBefore.reed * 2,
-    "other seat reed is not doubled");
+  assert.ok(before[1].clay < 3 || otherAfter.clay !== before[1].clay * 2,
+    "other seat clay stock is not doubled");
+  assert.ok(before[1].reed < 3 || otherAfter.reed !== before[1].reed * 2,
+    "other seat reed stock is not doubled");
 
   // Restore the pre-choice save and replay the identical UI choice.
   await loadSaveText(ctx, saved.save_text);
-  const replayed = await playParvenu(ctx, 0);
+  const replay = await playParvenu(ctx, 0);
+  const replayed = replay.view;
   assert.equal(replayed.public.players[0].supply.clay, 6, "replayed choice doubles clay again");
   assert.equal(replayed.public.players[0].supply.reed, 2, "replay leaves reed unchanged");
   assert.ok(replayed.public.players[0].played_cards.includes("E145"));
@@ -121,7 +140,7 @@ test("E145: choosing reed doubles reed 2->4 and leaves clay unchanged", {
   const stocked = await playOccupation(api, page, ctx, "E2E_SETUP_E145");
   assert.equal(stocked.public.players[0].supply.clay, 3);
   assert.equal(stocked.public.players[0].supply.reed, 2);
-  const played = await playParvenu(ctx, 1);
+  const {view: played} = await playParvenu(ctx, 1);
   const owner = played.public.players[0];
   assert.equal(owner.supply.reed, 4, "reed 2 doubled to 4");
   assert.equal(owner.supply.clay, 3, "clay unchanged when reed is chosen");
@@ -159,7 +178,7 @@ test("E145: zero stock doubles to zero, and plain/out-of-range choices are rejec
   assert.equal(afterRejects.public.players[0].supply.reed, 0);
   assert.equal(afterRejects.public.players[0].played_cards.includes("E145"), false);
 
-  const played = await playParvenu(ctx, 0);
+  const {view: played} = await playParvenu(ctx, 0);
   const owner = played.public.players[0];
   assert.equal(owner.supply.clay, 0, "doubling zero clay stays zero");
   assert.equal(owner.supply.reed, 0, "reed untouched at zero");
@@ -185,7 +204,7 @@ test("E145: played exactly in round 7 still doubles the chosen stock", {
   assert.equal(view.public.round, 7, "precondition: round 7");
   assert.equal(view.public.players[0].supply.clay, 3, "clay intact at round 7");
   assert.equal(view.public.players[0].supply.reed, 2, "reed intact at round 7");
-  const played = await playParvenu(ctx, 0);
+  const {view: played} = await playParvenu(ctx, 0);
   assert.equal(played.public.players[0].supply.clay, 6, "round 7 clay 3 doubled to 6");
   assert.equal(played.public.players[0].supply.reed, 2, "reed unchanged");
   assert.ok(played.public.players[0].played_cards.includes("E145"));
@@ -206,13 +225,12 @@ test("E145: played in round 8 or later has no doubling effect", {
   assert.ok(view.public.round >= 8, "precondition: round 8 or later");
   assert.equal(view.public.players[0].supply.clay, 3, "clay intact before late play");
   assert.equal(view.public.players[0].supply.reed, 2, "reed intact before late play");
-  const before = view.public.players[0].supply;
-  const played = await playParvenu(ctx, null);
+  const {view: played, before: confirmBefore} = await playParvenu(ctx, null);
   const owner = played.public.players[0];
   assert.equal(owner.supply.clay, 3, "round 8+ clay is not doubled");
   assert.equal(owner.supply.reed, 2, "round 8+ reed is not doubled");
-  assert.equal(owner.supply.wood, before.wood, "late play costs nothing");
-  assert.equal(owner.supply.food, before.food, "late play grants no food");
+  assert.equal(owner.supply.wood, confirmBefore[0].wood, "late play costs nothing");
+  assert.equal(owner.supply.food, confirmBefore[0].food, "late play grants no food");
   assert.ok(owner.played_cards.includes("E145"), "late play still completes into the played area");
 
   const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();

@@ -2579,7 +2579,7 @@ case "lessons":case "extra_lessons":{
  // double; from round 8 the plain play carries no effect. The engine rejects
  // a plain PlayOccupation in round <= 7, offers in decision paths aside.
  const e145Double=select("成金で倍にする資材","e145Double",[["0","粘土（レンガ）"],["1","葦"]],"0");
- const e145Update=()=>{e145Double.parentElement.hidden=!(occupation.value==="E145"&&state.public.round<=7);};
+ const e145Update=()=>{e145Double.parentElement.style.display=(occupation.value==="E145"&&state.public.round<=7)?"":"none";};
  occupation.addEventListener("change",e145Update);e145Update();
  const player=state.public.players[0];
  if((player?.played_cards??[]).includes("E060")){
