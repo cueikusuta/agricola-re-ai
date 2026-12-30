@@ -3136,13 +3136,19 @@ impl Game {
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
-                        if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
+                        if matches!(
+                            card_id.as_str(),
+                            "A064" | "B044" | "B046" | "C044" | "D006"
+                        ) =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None, None)),
                     Detail::PlayMinorChoice { card_id, option }
-                        if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
+                        if matches!(
+                            card_id.as_str(),
+                            "A064" | "B044" | "B046" | "C044" | "D006"
+                        ) =>
                     {
                         Some((card_id, Some(*option), None))
                     }
@@ -3155,6 +3161,24 @@ impl Game {
                 if let Some((card_id, payment, cost_option)) = growth_minor {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
+                    }
+                    // D006's explicit 0..=3 exchange uses the same validation
+                    // as an ordinary minor purchase, before the growth commits.
+                    if card_id == "D006" {
+                        let option = payment.ok_or("D006 requires a selected payment")?;
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        crate::cards::validate_minor_choice_in_context(
+                            &self.card_set.definitions,
+                            card,
+                            &self.public.players[id],
+                            crate::cards::CardPlayContext::with_worker_spaces(
+                                self.public.round,
+                                self.public.used_by_player.get(id),
+                            )
+                            .with_card_counters(self.public.card_accumulations.get(&id)),
+                            substitution_plan,
+                            option,
+                        )?;
                     }
                     // Validate and pay costs
                     self.pay_for_card_play_with_cost_option(
