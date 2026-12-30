@@ -3379,7 +3379,7 @@ impl Game {
                 } else {
                     None
                 };
-                let active_set = order_set.as_ref().unwrap_or(&self.card_set);
+                let active_set = order_set.unwrap_or_else(|| self.card_set.clone());
                 let (card_id, chosen_option) = match detail {
                     Detail::PlayMinor { card_id } => (card_id, None),
                     Detail::PlayMinorChoice { card_id, option } => (card_id, Some(*option)),
@@ -3435,7 +3435,7 @@ impl Game {
                     return Err("minor improvement is not in hand".into());
                 }
                 crate::cards::play_validate_pay(
-                    active_set,
+                    &active_set,
                     &mut self.cards.hands[player],
                     &mut self.public.players[player],
                     card_id,
@@ -3452,7 +3452,7 @@ impl Game {
                     .map_err(|e| e.to_string())?;
                 self.load_played_card_stacks(player, card_id);
                 dispatch_play_with_accumulations_and_space(
-                    active_set,
+                    &active_set,
                     player,
                     card_id,
                     0,
@@ -3504,7 +3504,7 @@ impl Game {
                 };
                 crate::card_zones::handle_post_play_destination(
                     &mut ctx,
-                    active_set,
+                    &active_set,
                     player,
                     card_id,
                     num_players,
