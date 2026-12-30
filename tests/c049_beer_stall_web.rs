@@ -24,7 +24,9 @@
 //!
 //! Every precondition below is built by ordinary actions on a real two-player
 //! deal (Forest / Meeting Place / Farm Expansion / Grain Seeds / Day Laborer /
-//! Fishing / Fencing). No supply, stable or card is injected directly into the
+//! Fencing). Base spaces carry the table; the only round card used is Fencing,
+//! which a stage-one card must have revealed by round 4. No supply, stable or
+//! card is injected directly into the
 //! farm, and no synthetic test card is used. The one-predicate case
 //! (`c049_counts_only_empty_stables_outside_fences`) exercises the shared
 //! counter itself on single farm cells, because the sheep market's accumulated
@@ -41,6 +43,13 @@ const CARD: &str = "C049";
 /// Two adults at the revised edition's 2 food each: the meal paid after the
 /// C049 exchange in every scenario below.
 const MEAL: u32 = 4;
+
+/// Progress notes for CI triage. GitHub parses `::notice` lines from the test
+/// output and keeps them as annotations, so a failing case reports how far it
+/// got without changing any workflow file.
+fn note(step: &str) {
+    println!("::notice title=C049:: {step}");
+}
 
 fn config() -> Config {
     Config {
@@ -113,6 +122,7 @@ impl Table {
 /// belongs to the human session, exactly like a browser game.
 fn before_the_fourth_harvest(table: Table) -> Game {
     let mut game = dealt_game();
+    note(&format!("{table:?}: round 1"));
     // Round 1: one wood-paying play of C049 at the Meeting Place.
     place(&mut game, 0, Space::Forest, Detail::None);
     place(&mut game, 1, Space::ClayPit, Detail::None);
@@ -135,6 +145,7 @@ fn before_the_fourth_harvest(table: Table) -> Game {
         if table.owns_c049() { 2 } else { 3 },
         "the card play pays the printed 1 wood"
     );
+    note(&format!("{table:?}: round 2"));
     // Round 2: real stable construction at the Farm Expansion space.
     place(&mut game, 0, Space::Forest, Detail::None);
     place(&mut game, 1, Space::ClayPit, Detail::None);
@@ -153,15 +164,26 @@ fn before_the_fourth_harvest(table: Table) -> Game {
                 stables: vec![1],
             },
         ),
-        Table::NoStables | Table::NotOwned => (Space::Fishing, Detail::None),
+        // Base spaces only: a round card such as Fishing is not guaranteed to be
+        // revealed by round 2, and the table must not depend on the deal.
+        Table::NoStables | Table::NotOwned => (Space::DayLaborer, Detail::None),
     };
     place(&mut game, 0, build_space, build);
     place(&mut game, 1, Space::ReedBank, Detail::None);
+    note(&format!("{table:?}: round 3"));
     // Round 3: grain and food for the harvest; seat 1 takes the start player.
-    place(&mut game, 0, Space::GrainSeeds, Detail::None);
+    // The fenced table needs one more Forest to pay the four-wood fence.
+    match table {
+        Table::FencedStable => place(&mut game, 0, Space::Forest, Detail::None),
+        _ => place(&mut game, 0, Space::GrainSeeds, Detail::None),
+    }
     place(&mut game, 1, Space::MeetingPlace, Detail::None);
-    place(&mut game, 0, Space::DayLaborer, Detail::None);
+    match table {
+        Table::FencedStable => place(&mut game, 0, Space::GrainSeeds, Detail::None),
+        _ => place(&mut game, 0, Space::DayLaborer, Detail::None),
+    }
     place(&mut game, 1, Space::ClayPit, Detail::None);
+    note(&format!("{table:?}: round 4"));
     // Round 4 opens with seat 1.
     place(&mut game, 1, Space::Forest, Detail::None);
     match table {
@@ -173,7 +195,7 @@ fn before_the_fourth_harvest(table: Table) -> Game {
                 pastures: vec![vec![1]],
             },
         ),
-        Table::OneGrain => place(&mut game, 0, Space::Fishing, Detail::None),
+        Table::OneGrain => place(&mut game, 0, Space::ReedBank, Detail::None),
         _ => place(&mut game, 0, Space::GrainSeeds, Detail::None),
     }
     place(&mut game, 1, Space::ClayPit, Detail::None);
@@ -199,8 +221,9 @@ fn before_the_fourth_harvest(table: Table) -> Game {
     );
     assert!(
         owner.supply.food >= MEAL,
-        "the table can pay the coming meal (Fishing may add accumulated food)"
+        "the table can pay the coming meal or beg the shortfall"
     );
+    note(&format!("{table:?}: built"));
     game
 }
 
@@ -225,6 +248,7 @@ fn feeding_session(table: Table) -> Session {
     session
         .play(&json!({"space": Space::DayLaborer, "detail": Detail::None}))
         .expect("the last round-4 placement is accepted");
+    note(&format!("{table:?}: feeding pause"));
     session
 }
 
@@ -247,6 +271,7 @@ fn settle(session: &Session, buys: u32) -> (Game, Value) {
         .harvest(&json!({ "feeding": plan }))
         .expect("the feeding answer is accepted");
     let breeding = branch.view();
+    note(&format!("buys {buys}: feeding accepted"));
     assert_eq!(
         breeding["harvest"]["phase"], "breeding",
         "the feeding answer moves the harvest to the breeding phase"
@@ -260,6 +285,7 @@ fn settle(session: &Session, buys: u32) -> (Game, Value) {
         .expect("the breeding answer is accepted");
     let settled = Game::load_json(&branch.export_save().expect("save")["game"].to_string())
         .expect("reload the settled game");
+    note(&format!("buys {buys}: settled"));
     assert_eq!(settled.public.round, 5, "the round-4 harvest finished");
     (settled, preview)
 }
@@ -269,6 +295,7 @@ fn settle(session: &Session, buys: u32) -> (Game, Value) {
 /// settled supply, and declining leaves both goods alone.
 #[test]
 fn c049_web_accepts_two_conversions_and_previews_the_settlement() {
+    note("test c049_web_accepts_two_conversions_and_previews_the_settlement");
     let session = feeding_session(Table::TwoEmptyStables);
     let feeding = session.view();
     assert_eq!(feeding["harvest"]["phase"], "feeding");
@@ -327,6 +354,7 @@ fn c049_web_accepts_two_conversions_and_previews_the_settlement() {
 /// what it asked for.
 #[test]
 fn c049_web_converts_a_single_unit_when_asked_for_one() {
+    note("test c049_web_converts_a_single_unit_when_asked_for_one");
     let session = feeding_session(Table::TwoEmptyStables);
     let offered = session.view()["harvest"]["preview"]["players"][0]["supply"].clone();
     let offered_grain = offered["grain"].as_u64().expect("grain") as u32;
@@ -347,6 +375,7 @@ fn c049_web_converts_a_single_unit_when_asked_for_one() {
 /// never mints food, so the offered ceiling already stops at the grain.
 #[test]
 fn c049_web_clamps_at_the_grain_on_hand() {
+    note("test c049_web_clamps_at_the_grain_on_hand");
     let session = feeding_session(Table::OneGrain);
     let feeding = session.view();
     assert_eq!(
@@ -371,6 +400,7 @@ fn c049_web_clamps_at_the_grain_on_hand() {
 /// No stable at all: the offer is absent and a request settles nothing.
 #[test]
 fn c049_web_offers_nothing_without_a_stable() {
+    note("test c049_web_offers_nothing_without_a_stable");
     let session = feeding_session(Table::NoStables);
     assert_eq!(
         session.view()["feeding_hints"]["c049_buys_max"],
@@ -391,6 +421,7 @@ fn c049_web_offers_nothing_without_a_stable() {
 /// Printed negative: a stable enclosed by fences is not 「柵で囲まれていない」.
 #[test]
 fn c049_web_excludes_a_fenced_stable() {
+    note("test c049_web_excludes_a_fenced_stable");
     let session = feeding_session(Table::FencedStable);
     assert_eq!(
         session.view()["feeding_hints"]["c049_buys_max"],
@@ -415,6 +446,7 @@ fn c049_web_excludes_a_fenced_stable() {
 /// exclusions through ordinary actions.
 #[test]
 fn c049_counts_only_empty_stables_outside_fences() {
+    note("test c049_counts_only_empty_stables_outside_fences");
     let mut player = Player::new(0, 0);
     player.farm[1].stable = true;
     assert_eq!(
@@ -460,6 +492,7 @@ fn c049_counts_only_empty_stables_outside_fences() {
 /// grain on hand.
 #[test]
 fn c049_web_settles_nothing_without_ownership() {
+    note("test c049_web_settles_nothing_without_ownership");
     let session = feeding_session(Table::NotOwned);
     assert_eq!(
         session.view()["feeding_hints"]["c049_buys_max"],
@@ -481,6 +514,7 @@ fn c049_web_settles_nothing_without_ownership() {
 /// Save → restore → logged-action replay reproduces the settled exchange.
 #[test]
 fn c049_web_save_restore_and_replay_reproduce_the_exchange() {
+    note("test c049_web_save_restore_and_replay_reproduce_the_exchange");
     let session = feeding_session(Table::TwoEmptyStables);
     let (direct, _) = settle(&session, 2);
 
