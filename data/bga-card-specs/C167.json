@@ -97,6 +97,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "実装確定（Issue #2679）: 「他のプレイヤーがアクションスペース「柵の建設」(Fencing)を使うたび、食料1/2/2を支払って共通のストックから羊/猪/牛ちょうど1を購入してもよい」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: C167CattleBuyer }`（`src/cards/band_c.rs`）＋ハンドラ `c167_buy_animal`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのみ（self-use不発）、購入は1頭のみ、食料不足時は支払い・獲得ともに原子的に不成立。家畜の収容は通常の配置優先順位（牧場→厩→ペット→廃棄）に従う。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料（台帳 eligibility_basis 兼 出典）。BGA wiki ?p=2922 及び Compendium v4.1 の効果記述と一致。\n\n2026-12-31 Web 実機検証: CardPool excludes OtherPlayerInterruptCard kinds outside the live-dispatch allowlist (src/registry.rs); helper-only, see has_unwired_gameplay_effect. Not a Web-specific failure."
+    "notes": "実装確定（Issue #2679）: 「他のプレイヤーがアクションスペース「柵の建設」(Fencing)を使うたび、食料1/2/2を支払って共通のストックから羊/猪/牛ちょうど1を購入してもよい」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: C167CattleBuyer }`（`src/cards/band_c.rs`）＋ハンドラ `c167_buy_animal`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのみ（self-use不発）、購入は1頭のみ、食料不足時は支払い・獲得ともに原子的に不成立。家畜の収容は通常の配置優先順位（牧場→厩→ペット→廃棄）に従う。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料（台帳 eligibility_basis 兼 出典）。BGA wiki ?p=2922 及び Compendium v4.1 の効果記述と一致。"
   }
 }

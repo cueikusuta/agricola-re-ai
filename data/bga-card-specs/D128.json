@@ -88,6 +88,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "実装確定（Issue #2679）: 「他のプレイヤーが1部屋以上建設するたび、そのプレイヤーに食料1を支払ってすぐにちょうど1部屋だけ建設してもよい。（部屋の建設コストは支払うこと）」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: D128BuildingTycoon }`（`src/cards/band_d.rs`）＋ハンドラ `d128_build_room`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのみ。食料1は供給ではなく相手プレイヤーへ直接支払う（`transfer_resource`、V12）。部屋は正コスト（家の材質に応じて木材/粘土/石材5＋葦2）を支払い、空き農地セルに1部屋建てる。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2793 の効果記述と一致。\n\n2026-12-31 Web 実機検証: CardPool excludes OtherPlayerInterruptCard kinds outside the live-dispatch allowlist (src/registry.rs); helper-only, see has_unwired_gameplay_effect. Not a Web-specific failure."
+    "notes": "実装確定（Issue #2679）: 「他のプレイヤーが1部屋以上建設するたび、そのプレイヤーに食料1を支払ってすぐにちょうど1部屋だけ建設してもよい。（部屋の建設コストは支払うこと）」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: D128BuildingTycoon }`（`src/cards/band_d.rs`）＋ハンドラ `d128_build_room`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのみ。食料1は供給ではなく相手プレイヤーへ直接支払う（`transfer_resource`、V12）。部屋は正コスト（家の材質に応じて木材/粘土/石材5＋葦2）を支払い、空き農地セルに1部屋建てる。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2793 の効果記述と一致。"
   }
 }

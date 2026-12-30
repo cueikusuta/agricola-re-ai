@@ -109,6 +109,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "Confirmed per Compendium v4.1 and encoded in established vocabulary (after_renovation + other_player_only + optional atomic exchange of 2 wood for 1 grain, 1 food, and 1 bonus point).\n\n2026-12-31 Web 実機検証: CardPool excludes OtherPlayerInterruptCard kinds outside the live-dispatch allowlist (src/registry.rs); helper-only, see has_unwired_gameplay_effect. Not a Web-specific failure."
+    "notes": "Confirmed per Compendium v4.1 and encoded in established vocabulary (after_renovation + other_player_only + optional atomic exchange of 2 wood for 1 grain, 1 food, and 1 bonus point)."
   }
 }
