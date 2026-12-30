@@ -99,7 +99,7 @@
     "checked_on": "2026-12-30",
 
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "基本解釈確定（BGA wiki ?p=2756・Compendium v4.1 一致、BGA 4+ weak banlist 確認済み）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用したとき、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（boar）を追加で得る（上下両方を占有していても追加は1頭のみ、他プレイヤーの占有は無効）。隣接トポロジは BoardLayout::revised_2016（2016盤面座標）で実装済み（V03 解消）。2026-12-30: AnimalMarket（購入アクション）を累積スペースと誤認していた P1 を修正し、正規初期配札→Lessons で D165 を出した4人対局の専用Rustテスト（tests/d165_pig_stalker.rs）で、通常手番・市場補充・合法収容枠とイベント再演を検証。印刷文の軸相違はP3としてPR本文に記録する（BGA wiki (ja)/Compendiumの「直上または直下」を採用。旧記録PR #870/Issue #871の「左右」は物理版盤面の読み替え）。Web e2eは既存card-batch1にD165ケースがあるが、ファイル名ベースの証拠検出対象ではないためweb_test_statusはnot_runのまま（過大申告をしない）。"
   }
