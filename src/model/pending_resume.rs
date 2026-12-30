@@ -2013,6 +2013,47 @@ impl Game {
         Ok(())
     }
 
+    /// B167 厩舎長 (Stable Sergeant): resolve the optional pay-2-food bundle
+    /// (1 sheep + 1 boar + 1 cattle). `confirmed: false` is the printed
+    /// 「〜すれば」 declined and changes nothing; acceptance pays and places
+    /// all three through `on_play_immediate_batch_ops::apply_b167_stable_master`
+    /// on a clone, committed only when every placement succeeds.
+    fn apply_b167_stable_master(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "B167")
+        {
+            return Err("stale B167 decision".into());
+        }
+        let kind = payload.get("type").and_then(serde_json::Value::as_str);
+        if kind != Some("b167_stable_master") {
+            return Err("invalid B167 answer type".into());
+        }
+        let accept = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("B167 answer needs a confirmed accept or decline")?;
+        if !accept {
+            return Ok(());
+        }
+        let mut settled = self.public.players[owner].clone();
+        if !crate::on_play_immediate_batch_ops::apply_b167_stable_master(
+            &mut settled,
+            &self.card_set,
+        )? {
+            return Err("B167 requires 2 food and room for all three animals".into());
+        }
+        self.public.players[owner] = settled;
+        Ok(())
+    }
+
     fn apply_e106_emergency_seller(
         &mut self,
         pending: &PendingDecision,
@@ -4033,6 +4074,15 @@ impl Game {
                             && p.get("type").and_then(|v| v.as_str()) == Some("b009_choice")
                 ) {
                     return self.apply_b009_choice(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "B167"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("b167_stable_master")
+                ) {
+                    return self.apply_b167_stable_master(pending, payload);
                 }
                 if matches!(
                     &pending.kind,

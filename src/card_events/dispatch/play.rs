@@ -937,6 +937,40 @@ pub fn dispatch_play_with_board_spaces<'a>(
         }
     }
 
+    // B167 厩舎長 (Stable Sergeant): the printed 「このカードを出したとき、
+    // 食料2を払えば、羊1と猪1と牛1を得る。ただし、3頭をすべて農場に飼え
+    // なければ得られない」 optional exchange. Offered only when the owner
+    // holds 2 food and all three animals fit at once (all-or-nothing);
+    // `model::pending_resume::apply_b167_stable_master` pays and places on
+    // acceptance. The one-shot headless path declines through
+    // `PendingDecision::default_resolution`.
+    if new_card_id == "B167"
+        && ctx.pending.is_none()
+        && crate::on_play_immediate_batch_ops::b167_stable_master_available(
+            ctx.player,
+            ctx.card_set,
+        )
+    {
+        *ctx.pending = Some(PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B167".to_owned(),
+                payload: serde_json::json!({ "type": "b167_stable_master" }),
+            },
+            String::new(),
+            serde_json::json!({
+                "type": "b167_stable_master",
+                "food_cost": 2,
+                "gains": [
+                    {"animal": "sheep", "amount": 1},
+                    {"animal": "boar", "amount": 1},
+                    {"animal": "cattle", "amount": 1},
+                ],
+            }),
+        ));
+    }
+
     // E097 受益者 (Beneficiary): the Before-phase scan no-ops this effect
     // (the play executor cannot pause inside Before — Issue #268 R2-P0-2).
     // Here, after the Before phase and after the caller's hand→played zone

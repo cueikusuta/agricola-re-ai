@@ -320,6 +320,18 @@ pub fn apply_b127_lothario(player: &mut Player, round: u8) -> bool {
     true
 }
 
+/// Whether `B167` 厩舎長's optional pay-2-food bundle can be offered: the
+/// owner holds 2 food and all three animals can be housed at once
+/// (all-or-nothing, per-species homes).
+pub fn b167_stable_master_available(player: &Player, card_set: &CardSet) -> bool {
+    if player.supply.get(Good::Food) < 2 {
+        return false;
+    }
+    let mut trial = player.clone();
+    let grants = [(Animal::Sheep, 1), (Animal::Boar, 1), (Animal::Cattle, 1)];
+    try_house_all_animals_strict(&mut trial, card_set, &grants)
+}
+
 /// `B167` 厩舎長: pay 2 food to gain 1 sheep + 1 boar + 1 cattle ONLY IF all 3 can be housed.
 pub fn apply_b167_stable_master(player: &mut Player, card_set: &CardSet) -> Result<bool, String> {
     if player.supply.get(Good::Food) < 2 {
@@ -610,7 +622,10 @@ pub fn resolve_immediate_on_play(
             apply_b127_lothario(player, round);
         }
         ImmediateOnPlayKind::B167StableMasterThreeAnimals => {
-            apply_b167_stable_master(player, card_set)?;
+            // B167 厩舎長: the printed 「食料2を払えば」 bundle is optional, so
+            // it is offered as a decision by `card_events/dispatch/play.rs`
+            // and applied only on acceptance; the one-shot headless path
+            // declines (never spend food without a decision).
         }
         ImmediateOnPlayKind::C095BasketWeaver => {
             if let Some(m) = market {
