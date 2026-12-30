@@ -122,8 +122,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "Cost: 1 wood. Prereq: >=1 occupation. 1 VP. After using Fishing, may buy 1 grain for 1 food OR 1 vegetable for 3 food. Verified against Compendium v4.1."
+    "notes": "Cost: 1 wood. Prereq: >=1 occupation. 1 VP. After using Fishing, may buy 1 grain for 1 food OR 1 vegetable for 3 food. Verified against Compendium v4.1. 2026-12-31 Web 実機検証: 漁使用後の任意購入（1食料→小麦1／3食料→野菜1）の SpendResource オファーが Web に提示されず decision null"
   }
 }

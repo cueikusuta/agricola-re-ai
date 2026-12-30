@@ -86,8 +86,8 @@
     "checked_by": "AI source comparison + 2026-12-27 ruling review",
     "checked_on": "2026-12-28",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Cost 0, no prereqs, 0 VP. The 2026-12-27 ruling confirms the effect triggers when Family Growth occurs during the owner's 2nd placement of the round, regardless of source (Family Growth action space or a card effect); the card text's second-person condition is preserved. The first person placed this round returns home with VacateSpace, so the space is reusable this round; the Meeting Place is excluded. Once per round via the D150 card-use cap. Not eligible for 2-3 player games."
+    "notes": "Cost 0, no prereqs, 0 VP. The 2026-12-27 ruling confirms the effect triggers when Family Growth occurs during the owner's 2nd placement of the round, regardless of source (Family Growth action space or a card effect); the card text's second-person condition is preserved. The first person placed this round returns home with VacateSpace, so the space is reusable this round; the Meeting Place is excluded. Once per round via the D150 card-use cap. Not eligible for 2-3 player games. 2026-12-31 Web 実機検証: passed (tests/e2e/d150*.test.cjs)."
   }
 }
