@@ -108,6 +108,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Core semantics confirmed via BGA wiki (?p=2699) and Compendium v4.1: applies to both minor and major improvements played/built after E054; only building resources (wood/clay/reed/stone) in the printed cost qualify; improvements with no building resource in printed cost cannot trigger E054. 2026-12-28: implemented as `AfterImprovementPayPrintedCostBuildingResourceForFood` with printed-cost evaluation and owner choice; the Fireplace-return Cooking Hearth build uses the Hearth's printed clay, following the D080 printed-cost ruling (案A), covered by `E054-hearth-exchange`. unresolved_fields are empty. Exact head 73f18ef49 の GitHub Actions 全チェック成功後に implementation_status を tested へ同期。 2026-12-28 (Issue #3984): unresolved_fields は空で実装・実行テストは main に揃っているため review.status を bga_checked に昇格させた（implementation_status は tested のまま）。"
   }
 }

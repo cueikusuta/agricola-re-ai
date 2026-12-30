@@ -169,7 +169,7 @@ dry-run 検証手段: `python3 scripts/ledger_premerge_gate.py --mode report --c
 - `tests/test_ledger_premerge_gate.py`: scope error / cards clean / cards drift / rc>=2 / shared 変更で `new_drift` が空・スコープ内・スコープ外 / 同一カードIDで before/after が悪化・変化した場合 / 台帳と仕様JSONのfield drift / base 取得失敗 / base 側 JSON 異常 / override の検証（発行者権限、Head/Base/理由/Tracking の一致、旧 head コメントの拒否、文字列だけの偽コメント拒否、ラベルなし）/ override なし / `--mode report` は常に 0、を単体テストで固定する。
 - `tests/test_ledger_pr_scope.py` に scope v2 の2軸出力と台帳行 ID 照合のテストを追加する。
 - `tests/test_sync_card_ledger_scope.py` に `--report --json` の出力契約と異常時の rc=2 を追加する。
-- CI: 専用の `Ledger pre-merge gate` workflow を `paths` フィルタなしで全 PR に起動し、report モードの判定結果を marker と summary に出す。`Card and player audits` は paths フィルタ付きなので必須チェックの器には使わない。required モードは `vars.LEDGER_PRE_MERGE_REQUIRED` が true のときだけ有効化する。workflow は event の固定 commit（`github.sha`）を checkout して検査スクリプトだけを取り出し、gate が immutable な base/head SHA から head 用の一時 worktree を作って scoped check と `--report --json` を実行する（`--evaluate-head-worktree`）。base はさらに別の一時 worktree で評価する。`--require-up-to-date` は PR API の head 一致と `base.ref` の現在 SHA を確認し（event の base SHA が古くても現在の main と一致しなければ更新必要として fail closed）、GitHub compare API で head が base を含むことを確認する。マージ直前にも同じ base/head SHA の再照合を行う。これにより「最新 base と head の結合で新たに生じる drift」は、ブランチを最新化して head に base を含めた状態でしか通過しない。`edited` / `labeled` / `unlabeled` に加え、override ラベル付き PR の `issue_comment`（created/edited/deleted）でも再実行し、PR 本文・ラベル・override コメントの更新や撤回後に古い評価を再利用しない。ローカルで Cargo/rustc は実行せず、最新 HEAD の GitHub Actions で確認する。
+- CI: 専用の `Ledger pre-merge gate` workflow を `paths` フィルタなしで全 PR に起動し、report モードの判定結果を marker と summary に出す。`Card and player audits` は paths フィルタ付きなので必須チェックの器には使わない。required モードは `vars.LEDGER_PRE_MERGE_REQUIRED` が true のときだけ有効化する。workflow は event の固定 commit（`github.sha`）を checkout して検査スクリプトだけを取り出し、gate が immutable な base/head SHA から head 用の一時 worktree を作って scoped check と `--report --json` を実行する（`--evaluate-head-worktree`）。base はさらに別の一時 worktree で評価する。`--require-up-to-date` は PR API の head 一致と `base.ref` の現在 SHA を確認し、既定の `--base-advanced-policy fail` では event の base SHA が古い場合に fail closed とする。required workflow は `--base-advanced-policy retry` を使い、base 進行時または head が behind のときは最新 base と PR head の非破壊な合成マージツリー（`git merge-tree --write-tree`）で再評価する。再取得中に base がさらに進んだ場合は最大3回 retryし、確定不能・merge conflict は rc=2 で fail closed とする。PR ブランチは書き換えない。retry ごとに最新 base/head で scope を再生成し、合成マージツリー評価と組み合わせる。git 履歴は workflow checkout を fetch-depth: 0 として merge-base を取得可能にし、合成 commit はローカルオブジェクトのみで PR ブランチ・ref は変更しない。また override workflow は publish の identity 期待値と評価 base がずれないよう retry を使わず `fail` 方針とする。マージ直前にも同じ base/head SHA の再照合を行う。required gate workflow の起動は `opened` / `synchronize` / `reopened` のみに限定する。PR 本文の `Card:` 行に依存していた評価は本文編集で verdict が変わり得たため、gate の scope は変更ファイルと台帳差分だけを使い、本文は空として扱う。これにより `edited` 起動を外しても scope が古くならない。override 経路は別 workflow `ledger-gate-override.yml`（`labeled`/`unlabeled` と override ラベル付き PR の `issue_comment`）に分離し、通常ラベル操作では required workflow を起動しない。別 workflow は override イベント時に通常ゲートと同じ scope/gate 評価を実行し、`scripts/ledger_override_check.py` が Checks API で required 名 `Ledger pre-merge gate` の check run を head SHA に書く。success になるのは実ゲートが required 評価で rc=0（clean）または rc=3（rc=1 drift に対する有効な override）のときだけで、rc=1（override なし drift）・rc=2（checker/scope 異常、古い base、未実行）は failure になる。publish 前に評価済みの head/base SHA と現在の PR head/base・base ref の一致を再確認し、評価後に head が進んだ場合や base が動いた場合、API 不明時は別 SHA へ success を転写せず中断する。override 撤回時や PR の base branch 変更（`pull_request` edited の base 変更）も実ゲートを再評価するため、通常ゲート由来の override success も含めて同じ権威ある評価で更新される。本文編集だけの edited イベントは job-level 条件で除外し、concurrency も job-level に置くことで対象外イベントが正準評価をキャンセルしない。publish は gate の単一 marker の mode/rc/base/head/override と process exit 0 を照合し、欠落・複数・矛盾時は failure として扱う。identity 照合失敗時は評価済み head に failure を書くが、check-run API 自体が失敗した場合は旧 required 成功が残り得るため、その場合は workflow を失敗させ、merge 前に required check run の SHA と時刻を確認する。両 workflow は同じ concurrency group を共有して同時実行の競合を直列化し、report モード時は override workflow 自体を起動しない。base branch が評価中に進んだ場合は、最新 base を取得して合成マージツリー（head と最新 base の非破壊 git merge-tree）で評価をやり直す（`--base-advanced-policy retry`）。再取得中に base が再び進んだ場合は最大3回まで再試行し、確定できない場合やマージ不能時は fail closed（rc=2）とする。評価した head/base の一致確認は publish 側でも維持する。ローカルで Cargo/rustc は実行せず、最新 HEAD の GitHub Actions で確認する。
 - override が有効な場合は marker を `rc=3 override=valid` とし、required モードの step 終了値は 0（記録付きの通過）にする。scope/checker error の rc=2 は override の対象外で fail のまま。
 - 受入条件: (a) 既存 drift（A081 など）と完全一致するエントリだけの PR が落ちない、(b) スコープ内 drift と同一カードIDの悪化/変更の PR は必ず落ちる、(c) checker error と scope error は必ず落ちる、(d) 権限のない発行者・旧 head のコメント・文字列だけの override は効かず、exact head/base に束縛された権限確認済み override のみ rc=3 で通る、(e) 常設スキップの設定が存在せず、ラベルはマージまで保持される。
 
@@ -199,3 +199,78 @@ dry-run 検証手段: `python3 scripts/ledger_premerge_gate.py --mode report --c
 ### 結論
 
 長期案は有力だが、`implementation_status` の書き戻しはカード受入・検証・レポートの広い範囲に組み込まれており、直ちに置き換えるものではない。まず段階1の観測と段階2のスコープ付き必須化で自動PRのコストを抑え、並行して導出APIのプロトタイプを別PRで検証するのが現実的。標本検証の結果は [ledger-sync-derivation-prototype.md](ledger-sync-derivation-prototype.md) を参照。
+
+## 4. 段階3: Ledger Sync 自動PR停止の提案（承認待ち）
+
+段階2の required gate（`Ledger pre-merge gate`）が有効になったため、main へ入る変更は PR 時点で対象カードの台帳・仕様JSON差分を検査される。次の段階として、post-merge の `Ledger Sync` 自動PR生成を停止し、日次 schedule の read-only チェックだけを保険として残す。
+
+### 4.1 停止前の前提
+
+- main の現在の台帳 drift を解消する。2026-12-28 06:22Z 時点の main は A081 が `not_started -> in_progress` の drift を1枚持ち、既存の `ledger-sync/auto` PR #4155 が更新中。停止前に #4155 をマージするか、同等の最終同期を1回通して `python3 scripts/sync_card_ledger.py --check` が rc=0 になることを確認する。
+- override 適用（marker rc=3）は「承認された drift 例外」であり台帳 clean の根拠にしない。`ledger-sync:override` でマージされた PR の Tracking Issue を棚卸しし、残っている台帳負債を停止前に通常PRで解消する。未解消の負債がある間は停止しない。
+- gate の required *mode*（workflow が `vars.LEDGER_PRE_MERGE_REQUIRED=true` で rc=1/2 を job fail にする）と、GitHub の実必須チェック設定は別物として確認する。2026-12-28 06:32Z に当環境から読み戻した値: branch protection の required checks は `["CI required", "Ledger pre-merge gate"]`、`strict=true`、`enforce_admins=false`。ruleset 一覧にも `main: CI required` (active) がある。停止前に正規担当が同じ値を読み戻し、管理者バイパス・merge queue 等の合流経路も含めて「main に入る変更が gate を通る」ことを確認する。
+- required gate が直近の実 PR で正常に動作していることを確認する（2026-12-28 06:05–06:21Z の required 実行 14件: rc=0 4件、rc=2 8件（すべて `base branch main advanced` の fail closed）、テスト PR の rc=1 override なし1件・override 有効 rc=3 1件。通常カードPRの drift 検出はまだ0件）。
+
+### 4.2 変更案（`ledger-sync.yml`）
+
+自動PR生成を止めるため、`push` と `workflow_run` トリガーおよび `sync` ジョブ（App トークン、同期PRの作成・更新）を削除し、日次の read-only check ジョブだけを残す。
+
+```yaml
+name: Ledger Sync
+
+on:
+  schedule:
+    - cron: '0 15 * * *'  # 日次保険チェック（UTC 15:00 = JST 0:00）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ledger-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - name: Self checks
+        run: |
+          python3 scripts/sync_card_ledger.py --self-test
+          python3 scripts/ledger_sync_ci_gate.py --self-test
+      - name: Report ledger drift (read-only)
+        run: |
+          set +e
+          python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-check.txt" 2>&1
+          status=$?
+          set -e
+          echo "LEDGER_SYNC_DAILY_CHECK rc=$status"
+          if [ "$status" -eq 1 ]; then
+            echo "### Ledger sync drift detected (read-only; no auto PR)" >> "$GITHUB_STEP_SUMMARY"
+            head -n 80 "$RUNNER_TEMP/ledger-check.txt" >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          elif [ "$status" -ne 0 ]; then
+            echo "### Ledger sync check error (read-only)" >> "$GITHUB_STEP_SUMMARY"
+            head -n 80 "$RUNNER_TEMP/ledger-check.txt" >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          fi
+          echo "ledger sync check clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"
+```
+
+- `sync` ジョブと `wake` ジョブ、GitHub App トークン設定、`ledger-sync/auto` ブランチの自動更新を削除する。
+- 日次チェックが drift を検出した場合は job を失敗させて通知し、自動では PR を作らない。修正は通常の PR で `python3 scripts/sync_card_ledger.py --cards <ID>` を実行して行う。検出時の修復担当は T3 統合担当（またはその時点の台帳 owner）とし、Tracking Issue を起票して通常PRで解消する。
+- このリポジトリでは `schedule` が発火しないため、`nightly-gates-fallback.yml`（main の **成功した** Rust CI 完了を workflow_run で受ける）の `ci_nightly_fallback.py` の対象に `ledger-daily-check.yml` を追加し、24時間ガードで `workflow_dispatch` する。これは厳密な壁時計の日次ではなく「main の Rust CI が成功完了したときの24時間間隔チェック」であり、Rust CI が失敗・キャンセル、または main の push が24時間以上なければ実行されない。停止後は T3 統合担当（または Captain）が定期的に workflow_dispatch で発火と rc を確認し、失敗・未発火時は手動 dispatch で read-only 監視を継続する（確認期限は切替後24時間以内の初回実 run）。24時間判定は新 `ledger-daily-check.yml` の `workflow_dispatch` と `schedule` run を対象にし、旧 push run は含めない。
+- 既存の `ledger-sync/auto` ブランチ・PR は削除しない。停止後も誰も更新しなくなるため、open のままなら監査対象として扱う。
+
+### 4.3 影響の見積もり
+
+- 2026-12-28 00:00–06:21Z の `Ledger Sync` は 76 run（push 55 / workflow_run 21、success 71 / cancelled 5）。直近の run 52238445861 は毎回 A081 の同期コミットを生成して既存 PR #4155 を更新しており、台帳が main で clean になれば大半は no-op になる見込み。従来ベースライン（移行設計時点）は 405 run/日 + 同期ブランチ CI 227 run/日で、停止によりこの範囲を削減できる。
+- required gate の負荷・失敗: 上記 14件中、通常 PR の drift 失敗は0件。rc=2 の8件はすべて main 先着による更新待ちで、strict branch protection の想定動作。停止後も同じ strict 動作が残るため、PR が古い場合は `main` 取り込みで再実行が必要。
+- 保険チェックのコスト: 1 run/日（約4.6秒/回のローカル実測、CI では数十秒）で、自動PR生成・同期ブランチ CI を不要にできる。
+
+### 4.4 実行手順とロールバック
+
+1. #4155（または最終同期PR）をマージし、main で `python3 scripts/sync_card_ledger.py --check` が rc=0 であることを確認する。
+2. 本節の `ledger-sync.yml` 変更を適用する PR を作成・マージする（設定変更や自動PR停止を含むため `atelier:hold` を付け、承認後にマージする）。
+3. 日次 schedule を `workflow_dispatch` で1回実行して `LEDGER_SYNC_DAILY_CHECK rc=0` を確認したうえで、少なくとも1回の実際の schedule 発火（cron 由来の run）が走り rc=0 であることを観測する。単発の workflow_dispatch 成功だけでは日次実証としない。
+4. ロールバック: `ledger-sync.yml` の変更を git revert して push/workflow_run トリガーと `sync` ジョブを復元する。GitHub App のシークレット・変数は削除しないため、復元後は元の自動同期が再開できる。`ledger-sync/auto` ブランチと既存PRは削除せず保持する。

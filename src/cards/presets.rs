@@ -1459,8 +1459,8 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A157 ボヘミアン (Bohemian): at round start, if Lessons holds at
-        // least 1 occupant (public.used contains Lessons), gain 1 food.
+        // A157 ボヘミアン (Bohemian): at the start of each returning-home
+        // phase, if at least one Lessons space is unoccupied, gain 1 food.
         // Spec eligibility is 4 players only; kept out of the two-player
         // preset below (same treatment as A145).
         CardDefinition {
@@ -1469,8 +1469,11 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             kind: occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::StartRoundGainIfLessonsOccupants {
-                min: 1,
+            effects: vec![CardEffect::ReturningHomeGainIf {
+                condition: crate::returning_home::ReturningHomeGainCondition::AnySpaceUnoccupied {
+                    first: Space::Lessons,
+                    second: Space::ExtraLessons,
+                },
                 good: Good::Food,
                 amount: 1,
             }],
@@ -2153,55 +2156,41 @@ mod round_and_harvest_card_tests {
         assert_eq!(b114_round_start_food(1, true), 0);
     }
 
-    // --- A157 ボヘミアン (Bohemian): Lessons occupants >= 1 -> 1 food ---
-    fn a157_round_start_food(used: &std::collections::BTreeSet<Space>) -> u32 {
-        use crate::card_events::dispatch_start_round;
-        use crate::cards::CardState;
+    // --- A157 ボヘミアン (Bohemian): at returning-home start, at least one
+    //     Lessons space unoccupied -> 1 food ---
+    fn a157_returning_home_food(occupied: &[Space]) -> u32 {
+        use crate::model::{Config, Game};
         use std::collections::BTreeMap;
 
-        let set = CardSet {
-            definitions: verified_round_and_harvest_cards(),
-        };
-        let mut cards = CardState::default();
-        let mut players = vec![Player::new(0, 0)];
-        players[0].played_cards.push("A157".into());
-        let mut event_budget = 100;
-        let mut card_uses = BTreeMap::new();
-        let mut card_uses_game = BTreeMap::new();
-        let card_use_limits = BTreeMap::new();
-        let mut pending = None;
-        dispatch_start_round(
-            &set,
-            &mut players,
-            &mut cards,
-            &mut vec![],
-            &mut BTreeMap::new(),
-            2,
-            used,
-            &mut BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &card_use_limits,
-            &mut pending,
-            &[],
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 157,
+                additional_action_space_enabled: false,
+            },
+            crate::cards::card_set_for_game(4, true),
         )
         .unwrap();
-        players[0].supply.food
+        game.public.players[0].played_cards.push("A157".into());
+        game.public.space_occupants = BTreeMap::new();
+        for space in occupied {
+            *game.public.space_occupants.entry(*space).or_insert(0) += 1;
+        }
+        let before = game.public.players[0].supply.food;
+        game.run_pre_harvest_returning_home_stages().unwrap();
+        game.public.players[0].supply.food - before
     }
 
     #[test]
-    fn a157_gains_food_when_lessons_holds_an_occupant() {
-        // Positive: a Lessons occupant (used_spaces carries Lessons) fires.
-        let lessons = std::collections::BTreeSet::from([Space::Lessons]);
-        assert_eq!(a157_round_start_food(&lessons), 1);
-        // Negative: another space's occupant does not count.
-        let other = std::collections::BTreeSet::from([Space::Forest]);
-        assert_eq!(a157_round_start_food(&other), 0);
-        // Negative: no occupants at all (also the production path, which
-        // clears public.used before dispatching round-start triggers).
-        let empty = std::collections::BTreeSet::new();
-        assert_eq!(a157_round_start_food(&empty), 0);
+    fn a157_gains_food_when_a_lessons_space_is_unoccupied() {
+        assert_eq!(
+            a157_returning_home_food(&[Space::Lessons, Space::ExtraLessons]),
+            0,
+            "both Lessons spaces occupied"
+        );
+        assert_eq!(a157_returning_home_food(&[Space::Lessons]), 1);
+        assert_eq!(a157_returning_home_food(&[Space::Forest]), 1);
+        assert_eq!(a157_returning_home_food(&[]), 1);
     }
 
     // --- A049 営巣地 (Nest Site): a non-empty Reed Bank refill -> 1 food ---
@@ -2398,8 +2387,11 @@ mod round_and_harvest_card_tests {
         assert_eq!(a157.points, 0);
         assert!(matches!(
             a157.effects.as_slice(),
-            [CardEffect::StartRoundGainIfLessonsOccupants {
-                min: 1,
+            [CardEffect::ReturningHomeGainIf {
+                condition: crate::returning_home::ReturningHomeGainCondition::AnySpaceUnoccupied {
+                    first: Space::Lessons,
+                    second: Space::ExtraLessons,
+                },
                 good: Good::Food,
                 amount: 1,
             }]
@@ -3040,21 +3032,7 @@ pub fn verified_simple_occupations(players: usize) -> Vec<CardDefinition> {
 pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     vec![
-        // A001 雨除け (Shelter): no cost; on play build 1 free stable, but
-        // only on the cell of a fenced one-cell pasture.
-        CardDefinition {
-            use_limit: None,
-            id: "A001".to_owned(),
-            kind: minor,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayBuildStable {
-                amount: 1,
-                wood_cost: 0,
-                scope: StablePlacementScope::OneCellPasture { pasture_size: 1 },
-            }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
+        crate::cards::per_card_generated::a001::card_definition(),
         // C002 厩 (Stable): cost 1 wood; on play build 1 free stable (the
         // stable itself is free, the card cost is still paid).
         CardDefinition {
@@ -3068,10 +3046,8 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::AnySite,
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed 「左隣に渡す」: passes to the left neighbor's hand.
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // E001 簡易納屋 (Pole Barns): cost 2 wood and requires 15 fence
         // segments; on play build up to 3 free stables (the printed "up to"
@@ -3486,8 +3462,9 @@ pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
         // B070 新規購入 (New Purchase): before each round that ends with a
         // harvest starts, buy up to 1 of each crop kind: 2 food -> 1 grain,
         // 4 food -> 1 vegetable. Spec: data/bga-card-specs/B070.json
-        // (trigger harvest_start, offers with max_per_type 1). The card is
-        // passed to the left neighbour after play (post_play).
+        // (trigger harvest_start, offers with max_per_type 1). The card stays
+        // in its owner's played area (spec post_play.destination =
+        // "played_area"; the pass-left move belongs only to cards 001-009).
         CardDefinition {
             use_limit: None,
             id: "B070".into(),
@@ -3508,7 +3485,7 @@ pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
                     },
                 ],
             }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B089 馬手 (Groom): when played, immediately gain 1 wood; once the
         // owner lives in a stone house, at the start of each round they may
@@ -3998,7 +3975,7 @@ mod a036_facades_carving_scenario_tests {
         let (players, _hands) = dispatch_a036(&owner, &neighbor, 11);
         assert_eq!(players[0].supply.clay, 3, "clay cost 2 paid exactly once");
         assert_eq!(players[0].supply.food, 2, "3 food exchanged for points");
-        assert_eq!(players[0].card_points, 3, "points land at play time");
+        assert_eq!(players[0].bonus_points, 3, "points land at play time");
         assert_eq!(players[0].played_cards, vec!["A036".to_owned()]);
     }
 
@@ -4014,7 +3991,7 @@ mod a036_facades_carving_scenario_tests {
         let (players, _hands) = dispatch_a036(&owner, &neighbor, 4);
         assert_eq!(players[0].supply.clay, 0, "cost is paid even at cap 0");
         assert_eq!(players[0].supply.food, 3, "cap 0: nothing exchanged");
-        assert_eq!(players[0].card_points, 0, "no points before the harvest");
+        assert_eq!(players[0].bonus_points, 0, "no points before the harvest");
         assert_eq!(players[0].played_cards, vec!["A036".to_owned()]);
     }
 
@@ -4029,7 +4006,7 @@ mod a036_facades_carving_scenario_tests {
         let (players, _hands) = dispatch_a036(&owner, &neighbor, 5);
         assert_eq!(players[0].supply.clay, 0, "cost paid");
         assert_eq!(players[0].supply.food, 2, "one unit after round 4");
-        assert_eq!(players[0].card_points, 1, "one harvest, one point");
+        assert_eq!(players[0].bonus_points, 1, "one harvest, one point");
     }
 
     /// 対象範囲の境界: 食料 = 完了収穫数なら全量が交換され、食料は残らない
@@ -4042,7 +4019,7 @@ mod a036_facades_carving_scenario_tests {
         let neighbor = Player::new(1, 0);
         let (players, _hands) = dispatch_a036(&owner, &neighbor, 9);
         assert_eq!(players[0].supply.food, 0, "food == cap exchanges all");
-        assert_eq!(players[0].card_points, 2, "two harvests, two points");
+        assert_eq!(players[0].bonus_points, 2, "two harvests, two points");
     }
 
     /// 対象範囲の境界: 食料が上限を1つだけ超えると1食料が残る。
@@ -4055,7 +4032,7 @@ mod a036_facades_carving_scenario_tests {
         let neighbor = Player::new(1, 0);
         let (players, _hands) = dispatch_a036(&owner, &neighbor, 13);
         assert_eq!(players[0].supply.food, 1, "one food above the cap stays");
-        assert_eq!(players[0].card_points, 4, "exactly four harvests");
+        assert_eq!(players[0].bonus_points, 4, "exactly four harvests");
     }
 
     /// 発動条件を満たさない場合（支払い資源なし）: 交換する食料が無ければ
@@ -4068,7 +4045,7 @@ mod a036_facades_carving_scenario_tests {
         let neighbor = Player::new(1, 0);
         let (players, _hands) = dispatch_a036(&owner, &neighbor, 14);
         assert_eq!(players[0].supply.food, 0, "nothing to exchange");
-        assert_eq!(players[0].card_points, 0, "declined exchange grants 0");
+        assert_eq!(players[0].bonus_points, 0, "declined exchange grants 0");
         assert_eq!(players[0].played_cards, vec!["A036".to_owned()]);
     }
 
@@ -4082,9 +4059,9 @@ mod a036_facades_carving_scenario_tests {
         neighbor.supply.food = 4;
         let (players, hands) = dispatch_a036(&owner, &neighbor, 8);
         assert_eq!(players[0].supply.food, 1, "owner exchanges 2 of 3 food");
-        assert_eq!(players[0].card_points, 2, "owner gains the points");
+        assert_eq!(players[0].bonus_points, 2, "owner gains the points");
         assert_eq!(players[1].supply.food, 4, "neighbour food untouched");
-        assert_eq!(players[1].card_points, 0, "neighbour gains nothing");
+        assert_eq!(players[1].bonus_points, 0, "neighbour gains nothing");
         assert!(
             players[1].played_cards.is_empty(),
             "neighbour plays nothing"

@@ -1220,7 +1220,7 @@ fn holding_definitions_content_hash_is_pinned() {
     };
     assert_eq!(
         set.content_hash(),
-        "6da6e2d3f2d509fc9abcbcce828c3792dc2a0fe642291b1a9927b25a0498c306",
+        "dc5f8d05558a523ad692771eaf44e25a6318c9a1573a2d9c8b982e9a7f507136",
         "update the pinned hash deliberately when the definitions change"
     );
 }

@@ -193,6 +193,9 @@ pub enum Space {
     /// all players (owner 4 wood, visitor 3 wood plus 1 wood to the owner).
     ForestOwner,
     Collector,
+    /// D116 樹木検査人 (Tree Inspector): an owner-only personal accumulation
+    /// space (+1 wood per round, reset when a Quarry is newly revealed).
+    TreeInspector,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -279,6 +282,7 @@ impl Space {
             Self::AlchemistsLab => Some("E081"),
             Self::ForestOwner => Some("C162"),
             Self::Collector => Some("C104"),
+            Self::TreeInspector => Some("D116"),
             _ => None,
         }
     }
@@ -314,6 +318,7 @@ impl Space {
             "E081" => Some(Self::AlchemistsLab),
             "C162" => Some(Self::ForestOwner),
             "C104" => Some(Self::Collector),
+            "D116" => Some(Self::TreeInspector),
             _ => None,
         }
     }

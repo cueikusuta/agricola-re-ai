@@ -59,6 +59,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-23",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost: 1 clay. Prerequisite: at least one grain field (ledger prerequisite column 小麦畑1; implemented as CardRequirement::MinimumCropFields{Grain,1}). 0 printed points. Effect: at any time, choose exactly one of 1 grain -> 3 food + 0 points, 3 grain -> 4 food + 1 point, or 5 grain -> 5 food + 2 points; a discrete three-tier choice, not a continuous exchange range. Both previously unresolved items are settled by the landed V10 engine contracts: the `anytime` trigger is the canonical vocabulary with the AnytimeSpec window/frequency/commit metadata, and the tiered exchange with per-rate bonus points is implemented (`AnytimeActionKind::ExchangeWithPoints` + `AnytimeExchangeRateWithPoints`, bonus points into Player::bonus_points counted at final scoring, never in card_points). The engine opens the two own-turn windows until the harvest sub-window wiring lands (Issue #2636), matching the D162 レンガ焼き/A071 declaration shape. Implemented 2026-12 in src/cards/per_card/b032.rs with unit tests covering the three contract tiers; implementation_status stays in lockstep with the base ledger row."
   }
 }
