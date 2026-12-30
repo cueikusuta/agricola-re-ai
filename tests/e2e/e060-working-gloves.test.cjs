@@ -88,7 +88,7 @@ async function driveWithoutFoodGain(api, view, done, maxSteps = 120) {
     assert.ok(space, `no resource action at round ${current.public.round}`);
     current = await api("/api/play", {space, detail: "None"});
   }
-  throw new Error("did not reach the next Extra Lessons turn within the step budget");
+  throw new Error("did not reach the next occupation turn within the step budget");
 }
 
 test("E060: an occupation fee with no food and no selected substitution is rejected", {
@@ -96,8 +96,10 @@ test("E060: an occupation fee with no food and no selected substitution is rejec
 }, async t => {
   const firstSetup = setupOccupation("E2E_SETUP_E060_SHORT_A", {});
   const secondSetup = setupOccupation("E2E_SETUP_E060_SHORT_B", {});
-  const ctx = await prepare(t, ["E060", firstSetup, secondSetup],
-    ["E060", "E2E_SETUP_E060_SHORT_A", "E2E_SETUP_E060_SHORT_B"], 3);
+  const thirdSetup = setupOccupation("E2E_SETUP_E060_SHORT_C", {});
+  const ctx = await prepare(t, ["E060", firstSetup, secondSetup, thirdSetup],
+    ["E060", "E2E_SETUP_E060_SHORT_A", "E2E_SETUP_E060_SHORT_B",
+      "E2E_SETUP_E060_SHORT_C"], 3);
   const {page, errors, api, reload} = ctx;
   await reload();
   let view = await advanceUntil(api, ctx.view,
@@ -117,7 +119,20 @@ test("E060: an occupation fee with no food and no selected substitution is rejec
   assert.equal(firstAfter.food, firstBefore.food - 2, "Extra Lessons charges two food");
 
   view = await driveWithoutFoodGain(api, firstPaid.view,
-    v => v.public.round >= 2 && v.legal.includes("extra_lessons") && !v.decision);
+    v => v.public.round <= 3 && v.legal.includes("lessons") && !v.decision);
+  const lessonBefore = view.public.players[0].supply;
+  assert.ok(lessonBefore.food >= 1, "a first occupation is affordable");
+  await reload();
+  await ctx.openSpace("lessons");
+  await page.locator("#occupation").selectOption("E2E_SETUP_E060_SHORT_C");
+  await page.locator("#occupationTender").selectOption("food");
+  const lessonPaid = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(lessonPaid.ok, true, lessonPaid.text);
+  assert.equal(lessonPaid.view.public.players[0].supply.food, lessonBefore.food - 1,
+    "Lessons charges one food once an occupation is already played");
+
+  view = await driveWithoutFoodGain(api, lessonPaid.view,
+    v => v.legal.includes("extra_lessons") && !v.decision);
   const before = view.public.players[0].supply;
   assert.ok(before.food < 2, "only part of the next two-food fee is affordable");
   await reload();

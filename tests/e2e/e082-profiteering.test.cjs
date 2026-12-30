@@ -70,7 +70,8 @@ test("E082: a genuinely final Day Laborer offers the exchange, blocks an interme
   timeout: 240000,
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_E082_LAST", {wood: 1});
-  const ctx = await prepare(t, ["E082", setup], ["E082", "E2E_SETUP_E082_LAST"]);
+  const ctx = await prepare(t, ["E082", "B022", setup],
+    ["E082", "B022", "E2E_SETUP_E082_LAST"]);
   const {page, errors, api, reload} = ctx;
   await reload();
   let view = await playOccupation(api, page, ctx, "E2E_SETUP_E082_LAST");
@@ -82,23 +83,28 @@ test("E082: a genuinely final Day Laborer offers the exchange, blocks an interme
   assert.equal(played.ok, true, played.text);
 
   const ready = v => HARVEST_ROUNDS.includes(v.public.round)
-    && remainingWorkers(v) === 2 && v.legal.includes("day_laborer");
+    && remainingWorkers(v) === 2
+    && v.legal.includes("meeting_place")
+    && v.legal.includes("day_laborer");
   let turn = await driveWithoutDayLaborer(api, played.view, ready);
-  let lastWorker = null;
-  for (let attempt = 0; attempt < 6 && !lastWorker; attempt++) {
-    const first = safeIdle(turn);
-    assert.ok(first, `no non-Day-Laborer action at round ${turn.public.round}`);
-    const afterFirst = await api("/api/play", {space: first, detail: "None"});
-    if (HARVEST_ROUNDS.includes(afterFirst.public.round)
-        && remainingWorkers(afterFirst) === 1
-        && afterFirst.legal.includes("day_laborer")
-        && othersFinished(afterFirst)) {
-      lastWorker = afterFirst;
-      break;
-    }
-    turn = await driveWithoutDayLaborer(api, afterFirst, ready);
-  }
-  assert.ok(lastWorker, "the Day Laborer must remain available for the final worker of a harvest round");
+
+  // B022 immediately adds a third placement for this round, so the human's
+  // third placement is the last placement of the harvest round even though
+  // seat 0 moves first in the two-player turn order.
+  await reload();
+  await ctx.openSpace("meeting_place");
+  await page.locator("#minor").selectOption("B022");
+  const boots = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(boots.ok, true, boots.text);
+  assert.equal(remainingWorkers(boots.view), 2, "B022 adds one placement this round");
+  assert.ok(boots.view.legal.includes("day_laborer"), "the Day Laborer stays open");
+  const first = safeIdle(boots.view);
+  assert.ok(first, `no non-Day-Laborer action at round ${boots.view.public.round}`);
+  const lastWorker = await api("/api/play", {space: first, detail: "None"});
+  assert.equal(lastWorker.public.round, turn.public.round);
+  assert.equal(remainingWorkers(lastWorker), 1);
+  assert.ok(lastWorker.legal.includes("day_laborer"), "the Day Laborer is the last worker");
+  assert.ok(othersFinished(lastWorker), "every other seat has already placed every worker");
 
   await reload();
   await ctx.openSpace("day_laborer");
