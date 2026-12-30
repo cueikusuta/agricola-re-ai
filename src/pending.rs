@@ -2933,13 +2933,17 @@ impl PendingDecision {
                 }
                 let mut seen: Vec<(Good, Good)> = Vec::with_capacity(pairs.len());
                 for pair in pairs {
-                    if !candidate_pairs.contains(pair) {
-                        return Err("C146 pair was not offered for placement".into());
-                    }
-                    if seen.contains(pair) {
+                    let canonical = candidate_pairs
+                        .iter()
+                        .copied()
+                        .find(|&(a, b)| {
+                            (a == pair.0 && b == pair.1) || (a == pair.1 && b == pair.0)
+                        })
+                        .ok_or("C146 pair was not offered for placement")?;
+                    if seen.contains(&canonical) {
                         return Err("C146 placed pairs must all be different".into());
                     }
-                    seen.push(*pair);
+                    seen.push(canonical);
                 }
                 Ok(())
             }

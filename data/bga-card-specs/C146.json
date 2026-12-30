@@ -121,7 +121,7 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "in_progress",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "not_run",
     "notes": "Resource source confirmed via Official Appendix p.3 & Compendium v4.1 (general supply onto each improvement; moved to owner supply on other player's renovation). Pair-placement and pair-claim vocabulary implemented (PR #3801, PR #4372, replacement PR); kept needs_resolution because placement-count/chooser/optionality details and whether pairs are lost when an underlying improvement is returned/upgraded are not directly verified against official C146 errata or a live BGA game."
   }
