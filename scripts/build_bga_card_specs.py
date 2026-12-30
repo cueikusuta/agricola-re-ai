@@ -2257,7 +2257,7 @@ CARDS = {
     "D005": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("clay", per(count("sown_field"), 1))])],
-        "notes": "Requires at least 1 cultivated field; gain 1 clay per cultivated field. The printed card passes left; the existing implementation's separate destination gap is unchanged.",
+        "notes": "Requires at least 1 cultivated field; gain 1 clay per cultivated field. The current card definition uses pass_left, retaining the printed destination. Dedicated tests/e2e/d005-field-clay.test.cjs exercises real normally dealt D005, three legal plowed fields, two actual planted fields, atomic prerequisite rejection before sowing, the rendered minor-play UI, exact clay/food settlement and left transfer with canonical browser save/replay.",
         "implementation_status": "tested",
         "tests": [
             case("D005-normal", {"sown_fields": 2}, {"play": "D005"}, {"clay_delta": 2}),
