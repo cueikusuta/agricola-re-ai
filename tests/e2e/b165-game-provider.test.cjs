@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  animalCount, driveQuiet, fieldCells, finishTurnsUntilHarvest, playOccupation,
+  animalCount, driveQuiet, fieldCells, fields, finishTurnsUntilHarvest, playOccupation,
   setupOccupation, start,
 } = require("./support/verify-batch14.cjs");
 
@@ -38,7 +38,7 @@ test("B165: Game Provider offers the pre-harvest grain-for-boar exchange", {
     space: "grain_utilization",
     detail: {Sow: {plantings: cells.slice(0, 4).map(cell => ({cell, crop: "grain", extra: false})), bake: 0}},
   });
-  assert.ok(fieldCells(view.public.players[0]).every(cell => cell.tile.Field.crop === "grain"),
+  assert.ok(fields(view.public.players[0]).every(cell => cell.tile.Field.crop === "grain"),
     "four grain fields stand before the harvest");
 
   const boarsBefore = animalCount(view.public.players[0], "boar");
