@@ -13,7 +13,6 @@ const {
 // scheduled wood nor the Minor Improvement action can be taken.
 test("B096: Tree Farm Joiner offers its round-start wood and Minor Improvement action in the browser", {
   timeout: 180000,
-  todo: "the round-3 delivery arrives as decision type unsupported (0 buttons, scheduled wood not collected)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B096", {food: 20});
   const ctx = await start(t, {

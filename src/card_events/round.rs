@@ -1048,7 +1048,18 @@ pub(super) fn handle_start_round_gain_if_goods_on_round_spaces(
         ctx.accumulations
             .as_deref()
             .is_some_and(|map| map.get(&Space::from(*card)).is_some_and(|&n| n > 0))
-    });
+    }) || ctx
+        .player
+        .round_space_deliveries
+        .get(&ctx.round)
+        .is_some_and(|entries| {
+            entries.iter().any(|entry| {
+                matches!(
+                    entry.payload,
+                    crate::model::RoundSpacePayload::Good { amount, .. } if amount > 0
+                )
+            })
+        });
     if has_round_space_goods {
         let p = &mut ctx.player;
         let next = p
@@ -1175,7 +1186,21 @@ pub(crate) fn collect_round_deliveries(
         .unwrap_or_default();
     let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
     for delivery in entries {
-        if card_id.is_some_and(|id| delivery.card_id != id) || delivery.action.is_some() {
+        if card_id.is_some_and(|id| delivery.card_id != id) {
+            others.push(delivery);
+            continue;
+        }
+        if delivery.action.is_some() {
+            if matches!(delivery.card_id.as_str(), "B093" | "B096") {
+                if let crate::model::RoundSpacePayload::Good { good, amount } = delivery.payload {
+                    let next = player
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    player.supply.set(good, next);
+                }
+            }
             others.push(delivery);
             continue;
         }

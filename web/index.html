@@ -1206,6 +1206,40 @@ if(decision.type==="sow_one_field"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
+ }else if(decision.type==="plow_fields"){
+  const cost=decision.food_cost?`（食料${decision.food_cost}）`:"";
+  $("notice").textContent=cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;
+  for(const cell of decision.valid_sites){
+   const b=document.createElement("button");b.type="button";b.textContent=`マス${cell}に畑`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
+  $("actions").append(decline);
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="b113_purchase"){
+  $("notice").textContent="苗床の管理人：食料を払って作物を得るか、辞退してください。";
+  for(const option of decision.options){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=option.label;
+   b.disabled=!option.affordable;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:option.index});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+  $("actions").append(decline);
+ }else if(decision.type==="round_space_minor"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：小進歩カードを1枚出すか、見送ってください。";
+  [...(decision.options??[]),null].forEach((label,index)=>{
+   const b=document.createElement("button");b.type="button";
+   b.textContent=label===null?"小進歩を見送る":"小進歩："+cardLabel(label);
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,round_space_minor:label===null?null:index});
+   $("actions").append(b);
+  });
  }else if(decision.type==="farmland_bake"){
   $("notice").textContent=cardLabel(decision.source_card)+"：焼ける分のパンを焼くか、辞退できます。";
   for(const confirmed of [true,false]){
@@ -1869,8 +1903,11 @@ if(decision.type==="sow_one_field"){
   }
  }else if(decision.type==="cube_cutter"){
   const beerTable=decision.source_card==="C029";
+  const furniture=decision.source_card==="B101";
   $("notice").textContent=beerTable
    ?"ビアテーブル：小麦1で2点を得ます。他の各プレイヤーは食料1を得ます。"
+   :furniture
+   ?"建具大工：食料2を払ってボーナス1点を得るか、辞退してください。"
    :"サイコロ彫り：木材1と食料1でボーナス1点を得るか、辞退してください。";
   const e112=decision.e112_fields??[];
   if(e112.length){
@@ -1887,7 +1924,7 @@ if(decision.type==="sow_one_field"){
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";
    b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
-   b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":"木材1・食料1を払う（＋1点）"):"辞退する";
+   b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":furniture?"食料2を払う（＋1点）":"木材1・食料1を払う（＋1点）"):"辞退する";
    b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{})});
    $("actions").append(b);
   }
@@ -2552,7 +2589,8 @@ case "lessons":case "extra_lessons":{
   const label=document.createElement("label"),box=document.createElement("input");
   box.type="checkbox";box.value=round;label.append(box,"ラウンド"+round);picks.append(label);
  }
- const update=()=>{picks.hidden=occupation.value!=="A089";};
+ const b093Rounds=select("腹心の友：予約するラウンド数","b093Rounds",[["2","次の2ラウンド"],["3","次の3ラウンド"],["4","次の4ラウンド"]],"2");
+ const update=()=>{picks.hidden=occupation.value!=="A089";b093Rounds.parentElement.hidden=occupation.value!=="B093";};
  occupation.addEventListener("change",update);update();$("fields").append(picks);
  const player=state.public.players[0];
  if((player?.played_cards??[]).includes("E060")){
@@ -2787,6 +2825,12 @@ case "lessons":case "extra_lessons":{
  if(card_id==="A089"){
   const rounds=Array.from($("a089Rounds").querySelectorAll("input:checked"),box=>Number(box.value));
   if(rounds.length>state.a089_free_stables)throw Error("予約できる厩の数を超えています。");
+  return {PlayOccupationWithRoundSpaces:{card_id,rounds}};
+ }
+ if(card_id==="B093"){
+  const count=Number($("b093Rounds")?.value||2);
+  const rounds=[];for(let i=1;i<=count;i++){const round=state.public.round+i;if(round<=14)rounds.push(round);}
+  if(rounds.length<2)throw Error("予約できる将来のラウンドが足りません。");
   return {PlayOccupationWithRoundSpaces:{card_id,rounds}};
  }
  return {PlayOccupation:{card_id}};

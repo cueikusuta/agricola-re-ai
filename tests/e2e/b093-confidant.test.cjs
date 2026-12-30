@@ -13,7 +13,6 @@ const {
 // "round-space placement requires an explicit play-time selection".
 test("B093: Confidant can be played from the browser by choosing 2-4 future round spaces", {
   timeout: 180000,
-  todo: "the Web occupation form has no B093 round selector; the server rejects the plain play with 400",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B093", {food: 20});
   const ctx = await start(t, {

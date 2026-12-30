@@ -12,7 +12,6 @@ const {
 // notice with zero buttons, so the extra field cannot be chosen.
 test("B090: Cooperative Plower offers the optional extra field in the browser", {
   timeout: 180000,
-  todo: "plow_fields decision has no Web UI renderer (notice shows unsupported choice, 0 buttons)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B090", {food: 20});
   const ctx = await start(t, {

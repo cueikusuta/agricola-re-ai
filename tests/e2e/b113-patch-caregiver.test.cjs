@@ -13,7 +13,6 @@ const {
 // purchase choice never appears.
 test("B113: Patch Caregiver offers the grain/vegetable purchase choice in the browser", {
   timeout: 180000,
-  todo: "the on-play B113 purchase choice is auto-declined (decision is null, no grain/vegetable gained)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B113", {food: 20});
   const ctx = await start(t, {
@@ -35,12 +34,13 @@ test("B113: Patch Caregiver offers the grain/vegetable purchase choice in the br
   view = played.view;
   assert.ok(view.public.players[0].played_cards.includes("B113"));
   assert.ok(view.decision, "the browser must offer B113's grain/vegetable purchase choice");
+  const afterPlay = {...view.public.players[0].supply};
   if (view.decision) {
     const grainButton = page.locator("#actions").getByRole("button", {name: /小麦1/}).first();
     const resolved = await ctx.uiPost("/api/decision", () => grainButton.click());
     const after = resolved.public.players[0].supply;
-    assert.equal(after.food, before.food - 1, "1 food paid for grain");
-    assert.equal(after.grain, before.grain + 1, "+1 grain");
+    assert.equal(after.food, afterPlay.food - 1, "1 food paid for grain");
+    assert.equal(after.grain, afterPlay.grain + 1, "+1 grain");
   }
   assert.deepEqual(errors, []);
 });

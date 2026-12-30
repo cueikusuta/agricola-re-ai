@@ -13,7 +13,6 @@ const {
 // B106 pays nothing at the round start where B060's food is collected.
 test("B106: Moral Crusader gains 1 food at a round start that has goods on the round space", {
   timeout: 180000,
-  todo: "B106 never fires for goods scheduled on round spaces (B060 scheduled food collected, no +1 food)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B106", {food: 20, grain: 4});
   const ctx = await start(t, {

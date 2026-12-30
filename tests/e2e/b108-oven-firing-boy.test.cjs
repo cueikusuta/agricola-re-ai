@@ -13,7 +13,6 @@ const {
 // with no bake confirm/decline controls.
 test("B108: Oven Firing Boy offers the extra bake action after a wood space in the browser", {
   timeout: 180000,
-  todo: "the optional bake is auto-applied with all grain baked (decision null)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B108", {food: 20, grain: 4, clay: 4});
   const ctx = await start(t, {

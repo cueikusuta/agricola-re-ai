@@ -13,7 +13,6 @@ const {
 // decision or decline choice is ever shown in the browser.
 test("B091: Day Laborer offers the optional extra field choice in the browser", {
   timeout: 180000,
-  todo: "the optional B091 plow is auto-applied (decision is null, field count 0 -> 1)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B091", {food: 20});
   const ctx = await start(t, {

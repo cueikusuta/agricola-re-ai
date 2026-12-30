@@ -123,7 +123,9 @@ impl Game {
                 };
             }
         }
-        if !matches!(&action, RoundSpaceAction::BuyPayload { .. }) {
+        if !matches!(&action, RoundSpaceAction::BuyPayload { .. })
+            && !(delivery.action.is_some() && matches!(delivery.card_id.as_str(), "B093" | "B096"))
+        {
             match delivery.payload {
                 RoundSpacePayload::Good { good, amount } => {
                     let supply = &mut self.public.players[player].supply;

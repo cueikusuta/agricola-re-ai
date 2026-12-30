@@ -4446,6 +4446,12 @@ impl Game {
                                 &pending.kind,
                                 crate::pending::PendingKind::SowOneField { .. }
                                     | crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::BakeBread { source_card, .. }
+                                    if source_card == "B108"
                             )))
                 {
                     return Ok(current);
@@ -4590,7 +4596,7 @@ impl Game {
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::PlowFields { source_card, .. }
-                                if source_card == "A091"
+                                if matches!(source_card.as_str(), "A091" | "B091")
                         ))
                     // A092 養父母: the optional 1-food same-round adoption is
                     // presented to the human owner.
@@ -4622,6 +4628,12 @@ impl Game {
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
+                        ))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::BakeBread { source_card, .. }
+                                if source_card == "B108"
                         )))
             {
                 return Ok(step);
