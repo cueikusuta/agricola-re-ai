@@ -4208,6 +4208,7 @@ impl Game {
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
                 self.public.round,
+                self.public.start_player,
                 &self.public.used,
                 &mut self.public.accumulations,
                 &mut self.public.space_extra_goods,

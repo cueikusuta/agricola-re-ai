@@ -1776,9 +1776,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGain { .. } => {
             row(TriggerPhase::After, "start_round_gain", &[RoundStart])
         }
-        CardEffect::StartRoundGainFromCard { .. } => {
-            row(TriggerPhase::After, "start_round_gain_from_card", &[])
-        }
+        // The E056 Roman Pot instance fires at WorkPhaseStart; preserve
+        // RoundStart for other definitions using this existing effect.
+        CardEffect::StartRoundGainFromCard { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_from_card",
+            &[RoundStart, WorkPhaseStart],
+        ),
         CardEffect::StartRoundGainAccumulationDifference { .. } => row(
             TriggerPhase::After,
             "start_round_gain_accumulation_difference",
