@@ -57,7 +57,7 @@ fn run(
     let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
     let used: BTreeSet<Space> = BTreeSet::new();
     let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
-    let mut animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+    let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
     let mut budget: u32 = 64;
     let mut uses: BTreeMap<String, u32> = BTreeMap::new();
     let mut uses_game: BTreeMap<String, u32> = BTreeMap::new();
@@ -79,7 +79,7 @@ fn run(
         0,
         &used,
         &mut accumulations,
-        &mut animal_accumulations,
+        &animal_accumulations,
         &mut budget,
         &mut uses,
         &mut uses_game,
