@@ -402,6 +402,7 @@ fn d018_web_offers_farmland_before_the_manual_harvest() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             2,
             crate::game_clock::ClockPreset::Unlimited,
@@ -739,6 +740,7 @@ fn a029_web_owner_choice_survives_round_end_and_save() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             2,
             crate::game_clock::ClockPreset::Unlimited,
@@ -806,6 +808,7 @@ fn e088_web_session() -> Session {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             2,
             crate::game_clock::ClockPreset::Unlimited,
@@ -1084,6 +1087,7 @@ fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             2,
             crate::game_clock::ClockPreset::Unlimited,
@@ -4534,6 +4538,7 @@ fn a001_shelter_web_validates_the_offer_before_building() {
         )
         .unwrap(),
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
     };
     session
         .play(&serde_json::to_value(shelter_action()).unwrap())
@@ -4663,6 +4668,7 @@ fn b019_farmland_c026_keeps_real_source_and_bake_choice_in_web() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
         clock: fresh_match_clock(&json!({}), 2).unwrap(),
     };
     session
@@ -4866,6 +4872,7 @@ fn b019_farmland_optional_plows_preserve_order(b090: bool, c020: bool) {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
         clock: fresh_match_clock(&json!({}), 2).unwrap(),
     };
     session
@@ -5546,6 +5553,7 @@ fn a149_web_session() -> Session {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             players,
             crate::game_clock::ClockPreset::Unlimited,
