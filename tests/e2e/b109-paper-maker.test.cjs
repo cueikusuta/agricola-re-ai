@@ -38,7 +38,7 @@ test("B109: Paper Maker offers to pay 1 wood for 1 food per occupation when anot
   assert.equal(view.decision.source_card, "B109");
   assert.equal(view.public.players[0].supply.wood, woodBefore + 1,
     "B117 adds 1 wood on play; the B109 payment is still pending");
-  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#choices button").first().click());
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#afterWorkerOptionalAccept").click());
   assert.equal(accepted.ok, true, accepted.text);
   assert.equal(accepted.view.public.players[0].supply.wood, woodBefore,
     "1 wood is paid after accepting the B109 offer (B117 +1, B109 -1)");

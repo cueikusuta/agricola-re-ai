@@ -5368,6 +5368,15 @@ pub(crate) fn finish_web_followups(
                     PendingKind::PlowFields { source_card, .. } if source_card == "A091"
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::GrantedAction {
+                        source_card,
+                        action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                        ..
+                    } if source_card == "B131"
+                ))
         {
             return Ok(());
         }
