@@ -10568,12 +10568,15 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
         session
             .play(&json!({"space":Space::Lessons,"detail":Detail::PlayOccupation { card_id:"E130".into() }}))
             .unwrap();
-        // Drive the round to its last placement by direct state setup:
-        // both seats one worker short of their quota in a harvest round.
+        // Drive the round to its last placement by direct state setup. The
+        // staged final-worker contract (shared with C016) only opens the
+        // offer when the human's placement is the round's final worker: the
+        // active seat (set to 0 below) stays one worker short of its quota
+        // while every other seat has completed its quota.
         {
             let game = &mut session.game;
-            let quota = game.public.work_quota.clone();
-            let placed: Vec<u8> = quota.iter().map(|q| q.saturating_sub(1)).collect();
+            let mut placed: Vec<u8> = game.public.work_quota.clone();
+            placed[0] = placed[0].saturating_sub(1);
             game.public.workers_placed = placed;
             if !crate::model::HARVEST_ROUNDS.contains(&game.public.round) {
                 // Reveal up to the first harvest round boundary.
@@ -10594,6 +10597,10 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
                 .retain(|s| *s != Space::FamilyGrowthWithRoom);
             game.public.active_player = 0;
             game.pending = None;
+            assert!(
+                game.will_harvest_after_work(),
+                "the fixture must leave the human one worker short of a full harvest round"
+            );
         }
         session
     }
