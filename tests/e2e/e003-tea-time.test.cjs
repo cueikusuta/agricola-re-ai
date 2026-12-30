@@ -188,24 +188,38 @@ test("E003: Tea Time returns Grain Utilization worker, allows same-round re-plac
   assert.equal(request.postDataJSON().space, replaySpace, "the selected extra placement was submitted");
   let afterReplay = replayed.view;
   if (afterReplay.harvest) afterReplay = await finishHarvest(api, afterReplay);
-  // Returning a worker licenses another placement, not unconditional round
-  // completion. The left neighbor owns E003 now and may also have a remaining
-  // or retrieved worker. Prove the actual re-placement when the round stays
-  // open, and reject a stuck round after all players exhausted their quotas.
-  assert.ok(afterReplay.public.round === roundPlayed || afterReplay.public.round === roundPlayed + 1);
-  if (afterReplay.public.round === roundPlayed) {
-    assert.equal(afterReplay.public.workers_placed[0], 2,
-      "the actual extra placement consumes P0's returned second worker");
-    assert.equal(afterReplay.public.used_by_player[0].includes(replaySpace), true,
-      "the extra placement is committed on the selected action space");
-    assert.ok(afterReplay.public.workers_placed.some((placed, seat) =>
-      placed < afterReplay.public.work_quota[seat]),
-      "a same-round state requires an actual unplaced worker");
-    assert.ok(afterReplay.public.active_player !== 0 ||
-      afterReplay.public.workers_placed[0] < afterReplay.public.work_quota[0],
-      "P0 must not be asked to place a worker after its quota is exhausted");
-  }
+  // Verify the actual canonical placement record even when the round advances
+  // and the per-round occupancy is cleared. A final round does not increment
+  // the counter: finish_round_end_after_pause sets finished=true at round 14.
   const committedReplay = await readSave(ctx);
+  const newEvents = committedReplay.game.log.events.slice(reloadedSave.game.log.events.length);
+  const ownerPlacements = newEvents.filter(event =>
+    event.kind === "work" && event.player === 0);
+  assert.equal(ownerPlacements.length, 1, "one actual returned-worker placement was committed");
+  assert.equal(ownerPlacements[0]?.payload?.Work?.action?.space, replaySpace,
+    "the engine recorded the same submitted space as a Work event");
+  const p = afterReplay.public;
+  const diagnostic = JSON.stringify({roundPlayed, round: p.round, finished: p.finished,
+    active: p.active_player, placed: p.workers_placed, quota: p.work_quota,
+    decision: afterReplay.decision, harvest: afterReplay.harvest?.phase});
+  assert.equal(afterReplay.decision, null, diagnostic);
+  assert.equal(afterReplay.harvest, null, diagnostic);
+  if (p.finished) {
+    assert.equal(roundPlayed, 14, diagnostic);
+    assert.equal(p.round, 14, diagnostic);
+    assert.deepEqual(p.workers_placed, p.work_quota, diagnostic);
+  } else if (p.round === roundPlayed) {
+    assert.equal(p.workers_placed[0], 2,
+      "the actual extra placement consumes P0's returned second worker: " + diagnostic);
+    assert.equal(p.used_by_player[0].includes(replaySpace), true,
+      "the extra placement is committed on the selected action space: " + diagnostic);
+    assert.ok(p.workers_placed.some((placed, seat) => placed < p.work_quota[seat]),
+      "an unfinished same-round state requires an actual unplaced worker: " + diagnostic);
+    assert.ok(p.active_player !== 0 || p.workers_placed[0] < p.work_quota[0],
+      "P0 must not be asked to place after its quota is exhausted: " + diagnostic);
+  } else {
+    assert.equal(p.round, roundPlayed + 1, diagnostic);
+  }
   await saveReload(ctx, loaded => {
     assert.deepEqual(loaded.public, afterReplay.public);
   });
