@@ -150,8 +150,8 @@
     "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "実装済み: `src/cards/per_card/d114.rs` がプレイ時に `OnPlayPlaceOnCard` で小麦2・野菜2をカード上に置き、`AnytimeActionKind::BuyFromCardCounter` の2レート（小麦1＝食料2、野菜1＝食料3）でカード在庫から購入する。受付窓は既存 anytime 基盤の自ターン前後、頻度 Unlimited、取消境界 ReversibleUntilBarrier。未購入作物はカード上カウンタに残り得点対象外。ルール解釈は Compendium v4.1、Official Rules 2016、BGA wiki (?p=2807)。"
+    "notes": "実装済み: `src/cards/per_card/d114.rs` がプレイ時に `OnPlayPlaceOnCard` で小麦2・野菜2をカード上に置き、`AnytimeActionKind::BuyFromCardCounter` の2レート（小麦1＝食料2、野菜1＝食料3）でカード在庫から購入する。受付窓は既存 anytime 基盤の自ターン前後、頻度 Unlimited、取消境界 ReversibleUntilBarrier。未購入作物はカード上カウンタに残り得点対象外。ルール解釈は Compendium v4.1、Official Rules 2016、BGA wiki (?p=2807)。 2026-12-31 Web 実機検証: Web の任意操作パネルが D114 の CardAnytime 交換を描画できず例外（Cannot read properties of undefined (reading rates)）になり #freeKind が表示されない"
   }
 }
