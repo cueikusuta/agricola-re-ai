@@ -123,6 +123,15 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     assert.equal(definition.points, 1);
   }
 
+  // PROBE: report failures through CI annotations (sandbox cannot fetch logs).
+  let probeState = null;
+  const esc = s => String(s).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+  function probePrint(label, error) {
+    let detail = "";
+    try { detail = JSON.stringify(probeState); } catch { detail = "<unserializable>"; }
+    console.log(`::error title=D054PROBE ${label}::${esc(error?.message ?? error)} || state=${esc(detail)}`);
+  }
+
   async function runAttempt() {
     const state = {
       d054Played: false,
@@ -134,6 +143,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       postTakeBelow: false,
       transitions: [],
     };
+    probeState = state;
     const covered = () => state.transitions.length >= 5; // PROBE
 
     // Assert one step's owner-food delta. `actionFood` is the played
@@ -310,6 +320,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       await runAttempt();
       done = true;
     } catch (error) {
+      probePrint(`attempt${attempt + 1}`, error);
       if (!(error instanceof CoverageIncomplete)) throw error;
       attempts.push(`attempt ${attempt + 1} (seed ${seed}): ${error.message}`);
       if (attempt < 2) {
@@ -319,16 +330,22 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       }
     }
   }
+  if (!done) probePrint("coverage", new Error(attempts.join(" ;; ")));
   assert.ok(done, `D054 round-start coverage incomplete after 3 deals:\n${attempts.join("\n")}`);
 
   // Save -> reload: the restored state matches the live one.
   const snapshot = view;
-  await saveReload(ctx, loaded => {
-    assert.equal(loaded.public.round, snapshot.public.round);
-    assert.deepEqual(loaded.public.players[0].supply, snapshot.public.players[0].supply);
-    assert.ok(loaded.public.players[0].played_cards.includes("D054"));
-    assert.equal(loaded.public.accumulations?.fishing ?? 0, pile(snapshot));
-    assert.equal(loaded.public.start_player, snapshot.public.start_player);
-  });
-  assert.deepEqual(errors, []);
+  try {
+    await saveReload(ctx, loaded => {
+      assert.equal(loaded.public.round, snapshot.public.round);
+      assert.deepEqual(loaded.public.players[0].supply, snapshot.public.players[0].supply);
+      assert.ok(loaded.public.players[0].played_cards.includes("D054"));
+      assert.equal(loaded.public.accumulations?.fishing ?? 0, pile(snapshot));
+      assert.equal(loaded.public.start_player, snapshot.public.start_player);
+    });
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    probePrint("saveReload", error);
+    throw error;
+  }
 });
