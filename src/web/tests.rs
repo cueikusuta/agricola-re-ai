@@ -18331,9 +18331,10 @@ fn b088_web_d097_b109_chain_offers_fences_only_after_renovation() {
 
 #[test]
 fn b088_web_d097_active_player_mismatch_answers_b016_and_d081() {
-    let game = crate::cards::per_card_generated::b088::tests::reach_d097_offer_with_renovation_triggers(
-        true, false,
-    );
+    let game =
+        crate::cards::per_card_generated::b088::tests::reach_d097_offer_with_renovation_triggers(
+            true, false,
+        );
     assert_eq!(game.public.active_player, 1);
     let wood_before = game.public.players[0].supply.wood;
     let stone_before = game.public.players[0].supply.stone;
@@ -18392,7 +18393,10 @@ fn b088_web_d097_active_player_mismatch_answers_b016_and_d081() {
     let fence_offer = session.view()["decision"].clone();
     assert_eq!(fence_offer["type"], "c016_fences");
     assert_eq!(fence_offer["source_card"], "B088");
-    assert_eq!(session.game.public.players[0].supply.stone, stone_before + 1);
+    assert_eq!(
+        session.game.public.players[0].supply.stone,
+        stone_before + 1
+    );
     assert!(session.game.public.players[0].farm[2].stable);
     session
         .resolve_decision(&json!({

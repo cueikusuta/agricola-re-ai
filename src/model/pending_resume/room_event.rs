@@ -926,11 +926,10 @@ impl Game {
                                 )?;
                                 if matches!(transition, Transition::Paused(_)) {
                                     let child = self.pending.as_mut().expect("renovation paused");
-                                    child.context["b088_returning_home_parent"] =
-                                        serde_json::json!({
-                                            "cont": cont,
-                                            "manual_harvest": manual_harvest,
-                                        });
+                                    child.context["b088_returning_home_parent"] = serde_json::json!({
+                                        "cont": cont,
+                                        "manual_harvest": manual_harvest,
+                                    });
                                     return Ok(Transition::Paused(Box::new(child.clone())));
                                 }
                                 return self.finish_b088_returning_home_after_renovation(
