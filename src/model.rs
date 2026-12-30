@@ -3059,14 +3059,17 @@ impl Game {
         let mut legacy_owner = result.public.players.iter().position(|p| {
             p.alternative_action_rules.is_empty() && p.played_cards.iter().any(|id| id == "C140")
         });
+        let mut moonshine_seat = None;
         for index in 0..result.log.events.len() {
-            let moonshine = legacy_owner.filter(|&seat| {
-                replayed.cards.hands.get(seat).is_some_and(|hand| {
-                    hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
-                })
-            });
+            if moonshine_seat.is_none() {
+                moonshine_seat = legacy_owner.filter(|&seat| {
+                    replayed.cards.hands.get(seat).is_some_and(|hand| {
+                        hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
+                    })
+                });
+            }
             replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
-            if let Some(seat) = moonshine {
+            if let Some(seat) = moonshine_seat {
                 let owner = &mut replayed.public.players[seat];
                 if !replayed.cards.hands[seat].iter().any(|id| id == "B003")
                     && owner.played_cards.iter().any(|id| id == "C140")
@@ -3075,6 +3078,7 @@ impl Game {
                         .alternative_action_rules
                         .retain(|r| r.card_id != "C140");
                     legacy_owner = None;
+                    moonshine_seat = None;
                 }
             }
         }
