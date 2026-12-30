@@ -14,7 +14,7 @@ const {
 // Enable once round 12 resolves through a supported view/decision.
 test("B014: Hawktower reserves a round-12 stone room and resolves at round 12 start", {
   timeout: 180000,
-  skip: "B014 presents an unsupported decision at round 12 start; reproduction in the PR body",
+  todo: "B014 presents an unsupported decision at round 12 start; reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B014", {clay: 2});
   const ctx = await start(t, {cardIds: ["B014", "E2E_SETUP_B014"], definitions: {E2E_SETUP_B014: setup}});

@@ -16,7 +16,7 @@ const {
 // granted paid Renovation action is presented.
 test("B001: Upscale Lifestyle grants 5 clay and a paid Renovation action, then passes left", {
   timeout: 150000,
-  skip: "B001 grants 5 clay and passes left but never offers the affordable Renovation action; reproduction in the PR body",
+  todo: "B001 grants 5 clay and passes left but never offers the affordable Renovation action; reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B001", {wood: 4, reed: 1});
   const ctx = await start(t, {cardIds: ["B001", "E2E_SETUP_B001"], definitions: {E2E_SETUP_B001: setup}});

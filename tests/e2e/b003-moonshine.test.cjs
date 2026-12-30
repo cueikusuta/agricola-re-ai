@@ -11,7 +11,7 @@ const {playMinor, start} = require("./support/verify-b-batch.cjs");
 // Enable once the pay-or-pass decision is presented.
 test("B003: Moonshine offers paying 2 food to play the random occupation or passing it left", {
   timeout: 150000,
-  skip: "B003 auto-pays 2 food and plays a random occupation with no pay-or-pass choice; reproduction in the PR body",
+  todo: "B003 auto-pays 2 food and plays a random occupation with no pay-or-pass choice; reproduction in the PR body",
 }, async t => {
   const ctx = await start(t, {cardIds: ["B003"]});
   const before = ctx.view.public.players[0].supply.food;

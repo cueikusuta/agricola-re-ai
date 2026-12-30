@@ -19,7 +19,9 @@ test("B028: Forestry Studies offers returning 2 wood to Forest for a free occupa
   const {page, errors, api} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_B028");
   view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
+  const foodBefore = view.public.players[0].supply.food;
   view = await playMinor(ctx, "B028");
+  assert.equal(view.public.players[0].supply.food, foodBefore - 2, "2 food printed cost");
   assert.ok(view.public.players[0].played_cards.includes("B028"));
   assert.equal(view.hand.includes("E2E_HAND_B028"), true, "a legal occupation remains in hand");
 
@@ -43,11 +45,11 @@ test("B028: Forestry Studies offers returning 2 wood to Forest for a free occupa
   const after = accepted.view.public.players[0];
   assert.ok(after.played_cards.includes("E2E_HAND_B028"), "the chosen occupation is played for free");
   assert.equal(after.supply.wood, 1, "2 of the gained wood are returned to Forest");
-  assert.equal(accepted.view.public.accumulations.forest ?? 2, 2, "the returned 2 wood sits on the Forest pile");
+  assert.equal(accepted.view.public.accumulations.forest, 2, "the returned 2 wood sits on the Forest pile");
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("E2E_HAND_B028"));
     assert.equal(loaded.public.players[0].supply.wood, 1);
-    assert.equal(loaded.public.accumulations.forest ?? 2, 2);
+    assert.equal(loaded.public.accumulations.forest, 2);
   });
   assert.deepEqual(errors, []);
 });

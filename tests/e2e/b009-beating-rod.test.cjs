@@ -11,7 +11,7 @@ const {drive, idleAction, playMinor, playOccupation, start} = require("./support
 // gains 1 reed. Enable once the exchange choice is presented.
 test("B009: Beating Rod offers gaining 1 reed or exchanging 1 reed for 1 cattle", {
   timeout: 150000,
-  skip: "B009 auto-gains 1 reed even with reed in stock and never offers the reed-to-cattle choice; reproduction in the PR body",
+  todo: "B009 auto-gains 1 reed even with reed in stock and never offers the reed-to-cattle choice; reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B009", {reed: 2});
   const ctx = await start(t, {cardIds: ["B009", "E2E_SETUP_B009"], definitions: {E2E_SETUP_B009: setup}});

@@ -24,7 +24,7 @@ async function rearrange(ctx, payload) {
 // accepted.
 test("B012: Stockyard holds up to 3 same-species animals and rejects mixed animals", {
   timeout: 150000,
-  skip: "B012 accepts mixed sheep+boar on the same_species holding via RearrangeAnimals; reproduction in the PR body",
+  todo: "B012 accepts mixed sheep+boar on the same_species holding via RearrangeAnimals; reproduction in the PR body",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_B012", kind: "occupation", cost: [], points: 0,
