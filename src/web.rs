@@ -5860,6 +5860,12 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             PendingResolution::Custom {
                 payload: json!({"plantings":null}),
             }
+        } else if crate::round_boundary::is_breeding_optional_buy_offer(pending) {
+            // CPU-only C124 purchase: preserve the human's offer, but advance
+            // the recorded harvest window past an opponent's optional buy.
+            pending
+                .headless_default_resolution()
+                .ok_or("missing CPU breeding purchase decline")?
         } else if pending.is_d132_exemption_offer() {
             pending
                 .headless_default_resolution()
@@ -6017,7 +6023,9 @@ pub(crate) fn finish_web_followups(
         {
             return finish_cpu_final_bonus(game);
         }
-        if crate::round_boundary::keep_live_web_round_boundary(&pending)
+        if (pending.player == 0
+            && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
+            || crate::round_boundary::keep_live_web_round_boundary(&pending)
             || crate::returning_home::keep_live_web_home_offer(&pending)
             || (pending.player == 0
                 && matches!(
@@ -12181,8 +12189,16 @@ impl Session {
                             &policy,
                         )?;
                         let step = work.answer_cards(&mut next.game, first)?;
-                        finish_web_followups(&mut next.game, step)?;
-                        Transition::Completed
+                        finish_web_followups_keeping_breeding_buy(&mut next.game, step)?;
+                        next.game
+                            .pending()
+                            .filter(|pending| {
+                                pending.player == 0
+                                    && crate::round_boundary::is_breeding_optional_buy_offer(pending)
+                            })
+                            .map_or(Transition::Completed, |pending| {
+                                Transition::Paused(Box::new(pending.clone()))
+                            })
                     }
                     work @ HarvestWork::Furrows { .. } => {
                         let first = next.game.apply_with_plans(
