@@ -77,15 +77,21 @@ test("B165: Game Provider pays 1 grain from each chosen field for wild boars bef
 });
 
 async function openB165WithC029(t) {
-  const setup = setupOccupation("E2E_SETUP_B165C029", {food: 20, wood: 8}, [
+  const plowSetup = setupOccupation("E2E_SETUP_PLOW", {food: 20, wood: 8}, [
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
-    {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
   ]);
   const grainSetup = setupOccupation("E2E_SETUP_GRAIN1", {grain: 1});
+  const sowSetup = setupOccupation("E2E_SETUP_SOW", {}, [
+    {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
+  ]);
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["B165", "C029", "E2E_SETUP_B165C029", "E2E_SETUP_GRAIN1"],
-    definitions: {E2E_SETUP_B165C029: setup, E2E_SETUP_GRAIN1: grainSetup},
+    cardIds: ["B165", "C029", "E2E_SETUP_PLOW", "E2E_SETUP_GRAIN1", "E2E_SETUP_SOW"],
+    definitions: {
+      E2E_SETUP_PLOW: plowSetup,
+      E2E_SETUP_GRAIN1: grainSetup,
+      E2E_SETUP_SOW: sowSetup,
+    },
   });
   const {api} = ctx;
   const SAFE = ["fishing", "day_laborer", "reed_bank", "clay_pit", "hollow", "copse",
@@ -98,15 +104,11 @@ async function openB165WithC029(t) {
     !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] && pred(view);
   let view = ctx.view;
 
-  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
-  view = await playOccupation(ctx, "E2E_SETUP_GRAIN1");
-  assert.ok(view.public.players[0].played_cards.includes("E2E_SETUP_GRAIN1"));
-
-  while (view.public.players[0].supply.wood < 2) {
-    view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("forest")), safe, 2000);
-    view = await api("/api/play", {space: "forest", detail: "None"});
+  for (const card of ["E2E_SETUP_GRAIN1", "E2E_SETUP_PLOW"]) {
+    view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
+    view = await playOccupation(ctx, card);
+    assert.ok(view.public.players[0].played_cards.includes(card));
   }
-
   view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
   view = await playOccupation(ctx, "B165");
   assert.ok(view.public.players[0].played_cards.includes("B165"));
@@ -115,9 +117,9 @@ async function openB165WithC029(t) {
     v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons") &&
       (x.legal.includes("meeting_place") || x.legal.includes("major_improvement"))),
     safe, 2000);
-  view = await playOccupation(ctx, "E2E_SETUP_B165C029");
+  view = await playOccupation(ctx, "E2E_SETUP_SOW");
   let owner = view.public.players[0];
-  assert.equal(owner.supply.grain, 0, "the setup field consumes the stored grain");
+  assert.equal(owner.supply.grain, 0, "the sow setup consumes the stored grain");
   const cells = fieldCells(owner)
     .filter(cell => owner.farm[cell].tile.Field.crop === "grain");
   assert.equal(cells.length, 1);
@@ -222,15 +224,21 @@ test("B165 stays applied when C029 is declined", {
 });
 
 async function openB165WithC029LastGrain(t) {
-  const setup = setupOccupation("E2E_SETUP_B165LAST", {food: 20, wood: 8}, [
+  const plowSetup = setupOccupation("E2E_SETUP_PLOW", {food: 20, wood: 8}, [
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
-    {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
   ]);
   const grainSetup = setupOccupation("E2E_SETUP_GRAIN1", {grain: 1});
+  const sowSetup = setupOccupation("E2E_SETUP_SOW", {}, [
+    {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
+  ]);
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["B165", "C029", "A071", "E2E_SETUP_B165LAST", "E2E_SETUP_GRAIN1"],
-    definitions: {E2E_SETUP_B165LAST: setup, E2E_SETUP_GRAIN1: grainSetup},
+    cardIds: ["B165", "C029", "A071", "E2E_SETUP_PLOW", "E2E_SETUP_GRAIN1", "E2E_SETUP_SOW"],
+    definitions: {
+      E2E_SETUP_PLOW: plowSetup,
+      E2E_SETUP_GRAIN1: grainSetup,
+      E2E_SETUP_SOW: sowSetup,
+    },
   });
   const {api, page} = ctx;
   const SAFE = ["fishing", "day_laborer", "reed_bank", "clay_pit", "hollow", "copse",
@@ -243,13 +251,10 @@ async function openB165WithC029LastGrain(t) {
     !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] && pred(view);
   let view = ctx.view;
 
-  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
-  view = await playOccupation(ctx, "E2E_SETUP_GRAIN1");
-  assert.ok(view.public.players[0].played_cards.includes("E2E_SETUP_GRAIN1"));
-
-  while (view.public.players[0].supply.wood < 3) {
-    view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("forest")), safe, 2000);
-    view = await api("/api/play", {space: "forest", detail: "None"});
+  for (const card of ["E2E_SETUP_GRAIN1", "E2E_SETUP_PLOW"]) {
+    view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
+    view = await playOccupation(ctx, card);
+    assert.ok(view.public.players[0].played_cards.includes(card));
   }
 
   view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
@@ -264,9 +269,9 @@ async function openB165WithC029LastGrain(t) {
     v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons") &&
       (x.legal.includes("meeting_place") || x.legal.includes("major_improvement"))),
     safe, 2000);
-  view = await playOccupation(ctx, "E2E_SETUP_B165LAST");
+  view = await playOccupation(ctx, "E2E_SETUP_SOW");
   let owner = view.public.players[0];
-  assert.equal(owner.supply.grain, 0, "the setup field consumes the stored grain");
+  assert.equal(owner.supply.grain, 0, "the sow setup consumes the stored grain");
   const allCells = fieldCells(owner);
   assert.ok(allCells.length >= 4, "four fields are available for the crop moves");
   const sown = allCells.find(cell => owner.farm[cell].tile.Field.crop === "grain");
