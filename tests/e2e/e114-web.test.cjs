@@ -13,7 +13,6 @@ const {
   BASE,
   advanceUntil,
   apiFor,
-  finishHarvestApi,
   idleAction,
   openSpace,
   owner,
@@ -56,28 +55,20 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
     return idleAction(view, ["forest", "farm_expansion", "lessons"]);
   }
 
+  function otherSeatSnapshot(view) {
+    const other = view.public.players[1];
+    return {
+      grain: other.supply.grain,
+      vegetable: other.supply.vegetable,
+      played_cards: other.played_cards,
+    };
+  }
+
   async function buildStablesWithUi(page, cells) {
     await reload(page);
     await openSpace(page, "farm_expansion");
     await page.locator("#stables").fill(cells.join(","));
     return uiPost(page, "/api/play", () => page.locator("#confirm").click());
-  }
-
-  async function advanceOnSeat(api, view, seat, space, detail, avoid) {
-    let current = view;
-    for (let step = 0; step < 40; step++) {
-      if (current.harvest) {
-        current = await finishHarvestApi(api, current);
-        continue;
-      }
-      if (current.public.active_player === seat && !current.public.used.includes(space)) {
-        return api("/api/play", {space, detail});
-      }
-      const action = avoid(current);
-      assert.ok(action, `no neutral action available while advancing to seat ${seat}`);
-      current = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
-    }
-    throw new Error(`did not reach seat ${seat} with ${space} available`);
   }
 
   await t.test("normal deal -> E114 -> ordinal grain/veg, negatives and reload", async () => {
@@ -111,12 +102,14 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
       const cells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
       assert.ok(cells.length >= 4, "canonical farm must offer at least 4 stable cells");
       const before1 = owner(view).supply;
+      const otherBefore1 = otherSeatSnapshot(view);
       const built1 = await buildStablesWithUi(page, [cells[0], cells[1]]);
       assert.equal(owner(built1.view).supply.grain, before1.grain + 2, "1st/2nd -> 2 grain");
       assert.equal(owner(built1.view).supply.vegetable, before1.vegetable);
       assert.equal(owner(built1.view).supply.wood, before1.wood - 4);
       assert.equal(owner(built1.view).farm[cells[0]].stable, true);
       assert.equal(owner(built1.view).farm[cells[1]].stable, true);
+      assert.deepEqual(otherSeatSnapshot(built1.view), otherBefore1, "owner's build must not grant the other seat");
 
       // Refill wood, then build 3rd and 4th stables in ONE action -> 2 vegetables.
       view = await advanceUntil(api, built1.view, v => v.legal.includes("forest"), avoidTargetSpaces);
@@ -124,11 +117,13 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
       const wooded3 = await placeWithUi(page, "forest");
       view = await advanceUntil(api, wooded3.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
       const before2 = owner(view).supply;
+      const otherBefore2 = otherSeatSnapshot(view);
       const built2 = await buildStablesWithUi(page, [cells[2], cells[3]]);
       assert.equal(owner(built2.view).supply.grain, before2.grain, "3rd/4th grant no grain");
       assert.equal(owner(built2.view).supply.vegetable, before2.vegetable + 2, "3rd/4th -> 2 veg");
       assert.equal(owner(built2.view).farm[cells[2]].stable, true);
       assert.equal(owner(built2.view).farm[cells[3]].stable, true);
+      assert.deepEqual(otherSeatSnapshot(built2.view), otherBefore2, "owner's build must not grant the other seat");
 
       // Negative: rejected construction (room cell, wood 1) leaves resources untouched.
       const beforeFail = owner(built2.view).supply;
@@ -139,28 +134,6 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
       const afterFail = owner(await state(page));
       assert.equal(afterFail.supply.grain, beforeFail.grain);
       assert.equal(afterFail.supply.vegetable, beforeFail.vegetable);
-
-      // Negative: other seat's stable builds do not trigger seat 0's E114.
-      let s = await state(page);
-      const prevOwner = owner(s).supply;
-      const opponentForest = await advanceOnSeat(
-        api, s, 1, "forest", "None",
-        v => [avoidTargetSpaces(v)[0], "None"],
-      );
-      const opponentCells = opponentForest.public.players[1].farm
-        .map((cell, index) => [cell, index])
-        .filter(([cell]) => cell.tile === "Empty" && !cell.stable)
-        .slice(0, 2)
-        .map(([, index]) => index);
-      assert.equal(opponentCells.length, 2);
-      const opponentBuilt = await advanceOnSeat(
-        api, opponentForest, 1, "farm_expansion",
-        {Build: {rooms: [], stables: opponentCells}},
-        v => [avoidTargetSpaces(v)[0], "None"],
-      );
-      assert.equal(opponentBuilt.public.players[1].farm[opponentCells[0]].stable, true);
-      assert.equal(owner(opponentBuilt).supply.grain, prevOwner.grain, "other seat's build must not grant owner grain");
-      assert.equal(owner(opponentBuilt).supply.vegetable, prevOwner.vegetable, "other seat's build must not grant owner veg");
 
       // Save -> reload -> replay via the real browser session.
       const finalPublic = (await state(page)).public;

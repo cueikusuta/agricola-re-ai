@@ -194,7 +194,8 @@ fn e114_preexisting_two_stables_are_not_retroactive_and_third_grants_vegetable()
 
     // Two ordinary Forest actions fund the first two stables BEFORE E114 is played.
     seat_act(&mut game, 0, Space::Forest, Detail::None);
-    seat_act(&mut game, 0, Space::DayLaborer, Detail::None);
+    let neutral = idle_space(&game);
+    seat_act(&mut game, 0, neutral, Detail::None);
     seat_act(&mut game, 0, Space::Forest, Detail::None);
     build_stables(&mut game, 0, vec![cells[0], cells[1]]);
     assert_eq!(game.public.players[0].occupied_stables(), 2);
