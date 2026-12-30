@@ -200,7 +200,12 @@ async function scenario(t, options) {
 }
 
 async function runScenario(t, {grain, vegetable, sowLateGrain}) {
-  const setup = setupOccupation("E2E_SETUP_D031", {food: 40, grain, vegetable});
+  // Effect amounts must stay within the server's structural validation cap
+  // of 30 per gain (food: 40 was rejected with "unsupported card cost,
+  // points, or effect"). 30 food still covers all six harvests of feeding
+  // (2 food each for a 1-person family) with margin, so stored food remains
+  // the first feeding source and never touches the crop stock.
+  const setup = setupOccupation("E2E_SETUP_D031", {food: 30, grain, vegetable});
   const ctx = await start(t, {
     players: 2,
     cardIds: ["D031", "E2E_SETUP_D031"],
