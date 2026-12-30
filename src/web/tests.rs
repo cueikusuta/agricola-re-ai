@@ -7,6 +7,7 @@ mod a129;
 mod a131;
 mod after_worker;
 mod c140;
+mod c146;
 mod c154;
 mod e106;
 mod replay;
@@ -4403,7 +4404,8 @@ fn play_simple(session: &mut Session, space: Space) {
             | PendingHarvest::PostWorkSequence { .. }
             | PendingHarvest::MushroomSequence(_)
             | PendingHarvest::A073Sow { .. }
-            | PendingHarvest::CubeCutter(_) => {
+            | PendingHarvest::CubeCutter(_)
+            | PendingHarvest::OccupationPurchase { .. } => {
                 panic!("no card-specific Web choice in this fixture")
             }
             PendingHarvest::PlowFields {
@@ -5430,7 +5432,8 @@ fn play_turns(session: &mut Session, turns: usize) {
                 | PendingHarvest::MushroomSequence(_)
                 | PendingHarvest::A073Sow { .. }
                 | PendingHarvest::CubeCutter(_)
-                | PendingHarvest::PlowFields { .. } => {
+                | PendingHarvest::PlowFields { .. }
+                | PendingHarvest::OccupationPurchase { .. } => {
                     panic!("no card-specific Web choice in this fixture")
                 }
                 PendingHarvest::Feeding(_) => session

@@ -13,7 +13,6 @@ const {
 // `decision: null`, so the purchase is never offered.
 test("B101: Furniture Carpenter offers the harvest 2-food-for-1-point purchase in the browser", {
   timeout: 240000,
-  todo: "the field-phase BonusPointExchange offer never appears (decision null at harvest feeding)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B101", {food: 20, wood: 4, stone: 2});
   const ctx = await start(t, {

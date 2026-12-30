@@ -40,7 +40,7 @@ pub(crate) use fencing::{
     build_pastures_with_plan_on_space, build_specified_pasture, can_fence,
     can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
-mod baking;
+pub(crate) mod baking;
 use baking::*;
 pub(crate) use baking::{bake_bread_max, bake_registered_max};
 mod animals;
@@ -276,8 +276,27 @@ pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
         })
 }
 
+pub(crate) fn stone_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
+    p.card_fields
+        .iter()
+        .enumerate()
+        .filter(|(_, field)| {
+            // E080 石の庭: the stone-only card field sown like vegetables
+            // keeps Sow available while the owner holds stone.
+            field.spec.card_id == "E080" && p.supply.stone > 0
+        })
+        .flat_map(|(index, field)| {
+            field
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| slot.is_none())
+                .map(move |(slot, _)| card_field_sow_cell(index, slot))
+        })
+}
+
 pub(crate) fn can_sow(p: &Player) -> bool {
-    if wood_sow_cells(p).next().is_some() {
+    if wood_sow_cells(p).next().is_some() || stone_sow_cells(p).next().is_some() {
         return true;
     }
     if (p.supply.grain > 0 || p.supply.vegetable > 0)
@@ -3694,6 +3713,7 @@ impl Game {
                 })
                 .chain(wood_sow_cells(me))
                 .collect();
+            hints.sow_stone_fields = stone_sow_cells(me).collect();
         }
         let occupations = me
             .played_cards
@@ -4236,10 +4256,40 @@ impl Game {
         }
         next.execute_growth_checked_worker(&self.public.players[player], &action)?;
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
-            (
-                Transition::Paused(Box::new(play_pending)),
-                Some(crate::pending::ChainStep::AfterWorker),
-            )
+            // C146 工房の助手: play-time pair placement (or a B109 offer
+            // pre-empting it on the same occupation play) occurs before the
+            // post-work chain has started. Resume at AfterCardPlay instead of
+            // AfterWorker/Interrupt so later AfterWorker After-phase triggers
+            // (such as A168) still run in canonical order after placement.
+            let prev_played_len = self.public.players[player].played_cards.len();
+            let c146_played_this_action = next.public.players[player]
+                .played_cards
+                .iter()
+                .skip(prev_played_len)
+                .any(|id| {
+                    next.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                            )
+                        })
+                    })
+                });
+            let step = if matches!(
+                &play_pending.kind,
+                crate::pending::PendingKind::PlaceResourcePairsOnCard { .. }
+            ) || (matches!(
+                &play_pending.kind,
+                crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "B109"
+            ) && c146_played_this_action)
+            {
+                crate::pending::ChainStep::AfterCardPlay
+            } else {
+                crate::pending::ChainStep::AfterWorker
+            };
+            (Transition::Paused(Box::new(play_pending)), Some(step))
         } else {
             next.apply_post_work_card_effects(
                 player,
@@ -4491,7 +4541,13 @@ impl Game {
                                 crate::pending::PendingKind::SowOneField { .. }
                                     | crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
                             ))
-                        || (pending.player == 0 && pending.is_b131_minor_grant()))
+                        || (pending.player == 0 && pending.is_b131_minor_grant())
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::BakeBread { source_card, .. }
+                                    if source_card == "B108"
+                            )))
                 {
                     return Ok(current);
                 }
@@ -4635,7 +4691,7 @@ impl Game {
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::PlowFields { source_card, .. }
-                                if source_card == "A091"
+                                if matches!(source_card.as_str(), "A091" | "B091")
                         ))
                     // A092 養父母: the optional 1-food same-round adoption is
                     // presented to the human owner.
@@ -4670,7 +4726,13 @@ impl Game {
                         ))
                     // B131 装備品揃え: the optional granted minor play after a
                     // wood accumulation space stays interactive for the human.
-                    || (pending.player == 0 && pending.is_b131_minor_grant()))
+                    || (pending.player == 0 && pending.is_b131_minor_grant())
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::BakeBread { source_card, .. }
+                                if source_card == "B108"
+                        )))
             {
                 return Ok(step);
             }
@@ -5990,15 +6052,32 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
         // (3 grain / 2 vegetables) — through the shared `card_field` stack
         // rules, including the B115 extra crop.
         if let Some((field_index, slot)) = parse_card_field_sow_cell(a.cell) {
-            let slot = if a.is_wood() { slot - WOOD_SLOT } else { slot };
+            let slot = if a.is_wood() {
+                slot - WOOD_SLOT
+            } else if a.is_stone() {
+                slot - STONE_SLOT
+            } else {
+                slot
+            };
             if !card_field_visited.insert((field_index, slot)) {
                 return Err("invalid empty field".into());
             }
-            let good = match a.crop {
-                Crop::Grain if a.is_wood() => Good::Wood,
-                Crop::Vegetable if a.is_wood() => return Err("invalid wood planting".into()),
-                Crop::Grain => Good::Grain,
-                Crop::Vegetable => Good::Vegetable,
+            // E080 石の庭: stone plantings decode to `Good::Stone` here (the
+            // vegetable `Crop` is only the internal stack-rule carrier,
+            // mirroring wood's grain carrier); `sow_card_field` then
+            // rejects every non-stone crop on the stone-only field.
+            let good = if a.is_stone() {
+                if a.crop != Crop::Vegetable {
+                    return Err("invalid stone planting".into());
+                }
+                Good::Stone
+            } else {
+                match a.crop {
+                    Crop::Grain if a.is_wood() => Good::Wood,
+                    Crop::Vegetable if a.is_wood() => return Err("invalid wood planting".into()),
+                    Crop::Grain => Good::Grain,
+                    Crop::Vegetable => Good::Vegetable,
+                }
             };
             let crop = crate::card_field::CardFieldCrop::from_good(good)
                 .ok_or("crop is not plantable on a card field")?;
