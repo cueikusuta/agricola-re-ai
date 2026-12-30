@@ -6,14 +6,11 @@ const {
   driveUntil, finishHarvest, playOccupation, quietPick, setupOccupation, start,
 } = require("./support/verify-batch17.cjs");
 
-// Known gap: placing the 4th clay triggers the forced exchange for a boar
-// kept on the card (card counter key "C148_boar_on_card"), and the model
-// validation rejects the resulting state with
-// "card_accumulations: player 0 has accumulation on unplayed card C148_boar_on_card"
-// because it only strips the "_empty_fired" suffix.
+// Placing the 4th clay triggers the forced exchange for a boar kept on the
+// card (card counter key "C148_boar_on_card"), which the state validation
+// accepts as a synthetic counter on the played C148.
 test("C148: Mud Wallower stacks 1 clay per accumulation use and trades 4 clay for 1 boar kept on the card", {
   timeout: 300000,
-  todo: "the 4th clay exchange fails the move: C148_boar_on_card is rejected by card_accumulations validation",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C148", {food: 30});
   const ctx = await start(t, {

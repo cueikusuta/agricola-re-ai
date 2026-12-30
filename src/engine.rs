@@ -1356,6 +1356,9 @@ impl Game {
             // A130 ママっ子: once per round, the owner's own 2nd-person
             // space re-opens for their 3rd-or-later person.
             let a130_allows = self.a130_shared_space(self.public.active_player) == Some(s);
+            // C150 オウムブリーダー: the right neighbor's last-used space
+            // re-opens for its owner on paying 1 grain.
+            let c150_allows = self.c150_shared_space(self.public.active_player) == Some(s);
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
@@ -1363,7 +1366,8 @@ impl Game {
                 && !little_peasant_allows
                 && !occ_ignore_allows
                 && !d024_allows
-                && !a130_allows)
+                && !a130_allows
+                && !c150_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
