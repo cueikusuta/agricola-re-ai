@@ -232,8 +232,8 @@ fn construction_charge_with_a123_preference(
             }
             A123ChargeMode::Prefer => {
                 if frame_builder_substitution_applies(player, material, amount) {
-                    if let Ok(preferred) = frame_builder_charge(player, material, amount, reed_due)
-                    {
+                    let preferred = frame_builder_charge(player, material, amount, reed_due);
+                    if let Ok(preferred) = preferred {
                         return Ok(preferred);
                     }
                 }
