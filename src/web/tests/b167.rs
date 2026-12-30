@@ -47,18 +47,12 @@ fn b167_web_game(seed: u64) -> Game {
 }
 
 fn seed_b167_housing(game: &mut Game) {
-    use crate::model::{Good, Pasture, Tile};
+    use crate::model::Good;
 
     let player = &mut game.public.players[0];
     player.supply.set(Good::Food, 20);
-    for (id, cell) in [(1u8, 1usize), (2u8, 2usize)] {
-        player.farm[cell].tile = Tile::Pasture { id };
-        player.pastures.push(Pasture {
-            id,
-            cells: vec![cell],
-            animal: None,
-            quantity: 0,
-        });
+    for cell in 1..=3 {
+        player.farm[cell].stable = true;
     }
 }
 
