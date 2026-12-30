@@ -4067,8 +4067,10 @@ fn d125_purchase_offer(
     .filter(|(_, cost)| available_food.is_none_or(|food| u64::from(food) >= *cost))
     .map(|(good, cost)| json!({"good":good,"food_cost":cost}))
     .collect();
-    Some(json!({"type":"d125_buy_building_resource","source_card":"D125",
-        "decision_id":id,"player":0,"optional":true,"options":options}))
+    Some(
+        json!({"type":"d125_buy_building_resource","source_card":"D125",
+        "decision_id":id,"player":0,"optional":true,"options":options}),
+    )
 }
 
 fn d125_purchase_answer(

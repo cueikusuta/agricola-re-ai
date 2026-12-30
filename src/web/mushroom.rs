@@ -290,7 +290,10 @@ impl Session {
             )?,
             Some(Offer::ForestTrader) => super::d125_purchase_answer(
                 input,
-                staged.game.pending().ok_or("森林交易人の選択がありません。")?,
+                staged
+                    .game
+                    .pending()
+                    .ok_or("森林交易人の選択がありません。")?,
                 id.ok_or("現在の森林交易人の選択ではありません。")?,
             )?,
             Some(Offer::PaidPlow(cells)) => {
