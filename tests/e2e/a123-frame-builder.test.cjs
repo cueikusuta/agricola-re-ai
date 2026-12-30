@@ -22,11 +22,15 @@ test("A123: Frame Builder offers the optional 1 wood substitution for renovation
   const before = view.public.players[0];
   await ctx.openSpace("house_redevelopment");
   await ctx.page.locator("#renovationTender").selectOption("wood_fb");
-  view = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  assert.equal(played.ok, true, played.text);
+  view = played.view;
   const after = view.public.players[0];
   assert.equal(after.house, "clay", "the selected renovation completes");
   assert.equal(after.supply.wood, before.supply.wood - 1,
     "the wooden payment spends 1 wood");
   assert.equal(after.supply.clay, before.supply.clay,
     "the wooden payment replaces 2 clay with 1 wood");
+  assert.equal(after.supply.reed, before.supply.reed - 1,
+    "the wooden payment still pays the 1 reed");
 });
