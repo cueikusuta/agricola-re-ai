@@ -863,6 +863,7 @@ mod tests {
         let set = CardSet::default();
         let mut p = Player::new(0, 0);
         p.supply.set(Good::Food, 2);
+        p.pet = Some(Animal::Sheep);
         p.played_cards.push("C011".to_owned());
         p.card_animal_holdings
             .push(crate::card_animal_hold::CardAnimalHolding::new(
@@ -872,7 +873,7 @@ mod tests {
             ));
         assert!(b167_stable_master_available(&p, &set));
         assert!(apply_b167_stable_master(&mut p, &set).unwrap());
-        assert_eq!(p.animal_count(Animal::Sheep), 1);
+        assert_eq!(p.animal_count(Animal::Sheep), 2);
         assert_eq!(p.animal_count(Animal::Boar), 1);
         assert_eq!(p.animal_count(Animal::Cattle), 1);
         assert_eq!(p.card_animal_holdings[0].animals.len(), 3);
