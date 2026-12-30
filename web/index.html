@@ -2129,9 +2129,10 @@ if(decision.type==="sow_one_field"){
     b.textContent="小劇場へ移動する";
     b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space});
    }else{
-    const sel=document.createElement("select");sel.className="b152Occupation";
+    const sel=document.createElement("select");sel.className="b152Occupation";sel.dataset.space=space;
     for(const card of occupations){const o=document.createElement("option");o.value=card;o.textContent=cardLabel(card);sel.append(o);}
-    const extra=document.createElement("span");extra.className="b152Extra";
+    const extra=document.createElement("span");extra.className="b152Extra";extra.dataset.space=space;
+    b.dataset.space=space;b.className="b152Submit";
     const syncExtra=()=>{
      extra.replaceChildren();
      const definition=state.card_definitions.find(c=>c.id===sel.value);

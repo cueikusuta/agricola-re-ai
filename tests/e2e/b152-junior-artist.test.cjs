@@ -3,32 +3,86 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, playOccupation, quiet, setupOccupation, start,
+  driveUntil, playOccupation, quiet, saveReload, setupOccupation, start,
 } = require("./support/verify-batch13.cjs");
 
-// Known Web gap: Day Laborer resolves with decision null; the optional move of
-// the same worker to the empty Small Theater / Lessons space is never offered.
-test("B152: Junior Artist offers moving the Day Laborer worker to Small Theater or Lessons for 1 food", {
+test("B152: Junior Artist moves the Day Laborer worker to Lessons for E145 with the chosen doubling", {
   timeout: 360000,
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_B152", {food: 20});
+  const setup = setupOccupation("E2E_SETUP_B152", {food: 20, clay: 3});
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["B152", "E2E_SETUP_B152"],
+    cardIds: ["B152", "E145", "E2E_SETUP_B152"],
     definitions: {E2E_SETUP_B152: setup},
   });
-  const {api, errors} = ctx;
+  const {api, errors, page} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_B152");
   view = await driveUntil(api, view,
-    v => v.legal.includes("lessons") && v.public.workers_placed[0] === 0 &&
+    v => v.legal.includes("extra_lessons") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet);
-  view = await playOccupation(ctx, "B152");
+  view = await playOccupation(ctx, "B152", "extra_lessons");
   assert.ok(view.public.players[0].played_cards.includes("B152"));
   view = await driveUntil(api, view,
     v => v.legal.includes("day_laborer") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
   view = await api("/api/play", {space: "day_laborer", detail: "None"});
-  assert.ok(view.decision, "B152 must offer the optional move to Small Theater or Lessons");
-  assert.equal(view.decision.source_card, "B152");
+  assert.equal(view.decision?.type, "b152_junior_artist", "B152 offers the optional move");
+  assert.equal(view.decision?.source_card, "B152");
+  assert.ok(view.decision?.targets?.includes("lessons"), "the empty Lessons space is offered");
+  const before = view.public.players[0];
+  const clayBefore = before.supply.clay;
+  assert.ok(clayBefore >= 1, "the setup supplied clay to double");
+
+  await ctx.reload();
+  const occupation = page.locator('.b152Occupation[data-space="lessons"]');
+  await occupation.selectOption("E145");
+  const choice = page.locator('.b152Extra[data-space="lessons"] .b152Choice');
+  assert.equal(await choice.count(), 1, "E145 exposes its doubling choice");
+  await choice.selectOption("0");
+  const accepted = await ctx.uiPost("/api/decision", () =>
+    page.locator('.b152Submit[data-space="lessons"]').click());
+  const after = accepted.view.public.players[0];
+  assert.ok(after.played_cards.includes("E145"), "E145 is played through the moved worker");
+  assert.equal(after.supply.clay, clayBefore * 2, "E145 doubles the chosen clay stock");
+  assert.equal(after.supply.food, before.supply.food - 2,
+    "the 1-food move and 1-food Lessons fee are paid");
+  assert.equal(accepted.view.public.workers_placed[0], view.public.workers_placed[0],
+    "the Day Laborer worker is moved instead of placing another");
+  await saveReload(ctx, loaded => {
+    assert.ok(loaded.public.players[0].played_cards.includes("E145"));
+    assert.equal(loaded.public.players[0].supply.clay, after.supply.clay);
+  });
+  assert.deepEqual(errors, []);
+});
+
+test("B152: declining leaves the Day Laborer worker, food, and hand untouched", {
+  timeout: 360000,
+}, async t => {
+  const setup = setupOccupation("E2E_SETUP_B152", {food: 20, clay: 3});
+  const ctx = await start(t, {
+    players: 4,
+    cardIds: ["B152", "E145", "E2E_SETUP_B152"],
+    definitions: {E2E_SETUP_B152: setup},
+  });
+  const {api, errors, page} = ctx;
+  let view = await playOccupation(ctx, "E2E_SETUP_B152");
+  view = await driveUntil(api, view,
+    v => v.legal.includes("extra_lessons") && v.public.workers_placed[0] === 0 &&
+      v.public.active_player === 0 && !v.decision && !v.harvest, quiet);
+  view = await playOccupation(ctx, "B152", "extra_lessons");
+  view = await driveUntil(api, view,
+    v => v.legal.includes("day_laborer") && v.public.workers_placed[0] === 0 &&
+      v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
+  view = await api("/api/play", {space: "day_laborer", detail: "None"});
+  assert.equal(view.decision?.type, "b152_junior_artist");
+  const before = view.public.players[0];
+
+  await ctx.reload();
+  const declined = await ctx.uiPost("/api/decision", () => page.locator("#b152Decline").click());
+  const after = declined.view.public.players[0];
+  assert.equal(after.supply.food, before.supply.food, "declining pays no move or lesson cost");
+  assert.equal(after.supply.clay, before.supply.clay);
+  assert.ok(!after.played_cards.includes("E145"));
+  assert.equal(declined.view.public.workers_placed[0], view.public.workers_placed[0]);
   assert.deepEqual(errors, []);
 });
