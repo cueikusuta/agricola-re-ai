@@ -2078,10 +2078,9 @@ impl Game {
     pub(crate) fn project_prepared_harvest_feeding(&mut self, plans: &[FeedingPlan]) -> Result<()> {
         // C049 uses the full feeding exchange sequence, including the live
         // count of empty unfenced stables and the grain left by earlier cards.
-        if plans
-            .iter()
-            .any(|plan| !plan.e142_exchanges.is_empty() || plan.c049_buys > 0)
-        {
+        if plans.iter().any(|plan| {
+            !plan.e142_exchanges.is_empty() || plan.c049_buys > 0 || plan.d084_animal.is_some()
+        }) {
             return self.project_harvest_through_feeding(plans);
         }
         self.apply_before_harvest_plans(plans)?;
@@ -4002,6 +4001,18 @@ fn apply_c107_baker(
 /// empty pasture) with free capacity, else into the first empty unfenced
 /// stable cell. Returns false when there is no room: the calling exchange
 /// then resolves to nothing (no animal is taken).
+/// D084 飼料ペレット (Feed Pellets): owned animal types whose exchange could
+/// actually place one animal (a pasture with room or an empty stable). The
+/// Web feeding form offers only these legal choices.
+pub(crate) fn d084_placeable_animals(player: &Player) -> Vec<Animal> {
+    [Animal::Sheep, Animal::Boar, Animal::Cattle]
+        .into_iter()
+        .filter(|&animal| {
+            player.animal_count(animal) > 0 && place_one_animal(&mut player.clone(), animal)
+        })
+        .collect()
+}
+
 fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
     let capacities: Vec<u32> = player
         .pastures

@@ -2103,10 +2103,12 @@ pub(super) fn handle_after_worker_space_optional_plow(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// D112 若い農夫 (PR #809): grant a "sow" action (stored in the player's
-/// granted-action store and later executed as `FreeAction::Sow`, exactly
-/// like A073's grant in the original PR branch) when the owner uses the
-/// Major Improvement space. Only granted when `can_sow` holds.
+/// D112 若い農夫 (PR #809): after using the Major Improvement space, the
+/// owner may take a Sow action. The optional grant pauses as the shared
+/// granted-action decision (A073/E115 shape) so the interactive Web can
+/// offer it; a dispatch that cannot pause (`pause_permitted == false`)
+/// resolves without the optional action, matching the other optional
+/// granted actions.
 pub(super) fn handle_after_worker_space_grant_sow_on_space(
     ctx: &mut DispatchContext<'_>,
     space: Space,
@@ -2118,13 +2120,29 @@ pub(super) fn handle_after_worker_space_grant_sow_on_space(
     if !crate::engine::can_sow(ctx.player) {
         return Ok(EffectResult::Resolved);
     }
-    ctx.player
-        .granted_actions
-        .push(crate::model::GrantedAction {
-            kind: "sow".to_string(),
-            source_card: "D112".to_string(),
-        });
-    Ok(EffectResult::Resolved)
+    if !ctx.pause_permitted {
+        ctx.player
+            .granted_actions
+            .push(crate::model::GrantedAction {
+                kind: "sow".to_string(),
+                source_card: "D112".to_string(),
+            });
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: "D112".to_string(),
+        action: crate::turn_flow_ops::GrantedActionKind::Sow,
+        trigger_space: space,
+        optional: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "D112", "space": space, "action": "sow" }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // B128 配管工 (Plumber): each time the owner uses the printed action space

@@ -3,15 +3,19 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  animalCount, driveUntil, filler, finishHarvest, playMinor, playOccupation, richSetup, saveReload, start,
+  animalCount, driveUntil, filler, finishHarvest, playMinor, playOccupation, saveReload, setupOccupation,
+  start,
 } = require("./support/verify-batch20.cjs");
 const {confirmHarvestUi, openHarvestEditor, reachFeeding} = require("./support/verify-batch15.cjs");
 
 test("D084: Feed Pellets grants 1 sheep on play and offers a vegetable-for-animal feeding exchange", {
   timeout: 300000,
-  todo: "給餌フォームに D084（飼料ペレット）の野菜→家畜交換の入力欄が無い（場に出たときの羊1は付与される）",
 }, async t => {
-  const setup = richSetup("E2E_SETUP_D084", {vegetable: 3});
+  const setup = setupOccupation("E2E_SETUP_D084", {
+    food: 25, wood: 10, clay: 10, reed: 10, stone: 10, grain: 3, vegetable: 3,
+  }, [
+    {OnPlayBuildStable: {amount: 2, wood_cost: 0, scope: "any_site"}},
+  ]);
   const ctx = await start(t, {
     players: 2,
     cardIds: ["D084", "E2E_SETUP_D084"],
@@ -34,10 +38,13 @@ test("D084: Feed Pellets grants 1 sheep on play and offers a vegetable-for-anima
   const editor = await openHarvestEditor(page);
   const text = await editor.textContent();
   assert.match(text, /D084|飼料ペレット/, "the feeding form must offer D084's vegetable exchange");
+  await page.locator("#d084Animal").selectOption("sheep");
   const beforeFeeding = view.public.players[0];
   const confirmed = await confirmHarvestUi(page);
   assert.equal(confirmed.ok, true, confirmed.text);
-  view = await finishHarvest(api, confirmed.view);
+  view = confirmed.view.harvest?.phase === "breeding"
+    ? await api("/api/harvest", {breeding: {births: [{species: "sheep", destination: "Discard"}]}})
+    : await finishHarvest(api, confirmed.view);
   const afterFeeding = view.public.players[0];
   assert.equal(animalCount(afterFeeding, "sheep"), animalCount(beforeFeeding, "sheep") + 1,
     "the vegetable is exchanged for one more sheep of an owned type");
