@@ -5636,14 +5636,39 @@ impl Game {
                 if source_card == "B019" || source_card == "C019" || source_card == "D020" {
                     let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
                     let max_fields = if source_card == "B019" { 1 } else { 2 };
-                    if *trigger_space != Space::Farmland
+                    let valid_space = *trigger_space == Space::Farmland
+                        || (*source_card == "D020" && *trigger_space == Space::Cultivation);
+                    let sites_ok = if *source_card == "D020" {
+                        let mut preview = player.clone();
+                        let mut remaining = site_indices.clone();
+                        let mut ok = true;
+                        while !remaining.is_empty() {
+                            let step = crate::sow_hooks::valid_plow_sites_for_player(&preview);
+                            let Some(position) = remaining
+                                .iter()
+                                .position(|&index| step.contains(&valid_sites[index]))
+                            else {
+                                ok = false;
+                                break;
+                            };
+                            let site = valid_sites[remaining.remove(position)];
+                            preview.farm[site].tile = crate::model::Tile::Field {
+                                crop: None,
+                                remaining: 0,
+                            };
+                        }
+                        ok
+                    } else {
+                        site_indices
+                            .iter()
+                            .all(|&index| legal.contains(&valid_sites[index]))
+                    };
+                    if !valid_space
                         || site_indices.is_empty()
                         || site_indices.len() > max_fields
                         || cost.is_some()
                         || !player.played_cards.iter().any(|id| id == source_card)
-                        || !site_indices
-                            .iter()
-                            .all(|&index| legal.contains(&valid_sites[index]))
+                        || !sites_ok
                     {
                         return Err(format!("invalid {source_card} extra field"));
                     }
