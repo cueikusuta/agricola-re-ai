@@ -134,6 +134,6 @@
     "implementation_status": "tested",
     "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Promoted to bga_checked: 1 clay cost confirmed (Issue #423), after_bake_bread fires only when >=1 grain is baked into bread (BGA Bug #76854), and core vocabulary (after_bake_bread + animal_count_at_least + gain_resource) covers both sheep and cattle bonuses without approximation. Not official Lookout verification. 2026-12-31 Web 実機検証: passed (tests/e2e/e057-cheese-fondue.test.cjs)."
+    "notes": "Promoted to bga_checked: 1 clay cost confirmed (Issue #423), after_bake_bread fires only when >=1 grain is baked into bread (BGA Bug #76854), and core vocabulary (after_bake_bread + animal_count_at_least + gain_resource) covers both sheep and cattle bonuses without approximation. Not official Lookout verification."
   }
 }

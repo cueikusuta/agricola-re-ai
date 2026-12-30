@@ -118,6 +118,6 @@
     "implementation_status": "tested",
     "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th. Play prerequisite 3 occupations added from the ledger/wiki. 2026-12-31 Web 実機検証: passed (tests/e2e/e038-rod-collection.test.cjs)."
+    "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th. Play prerequisite 3 occupations added from the ledger/wiki."
   }
 }

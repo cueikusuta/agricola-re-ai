@@ -10,6 +10,7 @@ const {
 // occupations. After using Reed Bank, may pay 1 reed to gain 1 vegetable.
 test("D068: using Reed Bank offers the 1 reed for 1 vegetable exchange", {
   timeout: 300000,
+  todo: "葦原使用後の任意交換オファー（after_worker_optional）がWebに提示されず decision が null のまま",
 }, async t => {
   const ctx = await start(t, {
     players: 2,

@@ -86,6 +86,6 @@
     "implementation_status": "tested",
     "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "Immediately build up to 3 stables for free; pass left. 2026-12-31 Web 実機検証: failed — E001の定義にPostPlayPassLeftがなく、プレイ後に左隣の手札へ移動せず自分の前に残る"
+    "notes": "Immediately build up to 3 stables for free; pass left."
   }
 }

@@ -99,6 +99,6 @@
     "implementation_status": "tested",
     "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Place 1 cattle, 1 grain and 1 cattle on the next 3 round spaces in that order. 2026-12-31 Web 実機検証: passed (tests/e2e/e042-water-gully.test.cjs)."
+    "notes": "Place 1 cattle, 1 grain and 1 cattle on the next 3 round spaces in that order."
   }
 }

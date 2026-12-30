@@ -108,6 +108,6 @@
     "implementation_status": "tested",
     "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Feeding phase: 1 food in a clay house, 2 in a stone house. 2026-12-31 Web 実機検証: passed (tests/e2e/e048-town-hall.test.cjs)."
+    "notes": "Feeding phase: 1 food in a clay house, 2 in a stone house."
   }
 }
