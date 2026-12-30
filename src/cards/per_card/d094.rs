@@ -492,4 +492,118 @@ mod tests {
             "no return effect fires for the 3rd person"
         );
     }
+
+    /// The recalled 1st worker becomes available for exactly one re-placement
+    /// this round, the printed room cost is charged once (no double
+    /// consumption), and the work phase is not prematurely ended.
+    #[test]
+    fn d094_returned_worker_is_replaced_once_without_double_cost() {
+        let mut game = setup();
+        let wood_before = game.public.players[0].supply.wood;
+        let reed_before = game.public.players[0].supply.reed;
+        place_first_on_forest(&mut game);
+        place_second_on_build_room(&mut game);
+
+        assert_eq!(
+            wood_before - game.public.players[0].supply.wood,
+            5,
+            "one wood room charges 5 wood once"
+        );
+        assert_eq!(
+            reed_before - game.public.players[0].supply.reed,
+            2,
+            "one wood room charges 2 reed once"
+        );
+        assert_eq!(game.public.players[0].rooms(), 3);
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert!(!game.public.used.contains(&Space::Forest));
+        assert!(game.public.card_uses.contains_key(&cap_key()));
+        assert!(game.pending.is_none(), "no round-end decision is fabricated");
+
+        // The released worker can be placed once more this round; the recall
+        // itself must not fire a second time.
+        game.public.active_player = 0;
+        place(&mut game, Space::ReedBank);
+        assert_eq!(
+            game.public.workers_placed[0],
+            2,
+            "the returned worker is re-placed once"
+        );
+        assert_eq!(
+            game.public.players[0].supply.reed,
+            reed_before - 2 + 1,
+            "re-placement only settles its own space, with no second room cost"
+        );
+        assert_eq!(game.public.card_uses.get(&cap_key()), Some(&1));
+    }
+
+    /// Another seat's Build Rooms placement must never fire seat 0's D094,
+    /// even when seat 0's 1st worker is on a recallable space.
+    #[test]
+    fn d094_other_seat_build_room_is_a_no_op() {
+        let mut game = setup();
+        game.public.players[1].supply.wood = 20;
+        game.public.players[1].supply.reed = 20;
+        place_first_on_forest(&mut game);
+        assert_eq!(game.public.active_player, 1);
+        place(&mut game, Space::ReedBank);
+
+        game.public.active_player = 1;
+        let cell = game
+            .detail_hints(Space::FarmExpansion)
+            .room_cells
+            .first()
+            .copied()
+            .expect("a Build Rooms room site must be available");
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![cell],
+                stables: vec![],
+            },
+        })
+        .unwrap_or_else(|error| panic!("the other seat's build room must succeed: {error}"));
+
+        assert_eq!(game.public.players[1].rooms(), 3);
+        assert_eq!(game.public.workers_placed[0], 1, "owner loses no worker");
+        assert!(
+            game.public.used.contains(&Space::Forest),
+            "owner's 1st worker stays where it was placed"
+        );
+        assert!(
+            !game.public.card_uses.contains_key(&cap_key()),
+            "the owner's once-per-round cap must stay unrecorded"
+        );
+    }
+
+    /// The recall cap and placement history survive a save/replay serde round
+    /// trip, so a reloaded game neither forgets nor repeats the recall.
+    #[test]
+    fn d094_save_and_replay_preserves_recall_state() {
+        let mut game = setup();
+        place_first_on_forest(&mut game);
+        place_second_on_build_room(&mut game);
+        let saved = serde_json::to_string(&game).expect("serialize game after D094 recall");
+        let mut reloaded: Game = serde_json::from_str(&saved).expect("restore saved game");
+
+        for g in [&game, &reloaded] {
+            assert_eq!(g.public.players[0].rooms(), 3);
+            assert_eq!(g.public.workers_placed[0], 1);
+            assert!(!g.public.used.contains(&Space::Forest));
+            assert_eq!(g.public.card_uses.get(&cap_key()), Some(&1));
+        }
+
+        // Replacing the returned worker from the restored state stays
+        // consistent with continuing the original state.
+        game.public.active_player = 0;
+        reloaded.public.active_player = 0;
+        place(&mut game, Space::ReedBank);
+        place(&mut reloaded, Space::ReedBank);
+        assert_eq!(
+            reloaded.public.workers_placed, game.public.workers_placed,
+            "replayed continuation matches the original"
+        );
+        assert_eq!(reloaded.public.card_uses, game.public.card_uses);
+        assert_eq!(reloaded.public.used, game.public.used);
+    }
 }
