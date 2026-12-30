@@ -5581,14 +5581,11 @@ impl Session {
                 answers.push(answer);
             }
         }
-        while let Some(answer) = trial
-            .pending()
-            .and_then(|p| {
-                b167_cpu_default(p)
-                    .or_else(|| e106_cpu_default(p))
-                    .or_else(|| e148_cpu_default(p))
-            })
-        {
+        while let Some(answer) = trial.pending().and_then(|p| {
+            b167_cpu_default(p)
+                .or_else(|| e106_cpu_default(p))
+                .or_else(|| e148_cpu_default(p))
+        }) {
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
             } else {
