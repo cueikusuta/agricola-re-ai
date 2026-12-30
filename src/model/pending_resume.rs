@@ -2818,12 +2818,12 @@ impl Game {
             .ok_or("resource overflow")?;
         owner.supply.set(good, next);
         let plan = crate::card_events::auto_animal_plan(owner, crate::model::Animal::Boar, 1);
-        if let Err(e) =
-            crate::engine::place_animals(owner, &plan, 1, &self.card_set.definitions)
-        {
+        if let Err(e) = crate::engine::place_animals(owner, &plan, 1, &self.card_set.definitions) {
             // Atomic resolution: undo the pile pop and the credited good so a
             // failed boar placement leaves the pre-offer state untouched.
-            owner.supply.set(good, owner.supply.get(good).saturating_sub(1));
+            owner
+                .supply
+                .set(good, owner.supply.get(good).saturating_sub(1));
             if emptied {
                 self.public.card_stacks.insert(
                     key.clone(),
