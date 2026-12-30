@@ -19,5 +19,14 @@ test("A092: Adoptive Parents offers the optional 1-food same-round newborn actio
   view = await api("/api/play", {space: "farm_expansion", detail: {Build: {rooms: [cell], stables: []}}});
   view = await drive(api, view, v => v.legal.includes("family_growth_with_room") && !v.decision, v => idleAction(v));
   view = await api("/api/play", {space: "family_growth_with_room", detail: "None"});
-  assert.ok(view.decision, "A092 must offer the optional 1-food same-round action decision");
+  assert.equal(view.decision?.type, "a092_adopt_newborn",
+    "A092 must offer the optional 1-food same-round action decision");
+  const before = view.public.players[0];
+  const quotaBefore = view.public.work_quota[0];
+  view = await api("/api/decision", {decision_id: view.decision.decision_id, confirmed: true});
+  assert.equal(view.decision, null);
+  const after = view.public.players[0];
+  assert.equal(after.supply.food, before.supply.food - 1, "accepting pays one food");
+  assert.equal(view.public.work_quota[0], quotaBefore + 1, "accepting grants this round an extra placement");
+  assert.ok(view.legal.length > 0, "the adopted newborn can act in the same round");
 });

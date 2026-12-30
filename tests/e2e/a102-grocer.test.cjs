@@ -19,6 +19,20 @@ test("A102: Grocer exposes its anytime 1 food -> top good purchase in the browse
   assert.equal(played.ok, true, played.text);
   assert.ok(played.view.public.players[0].played_cards.includes("A102"));
   const hints = await page.evaluate(() => state.free_action_hints);
-  const stack = (hints?.exchanges ?? []).find(item => JSON.stringify(item).includes("A102"));
-  assert.ok(stack, "the browser must offer A102's anytime card-stack purchase");
+  const exchangeIndex = (hints?.exchanges ?? []).findIndex(item => JSON.stringify(item).includes("A102"));
+  assert.ok(exchangeIndex >= 0, "the browser must offer A102's anytime card-stack purchase");
+  const stackBefore = played.view.public.card_stacks?.["0:A102"];
+  assert.equal(stackBefore?.items?.length, 8, "A102 starts with its eight-card stack");
+  assert.equal(stackBefore.items.at(-1).good, "wood", "the top of A102's stack is wood");
+  const before = played.view.public.players[0].supply;
+  assert.ok(before.food >= 1, "the fixture holds at least one food");
+  await page.locator("#free").click();
+  await page.locator("#freeKind").selectOption(`exchange:${exchangeIndex}`);
+  const bought = await ui.uiPost("/api/free", () => page.locator("#confirm").click());
+  assert.equal(bought.ok, true, bought.text);
+  const after = bought.view.public.players[0].supply;
+  assert.equal(after.food, before.food - 1, "buying the top good costs one food");
+  assert.equal(after.wood, before.wood + 1, "the top wood is added to supply");
+  assert.equal(bought.view.public.card_stacks["0:A102"].items.length, 7,
+    "the purchased top good is removed from the stack");
 });

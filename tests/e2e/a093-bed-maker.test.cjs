@@ -17,5 +17,13 @@ test("A093: Bed Maker offers the optional 1 wood + 1 grain family growth after b
   view = await drive(api, view, v => v.legal.includes("farm_expansion") && !v.decision, v => idleAction(v));
   const cell = view.public.players[0].farm.findIndex(c => c.tile === "Empty");
   view = await api("/api/play", {space: "farm_expansion", detail: {Build: {rooms: [cell], stables: []}}});
-  assert.ok(view.decision, "A093 must offer the optional family-growth decision after building a room");
+  assert.equal(view.decision?.type, "a093_family_growth",
+    "A093 must offer the optional family-growth decision after building a room");
+  const before = view.public.players[0];
+  view = await api("/api/decision", {decision_id: view.decision.decision_id, confirmed: true});
+  assert.equal(view.decision, null);
+  const after = view.public.players[0];
+  assert.equal(after.family, before.family + 1, "accepting adds one family member");
+  assert.equal(after.supply.wood, before.supply.wood - 1, "accepting pays one wood");
+  assert.equal(after.supply.grain, before.supply.grain - 1, "accepting pays one grain");
 });
