@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.test.cjs"
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.test.cjs",
+    "test:e2e:shard": "node --test --test-concurrency=1 --test-shard=$TEST_SHARD tests/e2e/*.test.cjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1"
