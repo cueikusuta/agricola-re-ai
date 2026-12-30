@@ -136,7 +136,15 @@ pub(super) fn resolve_harvest_and_sow(
             cost_amount,
             gain,
             gain_amount,
-        } => handle_after_harvest_optional_exchange(ctx, cost, *cost_amount, gain, *gain_amount)?,
+        } => {
+            if card_id == "C113" {
+                // The printed purchase is optional and offered by the resumable
+                // harvest window (PostHarvestPurchase), not by this tail scan.
+                EffectResult::Resolved
+            } else {
+                handle_after_harvest_optional_exchange(ctx, cost, *cost_amount, gain, *gain_amount)?
+            }
+        }
         // B082 is offered by the resumable harvest window, never by the tail scan.
         CardEffect::AfterHarvestOptionalPurchase => EffectResult::Resolved,
         CardEffect::HarvestFieldOptionalExchange {

@@ -560,6 +560,60 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
         .find(|c| c.id == "A037")
         .unwrap();
     bucksaw.effects.clear();
+    // Restore the pre-change forms of the card definitions corrected in the
+    // card-verification sweep so the goldens still hash the historical pool.
+    for card in &mut legacy_set.definitions {
+        match card.id.as_str() {
+            "C011" => card
+                .effects
+                .retain(|e| !matches!(e, CardEffect::Prerequisite { .. })),
+            "A135" => {
+                for effect in &mut card.effects {
+                    if matches!(effect, CardEffect::AllPlayerEndGameBonus { .. }) {
+                        *effect = CardEffect::EndGameBonus {
+                            rule: agricola_re_ai::cards::ScoreBonusRule::AllAnimalThresholds,
+                        };
+                    }
+                }
+            }
+            "B037" => {
+                card.effects = vec![CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                }]
+            }
+            "D005" => card.post_play = agricola_re_ai::cards::PostPlayDestination::PlayedArea,
+            "C075" => {
+                card.cost.clear();
+                card.effects = vec![
+                    CardEffect::StartRoundGainFromCard {
+                        good: Good::Wood,
+                        amount: 1,
+                        condition: agricola_re_ai::cards::RoundStartCardCondition::None,
+                    },
+                    CardEffect::BeforeCookingImprovementMoveFromCard { max: 4 },
+                ];
+            }
+            "E031" => card.cost = vec![(Good::Reed, 1)],
+            "E038" => {
+                card.points = 0;
+                card.effects
+                    .retain(|e| !matches!(e, CardEffect::Prerequisite { .. }));
+            }
+            "E052" => {
+                card.cost.clear();
+                card.points = 0;
+                card.effects
+                    .retain(|e| !matches!(e, CardEffect::OnPlayPayAlternativeCost { .. }));
+            }
+            "B038" => {
+                card.effects = vec![CardEffect::Passive {
+                    rule: agricola_re_ai::cards::PassiveRule::FutureBuildingSite,
+                }]
+            }
+            _ => {}
+        }
+    }
     let original = game_with_set(legacy_set);
 
     assert_ne!(

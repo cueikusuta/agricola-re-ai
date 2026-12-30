@@ -108,6 +108,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
     "implementation_status": "tested",
+    "web_test_status": "failed",
+    "simulator_test_status": "passed",
     "notes": "Place 1 grain each on the remaining spaces for rounds 8, 10 and 12. At the start of these rounds, you get the grain. Implemented in src/cards/per_card/c065.rs with existing vocabulary: the printed OR cost 3 wood / 3 clay rides OnPlayPayAlternativeCost (B046 pattern); the placement rides OnPlayPlaceOnRoundSpaces with RoundSpaceTargets::Absolute([8,10,12]) (B078 pattern), which keeps only rounds after the play round; StartRoundCollectOwnRoundSpace pays the grain at each round start. Sources: printed card_text in data/bga-card-base-ledger.csv and the third-party ja BGA wiki (agricola.cloudfree.jp ?p=3024). bga_checked is not claimed while the base cost is unresolved (fail-closed rule)."
   }
 }

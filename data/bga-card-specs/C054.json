@@ -96,6 +96,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "failed",
+    "simulator_test_status": "passed",
     "notes": "Cost: return 1 stable from supply (wiki: あなたのサプライの厩ひとつ), recorded as play.cost_expr return_stable. Printed points: 0. Effect: after each harvest's field phase (wiki: 各収穫の畑フェイズの後), optionally exchange 1 grain + 1 fence (from supply) for 5 food. Implemented in src/cards/per_card/c054.rs with SpendResourceTrigger::HarvestFieldPhase and fence_cost. Verified via BGA Wiki. Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16). 条件なし。コスト：自分のサプライの厩1。勝利点：0。効果：各収穫の畑フェイズの後、小麦1と柵1（両方とも自分のストックから）を食料5と交換できる。プレイエリアに残る。"
   }
 }

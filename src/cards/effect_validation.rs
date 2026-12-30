@@ -94,9 +94,8 @@ pub(crate) fn has_invalid_card_structure(
                             ..
                         }
                         | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount }
-                        | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
-                            *amount
-                        }
+                        | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. }
+                        | CardEffect::ReturningHomePlaceOnCard { amount, .. } => *amount,
                         // C154: the bought bonus-point amount (printed 1)
                         // is the sanity unit for this offer.
                         CardEffect::AfterWorkerAccumulationPairBuyPoints {
@@ -144,6 +143,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::ReturningHomeRelocateArchwayWorker
                         | CardEffect::ReturningHomeCurator
+                        | CardEffect::ReturningHomeStrawHatRelocateOrFood
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
@@ -353,6 +353,7 @@ pub(crate) fn has_invalid_card_structure(
                         // sanity bound reports the neutral unit.
                         CardEffect::AfterOccupationBakeBread
                         | CardEffect::OnPlayBakeBread
+                        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
                         | CardEffect::HarvestFeedingBakeBread => 1,
                         CardEffect::ConvertAnimalToFoodBoar
                         | CardEffect::ConvertAnimalToFoodCattle
@@ -732,6 +733,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
                         | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AfterLastAccumulationSpaceBakeBread
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
@@ -756,6 +758,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterTurnRetrainingSwapOffer => 1,
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
+                        | CardEffect::AfterTurnWoodPaidRefund { .. } => 1,
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,
                         // B028 林学教育 returns 2 wood; C028 教師机 (same
                         // variant, same decision shape) pays 1 food. The
@@ -834,6 +837,12 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => 5,
                         CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
                         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
+                        // E088: the largest printed wood payment.
+                        CardEffect::StartRoundBuildFencesIfStoneHouse { options } => options
+                            .iter()
+                            .map(|(wood_cost, _)| *wood_cost)
+                            .max()
+                            .unwrap_or(1),
                         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
                             offers.iter().map(|o| o.gain_amount).max().unwrap_or(1)
                         }
@@ -1017,6 +1026,12 @@ pub(crate) fn has_invalid_card_structure(
                             })
                             .max()
                             .unwrap_or(1),
+                        // C146 工房の助手: placement banks pairs from the
+                        // general supply and the claim moves one pair into
+                        // the owner's supply; neither grants beyond the
+                        // stored resources, so report the neutral unit.
+                        CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => 1,
                     };
                     amount == 0 || amount > 30
                 })

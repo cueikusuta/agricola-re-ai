@@ -455,9 +455,19 @@ fn pay_or_decline_after_immediate_and_deferred_minors() {
             turn(&mut g, take(ClayPit));
             turn(&mut g, take(ReedBank));
         }
-        let t = g
+        let mut t = g
             .apply_with_decisions(minor(id))
             .unwrap_or_else(|e| panic!("{id}: {e}"));
+        if id == "B003" {
+            assert!(
+                matches!(&t, Transition::Paused(p) if matches!(&p.kind, PendingKind::Custom { source_card, .. } if source_card == "B003"))
+            );
+            t = g
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"type": "b003_moonshine", "choice": "pass"}),
+                })
+                .unwrap();
+        }
         if matches!(id, "D002" | "D003") {
             let Transition::Paused(p) = t else {
                 panic!("expected prior pause {id}")
@@ -573,7 +583,16 @@ fn reservation_queue_with_travelling_cards() {
     };
     for first in ["B003", "D003", "D002"] {
         let mut h = Game::load_json(&initial).unwrap();
-        let t = h.resolve_pending_and_resume(rs(first)).unwrap();
+        let mut t = h.resolve_pending_and_resume(rs(first)).unwrap();
+        if first == "B003"
+            && matches!(&t, Transition::Paused(p) if matches!(&p.kind, PendingKind::Custom { source_card, .. } if source_card == "B003"))
+        {
+            t = h
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"type": "b003_moonshine", "choice": "pass"}),
+                })
+                .unwrap();
+        }
         expect_offer(&h, &t, MajorImprovement, first);
         assert!(h.cards.hands[1].iter().any(|x| x == first));
         assert!(!h.public.players[0].played_cards.iter().any(|x| x == first));

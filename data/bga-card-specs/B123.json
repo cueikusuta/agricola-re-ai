@@ -100,6 +100,8 @@
     "checked_by": "BGA wiki cross-check (JA and EN pages)",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "failed",
+    "simulator_test_status": "passed",
     "notes": "Optional pay 1 food to gain 1 stone per room (count 'room' per A004). Third-party BGA wiki check only; not official Lookout verification."
   }
 }

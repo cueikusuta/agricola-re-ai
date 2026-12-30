@@ -167,12 +167,20 @@ impl Game {
                     // siblings of the granted purchase. Preserve their
                     // original cursor through all of its decisions.
                     if let Some(child) = self.pending.as_mut() {
-                        if !crate::paper_knife::is_child(child) {
+                        if crate::paper_knife::is_child(child) {
+                            child.context["ordered_effects"] = tail.clone();
+                        } else if child.context.get("c025_parent_resume").is_some()
+                            || child.context.get("c025_before_bake").is_some()
+                            || child.context.get("c025_must_bake").is_some()
+                        {
+                            // Preserve outer AfterWorker suffix separately so an
+                            // inner AfterBakeBread ChooseTriggerOrder cannot clobber it.
+                            child.context["c025_outer_ordered_effects"] = tail.clone();
+                        } else {
                             return Err(
                                 "cannot resume an ordered suffix over another decision".into()
                             );
                         }
-                        child.context["ordered_effects"] = tail.clone();
                     } else {
                         if !matches!(
                             pending.continuation,
@@ -187,6 +195,47 @@ impl Game {
                     }
                 }
                 crate::a144_milestone::settle(self, &a144_before);
+                if pending.context.get("c025_before_bake").is_some() && self.pending.is_none() {
+                    self.advance_c025_before_bake(&pending, &resolution)?;
+                }
+                for key in ["c025_parent_resume", "c025_outer_ordered_effects"] {
+                    if let (Some(val), Some(child)) =
+                        (pending.context.get(key), self.pending.as_mut())
+                    {
+                        if child.context.get(key).is_none() {
+                            child.context[key] = val.clone();
+                        }
+                    }
+                }
+                if self.pending.is_none() && pending.context.get("c025_parent_resume").is_none() {
+                    if let Some(outer_tail) = pending.context.get("c025_outer_ordered_effects") {
+                        if !matches!(
+                            pending.continuation,
+                            crate::pending::Continuation::PostWork { .. }
+                        ) {
+                            return Err(
+                                "C025 outer ordered suffix requires a post-work decision".into()
+                            );
+                        }
+                        let order: OrderedEffects = serde_json::from_value(outer_tail.clone())
+                            .map_err(|e| e.to_string())?;
+                        if !order.effects.is_empty() {
+                            self.run_ordered_effects(&pending, order)?;
+                        }
+                    }
+                }
+                let refresh_c025_hash = self.pending.as_ref().is_some_and(|child| {
+                    child.context.get("c025_parent_resume").is_some()
+                        || child.context.get("c025_outer_ordered_effects").is_some()
+                        || child.context.get("c025_before_bake").is_some()
+                        || child.context.get("c025_must_bake").is_some()
+                });
+                if refresh_c025_hash {
+                    let hash = self.state_hash();
+                    if let Some(child) = self.pending.as_mut() {
+                        child.state_hash_before = hash;
+                    }
+                }
                 Ok(room_event)
             });
         let room_event = match apply_result {
@@ -214,7 +263,7 @@ impl Game {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {
                         if matches!(transition, Transition::Completed)
-                            && crate::round_boundary::acquirer_offer(&pending).is_some()
+                            && crate::round_boundary::opening_offer(&pending).is_some()
                         {
                             self.finish_round_opening()
                         } else {
@@ -293,16 +342,61 @@ impl Game {
                 } else if let Some(child) = self.pending() {
                     Ok(Transition::Paused(Box::new(child.clone())))
                 } else if resume_interrupt {
+                    // C146: when the just-resolved decision was the pair
+                    // claim itself, the Interrupt pass must not offer it a
+                    // second time for the same renovation.
+                    let pair_claim_suppressed = matches!(
+                        &pending.kind,
+                        crate::pending::PendingKind::ClaimPlacedResourcePair { .. }
+                    );
                     self.advance_free_renovation(
                         player,
                         &previous,
                         crate::card_effect_meta::TriggerPhase::Interrupt,
+                        pair_claim_suppressed,
                     )
                 } else {
                     Ok(Transition::Completed)
                 };
                 match next {
-                    Ok(transition) => transition,
+                    Ok(transition) => {
+                        if let Some(parent) = pending.context.get("e087_end_parent") {
+                            match transition {
+                                Transition::Paused(_) => {
+                                    let child = self.pending.as_mut().expect("renovation paused");
+                                    child.context["e087_end_parent"] = parent.clone();
+                                    Transition::Paused(Box::new(child.clone()))
+                                }
+                                Transition::Completed => {
+                                    let e026_queue: Vec<usize> = parent
+                                        .get("e026_queue")
+                                        .cloned()
+                                        .and_then(|value| serde_json::from_value(value).ok())
+                                        .unwrap_or_default();
+                                    let result = serde_json::from_value::<Vec<String>>(
+                                        parent["remaining"].clone(),
+                                    )
+                                    .map_err(|error| error.to_string())
+                                    .and_then(|remaining| {
+                                        self.resume_after_work_phase_rooms(
+                                            parent["manual"].as_bool().unwrap_or(false),
+                                            remaining,
+                                            e026_queue,
+                                        )
+                                    });
+                                    if let Err(error) = result {
+                                        *self = state_snapshot;
+                                        return Err(error);
+                                    }
+                                    self.pending().map_or(Transition::Completed, |next| {
+                                        Transition::Paused(Box::new(next.clone()))
+                                    })
+                                }
+                            }
+                        } else {
+                            transition
+                        }
+                    }
                     Err(error) => {
                         *self = state_snapshot;
                         return Err(error);
@@ -374,6 +468,37 @@ impl Game {
                     Transition::Paused(Box::new(child))
                 } else {
                     let mut completion = *completion;
+                    let mut stage = stage;
+                    if matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+                        if source_card == "C056" && payload["type"] == "c056_stable_cost_choice")
+                    {
+                        let PendingResolution::Custom { payload } = &resolution else {
+                            *self = state_snapshot;
+                            return Err("C056 choice requires a stable payment answer".into());
+                        };
+                        let Some(use_clay) = payload["use_clay"].as_bool() else {
+                            *self = state_snapshot;
+                            return Err("C056 stable payment answer missing use_clay".into());
+                        };
+                        let inner = completion.action.detail.clone();
+                        completion.action.detail = crate::engine::Detail::WithConstructionPayment {
+                            detail: Box::new(inner),
+                            payment: crate::engine::ConstructionPayment::C056StablePayment {
+                                use_clay,
+                            },
+                        };
+                    }
+                    if pending.is_a097_replacement_offer() {
+                        completion.a097_bake_cancelled = matches!(
+                            &resolution,
+                            PendingResolution::A097ReplaceBakeBreadWithFreeOccupation {
+                                detail: Some(_)
+                            }
+                        );
+                        if !completion.a097_bake_cancelled {
+                            stage = crate::pending::BeforeWorkStage::ActorBake;
+                        }
+                    }
                     if pending.is_c015_market_placement() {
                         let PendingResolution::Custom { payload } = &resolution else {
                             *self = state_snapshot;
@@ -390,12 +515,30 @@ impl Game {
                         };
                         completion.action.detail = crate::engine::Detail::Animals(plan);
                     }
+                    // D066's native exchange pauses before the actual bake. Only the
+                    // disposable Web harvest projection stops after that worker;
+                    // normal resolution and replay must still complete the round.
+                    let d066_preview = matches!(
+                        &pending.kind,
+                        PendingKind::BeforeWorkerExchange {
+                            source_card,
+                            pay_good: Good::Clay,
+                            pay_amount: 1,
+                            gain_good: Good::Grain,
+                            gain_amount: 1,
+                            ..
+                        } if source_card == "D066"
+                    ) && matches!(
+                        room_source,
+                        RoomEventSource::PostWorkBeforeHarvest(space)
+                            if completion.action.space == space
+                    );
                     match self.resume_before_work(
                         player, stage, next_owner, next_card_index, completion,
                         match room_source {
                             RoomEventSource::PostWorkBeforeHarvest(space)
                                 if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
-                                    if source_card == "C015") || pending.is_c015_market_placement() =>
+                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview =>
                             { Some(space) }
                             _ => None,
                         },
@@ -413,6 +556,27 @@ impl Game {
                 resume,
                 completion,
             } => {
+                let parent = pending.context.get("straw_hat_parent");
+                if let Some(parent) = parent {
+                    let space = completion.action.space;
+                    if !resume.space_applied
+                        || !matches!(self.public.round, 3 | 6)
+                        || !self
+                            .public
+                            .players
+                            .get(player)
+                            .is_some_and(|p| p.played_cards.iter().any(|id| id == "E010"))
+                        || self.public.space_occupant_owner.get(&space) != Some(&player)
+                    {
+                        *self = state_snapshot;
+                        return Err("invalid Straw Hat relocation".into());
+                    }
+                    // A child created by the answer itself can bypass the
+                    // dispatcher below (ordered effects, another grant).
+                    if let Some(child) = self.pending.as_mut() {
+                        child.context["straw_hat_parent"] = parent.clone();
+                    }
+                }
                 // The `work` event for the paused action was already recorded at
                 // pause time (with `after` = the paused hash), so only the
                 // resolution event is appended here; it spans the whole resume.
@@ -465,14 +629,28 @@ impl Game {
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        // D095 site manager purchase offered by an occupation
+                        // played through B003 Moonshine suspends the answer's
+                        // post-work chain the same way.
+                        || matches!(&decision.kind, PendingKind::SiteManagerPurchase { .. })
                         || (decision.context.get("site_manager_oven_purchase").is_some()
                             && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
+                        // A granted or discounted minor oven (A095, E130) pauses
+                        // for its printed on-play bake before the work step
+                        // resumes, like every other second pause in this list.
+                        || (decision.context["minor_oven_on_play"] == true
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
+                        || decision.context.get("c025_parent_resume").is_some()
+                        || decision.context.get("c025_outer_ordered_effects").is_some()
+                        || decision.context.get("c025_before_bake").is_some()
+                        || decision.context.get("c025_must_bake").is_some()
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
                     Transition::Paused(Box::new(child.clone()))
                 } else {
                     let mut completion = *completion;
+                    let mut moved_child = None;
                     if matches!(&resolution,
                         PendingResolution::SiteManagerPurchase { baking, .. } if !baking.is_empty())
                     {
@@ -483,22 +661,34 @@ impl Game {
                     // it (inside the snapshot transaction), so the resume
                     // commits the moved person there exactly once.
                     if pending.is_full_peasant_offer() {
-                        if let Err(error) =
-                            self.apply_b130_full_peasant(player, &mut completion, &resolution)
-                        {
-                            *self = state_snapshot;
-                            return Err(error);
+                        match self.apply_b130_full_peasant(
+                            player,
+                            &mut completion,
+                            &resolution,
+                            parent.is_some(),
+                        ) {
+                            Ok(child) => moved_child = child,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error);
+                            }
                         }
                     }
                     // B152 駆け出し画家: same commit rewrite onto the chosen
                     // empty target space (Small Theater / Lessons), so Day
                     // Laborer is vacated exactly once.
                     if pending.is_junior_artist_offer() {
-                        if let Err(error) =
-                            self.apply_b152_junior_artist(player, &mut completion, &resolution)
-                        {
-                            *self = state_snapshot;
-                            return Err(error);
+                        match self.apply_b152_junior_artist(
+                            player,
+                            &mut completion,
+                            &resolution,
+                            parent.is_some(),
+                        ) {
+                            Ok(child) => moved_child = child,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error);
+                            }
                         }
                     }
                     // C022 籠椅子: a confirmed follow-up moves the first
@@ -532,18 +722,99 @@ impl Game {
                             return Err(error);
                         }
                     }
-                    match self.resume_post_work(
-                        player,
-                        resume,
-                        completion,
-                        match room_source {
-                            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
-                            _ => None,
+                    let c025_parent: Option<(
+                        crate::pending::PostWorkResume,
+                        Option<serde_json::Value>,
+                    )> = match pending.context.get("c025_parent_resume") {
+                        Some(value) => match serde_json::from_value(value.clone()) {
+                            Ok(parent) => Some((
+                                parent,
+                                pending.context.get("c025_outer_ordered_effects").cloned(),
+                            )),
+                            Err(err) => {
+                                *self = state_snapshot;
+                                return Err(format!("invalid C025 parent resume: {err}"));
+                            }
                         },
-                        pending.is_stock_protector_offer()
-                            && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
-                    ) {
+                        None => None,
+                    };
+                    let resumed = if let Some((mut child, step)) = moved_child {
+                        let index = |key: &str| child.context[key].as_u64().unwrap_or(0) as usize;
+                        let phase = if child.context["phase"] == "After" {
+                            crate::card_events::TriggerPhase::After
+                        } else {
+                            crate::card_events::TriggerPhase::Interrupt
+                        };
+                        child.continuation = crate::pending::Continuation::PostWork {
+                            player,
+                            resume: crate::pending::PostWorkResume {
+                                step,
+                                phase,
+                                after: crate::pending::ChainPosition {
+                                    card_index: index("card_index"),
+                                    effect_index: index("effect_index"),
+                                },
+                                space_applied: true,
+                            },
+                            completion: Box::new(completion),
+                        };
+                        child.id = self.next_decision_id;
+                        let Some(next_id) = child.id.checked_add(1) else {
+                            *self = state_snapshot;
+                            return Err("decision ID overflow".into());
+                        };
+                        self.next_decision_id = next_id;
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child.clone());
+                        Ok(Transition::Paused(Box::new(child)))
+                    } else {
+                        self.resume_post_work(
+                            player,
+                            resume,
+                            completion,
+                            match room_source {
+                                RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                                RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+                                _ => None,
+                            },
+                            pending.is_stock_protector_offer()
+                                && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                            c025_parent,
+                            parent.is_some(),
+                        )
+                    };
+                    match resumed.and_then(|transition| {
+                        let Some(parent) = parent else {
+                            return Ok(transition);
+                        };
+                        if let Some(child) = self.pending.as_mut() {
+                            child.context["straw_hat_parent"] = parent.clone();
+                            return Ok(Transition::Paused(Box::new(child.clone())));
+                        }
+                        let parent: crate::returning_home::StrawHatParent =
+                            serde_json::from_value(parent.clone()).map_err(|e| e.to_string())?;
+                        if parent.last_worker >= self.public.players.len()
+                            || parent.home.stage
+                                != crate::returning_home::ReturningHomeStage::ReturningHomeStart
+                        {
+                            return Err("invalid Straw Hat parent".into());
+                        }
+                        self.public.active_player = parent.last_worker;
+                        let tail = crate::returning_home::resume_returning_home_continuation(
+                            self,
+                            *parent.home,
+                        )?;
+                        if matches!(tail, Transition::Completed) {
+                            if parent.manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
+                                return self.open_night_school_harvest();
+                            }
+                            self.finish_night_school_round()?;
+                            if let Some(next) = self.pending() {
+                                return Ok(Transition::Paused(Box::new(next.clone())));
+                            }
+                        }
+                        Ok(tail)
+                    }) {
                         Err(err) => {
                             // Restore all state on error
                             *self = state_snapshot;
@@ -554,14 +825,82 @@ impl Game {
                 }
             }
             crate::pending::Continuation::AfterWorkPhaseRooms => {
-                let manual = matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. });
-                if let Err(err) = self.resume_after_work_phase_rooms(manual) {
-                    *self = state_snapshot;
-                    return Err(err);
+                use crate::work_phase_end_triggers::E087RenovationChoice;
+                let manual = match &resolution {
+                    PendingResolution::WorkPhaseRoomsManual { .. } => true,
+                    PendingResolution::E087Renovation { manual, .. } => *manual,
+                    PendingResolution::WorkPhaseEndSow { manual, .. } => *manual,
+                    PendingResolution::Custom { payload }
+                        if crate::cards::per_card_generated::e087::is_order_offer(&pending) =>
+                    {
+                        payload["manual"].as_bool().unwrap_or(false)
+                    }
+                    _ => false,
+                };
+                let remaining = match crate::cards::per_card_generated::e087::remaining_after(
+                    &pending,
+                    &resolution,
+                ) {
+                    Ok(remaining) => remaining,
+                    Err(error) => {
+                        *self = state_snapshot;
+                        return Err(error);
+                    }
+                };
+                let e026_queue: Vec<usize> = match pending.context.get("e026_queue") {
+                    Some(value) => match serde_json::from_value(value.clone()) {
+                        Ok(queue) => queue,
+                        Err(error) => {
+                            *self = state_snapshot;
+                            return Err(format!("invalid E026 end-of-work queue: {error}"));
+                        }
+                    },
+                    None => Vec::new(),
+                };
+                let renovated = crate::cards::per_card_generated::e087::is_offer(&pending)
+                    && match &resolution {
+                        PendingResolution::E087Renovation { choice, .. } => {
+                            *choice != E087RenovationChoice::Decline
+                        }
+                        PendingResolution::WorkPhaseEndOptionalAction { accepted } => *accepted,
+                        _ => false,
+                    };
+                let renovation_paused = if renovated {
+                    match self.advance_free_renovation(
+                        pending.player,
+                        &state_snapshot.public.players[pending.player],
+                        crate::card_effect_meta::TriggerPhase::After,
+                        false,
+                    ) {
+                        Ok(Transition::Paused(_)) => true,
+                        Ok(Transition::Completed) => false,
+                        Err(error) => {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
+                } else {
+                    false
+                };
+                if renovation_paused {
+                    let child = self.pending.as_mut().expect("renovation paused");
+                    child.context["e087_end_parent"] = serde_json::json!({
+                        "manual":manual,
+                        "remaining":remaining,
+                        "e026_queue":e026_queue,
+                    });
+                    Transition::Paused(Box::new(child.clone()))
+                } else {
+                    if let Err(err) =
+                        self.resume_after_work_phase_rooms(manual, remaining, e026_queue)
+                    {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    self.pending().map_or(Transition::Completed, |next| {
+                        Transition::Paused(Box::new(next.clone()))
+                    })
                 }
-                self.pending().map_or(Transition::Completed, |next| {
-                    Transition::Paused(Box::new(next.clone()))
-                })
             }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
@@ -614,6 +953,11 @@ impl Game {
                 };
 
                 let result = (|| {
+                    if crate::returning_home::is_straw_hat_offer(&pending) {
+                        if let Some(child) = self.pending() {
+                            return Ok(Transition::Paused(Box::new(child.clone())));
+                        }
+                    }
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {
                             if !child.is_b109_occupation_offer() {
@@ -722,8 +1066,10 @@ impl Game {
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
                     let archway = crate::returning_home::is_archway_offer(&pending);
+                    let straw_hat = crate::returning_home::is_straw_hat_offer(&pending);
                     if (copy
                         || archway
+                        || straw_hat
                         || night_school
                         || farmland
                         || apiary
@@ -752,7 +1098,8 @@ impl Game {
                                 || free_occ
                                 || copy
                                 || c092_growth
-                                || archway)
+                                || archway
+                                || straw_hat)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

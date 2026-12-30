@@ -229,7 +229,7 @@ fn a036_normal_capped_and_zero_harvests() {
         s.dispatch_play_card(0, "A036")
             .expect("A036 play in round 14");
         assert_eq!(s.good(0, Good::Food), 0);
-        assert_eq!(s.player(0).card_points, 3);
+        assert_eq!(s.player(0).bonus_points, 3);
     }
 
     // Round 8 (2 completed harvests), food 3 -> capped at 2 (-2 food, +2 points)
@@ -242,7 +242,7 @@ fn a036_normal_capped_and_zero_harvests() {
         s.dispatch_play_card(0, "A036")
             .expect("A036 play in round 8");
         assert_eq!(s.good(0, Good::Food), 1);
-        assert_eq!(s.player(0).card_points, 2);
+        assert_eq!(s.player(0).bonus_points, 2);
     }
 
     // Round 2 (0 completed harvests), food 3 -> 0 exchanged
@@ -255,7 +255,7 @@ fn a036_normal_capped_and_zero_harvests() {
         s.dispatch_play_card(0, "A036")
             .expect("A036 play in round 2");
         assert_eq!(s.good(0, Good::Food), 3);
-        assert_eq!(s.player(0).card_points, 0);
+        assert_eq!(s.player(0).bonus_points, 0);
     }
 }
 

@@ -511,6 +511,16 @@ fn card_priority(
                     // same estimate the AfterWorkerSpaceFamilyGrowth arm uses.
                     12 * horizon / 2
                 }
+                // E088: pay wood at round start to build fences; value the
+                // larger printed tier like the B089 stable arm below.
+                CardEffect::StartRoundBuildFencesIfStoneHouse { options } => options
+                    .iter()
+                    .map(|(wood_cost, fences)| {
+                        card_good_value(Good::Wood) * i64::from(*fences) * horizon / 4
+                            - card_good_value(Good::Wood) * i64::from(*wood_cost) * horizon / 4
+                    })
+                    .max()
+                    .unwrap_or(0),
                 CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
                     // One stable per round costs 1 wood on the printed card, so
                     // the saved wood is the value of the ability.
@@ -1002,11 +1012,21 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // C025 Steam Machine: fires only when the
+                                // owner's last worker lands on an accumulation
+                                // space, so it is worth less than the
+                                // unconditional sibling bake grants above.
+                                CardEffect::AfterLastAccumulationSpaceBakeBread => {
+                                    horizon * 5
+                                }
                                 // B025 パン焼き棒: an extra Bake Bread action
                                 // after each occupation play; valued like the
                                 // sibling granted bake actions.
                                 CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 CardEffect::OnPlayBakeBread => horizon * 6,
+                                CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {
+                                    horizon * 4
+                                }
                                 CardEffect::HarvestFeedingBakeBread => card_good_value(Good::Food) * horizon / 2,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
@@ -1083,6 +1103,13 @@ fn card_priority(
                                     .max(0)
                                         * horizon
                                         / 2
+                                }
+                                // D074 王家の木材: a turn-end rebate of half
+                                // the wood paid on qualifying build turns;
+                                // worth about half a wood per remaining
+                                // round of building activity.
+                                CardEffect::AfterTurnWoodPaidRefund { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 2
                                 }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
@@ -1363,6 +1390,10 @@ fn card_priority(
                                 // this static projection adds no value.
                                 CardEffect::ReturningHomeRelocateArchwayWorker => 0,
                                 CardEffect::ReturningHomeCurator => 0,
+                                // E010 Straw Hat: the relocation-or-food offer
+                                // is declined on automatic/headless paths, so
+                                // this static projection adds no value.
+                                CardEffect::ReturningHomeStrawHatRelocateOrFood => 0,
                                 // D097 無心する学生: one free occupation play
                                 // per harvest (the owner answers the offer, so
                                 // the value is real) — the same granted-action
@@ -1598,6 +1629,7 @@ fn card_priority(
                                 | CardEffect::BeforeWorkerSpaceBuildFences { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
+                                | CardEffect::ReturningHomePlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
                                 | CardEffect::AfterWorkerPlowExtraFromCard { .. }
                                 | CardEffect::OnPlayPlaceFencesOnCard { .. }
@@ -1871,6 +1903,16 @@ fn card_priority(
                                 CardEffect::BeforeBakeBuildMajorImprovement { .. } => 0,
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
+                                }
+                                // C146 工房の助手: the placed pairs bank two
+                                // building resources each for later retrieval
+                                // (one pair per other player's renovation), so
+                                // value the bank modestly at placement time.
+                                CardEffect::OnPlayPlaceResourcePairsOnImprovements => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {
+                                    horizon * 4
                                 }
                             };
     }

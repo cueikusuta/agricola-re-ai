@@ -6,7 +6,10 @@ mod construction;
 mod harvest_and_bake;
 mod play;
 
-pub(crate) use after_worker::{cord_maker_offer, dispatch_e148_reserved_stable_trigger};
+pub(crate) use after_worker::{
+    cord_maker_offer, dispatch_after_worker_cross_player_tail,
+    dispatch_e148_reserved_stable_trigger,
+};
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,
     dispatch_after_worker_with_board_context,
@@ -15,11 +18,16 @@ pub use after_worker::{
 };
 pub use construction::{
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
+    dispatch_after_clay_construction_with_accumulations_and_storage,
 };
 pub(crate) use construction::{
     dispatch_clay_construction_phases, dispatch_other_player_renovation,
-    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
-    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
+    dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+    dispatch_stable_build_rewards,
+};
+pub(crate) use harvest_and_bake::{
+    c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer,
 };
 pub use harvest_and_bake::{
     dispatch_after_bake_bread, dispatch_after_harvest_bake,
@@ -546,6 +554,83 @@ pub fn dispatch_after_sow_with_payload(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_after_sow_with_payload_mode(
+        card_set,
+        player,
+        sow_payload,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_sow_with_payload_and_pause(
+    card_set: &CardSet,
+    player: usize,
+    sow_payload: Option<&crate::sow_hooks::SowPayload>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    dispatch_after_sow_with_payload_mode(
+        card_set,
+        player,
+        sow_payload,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_after_sow_with_payload_mode(
+    card_set: &CardSet,
+    player: usize,
+    sow_payload: Option<&crate::sow_hooks::SowPayload>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    pause_permitted: bool,
+) -> Result<Transition, String> {
     // The rich payload is authoritative only for this dispatch. Legacy
     // callers without one retain their existing state and sow semantics.
     let previous_payload =
@@ -573,7 +658,7 @@ pub fn dispatch_after_sow_with_payload(
         actor: player,
         card_owner: player,
         beneficiary: player,
-        pause_permitted: false,
+        pause_permitted,
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
@@ -595,6 +680,8 @@ pub fn dispatch_after_sow_with_payload(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     let result = resolve_phase(
         &mut ctx,
@@ -632,6 +719,8 @@ fn boundary_trigger(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     }
 }
 
@@ -662,67 +751,12 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     if !card_set.enabled() {
         return Ok(Transition::Completed);
     }
-    // B081 手引き車 (Handcart): before each work phase, take 1 building
-    // resource from at most 1 building-resource accumulation space whose own
-    // resource count meets 6 wood / 5 clay / 4 reed / 4 stone. This dedicated
-    // pass needs both `accumulations` and `space_extra_goods`, which the
-    // generic `DispatchContext` cannot borrow; `effect_condition_holds`
-    // returns false for the variant so the generic scan does not double-run
-    // it. Seat order is deterministic, and the optional choice follows the
-    // fixed policy documented on the variant.
+    // B081 手引き車 (Handcart): the optional work-phase-start accumulation
+    // take is offered through the resumable round-boundary channel
+    // (`round_boundary::start_opening_offers`) so the printed "may" is the
+    // owner's choice; `effect_condition_holds` returns false for the variant
+    // and the generic scan does not apply it.
     let player_count = players.len();
-    for p in players.iter_mut() {
-        let played = p.played_cards.clone();
-        for card_id in played {
-            let Some(def) = card_set.definition(&card_id) else {
-                continue;
-            };
-            for effect in &def.effects {
-                let CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
-                    wood_min,
-                    clay_min,
-                    reed_min,
-                    stone_min,
-                    take_amount,
-                } = effect
-                else {
-                    continue;
-                };
-                let thresholds = [
-                    (Good::Wood, *wood_min),
-                    (Good::Clay, *clay_min),
-                    (Good::Reed, *reed_min),
-                    (Good::Stone, *stone_min),
-                ];
-                let Some((space, good, amount)) =
-                    crate::space_accum::select_threshold_building_resource_space(
-                        accumulations,
-                        space_extra_goods,
-                        player_count,
-                        &thresholds,
-                        *take_amount,
-                    )
-                else {
-                    continue;
-                };
-                consume_budget(event_budget)?;
-                let limit = card_use_limits
-                    .get(card_id.as_str())
-                    .copied()
-                    .unwrap_or(u32::MAX);
-                check_card_use(card_uses, &card_id, EventKind::WorkPhaseStart, limit)?;
-                crate::space_accum::take_building_resource_from_accumulation_maps(
-                    accumulations,
-                    space_extra_goods,
-                    player_count,
-                    &mut p.supply,
-                    space,
-                    good,
-                    amount,
-                )?;
-            }
-        }
-    }
     let all_players = players.to_vec();
     let actor = all_players[0].id;
     let trigger = boundary_trigger(EventKind::WorkPhaseStart, used_spaces, revealed_round_cards);
@@ -909,6 +943,7 @@ pub fn dispatch_start_round(
         improvement_market,
         delayed_well,
         round,
+        0,
         used_spaces,
         accumulations,
         event_budget,
@@ -929,6 +964,7 @@ pub fn dispatch_start_round_with_accumulations(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
+    start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
@@ -946,8 +982,8 @@ pub fn dispatch_start_round_with_accumulations(
     }
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
-    // Get actor (start player) ID before the loop to avoid borrow checker issues
-    let actor = all_players[0].id;
+    // Round-start owner checks (LastInTurnOrder) use the real start player.
+    let actor = start_player;
     let player_count = players.len();
     let trigger = boundary_trigger(EventKind::RoundStart, used_spaces, revealed_round_cards);
     for (player, p_ref) in players.iter_mut().enumerate() {
@@ -1261,6 +1297,7 @@ pub fn dispatch_before_work_step(
     stage: crate::pending::BeforeWorkStage,
     start_card_index: usize,
     start_owner: usize,
+    turn_ordinal: u8,
 ) -> Result<
     Option<(
         PendingDecision,
@@ -1283,6 +1320,40 @@ pub fn dispatch_before_work_step(
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
+            if card_id == "D014"
+                && crate::engine::hammer_crusher_before_stone_renovation(action, &players[actor])
+            {
+                consume_budget(event_budget)?;
+                let mut projected = players[actor].clone();
+                crate::engine::apply_hammer_crusher_gain(&mut projected);
+                let (valid_sites, default_sites) =
+                    crate::engine::hammer_crusher_room_offer(&projected, card_set, round);
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BuildRooms {
+                        source_card: "D014".to_string(),
+                        valid_sites: valid_sites.clone(),
+                        default_sites: default_sites.clone(),
+                        reed_discount_per_room: 0,
+                        trigger_space: action.space,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": "D014",
+                        "stage": "before_worker_space",
+                        "valid_sites": valid_sites,
+                        "default_sites": default_sites,
+                        "optional": true
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::Actor,
+                    card_idx + 1,
+                    start_owner,
+                )));
+            }
             for effect in &card.effects {
                 if let CardEffect::BeforeWorkerSpaceBuildFences { space } = effect {
                     if action.space == *space && crate::engine::can_fence(&players[actor]) {
@@ -1406,6 +1477,67 @@ pub fn dispatch_before_work_step(
         crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
     ) && crate::engine::is_bake_bread_detail(&action.detail)
     {
+        // ActorBake resumes after declining A097, before the other bake offers.
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            if stage == crate::pending::BeforeWorkStage::ActorBake
+                || !card.effects.iter().any(|effect| {
+                    matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation)
+                })
+                || crate::engine::a097_replacement_detail(action).is_none()
+            {
+                continue;
+            }
+            let turn_key = crate::pending::a097_turn_key(actor, round, turn_ordinal);
+            if card_uses.get(&turn_key).copied().unwrap_or(0) > 0 {
+                continue;
+            }
+            let completed_harvests = crate::cards::completed_harvest_count(round) as u8;
+            let player = &players[actor];
+            let play_context = crate::cards::CardPlayContext::with_worker_spaces(round, None);
+            let hand_has_free_occupation = hands.get(actor).is_some_and(|hand| {
+                hand.iter().any(|held| {
+                    card_set.definition(held).is_some_and(|held_card| {
+                        held_card.kind == crate::cards::CardKind::Occupation
+                            && crate::cards::can_play_in_context(
+                                card_set,
+                                held_card,
+                                player,
+                                play_context,
+                                0,
+                            )
+                    })
+                })
+            });
+            if !hand_has_free_occupation {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let decision = PendingDecision::new(
+                0,
+                actor,
+                crate::pending::PendingKind::A097ReplaceBakeBreadWithFreeOccupation {
+                    source_card: card_id.clone(),
+                    trigger_space: action.space,
+                    turn_ordinal,
+                    round,
+                    completed_harvests,
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    "stage": "actor_bake",
+                }),
+            );
+            return Ok(Some((
+                decision,
+                crate::pending::BeforeWorkStage::OtherPlayers,
+                start_card_index,
+                0,
+            )));
+        }
         for card_id in &players[actor].played_cards {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
@@ -1626,6 +1758,12 @@ mod boundary_trigger_tests {
 
         // A096 sees the new reveal. Only A076's clay counts as work-phase income.
         game.start_round().unwrap();
+        while let Some(pending) = game.pending().cloned() {
+            let resolution = pending
+                .headless_default_resolution()
+                .expect("A076's optional exchange has a headless confirm default");
+            game.resolve_pending_and_resume(resolution).unwrap();
+        }
         let stock = &game.public.players[2].supply;
         assert_eq!((stock.grain, stock.wood, stock.clay), (0, 1, 3));
         assert_eq!(stock.work_phase_building_resources_gained(), 2);

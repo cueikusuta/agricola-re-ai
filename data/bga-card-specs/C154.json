@@ -105,6 +105,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
     "implementation_status": "implemented",
-    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる（任意・毎回・恒久）。人間決定2026-12-08: (1) 同数のペアが1つでもあれば発動し、3つ同数でも発動する; (2) 使用直前（take前）の各スペースに実際に置かれている品物の種類と数で比較する（snapshot: before_event）。実装は CardEffect::AfterWorkerAccumulationPairBuyPoints + 任意の after-worker 決定（食料1を払いボーナス1点を得る）。"
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる（任意・毎回・恒久）。人間決定2026-12-08: (1) 同数のペアが1つでもあれば発動し、3つ同数でも発動する; (2) 使用直前（take前）の各スペースに実際に置かれている品物の種類と数で比較する（snapshot: before_event）。実装は CardEffect::AfterWorkerAccumulationPairBuyPoints + 任意の after-worker 決定（食料1を払いボーナス1点を得る）。 Web 正準経路: 通常の Web 本人対局で提示・回答できるよう src/web.rs の after_worker_optional_offer に (C154, buy_bonus_point) を登録し、web/index.html の効果文に buy_bonus_point 分岐を追加した。実行証拠は src/web/tests/c154.rs（実4人配札→Lessons で C154→全席の実配置で R1/R2 消化→R3 開始時 Copse==Grove==2 の自然な同数ペア→Web 承諾/辞退/保存再演）。"
   }
 }

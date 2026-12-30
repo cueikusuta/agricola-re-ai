@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0
       - name: Prepare body-independent scope input
         run: |
           : > "$RUNNER_TEMP/ledger-pr-body.md"
@@ -71,6 +71,7 @@ jobs:
             --expected-head "$HEAD_SHA" \
             --expected-base-sha "$BASE_SHA" \
             --expected-base-ref "$BASE_REF" \
+            --allow-stale-pr-base \
             --body-file "$RUNNER_TEMP/ledger-pr-body.md" \
             --scope-json "$RUNNER_TEMP/ledger-scope.json" \
             --summary "$GITHUB_STEP_SUMMARY"
@@ -80,6 +81,7 @@ jobs:
           PR_NUMBER: ${{ steps.identity.outputs.pr_number }}
           HEAD_SHA: ${{ steps.identity.outputs.head_sha }}
           BASE_SHA: ${{ steps.identity.outputs.base_sha }}
+          BASE_REF: ${{ steps.identity.outputs.base_ref }}
           LEDGER_OVERRIDE_ACTORS: ${{ vars.LEDGER_OVERRIDE_ACTORS }}
           LEDGER_GATE_MODE: ${{ vars.LEDGER_PRE_MERGE_REQUIRED == 'true' && 'required' || 'report' }}
         run: |
@@ -87,9 +89,11 @@ jobs:
             --mode "$LEDGER_GATE_MODE" \
             --scope-json "$RUNNER_TEMP/ledger-scope.json" \
             --base-sha "$BASE_SHA" \
+            --base-ref "$BASE_REF" \
             --head-sha "$HEAD_SHA" \
             --evaluate-head-worktree \
             --require-up-to-date \
+            --base-advanced-policy retry \
             --repo "$GITHUB_REPOSITORY" \
             --pr "$PR_NUMBER" \
             --summary "$GITHUB_STEP_SUMMARY"
