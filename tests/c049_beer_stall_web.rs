@@ -86,12 +86,19 @@ fn dealt_game() -> Game {
 }
 
 fn place(game: &mut Game, seat: usize, space: Space, detail: Detail) {
+    if game.public.active_player != seat {
+        note(&format!("seat {seat} is not active before {space:?}"));
+    }
     assert_eq!(
         game.public.active_player, seat,
         "seat {seat} must be the active player before {space:?}"
     );
-    game.apply(Action { space, detail })
-        .unwrap_or_else(|error| panic!("seat {seat} on {space:?} failed: {error}"));
+    if let Err(error) = game.apply(Action { space, detail }) {
+        // The engine's own message is the useful part of a failed placement, so
+        // it goes out as an annotation before the panic.
+        note(&format!("seat {seat} on {space:?} failed: {error}"));
+        panic!("seat {seat} on {space:?} failed: {error}");
+    }
 }
 
 /// The five real-play tables this file needs. Every table ends at the start of
@@ -199,6 +206,7 @@ fn before_the_fourth_harvest(table: Table) -> Game {
         _ => place(&mut game, 0, Space::GrainSeeds, Detail::None),
     }
     place(&mut game, 1, Space::ClayPit, Detail::None);
+    note(&format!("{table:?}: round 4 placements done"));
 
     assert_eq!(game.public.round, 4, "the table stops in round 4");
     assert_eq!(
