@@ -281,9 +281,7 @@ pub(crate) fn rearrange_animals(
         let enhanced = p
             .farm
             .iter()
-            .filter(|c| {
-                c.stable && matches!(c.tile, Tile::Empty) && 1 + c.stable_extra > base
-            })
+            .filter(|c| c.stable && matches!(c.tile, Tile::Empty) && 1 + c.stable_extra > base)
             .count();
         if enhanced > 1 {
             return Err("C089: only one unfenced stable may hold extra animals".into());

@@ -389,8 +389,7 @@ pub(crate) fn post_play_offer(
     // (accept with a chosen site, or decline). The play dispatcher leaves it
     // unresolved for exactly this card family, so the first post-play scan and
     // the continuation after another decision both re-derive the same offer.
-    if let Some(decision) =
-        paid_on_play_stable_offer(card, owner, space, card_index, effect_index)
+    if let Some(decision) = paid_on_play_stable_offer(card, owner, space, card_index, effect_index)
     {
         return Some(decision);
     }

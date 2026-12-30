@@ -334,14 +334,10 @@ pub(super) fn resolve_on_play(
             {
                 // The ordinary worker path offers the choice after the card is in play.
                 EffectResult::Resolved
-            } else if ctx
-                .card_set
-                .definition(card_id)
-                .is_some_and(|card| {
-                    crate::on_play_real_actions::paid_on_play_stable_build_cost(card)
-                        == Some(*wood_cost)
-                })
-            {
+            } else if ctx.card_set.definition(card_id).is_some_and(|card| {
+                crate::on_play_real_actions::paid_on_play_stable_build_cost(card)
+                    == Some(*wood_cost)
+            }) {
                 // Optional paid build: offered after the play completes.
                 EffectResult::Resolved
             } else {

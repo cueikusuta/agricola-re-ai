@@ -1338,11 +1338,9 @@ impl Player {
             return None;
         }
         let base = self.unfenced_stable_capacity();
-        self.farm.iter().position(|c| {
-            c.stable
-                && matches!(c.tile, Tile::Empty)
-                && 1 + c.stable_extra > base
-        })
+        self.farm
+            .iter()
+            .position(|c| c.stable && matches!(c.tile, Tile::Empty) && 1 + c.stable_extra > base)
     }
     /// Capacity of one unfenced stable cell: C089 lets exactly one unfenced
     /// stable hold up to 3 animals of one type (plus any E012 bonus). The

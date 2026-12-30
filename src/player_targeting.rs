@@ -127,7 +127,11 @@ pub fn total_animal_capacity(player: &Player) -> u32 {
     let base = player.unfenced_stable_capacity();
     let raise = unfenced
         .iter()
-        .map(|&cell| player.unfenced_stable_cell_capacity(cell).saturating_sub(base))
+        .map(|&cell| {
+            player
+                .unfenced_stable_cell_capacity(cell)
+                .saturating_sub(base)
+        })
         .max()
         .unwrap_or(0);
     let unfenced_stable_cap = base
