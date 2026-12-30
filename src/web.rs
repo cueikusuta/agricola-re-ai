@@ -1149,14 +1149,14 @@ fn a096_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
     options
 }
 
-fn a096_view(game: &Game, pending: &PendingDecision, entry: usize) -> Value {
+fn a096_view(game: &Game, pending: &PendingDecision, entry: usize, id: u64) -> Value {
     let options: Vec<_> = a096_options(game, entry)
         .into_iter()
         .map(|(label, _)| label)
         .collect();
     json!({
         "type": "a096_minor",
-        "decision_id": pending.id,
+        "decision_id": id,
         "source_card": "A096",
         "options": options,
     })
@@ -3625,7 +3625,7 @@ fn a159_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(entry) = a096_entry(decision) {
-        return Some(a096_view(game, decision, entry));
+        return Some(a096_view(game, decision, entry, id));
     }
     if let Some(offer) = a092_offer(decision, id) {
         return Some(offer);
@@ -6851,7 +6851,7 @@ impl Session {
                 }
                 PendingKind::RoundSpace { .. } if a096_entry(pending).is_some() => {
                     let entry = a096_entry(pending).unwrap();
-                    a096_view(&self.game, pending, entry)
+                    a096_view(&self.game, pending, entry, pending.id)
                 }
                 PendingKind::RoundSpace { .. } if e152_entry(pending).is_some() => {
                     let entry = e152_entry(pending).unwrap();
