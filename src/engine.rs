@@ -3402,9 +3402,7 @@ impl Game {
                         )
                     })
                 {
-                    return Err(
-                        "round-space order choice requires PlayMinorRoundSpaceOrder".into(),
-                    );
+                    return Err("round-space order choice requires PlayMinorRoundSpaceOrder".into());
                 }
                 let choice_options = card.effects.iter().find_map(|effect| match effect {
                     crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),

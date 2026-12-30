@@ -3997,7 +3997,10 @@ impl Game {
                 },
                 PendingResolution::Custom { payload },
             ) if source_card == "B109"
-                && offer.get("b109_pre_play").and_then(serde_json::Value::as_bool) == Some(true) =>
+                && offer
+                    .get("b109_pre_play")
+                    .and_then(serde_json::Value::as_bool)
+                    == Some(true) =>
             {
                 let confirmed = payload
                     .get("confirmed")
