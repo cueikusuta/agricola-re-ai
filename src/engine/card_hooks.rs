@@ -1507,21 +1507,14 @@ impl Game {
         }
         if committed {
             let order_is_interactive = allow_pause;
-            // B085 作手 (Farm Hand): after the Build Stables action builds a
-            // stable while four fields stand in a 2x2, offer the printed
-            // optional centre stable (once per game). The headless one-shot
-            // path confirms it via the recorded default, keeping the legacy
-            // automatic build while interactive callers choose.
-            if let Some(mut offer) = self.b085_center_stable_offer(player, action) {
-                if !order_is_interactive {
-                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
-                        serde_json::Value::Bool(true);
-                }
-                return Ok((
-                    Transition::Paused(Box::new(offer)),
-                    Some(crate::pending::ChainStep::FinishPlacement),
-                ));
-            }
+            // B085 is offered once per placement, not once per round: a
+            // returned worker may legally build stables again later in the
+            // same round. Clearing the placement marker here lets a later
+            // placement reopen the offer while the resumed tail of this one
+            // still sees the marker set when the offer is presented.
+            self.public
+                .card_uses
+                .remove(&format!("B085:center_stable_offer:{player}"));
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &self.card_set,
                 &self.public.players,

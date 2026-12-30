@@ -58,6 +58,16 @@ fn own(game: &mut Game, player: usize, id: &str) {
         .push(id.to_string());
 }
 
+/// Put one unique card into the played area and remove it from the card
+/// partition so a save/load round trip passes the production card invariant.
+fn own_exclusive(game: &mut Game, player: usize, id: &str) {
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != id);
+    }
+    game.cards.undealt.retain(|card| card != id);
+    own(game, player, id);
+}
+
 /// Advance the round counter until `round` is reached, driving the real
 /// `start_round` (which opens the preparation phase and dispatches the
 /// round-start and work-phase-start triggers).
@@ -762,8 +772,8 @@ fn c120_clay(game: &Game) -> u32 {
 fn b070_decline_does_not_trigger_c120_but_accept_does_and_replays() {
     use std::collections::BTreeMap;
     let mut game = game_2p(4242);
-    own(&mut game, 0, "B070");
-    own(&mut game, 0, "C120");
+    own_exclusive(&mut game, 0, "B070");
+    own_exclusive(&mut game, 0, "C120");
     game.public
         .card_accumulations
         .entry(0)
@@ -870,7 +880,7 @@ fn b070_unaffordable_offers_are_not_opened_or_charged() {
 #[test]
 fn b089_owner_chooses_the_stable_site_and_invalid_site_is_rejected_atomically() {
     let mut game = game_2p(4245);
-    own(&mut game, 0, "B089");
+    own_exclusive(&mut game, 0, "B089");
     game.public.players[0].house = House::Stone;
     game.public.players[0].supply.wood = 3;
     game.start_round().expect("B089 round-start offer");
@@ -921,6 +931,12 @@ fn b085_offer_is_reached_after_d093_and_the_continuation_keeps_both_choices() {
     use agricola_re_ai::model::Animal;
     use agricola_re_ai::pending::Transition;
     let mut game = game_2p(4250);
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != "B085" && card != "D093");
+    }
+    game.cards
+        .undealt
+        .retain(|card| card != "B085" && card != "D093");
     game.public.start_player = 0;
     game.public.active_player = 0;
     let owner = &mut game.public.players[0];
@@ -1028,6 +1044,10 @@ fn b085_decline_is_final_for_the_action_and_does_not_reopen_on_resume() {
     use agricola_re_ai::engine::{Action, Detail};
     use agricola_re_ai::pending::Transition;
     let mut game = game_2p(4251);
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != "B085");
+    }
+    game.cards.undealt.retain(|card| card != "B085");
     game.public.start_player = 0;
     game.public.active_player = 0;
     let owner = &mut game.public.players[0];
