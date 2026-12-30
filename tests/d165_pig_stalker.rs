@@ -235,7 +235,26 @@ fn animal_market_purchase_never_triggers() {
     game.public.additional_action_space_enabled = true;
     let above = Space::ExtraLessons;
     game.public.active_player = 0;
-    accept(&mut game, above, Detail::None);
+    // ExtraLessons requires playing an occupation from hand (a121 recipe):
+    // pick any spare occupation seat 0 still holds (not D165, already played),
+    // and pay the fee out of the food supply before selecting it.
+    let spare = game
+        .cards
+        .hands[0]
+        .iter()
+        .find(|id| {
+            game.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == agricola_re_ai::cards::CardKind::Occupation)
+        })
+        .cloned()
+        .expect("seat 0 still holds a spare occupation");
+    game.public.players[0].supply.food += 3;
+    accept(
+        &mut game,
+        above,
+        Detail::PlayOccupation { card_id: spare },
+    );
     game.public.players[0].supply.food += 1;
     let before_boars = boars(&game.public.players[0]);
     let before_sheep = sheep(&game.public.players[0]);
