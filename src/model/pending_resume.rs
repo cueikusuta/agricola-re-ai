@@ -2827,6 +2827,7 @@ impl Game {
                 detail,
                 crate::engine::Detail::PlayOccupation { .. }
                     | crate::engine::Detail::PlayOccupationChoice { .. }
+                    | crate::engine::Detail::PlayOccupationWithRoundSpaces { .. }
             ),
             _ => false,
         };
@@ -2902,6 +2903,129 @@ impl Game {
                 step.unwrap_or(crate::pending::ChainStep::AfterWorker),
             )
         }))
+    }
+
+    /// B150 大規模農家 (Large-Scale Farmer), confirmed follow-up: pay 1 food,
+    /// execute the other space's core action with the same person, run its
+    /// post-work card effects, and rewrite the completion onto that space so
+    /// the first space is vacated. A decline changes nothing.
+    fn apply_b150_move(
+        &mut self,
+        player: usize,
+        completion: &mut crate::pending::WorkCompletion,
+        resolution: &PendingResolution,
+    ) -> Result<Option<(PendingDecision, crate::pending::ChainStep)>, String> {
+        use crate::cards::per_card_generated::b150;
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("B150 requires a custom resolution".into());
+        };
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("B150 resolution missing confirmed flag")?;
+        if !confirmed {
+            return Ok(None);
+        }
+        let owns_b150 = self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::LargeScaleFarmer
+                        }
+                    )
+                })
+            })
+        });
+        if !owns_b150 {
+            return Err("B150 is not in play for this player".into());
+        }
+        let first_space = completion.action.space;
+        let target_space = b150::other_space(first_space)
+            .ok_or("B150 requires Farm Expansion or Major Improvement")?;
+        if self.public.used.contains(&target_space)
+            || self.public.space_occupancy_ledger.is_occupied(target_space)
+        {
+            return Err("B150 other space is no longer empty".into());
+        }
+        let food = self.public.players[player].supply.get(Good::Food);
+        if food < b150::MOVE_FOOD_COST {
+            return Err("B150 requires 1 food to move to the other space".into());
+        }
+        let detail = match payload.get("detail") {
+            Some(value) if !value.is_null() => serde_json::from_value(value.clone())
+                .map_err(|e| format!("B150 second detail is invalid: {e}"))?,
+            _ => self.b150_default_detail(target_space)?,
+        };
+        self.public.players[player]
+            .supply
+            .set(Good::Food, food - b150::MOVE_FOOD_COST);
+        self.public.card_uses.insert(
+            crate::pending::b150_turn_key(
+                player,
+                self.public.round,
+                self.public.workers_placed[player] + 1,
+            ),
+            1,
+        );
+        let before = self.public.players[player].clone();
+        let second = crate::engine::Action {
+            space: target_space,
+            detail,
+        };
+        self.execute_worker_with_field_gains(&before, &second)?;
+        let goods = self.public.accumulations.clone();
+        let animals = self.public.animal_accumulations.clone();
+        let (transition, step) = self.apply_post_work_card_effects(
+            player,
+            &second,
+            &before,
+            crate::engine::PostWorkMode::Commit(false),
+            &goods,
+            &animals,
+        )?;
+        completion.action = second;
+        match transition {
+            Transition::Completed => Ok(None),
+            Transition::Paused(child) => Ok(Some((
+                *child,
+                step.unwrap_or(crate::pending::ChainStep::AfterWorker),
+            ))),
+        }
+    }
+
+    /// Deterministic legal detail for B150's second space when the caller
+    /// confirms without choosing one: an affordable Major Improvement, or a
+    /// room / stable on the Farm Expansion space's first legal site.
+    fn b150_default_detail(&self, space: Space) -> Result<crate::engine::Detail, String> {
+        let hints = self.detail_hints(space);
+        if space == Space::MajorImprovement {
+            let improvement = hints
+                .improvements
+                .first()
+                .copied()
+                .ok_or("B150 requires an explicit Major Improvement detail")?;
+            return Ok(crate::engine::Detail::Buy {
+                improvement,
+                instant_bake: 0,
+            });
+        }
+        if space == Space::FarmExpansion {
+            if let Some(&cell) = hints.room_cells.first() {
+                return Ok(crate::engine::Detail::Build {
+                    rooms: vec![cell],
+                    stables: vec![],
+                });
+            }
+            if let Some(&cell) = hints.stable_cells.first() {
+                return Ok(crate::engine::Detail::Build {
+                    rooms: vec![],
+                    stables: vec![cell],
+                });
+            }
+        }
+        Err("B150 requires an explicit detail for the other space".into())
     }
 
     /// A131 工芸指南 (Craft Teacher): build the NEXT free-occupation-play
@@ -4054,6 +4178,34 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid junior artist follow-up".into());
+                    }
+                    return Ok(());
+                }
+                if pending.is_b150_move_offer() {
+                    // B150 大規模農家: shape-check only here; the confirmed
+                    // combined turn runs in `apply_b150_move` before the
+                    // completion is rewritten onto the other space.
+                    let crate::pending::Continuation::PostWork {
+                        player,
+                        completion,
+                        resume,
+                    } = &pending.continuation
+                    else {
+                        return Err("B150 requires a real work action".into());
+                    };
+                    if *player != pending.player
+                        || resume.space_applied
+                        || resume.step != crate::pending::ChainStep::FinishPlacement
+                        || !matches!(
+                            completion.action.space,
+                            Space::FarmExpansion | Space::MajorImprovement
+                        )
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid B150 follow-up".into());
                     }
                     return Ok(());
                 }

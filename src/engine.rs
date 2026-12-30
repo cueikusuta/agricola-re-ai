@@ -4948,6 +4948,30 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
                         ))
+                    // B146/B147: the optional after-worker exchange is the
+                    // human owner's choice in the Web UI.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if matches!(
+                                    (source_card.as_str(), payload["action"].as_str()),
+                                    ("B146", Some("discard_for_building_resource"))
+                                        | ("B147", Some("optional_pay_good_gain_animal"))
+                                )
+                        ))
+                    // B156: the clay-or-grain choice after Resource Market is
+                    // rendered as a ChooseGain decision for the human owner.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::ChooseGain { source_card, .. }
+                                if source_card == "B156"
+                        ))
+                    // B152/B150: the optional same-person follow-up move is
+                    // the human owner's choice in the Web UI.
+                    || (pending.player == 0
+                        && (pending.is_junior_artist_offer() || pending.is_b150_move_offer()))
                     || (pending.player == 0
                         && matches!(
                             &pending.kind,

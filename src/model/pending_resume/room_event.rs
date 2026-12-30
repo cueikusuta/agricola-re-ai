@@ -691,6 +691,19 @@ impl Game {
                             }
                         }
                     }
+                    // B150 大規模農家: a confirmed follow-up pays 1 food,
+                    // executes the other space's action with the same person,
+                    // and rewrites the completion onto it (the B130/B152
+                    // commit rewrite), so the first space is vacated.
+                    if pending.is_b150_move_offer() {
+                        match self.apply_b150_move(player, &mut completion, &resolution) {
+                            Ok(child) => moved_child = child,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error);
+                            }
+                        }
+                    }
                     // C022 籠椅子: a confirmed follow-up moves the first
                     // person placed this work phase onto the card (or arms
                     // the after-commit marker when the playing person is

@@ -11,9 +11,10 @@ const {
 // next 3/5/7 round spaces.
 test("B157: Salter exposes the anytime pay-animal action to schedule food", {
   timeout: 300000,
-  todo: "B157's anytime action is absent from the Web free-action hints",
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_B157", {food: 20});
+  const setup = setupOccupation("E2E_SETUP_B157", {food: 20}, [
+    {OnPlayGainAnimal: {animal: "sheep", amount: 1}},
+  ]);
   const ctx = await start(t, {
     players: 4,
     cardIds: ["B157", "E2E_SETUP_B157"],
