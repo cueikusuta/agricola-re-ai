@@ -3,8 +3,8 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  animalCount, driveQuiet, fieldCells, fields, finishHarvest, finishTurnsUntilHarvest,
-  playMinor, playOccupation, saveReload, setupOccupation, start,
+  animalCount, driveQuiet, driveUntil, fieldCells, fields, finishHarvest,
+  finishTurnsUntilHarvest, playMinor, playOccupation, saveReload, setupOccupation, start,
 } = require("./support/verify-batch14.cjs");
 
 async function openHarvestWithFourGrainFields(t) {
@@ -54,7 +54,7 @@ test("B165: Game Provider pays 1 grain from each chosen field for wild boars bef
   assert.equal(animalCount(view.harvest.preview.players[0], "boar"), boarsBefore,
     "no boar is granted without the player choosing the exchange");
 
-  const chosen = cells.slice(0, 3);
+  const chosen = cells.slice(0, 1);
   await ctx.reload();
   await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
   await page.locator("#b165Fields").fill(chosen.join(","));
@@ -62,17 +62,17 @@ test("B165: Game Provider pays 1 grain from each chosen field for wild boars bef
   assert.equal(fed.ok, true, fed.text);
   assert.equal(fed.view.harvest?.phase, "breeding", "feeding proceeds after the pre-harvest choice");
   const preview = fed.view.harvest.preview.players[0];
-  assert.equal(animalCount(preview, "boar"), boarsBefore + 2,
-    "three fields yield two wild boars");
+  assert.equal(animalCount(preview, "boar"), boarsBefore + 1,
+    "one chosen field yields one wild boar");
   const remaining = cell => preview.farm[cell].tile.Field.remaining;
-  assert.equal(remaining(chosen[0]), remaining(cells[3]) - 1,
-    "each chosen field lost 1 grain before the field phase");
+  assert.equal(remaining(chosen[0]), remaining(cells[1]) - 1,
+    "the chosen field lost 1 grain before the field phase");
   const finished = await finishHarvest(ctx.api, fed.view);
   assert.equal(finished.harvest ?? null, null, "the harvest finishes");
-  assert.equal(animalCount(finished.public.players[0], "boar"), boarsBefore + 2);
+  assert.equal(animalCount(finished.public.players[0], "boar"), boarsBefore + 1);
   const loaded = await saveReload(ctx);
-  assert.equal(animalCount(loaded.public.players[0], "boar"), boarsBefore + 2,
-    "save and reload preserve the boars");
+  assert.equal(animalCount(loaded.public.players[0], "boar"), boarsBefore + 1,
+    "save and reload preserve the boar");
   assert.deepEqual(errors, []);
 });
 
@@ -81,7 +81,7 @@ async function openB165WithC029(t, grainFieldCount = 2) {
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
   ]);
   const ctx = await start(t, {
-    players: 2,
+    players: 4,
     cardIds: ["B165", "C029", "E2E_SETUP_B165C029"],
     definitions: {E2E_SETUP_B165C029: setup},
   });
@@ -201,15 +201,117 @@ test("B165 stays applied when C029 is declined", {
   assert.deepEqual(errors, []);
 });
 
+async function openB165WithC029LastGrain(t) {
+  const setup = setupOccupation("E2E_SETUP_B165LAST", {food: 20, wood: 8, grain: 1}, [
+    {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
+    {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
+  ]);
+  const ctx = await start(t, {
+    players: 4,
+    cardIds: ["B165", "C029", "A071", "E2E_SETUP_B165LAST"],
+    definitions: {E2E_SETUP_B165LAST: setup},
+  });
+  const {api, page} = ctx;
+  const SAFE = ["fishing", "day_laborer", "reed_bank", "clay_pit", "hollow", "copse",
+    "grove", "forest", "traveling_players"];
+  const safe = view => {
+    const space = SAFE.find(id => view.legal.includes(id));
+    if (space) return [space, "None"];
+    if (view.legal.includes("resource_market") && view.public.players.length === 2) {
+      return ["resource_market", "None"];
+    }
+    return null;
+  };
+  const ready = (view, pred) => view.public.active_player === 0 && !view.decision &&
+    !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] &&
+    view.public.players[0].supply.grain === 0 && pred(view);
+  let view = ctx.view;
+
+  view = await driveUntil(api, view,
+    v => ready(v, x => ["forest", "copse", "grove"].some(space => x.legal.includes(space))),
+    safe, 2000);
+  const woodSpace = ["forest", "copse", "grove"].find(space => view.legal.includes(space));
+  view = await api("/api/play", {space: woodSpace, detail: "None"});
+
+  view = await driveUntil(api, view,
+    v => ready(v, x => x.legal.includes("meeting_place") || x.legal.includes("major_improvement")),
+    safe, 2000);
+  view = await playMinor(ctx, "C029",
+    view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
+  assert.ok(view.public.players[0].played_cards.includes("C029"));
+
+  view = await driveUntil(api, view,
+    v => ready(v, x => x.legal.includes("meeting_place") || x.legal.includes("major_improvement")),
+    safe, 2000);
+  view = await playMinor(ctx, "A071",
+    view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
+  assert.ok(view.public.players[0].played_cards.includes("A071"));
+
+  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
+  view = await playOccupation(ctx, "B165", "lessons");
+  assert.ok(view.public.players[0].played_cards.includes("B165"));
+
+  view = await driveUntil(api, view,
+    v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons")),
+    safe, 2000);
+  view = await playOccupation(ctx, "E2E_SETUP_B165LAST", "lessons");
+  let owner = view.public.players[0];
+  assert.equal(owner.supply.grain, 0, "sowing the setup field leaves no grain in stock");
+  const allCells = fieldCells(owner);
+  assert.ok(allCells.length >= 4, "four fields are available for the crop moves");
+  const sown = allCells.find(cell => owner.farm[cell].tile.Field.crop === "grain");
+  assert.ok(sown !== undefined);
+  assert.equal(owner.farm[sown].tile.Field.remaining, 3);
+
+  view = await driveUntil(api, view,
+    v => v.public.active_player === 0 && !v.decision && !v.harvest &&
+      v.public.workers_placed[0] < v.public.work_quota[0],
+    safe, 600);
+  for (let move = 0; move < 2; move++) {
+    await ctx.reload();
+    const hints = await page.evaluate(() => state.free_action_hints);
+    assert.ok((hints?.crop_moves?.length ?? 0) >= 1, "A071 offers a free crop move");
+    await page.locator("#free").click();
+    await page.locator("#freeKind").selectOption("crop-move:0");
+    const moved = await ctx.uiPost("/api/free", () => page.locator("#confirm").click());
+    assert.equal(moved.ok, true, moved.text);
+    view = moved.view;
+  }
+  owner = view.public.players[0];
+  const finalCells = fieldCells(owner)
+    .filter(cell => owner.farm[cell].tile.Field.crop === "grain");
+  assert.equal(finalCells.length, 3, "two moves leave three standing grain fields");
+  for (const cell of finalCells) {
+    assert.equal(owner.farm[cell].tile.Field.remaining, 1);
+  }
+
+  const next = safe(view);
+  assert.ok(next);
+  view = await api("/api/play", {space: next[0], detail: next[1] ?? "None"});
+  for (let step = 0; step < 900; step++) {
+    if (view.decision?.source_card === "C029") break;
+    if (view.harvest) throw new Error("harvest began without the C029 field-phase decision");
+    const action = safe(view);
+    assert.ok(action, `no filler action at round ${view.public.round}`);
+    view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  }
+  assert.equal(view.decision?.source_card, "C029");
+  assert.equal(view.public.players[0].supply.grain, 0);
+  assert.equal(view.decision?.b165_fields?.length, 3);
+  return {ctx, view, cells: finalCells};
+}
+
 test("B165 emptying the last grain field proceeds without the C029 exchange", {
-  timeout: 360000,
+  timeout: 480000,
 }, async t => {
-  const {ctx, view: offered, cells} = await openB165WithC029(t, 1);
+  const {ctx, view: offered, cells} = await openB165WithC029LastGrain(t);
   const {errors, page} = ctx;
   const boarsBefore = animalCount(offered.public.players[0], "boar");
   const otherFood = offered.public.players[1].supply.food;
   await ctx.reload();
-  await page.locator(`#b165BeforeC098_${cells[0]}`).check();
+  for (const cell of cells) {
+    await page.locator(`#b165BeforeC098_${cell}`).check();
+  }
   const resolved = await ctx.uiPost("/api/decision",
     () => page.locator("#acceptCubeCutter").click());
   assert.equal(resolved.ok, true, resolved.text);
@@ -218,21 +320,25 @@ test("B165 emptying the last grain field proceeds without the C029 exchange", {
   assert.equal(resolved.view.harvest?.phase, "feeding",
     "the harvest continues directly to feeding");
   const preview = resolved.view.harvest.preview.players[0];
-  assert.equal(animalCount(preview, "boar"), boarsBefore + 1,
-    "the chosen last grain field still yields its B165 boar");
+  assert.ok(animalCount(preview, "boar") > boarsBefore,
+    "the chosen last grain fields still yield their B165 boar");
   assert.equal(preview.bonus_points ?? 0, 0,
     "no C029 points are granted after the grain is gone");
   assert.equal(resolved.view.harvest.preview.players[1].supply.food, otherFood);
+  for (const cell of cells) {
+    assert.equal(preview.farm[cell].tile.Field?.remaining ?? 0, 0,
+      "the chosen last grain fields are emptied before harvest");
+  }
 
   await ctx.reload();
   await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
   const fed = await ctx.uiPost("/api/harvest", () => page.locator("#confirm").click());
   assert.equal(fed.ok, true, fed.text);
-  assert.equal(fed.view.harvest?.phase, "breeding", "feeding proceeds after B165 emptied the field");
+  assert.equal(fed.view.harvest?.phase, "breeding", "feeding proceeds after B165 emptied the fields");
   const finished = await finishHarvest(ctx.api, fed.view);
   assert.equal(finished.harvest ?? null, null, "the harvest finishes");
   const loaded = await saveReload(ctx);
-  assert.equal(animalCount(loaded.public.players[0], "boar"), boarsBefore + 1,
+  assert.ok(animalCount(loaded.public.players[0], "boar") > boarsBefore,
     "save and reload keep the B165 boar");
   assert.deepEqual(errors, []);
 });

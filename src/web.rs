@@ -8066,6 +8066,11 @@ impl Session {
             // unsupported decision ahead of the feeding/breeding editor.
             Some(PendingHarvest::Feeding(HarvestWork::NightSchool(_)))
             | Some(PendingHarvest::Breeding(HarvestWork::NightSchool(_), _)) => None,
+            Some(PendingHarvest::Feeding(HarvestWork::B165GrainFields { work, .. }))
+                if matches!(work.as_ref(), HarvestWork::NightSchool(_)) =>
+            {
+                None
+            }
             Some(PendingHarvest::CubeCutter(stage))
                 if matches!(&stage.work, HarvestWork::NightSchool(_)) =>
             {
@@ -11825,7 +11830,9 @@ impl Session {
     }
 
     fn cube_cutter_b165_fields(&self, stage: &CubeCutterHarvest) -> Result<Vec<usize>, String> {
-        if !CubeCutterHarvest::is_offer(&stage.staged) {
+        if !CubeCutterHarvest::is_offer(&stage.staged)
+            || matches!(stage.work, HarvestWork::NightSchool(_))
+        {
             return Ok(Vec::new());
         }
         let mut projected = stage.work.final_work_projection(&self.game)?;
