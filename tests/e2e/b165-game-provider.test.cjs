@@ -76,7 +76,7 @@ test("B165: Game Provider pays 1 grain from each chosen field for wild boars bef
   assert.deepEqual(errors, []);
 });
 
-async function openB165WithC029(t) {
+async function openB165WithC029(t, grainFieldCount = 2) {
   const setup = setupOccupation("E2E_SETUP_B165C029", {food: 20, wood: 6}, [
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
   ]);
@@ -112,29 +112,29 @@ async function openB165WithC029(t) {
     v => v.public.active_player === 0 && !v.decision && !v.harvest &&
       v.public.workers_placed[0] + 1 < v.public.work_quota[0] &&
       v.legal.includes("grain_utilization"), 400);
-  const cell = fieldCells(view.public.players[0])[0];
+  const cells = fieldCells(view.public.players[0]).slice(0, grainFieldCount);
   view = await api("/api/play", {
     space: "grain_utilization",
-    detail: {Sow: {plantings: [{cell, crop: "grain", extra: false}], bake: 0}},
+    detail: {Sow: {plantings: cells.map(cell => ({cell, crop: "grain", extra: false})), bake: 0}},
   });
   view = await finishTurnsUntilHarvest(ctx, view, 900,
     v => v.harvest || v.decision?.source_card === "C029");
   assert.equal(view.decision?.source_card, "C029",
     "the C029 field-phase exchange is offered after the pre-harvest choice");
-  assert.deepEqual(view.decision?.b165_fields, [cell],
+  assert.deepEqual(view.decision?.b165_fields, cells,
     "the B165 pre-harvest fields are offered before the C029 decision");
-  return {ctx, view, cell};
+  return {ctx, view, cells};
 }
 
 test("B165 and C029 both resolve in harvest order when the exchange is accepted", {
   timeout: 360000,
 }, async t => {
-  const {ctx, view: offered, cell} = await openB165WithC029(t);
+  const {ctx, view: offered, cells} = await openB165WithC029(t);
   const {errors, page} = ctx;
   const boarsBefore = animalCount(offered.public.players[0], "boar");
   const otherFood = offered.public.players[1].supply.food;
   await ctx.reload();
-  await page.locator(`#b165BeforeC098_${cell}`).check();
+  await page.locator(`#b165BeforeC098_${cells[0]}`).check();
   const accepted = await ctx.uiPost("/api/decision",
     () => page.locator("#acceptCubeCutter").click());
   assert.equal(accepted.ok, true, accepted.text);
@@ -164,22 +164,75 @@ test("B165 and C029 both resolve in harvest order when the exchange is accepted"
 test("B165 stays applied when C029 is declined", {
   timeout: 360000,
 }, async t => {
-  const {ctx, view: offered, cell} = await openB165WithC029(t);
+  const {ctx, view: offered, cells} = await openB165WithC029(t);
   const {errors, page} = ctx;
   const boarsBefore = animalCount(offered.public.players[0], "boar");
   const otherFood = offered.public.players[1].supply.food;
   await ctx.reload();
-  await page.locator(`#b165BeforeC098_${cell}`).check();
+  await page.locator(`#b165BeforeC098_${cells[0]}`).check();
   const declined = await ctx.uiPost("/api/decision",
     () => page.locator("#declineCubeCutter").click());
   assert.equal(declined.ok, true, declined.text);
-  const previewPlayers = declined.view.harvest?.preview?.players;
-  assert.ok(previewPlayers, "the harvest continues to feeding");
+  assert.equal(declined.view.decision ?? null, null, "declining resolves the decision");
+  assert.equal(declined.view.harvest?.phase, "feeding", "the harvest continues to feeding");
+  const previewPlayers = declined.view.harvest.preview.players;
   assert.equal(animalCount(previewPlayers[0], "boar"), boarsBefore + 1,
     "the pre-harvest B165 exchange still applies");
   assert.equal(previewPlayers[0].bonus_points ?? 0, 0,
     "declining pays no grain and gains no points");
   assert.equal(previewPlayers[1].supply.food, otherFood,
     "declining gives the other players nothing");
+
+  await ctx.reload();
+  await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+  const fed = await ctx.uiPost("/api/harvest", () => page.locator("#confirm").click());
+  assert.equal(fed.ok, true, fed.text);
+  assert.equal(fed.view.harvest?.phase, "breeding", "feeding proceeds after declining");
+  assert.equal(animalCount(fed.view.harvest.preview.players[0], "boar"), boarsBefore + 1,
+    "feeding keeps the B165 boar");
+  const finished = await finishHarvest(ctx.api, fed.view);
+  assert.equal(finished.harvest ?? null, null, "the harvest finishes");
+  assert.equal(finished.public.players[0].bonus_points ?? 0, 0);
+  assert.equal(animalCount(finished.public.players[0], "boar"), boarsBefore + 1);
+  const loaded = await saveReload(ctx);
+  assert.equal(loaded.public.players[0].bonus_points ?? 0, 0);
+  assert.equal(animalCount(loaded.public.players[0], "boar"), boarsBefore + 1,
+    "save and reload keep the boar after declining C029");
+  assert.deepEqual(errors, []);
+});
+
+test("B165 emptying the last grain field proceeds without the C029 exchange", {
+  timeout: 360000,
+}, async t => {
+  const {ctx, view: offered, cells} = await openB165WithC029(t, 1);
+  const {errors, page} = ctx;
+  const boarsBefore = animalCount(offered.public.players[0], "boar");
+  const otherFood = offered.public.players[1].supply.food;
+  await ctx.reload();
+  await page.locator(`#b165BeforeC098_${cells[0]}`).check();
+  const resolved = await ctx.uiPost("/api/decision",
+    () => page.locator("#acceptCubeCutter").click());
+  assert.equal(resolved.ok, true, resolved.text);
+  assert.equal(resolved.view.decision ?? null, null,
+    "the unavailable C029 exchange does not error or linger");
+  assert.equal(resolved.view.harvest?.phase, "feeding",
+    "the harvest continues directly to feeding");
+  const preview = resolved.view.harvest.preview.players[0];
+  assert.equal(animalCount(preview, "boar"), boarsBefore + 1,
+    "the chosen last grain field still yields its B165 boar");
+  assert.equal(preview.bonus_points ?? 0, 0,
+    "no C029 points are granted after the grain is gone");
+  assert.equal(resolved.view.harvest.preview.players[1].supply.food, otherFood);
+
+  await ctx.reload();
+  await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+  const fed = await ctx.uiPost("/api/harvest", () => page.locator("#confirm").click());
+  assert.equal(fed.ok, true, fed.text);
+  assert.equal(fed.view.harvest?.phase, "breeding", "feeding proceeds after B165 emptied the field");
+  const finished = await finishHarvest(ctx.api, fed.view);
+  assert.equal(finished.harvest ?? null, null, "the harvest finishes");
+  const loaded = await saveReload(ctx);
+  assert.equal(animalCount(loaded.public.players[0], "boar"), boarsBefore + 1,
+    "save and reload keep the B165 boar");
   assert.deepEqual(errors, []);
 });

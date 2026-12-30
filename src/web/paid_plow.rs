@@ -87,6 +87,7 @@ impl HarvestWork {
     ) -> Result<Transition, String> {
         match self {
             Self::Ordinary(_) => Ok(step),
+            Self::B165GrainFields { work, .. } => work.answer_cards(game, step),
             Self::NightSchool(_) => Err("夜学生の収穫では労働を再実行できません。".into()),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
             Self::WaresSalesman {
