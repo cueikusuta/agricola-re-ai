@@ -491,13 +491,16 @@ fn c146_cpu_renovation_waits_for_owner_before_resuming() {
                     .iter()
                     .position(|event| {
                         event.kind == "pending_resolution"
-                            && event.player == Some(1)
-                            && event
-                                .payload
-                                .get("resolution")
-                                .and_then(|res| res.get("kind"))
-                                .and_then(Value::as_str)
-                                == Some("choose_trigger_order")
+                            && matches!(
+                                serde_json::from_value::<crate::engine::RecordedAction>(
+                                    event.payload.clone()
+                                ),
+                                Ok(crate::engine::RecordedAction::PendingResolution {
+                                    player: 1,
+                                    resolution: PendingResolution::ChooseTriggerOrder { .. },
+                                    ..
+                                })
+                            )
                     })
                     .expect("B168 ChooseTriggerOrder must be logged as prefix pause");
                 let claim_idx = trial
@@ -507,13 +510,16 @@ fn c146_cpu_renovation_waits_for_owner_before_resuming() {
                     .iter()
                     .position(|event| {
                         event.kind == "pending_resolution"
-                            && event.player == Some(0)
-                            && event
-                                .payload
-                                .get("resolution")
-                                .and_then(|res| res.get("kind"))
-                                .and_then(Value::as_str)
-                                == Some("claim_placed_resource_pair")
+                            && matches!(
+                                serde_json::from_value::<crate::engine::RecordedAction>(
+                                    event.payload.clone()
+                                ),
+                                Ok(crate::engine::RecordedAction::PendingResolution {
+                                    player: 0,
+                                    resolution: PendingResolution::ClaimPlacedResourcePair { .. },
+                                    ..
+                                })
+                            )
                     })
                     .expect("C146 ClaimPlacedResourcePair must be logged");
                 assert!(
@@ -613,6 +619,28 @@ fn c146_web_b109_c146_a168_legal_flow() {
             .unwrap();
 
         assert!(session.view()["decision"].is_null());
+        if session.pending.is_some() {
+            assert_eq!(session.view()["harvest"]["phase"], "feeding");
+            session
+                .harvest(&json!({
+                    "feeding": {
+                        "priorities": [
+                            "stored_food", "joinery", "pottery", "basketry",
+                            "vegetables", "grain", "sheep", "boar", "cattle"
+                        ],
+                        "preserve_pairs_first": true
+                    }
+                }))
+                .unwrap();
+            if session.view()["harvest"]["phase"] == "breeding" {
+                session
+                    .harvest(&json!({
+                        "breeding": { "births": [], "before_birth": null }
+                    }))
+                    .unwrap();
+            }
+        }
+        assert!(session.pending.is_none());
         assert_eq!(session.game.public.round, 5);
         assert_eq!(stored_pairs(&session.game), vec![(Good::Wood, Good::Stone)]);
         assert_session_replay(&mut session);
