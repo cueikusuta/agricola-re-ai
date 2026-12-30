@@ -55,7 +55,7 @@ fn b167_actual_game(seed: u64) -> Game {
     use crate::cards::{
         verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
     };
-    use crate::engine::{Action, Detail};
+    use crate::engine::Detail;
 
     let b167 = verified_band_b_cards()
         .into_iter()
