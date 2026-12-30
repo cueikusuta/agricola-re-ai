@@ -17791,6 +17791,104 @@ fn c125_real_web_cpu_owner_declines_native_round_opening() {
     replay::assert_session_replay(&mut session);
 }
 
+fn c124_real_web_game() -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("C124").is_some());
+    let mut hands = vec![vec!["C124".into()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C124");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if kind == CardKind::Occupation && seat == 0 {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 124,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap()
+}
+
+#[test]
+fn c124_web_breeding_optional_buy_applies_the_recorded_answer() {
+    let mut game = c124_real_web_game();
+    a129_use_space(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C124".into(),
+        },
+    );
+    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
+    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
+    for round in 2..=4 {
+        a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        a129_use_space(&mut game, 1, Space::Forest, Detail::None);
+        a129_use_space(&mut game, 0, Space::Fishing, Detail::None);
+        if round != 4 {
+            a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
+        }
+    }
+    assert!(game.will_harvest_after_work());
+    let mut base = Session::new(game.config.clone()).unwrap();
+    base.game = game;
+    assert!(base.try_cpu_candidate(&Action {
+        space: Space::ClayPit,
+        detail: Detail::None
+    }));
+    assert_eq!(base.view()["harvest"]["phase"], "feeding");
+    base.harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let decision = base.view()["decision"].clone();
+    assert_eq!(decision["type"], "breeding_optional_buy");
+    assert_eq!(decision["source_card"], "C124");
+    let decision_id = decision["decision_id"].as_u64().unwrap();
+    let mut supplies = Vec::new();
+    for accept in [true, false] {
+        let mut session = base.clone();
+        let saved = session.export_save().unwrap();
+        let mut restored = Session::new(session.game.config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.view()["decision"], decision);
+        session
+            .resolve_decision(&json!({"decision_id": decision_id, "confirmed": accept}))
+            .unwrap();
+        assert_eq!(session.view()["decision"], Value::Null);
+        let preview = match &session.pending {
+            Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => {
+                work.preview(&session.game, Some(feeding)).unwrap()
+            }
+            _ => panic!("C124 breeding buy stage expected"),
+        };
+        session
+            .harvest(&json!({"breeding": BreedingPlan::simple(&preview.players[0])}))
+            .unwrap();
+        assert!(!session.game.has_pending());
+        replay::assert_session_replay(&mut session);
+        supplies.push(session.game.public.players[0].supply.clone());
+    }
+    let accepted = &supplies[0];
+    let declined = &supplies[1];
+    assert_eq!(accepted.food + 2, declined.food, "accepting pays 2 food");
+    assert_eq!(accepted.stone, declined.stone + 2, "accepting buys 2 stone");
+}
+
 #[test]
 fn d027_web_offers_the_optional_retraining_swap_after_renovation() {
     use crate::cards::{card_set_for_game, CardKind};

@@ -11592,7 +11592,25 @@ impl Session {
                                 .resolve_pending_and_resume(PendingResolution::Custom {
                                     payload: json!({ "feeding": feeding, "breeding": breeding }),
                                 })?;
-                        finish_web_followups(&mut next.game, transition)?;
+                        // A recorded C124 breeding-phase answer is resolved by
+                        // the post-step below; do not let the follow-up default
+                        // decline it first.
+                        let keep_breeding_buy = breeding_buy.as_ref().is_some_and(|(card_id, answer)| {
+                            answer.is_some()
+                                && next.game.pending().is_some_and(|pending| {
+                                    pending.player == 0
+                                        && matches!(
+                                            &pending.kind,
+                                            PendingKind::HarvestDecisionWindow(payload)
+                                                if payload.offer.card_id == *card_id
+                                                    && payload.offer.stage
+                                                        == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
+                                        )
+                                })
+                        });
+                        if !keep_breeding_buy {
+                            finish_web_followups(&mut next.game, transition)?;
+                        }
                         next.game
                             .pending()
                             .map_or(Transition::Completed, |pending| {
