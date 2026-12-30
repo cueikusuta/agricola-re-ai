@@ -3,9 +3,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const {test} = require("node:test");
-const {
-  driveUntil, finishHarvestApi, owner, start,
-} = require("./support/verify-batch12.cjs");
+const {driveUntil, start} = require("./support/verify-batch12.cjs");
+const {finishHarvestApi, owner} = require("./support/verify-batch2.cjs");
 
 const summaryPath = process.env.GITHUB_STEP_SUMMARY;
 function diag(line) {
@@ -297,7 +296,13 @@ async function runPositiveCase(t, {players, plowOrder, expectedCandidates}) {
 
   assert.equal(meAfter.supply.wood, before.supply.wood - 1, "wood 1 is paid");
   assert.equal(meAfter.card_points, before.card_points, "printed points are 0");
-  assert.equal(after.decision, null, "current main resolves D001 without a pending choice");
+  if (after.decision !== null) {
+    // Do not lock `decision === null` as the product contract: once D001's
+    // optional zigzag choice/decline UI is wired, answer it here instead.
+    assert.fail(
+      `D001 now presents pending decision ${after.decision.type}; update this fixture to resolve the optional choice`,
+    );
+  }
   assert.equal(after.hand.includes("D001"), false, "D001 leaves seat 0 hand");
   assert.equal(meAfter.played_cards.includes("D001"), false, "D001 does not stay in played area");
   assert.equal(meAfter.farm[0].tile, "Room", "starting room 0 unchanged");
@@ -468,4 +473,10 @@ test("D001 negative: L-shape [1,2,7] with 0 wood rejected", {
   await assertD001Rejected(ctx, view, "L-shape [1,2,7] without wood");
   assert.deepEqual(errors, []);
   diag("NEG_no_wood_pass");
+});
+
+test("D001 optional decision: owner can choose a candidate cell or decline plowing", {
+  todo: "D001 の OnPlayPlowZigzagField は現状 apply_d001_zigzag_plow で最小インデックス候補を自動耕作しており、任意辞退 (D001-declined-plow) と 2 候補時のマス選択 UI が未配線のため未実証",
+}, () => {
+  assert.fail("requires interactive D001 pending choice UI");
 });
