@@ -5,14 +5,8 @@ const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
 const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-// Known gap: A118's fixed 1 wood per harvest field phase works, but the
-// optional "buy up to 2 wood for 1 food each" exchange has no browser
-// control: the harvest feeding form has no A118 input, `feeding_hints`
-// carries no A118 purchase option, and no decision is offered. Enable once
-// the purchase choice is presented.
 test("A118: Treegardener offers the optional 1 food -> 1 wood harvest purchase", {
   timeout: 180000,
-  skip: "A118's optional harvest wood purchase is not presented in the browser (fixed +1 wood only); reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A118", {food: 20});
   const ctx = await start(t, {cardIds: ["A118", "E2E_SETUP_A118"], definitions: {E2E_SETUP_A118: setup}});

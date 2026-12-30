@@ -287,7 +287,34 @@ pub(crate) fn renovation_payment_with_e123_stack(
     selected: Option<&crate::cards::CardSet>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
 ) -> Option<(House, Supply)> {
-    renovation_payment_with_explicit_discount(p, cost_mode, target_house, selected, stacks, None)
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        selected,
+        stacks,
+        None,
+        false,
+    )
+}
+
+/// A123 梁打ち (Frame Builder): quote/pay a renovation that explicitly uses
+/// the printed 1 wood substitution for 2 clay/2 stone.
+pub(crate) fn renovation_payment_with_frame_builder(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        None,
+        stacks,
+        None,
+        true,
+    )
 }
 
 fn renovation_payment_with_explicit_discount(
@@ -297,6 +324,26 @@ fn renovation_payment_with_explicit_discount(
     selected: Option<&crate::cards::CardSet>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
     e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        selected,
+        stacks,
+        e087_choice,
+        false,
+    )
+}
+
+fn renovation_payment_with_explicit_discount_mode(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
+    force_frame_builder: bool,
 ) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
@@ -389,8 +436,8 @@ fn renovation_payment_with_explicit_discount(
             amount,
             due,
             crate::field_sow_occ_ops::FlexibleCostScope::Renovation,
-            selected,
-            false,
+            if force_frame_builder { None } else { selected },
+            force_frame_builder,
         ) {
             if let (Some(original), Some(trial_registry)) = (stacks.as_mut(), trial) {
                 **original = trial_registry;
@@ -932,6 +979,10 @@ pub(crate) struct RenovationTargetQuote {
     pub target: super::RenovationTarget,
     ordinary: Option<ConstructionQuote>,
     wood: Option<ConstructionQuote>,
+    /// Whether the offered `wood` quote is A123's 1-wood substitution for 2
+    /// clay/2 stone (true) rather than B145's wood-for-reed substitution.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    wood_frame_builder: bool,
 }
 
 pub(crate) fn work_renovation_quotes(
@@ -953,10 +1004,16 @@ pub(crate) fn work_renovation_quotes(
                 wood: p.supply.wood - after.wood,
                 ordinary: plain.is_some(),
             };
-            let with_wood = renovation_payment(p, Normal, house, Some(set))
+            let b145_wood = renovation_payment(p, Normal, house, Some(set))
                 .filter(|(_, after)| plain.as_ref().is_none_or(|(_, ordinary)| ordinary != after))
                 .map(|(_, after)| quote(after))
                 .filter(|cost| cost.wood > 0);
+            let a123_wood = renovation_payment_with_frame_builder(p, Normal, house, None)
+                .filter(|(_, after)| plain.as_ref().is_none_or(|(_, ordinary)| ordinary != after))
+                .map(|(_, after)| quote(after))
+                .filter(|cost| cost.wood > 0);
+            let wood_frame_builder = a123_wood.is_some();
+            let with_wood = a123_wood.or(b145_wood);
             let ordinary = plain.map(|(_, after)| ConstructionQuote {
                 material,
                 amount: p.supply.get(material) - after.get(material),
@@ -968,6 +1025,7 @@ pub(crate) fn work_renovation_quotes(
                 target,
                 ordinary,
                 wood: with_wood,
+                wood_frame_builder,
             })
         })
         .collect()
@@ -1536,19 +1594,89 @@ pub(crate) fn renovate_for_action_with_e123_stack(
     requested: Option<super::RenovationTarget>,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
+    renovate_for_action_with_choice(
+        p,
+        set,
+        with_wood,
+        false,
+        requested,
+        stacks,
+    )
+}
+
+/// A123 梁打ち (Frame Builder): renovate using the explicit 1 wood
+/// substitution for 2 clay/2 stone (once per action).
+pub(crate) fn renovate_for_action_with_frame_builder(
+    p: &mut Player,
+    set: &crate::cards::CardSet,
+    with_wood: bool,
+    requested: Option<super::RenovationTarget>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    renovate_for_action_with_choice(
+        p,
+        set,
+        with_wood,
+        true,
+        requested,
+        stacks,
+    )
+}
+
+fn renovate_for_action_with_choice(
+    p: &mut Player,
+    set: &crate::cards::CardSet,
+    with_wood: bool,
+    frame_builder: bool,
+    requested: Option<super::RenovationTarget>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return Err("renovation is forbidden by a played card".into());
     }
-    let (house, supply) = action_renovation_payment_with_e123_stack(
-        p,
-        requested,
-        with_wood.then_some(set),
-        Some(stacks),
-    )
-    .filter(|(_, after)| requested.is_none() || !with_wood || after.wood < p.supply.wood)
-    .ok_or("not enough resources for this renovation target or payment")?;
+    let payment = if frame_builder {
+        action_renovation_payment_frame_builder(p, requested, Some(stacks))
+    } else {
+        action_renovation_payment_with_e123_stack(
+            p,
+            requested,
+            with_wood.then_some(set),
+            Some(stacks),
+        )
+    };
+    let (house, supply) = payment
+        .filter(|(_, after)| {
+            frame_builder || requested.is_none() || !with_wood || after.wood < p.supply.wood
+        })
+        .ok_or("not enough resources for this renovation target or payment")?;
     finish_renovation(p, house, supply);
     Ok(())
+}
+
+fn action_renovation_payment_frame_builder(
+    p: &Player,
+    requested: Option<super::RenovationTarget>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Option<(House, Supply)> {
+    use crate::cards::RenovateCost::Normal;
+    if let Some(target) = requested {
+        return renovation_payment_with_frame_builder(
+            p,
+            Normal,
+            Some(target.house()),
+            stacks,
+        );
+    }
+    let mut stacks = stacks;
+    let default_payment =
+        renovation_payment_with_frame_builder(p, Normal, None, stacks.as_deref_mut());
+    default_payment.or_else(|| {
+        (p.house == House::Wood && renovation_target(p)?.0 == House::Stone)
+            .then(|| {
+                renovation_payment_with_frame_builder(p, Normal, Some(House::Clay), stacks)
+            })
+            .flatten()
+    })
 }
 
 #[cfg(test)]

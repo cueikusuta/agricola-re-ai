@@ -5110,6 +5110,32 @@ impl Game {
                 }
             }
             (
+                PendingKind::A111RoomBuildRoundFood {
+                    source_card,
+                    trigger_round,
+                    good,
+                    amount,
+                    rounds,
+                },
+                PendingResolution::A111RoomBuildRoundFood { accept },
+            ) => {
+                if *accept {
+                    let player = &mut self.public.players[pending.player];
+                    for offset in 1..=*rounds {
+                        let round = (*trigger_round).saturating_add(offset);
+                        player.schedule_round_space_delivery(
+                            round,
+                            source_card,
+                            crate::model::RoundSpacePayload::Good {
+                                good: *good,
+                                amount: *amount,
+                            },
+                        );
+                    }
+                }
+                Ok(())
+            }
+            (
                 PendingKind::SowOneField { options, .. },
                 PendingResolution::SowOneField { option },
             ) => {
