@@ -23,7 +23,8 @@ test("B150: Large-Scale Farmer moves the same worker to Major Improvement and th
   view = await playOccupation(ctx, "B150");
   assert.ok(view.public.players[0].played_cards.includes("B150"));
   view = await driveUntil(api, view,
-    v => v.legal.includes("major_improvement") && v.public.workers_placed[0] === 0 &&
+    v => v.legal.includes("major_improvement") && v.legal.includes("farm_expansion") &&
+      v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
   const workersBefore = view.public.workers_placed[0];
   view = await api("/api/play", {
@@ -76,7 +77,8 @@ test("B150: declining keeps the worker on Major Improvement without paying the m
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet);
   view = await playOccupation(ctx, "B150");
   view = await driveUntil(api, view,
-    v => v.legal.includes("major_improvement") && v.public.workers_placed[0] === 0 &&
+    v => v.legal.includes("major_improvement") && v.legal.includes("farm_expansion") &&
+      v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
   const workersBefore = view.public.workers_placed[0];
   view = await api("/api/play", {

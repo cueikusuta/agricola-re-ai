@@ -26,6 +26,7 @@ test("B152: Junior Artist moves the Day Laborer worker to Lessons for E145 with 
     v => v.legal.includes("day_laborer") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
   const workersBefore = view.public.workers_placed[0];
+  const foodBeforeDayLabor = view.public.players[0].supply.food;
   view = await api("/api/play", {space: "day_laborer", detail: "None"});
   assert.equal(view.decision?.type, "b152_junior_artist", "B152 offers the optional move");
   assert.equal(view.decision?.source_card, "B152");
@@ -45,8 +46,8 @@ test("B152: Junior Artist moves the Day Laborer worker to Lessons for E145 with 
   const after = accepted.view.public.players[0];
   assert.ok(after.played_cards.includes("E145"), "E145 is played through the moved worker");
   assert.equal(after.supply.clay, clayBefore * 2, "E145 doubles the chosen clay stock");
-  assert.equal(after.supply.food, before.supply.food - 2,
-    "the 1-food move and 1-food Lessons fee are paid");
+  assert.equal(after.supply.food, foodBeforeDayLabor + 2 - 1 - 1,
+    "Day Laborer adds 2 food, then the 1-food move and 1-food Lessons fee are paid");
   assert.equal(accepted.view.public.workers_placed[0], workersBefore + 1,
     "the same worker is committed on the target space");
   assert.ok(accepted.view.public.used.includes("lessons"),
@@ -79,6 +80,7 @@ test("B152: declining leaves the Day Laborer worker, food, and hand untouched", 
     v => v.legal.includes("day_laborer") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
   const workersBefore = view.public.workers_placed[0];
+  const foodBeforeDayLabor = view.public.players[0].supply.food;
   view = await api("/api/play", {space: "day_laborer", detail: "None"});
   assert.equal(view.decision?.type, "b152_junior_artist");
   const before = view.public.players[0];
@@ -86,7 +88,8 @@ test("B152: declining leaves the Day Laborer worker, food, and hand untouched", 
   await ctx.reload();
   const declined = await ctx.uiPost("/api/decision", () => page.locator("#b152Decline").click());
   const after = declined.view.public.players[0];
-  assert.equal(after.supply.food, before.supply.food, "declining pays no move or lesson cost");
+  assert.equal(after.supply.food, foodBeforeDayLabor + 2,
+    "declining keeps the Day Laborer 2 food and pays no move or lesson cost");
   assert.equal(after.supply.clay, before.supply.clay);
   assert.ok(!after.played_cards.includes("E145"));
   assert.equal(declined.view.public.workers_placed[0], workersBefore + 1);
