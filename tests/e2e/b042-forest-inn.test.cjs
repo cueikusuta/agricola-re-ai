@@ -6,6 +6,10 @@ const {
   driveUntil, idle, playMinor, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
+// Scope: the owner takes the 9-wood branch of the Forest Inn space through the
+// Web API. The 5-wood/7-wood branches, declining or paying short, the 1-food
+// toll for a non-owner visitor, and choosing the branch in the browser form are
+// not covered by this test.
 test("B042: Forest Inn becomes a shared action space that trades 9 wood for 8 wood and 7 food", {
   timeout: 180000,
 }, async t => {

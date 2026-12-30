@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, idle, playMinor, playOccupation, safe, saveReload, setupOccupation, start,
+  BASE, driveUntil, idle, playMinor, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
 test("B033: Mantlepiece scores one point per remaining round, costs 1 stone, and forbids renovation", {
@@ -38,6 +38,14 @@ test("B033: Mantlepiece scores one point per remaining round, costs 1 stone, and
   assert.equal(view.standings.scores[0].categories.cards, -3, "the printed -3 points apply");
   assert.ok(!view.legal.includes("house_redevelopment"),
     "renovation is no longer offered once the Mantlepiece is in play");
+  // The clay house and the stone in supply would allow the second renovation,
+  // so the refusal comes from B033 rather than from missing materials.
+  const renovate = await ctx.page.request.post(new URL("/api/play", BASE).href, {
+    data: {space: "house_redevelopment", detail: {Renovate: {bonus_improvement: null, instant_bake: 0, pastures: []}}},
+  });
+  assert.equal(renovate.ok(), false, "the renovation action is rejected");
+  assert.match(await renovate.text(), /renovation is forbidden by a played card/);
+  assert.equal(view.public.players[0].house, "clay", "the house stays clay");
 
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("B033"));

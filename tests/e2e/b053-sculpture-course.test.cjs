@@ -24,16 +24,27 @@ test("B053: Sculpture Course offers an optional stone/wood exchange at the end o
   let view = await playOccupation(ctx, "E2E_SETUP_B053");
   view = await driveUntil(api, view,
     v => v.legal.includes("meeting_place") && v.public.workers_placed[0] === 0, safe);
+  assert.ok(![4, 7, 9, 11, 13, 14].includes(view.public.round),
+    `B053 is played in a non-harvest round (round ${view.public.round})`);
   view = await playMinor(ctx, "B053");
   assert.ok(view.public.players[0].played_cards.includes("B053"));
   assert.equal(view.public.players[0].supply.grain, 1, "pays 1 grain");
 
   const round = view.public.round;
+  const quiet = ["clay_pit", "reed_bank", "hollow", "forest", "copse", "grove", "meeting_place"];
+  let before = null;
   for (let step = 0; step < 30 && view.public.round === round && !view.decision; step++) {
-    const action = safe(view);
-    assert.ok(action, `no safe action at round ${round}`);
-    view = await api("/api/play", {space: action[0], detail: action[1]});
+    const space = quiet.find(id => view.legal.includes(id));
+    assert.ok(space, `no quiet action left at round ${round}`);
+    const supply = view.public.players[0].supply;
+    before = {food: supply.food, stone: supply.stone};
+    view = await api("/api/play", {space, detail: "None"});
   }
+  assert.equal(view.public.round, round + 1, "the quiet action ended the round");
+  assert.ok(!view.harvest, "round 2 ends without a harvest");
+  const after = view.public.players[0].supply;
+  assert.equal(after.stone, before.stone - 1, "1 stone left the supply at the round end");
+  assert.equal(after.food, before.food + 4, "4 food arrived without a decision");
   assert.ok(view.decision, "an optional exchange decision is offered at the round end");
   assert.deepEqual(errors, []);
 });
