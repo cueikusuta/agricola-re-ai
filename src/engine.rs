@@ -4487,6 +4487,7 @@ impl Game {
         // post-play offer path.
         if (allow_pause || matches!(resolution, WorkResolution::LiveWebRoundBoundary))
             && next.pending.is_none()
+            && next.validate_action(&action).is_ok()
         {
             let new_occupation = match &action.detail {
                 Detail::PlayOccupation { card_id }

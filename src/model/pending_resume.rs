@@ -4021,6 +4021,9 @@ impl Game {
                     player.supply.pay(cost_good, cost_amount)?;
                     player.supply.gain(Good::Food, food_gain);
                 }
+                if let Some(deferred) = offer.get("b109_deferred").cloned() {
+                    self.resume_occupation_after_b109(&deferred)?;
+                }
                 Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
