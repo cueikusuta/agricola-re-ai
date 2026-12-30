@@ -113,6 +113,47 @@ mod tests {
         (game, hands)
     }
 
+    /// True when `id` names a card of `cards` whose definition kind is
+    /// `Occupation` (locates occupation slots in fixture hands).
+    fn is_occupation(cards: &crate::cards::CardSet, id: &str) -> bool {
+        cards.definition(id).is_some_and(|def| def.kind == CardKind::Occupation)
+    }
+
+    /// Same as [`game_with_seed`], but guarantees B109 is in player 0's hand:
+    /// the fixture hand lists the first six occupations of the pool (canonical
+    /// order starting at A085) and B109 sits far later, so the last occupation
+    /// slot is swapped for B109 (`other_occ`, the first playable occupation,
+    /// is unaffected). Hands are game setup recorded in the event log, so the
+    /// replay verification can reconstruct the deal — unlike placing B109
+    /// directly into the played area after the fact.
+    fn game_with_seed_b109_in_p0_hand(players: usize, seed: u64) -> (Game, Vec<Vec<String>>) {
+        let cards = card_set_for_game(players, true);
+        assert!(
+            cards.definition("B109").is_some(),
+            "B109 must be in the {players}-player card pool"
+        );
+        let mut hands = e105_hands(players);
+        if !hands[0].iter().any(|card| card == "B109") {
+            let last_occupation = hands[0]
+                .iter()
+                .rposition(|card| card.as_str() != "E105" && is_occupation(&cards, card))
+                .expect("the fixture hand must contain occupations");
+            hands[0][last_occupation] = "B109".to_owned();
+        }
+        let game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                seed,
+                additional_action_space_enabled: false,
+                players,
+            },
+            cards,
+            hands.clone(),
+            0,
+        )
+        .expect("game setup with E105 and B109 in hand must succeed");
+        (game, hands)
+    }
+
     /// Advances the current round using safe base/accumulating spaces
     /// (such as TravelingPlayers/Fishing/DayLaborer for food and Forest/ClayPit/
     /// ReedBank/Grove/Hollow for resources) until `game.public.round >= stop_round`,
@@ -1104,11 +1145,25 @@ mod tests {
     #[test]
     fn e105_on_play_with_b109_in_play_confirmed_resolves_both_decisions_in_order() {
         // PR #3688 P1 regression (confirmed composite path): confirming the
-        // B109 offer (pay 1 wood, gain 1 food for the 1 prior occupation)
-        // must hand the typed queue to the PostWork resume, which opens
-        // E105's ChooseGain for its recorded owner; the Lessons work step
-        // then completes exactly once and the whole flow replays.
-        let (mut game, hands) = game_with_seed(2, 21);
+        // B109 offer (pay 1 wood, gain 1 food per occupation already in play:
+        // the round-1 occupation AND B109 itself, which is also an occupation
+        // — see b109_paper_maker_offers_wood_for_food_per_existing_occupation
+        // and the ledger row B109 「自分の前にある職業カード1枚につき」) must
+        // hand the typed queue to the PostWork resume, which opens E105's
+        // ChooseGain for its recorded owner; the Lessons work step then
+        // completes exactly once and the whole flow replays.
+        //
+        // This test keeps the save/load/replay verification, so B109 enters
+        // play as a real recorded action instead of a fixture edit: a direct
+        // `place_card_in_play`/supply overwrite leaves every later event's
+        // prestate hash unreconstructible from the log, and `Game::load_json`
+        // rejects the save with "replay prestate hash mismatch". B109 is
+        // therefore dealt to player 0's hand by the setup fixture and played
+        // as the 2nd occupation on Lessons in Round 2; E105 follows as the
+        // 3rd occupation in Round 3 (the Lessons fee stays a flat 1 food),
+        // reproducing the decline sibling's B109 trigger state: B109 in
+        // play, 2 occupations counted, 1 wood affordable.
+        let (mut game, hands) = game_with_seed_b109_in_p0_hand(2, 21);
         let play_ctx = CardPlayContext::for_seat(&game.card_set.definitions, &game.public, 0);
         let other_occ = hands[0]
             .iter()
@@ -1127,6 +1182,9 @@ mod tests {
             })
             .cloned()
             .expect("need another playable free occupation");
+        // R1: P0 plays other_occ on Lessons (1st occupation, 0 fee); the
+        // round completes with safe base spaces (P1 Forest/ClayPit, P0 a food
+        // space), leaving P0 at least the 2 food the two fees need.
         game.apply(act(
             Space::Lessons,
             Detail::PlayOccupation { card_id: other_occ },
@@ -1135,12 +1193,42 @@ mod tests {
         advance_rounds_feeding(&mut game, 2);
         assert_eq!(game.public.round, 2);
         assert_eq!(game.public.active_player, 0);
+        let food_r2 = game.public.players[0].supply.get(Good::Food);
+        assert!(food_r2 >= 2, "Round 2 must afford both Lessons fees");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
 
-        place_card_in_play(&mut game, 0, "B109");
-        game.public.players[0].supply.set(Good::Wood, 1);
-        game.public.players[0].supply.set(Good::Food, 2);
-        game.validate().expect("B109 fixture must validate");
+        // R2 action 1: P0 plays B109 as the 2nd occupation (1 food fee). The
+        // offer scan skips the card being played, so no B109 pause here.
+        game.apply(act(
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "B109".into(),
+            },
+        ))
+        .expect("playing B109 as the 2nd occupation must succeed");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "B109"));
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_r2 - 1);
 
+        // P1 takes two non-wood spaces (ClayPit, ReedBank); P0's 2nd R2
+        // action takes Forest so the B109 offer (pay 1 wood) is affordable
+        // in Round 3. Hand turns alternate, so Forest must come before
+        // ReedBank: after P1's ClayPit it is P0's turn.
+        game.apply(act(Space::ClayPit, Detail::None)).unwrap();
+        let wood_before_forest = game.public.players[0].supply.get(Good::Wood);
+        game.apply(act(Space::Forest, Detail::None)).unwrap();
+        game.apply(act(Space::ReedBank, Detail::None)).unwrap();
+        let wood_r3 = game.public.players[0].supply.get(Good::Wood);
+        assert_eq!(wood_r3, wood_before_forest + 3);
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.active_player, 0);
+
+        // R3 action 1: P0 plays E105 on Lessons (3rd occupation, 1 food fee).
+        // B109 is in play and the wood offer is affordable, so the B109 offer
+        // pauses first with E105's ChooseGain queued behind it.
+        let stone_r3 = game.public.players[0].supply.get(Good::Stone);
         let tr = game
             .apply_with_decisions(act(
                 Space::Lessons,
@@ -1153,7 +1241,10 @@ mod tests {
             panic!("expected B109 pause first, got {tr:?}");
         };
         assert!(b109_pending.is_b109_occupation_offer());
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 2);
+        // The R2 B109 fee and the R3 Lessons fee were each paid and E105's
+        // fixed +1 food landed once: one less food than Round 2 started with.
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_r2 - 1);
+        let food_at_pause = game.public.players[0].supply.get(Good::Food);
         // The queued choice behind B109 carries owner + firing receipt.
         let queued = crate::pending::queued_on_play_choices(&b109_pending.context)
             .expect("queued on-play choices must parse");
@@ -1162,7 +1253,8 @@ mod tests {
         assert_eq!(queued[0].source_card, "E105");
         assert_eq!(queued[0].options.len(), 4);
 
-        // Confirm B109: pays the wood, gains 1 food, then opens E105.
+        // Confirm B109: pays the wood, gains 2 food (the 2 occupations
+        // already in play: other_occ AND B109 itself), then opens E105.
         let next_tr = game
             .resolve_pending_and_resume(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed": true}),
@@ -1176,8 +1268,11 @@ mod tests {
             PendingKind::ChooseGain { source_card, .. } if source_card == "E105"
         ));
         assert_eq!(e105_pending.player, 0);
-        assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_r3 - 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_at_pause + 2
+        );
 
         let done = game
             .resolve_pending_and_resume(PendingResolution::ChooseGain {
@@ -1193,9 +1288,12 @@ mod tests {
             .iter()
             .any(|c| c == "E105"));
         assert!(game.public.used.contains(&Space::Lessons));
-        assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
-        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_r3 - 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), stone_r3 + 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_at_pause + 2
+        );
         game.validate().expect("post B109+E105 state must validate");
         assert_save_load_and_replay(&game, &hands);
     }
@@ -1336,6 +1434,12 @@ mod tests {
 
         // Player 1 picks food: dairy chain ends (owner cattle granted by
         // the handler) and the queued E105 choice opens for player 0.
+        // Unlike the E167 scenario fixtures, this test never zeroes
+        // supplies, so seat 1 still holds the engine's initial 3 food
+        // (docs/design.md: start player 2, other players 3). The dairy
+        // choice must add exactly +2 on top of that base.
+        let food_p1_before_dairy = game.public.players[1].supply.get(Good::Food);
+        assert_eq!(food_p1_before_dairy, 3);
         let next_tr = game
             .resolve_pending_and_resume(PendingResolution::Custom {
                 payload: serde_json::json!({"good": Good::Food, "amount": 2}),
@@ -1349,7 +1453,10 @@ mod tests {
             PendingKind::ChooseGain { source_card, .. } if source_card == "E105"
         ));
         assert_eq!(e105_pending.player, 0);
-        assert_eq!(game.public.players[1].supply.get(Good::Food), 2);
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            food_p1_before_dairy + 2
+        );
 
         let done = game
             .resolve_pending_and_resume(PendingResolution::ChooseGain {
@@ -1363,7 +1470,12 @@ mod tests {
         assert!(game.public.used.contains(&Space::Lessons));
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Food), 4);
-        assert_eq!(game.public.players[1].supply.get(Good::Food), 2);
+        // The final E105 ChooseGain (Stone) must leave player 1's dairy
+        // gain untouched.
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            food_p1_before_dairy + 2
+        );
         game.validate().expect("post dairy+E105 state must validate");
     }
 
