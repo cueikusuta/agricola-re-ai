@@ -2149,6 +2149,17 @@ if(decision.type==="sow_one_field"){
       const gain=definition?.effects?.find(e=>e.OnPlayChoiceGain)?.OnPlayChoiceGain;
       const choice=document.createElement("select");choice.className="b152Choice";
       for(const [index,option] of (gain?.options||[]).entries()){const o=document.createElement("option");o.value=String(index);o.textContent=(goods[option.good]||option.good)+option.amount;choice.append(o);}
+      extra.append(choice);return;
+     }
+     const optionalChoices={
+      B113:["食料1を払って麦1","食料3を払って野菜1"],
+      B141:["レンガ0を払って麦1","レンガ1を払って麦2","レンガ3を払って麦3"],
+      C085:["麦1・食料2を払って住居枠を得る"],
+     }[sel.value];
+     if(optionalChoices){
+      const choice=document.createElement("select");choice.className="b152Choice";
+      const skip=document.createElement("option");skip.value="";skip.textContent="追加の支払いをせず職業を出す";choice.append(skip);
+      for(const [index,label] of optionalChoices.entries()){const o=document.createElement("option");o.value=String(index);o.textContent=label;choice.append(o);}
       extra.append(choice);
      }
     };
@@ -2165,7 +2176,7 @@ if(decision.type==="sow_one_field"){
       detail={PlayOccupationWithRoundSpaces:{card_id:sel.value,rounds:values}};
      }else{
       const choice=extra.querySelector(".b152Choice");
-      if(choice)detail={PlayOccupationChoice:{card_id:sel.value,option:Number(choice.value)}};
+      if(choice&&choice.value!=="")detail={PlayOccupationChoice:{card_id:sel.value,option:Number(choice.value)}};
      }
      request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space,detail});
     };
