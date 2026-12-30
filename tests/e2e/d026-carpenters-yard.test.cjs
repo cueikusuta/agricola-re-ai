@@ -9,7 +9,6 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("D026: Carpenter's Yard lets Joinery and Well be built with a Minor Improvement action", {
   timeout: 300000,
-  todo: "D026 で Meeting Place から家具製作所/井戸を建てる選択が Web フォームに出ず、PlayMinor も unknown card で拒否される",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D026");
   const ctx = await start(t, {players: 2, cardIds: ["D026", "E2E_SETUP_D026"], definitions: {E2E_SETUP_D026: setup}});

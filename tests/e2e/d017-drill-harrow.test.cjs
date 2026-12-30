@@ -9,7 +9,6 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("D017: Drill Harrow offers an optional pay-3-food plow before an unconditional Sow", {
   timeout: 300000,
-  todo: "種まき前の D017 任意選択（食料3で畑1を耕す）が提示されず、3食料を自動で支払って耕してしまう",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D017");
   const ctx = await start(t, {players: 2, cardIds: ["D017", "E2E_SETUP_D017"], definitions: {E2E_SETUP_D017: setup}});

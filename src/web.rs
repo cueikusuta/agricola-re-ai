@@ -4388,6 +4388,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C114", "space_return_or_place_exchange")
             | ("C036", "space_return_or_place_exchange")
             | ("C102", "space_return_or_place_exchange")
+            | ("D019", "space_return_or_place_exchange")
             | ("C082", "optional_multi_exchange")
             | ("C168", "c168_day_laborer_animals")
     ) {
@@ -4425,6 +4426,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "gain_animal": payload.get("gain_animal"),
         "gain_bonus_points": payload.get("gain_bonus_points"),
         "is_extra_good": payload.get("is_extra_good"),
+        "plow_fields": payload.get("plow_fields"),
     }))
 }
 
@@ -8978,14 +8980,18 @@ impl Session {
                     amount,
                     cost,
                     ..
-                } if pending.player == 0 && matches!(source_card.as_str(), "A091" | "B091") => json!({
-                    "type": "farmland_plow",
-                    "decision_id": pending.id,
-                    "source_card": source_card,
-                    "valid_sites": valid_sites,
-                    "amount": amount,
-                    "cost": cost,
-                }),
+                } if pending.player == 0
+                    && matches!(source_card.as_str(), "A091" | "B091" | "D020") =>
+                {
+                    json!({
+                        "type": "farmland_plow",
+                        "decision_id": pending.id,
+                        "source_card": source_card,
+                        "valid_sites": valid_sites,
+                        "amount": amount,
+                        "cost": cost,
+                    })
+                }
                 PendingKind::Custom { .. } if a092_offer(pending, pending.id).is_some() => {
                     a092_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -10234,7 +10240,6 @@ impl Session {
         &self,
         candidates: &[Improvement],
     ) -> std::collections::BTreeMap<Improvement, Vec<u32>> {
-        use crate::alt_action_access::MajorBoardRow;
         use crate::model::{CostSubstitutionEntry, CostSubstitutionPlan, CostSubstitutionScope};
 
         let owner = &self.game.public.players[0];
@@ -10246,7 +10251,6 @@ impl Session {
         candidates
             .iter()
             .copied()
-            .filter(|&item| MajorBoardRow::of(item) == MajorBoardRow::Lower)
             .filter_map(|item| {
                 // Meeting Place's existing purchase uses via_minor=true and
                 // no space-scoped argument. Quote that same cost on the payer.
@@ -12004,6 +12008,29 @@ impl Session {
         }
         if projection.pending().is_some_and(|pending| {
             pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::PlowFields { source_card, .. } if source_card == "D020"
+                )
+        }) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("折り返し鋤の追加耕作を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|pending| {
+            pending.player == 0
                 && crate::cards::per_card_generated::c080::web_sequence_pending(
                     &projection,
                     pending,
@@ -12055,7 +12082,10 @@ impl Session {
                             | "farmland_trigger_order"
                     )
                 ) || (value["type"] == "farmland_plow"
-                    && matches!(value["source_card"].as_str(), Some("C019" | "A018")))
+                    && matches!(
+                        value["source_card"].as_str(),
+                        Some("C019" | "D020" | "A018")
+                    ))
             })
         {
             // The probe omits events for previews; rebuild the staged
@@ -14599,7 +14629,7 @@ impl Session {
             return Err("the pending decision does not belong to the human player".into());
         }
         if matches!(&pending.kind, PendingKind::PlowFields { source_card, .. }
-            if matches!(source_card.as_str(), "A091" | "B091"))
+            if matches!(source_card.as_str(), "A091" | "B091" | "D020"))
         {
             check_construction_id(input, pending.id)?;
             let PendingKind::PlowFields {

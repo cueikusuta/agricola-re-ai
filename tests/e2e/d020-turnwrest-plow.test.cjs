@@ -9,7 +9,6 @@ const {plainOccupation, richSetup} = require("./support/verify-batch19.cjs");
 
 test("D020: Turnwrest Plow offers optional extra plows from its two field tiles", {
   timeout: 300000,
-  todo: "農地使用後の D020 任意追加耕作（最大2枚）が提示されず、カード上の畑2枚を自動で耕してしまう",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D020");
   const ctx = await start(t, {
