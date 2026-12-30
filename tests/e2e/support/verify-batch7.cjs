@@ -41,14 +41,17 @@ function animalCount(player, species) {
 async function finishHarvest(api, view) {
   let current = view;
   while (current.harvest) {
+    const stage = typeof current.harvest.decision_id === "number"
+      ? {decision_id: current.harvest.decision_id, cube_cutter: true}
+      : {};
     if (current.harvest.phase === "feeding") {
-      current = await api("/api/harvest", {feeding: FEED});
+      current = await api("/api/harvest", {...stage, feeding: FEED});
     } else if (current.harvest.phase === "breeding") {
       const player = current.public.players[0];
       const births = ["sheep", "boar", "cattle"]
         .filter(species => animalCount(player, species) >= 2)
         .map(species => ({species, destination: "Discard"}));
-      current = await api("/api/harvest", {breeding: {births}});
+      current = await api("/api/harvest", {...stage, breeding: {births}});
     } else {
       throw new Error(`unexpected harvest phase ${current.harvest.phase}`);
     }
