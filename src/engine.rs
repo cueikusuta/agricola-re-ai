@@ -4491,6 +4491,7 @@ impl Game {
         // post-play offer path.
         if (allow_pause || matches!(resolution, WorkResolution::LiveWebRoundBoundary))
             && next.pending.is_none()
+            && !B109_PRE_OFFER_VALIDATION.with(|flag| flag.get())
         {
             let new_occupation = match &action.detail {
                 Detail::PlayOccupation { card_id }
@@ -4534,16 +4535,12 @@ impl Game {
                         if food_gain > 0
                             && next.public.players[player].supply.get(give) >= give_amount
                         {
-                            let legal = if B109_PRE_OFFER_VALIDATION.with(|flag| flag.get()) {
-                                false
-                            } else {
-                                B109_PRE_OFFER_VALIDATION.with(|flag| {
-                                    flag.set(true);
-                                    let legal = next.validate_action(&action).is_ok();
-                                    flag.set(false);
-                                    legal
-                                })
-                            };
+                            let legal = B109_PRE_OFFER_VALIDATION.with(|flag| {
+                                flag.set(true);
+                                let legal = next.validate_action(&action).is_ok();
+                                flag.set(false);
+                                legal
+                            });
                             if !legal {
                                 return Err("illegal occupation play cannot offer B109".into());
                             }
