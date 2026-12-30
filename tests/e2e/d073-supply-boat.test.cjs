@@ -10,7 +10,6 @@ const {
 // grain or 3 food for 1 vegetable.
 test("D073: using Fishing offers the optional grain/vegetable purchase", {
   timeout: 300000,
-  todo: "漁の after-worker SpendResource オファーが Web で提示されず decision null のまま（1食料→小麦1／3食料→野菜1を購入できない）",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D073");
   const ctx = await start(t, {

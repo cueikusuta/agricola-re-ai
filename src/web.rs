@@ -4391,6 +4391,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("D019", "space_return_or_place_exchange")
             | ("C082", "optional_multi_exchange")
             | ("C168", "c168_day_laborer_animals")
+            | ("D138", "animal_space_leave_one")
     ) {
         return None;
     }
@@ -5047,7 +5048,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         optional,
     } = &decision.kind
     {
-        if source_card == "E054" {
+        if matches!(source_card.as_str(), "E054" | "D039" | "D073" | "D137") {
             return Some(json!({
                 "type": "spend_resource",
                 "player": 0,
@@ -6268,6 +6269,18 @@ fn finish_ordinary_harvest_before_final_bonus(
             || pending.is_d132_exemption_offer()
             || pending.is_e027_after_harvest_deposit()
             || pending.c071_sow_options().is_some()
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::HarvestDecisionWindow(payload)
+                        if payload.offer.card_id == "D129"
+                ))
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::SpendResource { source_card, optional: true, .. }
+                        if matches!(source_card.as_str(), "D039" | "D073" | "D137")
+                ))
             || pending.d115_sow_options().is_some()
             || crate::round_boundary::is_c125_night_placement(pending)
             || (pending.player == 0
@@ -6407,6 +6420,18 @@ pub(crate) fn finish_web_followups(
                         if matches!(source_card.as_str(), "A091" | "B091")
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::SpendResource { source_card, optional: true, .. }
+                        if matches!(source_card.as_str(), "D039" | "D073" | "D137")
+                ))
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::HarvestDecisionWindow(payload)
+                        if payload.offer.card_id == "D129"
+                ))
             || (pending.player == 0
                 && matches!(
                     &pending.kind,
@@ -9320,6 +9345,21 @@ impl Session {
                 }
                 PendingKind::HarvestDecisionWindow(payload)
                     if pending.player == 0
+                        && payload.offer.card_id == "D129"
+                        && payload.offer.stage == HarvestSubStage::FieldPhase =>
+                {
+                    json!({
+                        "type": "d129_harvest_offer",
+                        "player": 0,
+                        "source_card": "D129",
+                        "decision_id": pending.id,
+                        "follow_up_choices": payload.follow_up_choices,
+                        "valid_room_sites": payload.valid_room_sites,
+                        "valid_stable_sites": payload.valid_stable_sites,
+                    })
+                }
+                PendingKind::HarvestDecisionWindow(payload)
+                    if pending.player == 0
                         && payload.offer.card_id == "C113"
                         && payload.offer.stage == HarvestSubStage::PostHarvestPurchase =>
                 {
@@ -9805,7 +9845,8 @@ impl Session {
                                         )
                                 )
                             }),
-                        crate::engine::AnytimePayload::Simple => self
+                        crate::engine::AnytimePayload::Simple
+                        | crate::engine::AnytimePayload::PlaceGoodOnCard { .. } => self
                             .game
                             .card_set
                             .definition(card_id)
@@ -9820,6 +9861,7 @@ impl Session {
                                                 | crate::cards::AnytimeActionKind::TakeCardCounterToSupply { .. }
                                                 | crate::cards::AnytimeActionKind::GrantCardCounterForSow { .. }
                                                 | crate::cards::AnytimeActionKind::FarmExchange(_)
+                                                | crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain { .. }
                                         )
                                 )
                             }),
@@ -11286,12 +11328,15 @@ impl Session {
                 && (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. }
                         if matches!(source_card.as_str(), "A086" | "C073" | "E122" | "E163" | "B156"))
                     || matches!(&p.kind, PendingKind::SpendResource { source_card, .. }
-                        if matches!(source_card.as_str(), "A040" | "E054"))
+                        if matches!(source_card.as_str(), "A040" | "E054" | "D039" | "D073" | "D137"))
                     || matches!(&p.kind, PendingKind::BakeBread { source_card, .. }
                         if source_card == "C107")
                     || p.is_e082_exchange_offer()
                     || matches!(&p.kind, PendingKind::Custom { source_card, payload }
-                        if source_card == "C056" && payload["type"] == "c056_stable_cost_choice")));
+                        if (source_card == "C056" && payload["type"] == "c056_stable_cost_choice")
+                            || (source_card == "D138"
+                                && payload.get("action").and_then(Value::as_str)
+                                    == Some("animal_space_leave_one")))));
         if optional_card_choice {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -13843,6 +13888,50 @@ impl Session {
             next.game
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: json!({"plantings":plantings}),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+            if payload.offer.card_id == "D129"
+                && payload.offer.stage == HarvestSubStage::FieldPhase)
+        {
+            use crate::harvest_window_and_adjacency::{
+                HarvestDecisionChoice, HarvestFollowUpAction,
+            };
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の材木の名手の選択ではありません。".into());
+            }
+            let accept = input
+                .get("d129_accept")
+                .and_then(Value::as_bool)
+                .ok_or("木材を捨てて建設するか、辞退してください。")?;
+            let (chosen_follow_up, sites) = if accept {
+                let follow_up = match input.get("d129_follow_up").and_then(Value::as_str) {
+                    Some("build_stables") => HarvestFollowUpAction::BuildStables,
+                    Some("build_room") => HarvestFollowUpAction::BuildRoom,
+                    _ => return Err("厩または木の部屋の建設を選んでください。".into()),
+                };
+                let sites: Vec<usize> = serde_json::from_value(
+                    input.get("sites").cloned().unwrap_or_else(|| json!([])),
+                )
+                .map_err(|e| format!("invalid sites: {e}"))?;
+                (Some(follow_up), sites)
+            } else {
+                (None, Vec::new())
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice: if accept {
+                        HarvestDecisionChoice::Accept
+                    } else {
+                        HarvestDecisionChoice::Decline
+                    },
+                    chosen_follow_up,
+                    sites,
                 })?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;

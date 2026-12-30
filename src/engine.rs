@@ -5177,7 +5177,26 @@ impl Game {
                                     if source_card == "B108"
                             ))
                         || (pending.player == 0
-                            && crate::round_boundary::is_breeding_optional_buy_offer(pending)))
+                            && crate::round_boundary::is_breeding_optional_buy_offer(pending))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::HarvestDecisionWindow(payload)
+                                    if payload.offer.card_id == "D129"
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::SpendResource { source_card, optional: true, .. }
+                                    if matches!(source_card.as_str(), "D039" | "D073" | "D137")
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::Custom { payload, .. }
+                                    if payload.get("action").and_then(serde_json::Value::as_str)
+                                        == Some("animal_space_leave_one")
+                            )))
                 {
                     return Ok(current);
                 }
@@ -5288,7 +5307,7 @@ impl Game {
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::SpendResource { source_card, optional: true, .. }
-                                if source_card == "E054"
+                                if matches!(source_card.as_str(), "E054" | "D039" | "D073" | "D137")
                         ))
                     // E082 不当利得: the optional post-Day-Laborer exchange is
                     // presented to the human owner.
@@ -5416,6 +5435,27 @@ impl Game {
                         )
                         && pending.context.get("type").and_then(serde_json::Value::as_str)
                             == Some("after_worker_optional_bundle_gain")))
+                    // D039 トリュフスライサー / D073 補給ボート / D137 交易教師: the
+                    // optional after-worker purchases are presented to the human
+                    // owner instead of being auto-declined.
+                    // D138 動物好き: the optional leave-one-animal choice stays
+                    // open for the human owner.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if source_card == "D138"
+                                    && payload.get("action").and_then(serde_json::Value::as_str)
+                                        == Some("animal_space_leave_one")
+                        ))
+                    // D129 材木の名手: the harvest-entry Build Stables / Build
+                    // Wood Rooms offer is the human owner's choice.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::HarvestDecisionWindow(payload)
+                                if payload.offer.card_id == "D129"
+                        ))
             {
                 return Ok(step);
             }
