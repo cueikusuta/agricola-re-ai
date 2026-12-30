@@ -88,7 +88,8 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    cord_maker_offer, dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
+    c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer, cord_maker_offer,
+    dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
     dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions,
     dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,

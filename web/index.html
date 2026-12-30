@@ -2395,9 +2395,11 @@ if(decision.type==="sow_one_field"){
    };
    $("actions").append(bake);
   }
-  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
-  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,baking_sources:null});
-  $("actions").append(decline);
+  if(decision.optional!==false){
+   const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,baking_sources:null});
+   $("actions").append(decline);
+  }
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);

@@ -382,9 +382,13 @@ impl Game {
                     PendingResolution::BeforeWorkerExchange { .. },
                 ) => {
                     source_card == "D066"
-                        && matches!(&pending.continuation,
+                        && (matches!(&pending.continuation,
                     crate::pending::Continuation::BeforeWork { completion, .. }
                         if completion.action.space == space)
+                            || (pending.context.get("c025_before_bake").is_some()
+                                && matches!(&pending.continuation,
+                                    crate::pending::Continuation::PostWork { completion, .. }
+                                        if completion.action.space == space)))
                 }
                 _ => false,
             })
@@ -1035,8 +1039,25 @@ impl Game {
         // child concerns one effect; its card position is NOT the position
         // from which regular post-work scanning should restart.
         order.effects.drain(..consumed);
-        child.context["ordered_effects"] =
-            serde_json::to_value(order).map_err(|e| e.to_string())?;
+        let order_val = serde_json::to_value(order).map_err(|e| e.to_string())?;
+        let is_c025_child = child.context.get("c025_before_bake").is_some()
+            || child.context.get("c025_must_bake").is_some()
+            || matches!(
+                &child.kind,
+                PendingKind::GrantedAction { source_card, .. } if source_card == "C025"
+            );
+        if is_c025_child {
+            child.context["c025_outer_ordered_effects"] = order_val;
+        } else {
+            child.context["ordered_effects"] = order_val;
+        }
+        for key in ["c025_parent_resume", "c025_outer_ordered_effects"] {
+            if let Some(val) = pending.context.get(key) {
+                if child.context.get(key).is_none() {
+                    child.context[key] = val.clone();
+                }
+            }
+        }
         child.id = self.next_decision_id;
         self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
         child.continuation = pending.continuation.clone();
@@ -3201,6 +3222,236 @@ impl Game {
         crate::other_player_interrupt_t3_ops::a156_buy_from_space(
             owner_slot, actor_slot, actor, owner_seat, space,
         )?;
+        Ok(())
+    }
+
+    fn apply_c025_bake_grant(
+        &mut self,
+        pending: &PendingDecision,
+        trigger_space: Space,
+        detail: Option<&crate::engine::Detail>,
+    ) -> Result<(), String> {
+        let Some(detail) = detail else {
+            if pending.context["c025_must_bake"] == true {
+                return Err(
+                    "C025 Bake Bread is mandatory after accepting a pre-bake effect".into(),
+                );
+            }
+            return Ok(());
+        };
+        let crate::engine::Detail::BakeWithSources { baking } = detail else {
+            return Err("C025 baking requires typed allocation".into());
+        };
+        if baking.is_empty() {
+            return Err("C025 baking requires at least one grain".into());
+        }
+        let crate::pending::Continuation::PostWork {
+            player,
+            resume: parent_resume,
+            completion,
+        } = &pending.continuation
+        else {
+            return Err("C025 baking requires a post-work continuation".into());
+        };
+        let mut next = self.clone();
+        let family = next.public.players[*player].family;
+        let extra_accum = u32::from(
+            !parent_resume.space_applied
+                && next.public.space_occupant_owner.get(&trigger_space) != Some(player),
+        );
+        next.apply_before_bake_gains_with_extra(*player, extra_accum)?;
+        crate::engine::bake_registered_sources(
+            next.card_set.card_set(),
+            &mut next.public.players[*player],
+            baking,
+        )?;
+        crate::card_events::settle_family_growth(&mut next, *player, family)?;
+        let parent_value = serde_json::to_value(parent_resume).map_err(|e| e.to_string())?;
+        let attach_child = |next: &mut Game,
+                            step: crate::pending::ChainStep,
+                            mut child: Box<PendingDecision>|
+         -> Result<(), String> {
+            let after_pos = child
+                .context
+                .get("card_index")
+                .and_then(|v| v.as_u64())
+                .zip(child.context.get("effect_index").and_then(|v| v.as_u64()))
+                .map(|(ci, ei)| crate::pending::ChainPosition {
+                    card_index: ci as usize,
+                    effect_index: ei as usize,
+                })
+                .ok_or_else(|| "C025 bake child pause without chain position".to_string())?;
+            let phase = match child.context.get("phase").and_then(|v| v.as_str()) {
+                Some("After") => crate::card_events::TriggerPhase::After,
+                _ => crate::card_events::TriggerPhase::Interrupt,
+            };
+            child.context["c025_parent_resume"] = parent_value.clone();
+            child.id = next.next_decision_id;
+            next.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+            child.continuation = crate::pending::Continuation::PostWork {
+                player: *player,
+                resume: crate::pending::PostWorkResume {
+                    step,
+                    phase,
+                    after: after_pos,
+                    space_applied: parent_resume.space_applied,
+                },
+                completion: completion.clone(),
+            };
+            child.state_hash_before = next.state_hash();
+            next.pending = Some(*child);
+            Ok(())
+        };
+        let harvest_result = crate::card_events::dispatch_after_harvest_bake_with_accumulations(
+            &next.card_set,
+            *player,
+            &mut next.cards,
+            &mut next.public.players,
+            &mut next.public.card_accumulations,
+            &mut next.public.improvement_market,
+            &mut next.delayed_well,
+            next.public.round,
+            &next.public.used,
+            &mut next.event_budget,
+            &mut next.public.card_uses,
+            &next.card_use_limits,
+            &mut next.pending,
+            true,
+        )?;
+        if let Transition::Paused(child) = harvest_result {
+            attach_child(
+                &mut next,
+                crate::pending::ChainStep::AfterHarvestBake,
+                child,
+            )?;
+            *self = next;
+            return Ok(());
+        }
+        let after_bake_result = crate::card_events::dispatch_after_bake_bread(
+            &next.card_set,
+            *player,
+            &mut next.cards,
+            &mut next.public.players,
+            &mut next.public.improvement_market,
+            &mut next.delayed_well,
+            next.public.round,
+            &next.public.used,
+            &mut next.event_budget,
+            &mut next.public.card_uses,
+            &next.card_use_limits,
+            &mut next.pending,
+            true,
+        )?;
+        if let Transition::Paused(child) = after_bake_result {
+            attach_child(&mut next, crate::pending::ChainStep::AfterBakeBread, child)?;
+        }
+        *self = next;
+        Ok(())
+    }
+
+    fn advance_c025_before_bake(
+        &mut self,
+        pending: &PendingDecision,
+        resolution: &PendingResolution,
+    ) -> Result<(), String> {
+        let meta = pending
+            .context
+            .get("c025_before_bake")
+            .ok_or("missing C025 before-bake context")?;
+        let next_card_index = meta
+            .get("next_card_index")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or("invalid C025 before-bake card index")? as usize;
+        let next_effect_index =
+            meta.get("next_effect_index")
+                .and_then(serde_json::Value::as_u64)
+                .ok_or("invalid C025 before-bake effect index")? as usize;
+        let trigger_space: Space = serde_json::from_value(
+            meta.get("trigger_space")
+                .cloned()
+                .ok_or("missing C025 before-bake trigger space")?,
+        )
+        .map_err(|e| format!("invalid C025 before-bake trigger space: {e}"))?;
+        let prev_must_bake = meta
+            .get("must_bake")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let space_applied = meta
+            .get("space_applied")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let accepted = match resolution {
+            PendingResolution::BeforeWorkerExchange { take } => *take,
+            PendingResolution::BeforeBakeBreadOptionalExchange { confirmed } => *confirmed,
+            PendingResolution::Custom { payload } => payload
+                .get("build")
+                .is_some_and(serde_json::Value::is_string),
+            _ => false,
+        };
+        let must_bake = prev_must_bake || accepted;
+        let owner_idx = pending.player;
+        if let Some(mut next_before) = crate::card_events::c025_next_before_bake_offer(
+            &self.card_set,
+            owner_idx,
+            &self.public.players[owner_idx],
+            &self.public.improvement_market,
+            trigger_space,
+            space_applied,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            next_card_index,
+            next_effect_index,
+            must_bake,
+        )? {
+            next_before.id = self.next_decision_id;
+            self.next_decision_id = next_before
+                .id
+                .checked_add(1)
+                .ok_or("decision ID overflow")?;
+            next_before.continuation = pending.continuation.clone();
+            if let Some(outer) = pending.context.get("c025_outer_ordered_effects") {
+                next_before.context["c025_outer_ordered_effects"] = outer.clone();
+            }
+            next_before.state_hash_before = self.state_hash();
+            self.pending = Some(next_before);
+            return Ok(());
+        }
+        if crate::baking_capability::c025_can_open_bake_grant_in_game(
+            self,
+            owner_idx,
+            trigger_space,
+            space_applied,
+        ) {
+            let mut grant = PendingDecision::new(
+                self.next_decision_id,
+                owner_idx,
+                PendingKind::GrantedAction {
+                    source_card: "C025".to_owned(),
+                    action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                    trigger_space,
+                    optional: !must_bake,
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": "C025",
+                    "space": trigger_space,
+                    "worker_is_last": true,
+                    "c025_must_bake": must_bake,
+                }),
+            );
+            self.next_decision_id = grant.id.checked_add(1).ok_or("decision ID overflow")?;
+            grant.continuation = pending.continuation.clone();
+            if let Some(outer) = pending.context.get("c025_outer_ordered_effects") {
+                grant.context["c025_outer_ordered_effects"] = outer.clone();
+            }
+            grant.state_hash_before = self.state_hash();
+            self.pending = Some(grant);
+            return Ok(());
+        }
+        if must_bake {
+            return Err("accepted pre-bake effect cannot complete C025 Bake Bread".into());
+        }
         Ok(())
     }
 
@@ -5972,6 +6223,22 @@ impl Game {
                     &mut self.public.players[pending.player],
                     detail.as_ref(),
                 )
+            }
+            (
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    trigger_space,
+                    ..
+                },
+                PendingResolution::GrantedAction { detail },
+            ) if source_card == "C025" => {
+                if *action != crate::turn_flow_ops::GrantedActionKind::BakeBread
+                    || !crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
+                {
+                    return Err("invalid C025 Bake Bread grant".into());
+                }
+                self.apply_c025_bake_grant(pending, *trigger_space, detail.as_ref())
             }
             (
                 PendingKind::GrantedAction { action, .. },
