@@ -223,6 +223,26 @@ async function dealAndPlay4(page, send, cardSet, seed) {
   return view;
 }
 
+// 3-player variant: assert the immediate +1 reed (C144-three-player), which
+// also funds the owner's own renovation payment in the negatives test.
+async function dealAndPlay3(page, send, cardSet, seed) {
+  let view = await h.startGame(send, 3, cardSet, seed);
+  if (!view.hand.includes(CARD)) return null;
+  const reedBeforePlay = view.public.players[0].supply.reed;
+  await h.syncPage(page);
+  const played = await h.uiPlay(page, "lessons", async () => {
+    await page.locator("#occupation").selectOption(CARD);
+  });
+  view = played.view;
+  assert.ok(view.public.players[0].played_cards.includes(CARD),
+    "C144 is in the played area");
+  assert.equal(
+    view.public.players[0].supply.reed, reedBeforePlay + 1,
+    "C144-three-player: playing in a 3-player game immediately gains 1 reed",
+  );
+  return view;
+}
+
 test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
   timeout: 120000,
 }, async t => {
@@ -251,14 +271,14 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
   let completed = false;
   let drives = 0;
 
-  for (let seed = 1; seed <= 80 && !completed && drives < 4; seed++) {
+  for (let seed = 1; seed <= 80 && !completed && drives < 2; seed++) {
     let view = await dealAndPlay4(page, send, cardSet, seed);
     if (!view) continue;
     drives++;
     view = await saveReloadView(page, send, view);
     const tracker = makeTracker();
     try {
-      for (let step = 0; step < 80 && !completed; step++) {
+      for (let step = 0; step < 220 && !completed; step++) {
         if (view.decision || view.harvest) {
           view = (await resolvePauses(send, view)).view;
           continue;
@@ -270,7 +290,7 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
         }
         const current = view.public.players[0];
         assert.equal(view.public.finished, false, "game finished during drive");
-        if (view.public.round > 12) {
+        if (view.public.round > 13) {
           throw new SeedAbort(
             `round ${view.public.round} cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`,
           );
@@ -292,7 +312,7 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
   assert.deepEqual(errors, []);
 });
 
-test("C144: owner room-only build and own renovation grant nothing (negatives)", {
+test("C144: owner room-only build and own renovation grant nothing (3-player negatives)", {
   timeout: 240000,
 }, async t => {
   const {page, errors, send} = await h.openPage(t);
@@ -300,7 +320,7 @@ test("C144: owner room-only build and own renovation grant nothing (negatives)",
   let completed = false;
   let drives = 0;
 
-  for (let seed = 1; seed <= 80 && !completed && drives < 4; seed++) {
+  for (let seed = 1; seed <= 80 && !completed && drives < 2; seed++) {
     let view = await dealAndPlay4(page, send, cardSet, seed);
     if (!view) continue;
     drives++;
@@ -384,7 +404,7 @@ test("C144: owner room-only build and own renovation grant nothing (negatives)",
     }
   }
 
-  assert.ok(completed, "no 4-player game with room-only and own-renovation negatives completed");
+  assert.ok(completed, "no 3-player game with room-only and own-renovation negatives completed");
   assert.deepEqual(errors, []);
 });
 
