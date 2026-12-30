@@ -67,8 +67,12 @@ fn reveal_order(game: &Game) -> Vec<RoundCard> {
 fn sheep_market_seed() -> u64 {
     find_round_order_seed(4, |g| {
         let r = reveal_order(g);
-        matches!(r.get(2), Some(RoundCard::WesternQuarry))
-            && matches!(r.get(3), Some(RoundCard::SheepMarket))
+        r.iter().enumerate().any(|(i, rc)| {
+            matches!(rc, RoundCard::SheepMarket)
+                && i >= 1
+                && i < 4
+                && matches!(r.get(i - 1), Some(RoundCard::WesternQuarry))
+        })
     })
 }
 
