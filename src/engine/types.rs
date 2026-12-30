@@ -438,6 +438,12 @@ pub enum ConstructionPayment {
         #[serde(default)]
         with_wood: bool,
     },
+    /// A123 梁打ち (Frame Builder): explicit choice to pay 1 wood instead of
+    /// 2 clay/2 stone on the renovation.
+    RenovationFrameBuilder,
+    RenovationToFrameBuilder {
+        target: RenovationTarget,
+    },
     /// B150 大規模農家 (Large-Scale Farmer): after the first action on the
     /// Farm Expansion / Major Improvement space resolves, pay 1 food, move
     /// the same person onto the other (empty) space, and execute `second`
@@ -557,6 +563,8 @@ pub struct DetailHints {
     pub improvements: Vec<Improvement>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renovation_targets: Vec<RenovationTarget>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub day_laborer_gains: Vec<(Good, u32)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnimalLocation {
