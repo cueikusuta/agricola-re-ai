@@ -5059,8 +5059,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         options,
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A086" | "E022" | "E122" | "E163" | "B156")
-            && !crate::baking_capability::oven_cottar_pending(decision)
+        if matches!(
+            source_card.as_str(),
+            "A086" | "E022" | "E122" | "E163" | "B156"
+        ) && !crate::baking_capability::oven_cottar_pending(decision)
             && !(source_card == "E122"
                 && crate::on_play_real_actions::shelter_preceding_cottar(game, decision))
         {
