@@ -423,6 +423,7 @@ struct CubeCutterHarvest {
     staged: Box<Game>,
     work: HarvestWork,
     id: Option<u64>,
+    feeding: Option<Vec<FeedingPlan>>,
 }
 
 impl CubeCutterHarvest {
@@ -7370,6 +7371,7 @@ impl Session {
                 staged: Box::new(self.game.clone()),
                 work,
                 id: None,
+                feeding: None,
             })
         } else {
             PendingHarvest::Feeding(work)
@@ -7381,7 +7383,11 @@ impl Session {
         let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
         let field_bonus_offer = self.has_cube_cutter_rule()
             || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "B101").is_some();
-        if field_bonus_offer || might_offer {
+        let pre_field_plan_cards = self.game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| matches!(id.as_str(), "C054" | "C063"));
+        if might_offer || (field_bonus_offer && !pre_field_plan_cards) {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
                 if staged.pending().is_some_and(|p| {
                     p.is_work_phase_rooms() || crate::returning_home::is_pre_harvest_offer(p)
@@ -7390,11 +7396,15 @@ impl Session {
                     self.pending = None;
                     return Ok(());
                 }
-                if field_bonus_offer && CubeCutterHarvest::is_offer(&staged) {
+                if field_bonus_offer
+                    && !pre_field_plan_cards
+                    && CubeCutterHarvest::is_offer(&staged)
+                {
                     self.pending = Some(PendingHarvest::CubeCutter(CubeCutterHarvest {
                         staged,
                         work,
                         id: None,
+                        feeding: None,
                     }));
                     return Ok(());
                 }
@@ -7842,6 +7852,11 @@ impl Session {
                     preview.players.first()?.clone(),
                 )
             }
+            Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => (
+                "C041",
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                stage.staged.public.players.first()?.clone(),
+            ),
             _ => return None,
         };
         let owner = self.game.public.players.first()?;
@@ -9031,7 +9046,26 @@ impl Session {
         };
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
-                feeding_hints_for_owner(&stage.staged.public.players[0])
+                let mut hints = feeding_hints_for_owner(&stage.staged.public.players[0]);
+                if let Some(pre_field) = stage.work.pre_field_owner(&self.game) {
+                    if self.game.card_set.definition("C063").is_some()
+                        && pre_field.played_cards.iter().any(|id| id == "C063")
+                        && !pre_field.c108_next_harvest_skip.armed
+                        && pre_field.supply.grain >= 1
+                        && pre_field.farm.iter().any(|cell| {
+                            matches!(
+                                &cell.tile,
+                                crate::model::Tile::Field {
+                                    crop: Some(crate::model::Crop::Grain),
+                                    remaining
+                                } if *remaining > 0
+                            )
+                        })
+                    {
+                        hints["c063_brew_available"] = json!(true);
+                    }
+                }
+                hints
             }
             Some(PendingHarvest::Feeding(action)) => {
                 let pre_field_owner = action.pre_field_owner(&self.game);
@@ -11277,6 +11311,13 @@ impl Session {
                         .map_err(|e| e.to_string())?;
                         let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                         plans[0] = plan;
+                        for (chosen_card, chosen_index) in &next.harvest_spend_choices {
+                            if chosen_card == "C041" {
+                                plans[0]
+                                    .spend_choices
+                                    .insert(chosen_card.clone(), *chosen_index);
+                            }
+                        }
                         if let Some(crate::pending::Continuation::HarvestReplan(replan)) =
                             stage.staged.pending().map(|p| &p.continuation)
                         {
@@ -11317,11 +11358,26 @@ impl Session {
                             .map(BreedingPlan::simple)
                             .collect();
                         plans[0] = choice;
+                        if let Some(pending) = stage.staged.pending_mut() {
+                            if let crate::pending::Continuation::HarvestReplan(replan) =
+                                &mut pending.continuation
+                            {
+                                for (chosen_card, chosen_index) in &next.harvest_spend_choices {
+                                    if chosen_card == "C041" {
+                                        if let Some(plan) = replan.feeding.first_mut() {
+                                            plan.spend_choices
+                                                .insert(chosen_card.clone(), *chosen_index);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         let transition = stage.staged.resolve_pending_and_resume(
                             PendingResolution::HarvestBreedingPlans { plans },
                         )?;
                         finish_web_followups(&mut stage.staged, transition)?;
                         next.game = *stage.staged;
+                        next.harvest_spend_choices.clear();
                         finish_cpu_final_bonus(&mut next.game)?;
                         next.advance_cpu()?;
                     }
@@ -11362,6 +11418,31 @@ impl Session {
                 let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                 plans[0] = plan;
                 action.preview(&next.game, Some(&plans))?;
+                let field_bonus_offer = next.has_cube_cutter_rule()
+                    || crate::harvest::field_bonus_exchange_rule(&next.game.card_set, "B101")
+                        .is_some();
+                let pre_field_plan_cards = next.game.public.players[0]
+                    .played_cards
+                    .iter()
+                    .any(|id| matches!(id.as_str(), "C054" | "C063"));
+                if field_bonus_offer && pre_field_plan_cards {
+                    if let Some(staged) = next.replay_final_work_to_card_offer_with_feeding(
+                        &action,
+                        Some(plans.clone()),
+                    )? {
+                        if CubeCutterHarvest::is_offer(&staged) {
+                            next.pending = Some(PendingHarvest::CubeCutter(CubeCutterHarvest {
+                                staged,
+                                work: action,
+                                id: None,
+                                feeding: Some(plans),
+                            }));
+                            next.bind_stage_id();
+                            *self = next;
+                            return Ok(());
+                        }
+                    }
+                }
                 next.pending = Some(PendingHarvest::Breeding(action, plans));
             }
             PendingHarvest::Breeding(action, feeding) => {
@@ -11532,8 +11613,9 @@ impl Session {
                     stage.id = None;
                     next.pending = Some(PendingHarvest::CubeCutter(stage));
                 } else if next.game.public.active_player != 0 {
+                    let feeding = stage.feeding.clone();
                     stage.staged = next
-                        .replay_final_work_to_card_offer(&stage.work)?
+                        .replay_final_work_to_card_offer_with_feeding(&stage.work, feeding)?
                         .filter(|game| CubeCutterHarvest::is_offer(game))
                         .ok_or("サイコロ彫りの選択を再現できません。")?;
                     stage.id = None;
@@ -11576,7 +11658,19 @@ impl Session {
                         }
                     }
                 }
-                if stage.phase() != Some("feeding") && !CubeCutterHarvest::is_offer(&stage.staged) {
+                if let Some(feeding) = stage.feeding.take() {
+                    if matches!(
+                        stage.staged.pending().map(|pending| &pending.kind),
+                        Some(PendingKind::HarvestFeedingPlans)
+                    ) {
+                        stage.staged.resolve_pending_and_resume(
+                            PendingResolution::HarvestFeedingPlans { plans: feeding },
+                        )?;
+                    }
+                }
+                if !matches!(stage.phase(), Some("feeding" | "breeding"))
+                    && !CubeCutterHarvest::is_offer(&stage.staged)
+                {
                     return Err("畑の選択後の給餌前の盤面を確認できません。".into());
                 }
                 stage.id = None;

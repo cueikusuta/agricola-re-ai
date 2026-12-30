@@ -18463,3 +18463,166 @@ fn c151_granted_sow_action_is_offered_and_spent_through_the_web_free_action() {
     ));
     assert_eq!(session.view()["free_action_hints"]["granted_sow"], false);
 }
+
+fn c_deck_restage_harvest(minor_cards: &[&str]) -> Session {
+    let mut session = e112_before_r4_web_harvest(Some("C098"), false);
+    let Some(PendingHarvest::CubeCutter(stage)) = session.pending.take() else {
+        panic!("the C098 fixture must hold a staged offer");
+    };
+    let work = stage.work;
+    let owner = &mut session.game.public.players[0];
+    owner.supply.food += 20;
+    owner.supply.grain = owner.supply.grain.max(1);
+    for card_id in minor_cards {
+        owner.played_cards.push((*card_id).to_string());
+    }
+    session.queue_harvest(work).unwrap();
+    session.bind_stage_id();
+    session
+}
+
+fn staged_breeding_plan(session: &Session) -> BreedingPlan {
+    let owner = match &session.pending {
+        Some(PendingHarvest::CubeCutter(stage)) => &stage.staged.public.players[0],
+        other => panic!("expected cube cutter stage, got {}", other.is_some()),
+    };
+    BreedingPlan::simple(owner)
+}
+
+fn staged_public_supply(session: &Session) -> crate::model::Supply {
+    match &session.pending {
+        Some(PendingHarvest::CubeCutter(stage)) => stage.staged.public.players[0].supply.clone(),
+        _ => panic!("expected cube cutter stage"),
+    }
+}
+
+#[test]
+fn c041_staged_harvest_offers_after_feeding_and_applies_choice() {
+    let mut session = c_deck_restage_harvest(&["C041"]);
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "cube_cutter");
+    let offer_id = offer["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({
+            "cube_cutter": true,
+            "decision_id": offer_id,
+            "confirmed": true
+        }))
+        .unwrap();
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    let feeding_id = session.view()["harvest"]["decision_id"].as_u64().unwrap();
+    session
+        .harvest(&json!({
+            "cube_cutter": true,
+            "decision_id": feeding_id,
+            "feeding": FeedingPlan::default()
+        }))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "spend_resource");
+    assert_eq!(decision["source_card"], "C041");
+    let decision_id = decision["decision_id"].as_u64().unwrap();
+    let before = staged_public_supply(&session);
+    session
+        .resolve_decision(&json!({"decision_id": decision_id, "option_index": 0}))
+        .unwrap();
+    let breeding_id = session.view()["harvest"]["decision_id"].as_u64().unwrap();
+    let breeding = staged_breeding_plan(&session);
+    session
+        .harvest(&json!({
+            "cube_cutter": true,
+            "decision_id": breeding_id,
+            "breeding": breeding
+        }))
+        .unwrap();
+    let after = &session.game.public.players[0].supply;
+    assert_eq!(after.food, before.food - 1);
+    assert_eq!(after.wood, before.wood + 1);
+    assert_eq!(after.clay, before.clay + 1);
+}
+
+#[test]
+fn c054_pre_stage_choice_survives_real_c098_offer_and_feeds() {
+    let mut session = c_deck_restage_harvest(&["C054"]);
+    assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "spend_resource");
+    assert_eq!(decision["source_card"], "C054");
+    let meals = session.view()["feeding_hints"]["owed_food"]
+        .as_u64()
+        .unwrap_or(0);
+    let before = session.game.public.players[0].supply.clone();
+    let decision_id = decision["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id": decision_id, "option_index": 0}))
+        .unwrap();
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "cube_cutter");
+    let offer_id = offer["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({
+            "cube_cutter": true,
+            "decision_id": offer_id,
+            "confirmed": true
+        }))
+        .unwrap();
+    assert_eq!(session.view()["harvest"]["phase"], "breeding");
+    let breeding_id = session.view()["harvest"]["decision_id"].as_u64().unwrap();
+    let breeding = staged_breeding_plan(&session);
+    session
+        .harvest(&json!({
+            "cube_cutter": true,
+            "decision_id": breeding_id,
+            "breeding": breeding
+        }))
+        .unwrap();
+    let after = &session.game.public.players[0].supply;
+    assert_eq!(
+        i64::from(after.food),
+        i64::from(before.food) - i64::from(meals as u32) + 5
+    );
+}
+
+#[test]
+fn c063_pre_stage_brew_survives_real_c098_offer_and_scores() {
+    let mut session = c_deck_restage_harvest(&["C063"]);
+    assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
+    assert_eq!(session.view()["feeding_hints"]["c063_brew_available"], true);
+    let meals = session.view()["feeding_hints"]["owed_food"]
+        .as_u64()
+        .unwrap_or(0);
+    let before = session.game.public.players[0].supply.clone();
+    let before_points = session.game.public.players[0].bonus_points;
+    session
+        .harvest(&json!({"feeding": FeedingPlan { c063_brew: true, ..FeedingPlan::default() }}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "cube_cutter");
+    let offer_id = offer["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({
+            "cube_cutter": true,
+            "decision_id": offer_id,
+            "confirmed": true
+        }))
+        .unwrap();
+    assert_eq!(session.view()["harvest"]["phase"], "breeding");
+    let breeding_id = session.view()["harvest"]["decision_id"].as_u64().unwrap();
+    let breeding = staged_breeding_plan(&session);
+    session
+        .harvest(&json!({
+            "cube_cutter": true,
+            "decision_id": breeding_id,
+            "breeding": breeding
+        }))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert_eq!(
+        i64::from(owner.supply.food),
+        i64::from(before.food) - i64::from(meals as u32) + 4
+    );
+    assert_eq!(owner.bonus_points, before_points + 2);
+}
