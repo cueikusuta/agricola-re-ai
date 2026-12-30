@@ -13,7 +13,6 @@ const owner = view => view.public.players[0];
 // Rooms at the normal cost.
 test("D129: at harvest start with 5+ wood the browser presents the harvest choice", {
   timeout: 400000,
-  todo: "収穫開始時（FieldPhase ウィンドウ）の D129 任意オファーが Web に提示されず、decision null のまま収穫が自動進行する",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D129");
   const ctx = await start(t, {

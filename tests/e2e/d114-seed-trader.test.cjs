@@ -10,7 +10,6 @@ const {
 // card; anytime buy 1 grain for 2 food or 1 vegetable for 3 food.
 test("D114: on-play stock and the anytime grain/vegetable purchases", {
   timeout: 300000,
-  todo: "Web の任意操作パネルが D114 の BuyFromCardCounter 交換を描画できず、type=exchange の処理で例外（Cannot read properties of undefined (reading 'rates')）になり #freeKind が表示されない",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D114");
   const ctx = await start(t, {

@@ -13,7 +13,6 @@ const owner = view => view.public.players[0];
 // supply instead, and additionally gains 3 food + 1 grain.
 test("D138: using an animal market with exactly 1 animal offers the leave-behind decision", {
   timeout: 400000,
-  todo: "Web に D138 の任意オファー（after_worker_optional / animal_space_leave_one）が提示されず decision null のまま",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D138");
   const ctx = await start(t, {

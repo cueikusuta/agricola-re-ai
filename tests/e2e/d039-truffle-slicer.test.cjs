@@ -10,7 +10,6 @@ const {
 // space while owning at least 1 wild boar, may pay 1 food for 1 bonus point.
 test("D039: a wood space use offers the optional 1 food for 1 bonus point", {
   timeout: 300000,
-  todo: "木材累積スペース使用時の SpendResource 任意オファーが Web で提示されず decision null のまま（D039 の食料1→ボーナス1点を購入できない）",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D039");
   const ctx = await start(t, {
