@@ -3321,8 +3321,9 @@ fn a147_animal_purchase_answer(
     game: &Game,
     input: &Value,
     pending: &PendingDecision,
+    id: u64,
 ) -> Result<PendingResolution, String> {
-    check_construction_id(input, pending.id)?;
+    check_construction_id(input, id)?;
     let offer = a147_animal_purchase_offer(game, pending.id)
         .ok_or("現在の家畜購入の選択ではありません。")?;
     let payload = match input.get("option") {
@@ -4001,7 +4002,7 @@ impl Session {
             }
             Some("a147_animal_purchase") => {
                 let pending = game.pending().ok_or("家畜購入の選択がありません。")?;
-                a147_animal_purchase_answer(game, input, pending)?
+                a147_animal_purchase_answer(game, input, pending, *id)?
             }
             Some("a027_oven_build") => {
                 let pending = game.pending().ok_or("窯置き場の選択がありません。")?;
@@ -11425,7 +11426,7 @@ impl Session {
             PendingKind::Custom { .. }
                 if a147_animal_purchase_offer(&self.game, pending.id).is_some() =>
             {
-                a147_animal_purchase_answer(&self.game, input, pending)?
+                a147_animal_purchase_answer(&self.game, input, pending, pending.id)?
             }
             PendingKind::Custom { .. } if pending.is_c003_offer() => {
                 if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {

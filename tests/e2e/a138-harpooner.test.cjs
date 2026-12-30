@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, playOccupation, safe, setupOccupation, start,
+  driveUntil, finishHarvest, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
 test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family member on Fishing", {
@@ -31,10 +31,10 @@ test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family m
   assert.equal(view.decision.food_per_person, 1);
   assert.equal(view.decision.bonus_good, "reed");
   assert.equal(view.decision.bonus_amount, 1);
-  const next = await api("/api/decision", {
-    decision_id: view.decision.decision_id,
-    confirmed: true,
-  });
+  await ctx.reload();
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#afterWorkerOptionalAccept").click());
+  assert.equal(accepted.ok, true, accepted.text);
+  const next = await finishHarvest(api, accepted.view);
   const after = next.public.players[0];
   assert.equal(after.supply.wood, before.supply.wood - 1, "pays 1 wood");
   assert.equal(after.supply.reed, before.supply.reed + 1, "gains 1 reed");
@@ -43,4 +43,8 @@ test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family m
     before.supply.food + 1 + before.family,
     "Fishing pays 1 food and A138 pays 1 food per family member",
   );
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].supply.wood, after.supply.wood);
+    assert.equal(loaded.public.players[0].supply.reed, after.supply.reed);
+  });
 });

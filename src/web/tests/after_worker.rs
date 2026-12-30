@@ -227,3 +227,110 @@ fn c003_web_offers_the_optional_extra_placement_when_playing_the_minor() {
         "the confirmed offer leaves the owner an immediate placement"
     );
 }
+
+fn after_worker_web_game_3p(card_id: &str) -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let config = Config {
+        players: 3,
+        seed: 147,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(3, true);
+    assert!(
+        set.definition(card_id).is_some(),
+        "{card_id} must be registered in the 3-player pool"
+    );
+    let kind_of = set.definition(card_id).unwrap().kind;
+    let mut hands = vec![vec![card_id.to_owned()], Vec::new(), Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != card_id);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == kind_of { 6 } else { 7 };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap()
+}
+
+#[test]
+fn a147_web_final_worker_purchase_uses_public_offer_id() {
+    use crate::engine::{AnimalPlan, Detail};
+    use crate::model::{Good, RoundCard};
+
+    let mut game = after_worker_web_game_3p("A147");
+    game.cards.hands[0].retain(|id| id != "A147");
+    game.public.players[0].played_cards.push("A147".into());
+    game.public.players[0].supply.set(Good::Food, 5);
+    game.public.round = 4;
+    game.public.work_quota = vec![1, 1, 1];
+    game.public.workers_placed = vec![0, 1, 1];
+    game.public.active_player = 0;
+    if !game.public.revealed.contains(&RoundCard::SheepMarket) {
+        game.public.revealed.push(RoundCard::SheepMarket);
+    }
+    game.public
+        .animal_accumulations
+        .insert(Space::SheepMarket, 2);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.game.will_harvest_after_work());
+    session
+        .play(&json!({
+            "space": Space::SheepMarket,
+            "detail": Detail::Animals(AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![],
+                to_stables: vec![],
+                pet: false,
+                cook: 0,
+                discard: 1,
+                to_cards: vec![],
+            }),
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "a147_animal_purchase");
+    let offer_id = offer["decision_id"].as_u64().unwrap();
+    let engine_id = match &session.pending {
+        Some(PendingHarvest::PostWorkSequence { game, .. }) => {
+            game.pending().expect("staged A147 decision").id
+        }
+        _ => panic!("A147 final-worker decision must stage before harvest"),
+    };
+    assert_ne!(
+        offer_id, engine_id,
+        "the published Web offer id differs from the engine pending id"
+    );
+    assert!(session
+        .resolve_decision(&json!({"decision_id": engine_id, "option": 0}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": offer_id, "option": 99}))
+        .is_err());
+    assert_eq!(session.view()["decision"], offer);
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": offer_id, "option": null}))
+        .unwrap();
+    let Some(PendingHarvest::Feeding(work)) = &declined.pending else {
+        panic!("declining A147 must continue to feeding");
+    };
+    let settled = work.preview(&declined.game, None).unwrap();
+    assert_eq!(settled.players[0].supply.food, 5);
+    assert_eq!(settled.players[0].animal_count(Animal::Sheep), 0);
+
+    session
+        .resolve_decision(&json!({"decision_id": offer_id, "option": 0}))
+        .unwrap();
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("buying via A147 must continue to feeding");
+    };
+    let settled = work.preview(&session.game, None).unwrap();
+    assert_eq!(settled.players[0].supply.food, 4);
+    assert_eq!(settled.players[0].animal_count(Animal::Sheep), 1);
+}

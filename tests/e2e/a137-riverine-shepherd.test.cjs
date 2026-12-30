@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, playOccupation, safe, setupOccupation, start,
+  driveUntil, finishHarvest, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
 test("A137: Riverine Shepherd offers the optional 1 good from the other accumulation space", {
@@ -28,13 +28,17 @@ test("A137: Riverine Shepherd offers the optional 1 good from the other accumula
   assert.equal(view.decision.source_card, "A137");
   assert.equal(view.decision.animal_side, true);
   assert.equal(view.decision.other_space, "sheep_market");
-  const next = await api("/api/decision", {
-    decision_id: view.decision.decision_id,
-    confirmed: true,
-  });
+  await ctx.reload();
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#a137TakeAccept").click());
+  assert.equal(accepted.ok, true, accepted.text);
+  let next = await finishHarvest(api, accepted.view);
   assert.equal(
     next.public.animal_accumulations?.sheep_market ?? 0,
     sheepBefore - 1,
     "confirming moves one sheep from the Sheep Market",
   );
+  next = await saveReload(ctx, loaded => {
+    assert.ok(loaded.public.players[0].played_cards.includes("A137"));
+    assert.equal(loaded.public.animal_accumulations?.sheep_market ?? 0, sheepBefore - 1);
+  });
 });

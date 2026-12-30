@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  animalCount, driveUntil, playOccupation, safe, setupOccupation, start,
+  animalCount, driveUntil, finishHarvest, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
 test("A147: Animal Dealer offers the optional 1-food purchase of the same animal", {
@@ -32,10 +32,10 @@ test("A147: Animal Dealer offers the optional 1-food purchase of the same animal
   assert.equal(view.decision.animal, "sheep");
   assert.equal(view.decision.cost, 1);
   const before = view.public.players[0];
-  const next = await api("/api/decision", {
-    decision_id: view.decision.decision_id,
-    option: 0,
-  });
+  await ctx.reload();
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#a147Purchase0").click());
+  assert.equal(accepted.ok, true, accepted.text);
+  const next = await finishHarvest(api, accepted.view);
   const after = next.public.players[0];
   assert.equal(after.supply.food, before.supply.food - 1, "pays 1 food");
   assert.equal(
@@ -43,4 +43,8 @@ test("A147: Animal Dealer offers the optional 1-food purchase of the same animal
     animalCount(before, "sheep") + 1,
     "gains one extra sheep",
   );
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].supply.food, after.supply.food);
+    assert.equal(animalCount(loaded.public.players[0], "sheep"), animalCount(after, "sheep"));
+  });
 });
