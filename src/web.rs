@@ -4086,6 +4086,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("B109", "optional_food_per_occupation")
             | ("A034", "after_fence_build_exchange")
             | ("A056", "optional_exchange")
+            | ("C126", "optional_exchange")
+            | ("C131", "play_occupation_for_food")
             | ("A138", "optional_food_per_person_and_good")
             | ("C154", "buy_bonus_point")
             | ("B146", "discard_for_building_resource")
@@ -4538,6 +4540,30 @@ fn a159_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     }
 }
 
+fn c142_bundle_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom { source_card, .. } = &pending.kind else {
+        return None;
+    };
+    if source_card != "C142"
+        || pending.context.get("type").and_then(Value::as_str)
+            != Some("after_worker_optional_bundle_gain")
+    {
+        return None;
+    }
+    Some(json!({
+        "type": "b166_c142_choice",
+        "decision_id": id,
+        "source_card": "C142",
+        "player": 0,
+        "owner_goods": pending.context.get("owner_goods"),
+        "others_good": pending.context.get("others_good"),
+        "others_amount": pending.context.get("others_amount"),
+    }))
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(entry) = a096_entry(decision) {
@@ -4988,11 +5014,8 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             Some(json!({ "type":"b166_trigger_order", "decision_id":id,
                 "cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>() }))
         }
-        PendingKind::Custom { source_card, .. }
-            if source_card == "C142"
-                && decision.context["type"] == "after_worker_optional_bundle_gain" =>
-        {
-            Some(json!({ "type":"b166_c142_choice", "decision_id":id }))
+        PendingKind::Custom { .. } if c142_bundle_offer(decision, id).is_some() => {
+            c142_bundle_offer(decision, id)
         }
         _ => None,
     }
@@ -6060,6 +6083,9 @@ pub(crate) fn finish_web_followups(
                             )
                         )
                 ))
+            || (pending.player == 0
+                && (after_worker_optional_offer(&pending, pending.id).is_some()
+                    || c142_bundle_offer(&pending, pending.id).is_some()))
             || (pending.player == 0
                 && matches!(
                     &pending.kind,
@@ -8634,6 +8660,9 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if after_worker_optional_offer(pending, pending.id).is_some() => {
                     after_worker_optional_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
+                    c142_bundle_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if b152_junior_artist_offer(pending, pending.id).is_some() => {
                     b152_junior_artist_offer(pending, pending.id).unwrap_or(Value::Null)
@@ -11344,6 +11373,7 @@ impl Session {
         }
         if projection.pending().is_some_and(|p| {
             after_worker_optional_offer(p, p.id).is_some()
+                || c142_bundle_offer(p, p.id).is_some()
                 || a137_take_other_accumulation_offer(p, p.id).is_some()
                 || a147_animal_purchase_offer(&projection, p.id).is_some()
                 || p.is_c003_offer()
@@ -14407,6 +14437,16 @@ impl Session {
                 if after_worker_optional_offer(pending, pending.id).is_some() =>
             {
                 after_worker_optional_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
+                check_construction_id(input, pending.id)?;
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("てき屋の受諾か辞退を選んでください。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
+                }
             }
             PendingKind::Custom { .. }
                 if b152_junior_artist_offer(pending, pending.id).is_some() =>

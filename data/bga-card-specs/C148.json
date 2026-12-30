@@ -126,8 +126,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Each time you use an accumulation space, place 1 clay from the general supply on this card; you must immediately exchange 4 clay on this card for 1 wild boar held by this card."
+    "notes": "Each time you use an accumulation space, place 1 clay from the general supply on this card; you must immediately exchange 4 clay on this card for 1 wild boar held by this card. 2026-12-31 Web fix: web_test passed: the 4-clay threshold exchange stores C148_boar_on_card without failing state validation."
   }
 }

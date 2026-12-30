@@ -6,13 +6,10 @@ const {
   driveUntil, playOccupation, quietPick, setupOccupation, start,
 } = require("./support/verify-batch17.cjs");
 
-// Known Web gap: using Grain Seeds while Lessons is occupied creates an
-// "after_worker_optional" decision (action "play_occupation_for_food"), but
-// the Web's finish_web_followups has no keep-live entry for it, so the offer
-// is auto-declined and the play response returns decision null.
+// C131 opens its optional "play an occupation for 1 food" offer as an
+// after-worker pending decision that the Web presents.
 test("C131: Private Teacher offers 1 occupation from hand for 1 food when Grain Seeds is used with Lessons occupied", {
   timeout: 300000,
-  todo: "C131 optional occupation-for-food offer is auto-declined in the Web",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C131", {food: 30});
   const filler = setupOccupation("E2E_OCC_C131", {food: 1});

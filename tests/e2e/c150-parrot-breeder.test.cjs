@@ -6,13 +6,10 @@ const {
   driveUntil, playOccupation, quietPick, setupOccupation, start,
 } = require("./support/verify-batch17.cjs");
 
-// Known Web gap: C150 is a PassiveRule::ReuseRightNeighborLastSpace marker
-// that admits the right neighbour's just-used space into the engine's legal
-// spaces, but the Web's legal list never offers an occupied space after C150
-// is in play.
+// C150 admits the right neighbour's just-used space into the Web's legal
+// action list while the owner has grain to pay.
 test("C150: Parrot Breeder offers the right neighbour's last-used space for 1 grain on the owner's turn", {
   timeout: 300000,
-  todo: "the shared right-neighbour space never appears in the Web legal list",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C150", {food: 30, grain: 3});
   const ctx = await start(t, {

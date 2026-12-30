@@ -1356,6 +1356,9 @@ impl Game {
             // A130 ママっ子: once per round, the owner's own 2nd-person
             // space re-opens for their 3rd-or-later person.
             let a130_allows = self.a130_shared_space(self.public.active_player) == Some(s);
+            // C150 オウムブリーダー: the right neighbor's last-used space
+            // re-opens for its owner on paying 1 grain.
+            let c150_allows = self.c150_shared_space(self.public.active_player) == Some(s);
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
@@ -1363,7 +1366,8 @@ impl Game {
                 && !little_peasant_allows
                 && !occ_ignore_allows
                 && !d024_allows
-                && !a130_allows)
+                && !a130_allows
+                && !c150_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -5176,7 +5180,28 @@ impl Game {
                     // C124 石材輸入業者: the breeding-phase optional purchase
                     // is the human owner's choice during the staged breeding.
                     || (pending.player == 0
-                        && crate::round_boundary::is_breeding_optional_buy_offer(pending)))
+                        && crate::round_boundary::is_breeding_optional_buy_offer(pending))
+                    // C126 掘削人 / C131 個人教師 / C142 てき屋: the human
+                    // owner's optional after-worker offers are presented by
+                    // the Web instead of being auto-declined at the boundary.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if matches!(
+                                    (source_card.as_str(), payload["action"].as_str()),
+                                    ("C126", Some("optional_exchange"))
+                                        | ("C131", Some("play_occupation_for_food"))
+                                )
+                        ))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, .. }
+                                if source_card == "C142"
+                        )
+                        && pending.context.get("type").and_then(serde_json::Value::as_str)
+                            == Some("after_worker_optional_bundle_gain")))
             {
                 return Ok(step);
             }
