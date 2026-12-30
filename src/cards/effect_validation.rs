@@ -696,6 +696,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
                         | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AfterLastAccumulationSpaceBakeBread
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }

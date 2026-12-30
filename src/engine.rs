@@ -41,6 +41,7 @@ pub(crate) use fencing::{
     can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 pub(crate) mod baking;
+pub(crate) use baking::bake_registered_sources;
 use baking::*;
 pub(crate) use baking::{bake_bread_max, bake_registered_max};
 mod animals;
@@ -4808,7 +4809,20 @@ impl Game {
     /// Apply mandatory `before_bake_bread` effects (e.g. B067 手押し台車) for
     /// `player` immediately before a Bake Bread action executes.
     pub(super) fn apply_before_bake_gains_for(&mut self, player: usize) -> Result<()> {
-        let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        self.apply_before_bake_gains_with_extra(player, 0)
+    }
+
+    /// Variant for a granted Bake Bread action triggered inside `AfterWorker`
+    /// before the triggering placement has been committed to
+    /// `space_occupant_owner`, allowing the caller to include that worker.
+    pub(crate) fn apply_before_bake_gains_with_extra(
+        &mut self,
+        player: usize,
+        extra_accum_workers: u32,
+    ) -> Result<()> {
+        let accum_workers = self
+            .count_player_workers_on_accumulation_spaces(player)
+            .saturating_add(extra_accum_workers);
         let round = self.public.round;
         let accumulations = &mut self.public.card_accumulations;
         let uses = &mut self.public.card_uses_game;

@@ -938,6 +938,15 @@ impl HarvestWork {
                             || crate::baking_capability::registered_b130_sibling_pending(
                                 &projected, p,
                             )
+                            || (decisions::c060_payload(p).is_some()
+                                && p.context.get("c025_before_bake").is_some())
+                            || matches!(
+                                &p.kind,
+                                PendingKind::ChooseTriggerOrder {
+                                    site: crate::registry::EventKind::AfterBakeBread,
+                                    ..
+                                }
+                            )
                             || crate::cards::per_card_generated::c080::web_sequence_pending(
                                 &projected, p,
                             )
@@ -1923,6 +1932,20 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_after_bake_bread_optional_exchange(choice, space);
     }
+    if game.pending().is_some_and(|p| {
+        (decisions::c060_payload(p).is_some() && p.context.get("c025_before_bake").is_some())
+            || (cpu_c060_before_bake_default(p).is_some()
+                && p.context.get("c025_before_bake").is_some())
+            || matches!(
+                &p.kind,
+                PendingKind::ChooseTriggerOrder {
+                    site: crate::registry::EventKind::AfterBakeBread,
+                    ..
+                }
+            )
+    }) {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
     if game
         .pending()
         .is_some_and(|p| a048_exchange_pending(p, 0) || cpu_a048_exchange_default(p).is_some())
@@ -2144,6 +2167,19 @@ fn cpu_bake_sequence_default(pending: &PendingDecision) -> Option<PendingResolut
     cpu_after_bake_bread_exchange_default(pending)
 }
 
+fn cpu_c060_before_bake_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    (pending.player != 0
+        && matches!(
+            &pending.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "C060"
+                    && payload.get("type").and_then(Value::as_str)
+                        == Some("c060_before_bake_build")
+        ))
+    .then(|| pending.headless_default_resolution())
+    .flatten()
+}
+
 // CPU D066 follows the engine's recorded default (including grain required for a legal bake).
 fn cpu_before_bake_bread_exchange_default(pending: &PendingDecision) -> Option<PendingResolution> {
     if pending.player != 0 && before_bake_bread_exchange_pending(pending, pending.player) {
@@ -2167,6 +2203,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_c147_work_default(game, pending).as_ref() == Some(answer)
                 || cpu_c080_default(game, pending).as_ref() == Some(answer)
                 || cpu_before_bake_bread_exchange_default(pending).as_ref() == Some(answer)
+                || cpu_c060_before_bake_default(pending).as_ref() == Some(answer)
                 || cpu_c112_exchange_default(pending).as_ref() == Some(answer)
                 || (pending.player != 0
                     && matches!(
@@ -2361,14 +2398,39 @@ fn registered_bake_sequence_offer(
             _ => return None,
         };
         let owner = &game.public.players[0];
+        let optional = match &decision.kind {
+            PendingKind::GrantedAction { optional, .. } => *optional,
+            _ => true,
+        };
+        let can_accept = if source_card == "C025" {
+            match &decision.kind {
+                PendingKind::GrantedAction { trigger_space, .. } => {
+                    let space_applied = matches!(
+                        &decision.continuation,
+                        crate::pending::Continuation::PostWork { resume, .. }
+                            if resume.space_applied
+                    );
+                    crate::baking_capability::c025_can_open_bake_grant_in_game(
+                        game,
+                        decision.player,
+                        *trigger_space,
+                        space_applied,
+                    )
+                }
+                _ => false,
+            }
+        } else {
+            crate::baking_capability::can_open_typed_bake_grant(game.card_set.card_set(), owner)
+        };
         let sources =
             crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner);
         return Some(json!({
             "type":"registered_bake_grant", "player":0, "source_card":source_card, "decision_id":id,
             "sibling":sibling,
+            "optional":optional,
             "major_oven":decision.context.get("major_oven_on_purchase").is_some()
                 || decision.context.get("site_manager_oven_purchase").is_some(),
-            "can_accept":crate::baking_capability::can_open_typed_bake_grant(game.card_set.card_set(), owner),
+            "can_accept":can_accept,
             "sources": sources.into_iter().filter_map(|source| source.profile().map(|profile| json!({
                 "source":source,"max_grain":profile.max_grain,"food_per_grain":profile.food_per_grain,
             }))).collect::<Vec<_>>(),
@@ -4239,6 +4301,24 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
         return Some(offer);
     }
+    if decision.context.get("c025_before_bake").is_some() {
+        if let Some(mut offer) = decisions::c060_before_bake_offer(decision) {
+            offer["decision_id"] = json!(id);
+            return Some(offer);
+        }
+    }
+    if let PendingKind::ChooseTriggerOrder {
+        site: crate::registry::EventKind::AfterBakeBread,
+        triggers,
+        ..
+    } = &decision.kind
+    {
+        return Some(json!({
+            "type": "farmland_trigger_order",
+            "decision_id": id,
+            "cards": triggers.iter().map(|(card, _, _)| card).collect::<Vec<_>>(),
+        }));
+    }
     if let Some(offer) = e097_web_offer(game, decision, id) {
         return Some(offer);
     }
@@ -4787,6 +4867,15 @@ impl Session {
             Some("after_bake_bread_optional_exchange") => {
                 after_bake_bread_exchange_answer(input, *id)?
             }
+            Some("c060_before_bake_build") => {
+                let pending = game
+                    .pending()
+                    .ok_or("現在の陶工の小窯の選択ではありません。")?;
+                let mut answer_input = input.clone();
+                answer_input["decision_id"] = json!(pending.id);
+                decisions::c060_answer(&answer_input, Some(pending))?
+                    .ok_or("陶工の小窯の選択を指定してください。")?
+            }
             Some("a048_wood_exchange") => a048_answer(
                 input,
                 game.pending().ok_or("削り馬の選択がありません。")?,
@@ -5005,6 +5094,11 @@ impl Session {
                 }
                 let value = input.get("baking_sources").ok_or("bake or decline")?;
                 let detail = if value.is_null() {
+                    if offer["optional"] == false {
+                        return Err(
+                            "先に焼成前の効果を選んだため、パンを焼く必要があります。".into()
+                        );
+                    }
                     None
                 } else {
                     if offer["can_accept"] != true {
@@ -6709,11 +6803,21 @@ impl Session {
                         && crate::baking_capability::has_owned_minor_baking_slot(
                             self.game.card_set.card_set(),
                             &self.game.public.players[worker],
-                        )))
+                        ))
+                    || (action
+                        .space
+                        .is_accumulation_space(self.game.config.players, true)
+                        && self.game.public.players[worker]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "C025")))
             {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
                 if matches!(&step, Transition::Paused(offer)
-                    if cpu_typed_bake_default(&projected, offer).is_some())
+                    if cpu_typed_bake_default(&projected, offer).is_some()
+                        || (offer.context.get("c025_before_bake").is_some()
+                            && (cpu_before_bake_bread_exchange_default(offer).is_some()
+                                || cpu_c060_before_bake_default(offer).is_some())))
                 {
                     let mut answers = Vec::new();
                     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
@@ -6722,6 +6826,18 @@ impl Session {
                                 .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
                         };
                         let answer = cpu_typed_bake_default(&projected, offer)
+                            .or_else(|| {
+                                offer
+                                    .context
+                                    .get("c025_before_bake")
+                                    .and_then(|_| cpu_before_bake_bread_exchange_default(offer))
+                            })
+                            .or_else(|| {
+                                offer
+                                    .context
+                                    .get("c025_before_bake")
+                                    .and_then(|_| cpu_c060_before_bake_default(offer))
+                            })
                             .ok_or("CPU baking grant continuation needs a choice")?;
                         step = preview_resume_post_work_sequence(
                             &mut projected,
@@ -7372,7 +7488,10 @@ impl Session {
                     )?;
                     continue;
                 }
-                if let Some(answer) = cpu_before_bake_bread_exchange_default(pending) {
+                if let Some(answer) = cpu_before_bake_bread_exchange_default(pending)
+                    .or_else(|| cpu_c060_before_bake_default(pending))
+                    .or_else(|| cpu_typed_bake_default(&self.game, pending))
+                {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -10469,6 +10588,7 @@ impl Session {
         }
         if projection.pending().is_some_and(|pending| {
             registered_bake_sequence_offer(&projection, pending, 0).is_some()
+                || (pending.player == 0 && pending.context.get("c025_before_bake").is_some())
         }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -11637,12 +11757,14 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if let Some(answer) = c060_answer(input, self.game.pending())? {
-            let mut next = self.clone();
-            next.game.resolve_pending_and_resume(answer)?;
-            next.advance_cpu()?;
-            *self = next;
-            return Ok(());
+        if !matches!(self.pending, Some(PendingHarvest::PostWorkSequence { .. })) {
+            if let Some(answer) = c060_answer(input, self.game.pending())? {
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(answer)?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
         }
         if input.get("b014_build").is_some() {
             let (id, entry) =
