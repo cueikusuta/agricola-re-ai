@@ -108,7 +108,7 @@
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki / BGA forum & bug #136771)",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/c131.rs` が GrainSeeds 使用後、Lessons/ExtraLessons が占有されていれば `CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied` を提示し、任意で食料1を払って手札の職業1つをプレイする。条件判定と任意解決は after_worker_optional 経路で処理する。ルール解釈は Compendium v4.1、BGA wiki (?p=2958)、BGA forum p=119236、bug #136771。"
   }
