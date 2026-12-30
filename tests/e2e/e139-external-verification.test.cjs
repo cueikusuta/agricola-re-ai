@@ -12,8 +12,10 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, finishHarvest, loadSaveText, playOccupation, safe, setupOccupation, start,
+  driveUntil, finishHarvest, playOccupation, safe, setupOccupation, start,
 } = require("./support/verify-batch12.cjs");
+// loadSaveText is exported by verify-batch2 (batch11/12 do not re-export it).
+const {loadSaveText} = require("./support/verify-batch2.cjs");
 
 const setupCard = () => setupOccupation("E2E_SETUP_E139", {food: 20, wood: 4, clay: 4});
 

@@ -2571,7 +2571,7 @@ case "lessons":case "extra_lessons":{
  const e139Rounds=select("ウサギ飼い：食料を置くラウンド","e139Round",
   Array.from({length:Math.max(0,14-state.public.round)},(_,i)=>
    [String(state.public.round+i+1),"ラウンド"+(state.public.round+i+1)+"（食料"+(i+1)+"）"]));
- const updateE139=()=>{e139Rounds.parentElement.hidden=state.public.round>=14||occupation.value!=="E139";};
+ const updateE139=()=>{const show=state.public.round<14&&occupation.value==="E139";e139Rounds.parentElement.hidden=!show;e139Rounds.parentElement.style.display=show?"":"none";};
  occupation.addEventListener("change",updateE139);updateE139();
  const picks=document.createElement("fieldset");picks.id="a089Rounds";
  const legend=document.createElement("legend");legend.textContent="厩の予約（選ばなくても可・残り"+state.a089_free_stables+"軒）";picks.append(legend);
