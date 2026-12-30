@@ -13,10 +13,13 @@
 // driven with food-neutral placements while Fishing is left standing.
 // Every returned view is checked: the owner's food delta of each step must
 // equal the played action's own food effect, plus exactly the D054 gain
-// (1 when the post-refill Fishing pile at the round start is >= 3, else 0)
-// on round-start transitions where the owner is the start player (so the
-// pile in the view is the pile the round-start dispatch judged). This
-// covers, in one legal game:
+// (1 when the post-refill Fishing pile at the round start is >= 3, else 0).
+// When the owner is the start player the pile in the view is the dispatch
+// pile; when the CPU moved first, a fired gain proves nobody took Fishing
+// after the owner's last placement, so the dispatch pile is inferred as
+// the previous view's pile + 1 refill. Feeding steps are bounded-checked
+// only (their exact food/grain spend is the harvest system's business);
+// breeding steps are asserted strictly. This covers, in one legal game:
 //   - D054-not-triggered: pile 2 (and pile 1 after the owner's take) -> +0
 //   - D054-normal: pile exactly 3 -> +1, and pile >= 4 -> +1 (distinguished)
 //   - no mid-round firing: owner actions inside a round change food only
@@ -131,7 +134,8 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       postTakeBelow: false,
       transitions: [],
     };
-    const covered = () => state.transitions.length >= 5;
+    const covered = () => state.belowThreshold && state.exactThree && state.atLeastFour &&
+      state.postTakeBelow && state.tookFishing;
 
     // Assert one step's owner-food delta. `actionFood` is the played
     // action's own food effect (+pile for Fishing, +2 for Day Laborer, the
@@ -209,12 +213,32 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     }
 
     async function stepHarvest(prev) {
-      // PROBE: submit harvest phases without delta assertions.
       if (prev.harvest.phase === "feeding") {
-        return api("/api/harvest", {feeding: FEEDING});
+        // Feeding may spend stored food, grain or vegetables depending on
+        // stocks, so the exact food delta is not D054's to dictate. What
+        // must hold: feeding never gains stored food, spends at most one
+        // food per family member from the store, and a round-start gain
+        // riding on the same step adds at most 1. The transition is not
+        // counted as D054 evidence (the breeding step, when present, is
+        // asserted strictly instead).
+        const fam = owner(prev).family;
+        const next = await api("/api/harvest", {feeding: FEEDING});
+        const delta = owner(next).supply.food - owner(prev).supply.food;
+        if (next.public.round !== prev.public.round) {
+          assert.ok(delta >= -fam && delta <= 1,
+            `feeding+round-start delta ${delta} outside [-${fam}, 1] at round ${next.public.round}`);
+          state.transitions.push(
+            `round ${next.public.round}: harvest-feeding transition delta=${delta}`,
+          );
+        } else {
+          assert.ok(delta <= 0 && delta >= -fam,
+            `feeding delta ${delta} outside [-${fam}, 0] at round ${prev.public.round}`);
+        }
+        return next;
       }
       assert.equal(prev.harvest.phase, "breeding", `harvest phase ${prev.harvest.phase}`);
-      return api("/api/harvest", {breeding: {births: []}});
+      const next = await api("/api/harvest", {breeding: {births: []}});
+      return checkStep(prev, next, 0, {actionSpace: "harvest-breeding"});
     }
 
     // Phase 1: play the setup occupation (clay 4, food 30 on play) via the
@@ -271,6 +295,15 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       if (view.harvest) { view = await stepHarvest(view); continue; }
       if (view.public.finished) break;
       assert.equal(view.decision, null, `unexpected decision ${view.decision?.type}`);
+      if (!state.tookFishing && state.exactThree && state.atLeastFour &&
+          view.legal.includes("fishing") && pile(view) >= 3) {
+        const take = pile(view);
+        state.tookFishing = true;
+        view = await stepPlay(view, {space: "fishing", detail: "None", food: take});
+        assert.ok(pile(view) <= 1,
+          `taking Fishing empties the pile (now ${pile(view)}: 0, or 1 after a round refill)`);
+        continue;
+      }
       if (view.public.start_player !== 0 && view.legal.includes("meeting_place")) {
         // Reclaim the start player (bare Meeting Place use) so later
         // round-start transitions are judged from the owner's first view.
