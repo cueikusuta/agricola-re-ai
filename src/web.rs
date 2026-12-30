@@ -36,7 +36,10 @@ mod decisions;
 mod draft_save;
 mod mushroom;
 mod paid_plow;
-use decisions::{c060_answer, c060_before_bake_offer, c138_answer, c138_offer};
+use decisions::{
+    c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_choice,
+    e082_offer,
+};
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
@@ -814,6 +817,7 @@ impl HarvestWork {
                             )
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
+                            || p.is_e082_exchange_offer()
                             || is_e106_offer(p)
                             || is_e148_reserve_stables(p)
                             || p.is_d093_return_placed_person_home_offer()
@@ -1475,6 +1479,17 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| p.is_c138_day_laborer_offer())
     {
         return game.preview_resume_c138_choice(choice, space);
+    }
+    if game.pending().is_some_and(|p| {
+        p.is_e082_exchange_offer()
+            || matches!(&p.kind, PendingKind::SpendResource { source_card, .. } if source_card == "E054")
+            || (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. }
+                    if matches!(source_card.as_str(), "E122" | "E163"))
+                && !crate::baking_capability::oven_cottar_pending(p)
+                && !(matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
+                    && crate::on_play_real_actions::shelter_preceding_cottar(game, p)))
+    }) {
+        return game.preview_resume_card_before_harvest(choice, space);
     }
     if game
         .pending()
@@ -3161,6 +3176,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         ("B017", "spend_plow_field")
             | ("B060", "pay_to_schedule_food")
             | ("A034", "after_fence_build_exchange")
+            | ("A056", "optional_exchange")
     ) {
         return None;
     }
@@ -3172,6 +3188,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "space": payload.get("space"),
         "cost_good": payload.get("cost_good"),
         "cost_amount": payload.get("cost_amount"),
+        "receive_good": payload.get("receive_good"),
+        "receive_amount": payload.get("receive_amount"),
         "plow": payload.get("plow"),
         "rounds": payload.get("rounds"),
         "fence_amount": payload.get("fence_amount"),
@@ -3452,6 +3470,45 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = c138_offer(decision, id) {
+        return Some(offer);
+    }
+    if let PendingKind::ChooseGain {
+        source_card,
+        options,
+    } = &decision.kind
+    {
+        if matches!(source_card.as_str(), "E122" | "E163")
+            && !crate::baking_capability::oven_cottar_pending(decision)
+            && !(source_card == "E122"
+                && crate::on_play_real_actions::shelter_preceding_cottar(game, decision))
+        {
+            return Some(json!({
+                "type": "choose_gain",
+                "player": 0,
+                "source_card": source_card,
+                "decision_id": id,
+                "options": options,
+            }));
+        }
+    }
+    if let PendingKind::SpendResource {
+        source_card,
+        options,
+        optional,
+    } = &decision.kind
+    {
+        if source_card == "E054" {
+            return Some(json!({
+                "type": "spend_resource",
+                "player": 0,
+                "source_card": source_card,
+                "decision_id": id,
+                "options": options,
+                "optional": optional,
+            }));
+        }
+    }
+    if let Some(offer) = e082_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = e167_offer(decision, id) {
@@ -3882,6 +3939,60 @@ impl Session {
                 game.pending().ok_or("日雇いの選択がありません。")?,
                 *id,
             )?,
+            Some("choose_gain") => {
+                let pending = game.pending().ok_or("追加選択がありません。")?;
+                let PendingKind::ChooseGain { options, .. } = &pending.kind else {
+                    return Err("追加選択が不正です。".into());
+                };
+                if !input.as_object().is_some_and(|object| object.len() == 2) {
+                    return Err("得る品物を選んでください。".into());
+                }
+                let index = input["gain_index"]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("得る品物を選んでください。")?;
+                let chosen = options
+                    .get(index)
+                    .cloned()
+                    .ok_or("提示された品物を選んでください。")?;
+                PendingResolution::ChooseGain { chosen }
+            }
+            Some("spend_resource") => {
+                let pending = game.pending().ok_or("資源交換の選択がありません。")?;
+                let PendingKind::SpendResource {
+                    options, optional, ..
+                } = &pending.kind
+                else {
+                    return Err("資源交換の選択が不正です。".into());
+                };
+                if !input
+                    .as_object()
+                    .is_some_and(|object| object.len() == 2 && object.contains_key("option_index"))
+                {
+                    return Err("提示された資源交換を選ぶか、辞退してください。".into());
+                }
+                let option_index: Option<usize> = match input.get("option_index") {
+                    Some(Value::Null) => None,
+                    Some(value) => Some(
+                        value
+                            .as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .ok_or("invalid spend_resource option_index")?,
+                    ),
+                    None => return Err("提示された資源交換を選ぶか、辞退してください。".into()),
+                };
+                if option_index.is_some_and(|index| index >= options.len()) {
+                    return Err("提示された資源交換を選んでください。".into());
+                }
+                if option_index.is_none() && !*optional {
+                    return Err("この資源交換は辞退できません。".into());
+                }
+                PendingResolution::SpendResource { option_index }
+            }
+            Some("e082_exchange") => {
+                let pending = game.pending().ok_or("不当利得の選択がありません。")?;
+                e082_choice(input, pending)?
+            }
             Some("e148_reserve_stables") => e148_reserve_stables_answer(
                 input,
                 game.pending().ok_or("厩の予約選択がありません。")?,
@@ -6570,6 +6681,9 @@ impl Session {
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_c138_day_laborer_offer() => {
                     c138_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
+                PendingKind::Custom { .. } if pending.player == 0 && pending.is_e082_exchange_offer() => {
+                    e082_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
+                }
                 PendingKind::Custom { .. } if e167_offer(pending, pending.id).is_some() => {
                     e167_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -6876,6 +6990,26 @@ impl Session {
                     "source_card": source_card,
                     "options": options,
                 }),
+                PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } if pending.player == 0
+                    && matches!(source_card.as_str(), "E122" | "E163")
+                    && !crate::baking_capability::oven_cottar_pending(pending)
+                    && !(source_card == "E122"
+                        && crate::on_play_real_actions::shelter_preceding_cottar(
+                            &self.game,
+                            pending,
+                        )) =>
+                {
+                    json!({
+                        "type": "choose_gain",
+                        "decision_id": pending.id,
+                        "player": pending.player,
+                        "source_card": source_card,
+                        "options": options,
+                    })
+                }
                 PendingKind::ChooseAnimalPlacement {animal,amount,source_card} if
                     c147_animal_options(&self.game,pending).is_some() =>
                 {
@@ -7070,14 +7204,35 @@ impl Session {
                 .legal_anytime_actions(0)
                 .into_iter()
                 .filter(|action| {
-                    matches!(
-                        action,
-                        FreeAction::CardAnytime {
-                            payload: crate::engine::AnytimePayload::RateMix(_)
-                                | crate::engine::AnytimePayload::FarmAnimalExchange(_),
-                            ..
-                        }
-                    )
+                    let FreeAction::CardAnytime {
+                        card_id,
+                        effect_index,
+                        payload,
+                    } = action
+                    else {
+                        return false;
+                    };
+                    match payload {
+                        crate::engine::AnytimePayload::RateMix(_)
+                        | crate::engine::AnytimePayload::FarmAnimalExchange(_) => true,
+                        crate::engine::AnytimePayload::Quantity(_) => self
+                            .game
+                            .card_set
+                            .definition(card_id)
+                            .and_then(|card| card.effects.get(usize::from(*effect_index)))
+                            .is_some_and(|effect| {
+                                matches!(
+                                    effect,
+                                    crate::cards::CardEffect::Anytime(spec)
+                                        if matches!(
+                                            spec.action,
+                                            crate::cards::AnytimeActionKind::Exchange { .. }
+                                                | crate::cards::AnytimeActionKind::ExchangeWithPoints { .. }
+                                        )
+                                )
+                            }),
+                        _ => false,
+                    }
                 })
                 .collect();
             if !exchanges.is_empty() {
@@ -8356,8 +8511,11 @@ impl Session {
         let (probe, projection) = self.game.probe_action(&action)?;
         let optional_card_choice = matches!(&probe, Transition::Paused(p)
             if p.player == 0
-                && (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "C073")
-                    || matches!(&p.kind, PendingKind::SpendResource { source_card, .. } if source_card == "A040")
+                && (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. }
+                        if matches!(source_card.as_str(), "C073" | "E122" | "E163"))
+                    || matches!(&p.kind, PendingKind::SpendResource { source_card, .. }
+                        if matches!(source_card.as_str(), "A040" | "E054"))
+                    || p.is_e082_exchange_offer()
                     || matches!(&p.kind, PendingKind::Custom { source_card, payload }
                         if source_card == "C056" && payload["type"] == "c056_stable_cost_choice")));
         if optional_card_choice {
@@ -10958,6 +11116,7 @@ impl Session {
             }
             _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
+            _ if pending.is_e082_exchange_offer() => e082_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?
             }

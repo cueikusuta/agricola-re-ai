@@ -40,8 +40,11 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   const {page, errors, api} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A035");
   view = await idleUntil(api, view, v => v.legal.includes("meeting_place") && !v.decision);
+  const foodBeforeA035 = view.public.players[0].supply.food;
   view = await playMinor(ctx, "A035");
   assert.ok(view.public.players[0].played_cards.includes("A035"));
+  assert.equal(view.public.players[0].supply.food, foodBeforeA035 - 1,
+    "A035 pays its 1 food play cost");
 
   for (let built = 0; built < 2; built++) {
     view = await idleUntil(api, view, v => {
@@ -189,6 +192,9 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.equal(grownResult.ok, true, grownResult.text);
   assert.equal(grownResult.view.decision, null);
   assert.ok(grownResult.view.harvest, "the final placement opens the harvest after D092 resolves");
+  const expectedBonus = beforeGrowth.bonus_points ?? 0;
+  assert.equal(grownResult.view.public.players[0].bonus_points ?? 0, expectedBonus - 2,
+    "D092 charges its 2 bonus point cost when the growth is accepted");
 
   const rejectedSave = await page.request.post(new URL("/api/save", BASE).href, {data: {}});
   assert.equal(rejectedSave.ok(), false,
@@ -201,11 +207,10 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.equal(grownHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
   const finished = grownHarvest.view;
   const finalPlayer = finished.public.players[0];
-  const expectedBonus = beforeGrowth.bonus_points ?? 0;
   assert.equal(finalPlayer.family, beforeGrowth.family + 1,
     "D092 created a newborn on the Fishing placement");
   assert.equal(finalPlayer.bonus_points ?? 0, expectedBonus,
-    "D092 charges 2 bonus points and A035 pays 2 for the newborn returned from Fishing");
+    "A035 refunds the 2 bonus points D092 charged when the newborn returns from Fishing");
   const finishedSave = (await api("/api/save", {})).save_text;
   await ctx.reload();
   const afterFinishingReload = await page.evaluate(() => state);

@@ -4440,7 +4440,27 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::ReserveStablesOnActionSpaces { source_card, .. }
                                 if source_card == "E148"
-                        )))
+                        ))
+                    // E122 小作農 / E163 女パトロン: the human's after-improvement
+                    // and after-occupation resource choices are interactive
+                    // decisions the Web renders, never headless defaults.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::ChooseGain { source_card, .. }
+                                if matches!(source_card.as_str(), "E122" | "E163")
+                        ))
+                    // E054 密輸品: the optional printed-cost payment for 3 food
+                    // is offered to the human instead of being auto-declined.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::SpendResource { source_card, optional: true, .. }
+                                if source_card == "E054"
+                        ))
+                    // E082 不当利得: the optional post-Day-Laborer exchange is
+                    // presented to the human owner.
+                    || (pending.player == 0 && pending.is_e082_exchange_offer()))
             {
                 return Ok(step);
             }

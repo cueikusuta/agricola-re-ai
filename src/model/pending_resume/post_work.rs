@@ -1128,7 +1128,25 @@ impl Game {
             self.public.players[player].family,
         )?;
 
+        let e082_resumed = resume.step == crate::pending::ChainStep::AfterWorker
+            && resume.after.card_index == usize::MAX;
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            // E082 不当利得: when an earlier AfterWorker choice paused the
+            // Day Laborer action, offer the owner's building-resource exchange
+            // after that choice resolves. Resolving E082 itself resumes with
+            // the sentinel cursor, so this guard skips only the second offer
+            // while the remaining FinishPlacement tail still runs.
+            if !e082_resumed {
+                if let Some(offer) = next.e082_post_day_laborer_offer(player, space) {
+                    return self.commit_second_pause(
+                        next,
+                        &offer,
+                        player,
+                        crate::pending::ChainStep::AfterWorker,
+                        &completion,
+                    );
+                }
+            }
             // The initial dispatcher only reaches E148 after the actor's own
             // chain completes. A paused actor must still consume the same
             // reserved stable once before the next placement. A prior E148

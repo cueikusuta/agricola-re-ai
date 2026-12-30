@@ -105,7 +105,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-15",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "The first occupation snapshots the owner’s currently retained minor improvements and major improvements. No points for cards still in hand, traveling improvements (including Moonshine when it plays E098), or improvements gained afterward. E098 has no printed points and the award uses the existing bonus_points balance. The printed 1+ icon confirms eligibility in the unified pool at 2–4 seats."
   }

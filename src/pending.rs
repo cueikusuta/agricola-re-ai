@@ -1394,6 +1394,18 @@ impl PendingDecision {
         )
     }
 
+    /// E082 不当利得 (Profiteering): the owner's optional post-Day-Laborer
+    /// exchange of one building resource for a distinct one.
+    pub(crate) fn is_e082_exchange_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "E082"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("e082_exchange")
+        )
+    }
+
     /// A131 工芸指南 (Craft Teacher): one free-occupation-play offer of a
     /// build's up-to-2 grant. A confirmed play queues the follow-up offer
     /// (plays remaining), which suspends the owner's work step the same way
@@ -1424,6 +1436,11 @@ impl PendingDecision {
                     payload: serde_json::json!({"action":"choose_option","index":0}),
                 });
             }
+        }
+        if self.is_e082_exchange_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"give": null}),
+            });
         }
         if self.is_c015_market_placement() {
             let PendingKind::Custom { payload, .. } = &self.kind else {

@@ -3,17 +3,15 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {openBrowser, client, definitionMap, makeSet, findSeed} = require("./optional-choice-helpers.cjs");
+const {saveReload} = require("./support/verify-batch2.cjs");
 
-// A084 穀物飼料 (Silage): "収穫のないラウンドの帰宅フェイズのたびに、小麦1だけ
-// 払えば、家畜1種類だけ繁殖させることができる。" The payment and breeding are
-// optional (spec optional = true). At a harvest-free round end the engine
-// currently pays 1 grain and breeds automatically without offering a choice.
-test("A084: a harvest-free round end offers the optional grain-for-breeding choice", {
-  timeout: 120000,
-  todo: "A084 の SpecialBreed は収穫のないラウンド終了時に小麦と繁殖可能な家畜がいると確認なしで自動支払い・繁殖（小麦-1・家畜+1）し、『小麦1だけ払えば家畜1種類だけ繁殖させることができる』の任意選択を Web に出さない",
+const IDLE = ["day_laborer", "fishing", "forest", "clay_pit", "reed_bank"];
+
+test("A084: Silage offers the optional 1 grain for 1 animal type breeding at a harvest-free round end", {
+  timeout: 180000,
 }, async t => {
   const {page, errors} = await openBrowser(t);
-  const {api, uiPost, openSpace, reload} = client(page);
+  const ui = client(page);
   const defs = await definitionMap(page);
   const setup = {
     id: "SETUP_BREED", kind: "occupation", cost: [], points: 0,
@@ -25,46 +23,53 @@ test("A084: a harvest-free round end offers the optional grain-for-breeding choi
     ],
   };
   const cardSet = makeSet([defs.A084, setup], 2);
-  await findSeed(api, 2, cardSet, ["A084", "SETUP_BREED"]);
-  await reload();
+  await findSeed(ui.api, 2, cardSet, ["A084", "SETUP_BREED"]);
+  await ui.reload();
 
-  await openSpace("lessons");
+  await ui.openSpace("lessons");
   await page.locator("#occupation").selectOption("SETUP_BREED");
-  const prepared = await uiPost("/api/play", () => page.locator("#confirm").click());
+  const prepared = await ui.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(prepared.ok, true, prepared.text);
+  assert.equal(prepared.view.public.players[0].farm.filter(c => c.stable).length, 2);
+
   let view = prepared.view;
-  for (let guard = 0; guard < 20 && view.public.round === 1 && !view.decision; guard++) {
-    const space = ["day_laborer", "fishing", "forest", "clay_pit", "reed_bank"]
-      .find(id => view.legal.includes(id) && id !== "meeting_place");
-    assert.ok(space, `no setup action at round ${view.public.round}: ${view.legal}`);
-    view = await api("/api/play", {space, detail: "None"});
+  for (let guard = 0; guard < 20 && !(view.legal.includes("meeting_place") && !view.decision); guard++) {
+    const space = IDLE.find(id => view.legal.includes(id));
+    assert.ok(space, `no setup action at round ${view.public.round}`);
+    view = await ui.api("/api/play", {space, detail: "None"});
   }
-  assert.equal(view.public.round, 2, "round 1 ended without a harvest");
-  assert.ok(view.legal.includes("meeting_place"), "Meeting Place is available in round 2");
-
-  await reload();
-  await openSpace("meeting_place");
+  await ui.reload();
+  await ui.openSpace("meeting_place");
   await page.locator("#minor").selectOption("A084");
-  const played = await uiPost("/api/play", () => page.locator("#confirm").click());
+  const played = await ui.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
-  const before = played.view.public.players[0];
-  assert.ok(before.played_cards.includes("A084"));
-  assert.equal(before.supply.grain, 2, "grain is available for the special breeding");
-  view = played.view;
+  assert.ok(played.view.public.players[0].played_cards.includes("A084"));
+  const round = played.view.public.round;
+  const grainBefore = played.view.public.players[0].supply.grain;
 
-  for (let guard = 0; guard < 20 && view.public.round === 2 && !view.decision; guard++) {
-    assert.equal(view.harvest, null, "round 2 has no harvest");
-    const space = ["day_laborer", "fishing", "forest", "clay_pit", "reed_bank", "farmland"]
-      .find(id => view.legal.includes(id));
-    assert.ok(space, `no setup action at round ${view.public.round}: ${view.legal}`);
-    const detail = space === "farmland" ? {Plow: {cell: view.public.players[0].farm.findIndex(c => c.tile === "Empty")}} : "None";
-    view = await api("/api/play", {space, detail});
+  view = played.view;
+  for (let guard = 0; guard < 20 && !view.decision && view.public.round === round; guard++) {
+    if (view.harvest) {
+      view = await ui.api("/api/harvest", {feeding: {priorities: ["stored_food", "grain", "sheep"], preserve_pairs_first: true, extra_crafting: []}});
+      continue;
+    }
+    const space = IDLE.find(id => view.legal.includes(id));
+    assert.ok(space, `no round action at round ${view.public.round}`);
+    view = await ui.api("/api/play", {space, detail: "None"});
   }
-  assert.equal(view.public.round, 3, "round 2 ended (harvest-free)");
-  const after = view.public.players[0];
-  assert.ok(
-    view.decision,
-    `A084 の任意支払い・繁殖の選択が Web に表示されない: round 2終了時に supply ${JSON.stringify(before.supply)} -> ${JSON.stringify(after.supply)}, pet=${JSON.stringify(after.pet)}, decision=${JSON.stringify(view.decision)}`,
-  );
+  assert.equal(view.decision?.type, "returning_home_decision", "the optional breeding choice is offered");
+  assert.equal(view.decision?.source_card, "A084");
+  await ui.reload();
+  const option = page.locator("#actions button").filter({hasText: "special_breed_sheep"}).first();
+  assert.equal(await option.isVisible(), true, "the Web choice is visible");
+  const accepted = await ui.uiPost("/api/decision", () => option.click());
+  assert.equal(accepted.ok, true, accepted.text);
+  const after = accepted.view.public.players[0];
+  assert.equal(after.supply.grain, grainBefore - 1, "accepting pays 1 grain");
+  assert.equal(after.pet, "sheep", "accepting breeds one sheep");
+  await saveReload({page, api: ui.api, reload: ui.reload}, loaded => {
+    assert.equal(loaded.public.players[0].supply.grain, after.supply.grain);
+    assert.equal(loaded.public.players[0].pet, "sheep");
+  });
   assert.deepEqual(errors, []);
 });

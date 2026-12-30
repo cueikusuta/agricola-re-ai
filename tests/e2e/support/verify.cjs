@@ -71,7 +71,23 @@ async function prepare(t, setupCards, wanted, players = 2) {
   return {page, errors, api, ...clientUi, seed, cardSet, view};
 }
 
+async function saveReload(page) {
+  const saved = await page.request.post(new URL("/api/save", page.url()).href, {data: {}});
+  assert.equal(saved.ok(), true, await saved.text());
+  const {save_text} = await saved.json();
+  const waiting = page.waitForResponse(r =>
+    new URL(r.url()).pathname === "/api/load" && r.request().method() === "POST");
+  await page.locator("#loadGame").setInputFiles({
+    name: "resume.json", mimeType: "application/json", buffer: Buffer.from(save_text),
+  });
+  const response = await waiting;
+  assert.equal(response.ok(), true, await response.text());
+  const view = await response.json();
+  await page.waitForFunction(() => typeof state !== "undefined" && !busy);
+  return {save_text, view};
+}
+
 module.exports = {
   advanceUntil, definitionMap, fieldCount, findSeed, idleAction,
-  isField, makeSet, playMinor, playOccupation, prepare, setupOccupation, openBrowser,
+  isField, makeSet, playMinor, playOccupation, prepare, saveReload, setupOccupation, openBrowser,
 };
