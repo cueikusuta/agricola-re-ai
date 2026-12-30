@@ -1631,8 +1631,14 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        // E056 ローマ土器: the printed timing is the start of each work phase
+        // (spec trigger `work_phase_start`, docs/rule-decisions.md 2026-12-14),
+        // so this variant fires only at the distinct `EventKind::WorkPhaseStart`
+        // site, never at `RoundStart`. Round-start effects (for example
+        // StartRoundGainIfFoodAtLeastRound) are judged before the work phase
+        // opens and must not see food moved from the card.
         CardEffect::StartRoundGainFromCard { condition, .. } => {
-            trigger.site == EventKind::RoundStart
+            trigger.site == EventKind::WorkPhaseStart
                 && match condition {
                     crate::cards::RoundStartCardCondition::None => true,
                     crate::cards::RoundStartCardCondition::LastInTurnOrder => true,
