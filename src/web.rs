@@ -1104,6 +1104,52 @@ fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
     options
 }
 
+fn e028_entry(pending: &PendingDecision) -> Option<usize> {
+    use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        return None;
+    };
+    if pending.player != 0 {
+        return None;
+    }
+    entries.iter().position(|entry| {
+        entry.card_id == "E028"
+            && matches!(entry.payload, RoundSpacePayload::Marker)
+            && matches!(
+                &entry.action,
+                Some(RoundSpaceAction::ChooseAction { options })
+                    if options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
+            )
+    })
+}
+
+// E028 Bookmark: dry-run each occupation in the human's own hand against the
+// actual reservation (no Lessons food surcharge; printed cost and prerequisites
+// still apply) and offer only resolutions that succeed.
+fn e028_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
+    use crate::cards::CardKind;
+    let mut options = Vec::new();
+    for id in &game.cards.hands[0] {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        if card.kind != CardKind::Occupation {
+            continue;
+        }
+        let detail = Detail::PlayOccupation {
+            card_id: id.clone(),
+        };
+        let answer = PendingResolution::RoundSpace {
+            entry,
+            detail: Some(detail.clone()),
+        };
+        if game.clone().resolve_pending_and_resume(answer).is_ok() {
+            options.push((id.clone(), detail));
+        }
+    }
+    options
+}
+
 fn e152_entry(pending: &PendingDecision) -> Option<usize> {
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
         return None;
@@ -7967,6 +8013,14 @@ impl Session {
                     }
                     view
                 },
+                PendingKind::RoundSpace { .. } if e028_entry(pending).is_some() => {
+                    let entry = e028_entry(pending).unwrap_or(0);
+                    let options: Vec<_> = e028_options(&self.game, entry)
+                        .into_iter()
+                        .map(|(label, _)| label)
+                        .collect();
+                    json!({"type":"e028_play","decision_id":pending.id,"options":options})
+                },
                 PendingKind::RoundSpace { .. } if b093_entry(pending).is_some() => {
                     let entry = b093_entry(pending).unwrap_or(0);
                     let mut options = Vec::new();
@@ -11657,6 +11711,33 @@ impl Session {
                     .into_iter()
                     .nth(index)
                     .ok_or("card cannot be played")?;
+                Some(detail)
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("e028_play") {
+            let entry = self
+                .game
+                .pending()
+                .filter(|p| input["decision_id"].as_u64() == Some(p.id))
+                .and_then(e028_entry)
+                .ok_or("現在のしおりの選択ではありません。")?;
+            let detail = if value.is_null() {
+                None
+            } else {
+                let index = value
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("出す職業カードを指定してください。")?;
+                let (_, detail) = e028_options(&self.game, entry)
+                    .into_iter()
+                    .nth(index)
+                    .ok_or("この職業カードは出せません。")?;
                 Some(detail)
             };
             let mut next = self.clone();
