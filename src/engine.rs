@@ -1580,16 +1580,38 @@ impl Game {
             }
         }
         for effect in &card.effects {
-            if let crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { space } = effect {
-                // Returning a person must also release the occupancy count,
-                // first-owner index and active placement record, not just
-                // the used-space sets and the player's worker counter.
-                crate::worker_relocation::retrieve_worker_mid_round(
-                    &mut self.public,
-                    player,
-                    *space,
-                    crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
-                )?;
+            match effect {
+                crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { space } => {
+                    // Returning a person must also release the occupancy count,
+                    // first-owner index and active placement record, not just
+                    // the used-space sets and the player's worker counter.
+                    crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        *space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )?;
+                }
+                crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+                    count,
+                } => {
+                    // E005 夜の戦利品: `dispatch_play_with_accumulations_and_space`
+                    // receives board accumulations read-only
+                    // (`DispatchContext.accumulations == None`), so execute it
+                    // here where `self.public.accumulations` is mutable.
+                    let taken = crate::pass_left_special_ops::apply_e005_night_loot_auto(
+                        &mut self.public.players[player],
+                        &mut self.public.accumulations,
+                        self.public.players.len(),
+                        usize::from(*count),
+                    )?;
+                    for (space, _) in taken {
+                        if self.public.accumulations.get(&space) == Some(&0) {
+                            self.public.accumulations.remove(&space);
+                        }
+                    }
+                }
+                _ => {}
             }
         }
 
