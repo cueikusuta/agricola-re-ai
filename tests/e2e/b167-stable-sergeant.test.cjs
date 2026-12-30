@@ -8,7 +8,6 @@ const {
 
 test("B167: Stable Sergeant offers paying 2 food for 1 sheep, 1 boar and 1 cattle on play", {
   timeout: 300000,
-  todo: "B167's on-play optional exchange is not presented by the Web; playing it with room for all three animals returns decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B167", {food: 20, wood: 12});
   const ctx = await start(t, {

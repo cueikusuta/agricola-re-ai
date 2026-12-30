@@ -1294,6 +1294,11 @@ pub(crate) enum OwnerPlowSource {
     MolePlow,
     ReclamationPlow,
     MoldboardPlow,
+    /// C090 畑番 (Field Watchman): optional free extra plow after Grain Seeds.
+    FieldWatchman,
+    /// C091 耕作の英雄 (Plow Hero): optional 1-food extra plow on the first
+    /// Farmland / Cultivation use of the round.
+    PlowHero,
 }
 
 impl OwnerPlowSource {
@@ -1320,6 +1325,10 @@ impl OwnerPlowSource {
             ("B019", None, Space::Farmland, false) => Self::MoldboardPlow,
             ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
                 Self::ReclamationPlow
+            }
+            ("C090", None, Space::GrainSeeds, false) => Self::FieldWatchman,
+            ("C091", Some((Good::Food, 1)), Space::Farmland | Space::Cultivation, false) => {
+                Self::PlowHero
             }
             _ => return None,
         };
@@ -1616,6 +1625,17 @@ impl PendingDecision {
         ) {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed": true}),
+            });
+        }
+        if matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B167"
+                    && payload.get("type").and_then(|v| v.as_str())
+                        == Some("b167_three_animals")
+        ) {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": false}),
             });
         }
         if self.is_e082_exchange_offer() {
@@ -2326,6 +2346,17 @@ impl PendingKind {
                 let choice = payload["default"].as_str().unwrap_or("pass").to_owned();
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"type":"b003_moonshine", "choice":choice}),
+                })
+            }
+            // B167 厩舎長: the printed 2-food payment is optional, so the
+            // one-shot headless path declines it; interactive callers receive
+            // the accept/decline offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B167" && payload["type"] == "b167_three_animals" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed": false}),
                 })
             }
             // B009 むち: the one-shot headless path keeps the previous policy:

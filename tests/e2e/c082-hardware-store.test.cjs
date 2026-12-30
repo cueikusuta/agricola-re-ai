@@ -8,7 +8,6 @@ const {
 
 test("C082: Hardware Store offers wood, clay, reed and stone for 2 food after Day Laborer", {
   timeout: 240000,
-  todo: "C082's optional after-Day-Laborer exchange is not presented by the Web; the action resolves with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C082", {food: 20, wood: 5, clay: 5});
   const ctx = await start(t, {

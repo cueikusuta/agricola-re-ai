@@ -8,7 +8,6 @@ const {
 
 test("C091: Plow Hero lets the first worker of a round pay 1 food to plow an extra field", {
   timeout: 240000,
-  todo: "C091's optional paid additional plow is not presented by the Web; Farmland resolves with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C091", {food: 20});
   const ctx = await start(t, {

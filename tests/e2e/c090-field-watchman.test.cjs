@@ -8,7 +8,6 @@ const {
 
 test("C090: Field Watchman offers an additional plow after using Grain Seeds", {
   timeout: 240000,
-  todo: "C090's optional additional plow is not presented by the Web; Grain Seeds resolves with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C090", {food: 20});
   const ctx = await start(t, {

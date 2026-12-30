@@ -2013,6 +2013,36 @@ impl Game {
         Ok(())
     }
 
+    /// B167 厩舎長 (Stable Sergeant): apply the owner's optional
+    /// 2-food-for-three-animals exchange. Declining changes nothing.
+    fn apply_b167_three_animals(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let Some(confirmed) = payload.get("confirmed").and_then(serde_json::Value::as_bool) else {
+            return Err("B167 answer must state confirmed".into());
+        };
+        if !confirmed {
+            return Ok(());
+        }
+        let owner = pending.player;
+        let mut player = self
+            .public
+            .players
+            .get(owner)
+            .cloned()
+            .ok_or("B167 owner is missing")?;
+        if !crate::on_play_immediate_batch_ops::apply_b167_stable_master(
+            &mut player,
+            &self.card_set,
+        )? {
+            return Err("B167 exchange is no longer available".into());
+        }
+        self.public.players[owner] = player;
+        Ok(())
+    }
+
     fn apply_e106_emergency_seller(
         &mut self,
         pending: &PendingDecision,
@@ -4033,6 +4063,15 @@ impl Game {
                             && p.get("type").and_then(|v| v.as_str()) == Some("b009_choice")
                 ) {
                     return self.apply_b009_choice(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "B167"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("b167_three_animals")
+                ) {
+                    return self.apply_b167_three_animals(pending, payload);
                 }
                 if matches!(
                     &pending.kind,

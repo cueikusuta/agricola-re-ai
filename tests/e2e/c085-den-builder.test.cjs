@@ -8,7 +8,6 @@ const {
 
 test("C085: Den Builder offers 1 grain + 2 food for a one-person room on play in a clay house", {
   timeout: 300000,
-  todo: "C085's optional one-person room is not presented by the Web; playing it in a clay house with grain and food returns decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C085", {food: 20, wood: 10, clay: 10, reed: 6, grain: 3});
   const ctx = await start(t, {
