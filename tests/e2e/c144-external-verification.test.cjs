@@ -64,6 +64,20 @@ function houseSteps(before, after) {
 
 class SeedAbort extends Error {}
 
+// Diagnostic only: write a workflow command to the test-runner parent's
+// stdout (fd 1 of ppid), bypassing TAP comment prefixing, so the message
+// becomes a check annotation readable via the GitHub API.
+const fs = require("node:fs");
+function diag(message) {
+  try {
+    const text = String(message).replaceAll("%", "%25")
+      .replaceAll("\r", " ").replaceAll("\n", " ").slice(0, 450);
+    const fd = fs.openSync(`/proc/${process.ppid}/fd/1`, "w");
+    fs.writeSync(fd, `::warning title=C144::${text}\n`);
+    fs.closeSync(fd);
+  } catch { /* diagnostics are best-effort */ }
+}
+
 async function finishHarvestNoReed(send, view) {
   let current = view;
   while (current.harvest) {
@@ -156,7 +170,10 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
       const a = after.players[seat].supply;
       const reedPaid = a.reed === b.reed - 1 && a.clay === b.clay - 2 && a.wood === b.wood;
       const woodPaid = a.reed === b.reed && a.clay === b.clay - 2 && a.wood === b.wood - 1;
-      if (reedPaid || woodPaid) tracker.leakChecked = true;
+      if ((reedPaid || woodPaid) && !tracker.leakChecked) {
+        tracker.leakChecked = true;
+        diag(`leak identity ok round=${after.round} seat=${seat} reedPaid=${reedPaid}`);
+      }
     }
   }
   return next;
@@ -222,6 +239,7 @@ async function dealAndPlay4(page, send, cardSet, seed) {
     view.public.players[0].supply.reed, reedBeforePlay,
     "C144-two-or-four-player: no immediate reed in a 4-player game",
   );
+  diag(`dealAndPlay4 ok seed=${seed}`);
   return view;
 }
 
@@ -242,14 +260,17 @@ async function dealAndPlay3(page, send, cardSet, seed) {
     view.public.players[0].supply.reed, reedBeforePlay + 1,
     "C144-three-player: playing in a 3-player game immediately gains 1 reed",
   );
+  diag(`dealAndPlay3 ok seed=${seed}`);
   return view;
 }
 
 test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
   timeout: 120000,
 }, async t => {
+  diag("A start");
   const ctx = await start(t, {players: 3, cardIds: [CARD]});
   const {errors} = ctx;
+  diag(`A dealt seed=${ctx.seed}`);
   const reedBeforePlay = ctx.view.public.players[0].supply.reed;
   const view = await playOccupation(ctx, CARD, "lessons");
   assert.ok(view.public.players[0].played_cards.includes(CARD),
@@ -262,6 +283,7 @@ test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
     assert.deepEqual(loaded.public, view.public, "save/reload after on-play");
     assert.ok(loaded.public.players[0].played_cards.includes(CARD));
   });
+  diag("A ok");
   assert.deepEqual(errors, []);
 });
 
@@ -306,9 +328,11 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
         view = await advance(send, view, space, "None", 0, tracker, "phase-1 idle");
       }
     } catch (error) {
+      diag(`B1 seed=${seed} abort=${error instanceof SeedAbort} ${error.message}`);
       if (!(error instanceof SeedAbort)) throw error;
     }
   }
+  diag(`B1 done completed=${completed}`);
 
   assert.ok(completed, "no 4-player game with two tracked other-seat renovations completed");
   assert.deepEqual(errors, []);
@@ -402,9 +426,11 @@ test("C144: owner room-only build and own renovation grant nothing (3-player neg
         view = await advance(send, view, space, "None", 0, tracker, "gather clay for own renovation");
       }
     } catch (error) {
+      diag(`B2 seed=${seed} abort=${error instanceof SeedAbort} ${error.message}`);
       if (!(error instanceof SeedAbort)) throw error;
     }
   }
+  diag(`B2 done completed=${completed}`);
 
   assert.ok(completed, "no 3-player game with room-only and own-renovation negatives completed");
   assert.deepEqual(errors, []);
@@ -413,11 +439,14 @@ test("C144: owner room-only build and own renovation grant nothing (3-player neg
 test("C144: excluded from the 2-player pool, present for 3 players", {
   timeout: 120000,
 }, async t => {
+  diag("C start");
   const {page, errors} = await openBrowser(t);
   const defs2 = await definitionMap(page, 2);
+  diag(`C defs2 hasC144=${"C144" in defs2} round=${defs2.C144}`);
   assert.equal(defs2.C144, undefined,
     "C144 is not eligible/dealt in a 2-player game (spec eligibility 2: no)");
   const defs3 = await definitionMap(page, 3);
   assert.ok(defs3.C144, "C144 is in the real 3-player card pool");
+  diag("C ok");
   assert.deepEqual(errors, []);
 });
