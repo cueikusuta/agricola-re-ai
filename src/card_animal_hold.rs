@@ -652,18 +652,8 @@ mod tests {
             &[Animal::Sheep, Animal::Boar],
             &defs,
         ));
-        assert!(accepts_state(
-            &player,
-            empty,
-            &[Animal::Sheep; 3],
-            &defs,
-        ));
-        assert!(!accepts_state(
-            &player,
-            empty,
-            &[Animal::Sheep; 4],
-            &defs,
-        ));
+        assert!(accepts_state(&player, empty, &[Animal::Sheep; 3], &defs,));
+        assert!(!accepts_state(&player, empty, &[Animal::Sheep; 4], &defs,));
         place(&mut player, "B012", Animal::Sheep, &defs).unwrap();
         let occupied = holding(&player, "B012").unwrap();
         assert!(accepts_state(
