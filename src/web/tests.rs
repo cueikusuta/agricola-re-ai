@@ -18788,7 +18788,9 @@ fn b088_web_d097_b109_chain_offers_fences_only_after_renovation() {
         }))
         .unwrap();
     let b109_offer = session.view()["decision"].clone();
-    assert_eq!(b109_offer["type"], "night_school_paper_maker");
+    assert_eq!(b109_offer["type"], "after_worker_optional");
+    assert_eq!(b109_offer["source_card"], "B109");
+    assert_eq!(b109_offer["action"], "optional_food_per_occupation");
     session
         .resolve_decision(&json!({
             "decision_id": b109_offer["decision_id"],
