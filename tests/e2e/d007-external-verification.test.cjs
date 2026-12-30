@@ -66,9 +66,13 @@ async function playD007Ui(ctx, view) {
     await ctx.page.locator("#buyKind").selectOption("minor");
   }
   await ctx.page.locator("#minor").selectOption("D007");
-  const detail = {PlayMinor: {card_id: "D007"}};
-  const preview = await ctx.api("/api/preview", {space, detail});
-  assert.deepEqual(preview, {legal: true}, "UI preview accepts the legal D007 play");
+  const previewWaiting = ctx.page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/preview" && response.request().method() === "POST");
+  await ctx.page.locator("#actionPreview").click();
+  const previewResponse = await previewWaiting;
+  assert.equal(previewResponse.ok(), true, await previewResponse.text());
+  assert.deepEqual(await previewResponse.json(), {legal: true},
+    "UI preview accepts the legal D007 play");
   const before = await saveText(ctx);
   const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
@@ -125,9 +129,13 @@ async function runCase(t, {round, food, players, strictLeft}) {
   assert.equal(replay.ok(), false, "D007 cannot be played again by the former owner");
   assert.equal(await saveText(ctx), saveBeforeReject, "the rejected play leaves state unchanged");
 
-  // No repeat trigger from a subsequent ordinary non-food action.
+  // No repeat trigger from a subsequent ordinary non-food action (only when a
+  // worker remains, so the round-13 harvest cannot change food in between).
   const nextView = await api("/api/state");
-  const followSpace = NO_FOOD_SPACES.find(id => nextView.legal.includes(id));
+  const followSpace = round < 13 &&
+    nextView.public.workers_placed[0] < nextView.public.players[0].family
+    ? NO_FOOD_SPACES.find(id => nextView.legal.includes(id))
+    : null;
   if (followSpace) {
     const follow = await api("/api/play", {space: followSpace, detail: "None"});
     assert.equal(follow.public.players[0].supply.food, owner.supply.food,
@@ -185,5 +193,12 @@ const CASES = [
 for (const entry of CASES) {
   test(`D007: round ${entry.round} (${entry.players}p) grants ${entry.food} food and passes left`, {
     timeout: 180000,
-  }, async t => runCase(t, entry));
+  }, async t => {
+    try {
+      await runCase(t, entry);
+    } catch (error) {
+      console.log(`::error::D007_DIAG_R${entry.round}=${String(error).replace(/\s+/g, " ").slice(0, 600)}`);
+      throw error;
+    }
+  });
 }
