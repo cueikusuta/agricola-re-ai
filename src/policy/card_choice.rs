@@ -2182,7 +2182,7 @@ impl CardChoiceDetails {
                             Some(Detail::PlayMinorChoice { card_id, option })
                                 if matches!(
                                     card_id.as_str(),
-                                    "A064" | "B044" | "B046" | "C044"
+                                    "A064" | "B044" | "B046" | "C044" | "C040" | "C065"
                                 ) =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }
