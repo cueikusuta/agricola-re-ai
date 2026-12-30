@@ -5,6 +5,7 @@ const {chromium} = require("playwright-core");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
+const sharedBrowserWs = process.env.AGRICOLA_BROWSER_WS;
 
 const feed = {
   priorities: ["stored_food", "joinery", "pottery", "basketry", "vegetables", "grain", "sheep", "boar", "cattle"],
@@ -12,11 +13,17 @@ const feed = {
 };
 
 async function openBrowser(t) {
-  const browser = await chromium.launch({
-    ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
+  const browser = sharedBrowserWs
+    ? await chromium.connect(sharedBrowserWs)
+    : await chromium.launch({
+      ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
+    });
+  const context = await browser.newContext({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+  t.after(async () => {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
   });
-  t.after(() => browser.close());
-  const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+  const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
