@@ -146,19 +146,6 @@ async function runCase(t, {round, food, players, strictLeft}) {
   assert.equal(replay.ok(), false, "D007 cannot be played again by the former owner");
   assert.equal(await saveText(ctx), saveBeforeReject, "the rejected play leaves state unchanged");
 
-  // No repeat trigger from a subsequent ordinary non-food action (only when a
-  // worker remains, so the round-13 harvest cannot change food in between).
-  const nextView = await stateView(page);
-  const followSpace = round < 13 &&
-    nextView.public.workers_placed[0] < nextView.public.players[0].family
-    ? NO_FOOD_SPACES.find(id => nextView.legal.includes(id))
-    : null;
-  if (followSpace) {
-    const follow = await api("/api/play", {space: followSpace, detail: "None"});
-    assert.equal(follow.public.players[0].supply.food, owner.supply.food,
-      "no second food grant after D007");
-  }
-
   const save = JSON.parse(await saveText(ctx));
   const ourPlays = d007PlayEvents(save).filter(event => event.player === 0);
   assert.equal(ourPlays.length, 1, "player 0 played D007 exactly once");
@@ -194,6 +181,20 @@ async function runCase(t, {round, food, players, strictLeft}) {
   const loaded = await loadUi(ctx, text);
   assert.deepEqual(committed(loaded), committed(savedView), "replayed view matches the saved view");
   assert.equal(await saveText(ctx), text, "save/reload/replay is byte-identical");
+  // The follow-up can enter harvest (R4/R9), where saving is disabled.
+  // No repeat trigger from a subsequent ordinary non-food action (only when a
+  // worker remains, so the round-13 harvest cannot change food in between).
+  const nextView = await stateView(page);
+  const followSpace = round < 13 &&
+    nextView.public.workers_placed[0] < nextView.public.players[0].family
+    ? NO_FOOD_SPACES.find(id => nextView.legal.includes(id))
+    : null;
+  if (followSpace) {
+    const follow = await api("/api/play", {space: followSpace, detail: "None"});
+    assert.equal(follow.public.players[0].supply.food, owner.supply.food,
+      "no second food grant after D007");
+  }
+
   assert.deepEqual(errors, []);
 }
 
