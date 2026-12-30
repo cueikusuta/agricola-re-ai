@@ -1329,6 +1329,36 @@ fn a092_answer(
     })
 }
 
+fn b085_center_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_b085_center_stable_offer() {
+        return None;
+    }
+    Some(json!({
+        "type": "b085_center_stable",
+        "decision_id": id,
+        "source_card": "B085",
+        "player": 0,
+    }))
+}
+
+fn b085_center_stable_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if b085_center_stable_offer(pending, id).is_none() {
+        return Err("現在の作手の選択ではありません。".into());
+    }
+    let confirmed = input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or("中心の厩を建てるか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"confirmed": confirmed}),
+    })
+}
+
 fn a076_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -4041,6 +4071,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(a096_view(game, entry, id));
     }
     if let Some(offer) = a092_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = b085_center_stable_offer(decision, id) {
         return Some(offer);
     }
     match &decision.kind {
@@ -7666,6 +7699,9 @@ impl Session {
                 PendingKind::Custom { .. } if a076_offer(pending, pending.id).is_some() => {
                     a076_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if b085_center_stable_offer(pending, pending.id).is_some() => {
+                    b085_center_stable_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if after_worker_optional_offer(pending, pending.id).is_some() => {
                     after_worker_optional_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -7803,8 +7839,10 @@ impl Session {
                         .unwrap_or(json!({"type": "unsupported"}))
                 }
                 PendingKind::Custom { source_card, .. }
-                    if matches!(source_card.as_str(), "E102" | "E088" | "C143")
-                        && pending.player == 0 =>
+                    if matches!(
+                        source_card.as_str(),
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089"
+                    ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
                     match opening_offer(pending).map(|offer| offer.kind) {
@@ -7823,6 +7861,18 @@ impl Session {
                                 "decision_id":pending.id, "give":give, "receive":receive,
                             })
                         }
+                        Some(RoundBoundaryOfferKind::OptionalExchange { give, receive }) => json!({
+                            "type":"b070_crop_purchase", "player":0, "source_card":source_card,
+                            "decision_id":pending.id, "give":give, "receive":receive,
+                        }),
+                        Some(RoundBoundaryOfferKind::AccumulationTake { options }) => json!({
+                            "type":"b081_accumulation_take", "player":0, "source_card":source_card,
+                            "decision_id":pending.id, "options":options,
+                        }),
+                        Some(RoundBoundaryOfferKind::StoneHouseStable { cells, wood_cost }) => json!({
+                            "type":"b089_stable_build", "player":0, "source_card":source_card,
+                            "decision_id":pending.id, "wood_cost":wood_cost, "cells":cells,
+                        }),
                         _ => json!({"type":"unsupported"}),
                     }
                 },
@@ -9623,6 +9673,27 @@ impl Session {
                 offer_id: None,
             });
             self.bind_stage_id();
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| p.player == 0 && p.is_b085_center_stable_offer())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("作手の中心の厩の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+                self.bind_stage_id();
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
             return Ok(());
         }
         if projection
@@ -12356,6 +12427,38 @@ impl Session {
                 } else {
                     RoundBoundaryResolution::Decline
                 }
+            } else if offer.card_id == "B070" {
+                let buy = input
+                    .get("b070_buy")
+                    .and_then(Value::as_bool)
+                    .ok_or("穀物を購入するか、辞退してください。")?;
+                if buy {
+                    RoundBoundaryResolution::AcceptExchange
+                } else {
+                    RoundBoundaryResolution::Decline
+                }
+            } else if offer.card_id == "B081" {
+                let space = input
+                    .get("b081_space")
+                    .ok_or("取得する累積スペースを選ぶか、辞退してください。")?;
+                if space.is_null() {
+                    RoundBoundaryResolution::Decline
+                } else {
+                    let space: Space = serde_json::from_value(space.clone())
+                        .map_err(|_| "提示された累積スペースを選んでください。")?;
+                    RoundBoundaryResolution::AcceptAccumulationTake { space }
+                }
+            } else if offer.card_id == "B089" {
+                let cell = input
+                    .get("b089_cell")
+                    .ok_or("厩を建てる土地を選ぶか、辞退してください。")?;
+                if cell.is_null() {
+                    RoundBoundaryResolution::Decline
+                } else {
+                    let cell: usize = serde_json::from_value(cell.clone())
+                        .map_err(|_| "提示された土地を選んでください。")?;
+                    RoundBoundaryResolution::BuildStoneHouseStable { cell }
+                }
             } else if offer.card_id == "E088" {
                 fence_master_answer(input)?
             } else {
@@ -12689,6 +12792,11 @@ impl Session {
             }
             PendingKind::Custom { .. } if a076_offer(pending, pending.id).is_some() => {
                 a076_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. }
+                if b085_center_stable_offer(pending, pending.id).is_some() =>
+            {
+                b085_center_stable_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. } if d092_growth_offer(pending, pending.id).is_some() => {
                 check_construction_id(input, pending.id)?;

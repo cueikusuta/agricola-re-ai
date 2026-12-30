@@ -1268,6 +1268,27 @@ impl Game {
             }
         }
 
+        // B085 作手 (Farm Hand): the centre-stable offer is the last
+        // FinishPlacement offer, so an earlier offer (for example D093) can
+        // resolve first and still reach it on the resumed tail. The marker
+        // records that this action already presented the offer, so resolving
+        // B085 itself (accept or decline) cannot reopen it.
+        if next.pending.is_none() {
+            let b085_marker = format!("B085:center_stable_offer:{player}");
+            if !next.public.card_uses.contains_key(&b085_marker) {
+                if let Some(offer) = next.b085_center_stable_offer(player, &completion.action) {
+                    next.public.card_uses.insert(b085_marker, 1);
+                    return self.commit_second_pause(
+                        next,
+                        &offer,
+                        player,
+                        crate::pending::ChainStep::FinishPlacement,
+                        &completion,
+                    );
+                }
+            }
+        }
+
         // C080 may have become eligible only after an earlier field choice
         // (e.g. B091 Day Laborer) resolved. Keep the previously supported
         // higher-priority FinishPlacement choices ahead of it. The
