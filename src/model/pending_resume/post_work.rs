@@ -340,7 +340,10 @@ impl Game {
                                         )
                                     })
                                     .or_else(|| {
-                                        if !matches!(card.id.as_str(), "B003" | "B009" | "B123" | "B127") {
+                                        if !matches!(
+                                            card.id.as_str(),
+                                            "B003" | "B009" | "B123" | "B127"
+                                        ) {
                                             return None;
                                         }
                                         let hand = cards.hands[player].clone();
