@@ -2077,6 +2077,7 @@ impl Game {
             wood_renovation,
             renovation_target,
             c056_choice,
+            clay_supports_sites,
             frame_builder_renovation,
         ) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
@@ -2093,6 +2094,38 @@ impl Game {
                             false,
                             None,
                             None,
+                            &[][..],
+                            false,
+                        )
+                    }
+                    (
+                        Space::FarmExpansion,
+                        Detail::Build { rooms, .. },
+                        ConstructionPayment::RoomsWithTenders {
+                            wood_sites,
+                            clay_supports_sites,
+                        },
+                    ) => {
+                        if wood_sites.is_empty() && clay_supports_sites.is_empty() {
+                            return Err("room payment requires a chosen tender".into());
+                        }
+                        if !wood_sites.is_empty() {
+                            check_wood_sites(rooms, wood_sites)?;
+                        }
+                        if !clay_supports_sites.is_empty() {
+                            check_clay_supports_sites(
+                                &self.public.players[id],
+                                rooms,
+                                clay_supports_sites,
+                            )?;
+                        }
+                        (
+                            detail.as_ref(),
+                            wood_sites.as_slice(),
+                            false,
+                            None,
+                            None,
+                            clay_supports_sites.as_slice(),
                             false,
                         )
                     }
@@ -2117,6 +2150,7 @@ impl Game {
                             false,
                             None,
                             Some(*use_clay),
+                            &[][..],
                             false,
                         )
                     }
@@ -2131,7 +2165,7 @@ impl Game {
                         Space::HouseRedevelopment,
                         Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::Renovation,
-                    ) => (detail.as_ref(), &[][..], true, None, None, false),
+                    ) => (detail.as_ref(), &[][..], true, None, None, &[][..], false),
                     (
                         Space::HouseRedevelopment
                         | Space::FarmRedevelopment
@@ -2149,22 +2183,23 @@ impl Game {
                         *with_wood,
                         Some(*target),
                         None,
+                        &[][..],
                         false,
                     ),
                     (
                         Space::HouseRedevelopment | Space::FarmRedevelopment,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::RenovationFrameBuilder,
-                    ) => (detail.as_ref(), &[][..], false, None, None, true),
+                    ) => (detail.as_ref(), &[][..], false, None, None, &[][..], true),
                     (
                         Space::HouseRedevelopment | Space::FarmRedevelopment,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::RenovationToFrameBuilder { target },
-                    ) => (detail.as_ref(), &[][..], false, Some(*target), None, true),
+                    ) => (detail.as_ref(), &[][..], false, Some(*target), None, &[][..], true),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
-            _ => (detail, &[][..], false, None, None, false),
+            _ => (detail, &[][..], false, None, None, &[][..], false),
         };
         if detail.card_space_choice().is_some() && !space.is_card_action_space() {
             return Err("exchange requires a card space".into());
@@ -3189,10 +3224,11 @@ impl Game {
                         (stables.len() as u32).saturating_sub(u32::from(clay_stable_planned));
                     let reserved_wood = wood_stable_count.saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
-                        build_room_bundle(
+                        build_room_bundle_with_clay_supports(
                             p,
                             rooms,
                             wood_sites,
+                            clay_supports_sites,
                             0,
                             Some(&self.card_set),
                             Some(self.public.round),
@@ -3200,7 +3236,13 @@ impl Game {
                         )?;
                     } else {
                         for (idx, &i) in rooms.iter().enumerate() {
-                            if wood_sites.contains(&i) {
+                            if clay_supports_sites.contains(&i) {
+                                build_room_clay_supports_at_round(
+                                    p,
+                                    i,
+                                    Some(self.public.round),
+                                )?;
+                            } else if wood_sites.contains(&i) {
                                 build_room_paid_at_round(
                                     p,
                                     i,

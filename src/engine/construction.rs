@@ -159,6 +159,61 @@ fn clay_supports_charge(player: &Player, amount: u32, reed_due: u32) -> Result<S
     Ok(after)
 }
 
+/// D015's printed substitute bundle for one clay room.
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct ClaySupportsQuote {
+    clay: u32,
+    wood: u32,
+    reed: u32,
+}
+
+/// The optional D015 substitute for a clay room, quoted for the Web form.
+pub(crate) fn clay_supports_room_quote(
+    p: &Player,
+    round: Option<u8>,
+) -> Option<ClaySupportsQuote> {
+    if !clay_supports_applies(
+        p,
+        room_material(p),
+        crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+    ) {
+        return None;
+    }
+    let amount = room_build_cost_for_round(p, round);
+    let reed = crate::persistent_effects::effective_room_reed_cost_for_round(p, 0, round);
+    clay_supports_charge(p, amount, reed).ok()?;
+    Some(ClaySupportsQuote {
+        clay: amount.min(2),
+        wood: 1,
+        reed: reed.min(1),
+    })
+}
+
+/// Whether the explicit D015 site list is a unique subset of the built rooms
+/// and the card can pay a clay-room construction for this player.
+pub(crate) fn check_clay_supports_sites(
+    p: &Player,
+    sites: &[usize],
+    clay_supports_sites: &[usize],
+) -> Result<()> {
+    if clay_supports_sites.is_empty()
+        || clay_supports_sites
+            .iter()
+            .enumerate()
+            .any(|(n, s)| !sites.contains(s) || clay_supports_sites[..n].contains(s))
+    {
+        return Err("clay supports requires unique chosen room sites".into());
+    }
+    if !clay_supports_applies(
+        p,
+        room_material(p),
+        crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+    ) {
+        return Err("D015 clay supports cannot pay this construction".into());
+    }
+    Ok(())
+}
+
 /// Batch planning for A123: prefer the substitution on an early room when
 /// paying the ordinary material due for every remaining room is impossible
 /// but a wood (not reserved for stables in the same action) is available.
@@ -881,6 +936,29 @@ pub(crate) fn build_room_bundle(
     round: Option<u8>,
     collect_clay: bool,
 ) -> Result<()> {
+    build_room_bundle_with_clay_supports(
+        p,
+        sites,
+        wood_sites,
+        &[],
+        reed_discount_per_room,
+        set,
+        round,
+        collect_clay,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_room_bundle_with_clay_supports(
+    p: &mut Player,
+    sites: &[usize],
+    wood_sites: &[usize],
+    clay_supports_sites: &[usize],
+    reed_discount_per_room: u32,
+    set: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    collect_clay: bool,
+) -> Result<()> {
     let mut next = p.clone();
     let material = room_material(p);
     let mut material_reduction = if has_room_bundle_discount(p, sites.len()) {
@@ -937,14 +1015,18 @@ pub(crate) fn build_room_bundle(
                 return Err("no payable reed may be replaced here".into());
             }
         }
-        next.supply = construction_charge(
-            &next,
-            material,
-            unit_material - reduction,
-            reed_due,
-            crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
-            selected.filter(|_| reed_due > 0 || room_reed == 0),
-        )?;
+        next.supply = if clay_supports_sites.contains(&site) {
+            clay_supports_charge(&next, unit_material - reduction, reed_due)?
+        } else {
+            construction_charge(
+                &next,
+                material,
+                unit_material - reduction,
+                reed_due,
+                crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+                selected.filter(|_| reed_due > 0 || room_reed == 0),
+            )?
+        };
         next.farm[site].tile = Tile::Room;
         if collect_clay {
             take_clay_from_cells(&mut next, &[site]);
@@ -1383,6 +1465,39 @@ fn build_room_paid_at_round_preference_with_e123_stack(
         stacks_key,
         stacks_mut,
     )?;
+    p.farm[i].tile = Tile::Room;
+    take_clay_from_cells(p, &[i]);
+    Ok(())
+}
+
+/// Build one room paying the explicit D015 substitute bundle.
+pub(super) fn build_room_clay_supports_at_round(
+    p: &mut Player,
+    i: usize,
+    round: Option<u8>,
+) -> Result<()> {
+    if i >= FARM_CELLS
+        || !matches!(p.farm[i].tile, Tile::Empty)
+        || p.farm[i].stable
+        || !neighbors(i)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+    {
+        return Err("room location illegal".into());
+    }
+    if crate::cards::future_site_locked(p, i) {
+        return Err("future building site locks this space".into());
+    }
+    if !clay_supports_applies(
+        p,
+        room_material(p),
+        crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+    ) {
+        return Err("D015 clay supports cannot pay this construction".into());
+    }
+    let amount = room_build_cost_for_round(p, round);
+    let reed = crate::persistent_effects::effective_room_reed_cost_for_round(p, 0, round);
+    p.supply = clay_supports_charge(p, amount, reed)?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
     Ok(())

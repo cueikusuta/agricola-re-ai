@@ -9,7 +9,6 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("D013: Trowel exposes its anytime renovation to stone in the Web free actions", {
   timeout: 240000,
-  todo: "D013 の anytime 石の家への改築は Web の無料アクション一覧に含まれず、画面から実行できない",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D013");
   const ctx = await start(t, {players: 2, cardIds: ["D013", "E2E_SETUP_D013"], definitions: {E2E_SETUP_D013: setup}});

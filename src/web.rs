@@ -4300,6 +4300,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C036", "space_return_or_place_exchange")
             | ("C102", "space_return_or_place_exchange")
             | ("C082", "optional_multi_exchange")
+            | ("C168", "c168_day_laborer_animals")
     ) {
         return None;
     }
@@ -4324,6 +4325,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "bonus_amount": payload.get("bonus_amount"),
         "animal": payload.get("animal"),
         "animal_amount": payload.get("animal_amount"),
+        "animals": payload.get("animals"),
+        "remaining_harvests": payload.get("remaining_harvests"),
         "good": payload.get("good"),
         "amount": payload.get("amount"),
         "gains": payload.get("gains"),
@@ -9599,6 +9602,16 @@ impl Session {
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
                         }
+                        if space == Space::FarmExpansion
+                            || (space == Space::GrainSeeds && value["swagman"] == true)
+                        {
+                            if let Some(supports) = crate::engine::clay_supports_room_quote(
+                                player,
+                                Some(self.game.public.round),
+                            ) {
+                                value["clay_supports"] = json!(supports);
+                            }
+                        }
                         if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
                             value["renovation_payments"] =
                                 json!(hint_game.worker_renovation_quotes(space));
@@ -9771,6 +9784,12 @@ impl Session {
             });
             if let Some(action) = renovation {
                 hints["e013_renovation"] = json!(action);
+            }
+            let trowel = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "D013")
+            });
+            if let Some(action) = trowel {
+                hints["d013_renovation"] = json!(action);
             }
             if let Some(action) = self
                 .game
