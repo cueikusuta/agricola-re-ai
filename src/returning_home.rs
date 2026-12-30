@@ -2114,6 +2114,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
         || (pending.player == 0 && is_returning_home_choice_offer(pending))
+        || (pending.player == 0 && is_returning_home_optional_payment_offer(pending))
 }
 
 /// Whether `pending` is the minor-only child decision D102 opens after an

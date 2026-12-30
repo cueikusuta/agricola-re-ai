@@ -9,11 +9,10 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("D015: Clay Supports allows the printed clay room substitution", {
   timeout: 300000,
-  todo: "レンガの部屋の建設で D015 の代替費用（レンガ2・木材1・葦1）を選ぶ Web の導線が無く、通常費用で建つ",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D015");
   const ctx = await start(t, {players: 2, cardIds: ["D015", "E2E_SETUP_D015"], definitions: {E2E_SETUP_D015: setup}});
-  const {api, errors} = ctx;
+  const {api, page, errors} = ctx;
   let view = await driveUntil(api, ctx.view,
     v => v.legal.includes("lessons") && v.public.active_player === 0 &&
       v.public.workers_placed[0] === 0 && v.hand.includes("E2E_SETUP_D015") && !v.decision,
@@ -39,8 +38,14 @@ test("D015: Clay Supports allows the printed clay room substitution", {
     idle, 400);
   const before = view.public.players[0];
   const cell = view.detail_hints.farm_expansion.room_cells[0];
-  view = await api("/api/play", {space: "farm_expansion", detail: {Build: {rooms: [cell], stables: []}}});
-  const after = view.public.players[0];
+  assert.ok(view.detail_hints.farm_expansion.clay_supports, "the D015 substitute is offered in the Web form");
+  await ctx.reload();
+  await ctx.openSpace("farm_expansion");
+  await page.locator("#rooms").fill(String(cell));
+  await page.locator("#roomTender" + cell).selectOption("d015");
+  const response = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(response.ok, true, response.text);
+  const after = response.view.public.players[0];
   assert.equal(after.supply.clay - before.supply.clay, -2, "the substituted clay cost is paid");
   assert.equal(after.supply.wood - before.supply.wood, -1, "the substituted wood cost is paid");
   assert.equal(after.supply.reed - before.supply.reed, -1, "the substituted reed cost is paid");

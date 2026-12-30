@@ -7,11 +7,9 @@ const {
 } = require("./support/verify-batch17.cjs");
 
 // C162 turns the played card into an owner/visitor action space (ForestOwner).
-// The engine lists it in `legal`, but the Web editor has no field set for
-// forest_owner and throws "未対応アクション: forest_owner" on confirm.
+// The Web editor submits the detail-free space and confirms 4 wood for its owner.
 test("C162: Forest Owner becomes an action space the owner can use for 4 wood", {
   timeout: 300000,
-  todo: "Web のアクション編集に forest_owner の入力欄が無く、使用確定で「未対応アクション: forest_owner」になる",
 }, async t => {
   const ctx = await start(t, {players: 4, cardIds: ["C162"]});
   const {api, page, errors} = ctx;

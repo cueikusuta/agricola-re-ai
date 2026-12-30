@@ -9,7 +9,6 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("C168: Animal Catcher offers the Day Laborer animal replacement in the Web", {
   timeout: 300000,
-  todo: "Web の after_worker_optional 許可リストに C168 の c168_day_laborer_animals が無く、日雇い使用後に decision が提示されない",
 }, async t => {
   const setup = richSetup("E2E_SETUP_C168");
   const ctx = await start(t, {players: 4, cardIds: ["C168", "E2E_SETUP_C168"], definitions: {E2E_SETUP_C168: setup}});

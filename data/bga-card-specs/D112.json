@@ -114,7 +114,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Classification: stage外 (single site: space use / gain + sow). Uses TR-SITE. Only triggers on major improvement action space, not minor improvement."
   }
