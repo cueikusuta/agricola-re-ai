@@ -2305,6 +2305,17 @@ if(decision.type==="sow_one_field"){
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
   actions.append(decline);
 
+}else if(decision.type==="d125_buy_building_resource"){
+ $("notice").textContent="森林交易人：食料を払って建築資材を1つ購入するか、辞退してください。";
+ for(const option of decision.options){
+  const b=document.createElement("button");b.type="button";b.id="d125Buy_"+option.good;
+  b.textContent=`食料${option.food_cost} → ${goods[option.good]??option.good}1`;
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,good:option.good});
+  $("actions").append(b);
+ }
+ const decline=document.createElement("button");decline.type="button";decline.id="d125Decline";decline.textContent="辞退する";
+ decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,good:null});
+ $("actions").append(decline);
 }else if(decision.type==="a082_take_building_resource"){
  $("notice").textContent="労働証明書：建設資材を4つ以上積んでいる累積スペースから1つ取得できます。";
  for(const candidate of decision.candidates){
