@@ -3764,18 +3764,13 @@ fn execute_harvest_feeding_exchanges(
         // C049 ビール屋台 (Beer Stall): for each empty unfenced stable,
         // optionally convert 1 grain into 5 food. The plan carries the
         // requested count; execution clamps at the actual number of
-        // unfenced empty stables (a stable on Tile::Empty with no animal,
-        // same predicate as animal_bonuses.rs). Best-effort: a request
-        // that exceeds available grain or unfenced empty stables resolves
-        // to the affordable count rather than aborting the harvest.
+        // unfenced empty stables counted by `c049_unfenced_empty_stables`
+        // (the same predicate the Web feeding hint quotes). Best-effort: a
+        // request that exceeds available grain or unfenced empty stables
+        // resolves to the affordable count rather than aborting the
+        // harvest.
         if plan.c049_buys > 0 && owns("C049", &player.played_cards) {
-            let unfenced_empty: u32 = player
-                .farm
-                .iter()
-                .filter(|cell| {
-                    cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
-                })
-                .count() as u32;
+            let unfenced_empty = c049_unfenced_empty_stables(player);
             let conversions = plan.c049_buys.min(unfenced_empty).min(player.supply.grain);
             if conversions > 0 {
                 player.supply.grain -= conversions;
@@ -3788,6 +3783,24 @@ fn execute_harvest_feeding_exchanges(
         }
     }
     Ok(())
+}
+
+/// C049 ビール屋台 (Beer Stall): the number of stables that satisfy the
+/// printed 「柵で囲まれていない空の厩」 unit — a built stable on an empty
+/// farm cell that holds no animal. A fenced stable sits on a cell whose tile
+/// became `Tile::Pasture`, so it is excluded; a field or room cell cannot
+/// carry a stable at all, and `stable_animal` marks a stable in use. The
+/// feeding executor above and the Web feeding hint
+/// (`web::web_feeding_hints`, `c049_buys_max`) share this predicate so the
+/// presented ceiling and the settled conversion cannot drift apart.
+pub fn c049_unfenced_empty_stables(player: &Player) -> u32 {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+        })
+        .count() as u32
 }
 
 /// Plan-driven generic harvest SpendResource execution (`FeedingPlan::spend_choices`).
