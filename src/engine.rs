@@ -3263,7 +3263,7 @@ impl Game {
                 }
                 if let Some(option) = chosen_option {
                     if let Some(options) = &choice_options {
-                        if *option >= options.len() {
+                        if option >= options.len() {
                             return Err("granted play choice index out of range".into());
                         }
                     }
@@ -3271,7 +3271,7 @@ impl Game {
                         crate::cards::validate_minor_choice(
                             &card,
                             &self.public.players[player],
-                            *option,
+                            option,
                         )?;
                     }
                 }
@@ -3329,14 +3329,14 @@ impl Game {
                             &self.card_set.definitions,
                             &card,
                             &mut self.public.players[player],
-                            *option,
+                            option,
                         )?;
                     }
                     if let Some(options) = &choice_options {
                         crate::cards::apply_choice_gain(
                             &mut self.public.players[player],
                             options,
-                            *option,
+                            option,
                         )?;
                     }
                 }
