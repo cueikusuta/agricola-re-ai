@@ -122,7 +122,7 @@
     "checked_by": "AI source comparison + official Appendix holding principle",
     "checked_on": "2026-12-28",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Occupation eligible at 2-4 players. At each returning-home phase, if the owner has at least 1 clay, they may discard all of their clay for 3 food or 1 bonus point. “All clay” follows the official Appendix holding principle: it includes clay in the personal supply and clay stored on the owner’s played cards across every card-storage container (bag, irretrievable bank, stack, unique set, pairs). Implemented at the RoundEnd returning-home choice; the engine counts and discards both supply and card-stored clay, and declining keeps all clay for a later round."
   }
