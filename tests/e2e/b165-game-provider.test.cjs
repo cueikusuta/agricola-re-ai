@@ -76,9 +76,10 @@ test("B165: Game Provider pays 1 grain from each chosen field for wild boars bef
   assert.deepEqual(errors, []);
 });
 
-async function openB165WithC029(t, grainFieldCount = 2) {
-  const setup = setupOccupation("E2E_SETUP_B165C029", {food: 20, wood: 6}, [
+async function openB165WithC029(t) {
+  const setup = setupOccupation("E2E_SETUP_B165C029", {food: 20, wood: 8, grain: 1}, [
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},
+    {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
   ]);
   const ctx = await start(t, {
     players: 4,
@@ -86,43 +87,51 @@ async function openB165WithC029(t, grainFieldCount = 2) {
     definitions: {E2E_SETUP_B165C029: setup},
   });
   const {api} = ctx;
-  let view = await playOccupation(ctx, "E2E_SETUP_B165C029");
-  view = await driveQuiet(ctx, view,
-    v => v.public.active_player === 0 && !v.decision && !v.harvest &&
-      v.public.workers_placed[0] + 1 < v.public.work_quota[0] &&
-      v.legal.includes("lessons") && v.public.players[0].supply.grain === 0, 400);
-  view = await playOccupation(ctx, "B165");
-  assert.ok(view.public.players[0].played_cards.includes("B165"));
+  const SAFE = ["fishing", "day_laborer", "reed_bank", "clay_pit", "hollow", "copse",
+    "grove", "forest", "traveling_players"];
+  const safe = view => {
+    const space = SAFE.find(id => view.legal.includes(id));
+    return space ? [space, "None"] : null;
+  };
+  const ready = (view, pred) => view.public.active_player === 0 && !view.decision &&
+    !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] &&
+    view.public.players[0].supply.grain === 0 && pred(view);
+  let view = ctx.view;
 
-  view = await driveQuiet(ctx, view,
-    v => v.public.active_player === 0 && !v.decision && !v.harvest &&
-      v.public.workers_placed[0] + 1 < v.public.work_quota[0] &&
-      v.legal.includes("meeting_place") && v.public.players[0].supply.grain === 0, 400);
+  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
   view = await playMinor(ctx, "C029");
   assert.ok(view.public.players[0].played_cards.includes("C029"));
 
-  view = await driveQuiet(ctx, view,
-    v => v.public.active_player === 0 && !v.decision && !v.harvest &&
-      v.public.workers_placed[0] + 1 < v.public.work_quota[0] &&
-      v.legal.includes("grain_seeds"), 400);
-  view = await api("/api/play", {space: "grain_seeds", detail: "None"});
-  assert.ok(view.public.players[0].supply.grain >= 1, "grain is in stock before the harvest");
+  view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
+  view = await playOccupation(ctx, "B165");
+  assert.ok(view.public.players[0].played_cards.includes("B165"));
 
-  view = await driveQuiet(ctx, view,
-    v => v.public.active_player === 0 && !v.decision && !v.harvest &&
-      v.public.workers_placed[0] + 1 < v.public.work_quota[0] &&
-      v.legal.includes("grain_utilization"), 400);
-  const cells = fieldCells(view.public.players[0]).slice(0, grainFieldCount);
-  view = await api("/api/play", {
-    space: "grain_utilization",
-    detail: {Sow: {plantings: cells.map(cell => ({cell, crop: "grain", extra: false})), bake: 0}},
-  });
-  view = await finishTurnsUntilHarvest(ctx, view, 900,
-    v => v.harvest || v.decision?.source_card === "C029");
+  view = await driveUntil(api, view,
+    v => ready(v, x => x.public.workers_placed[0] === 0 && x.legal.includes("lessons")),
+    safe, 2000);
+  view = await playOccupation(ctx, "E2E_SETUP_B165C029");
+  let owner = view.public.players[0];
+  assert.equal(owner.supply.grain, 0, "the setup field leaves no grain in stock");
+  const cells = fieldCells(owner)
+    .filter(cell => owner.farm[cell].tile.Field.crop === "grain");
+  assert.equal(cells.length, 1);
+  assert.equal(owner.farm[cells[0]].tile.Field.remaining, 3);
+
+  const action = safe(view);
+  assert.ok(action);
+  view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  for (let step = 0; step < 900; step++) {
+    if (view.decision?.source_card === "C029") break;
+    if (view.harvest) throw new Error("harvest began without the C029 field-phase decision");
+    const filler = safe(view);
+    assert.ok(filler, `no filler action at round ${view.public.round}`);
+    view = await api("/api/play", {space: filler[0], detail: filler[1] ?? "None"});
+  }
   assert.equal(view.decision?.source_card, "C029",
     "the C029 field-phase exchange is offered after the pre-harvest choice");
   assert.deepEqual(view.decision?.b165_fields, cells,
     "the B165 pre-harvest fields are offered before the C029 decision");
+  assert.equal(view.public.players[0].supply.grain, 0);
   return {ctx, view, cells};
 }
 
@@ -234,17 +243,13 @@ async function openB165WithC029LastGrain(t) {
   view = await api("/api/play", {space: woodSpace, detail: "None"});
 
   view = await driveUntil(api, view,
-    v => ready(v, x => x.legal.includes("meeting_place") || x.legal.includes("major_improvement")),
-    safe, 2000);
-  view = await playMinor(ctx, "C029",
-    view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
+    v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
+  view = await playMinor(ctx, "C029");
   assert.ok(view.public.players[0].played_cards.includes("C029"));
 
   view = await driveUntil(api, view,
-    v => ready(v, x => x.legal.includes("meeting_place") || x.legal.includes("major_improvement")),
-    safe, 2000);
-  view = await playMinor(ctx, "A071",
-    view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
+    v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
+  view = await playMinor(ctx, "A071");
   assert.ok(view.public.players[0].played_cards.includes("A071"));
 
   view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("lessons")), safe, 2000);
