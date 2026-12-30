@@ -3027,6 +3027,18 @@ pub(super) fn handle_grant_action_after_space(
             options
                 .iter()
                 .any(|option| matches!(option, crate::pending::MajorOrMinorOption::Minor { .. }))
+                || ctx.cards.hands[ctx.card_owner].iter().any(|id| {
+                    let Some(card) = ctx.card_set.definition(id) else {
+                        return false;
+                    };
+                    card.kind == crate::cards::CardKind::MinorImprovement
+                        && (crate::cards::has_minor_choice(card)
+                            || card.effects.iter().any(|effect| {
+                                matches!(effect, CardEffect::OnPlayChoiceGain { .. })
+                            }))
+                        && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+                        && crate::cards::card_costs(card, ctx.player, 0, None).is_some()
+                })
         }
         _ => false,
     };

@@ -669,4 +669,104 @@ mod tests {
         game.validate()
             .expect("the declined grant keeps the game valid");
     }
+
+    fn new_game_with_minor(def: CardDefinition) -> Game {
+        let mut set = game_set();
+        let id = def.id.clone();
+        set.definitions.push(def);
+        let mut hands = game_hands();
+        let last = hands[0].last_mut().expect("seat 0 has a hand");
+        *last = id;
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("the B131 scenario game with the extra minor must set up")
+    }
+
+    #[test]
+    fn b131_grant_accepts_e076_stable_return_choice() {
+        let e076 = crate::cards::verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E076")
+            .expect("E076 registered");
+        let mut game = new_game_with_minor(e076);
+        play_b131_then_seat1_filler(&mut game);
+        {
+            let player = &mut game.public.players[0];
+            player.farm[2].stable = true;
+            player.farm[3].stable = true;
+            player.farm[4].stable = true;
+        }
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("Forest placement must offer the B131 grant");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let wood_at_pause = game.public.players[0].supply.wood;
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::PlayMinorChoice {
+                    card_id: "E076".to_string(),
+                    option: 2,
+                }),
+            })
+            .expect("B131 must accept E076's stable return choice");
+        assert!(matches!(transition, Transition::Completed));
+        let player = &game.public.players[0];
+        assert!(player.played_cards.iter().any(|id| id == "E076"));
+        assert_eq!(player.occupied_stables(), 1);
+        assert_eq!(player.supply.wood, wood_at_pause + 6);
+        game.validate()
+            .expect("the granted E076 play keeps the game valid");
+    }
+
+    #[test]
+    fn b131_grant_accepts_b041_round_space_order() {
+        let b041 = crate::cards::verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B041")
+            .expect("B041 registered");
+        let mut game = new_game_with_minor(b041);
+        move_to_played(&mut game, 0, &occ_filler(0));
+        move_to_played(&mut game, 0, &occ_filler(1));
+        play_b131_then_seat1_filler(&mut game);
+        game.public.players[0].supply.set(Good::Food, 5);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("Forest placement must offer the B131 grant");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::PlayMinorRoundSpaceOrder {
+                    card_id: "B041".to_string(),
+                    first_payload: crate::model::RoundSpacePayload::Good {
+                        good: Good::Wood,
+                        amount: 2,
+                    },
+                }),
+            })
+            .expect("B131 must accept B041's round-space order choice");
+        assert!(matches!(transition, Transition::Completed));
+        assert_eq!(game.public.players[0].supply.food, 2);
+        assert!(game
+            .public
+            .players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B041"));
+        game.validate()
+            .expect("the granted B041 play keeps the game valid");
+    }
 }

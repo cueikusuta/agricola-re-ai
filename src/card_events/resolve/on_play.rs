@@ -496,13 +496,18 @@ pub(super) fn resolve_on_play(
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
         CardEffect::OnPlayImmediateAction { kind } => {
-            crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
-                ctx.player,
-                ctx.card_set,
-                Some(ctx.improvement_market),
-                ctx.round,
-                *kind,
-            )?;
+            // B123/B127 are optional purchases: the interactive path offers
+            // them once after the play settles (post-play scan), so the
+            // greedy immediate resolver must not apply them here.
+            if !crate::on_play_immediate_batch_ops::is_deferred_optional_on_play(*kind) {
+                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                    ctx.player,
+                    ctx.card_set,
+                    Some(ctx.improvement_market),
+                    ctx.round,
+                    *kind,
+                )?;
+            }
             EffectResult::Resolved
         }
         CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {

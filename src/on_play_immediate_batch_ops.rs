@@ -671,6 +671,15 @@ pub fn apply_e138_livestock_expert(
     Ok(Some((animal, count)))
 }
 
+/// Optional on-play purchases (B123/B127) are offered once by the post-play
+/// scan as an accept/decline decision instead of being applied greedily.
+pub fn is_deferred_optional_on_play(kind: ImmediateOnPlayKind) -> bool {
+    matches!(
+        kind,
+        ImmediateOnPlayKind::B123RooferStonePerRoom | ImmediateOnPlayKind::B127LotharioFamilyGrowth
+    )
+}
+
 /// Unified dispatcher called from `card_events/resolve.rs` and `cards/mod.rs`.
 pub fn resolve_immediate_on_play(
     player: &mut Player,

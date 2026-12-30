@@ -1431,6 +1431,19 @@ impl PendingDecision {
         )
     }
 
+    /// B131 装備品揃え: the optional minor-improvement play granted right
+    /// after a wood accumulation space, kept interactive in the Web UI.
+    pub(crate) fn is_b131_minor_grant(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::GrantedAction {
+                source_card,
+                action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                ..
+            } if source_card == "B131"
+        )
+    }
+
     /// The batch policy may decline C142's voluntary bundle. Check both the
     /// source and the dispatch context; an unrelated custom choice still has
     /// no default. Interactive callers continue to receive the decision.
@@ -1976,6 +1989,14 @@ impl PendingDecision {
                             });
                         }
                     }
+                }
+                "B114" => {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "choice": "accept_resource_choice",
+                            "option_index": 0
+                        }),
+                    });
                 }
                 _ => {}
             }

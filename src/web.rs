@@ -3018,6 +3018,159 @@ fn occupation_play_options(
     options
 }
 
+// B131 装備品揃え (Equipper): after a wood accumulation space the owner may
+// play 1 minor improvement from hand at normal cost. The granted action is
+// answered by picking one hand minor or declining.
+fn b131_choice_count(card: &crate::cards::CardDefinition) -> Option<usize> {
+    use crate::cards::CardEffect;
+    let mut count: Option<usize> = None;
+    for effect in &card.effects {
+        let n = match effect {
+            CardEffect::OnPlayChoiceGain { options } => options.len(),
+            CardEffect::OnPlayPayAlternativeCost { options } => options.len(),
+            CardEffect::OnPlayBuyAnimalWithFood { options } => options.len() + 1,
+            CardEffect::OnPlayExchangeUpTo { max_amount, .. } => *max_amount as usize + 1,
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                if *max_exchanges >= 2 {
+                    13
+                } else if *max_exchanges == 1 {
+                    4
+                } else {
+                    1
+                }
+            }
+            CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => *max_stables as usize + 1,
+            _ => continue,
+        };
+        count = Some(count.map_or(n, |current: usize| current.max(n)));
+    }
+    count
+}
+
+fn b131_minor_options(game: &Game) -> Vec<(String, crate::engine::Detail, Option<usize>)> {
+    use crate::cards::{CardEffect, CardKind};
+    let mut options = Vec::new();
+    for id in &game.cards.hands[0] {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        if card.kind != CardKind::MinorImprovement {
+            continue;
+        }
+        let alternating = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { first, second, .. } => {
+                Some([*first, *second])
+            }
+            _ => None,
+        });
+        if let Some(payloads) = alternating {
+            for (option, first_payload) in payloads.into_iter().enumerate() {
+                let detail = crate::engine::Detail::PlayMinorRoundSpaceOrder {
+                    card_id: id.clone(),
+                    first_payload,
+                };
+                if game
+                    .clone()
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                        detail: Some(detail.clone()),
+                    })
+                    .is_ok()
+                {
+                    options.push((id.clone(), detail, Some(option)));
+                }
+            }
+        } else if let Some(count) = b131_choice_count(card) {
+            for option in 0..count {
+                let detail = crate::engine::Detail::PlayMinorChoice {
+                    card_id: id.clone(),
+                    option,
+                };
+                if game
+                    .clone()
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                        detail: Some(detail.clone()),
+                    })
+                    .is_ok()
+                {
+                    options.push((id.clone(), detail, Some(option)));
+                }
+            }
+        } else {
+            let detail = crate::engine::Detail::PlayMinor {
+                card_id: id.clone(),
+            };
+            if game
+                .clone()
+                .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                    detail: Some(detail.clone()),
+                })
+                .is_ok()
+            {
+                options.push((id.clone(), detail, None));
+            }
+        }
+    }
+    options
+}
+
+fn b131_minor_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::GrantedAction {
+        source_card,
+        action,
+        ..
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if *action != crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement
+        || source_card != "B131"
+    {
+        return None;
+    }
+    let options: Vec<Value> = b131_minor_options(game)
+        .into_iter()
+        .enumerate()
+        .map(|(index, (card_id, _, option))| {
+            json!({
+                "index": index,
+                "card_id": card_id,
+                "option": option,
+            })
+        })
+        .collect();
+    Some(json!({
+        "type": "b131_minor_improvement",
+        "player": 0,
+        "source_card": source_card,
+        "decision_id": id,
+        "options": options,
+    }))
+}
+
+fn b131_minor_answer(game: &Game, input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let value = input
+        .get("option")
+        .ok_or("小さい進歩を出すか、辞退してください。")?;
+    if value.is_null() {
+        return Ok(PendingResolution::GrantedAction { detail: None });
+    }
+    let index = value
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or("選べない小進歩です。")?;
+    let (_, detail, _) = b131_minor_options(game)
+        .into_iter()
+        .nth(index)
+        .ok_or("その小進歩は今出せません。")?;
+    Ok(PendingResolution::GrantedAction {
+        detail: Some(detail),
+    })
+}
+
 // The engine's existing C152 resolution is authoritative. Offer only choices
 // that actually succeed after the food gift, including any occupation cost or
 // prerequisite and the native rollback on unsupported nested choices.
@@ -4139,6 +4292,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C131", "play_occupation_for_food")
             | ("A138", "optional_food_per_person_and_good")
             | ("C154", "buy_bonus_point")
+            | ("B123", "optional_stone_per_room")
+            | ("B127", "optional_family_growth")
             | ("B146", "discard_for_building_resource")
             | ("B147", "optional_pay_good_gain_animal")
             | ("C114", "space_return_or_place_exchange")
@@ -4617,6 +4772,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(entry) = a096_entry(decision) {
         return Some(a096_view(game, entry, id));
+    }
+    if let Some(offer) = b131_minor_offer(game, decision, id) {
+        return Some(offer);
     }
     if let Some(offer) = a092_offer(decision, id) {
         return Some(offer);
@@ -5199,6 +5357,7 @@ impl Session {
                 let pending = game.pending().ok_or("養父母の選択がありません。")?;
                 a092_answer(input, pending, *id)?
             }
+            Some("b131_minor_improvement") => b131_minor_answer(game, input, *id)?,
             Some("a096_minor") => {
                 let pending = game.pending().ok_or("受注生産職人の選択がありません。")?;
                 let entry = a096_entry(pending).ok_or("受注生産職人の選択がありません。")?;
@@ -6147,6 +6306,15 @@ pub(crate) fn finish_web_followups(
                         if matches!(source_card.as_str(), "A091" | "B091")
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::GrantedAction {
+                        source_card,
+                        action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                        ..
+                    } if source_card == "B131"
+                ))
         {
             return Ok(());
         }
@@ -7613,6 +7781,15 @@ impl Session {
                 }
             }
             self.queue_harvest(HarvestWork::Ordinary(action))
+        } else if self.game.public.active_player == 0
+            && matches!(action.space, Space::Forest | Space::Copse | Space::Grove)
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "B131")
+        {
+            self.game.apply_with_decisions(action)?;
+            Ok(())
         } else {
             self.game
                 .apply_web_round_boundary(action, &SimpleHarvestDetails)
@@ -8497,6 +8674,14 @@ impl Session {
                 }
             }
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::GrantedAction {
+                    source_card,
+                    action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                    ..
+                } if pending.player == 0 && source_card == "B131" => {
+                    b131_minor_offer(&self.game, pending, pending.id)
+                        .unwrap_or(json!({"type":"unsupported"}))
+                }
                 PendingKind::RoundSpace { .. } if d069_offer(&self.game).is_some() => {
                     let (id, entry, cost, can_buy) = d069_offer(&self.game).unwrap();
                     json!({"type":"d069_purchase","decision_id":id,"entry":entry,"cost":cost,"can_buy":can_buy})
@@ -8867,7 +9052,7 @@ impl Session {
                 PendingKind::Custom { source_card, .. }
                     if matches!(
                         source_card.as_str(),
-                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089"
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114"
                     ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
@@ -8899,6 +9084,34 @@ impl Session {
                             "type":"b089_stable_build", "player":0, "source_card":source_card,
                             "decision_id":pending.id, "wood_cost":wood_cost, "cells":cells,
                         }),
+                        Some(RoundBoundaryOfferKind::ResourceChoice { options }) => {
+                            let choices: Vec<Value> = options
+                                .iter()
+                                .enumerate()
+                                .map(|(index, bundle)| {
+                                    let (good, amount) = if bundle.grain > 0 {
+                                        ("grain", bundle.grain)
+                                    } else if bundle.vegetable > 0 {
+                                        ("vegetable", bundle.vegetable)
+                                    } else if bundle.food > 0 {
+                                        ("food", bundle.food)
+                                    } else if bundle.wood > 0 {
+                                        ("wood", bundle.wood)
+                                    } else if bundle.clay > 0 {
+                                        ("clay", bundle.clay)
+                                    } else if bundle.reed > 0 {
+                                        ("reed", bundle.reed)
+                                    } else {
+                                        ("stone", bundle.stone)
+                                    };
+                                    json!({"index":index, "good":good, "amount":amount})
+                                })
+                                .collect();
+                            json!({
+                                "type":"b114_resource_choice", "player":0, "source_card":"B114",
+                                "decision_id":pending.id, "options":choices,
+                            })
+                        }
                         _ => json!({"type":"unsupported"}),
                     }
                 },
@@ -14074,6 +14287,13 @@ impl Session {
                 } else {
                     RoundBoundaryResolution::Decline
                 }
+            } else if offer.card_id == "B114" {
+                let option_index = input
+                    .get("option_index")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("小麦か野菜を選んでください。")?;
+                RoundBoundaryResolution::AcceptResourceChoice { option_index }
             } else if offer.card_id == "B070" {
                 let buy = input
                     .get("b070_buy")
@@ -14661,6 +14881,13 @@ impl Session {
                     .and_then(Value::as_bool)
                     .ok_or("食料を置くか辞退するかを選んでください。")?;
                 PendingResolution::A111RoomBuildRoundFood { accept }
+            }
+            PendingKind::GrantedAction {
+                source_card,
+                action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                ..
+            } if pending.player == 0 && source_card == "B131" => {
+                b131_minor_answer(&self.game, input, pending.id)?
             }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())
