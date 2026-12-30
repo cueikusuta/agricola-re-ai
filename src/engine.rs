@@ -3249,9 +3249,7 @@ impl Game {
                     return Err("granted play requires a minor improvement".into());
                 }
                 let choice_options = card.effects.iter().find_map(|effect| match effect {
-                    crate::cards::CardEffect::OnPlayChoiceGain { options } => {
-                        Some(options.clone())
-                    }
+                    crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
                     _ => None,
                 });
                 let has_choice = choice_options.is_some() || crate::cards::has_minor_choice(&card);

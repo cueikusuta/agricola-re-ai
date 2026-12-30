@@ -2604,9 +2604,7 @@ fn b131_choice_count(card: &crate::cards::CardDefinition) -> Option<usize> {
                     1
                 }
             }
-            CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => {
-                *max_stables as usize + 1
-            }
+            CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => *max_stables as usize + 1,
             _ => continue,
         };
         count = Some(count.map_or(n, |current: usize| current.max(n)));
@@ -2614,9 +2612,7 @@ fn b131_choice_count(card: &crate::cards::CardDefinition) -> Option<usize> {
     count
 }
 
-fn b131_minor_options(
-    game: &Game,
-) -> Vec<(String, crate::engine::Detail, Option<usize>)> {
+fn b131_minor_options(game: &Game) -> Vec<(String, crate::engine::Detail, Option<usize>)> {
     use crate::cards::CardKind;
     let mut options = Vec::new();
     for id in &game.cards.hands[0] {
