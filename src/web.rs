@@ -1494,7 +1494,8 @@ fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Op
         ReturningHomeOp::NightSchoolOccupation { choices, .. } => {
             serde_json::to_value(choices).ok()?
         }
-        ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } => {
+        ReturningHomeOp::RelocateArchwayWorker { candidate_spaces }
+        | ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces } => {
             serde_json::to_value(candidate_spaces).ok()?
         }
         ReturningHomeOp::ApiarySowOneField { options } => serde_json::to_value(options).ok()?,
@@ -6890,6 +6891,13 @@ impl Session {
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
+                if pending.player != 0 && crate::returning_home::is_straw_hat_offer(pending) {
+                    let choice = pending
+                        .headless_default_resolution()
+                        .ok_or("missing E010 default")?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
                 if pending.player != 0
                     && (crate::returning_home::is_d102_return_stable_offer(pending)
                         || crate::returning_home::is_d102_minor_child(pending))
@@ -7729,16 +7737,30 @@ impl Session {
             None => self.c064_plan_offer(),
             other => other,
         };
-        let detail_hints = if human_turn {
+        let straw_hat_owner = self.game.pending().is_some_and(|pending| {
+            pending.player == 0 && crate::returning_home::is_straw_hat_offer(pending)
+        });
+        let straw_hat_quote = straw_hat_owner.then(|| {
+            let mut quote = self.game.search_clone();
+            quote.public.active_player = 0;
+            quote
+        });
+        let hint_game = straw_hat_quote.as_ref().unwrap_or(&self.game);
+        let detail_hints = if human_turn || straw_hat_owner {
             let mut map = serde_json::Map::new();
-            for space in self.game.available_spaces() {
+            let spaces = if straw_hat_owner {
+                crate::returning_home::straw_hat_free_spaces(hint_game, 0)
+            } else {
+                hint_game.available_spaces()
+            };
+            for space in spaces {
                 if let Ok(Value::String(key)) = serde_json::to_value(space) {
-                    let hints = self.game.detail_hints(space);
+                    let hints = hint_game.detail_hints(space);
                     if let Ok(mut value) = serde_json::to_value(&hints) {
                         let player = &self.game.public.players[0];
                         let set = &self.game.card_set;
-                        if self.game.offers_swagman(0, space) {
-                            let build = self.game.detail_hints(Space::FarmExpansion);
+                        if !straw_hat_owner && hint_game.offers_swagman(0, space) {
+                            let build = hint_game.detail_hints(Space::FarmExpansion);
                             if !build.room_cells.is_empty() || !build.stable_cells.is_empty() {
                                 value["swagman"] = json!(true);
                                 // The second space may already be occupied; its ordinary
@@ -7764,7 +7786,7 @@ impl Session {
                         }
                         if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
                             value["renovation_payments"] =
-                                json!(self.game.worker_renovation_quotes(space));
+                                json!(hint_game.worker_renovation_quotes(space));
                         }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
@@ -10313,6 +10335,7 @@ impl Session {
                         if next.game.pending().is_some_and(|p| {
                             crate::round_boundary::keep_live_web_round_boundary(p)
                                 || crate::returning_home::is_ale_benches_offer(p)
+                                || crate::returning_home::is_straw_hat_offer(p)
                         }) =>
                     {
                         next.advance_cpu()?
@@ -11577,6 +11600,49 @@ impl Session {
                         let mut p = serde_json::to_value(ReturningHomeResolution::Accept)
                             .map_err(|e| e.to_string())?;
                         p["space"] = serde_json::to_value(target).map_err(|e| e.to_string())?;
+                        p
+                    }
+                }
+                ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces } => {
+                    if response.is_null() {
+                        serde_json::to_value(ReturningHomeResolution::Decline)
+                            .map_err(|e| e.to_string())?
+                    } else if response.as_str() == Some("food") {
+                        serde_json::to_value(ReturningHomeResolution::ChooseOption { index: 0 })
+                            .map_err(|e| e.to_string())?
+                    } else {
+                        let (space_value, detail) = match response.as_object() {
+                            Some(object) if object.len() == 2 => (
+                                object
+                                    .get("space")
+                                    .cloned()
+                                    .ok_or("移動先を選んでください。")?,
+                                Some(
+                                    serde_json::from_value::<Detail>(
+                                        object
+                                            .get("detail")
+                                            .cloned()
+                                            .ok_or("行動の詳細を指定してください。")?,
+                                    )
+                                    .map_err(|_| "移動先の詳細が不正です。")?,
+                                ),
+                            ),
+                            None => (response.clone(), None),
+                            _ => return Err("移動先の詳細が不正です。".into()),
+                        };
+                        let target: Space = serde_json::from_value(space_value).map_err(|_| {
+                            "移動先を選ぶか、食料1を得るか、辞退してください。".to_string()
+                        })?;
+                        if !candidate_spaces.contains(&target) {
+                            return Err("そのマスへは移動できません。".into());
+                        }
+                        let mut p = serde_json::to_value(ReturningHomeResolution::Accept)
+                            .map_err(|e| e.to_string())?;
+                        p["space"] = serde_json::to_value(target).map_err(|e| e.to_string())?;
+                        if let Some(detail) = detail {
+                            p["detail"] =
+                                serde_json::to_value(detail).map_err(|e| e.to_string())?;
+                        }
                         p
                     }
                 }
