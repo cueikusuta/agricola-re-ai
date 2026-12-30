@@ -3547,7 +3547,8 @@ impl Game {
             for id in &me.played_cards {
                 if let Some(card) = self.card_set.definition(id) {
                     for effect in &card.effects {
-                        if let crate::cards::CardEffect::AfterWorkerRoundGatedGain { rule } = effect {
+                        if let crate::cards::CardEffect::AfterWorkerRoundGatedGain { rule } = effect
+                        {
                             for (_, option) in rule.legal_options(space, self.public.round) {
                                 if !gains.contains(&(option.good, option.amount)) {
                                     gains.push((option.good, option.amount));

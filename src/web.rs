@@ -52,10 +52,7 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
         view["a061_bake_available"] = json!(true);
     }
     if player.played_cards.iter().any(|id| id == "A118") && !player.c108_next_harvest_skip.armed {
-        let max_buys = player
-            .supply
-            .food
-            .min(crate::harvest::A118_MAX_WOOD_BUYS);
+        let max_buys = player.supply.food.min(crate::harvest::A118_MAX_WOOD_BUYS);
         view["a118_wood_buys"] = json!(max_buys);
     }
     view

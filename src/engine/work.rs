@@ -1932,8 +1932,14 @@ impl Game {
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
-        let (detail, wood_sites, wood_renovation, renovation_target, c056_choice, frame_builder_renovation) =
-            match detail {
+        let (
+            detail,
+            wood_sites,
+            wood_renovation,
+            renovation_target,
+            c056_choice,
+            frame_builder_renovation,
+        ) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
                 match (space, detail.as_ref(), payment) {
                     (
@@ -1942,7 +1948,14 @@ impl Game {
                         ConstructionPayment::Rooms { wood_sites },
                     ) => {
                         check_wood_sites(rooms, wood_sites)?;
-                        (detail.as_ref(), wood_sites.as_slice(), false, None, None, false)
+                        (
+                            detail.as_ref(),
+                            wood_sites.as_slice(),
+                            false,
+                            None,
+                            None,
+                            false,
+                        )
                     }
                     (
                         Space::FarmExpansion,
@@ -1959,7 +1972,14 @@ impl Game {
                         if *use_clay && self.public.players[id].supply.clay < 1 {
                             return Err("C056 clay payment requires 1 clay".into());
                         }
-                        (detail.as_ref(), &[][..], false, None, Some(*use_clay), false)
+                        (
+                            detail.as_ref(),
+                            &[][..],
+                            false,
+                            None,
+                            Some(*use_clay),
+                            false,
+                        )
                     }
                     (
                         Space::HouseRedevelopment
@@ -1984,7 +2004,14 @@ impl Game {
                         Space::HouseRedevelopment,
                         Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::RenovationTo { target, with_wood },
-                    ) => (detail.as_ref(), &[][..], *with_wood, Some(*target), None, false),
+                    ) => (
+                        detail.as_ref(),
+                        &[][..],
+                        *with_wood,
+                        Some(*target),
+                        None,
+                        false,
+                    ),
                     (
                         Space::HouseRedevelopment | Space::FarmRedevelopment,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },

@@ -1594,14 +1594,7 @@ pub(crate) fn renovate_for_action_with_e123_stack(
     requested: Option<super::RenovationTarget>,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
-    renovate_for_action_with_choice(
-        p,
-        set,
-        with_wood,
-        false,
-        requested,
-        stacks,
-    )
+    renovate_for_action_with_choice(p, set, with_wood, false, requested, stacks)
 }
 
 /// A123 梁打ち (Frame Builder): renovate using the explicit 1 wood
@@ -1613,14 +1606,7 @@ pub(crate) fn renovate_for_action_with_frame_builder(
     requested: Option<super::RenovationTarget>,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
-    renovate_for_action_with_choice(
-        p,
-        set,
-        with_wood,
-        true,
-        requested,
-        stacks,
-    )
+    renovate_for_action_with_choice(p, set, with_wood, true, requested, stacks)
 }
 
 fn renovate_for_action_with_choice(
@@ -1660,21 +1646,14 @@ fn action_renovation_payment_frame_builder(
 ) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::Normal;
     if let Some(target) = requested {
-        return renovation_payment_with_frame_builder(
-            p,
-            Normal,
-            Some(target.house()),
-            stacks,
-        );
+        return renovation_payment_with_frame_builder(p, Normal, Some(target.house()), stacks);
     }
     let mut stacks = stacks;
     let default_payment =
         renovation_payment_with_frame_builder(p, Normal, None, stacks.as_deref_mut());
     default_payment.or_else(|| {
         (p.house == House::Wood && renovation_target(p)?.0 == House::Stone)
-            .then(|| {
-                renovation_payment_with_frame_builder(p, Normal, Some(House::Clay), stacks)
-            })
+            .then(|| renovation_payment_with_frame_builder(p, Normal, Some(House::Clay), stacks))
             .flatten()
     })
 }
