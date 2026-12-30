@@ -41,7 +41,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "before_work_phase_placement": "existing pending context without a Web view",
     "boar_spear_convert": "existing custom pending without a Web view",
     "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
-    "buy_building_resource": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
     "full_peasant_followup": "existing custom pending without a Web view",
