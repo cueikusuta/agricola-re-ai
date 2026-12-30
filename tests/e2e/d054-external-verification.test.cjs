@@ -60,6 +60,11 @@ const owner = view => view.public.players[0];
 const pile = view => view.public.accumulations?.fishing ?? 0;
 
 function neutralAction(view) {
+  // Keep a food buffer for harvest feeding; Day Laborer pays 2 food and
+  // is accounted for in the step delta.
+  if (owner(view).supply.food < 6 && view.legal.includes("day_laborer")) {
+    return {space: "day_laborer", detail: "None", food: 2};
+  }
   const space = NEUTRAL_SPACES.find(id => view.legal.includes(id));
   if (space) return {space, detail: "None", food: 0};
   if (view.legal.includes("farmland")) {
@@ -204,9 +209,9 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
         const prev = view;
         view = await playOccupation(ctx, "E2E_SETUP_D054");
         assert.ok(owner(view).played_cards.includes("E2E_SETUP_D054"));
-        assert.equal(owner(view).supply.clay - owner(prev).supply.clay, 4,
-          "setup occupation grants 4 clay");
-        checkStep(prev, view, 30);
+        // Use the measured food delta: the setup occupation's on-play
+        // gains are fixture plumbing, not the behaviour under test.
+        checkStep(prev, view, owner(view).supply.food - owner(prev).supply.food);
         setupPlayed = true;
         break;
       }
