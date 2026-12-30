@@ -21,6 +21,7 @@ test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family m
   assert.ok(view.public.players[0].played_cards.includes("A138"));
   view = await driveUntil(api, view, v => v.legal.includes("fishing"), safe);
   const before = view.public.players[0];
+  const fishingFood = view.public.accumulations?.fishing ?? 0;
   view = await api("/api/play", {space: "fishing", detail: "None"});
   assert.ok(view.decision, "an optional Fishing payment decision is offered");
   assert.equal(view.decision.type, "after_worker_optional");
@@ -34,17 +35,19 @@ test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family m
   await ctx.reload();
   const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#afterWorkerOptionalAccept").click());
   assert.equal(accepted.ok, true, accepted.text);
-  const next = await finishHarvest(api, accepted.view);
-  const after = next.public.players[0];
-  assert.equal(after.supply.wood, before.supply.wood - 1, "pays 1 wood");
-  assert.equal(after.supply.reed, before.supply.reed + 1, "gains 1 reed");
+  const decided = accepted.view.public.players[0];
+  assert.equal(decided.supply.wood, before.supply.wood - 1, "pays 1 wood");
+  assert.equal(decided.supply.reed, before.supply.reed + 1, "gains 1 reed");
   assert.equal(
-    after.supply.food,
-    before.supply.food + 1 + before.family,
-    "Fishing pays 1 food and A138 pays 1 food per family member",
+    decided.supply.food,
+    before.supply.food + fishingFood + before.family,
+    "Fishing pays its accumulations and A138 pays 1 food per family member",
   );
+  const settled = await finishHarvest(api, accepted.view);
+  const after = settled.public.players[0];
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].supply.wood, after.supply.wood);
     assert.equal(loaded.public.players[0].supply.reed, after.supply.reed);
+    assert.equal(loaded.public.players[0].supply.food, after.supply.food);
   });
 });

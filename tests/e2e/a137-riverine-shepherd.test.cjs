@@ -31,14 +31,15 @@ test("A137: Riverine Shepherd offers the optional 1 good from the other accumula
   await ctx.reload();
   const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#a137TakeAccept").click());
   assert.equal(accepted.ok, true, accepted.text);
-  let next = await finishHarvest(api, accepted.view);
   assert.equal(
-    next.public.animal_accumulations?.sheep_market ?? 0,
+    accepted.view.public.animal_accumulations?.sheep_market ?? 0,
     sheepBefore - 1,
     "confirming moves one sheep from the Sheep Market",
   );
-  next = await saveReload(ctx, loaded => {
+  const next = await finishHarvest(api, accepted.view);
+  const marketAfter = next.public.animal_accumulations?.sheep_market ?? 0;
+  await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("A137"));
-    assert.equal(loaded.public.animal_accumulations?.sheep_market ?? 0, sheepBefore - 1);
+    assert.equal(loaded.public.animal_accumulations?.sheep_market ?? 0, marketAfter);
   });
 });

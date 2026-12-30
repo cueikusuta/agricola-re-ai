@@ -35,14 +35,15 @@ test("A147: Animal Dealer offers the optional 1-food purchase of the same animal
   await ctx.reload();
   const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#a147Purchase0").click());
   assert.equal(accepted.ok, true, accepted.text);
-  const next = await finishHarvest(api, accepted.view);
-  const after = next.public.players[0];
-  assert.equal(after.supply.food, before.supply.food - 1, "pays 1 food");
+  const decided = accepted.view.public.players[0];
+  assert.equal(decided.supply.food, before.supply.food - 1, "pays 1 food");
   assert.equal(
-    animalCount(after, "sheep"),
+    animalCount(decided, "sheep"),
     animalCount(before, "sheep") + 1,
     "gains one extra sheep",
   );
+  const settled = await finishHarvest(api, accepted.view);
+  const after = settled.public.players[0];
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].supply.food, after.supply.food);
     assert.equal(animalCount(loaded.public.players[0], "sheep"), animalCount(after, "sheep"));
