@@ -328,7 +328,7 @@ fn c049_web_accepts_two_conversions_and_previews_the_settlement() {
 #[test]
 fn c049_web_converts_a_single_unit_when_asked_for_one() {
     let session = feeding_session(Table::TwoEmptyStables);
-    let offered = &session.view()["harvest"]["preview"]["players"][0]["supply"];
+    let offered = session.view()["harvest"]["preview"]["players"][0]["supply"].clone();
     let offered_grain = offered["grain"].as_u64().expect("grain") as u32;
     let offered_food = offered["food"].as_u64().expect("food") as u32;
 
@@ -377,7 +377,7 @@ fn c049_web_offers_nothing_without_a_stable() {
         Value::Null,
         "the form offers no control without an empty unfenced stable"
     );
-    let offered = &session.view()["harvest"]["preview"]["players"][0]["supply"];
+    let offered = session.view()["harvest"]["preview"]["players"][0]["supply"].clone();
     let offered_grain = offered["grain"].as_u64().expect("grain") as u32;
     let offered_food = offered["food"].as_u64().expect("food") as u32;
 
