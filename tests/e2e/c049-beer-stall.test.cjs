@@ -19,7 +19,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, finishHarvestApi, start} = require("./support/verify-batch2.cjs");
+const {finishHarvestApi, start} = require("./support/verify-batch2.cjs");
 
 const CARD = "C049";
 
@@ -30,6 +30,25 @@ function note(step) {
   console.log(`::notice title=C049e2e:: ${step}`);
 }
 const IDLE = ["grain_seeds", "day_laborer", "fishing", "traveling_players", "forest"];
+
+/// Ordinary placements until the harvest pauses for the human's feeding answer.
+/// The shared `drive` helper answers every harvest itself, so the round-4 pause
+/// needs its own small loop.
+async function driveToFeeding(api, view, choose, maxSteps = 60) {
+  for (let step = 0; step < maxSteps; step++) {
+    if (view.harvest) {
+      if (view.harvest.phase === "feeding") return view;
+      view = await finishHarvestApi(api, view);
+      continue;
+    }
+    if (view.decision) throw new Error(`unexpected decision ${view.decision.type} during setup`);
+    const action = choose(view);
+    assert.ok(action, `no legal setup action at round ${view.public.round}`);
+    const [space, detail] = action;
+    view = await api("/api/play", {space, detail: detail ?? "None"});
+  }
+  throw new Error("the feeding pause was not reached within the step budget");
+}
 
 function unfencedEmptyStables(player) {
   return player.farm.filter(
@@ -83,14 +102,12 @@ async function run(t) {
   note("start");
   const ctx = await start(t, {cardIds: [CARD]});
   note(`started: card in hand ${JSON.stringify(ctx.view.public.players[0].hand || [])}`.slice(0, 200));
-  const stableCells = ctx.view.detail_hints?.farm_expansion?.stable_cells ?? [];
-  assert.ok(stableCells.length >= 2, "the Farm Expansion offers two stable cells");
-  const feeding = await drive(
-    ctx.api,
-    ctx.view,
-    view => view.harvest?.phase === "feeding",
-    chooser(stableCells),
-  );
+  const stableCells = ctx.view.public.players[0].farm
+    .map((cell, index) => ({cell, index}))
+    .filter(({cell}) => cell.tile === "Empty" && !cell.stable)
+    .map(({index}) => index);
+  assert.ok(stableCells.length >= 2, "the farm offers two empty stable cells");
+  const feeding = await driveToFeeding(ctx.api, ctx.view, chooser(stableCells));
   note(`reached harvest: phase ${feeding.harvest && feeding.harvest.phase}`);
   assert.equal(feeding.harvest.phase, "feeding", "the round-4 harvest asks for feeding");
   const owner = feeding.harvest.preview.players[0];
@@ -145,9 +162,12 @@ async function run(t) {
   const after = finished.public.players[0].supply;
   assert.equal(finished.harvest ?? null, null, "the harvest finished");
   assert.equal(after.grain, owner.supply.grain - units, "1 grain is paid per stable");
+  // The exchange settles first, then the meal; a shortfall is begged, so the
+  // meal costs at most the four food the printed rule asks for.
+  const foodBeforeMeal = owner.supply.food + 5 * units;
   assert.equal(
     after.food,
-    owner.supply.food + 5 * units - 4,
+    foodBeforeMeal - Math.min(4, foodBeforeMeal),
     "5 food are gained per stable and the four-food meal is still paid",
   );
   assert.equal(finished.public.round, 5, "the round-4 harvest ended");
