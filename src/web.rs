@@ -10332,6 +10332,11 @@ impl Session {
             return Ok(());
         }
         if let Some(value) = input.get("a096_minor") {
+            if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
+                if game.pending().is_some_and(|p| a096_entry(p).is_some()) {
+                    return self.resolve_post_work_sequence(input);
+                }
+            }
             let entry = self
                 .game
                 .pending()
