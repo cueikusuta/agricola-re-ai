@@ -157,8 +157,11 @@ test("E139: normal Web play in R4 choosing R7 reserves 3 food, collected only at
   assert.equal(collected.public.players[0].supply.food, foodAtR5 + 3);
   assert.ok(!deliveriesOf(collected.public.players[0])["7"]);
   view = await stepToRound(api, collected, 8);
-  assert.equal(view.public.players[0].supply.food, foodAtR5 + 3,
-    "the food is collected exactly once");
+  // Exactly once: the +3 at the R7 start above is the only collection, and
+  // the consumed delivery does not reappear (stepping to R8 crosses the R7
+  // harvest feeding, so no absolute food equality holds there).
+  assert.ok(!deliveriesOf(view.public.players[0])["7"],
+    "no second E139 delivery is scheduled at R8");
   assert.deepEqual(errors, []);
 });
 
