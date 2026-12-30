@@ -94,7 +94,9 @@ test("E145: choosing clay in round <=7 doubles clay 3->6 via normal Lessons UI, 
   assert.equal(owner.supply.clay, 6, "clay 3 doubled to 6");
   assert.equal(owner.supply.reed, 2, "reed unchanged when clay is chosen");
   assert.equal(owner.supply.wood, before[0].wood, "E145 costs no wood");
-  assert.equal(owner.supply.food, before[0].food, "E145 costs no food");
+  // Card printed cost is none; the only food change is the Lessons space fee
+  // of 1 food charged for playing a second occupation.
+  assert.equal(owner.supply.food, before[0].food - 1, "only the 1-food Lessons fee is paid");
   assert.equal(owner.supply.stone, before[0].stone, "E145 grants no stone");
   assert.equal(owner.supply.grain, before[0].grain, "E145 grants no grain");
   assert.ok(owner.played_cards.includes("E145"), "E145 stays in the played area");
