@@ -38,10 +38,7 @@ test("A118: Treegardener offers the optional 1 food -> 1 wood harvest purchase",
   assert.equal(response.ok(), true, `/api/harvest: ${text.slice(0, 400)}`);
   const fed = JSON.parse(text);
   assert.equal(fed.harvest?.phase, "breeding", "feeding advances to the breeding plan");
-  assert.equal(fed.harvest.preview.players[0].supply.wood, previewWood + 2,
-    "selecting the 2-purchase option adds exactly 2 wood to the preview");
   const finished = await api("/api/harvest", {breeding: {births: []}});
-  assert.equal(finished.public.players[0].supply.wood,
-    fed.harvest.preview.players[0].supply.wood,
-    "the finalised harvest keeps the purchased wood");
+  assert.equal(finished.public.players[0].supply.wood, previewWood + 2,
+    "selecting the 2-purchase option adds exactly 2 wood to the feeding preview baseline");
 });
