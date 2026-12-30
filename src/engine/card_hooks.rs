@@ -1630,7 +1630,7 @@ impl Game {
             if let Some(mut offer) =
                 self.b150_move_offer_for_ordinal(player, action.space, worker_ordinal)
             {
-                let key = b150_turn_key(player, self.public.round, worker_ordinal);
+                let key = crate::pending::b150_turn_key(player, self.public.round, worker_ordinal);
                 self.public.card_uses.insert(key, 1);
                 if !order_is_interactive {
                     offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
@@ -2158,7 +2158,7 @@ impl Game {
         {
             return None;
         }
-        let key = b150_turn_key(player, self.public.round, ordinal);
+        let key = crate::pending::b150_turn_key(player, self.public.round, ordinal);
         if self.public.card_uses.contains_key(&key) {
             return None;
         }
@@ -2179,8 +2179,4 @@ impl Game {
             serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
         ))
     }
-}
-
-pub(crate) fn b150_turn_key(player: usize, round: u8, ordinal: u8) -> String {
-    format!("B150:once_per_turn:{player}:{round}:{ordinal}")
 }

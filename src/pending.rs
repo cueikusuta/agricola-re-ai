@@ -1209,6 +1209,10 @@ impl OwnerPlowSource {
 /// worker placement, identified by its 1-indexed ordinal within the round,
 /// so the key scopes the printed 「各手番1回まで」 cap to that placement and
 /// also guards the sibling-space follow-up use from re-offering.
+pub(crate) fn b150_turn_key(player: usize, round: u8, ordinal: u8) -> String {
+    format!("B150:once_per_turn:{player}:{round}:{ordinal}")
+}
+
 pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> String {
     format!("B130:once_per_turn:{player}:{round}:{ordinal}")
 }
