@@ -63,6 +63,20 @@ function houseSteps(before, after) {
 
 class SeedAbort extends Error {}
 
+// Diagnostic only: write a workflow command to the test-runner parent's
+// stdout (fd 1 of ppid), bypassing TAP comment prefixing, so the message
+// becomes a check annotation readable via the GitHub API.
+const fs = require("node:fs");
+function diag(message) {
+  try {
+    const text = String(message).replaceAll("%", "%25")
+      .replaceAll("\r", " ").replaceAll("\n", " ").slice(0, 450);
+    const fd = fs.openSync(`/proc/${process.ppid}/fd/1`, "w");
+    fs.writeSync(fd, `::warning title=C144::${text}\n`);
+    fs.closeSync(fd);
+  } catch { /* diagnostics are best-effort */ }
+}
+
 
 async function finishHarvestNoReed(send, view) {
   let current = view;
@@ -159,6 +173,9 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
     );
   }
   tracker.totalCpuRenovations += cpuMin;
+  if (cpuMin > 0) {
+    diag(`${label} cpuReno round=${after.round} total=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`);
+  }
   if (cpuMin > 0) {
   }
 
@@ -265,6 +282,7 @@ test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
     assert.deepEqual(loaded.public, view.public, "save/reload after on-play");
     assert.ok(loaded.public.players[0].played_cards.includes(CARD));
   });
+  diag("A3 ok");
   assert.deepEqual(errors, []);
 });
 
@@ -285,6 +303,7 @@ test("C144: 4-player on-play gives no reed (C144-two-or-four-player)", {
     assert.deepEqual(loaded.public, view.public, "save/reload after on-play");
     assert.ok(loaded.public.players[0].played_cards.includes(CARD));
   });
+  diag("A4 ok");
   assert.deepEqual(errors, []);
 });
 
@@ -316,6 +335,9 @@ test("C144: other-seat renovations each grant the owner 1 reed (3-player)", {
         }
         const current = view.public.players[0];
         assert.equal(view.public.finished, false, "game finished during drive");
+        if (step % 5 === 0) {
+          diag(`B1 step=${step} round=${view.public.round} cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`);
+        }
         if (view.public.round > 13) {
           throw new SeedAbort(
             `round ${view.public.round} cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`,
@@ -462,5 +484,6 @@ test("C144: excluded from the 2-player pool", {
     ctx.view.card_definitions.some(card => card.id === CARD), false,
     "C144 is absent from the real 2-player card pool",
   );
+  diag("C ok");
   assert.deepEqual(errors, []);
 });
