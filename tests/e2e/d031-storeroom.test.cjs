@@ -133,9 +133,9 @@ async function plowOneField(api, view) {
   return {view: plowed, cell};
 }
 
-/// Sow the pre-plowed grain field late (rounds 13-14) so the field still carries
-/// an unharvested remainder at the final scoring. Grain Utilization is the
-/// first choice; Cultivation (plow + sow in one action) is the fallback.
+/// Sow the pre-plowed grain field late (from round 12) so the field still
+/// carries an unharvested remainder at the final scoring. Grain Utilization is
+/// the first choice; Cultivation (plow + sow in one action) is the fallback.
 async function sowLateGrainField(api, view, cell) {
   let current = view;
   for (let step = 0; step < 300; step++) {
@@ -150,10 +150,12 @@ async function sowLateGrainField(api, view, cell) {
       throw new Error("the game ended before the late grain sowing");
     }
     const player = current.public.players[0];
-    // Sowing from round 10 onward leaves at least one unharvested token after
-    // the round-12 and round-14 harvests; the total (supply + field) is
-    // conserved across those harvests, so the pair count is stable.
-    if (current.public.round >= 10 && player.supply.grain >= 1) {
+    // Harvest rounds in the late game are 11, 13 and 14. Sowing from round 12
+    // onward leaves at most two harvests (13 and 14) to draw the 3-token grain
+    // field, so at least one token stays unharvested at the final scoring.
+    // Harvests only move tokens field -> supply, so the pair count is stable
+    // either way; the late timing is what keeps a remainder on the field.
+    if (current.public.round >= 12 && player.supply.grain >= 1) {
       const field = fieldTile(player.farm[cell]);
       if (field && field.crop === null && current.legal.includes("grain_utilization")) {
         current = await api("/api/play", {
@@ -175,7 +177,22 @@ async function sowLateGrainField(api, view, cell) {
     assert.ok(action, `no quiet action at round ${current.public.round}`);
     current = await api("/api/play", {space: action[0], detail: action[1]});
   }
-  throw new Error("could not sow a grain field in rounds 13-14");
+  throw new Error("could not sow a grain field from round 12 onward");
+}
+
+/// Surface a scenario failure as a workflow annotation as well as the TAP
+/// failure, so the CI job page (and its annotations API) shows the cause even
+/// when the raw job log cannot be downloaded.
+async function scenario(t, options) {
+  try {
+    return await runScenario(t, options);
+  } catch (error) {
+    const stack = String(error?.stack ?? error).split("\n").slice(0, 8).join(" | ");
+    const escape = text => text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+    t.diagnostic(`D031 scenario failed: ${stack}`);
+    process.stdout.write(`::error title=D031 Storeroom scenario failed::${escape(stack)}\n`);
+    throw error;
+  }
 }
 
 async function runScenario(t, {grain, vegetable, sowLateGrain}) {
@@ -199,17 +216,22 @@ async function runScenario(t, {grain, vegetable, sowLateGrain}) {
   const gathered = view.public.players[0];
   assert.ok(gathered.supply.wood >= 1 && gathered.supply.stone >= 2,
     "1 wood and 2 stone were gathered through ordinary actions");
+  t.diagnostic(`gathered wood=${gathered.supply.wood} stone=${gathered.supply.stone} ` +
+    `at round ${view.public.round}`);
 
   const bought = await buyD031(ctx, api, view);
   assert.ok(bought, "D031 was bought through the Meeting Place");
   view = bought;
+  t.diagnostic(`D031 bought at round ${view.public.round}`);
 
   let grainCell = null;
   if (sowLateGrain) {
     const plowed = await plowOneField(api, view);
     view = plowed.view;
     grainCell = plowed.cell;
+    t.diagnostic(`plowed cell ${grainCell} at round ${view.public.round}`);
     view = await sowLateGrainField(api, view, grainCell);
+    t.diagnostic(`sowed the late grain field at round ${view.public.round}`);
   }
 
   view = await driveUntil(api, view, v => v.public.finished, quietPick, 700);
@@ -221,6 +243,9 @@ async function runScenario(t, {grain, vegetable, sowLateGrain}) {
   const totalVeg = totalCrop(owner, "vegetable");
   const pairs = Math.min(totalGrain, totalVeg);
   const expected = Math.ceil(pairs / 2);
+  t.diagnostic(`final totals grain=${totalGrain} (supply ${owner.supply.grain}, ` +
+    `field ${fieldRemainder(owner, "grain")}) vegetable=${totalVeg} ` +
+    `(supply ${owner.supply.vegetable}); pairs=${pairs} expected_bonus=${expected}`);
   const score = view.standings.scores[0];
   assert.equal(score.player_id, 0);
   assert.equal(score.categories.card_bonus, expected,
@@ -262,7 +287,7 @@ test("D031: Storeroom scores ceil(min(grain, vegetable) / 2) through the canonic
     // 3 grain in stock + one late-sown grain field = 5 grain against 5
     // vegetables. Stock alone would pair only 3-4 grain (2 points), so the
     // field remainder is what raises the bonus to 3.
-    const result = await runScenario(subtest, {grain: 3, vegetable: 5, sowLateGrain: true});
+    const result = await scenario(subtest, {grain: 3, vegetable: 5, sowLateGrain: true});
     assert.equal(result.totalGrain, 5, "3 stock plus one sown grain field");
     assert.equal(result.totalVeg, 5);
     assert.equal(result.pairs, 5);
@@ -270,13 +295,13 @@ test("D031: Storeroom scores ceil(min(grain, vegetable) / 2) through the canonic
   });
 
   await t.test("odd pair count is rounded up once (3 pairs -> 2 points)", async subtest => {
-    const result = await runScenario(subtest, {grain: 3, vegetable: 3, sowLateGrain: false});
+    const result = await scenario(subtest, {grain: 3, vegetable: 3, sowLateGrain: false});
     assert.equal(result.pairs, 3);
     assert.equal(result.expected, 2, "3 * 0.5 = 1.5 rounds up to 2, not 3");
   });
 
   await t.test("no crops means no bonus (0 pairs -> 0 points)", async subtest => {
-    const result = await runScenario(subtest, {grain: 0, vegetable: 0, sowLateGrain: false});
+    const result = await scenario(subtest, {grain: 0, vegetable: 0, sowLateGrain: false});
     assert.equal(result.pairs, 0);
     assert.equal(result.expected, 0);
   });
