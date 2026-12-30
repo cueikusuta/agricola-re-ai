@@ -138,7 +138,7 @@ test("E005: Night Loot takes 2 distinct building resources from accumulations, p
   }
   assert.equal(totalBuildingDelta, 2, "E005 must grant exactly 2 distinct building resources");
   assert.equal(afterSupply.grain, beforeSupply.grain, "grain unchanged");
-  assert.equal(afterSupply.vegetables, beforeSupply.vegetables, "vegetables unchanged");
+  assert.equal(afterSupply.vegetable, beforeSupply.vegetable, "vegetable unchanged");
 
   // Account for any single accumulation space cleared by CPU P1 right after P0.
   const freshOpponentSpaces = new Set();

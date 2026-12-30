@@ -1528,7 +1528,11 @@ impl Game {
         (occupied == 1).then_some(first)
     }
 
-    fn engine_card_prereqs_met(&self, card: &crate::cards::CardDefinition, player: usize) -> bool {
+    pub(crate) fn engine_card_prereqs_met(
+        &self,
+        card: &crate::cards::CardDefinition,
+        player: usize,
+    ) -> bool {
         for effect in &card.effects {
             match effect {
                 crate::cards::CardEffect::Prerequisite {
@@ -1557,7 +1561,7 @@ impl Game {
         true
     }
 
-    pub(super) fn apply_post_play_engine_effects(
+    pub(crate) fn apply_post_play_engine_effects(
         &mut self,
         player: usize,
         card_id: &str,
@@ -1599,10 +1603,11 @@ impl Game {
                     // receives board accumulations read-only
                     // (`DispatchContext.accumulations == None`), so execute it
                     // here where `self.public.accumulations` is mutable.
+                    let player_count = self.public.players.len();
                     let taken = crate::pass_left_special_ops::apply_e005_night_loot_auto(
                         &mut self.public.players[player],
                         &mut self.public.accumulations,
-                        self.public.players.len(),
+                        player_count,
                         usize::from(*count),
                     )?;
                     for (space, _) in taken {

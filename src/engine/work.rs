@@ -257,6 +257,13 @@ impl Game {
                         if delivery.card_id != "E152"
                             && options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
+                        if self
+                            .card_set
+                            .definition(card_id)
+                            .is_some_and(|card| !self.engine_card_prereqs_met(card, player))
+                        {
+                            return Err("card prerequisites not met".into());
+                        }
                         self.pay_for_card_play(
                             player,
                             card_id,
@@ -299,6 +306,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
+                        self.apply_post_play_engine_effects(player, card_id)?;
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
