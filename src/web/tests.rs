@@ -15840,6 +15840,68 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
 }
 
 #[test]
+fn a115_web_sow_one_field_quotes_each_option_and_replays() {
+    use crate::cards::per_card_generated::a115::tests::game_with_a115;
+    use crate::engine::Action;
+
+    let config = crate::web::Config::default();
+    let mut game = game_with_a115(config.clone());
+    let seat = game.public.active_player;
+
+    let tr = game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("using Forest must be legal");
+    assert!(
+        matches!(tr, crate::pending::Transition::Paused(_)),
+        "Forest must grant the sow"
+    );
+
+    let mut session = crate::web::Session::new(config.clone()).unwrap();
+    session.game = game;
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "sow_one_field");
+    assert_eq!(decision["player"], 0);
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert_eq!(decision["options"].as_array().unwrap().len(), 1);
+
+    let option = decision["options"][0].clone();
+    assert_eq!(option["cell"], 1);
+    assert_eq!(option["crop"], "grain");
+
+    let mut session = session.clone();
+    session
+        .resolve_decision(&json!({
+            "decision_id": id,
+            "sow_one_field_option": 0
+        }))
+        .unwrap();
+    assert_eq!(
+        session.game.public.players[seat].farm[1].tile,
+        crate::model::Tile::Field {
+            crop: Some(crate::model::Crop::Grain),
+            remaining: 3,
+        }
+    );
+    assert!(!session.game.has_pending());
+
+    // game_with_a115 は A115 を手作業で配置するフィクスチャのため、deal 時点
+    // からの有機 replay では再現できず、Session::import_save は
+    // "replay prestate hash mismatch" で拒否する（E023/E130 の前例）。
+    // 代わりに正規の保存経路が状態とハッシュを保存することを確認する。
+    let saved = session.export_save().unwrap();
+    let game_text = serde_json::to_string(&saved["game"]).unwrap();
+    let restored: crate::model::Game = serde_json::from_str(&game_text).unwrap();
+    assert_eq!(restored.state_hash(), session.game.state_hash());
+    assert_eq!(restored.integrity_hash(), session.game.integrity_hash());
+    assert_eq!(restored.pending(), session.game.pending());
+    assert_eq!(restored.public, session.game.public);
+}
+
+#[test]
 fn a015_build_stable_web_offer_and_resolution() {
     use crate::model::{Config, Game, Good};
 
