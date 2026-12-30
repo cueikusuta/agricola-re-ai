@@ -26,7 +26,7 @@ test("D101: real Web sow, accept one food for one point, next visitor collects f
   view = await driveUntil(ctx.api, view, v => ready(v, "lessons"), quiet);
   view = await playOccupation(ctx, "D101");
   assert.ok(owner(view).played_cards.includes("D101"));
-  assert.equal(owner(view).bonus_points, 0);
+  assert.equal((owner(view).bonus_points ?? 0), 0);
   assert.equal(marker(view), 0);
 
   const cells = [];
@@ -34,7 +34,7 @@ test("D101: real Web sow, accept one food for one point, next visitor collects f
     view = await driveUntil(ctx.api, view, v => ready(v, "farmland") &&
       (v.detail_hints?.farmland?.plow_cells ?? []).length > 0, quiet);
     const cell = view.detail_hints.farmland.plow_cells[0];
-    const points = owner(view).bonus_points;
+    const points = (owner(view).bonus_points ?? 0);
     await ctx.reload();
     await ctx.openSpace("farmland");
     await ctx.page.locator("#cell").fill(String(cell));
@@ -42,7 +42,7 @@ test("D101: real Web sow, accept one food for one point, next visitor collects f
     assert.equal(plowed.ok, true, plowed.text);
     view = plowed.view;
     assert.equal(view.decision, null, "D101 never fires on Farmland");
-    assert.equal(owner(view).bonus_points, points);
+    assert.equal((owner(view).bonus_points ?? 0), points);
     assert.equal(marker(view), 0);
     cells.push(cell);
   }
@@ -62,7 +62,7 @@ test("D101: real Web sow, accept one food for one point, next visitor collects f
   assert.equal(view.public.start_player, 0);
   const firstRound = view.public.round;
   const pre = {...owner(view).supply};
-  const beforePoints = owner(view).bonus_points;
+  const beforePoints = (owner(view).bonus_points ?? 0);
 
   async function sow(cell) {
     await ctx.reload();
@@ -80,7 +80,7 @@ test("D101: real Web sow, accept one food for one point, next visitor collects f
   assert.equal(accepted.ok, true, accepted.text);
   view = accepted.view;
   assert.equal(owner(view).supply.food, pre.food - 1);
-  assert.equal(owner(view).bonus_points, beforePoints + 1);
+  assert.equal((owner(view).bonus_points ?? 0), beforePoints + 1);
   assert.equal(marker(view), 1, "the paid food remains on Grain Utilization");
   assert.equal(owner(view).farm[cells[0]].tile.Field.crop, "grain");
   if (view.harvest) view = await finishHarvest(ctx.api, view);
@@ -94,7 +94,7 @@ test("D101: real Web sow, accept one food for one point, next visitor collects f
   const prevSave = JSON.parse((await ctx.api("/api/save", {})).save_text);
   view = await saveReload(ctx, restored => {
     assert.equal(marker(restored), 1);
-    assert.equal(owner(restored).bonus_points, beforePoints + 1);
+    assert.equal((owner(restored).bonus_points ?? 0), beforePoints + 1);
   });
   assert.equal(JSON.parse((await ctx.api("/api/save", {})).save_text).game.log.integrity_hash,
     prevSave.game.log.integrity_hash);
@@ -105,7 +105,7 @@ test("D101: real Web sow, accept one food for one point, next visitor collects f
   assert.equal(declined.ok, true, declined.text);
   view = declined.view;
   assert.equal(owner(view).supply.food, nextFood + 1, "next use collects exactly the old paid food");
-  assert.equal(owner(view).bonus_points, beforePoints + 1, "decline buys no extra point");
+  assert.equal((owner(view).bonus_points ?? 0), beforePoints + 1, "decline buys no extra point");
   assert.equal(marker(view), 0, "old marker consumed, decline places none");
   await saveReload(ctx, loaded => assert.deepEqual(loaded.public, view.public));
   assert.deepEqual(ctx.errors, []);
