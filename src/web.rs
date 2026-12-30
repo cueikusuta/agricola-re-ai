@@ -914,7 +914,8 @@ impl HarvestWork {
                     | Self::NightSchool(_)
                     | Self::A073Sow { .. }
                     | Self::WaresSalesman { .. }
-                    | Self::Mushroom(_) => {
+                    | Self::Mushroom(_)
+                    | Self::B165GrainFields { .. } => {
                         return Err("この選択の後に種子図鑑は使用できません。".into())
                     }
                 };
