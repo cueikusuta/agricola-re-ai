@@ -175,6 +175,7 @@ fn construction_charge_with_a123_preference(
     // unchanged in that case. The mutated stack is committed here because
     // the charge result itself is the committed payment (callers execute on
     // a transaction clone).
+    if !prefer_frame_builder {
     if let (Some(key), Some(registry)) = (keys, stacks) {
         let mut costs = BTreeMap::new();
         if amount > 0 {
@@ -197,13 +198,16 @@ fn construction_charge_with_a123_preference(
             return Ok(stack_supply);
         }
     }
+    }
     let Some(set) = selected else {
-        let a123_applies = frame_builder_substitution_applies(player, material, amount);
-        if prefer_frame_builder && a123_applies {
-            if let Ok(preferred) = frame_builder_charge(player, material, amount, reed_due) {
-                return Ok(preferred);
+        if prefer_frame_builder {
+            if !frame_builder_substitution_applies(player, material, amount) {
+                return Err("A123 substitution is not applicable to this payment".into());
             }
+            return frame_builder_charge(player, material, amount, reed_due)
+                .map_err(|_| "cannot afford the A123 1 wood substitution".into());
         }
+        let a123_applies = frame_builder_substitution_applies(player, material, amount);
         let ordinary: Result<Supply> = (|| {
             let mut after = player.supply.clone();
             if player.flexible_cost_substitutions.is_empty() {
@@ -983,6 +987,10 @@ pub(crate) struct RenovationTargetQuote {
     /// clay/2 stone (true) rather than B145's wood-for-reed substitution.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     wood_frame_builder: bool,
+    /// B145's separate wood-for-reed quote when A123 also offers a wood
+    /// quote for the same renovation. Both are legal, distinct payments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    b145_wood: Option<ConstructionQuote>,
 }
 
 pub(crate) fn work_renovation_quotes(
@@ -1013,6 +1021,7 @@ pub(crate) fn work_renovation_quotes(
                 .map(|(_, after)| quote(after))
                 .filter(|cost| cost.wood > 0);
             let wood_frame_builder = a123_wood.is_some();
+            let b145_separate = if wood_frame_builder { b145_wood.clone() } else { None };
             let with_wood = a123_wood.or(b145_wood);
             let ordinary = plain.map(|(_, after)| ConstructionQuote {
                 material,
@@ -1026,6 +1035,7 @@ pub(crate) fn work_renovation_quotes(
                 ordinary,
                 wood: with_wood,
                 wood_frame_builder,
+                b145_wood: b145_separate,
             })
         })
         .collect()
@@ -1853,6 +1863,34 @@ mod renovation_target_quote_tests {
         assert_eq!(quote.target, super::super::RenovationTarget::Clay);
         assert!(quote.ordinary.is_none());
         assert_eq!(quote.wood.as_ref().unwrap().wood, 1);
+    }
+
+    #[test]
+    fn a123_and_b145_keep_both_distinct_wood_quotes() {
+        let set = crate::cards::CardSet {
+            definitions: [
+                crate::cards::verified_band_a_cards(),
+                crate::cards::verified_band_b_cards(),
+            ]
+            .concat(),
+        };
+        let mut p = Player::new(0, 0);
+        p.house = House::Wood;
+        p.played_cards = vec!["A123".into(), "B145".into()];
+        p.frame_builder_substitution = true;
+        p.supply.clay = 2;
+        p.supply.reed = 1;
+        p.supply.wood = 2;
+        let quotes = work_renovation_quotes(&p, &set);
+        let quote = quotes
+            .iter()
+            .find(|q| q.target == super::super::RenovationTarget::Clay)
+            .expect("clay renovation quote");
+        let a123 = quote.wood.as_ref().expect("A123 wood quote");
+        assert!(quote.wood_frame_builder);
+        assert_eq!((a123.amount, a123.reed, a123.wood), (0, 1, 1));
+        let b145 = quote.b145_wood.as_ref().expect("separate B145 wood quote");
+        assert_eq!((b145.amount, b145.reed, b145.wood), (2, 0, 1));
     }
 }
 

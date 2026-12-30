@@ -5,7 +5,7 @@ const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
 const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-test("A123: Frame Builder offers the optional 1 wood substitution for renovation or room building", {
+test("A123: Frame Builder offers the optional 1 wood substitution for renovation", {
   timeout: 180000,
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A123", {wood: 8, clay: 8, reed: 6, food: 14});
@@ -15,6 +15,7 @@ test("A123: Frame Builder offers the optional 1 wood substitution for renovation
   view = await drive(api, view, v => v.legal.includes("lessons") && !v.decision, v => idleAction(v));
   view = await playOccupation(ctx, "A123");
   view = await drive(api, view, v => v.legal.includes("house_redevelopment") && !v.decision, v => idleAction(v));
+  await ctx.reload();
   const quotes = await ctx.page.evaluate(() => state.detail_hints?.house_redevelopment?.renovation_payments);
   assert.ok(quotes?.some(quote => quote.wood),
     "a wooden renovation payment must be offered by the browser");

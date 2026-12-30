@@ -2562,8 +2562,10 @@ function renovationFields(quotes){
    prompt.textContent="支払いを選ぶ";
    tender.append(prompt);
   }
-  const woodMethod=quote?.wood_frame_builder?["wood_fb","木で代用（2資材→木1）"]:["wood","木で代用"];
-  for(const [method,text,cost] of [["reed","通常",quote?.ordinary],[woodMethod[0],woodMethod[1],quote?.wood]]){
+  const woodOptions=[];
+  if(quote?.wood)woodOptions.push([quote.wood_frame_builder?"wood_fb":"wood",quote.wood_frame_builder?"木で代用（2資材→木1）":"木で代用",quote.wood]);
+  if(quote?.b145_wood)woodOptions.push(["wood","木で代用（葦→木1）",quote.b145_wood]);
+  for(const [method,text,cost] of [["reed","通常",quote?.ordinary],...woodOptions]){
    if(!cost)continue;
    const choice=document.createElement("option");
    choice.value=method;

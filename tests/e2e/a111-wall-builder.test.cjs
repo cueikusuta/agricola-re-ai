@@ -19,6 +19,15 @@ test("A111: Wall Builder offers the optional food placement on the next 4 round 
   view = await api("/api/play", {space: "farm_expansion", detail: {Build: {rooms: [cell], stables: []}}});
   assert.ok(view.decision && view.decision.type === "a111_round_food",
     "A111's optional room-construction reward must present a decision");
+  view = await api("/api/decision", {decision_id: view.decision.decision_id, a111_place_food: false});
+  assert.equal(Object.keys(view.public.players[0].round_space_deliveries || {}).length, 0,
+    "declining A111 schedules no food on round spaces");
+  view = await drive(api, view, v => v.legal.includes("farm_expansion") && !v.decision, v => idleAction(v));
+  const cell2 = view.public.players[0].farm.findIndex(c => c.tile === "Empty");
+  assert.ok(cell2 >= 0, "a second room site must be available");
+  view = await api("/api/play", {space: "farm_expansion", detail: {Build: {rooms: [cell2], stables: []}}});
+  assert.ok(view.decision && view.decision.type === "a111_round_food",
+    "A111 triggers again after the next room-building event");
   view = await api("/api/decision", {decision_id: view.decision.decision_id, a111_place_food: true});
   const scheduled = Object.keys(view.public.players[0].round_space_deliveries || {});
   assert.equal(scheduled.length, 4, "accepting A111 places food on the next 4 round spaces");

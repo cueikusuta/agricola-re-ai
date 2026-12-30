@@ -21,7 +21,20 @@ test("A118: Treegardener offers the optional 1 food -> 1 wood harvest purchase",
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
   assert.ok(view.harvest, "a harvest reaches the feeding phase");
-  assert.equal(view.public.players[0].supply.wood, 1, "the fixed 1 wood is granted");
-  assert.ok(view.feeding_hints?.a118_wood_buys !== undefined || view.decision,
-    "A118's optional food-for-wood purchase must be available in the harvest UI");
+  await ctx.reload();
+  const before = view.public.players[0].supply.wood;
+  assert.equal(view.feeding_hints?.a118_wood_buys, 2,
+    "A118 offers up to 2 optional wood purchases when food allows");
+  await ctx.page.getByRole("button", {name: "収穫の詳細を指定"}).click();
+  await ctx.page.locator("#a118WoodBuys").selectOption("2");
+  const [response] = await Promise.all([
+    ctx.page.waitForResponse(r =>
+      new URL(r.url()).pathname === "/api/harvest" && r.request().method() === "POST"),
+    ctx.page.locator("#confirm").click(),
+  ]);
+  const text = await response.text();
+  assert.equal(response.ok(), true, `/api/harvest: ${text.slice(0, 400)}`);
+  const after = JSON.parse(text).public.players[0].supply.wood;
+  assert.equal(after - before, 2,
+    "selecting the 2-purchase option in the harvest UI adds exactly 2 wood");
 });
