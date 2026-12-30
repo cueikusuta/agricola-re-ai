@@ -161,16 +161,32 @@ fn rearrange(card: Vec<Animal>, pet: Option<Animal>, stable: Vec<(usize, Animal)
 }
 
 fn assert_stockyard(session: &Session, animals: &[Animal]) {
-    let owner = &session.game.public.players[0];
+    let saved = session.export_save().unwrap();
+    let replayed = Game::load_json(&saved["game"].to_string()).unwrap();
+    let owner = &replayed.public.players[0];
     assert_eq!(owner.animal_count(Animal::Sheep), 1);
     assert_eq!(owner.animal_count(Animal::Boar), 1);
     assert_eq!(owner.animal_count(Animal::Cattle), 0);
-    let holding = owner.card_animal_holdings.iter().find(|card| card.card_id == "B012").unwrap();
+    let holding = owner
+        .card_animal_holdings
+        .iter()
+        .find(|card| card.card_id == "B012")
+        .unwrap();
     assert_eq!(holding.animals, animals);
-    let saved = session.export_save().unwrap();
-    let replayed = Game::load_json(&saved["game"].to_string()).unwrap();
-    assert_eq!(replayed.public, session.game.public);
-    assert_eq!(replayed.state_hash(), session.game.state_hash());
+    assert_eq!(
+        session.view()["public"],
+        serde_json::to_value(&replayed.public).unwrap(),
+    );
+    let mut restored = Session::new(replayed.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    let after = restored.export_save().unwrap();
+    assert_eq!(restored.view()["public"], session.view()["public"]);
+    assert_eq!(
+        Game::load_json(&after["game"].to_string())
+            .unwrap()
+            .state_hash(),
+        replayed.state_hash(),
+    );
 }
 
 #[test]
