@@ -154,7 +154,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-17",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "基本解釈確定（BGA wiki ?p=2758・Compendium v4.1 一致）: プレイ時に即座に石材2を獲得（強制・on_play）。他のプレイヤー（所有者は除く）が石の家へ改築するたび、または石の部屋を建設するたび、所有者は石材1を得る（レンガ改築・木/レンガ部屋では不発）。V01/V02 の他プレイヤー建設・改築トリガーは AfterOtherPlayerRenovationToHouseGain / AfterOtherPlayerRoomBuildGain（他プレイヤー clay-construction スキャン）として実装済み。1手で石の部屋を2室以上建設した場合は部屋ごとに石材1（案A）: 改訂版標準英文 \"builds a stone room\"（Compendium v4.1）が1部屋を1発火単位と読めること、同一文言族 D123 改築準備（「石の部屋を建設するたび」）が AfterRoomBuildGain で部屋ごと付与の既存決定（docs/rule-decisions.md 2026-12-14 D162-D166 バッチ、案A=有力）に従う。BGA実機での2室同時建設の追確認は非ブロッキングの傍証事項として notes に残す。"
   }

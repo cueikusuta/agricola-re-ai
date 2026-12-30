@@ -102,6 +102,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "実装済み: `src/cards/per_card/d085.rs` のカード専用ライブ判定が、非ドラフトは職業6、ドラフトは職業7（自身を含む）で家の部屋として数えない居住スロット1を家族成長の容量に加算する。`PublicState::draft_variant_enabled` でモードを判定し、`Player::rooms()` は変更しない。ルール解釈は BGA wiki (?p=2836)、Compendium v4.1、BGA bug #195340 による。"
+    "notes": "実装済み: `src/cards/per_card/d085.rs` のカード専用ライブ判定が、非ドラフトは職業6、ドラフトは職業7（自身を含む）で家の部屋として数えない居住スロット1を家族成長の容量に加算する。`PublicState::draft_variant_enabled` でモードを判定し、`Player::rooms()` は変更しない。ルール解釈は BGA wiki (?p=2836)、Compendium v4.1、BGA bug #195340 による。\n\n2026-12-31 Web 実機検証: D085 definition is dropped from verified_band_a_cards to keep the deal-pool composition (src/cards/band_a.rs); engine wiring is live only when the definition is injected. Not a Web-specific failure."
   }
 }

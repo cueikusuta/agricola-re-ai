@@ -112,6 +112,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "実装済み: `engine::anytime::legal_anytime_actions` が D053 の任意宣言を提示し、`Game::declare_d053` が食料1を払って 1ラウンド1回の使用を記録し、`workers_placed` を進めずに次の人物持ちプレイヤーへ手番を送る。スキップした人物は同ラウンド内の後続手番で配置できる。 解釈は Appendix p.5 Skipping と `docs/rule-decisions.md` に基づく。"
+    "notes": "実装済み: `engine::anytime::legal_anytime_actions` が D053 の任意宣言を提示し、`Game::declare_d053` が食料1を払って 1ラウンド1回の使用を記録し、`workers_placed` を進めずに次の人物持ちプレイヤーへ手番を送る。スキップした人物は同ラウンド内の後続手番で配置できる。 解釈は Appendix p.5 Skipping と `docs/rule-decisions.md` に基づく。\n\n2026-12-31 Web 実機検証: D053 definition is dropped from verified_band_a_cards to keep the deal-pool composition (src/cards/band_a.rs); engine wiring is live only when the definition is injected. Not a Web-specific failure."
   }
 }
