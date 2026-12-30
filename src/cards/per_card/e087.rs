@@ -110,9 +110,14 @@ pub(crate) fn payment_options(game: &Game, owner: usize) -> Vec<serde_json::Valu
                 .into_iter()
                 .filter_map(|good| {
                     let token = CardStackToken::Good(good);
-                    let prior = game.public.card_stacks.get(&key).map_or(0, |p| p.count(&token));
-                    let next = stacks.get(&key).map_or(0, |p| p.count(&token));
-                    let amount = prior.saturating_sub(next);
+                    // E123 is an ordered pile: CardStack::count only counts
+                    // Multiset stacks, so it would hide every actual pop.
+                    let count = |registry: &crate::card_stack::CardStackRegistry| {
+                        registry.get(&key).map_or(0, |pile| {
+                            pile.items.iter().filter(|item| **item == token).count()
+                        })
+                    };
+                    let amount = count(&game.public.card_stacks).saturating_sub(count(&stacks));
                     (amount > 0).then(|| serde_json::json!({"good":good,"amount":amount}))
                 })
                 .collect();
