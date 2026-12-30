@@ -137,7 +137,7 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/c046.rs` が `AnytimeSpec`（OwnTurnBeforeWork / OwnTurnAfterWork、OncePerRound）で野菜1→ボーナス1点と次の2ラウンドへの食料1予約を行い、`StartRoundCollectOwnRoundSpace` で回収する。テスト: `c046_play_requires_one_wood`、`c046_once_per_round_with_overlapping_deliveries`、`c046_last_round_still_scores_without_future_food`。裁定: 印刷文「各ラウンドに1度」にフェイズ限定がないため、round_start 限定ではなくラウンド中の anytime 自由アクション（自手番の作業前後）として扱う。出典: 台帳 card_text、Unofficial Compendium v4.1、docs/rule-decisions.md の C046 裁定。"
   }
