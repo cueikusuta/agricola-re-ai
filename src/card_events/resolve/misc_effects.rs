@@ -120,6 +120,7 @@ pub(super) fn resolve_misc_effects(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
         | CardEffect::ReturningHomeCurator
+        | CardEffect::ReturningHomeStrawHatRelocateOrFood
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
