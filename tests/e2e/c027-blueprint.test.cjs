@@ -8,7 +8,6 @@ const {
 
 test("C027: Blueprint lets the owner buy Joinery/Pottery/Basketmaker's Workshop with a minor improvement action for 1 less stone", {
   timeout: 360000,
-  todo: "the Meeting Place UI only offers major purchases for D131; C027's additional major candidates are not exposed",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C027", {food: 20, wood: 6, stone: 6, clay: 4, reed: 4});
   const ctx = await start(t, {

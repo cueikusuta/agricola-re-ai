@@ -67,10 +67,10 @@ function animalCount(player, species) {
   return count;
 }
 
-async function finishTurnsUntilHarvest(ctx, view, maxSteps = 900) {
+async function finishTurnsUntilHarvest(ctx, view, maxSteps = 900, stop = current => current.harvest) {
   let current = view;
   for (let step = 0; step < maxSteps; step++) {
-    if (current.harvest) return current;
+    if (stop(current)) return current;
     assert.equal(current.decision ?? null, null, `unexpected decision ${current.decision?.type}`);
     assert.equal(current.public.finished, false, "game finished before the harvest");
     const action = pick(current);
