@@ -5807,6 +5807,7 @@ impl Game {
                         // Issue #2121: we use dispatch_play_with_accumulations
                         // to thread the REAL public.card_accumulations through,
                         // not a throwaway local map.
+                        self.check_night_loot_prereqs(card_id)?;
                         crate::cards::play_validate_pay(
                             &self.card_set,
                             &mut self.cards.hands[pending.player],
@@ -5875,6 +5876,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
+                        self.apply_night_loot_effects(pending.player, card_id)?;
                         if granted_paper_knife {
                             return crate::paper_knife::enable_granted(self, pending);
                         }
@@ -6044,6 +6046,7 @@ impl Game {
                             );
                             material.ok_or("the offered cost is not the printed discount")?
                         };
+                        self.check_night_loot_prereqs(card_id)?;
                         let before_supply = self.public.players[owner].supply.clone();
                         if let Some(good) = material {
                             let current = self.public.players[owner].supply.get(good);
@@ -6107,6 +6110,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
+                        self.apply_night_loot_effects(owner, card_id)?;
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();
                         let mut ctx = crate::card_zones::CardMoveCtx {
