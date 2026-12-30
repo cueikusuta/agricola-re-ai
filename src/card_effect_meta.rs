@@ -1766,9 +1766,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGain { .. } => {
             row(TriggerPhase::After, "start_round_gain", &[RoundStart])
         }
-        CardEffect::StartRoundGainFromCard { .. } => {
-            row(TriggerPhase::After, "start_round_gain_from_card", &[])
-        }
+        // E056 ローマ土器 fires at the start of each work phase, so the
+        // registry event index must list it under WorkPhaseStart (not RoundStart).
+        CardEffect::StartRoundGainFromCard { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_from_card",
+            &[WorkPhaseStart],
+        ),
         CardEffect::StartRoundGainAccumulationDifference { .. } => row(
             TriggerPhase::After,
             "start_round_gain_accumulation_difference",

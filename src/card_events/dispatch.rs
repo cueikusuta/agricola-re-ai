@@ -731,6 +731,7 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
+    start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
     space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
@@ -808,7 +809,13 @@ pub fn dispatch_work_phase_start_with_board_spaces(
         }
     }
     let all_players = players.to_vec();
-    let actor = all_players[0].id;
+    // Work-phase-start turn-order conditions (E056 LastInTurnOrder) use the
+    // round's real start player, exactly like the round-start dispatch.
+    let actor = if start_player < player_count {
+        start_player
+    } else {
+        all_players[0].id
+    };
     let trigger = boundary_trigger(EventKind::WorkPhaseStart, used_spaces, revealed_round_cards);
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {

@@ -1762,7 +1762,9 @@ pub enum CardEffect {
     OnPlayOccupationGainAllFromCard {
         good: Good,
     },
-    /// Gain a counter from this card at the start of each round (with conditions).
+    /// Gain a counter from this card at the start of each work phase (with conditions).
+    /// E056 ローマ土器 uses this for its "at the start of each work phase, if last
+    /// in turn order" effect; the trigger site is `EventKind::WorkPhaseStart`.
     StartRoundGainFromCard {
         good: Good,
         amount: u32,
