@@ -13386,6 +13386,13 @@ impl Session {
             {
                 e106_answer(input, pending, pending.id)?
             }
+            PendingKind::Custom { source_card, .. }
+                if source_card == "B167"
+                    && pending.player == 0
+                    && input["decision_id"].as_u64() == Some(pending.id) =>
+            {
+                b167_answer(input, pending.id)?
+            }
             PendingKind::Custom { source_card, .. } if source_card == "E097" => {
                 let offer = e097_web_offer(&self.game, pending, pending.id)
                     .ok_or("not the current Beneficiary choice")?;
