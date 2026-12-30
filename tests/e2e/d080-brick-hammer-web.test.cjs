@@ -103,3 +103,27 @@ test("D080: actual printed clay 1/2 threshold, stone-paid A064 branch, and two r
   }
   assert.deepEqual(ctx.errors, []);
 });
+
+for (const accept of [true, false]) {
+  test("D080 typed food payment preserves E054 after-minor choice " + (accept ? "accept" : "decline"),
+    {timeout: 240000}, async t => {
+    const {ctx, view: initial} = await setup(t, ["E054"]);
+    let view = await driveUntil(ctx.api, initial, v => ready(v, "meeting_place"), quiet);
+    view = await playMinor(ctx, "E054");
+    assert.ok(owner(view).played_cards.includes("E054"));
+    const paid = await explicitMinor(ctx, view, "D080", 1);
+    assert.deepEqual(paid.payload.detail,
+      {PlayMinorCostOption: {card_id: "D080", cost_option: 1}});
+    assert.equal(paid.view.decision?.source_card, "E054");
+    assert.equal(paid.view.decision?.type, "spend_resource");
+    const before = {...owner(paid.view).supply};
+    const answer = await ctx.uiPost("/api/decision", () =>
+      ctx.page.locator(accept ? "#spendResourceOption_0" : "#spendResourceDecline").click());
+    assert.equal(answer.ok, true, answer.text);
+    view = answer.view;
+    assert.equal(owner(view).supply.wood, before.wood - Number(accept));
+    assert.equal(owner(view).supply.food, before.food + 3 * Number(accept));
+    await replay(ctx, view);
+    assert.deepEqual(ctx.errors, []);
+  });
+}

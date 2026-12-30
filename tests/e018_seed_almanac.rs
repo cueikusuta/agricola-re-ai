@@ -821,3 +821,28 @@ fn a020_and_e018_before_the_first_harvest_replay_without_double_plowing() {
         replay(&h);
     }
 }
+
+#[test]
+fn d080_explicit_cost_preserves_e018_after_minor_offer() {
+    // Ordinary four-player setup, all four prerequisite occupations and
+    // E018 actually played; D080 is dealt, not injected.
+    for space in [MeetingPlace, MajorImprovement] {
+        let mut g = setup_with_minor(false, Some("D080"));
+        assert!(g.public.players[0].supply.food >= 2);
+        let action = Action {
+            space,
+            detail: Detail::PlayMinorCostOption {
+                card_id: "D080".into(),
+                cost_option: 1,
+            },
+        };
+        let food_before = g.public.players[0].supply.food;
+        let t = g.apply_with_decisions(action).unwrap();
+        assert!(g.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D080"));
+        assert_eq!(g.public.players[0].supply.food, food_before - 1);
+        verify_choice(&g, &t, space, "D080");
+    }
+}
