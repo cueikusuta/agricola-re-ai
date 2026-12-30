@@ -111,6 +111,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Gain 1 clay on play. In an explicit fencing payment, the owner can use all wood, all clay, or any affordable mix after applying fence discounts. An unspecified payment retains the existing automatic rule for compatibility; this is not forced on players who provide an explicit choice. See #550 and #1647."
   }
 }

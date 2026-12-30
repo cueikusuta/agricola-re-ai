@@ -120,6 +120,7 @@ pub(super) fn resolve_misc_effects(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
         | CardEffect::ReturningHomeCurator
+        | CardEffect::ReturningHomeStrawHatRelocateOrFood
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
@@ -173,34 +174,43 @@ pub(super) fn resolve_misc_effects(
             trigger_data,
         )?,
         // E026 日時計: the printed 「種をまく」 offer is an optional player
-        // choice. The work-phase-end dispatcher cannot represent a pause
-        // (see `dispatch_work_phase_end`), and the pending-decision
-        // mechanism for end-of-work-phase offers is tracked in Issue #2168 /
-        // #2171 (E026 wiring: Issue #2700). Until that lands, the offer
-        // resolves as the printed decline (「～ことができる」 permits doing
-        // nothing). The round gate (rounds 7 and 9 ONLY) is enforced in
-        // `conditions::farm_and_other_condition_holds`, so this arm is only
-        // reached on allowed rounds. Ported from PR #919's chapter where the
-        // same arm is the explicit `TODO: Implement
-        // handle_end_of_work_phase_grant_sow` stub.
+        // choice. The work-phase-end dispatcher cannot pause (see
+        // `dispatch_work_phase_end`), so the live offer is opened by the
+        // work-phase-end boundary (`engine::pause_at_night_school` /
+        // `resume_after_work_phase_rooms`) through `crate::e026_sundial`;
+        // this scan arm stays a no-op so the same effect never opens twice.
+        // The round gate (rounds 7 and 9 ONLY) is still enforced in
+        // `conditions::farm_and_other_condition_holds`.
         CardEffect::WorkPhaseEndOfferSow { .. } => EffectResult::Resolved,
         CardEffect::SpecialBreed {
             grain,
             allow_field_grain,
-        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        } => {
+            if matches!(card_id, "A084" | "C084") {
+                // Offered once per harvest-free round end through the
+                // resumable returning-home queue (scheduled_round_end_effects).
+                EffectResult::Resolved
+            } else {
+                handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?
+            }
+        }
+        // B053 彫刻学科: the optional exchange is offered by the resumable
+        // round-end queue (`returning_home::scheduled_round_end_effects`),
+        // so the non-pausing scan stays a no-op.
+        CardEffect::NonHarvestRoundEndChooseExchange { .. } if card_id == "B053" => {
+            EffectResult::Resolved
+        }
         CardEffect::NonHarvestRoundEndChooseExchange { options } => {
             handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
         }
         CardEffect::NonHarvestRoundEndBakeBread => {
             handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
         }
-        // A070 掘り取り機: the condition scan
-        // (`round_phase_condition_holds`) already gated the non-harvest
-        // round end and the planted-vegetable source; the handler only
-        // lifts via the shared card helper.
-        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
-            handle_non_harvest_round_end_move_field_vegetable_to_supply(ctx, trigger_data)?
-        }
+        // A070 掘り取り機: the printed optional field choice is offered by
+        // the resumable round-end queue (`returning_home::
+        // scheduled_round_end_effects`), never by the non-pausing round-end
+        // scan, so this arm is a no-op.
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => EffectResult::Resolved,
         CardEffect::NonHarvestRoundEndFoodDebt => {
             if ctx.player.supply.food > 0 {
                 ctx.player.supply.pay(Good::Food, 1)?;
@@ -213,9 +223,11 @@ pub(super) fn resolve_misc_effects(
             }
             EffectResult::Resolved
         }
-        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
-            handle_non_harvest_round_end_take_vegetable_from_field_exchange(ctx, trigger_data)?
-        }
+        // A058 アスパラガスナイフ: the printed optional returning-home field
+        // choice is offered by the resumable round-end queue
+        // (`returning_home::scheduled_round_end_effects`), so this scan arm
+        // stays a no-op.
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => EffectResult::Resolved,
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the
         // handler only picks the printed tier for the round and grants it.
@@ -228,6 +240,9 @@ pub(super) fn resolve_misc_effects(
         // the handler only reads the scaled field/supply counts.
         CardEffect::RoundEndGainFromVegetables { .. } => {
             handle_round_end_gain_from_vegetables(ctx)?
+        }
+        CardEffect::ReturningHomePlaceOnCard { good, amount } => {
+            handle_returning_home_place_on_card(ctx, card_id, good, *amount)?
         }
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
@@ -281,16 +296,19 @@ pub(super) fn resolve_misc_effects(
                 trigger_data,
             )?
         }
-        CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } => {
-            handle_after_any_improvement_place_on_card(
-                ctx,
-                player,
-                card_id,
-                good,
-                *amount,
-                trigger_data,
-            )?
-        }
+        CardEffect::AfterAnyImprovementPlaceOnCard {
+            good,
+            amount,
+            points_per,
+        } => handle_after_any_improvement_place_on_card(
+            ctx,
+            player,
+            card_id,
+            good,
+            *amount,
+            *points_per,
+            trigger_data,
+        )?,
         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
         | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {
             if let (EventKind::WorkerPlaced, Some(previous)) =
@@ -320,6 +338,10 @@ pub(super) fn resolve_misc_effects(
         // decision at 5..=6 wood.
         CardEffect::AfterWoodDepositThresholdExchange => {
             handle_after_wood_deposit_threshold_exchange(ctx, card_id, trigger_data)?
+        }
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { spaces, .. } => {
+            handle_after_turn_wood_paid_refund(ctx, card_id, trigger_data, spaces)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,

@@ -484,12 +484,30 @@ fn project_action_with_card_set(
 ) -> Option<ActionProjection> {
     let input = crate::score::scoring_input_for_observer(obs).ok()?;
     let mut hand_len = input.hand_len();
-    let mut p = crate::engine::placement_payer(
+    let candidates = crate::engine::candidate_placement_payers(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
-        Some(action.space),
-    )
+        action.space,
+    );
+    let mut p = match action.space {
+        Space::Fencing => candidates
+            .iter()
+            .max_by_key(|candidate| candidate.fence_material_budget())
+            .cloned()?,
+        Space::HouseRedevelopment | Space::FarmRedevelopment => candidates
+            .iter()
+            .find(|candidate| {
+                crate::engine::can_renovate_with_cost(
+                    candidate.as_ref(),
+                    crate::cards::RenovateCost::Normal,
+                    None,
+                )
+            })
+            .or_else(|| candidates.first())
+            .cloned()?,
+        _ => candidates.into_iter().next()?,
+    }
     .into_owned();
     match (&action.space, &action.detail) {
         (
@@ -923,7 +941,40 @@ fn score_projected_action(
     // They contribute 3 utility units per point, just like score(Player).
     // The definitions are borrowed from the observation: rebuilding a `CardSet`
     // here would clone every definition once per candidate action.
-    let after_input = crate::score::ScoringInput::new(&after.player, after.hand_len);
+    let counters = obs.public.card_accumulations.get(&obs.player_id);
+    // Preserve the already-earned reserve on every projection. E038's
+    // currently authoritative Fishing receipt is the sole scored counter
+    // effect; project it on a private copy only for that actual space use.
+    let fishing_counters =
+        if space == Space::Fishing && after.player.played_cards.iter().any(|id| id == "E038") {
+            obs.card_definitions
+                .iter()
+                .find(|card| card.id == "E038")
+                .and_then(|card| {
+                    card.effects.iter().find_map(|effect| match effect {
+                        crate::cards::CardEffect::AfterWorkerPlaceOnCard {
+                            space: Space::Fishing,
+                            good,
+                            amount,
+                        } => Some((*good, *amount)),
+                        _ => None,
+                    })
+                })
+                .map(|(good, amount)| {
+                    let mut next = counters.cloned().unwrap_or_default();
+                    let quantity = next
+                        .entry("E038".into())
+                        .or_default()
+                        .entry(good)
+                        .or_default();
+                    *quantity = quantity.saturating_add(amount);
+                    next
+                })
+        } else {
+            None
+        };
+    let after_input = crate::score::ScoringInput::new(&after.player, after.hand_len)
+        .with_card_counters(fishing_counters.as_ref().or(counters));
     let card_bonus_delta =
         crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, after_input)
             - card_bonus_before;

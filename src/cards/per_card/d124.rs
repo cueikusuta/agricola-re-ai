@@ -279,7 +279,7 @@ mod tests {
 
         let d124_line = LEDGER.lines().find(|line| line.starts_with("D124,"));
         let ledger_line = d124_line.expect("D124 row present in base ledger CSV");
-        assert!(ledger_line.ends_with(&format!(",{EXPECTED_LEDGER_TEXT}")));
+        assert!(ledger_line.contains(&format!(",{EXPECTED_LEDGER_TEXT},")));
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("valid D124 spec");
         assert_eq!(spec["card_id"], CARD);
@@ -625,6 +625,54 @@ mod tests {
         assert_eq!(card_scored.total, without_storage_score.total);
         assert_eq!(card_scored.tiebreak_resources, 1);
         assert_eq!(card_scored.categories.get("cards").copied().unwrap_or(0), 0);
+    }
+
+    #[test]
+    fn d124_real_saved_storage_must_match_logged_replay() {
+        let mut game = d124_game_setup(true, false, false, 1246);
+        for action in [
+            Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: CARD.into() },
+            },
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            },
+        ] {
+            game.apply(action).unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.current_action_window(0), ActionWindow::OwnTurnBeforeWork);
+        let wood_before = game.public.players[0].supply.get(Good::Wood);
+        let stone_before = game.public.players[0].supply.get(Good::Stone);
+        game.apply_free(0, place_action(Good::Wood)).unwrap();
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_before - 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), stone_before + 1);
+        assert!(game.public.card_storage(0, CARD).unwrap().contains_unique(CardStorageItem::Good(Good::Wood)));
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+
+        // The omitted unique item would permit purchasing Stone for the same
+        // good again. Restamping this snapshot cannot make it canonical.
+        let mut forged = game.clone();
+        let storage = forged.public.card_storage.get_mut(&0).unwrap();
+        assert!(storage.remove(CARD).is_some());
+        if storage.is_empty() {
+            forged.public.card_storage.remove(&0);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved D124 storage"), "{error}");
     }
 
     #[test]

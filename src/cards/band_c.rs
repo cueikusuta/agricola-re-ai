@@ -706,11 +706,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
-        // Its spec destination is left_neighbor_hand, but the existing protected
-        // scenario contract still asserts that C004 stays in played_cards, so
-        // this PR leaves it on PlayedArea and tracks the gap separately.
-        card(
+        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per
+        // occupation played, then pass the card to the left neighbour's hand
+        // (spec post_play.destination = left_neighbor_hand).
+        super::pass_left(card(
             "C004",
             minor,
             vec![(Good::Food, 1)],
@@ -719,7 +718,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 good: Good::Wood,
                 amount: 1,
             }],
-        ),
+        )),
         // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room
         // + 1 clay per OWNED MAJOR improvement only (not minor improvements and not
         // C005 itself; C005 is a minor improvement that passes left), then pass the
@@ -1324,7 +1323,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayCarriageTrip],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasUnplacedPerson,
+                },
+                CardEffect::OnPlayCarriageTrip,
+            ],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
@@ -1357,6 +1361,24 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                         receive_animal: false,
                     }],
                 },
+                CardEffect::Anytime(crate::cards::AnytimeSpec {
+                    allowed_windows: vec![
+                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                        crate::cards::AnytimeWindowKind::HarvestBeforeBreeding,
+                        crate::cards::AnytimeWindowKind::OtherPlayerTurn,
+                    ],
+                    frequency: crate::cards::AnytimeFrequency::Unlimited,
+                    commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                    triggers_downstream: false,
+                    action: crate::cards::AnytimeActionKind::Exchange {
+                        rates: vec![crate::cards::AnytimeExchangeRate {
+                            cost: vec![(Good::Reed, 1)],
+                            gain: vec![(Good::Food, 2)],
+                        }],
+                        allow_batch_quantity: false,
+                    },
+                }),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -1840,7 +1862,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
                     card_id: "C114".to_owned(),
                     spaces: vec![Space::ClayPit, Space::Hollow],
-                    give_good: Good::Food,
+                    give_good: Good::Stone,
                     give_amount: 1,
                     place_on_space: true,
                     place_only_if_min_players: None,

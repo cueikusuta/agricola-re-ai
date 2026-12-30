@@ -294,6 +294,31 @@ mod tests {
         assert_eq!(game.public.players[0].family, 2);
     }
 
+    #[test]
+    fn c092_at_family_cap_does_not_offer_unpayable_growth_even_with_empty_room() {
+        let mut game = game_with_c092(true, 3);
+        for cell in [2, 6, 7] {
+            game.public.players[0].farm[cell].tile = Tile::Room;
+        }
+        game.public.players[0].family = 5;
+        game.public.round = 4;
+        assert_eq!(game.public.players[0].rooms(), 6);
+        let effects = harvest_start_optional_family_growth_effects(&game);
+        assert_eq!(effects.len(), 1);
+        assert_eq!(
+            execute_returning_home_queue(
+                &mut game,
+                ReturningHomeStage::AfterReturningHome,
+                effects,
+            )
+            .unwrap(),
+            Transition::Completed
+        );
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].family, 5);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
+    }
+
     // ---------------- contract behaviour (real engine flow) ----------------
 
     /// Seat-aware neutral filler that never touches the Lessons spaces, so

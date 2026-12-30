@@ -4,7 +4,7 @@
 use agricola_re_ai::cards::{
     verified_band_a_cards, verified_basic_card_set, CardDefinition, CardKind, CardSet,
 };
-use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::engine::{Action, ConstructionPayment, Detail};
 use agricola_re_ai::model::{Config, Game, House, RoundCard, Space, Tile};
 
 fn find_a123() -> CardDefinition {
@@ -341,4 +341,83 @@ fn a123_preserves_log_version_5_state_hash_and_serde_skip_serializing() {
     let hash_before = game_a123.state_hash();
     game_a123.public.players[0].frame_builder_substitution = true;
     assert_eq!(game_a123.state_hash(), hash_before);
+}
+
+#[test]
+fn a123_explicit_frame_builder_requires_the_card_applicability_and_wood() {
+    let renovate = || Detail::WithConstructionPayment {
+        detail: Box::new(Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        }),
+        payment: ConstructionPayment::RenovationFrameBuilder,
+    };
+
+    // Without A123 in play, the explicit A123 payment must fail rather than
+    // fall back to the ordinary renovation payment.
+    let mut game = game_with_a123_dealt(110);
+    reveal_round_card(&mut game, RoundCard::HouseRedevelopment);
+    game.public.active_player = 0;
+    game.public.players[0].house = House::Wood;
+    game.public.players[0].supply.clay = 2;
+    game.public.players[0].supply.wood = 1;
+    game.public.players[0].supply.reed = 1;
+    let before = serde_json::to_value(&game.public.players[0]).unwrap();
+    assert!(game
+        .apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: renovate(),
+        })
+        .is_err());
+    assert_eq!(serde_json::to_value(&game.public.players[0]).unwrap(), before);
+
+    // With A123 played, 2 rooms cost 2 clay + 1 reed normally; the explicit
+    // A123 payment instead spends 1 wood + 1 reed and keeps both clay.
+    play_a123_on_lessons(&mut game);
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::HouseRedevelopment,
+        detail: renovate(),
+    })
+    .expect("A123 explicit renovation payment is legal when the card applies");
+    let p = &game.public.players[0];
+    assert_eq!(p.house, House::Clay);
+    assert_eq!(p.supply.clay, 2);
+    assert_eq!(p.supply.wood, 0);
+    assert_eq!(p.supply.reed, 0);
+
+    // Material due below 2 cannot use the printed 2-for-1 substitution.
+    let mut one_room = game_with_a123_dealt(111);
+    reveal_round_card(&mut one_room, RoundCard::HouseRedevelopment);
+    play_a123_on_lessons(&mut one_room);
+    one_room.public.active_player = 0;
+    one_room.public.players[0].house = House::Wood;
+    one_room.public.players[0].farm[5].tile = Tile::Empty;
+    assert_eq!(one_room.public.players[0].rooms(), 1);
+    one_room.public.players[0].supply.clay = 0;
+    one_room.public.players[0].supply.wood = 1;
+    one_room.public.players[0].supply.reed = 1;
+    assert!(one_room
+        .apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: renovate(),
+        })
+        .is_err());
+
+    // Owning the card is not enough when no wood is available to pay.
+    let mut no_wood = game_with_a123_dealt(112);
+    reveal_round_card(&mut no_wood, RoundCard::HouseRedevelopment);
+    play_a123_on_lessons(&mut no_wood);
+    no_wood.public.active_player = 0;
+    no_wood.public.players[0].house = House::Wood;
+    no_wood.public.players[0].supply.clay = 0;
+    no_wood.public.players[0].supply.wood = 0;
+    no_wood.public.players[0].supply.reed = 1;
+    assert!(no_wood
+        .apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: renovate(),
+        })
+        .is_err());
 }

@@ -139,8 +139,42 @@ pub(super) fn resolve_build_and_card_hooks(
             good,
             amount,
             rounds,
+        } => {
+            // A111 壁装飾人: the printed room-building reward is optional
+            // (`optional: true`, decision owner). Present the owner's choice
+            // when the dispatcher can pause; headless callers keep the
+            // deterministic default (accept) through PendingKind's default.
+            if card_id == "A111" {
+                let kind = crate::pending::PendingKind::A111RoomBuildRoundFood {
+                    source_card: card_id.to_owned(),
+                    trigger_round: ctx.round,
+                    good: *good,
+                    amount: *amount,
+                    rounds: *rounds,
+                };
+                EffectResult::Pending(Box::new(PendingDecision::new(
+                    0,
+                    ctx.card_owner,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                )))
+            } else {
+                let current = ctx.round;
+                for offset in 1..=*rounds {
+                    ctx.player.schedule_round_space_delivery(
+                        current + offset,
+                        card_id,
+                        crate::model::RoundSpacePayload::Good {
+                            good: *good,
+                            amount: *amount,
+                        },
+                    );
+                }
+                EffectResult::Resolved
+            }
         }
-        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
             good,
             amount,
             rounds,
@@ -237,6 +271,7 @@ pub(super) fn resolve_build_and_card_hooks(
         | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
@@ -449,7 +484,11 @@ pub(super) fn resolve_build_and_card_hooks(
             EffectResult::Resolved
         }
         CardEffect::AfterFenceNewPastureGain { good, amount } => {
-            grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+            let key = format!("{card_id}:once_per_work_phase:{player}");
+            if !ctx.card_uses.contains_key(&key) {
+                grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+                *ctx.card_uses.entry(key).or_insert(0) += 1;
+            }
             EffectResult::Resolved
         }
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,

@@ -79,36 +79,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::PlayedArea,
         },
-        // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
-        // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
-        // The decline half (declining a Minor/Major improvement action gives
-        // 1 food / 1 vegetable) is NOT an effect here: it is the owner-side
-        // `DeclineImprovementGrantRule::field_merchant_b103` registered on play
-        // (`register_played_card_special_ops`) and applied by the engine when
-        // the owner declines the Major Improvement / Meeting Place action.
-        // The engine gates that grant on the hash-visible `played_cards` fact
-        // (`engine::work::b103_owner`), because `special_ops` is excluded from
-        // the LOG_VERSION=5 state hash and cannot gate a supply gain without
-        // breaking replay determinism (#2691/#2715).
-        // Spec: data/bga-card-specs/B103.json; ledger row B103.
-        CardDefinition {
-            use_limit: None,
-            id: "B103".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayGain {
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Reed,
-                    amount: 1,
-                },
-            ],
-            post_play: PostPlayDestination::PlayedArea,
-        },
+
         // B092 靴下編み (Little Stick Knitter): occupation, no cost, 0 points.
         // From round 5 on, each own use of the Sheep Market also grows the
         // family by one, if there is room. A021's
@@ -461,27 +432,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // saved field (agricola.cloudfree.jp ?p=3220 + /cardlist_en/, checked
         // 2026-11-09; data/bga-card-specs/B037.json).
         //
-        // Hold (data/bga-card-specs/B037.json review.unresolved_fields, same
-        // pattern as B007/C005): the spec's play prerequisites (field_count
-        // n=6 + all_animal_types) are deliberately NOT enforced. The
-        // `CardRequirement` vocabulary has no bare field-tile count and no
-        // all-animal-types rule, and this chapter adds no new variant, so the
-        // play stays unguarded until a vocabulary follow-up lands. The spec
-        // test contract's `B037-not-triggered` case (play_rejected with 5
-        // field tiles / 3 animal types) is pinned engine-side as
-        // no-double-grant on later unrelated actions and on save/resume and
-        // event replay instead; see the `b037_*` tests in
-        // tests/ch03_onplay_per_count.rs.
+        // Play prerequisites (data/bga-card-specs/B037.json): 6 field tiles
+        // plus all animal types. Both are enforced through CardRequirement
+        // (MinimumFields + AllAnimalTypes).
         CardDefinition {
             use_limit: None,
             id: "B037".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 3,
-            effects: vec![CardEffect::OnPlayGain {
-                good: Good::Food,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(6),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AllAnimalTypes,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B039 機織り機 (Loom): Minor Improvement, 1 printed point; cost
@@ -1517,9 +1488,14 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayImmediateAction {
+                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B136 執事 (House Steward): free occupation, 0 printed points, only

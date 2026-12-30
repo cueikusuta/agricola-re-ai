@@ -606,6 +606,17 @@ pub(crate) fn projected_card_supply(
     context: CardPlayContext<'_>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
+    projected_card_payment(definitions, card, player, extra_food, context, plan).map(|p| p.0)
+}
+
+fn projected_card_payment(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    context: CardPlayContext<'_>,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<(crate::model::Supply, u32), String> {
     let payer = pre_cost_income_payer(definitions, card, player, context)?;
     if card.id == "D082" {
         let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
@@ -658,44 +669,16 @@ pub(crate) fn projected_card_supply(
             return Err("cannot pay C165 remaining-harvest food".into());
         }
     }
-    Ok(supply)
+    let paid_wood = payer.supply.wood.saturating_sub(supply.wood);
+    Ok((supply, paid_wood))
 }
 
 pub(crate) fn remove_animals_any(
     player: &mut Player,
     kind: Animal,
-    mut count: u32,
+    count: u32,
 ) -> Result<(), String> {
-    if player.animal_count(kind) < count {
-        return Err(format!("not enough {kind:?} to pay"));
-    }
-    if player.pet == Some(kind) && count > 0 {
-        player.pet = None;
-        count -= 1;
-    }
-    for cell in &mut player.farm {
-        if count == 0 {
-            break;
-        }
-        if cell.stable_animal == Some(kind) {
-            cell.stable_animal = None;
-            count -= 1;
-        }
-    }
-    for pasture in &mut player.pastures {
-        if count == 0 {
-            break;
-        }
-        if pasture.animal == Some(kind) {
-            let take = pasture.quantity.min(count);
-            pasture.quantity -= take;
-            if pasture.quantity == 0 {
-                pasture.animal = None;
-            }
-            count -= take;
-        }
-    }
-    Ok(())
+    pay_animals_from_farm(player, kind, count)
 }
 
 pub(crate) fn auto_place_animals_with_capacity(
@@ -1202,6 +1185,11 @@ pub(crate) struct CardPlayContext<'a> {
     /// contexts, which carry no other seats' played areas, so
     /// [`CardRequirement::MaxCardsInPlayAnyPlayer`] fails closed there.
     max_cards_in_front: Option<u32>,
+    /// C003 馬車旅行's prerequisite: the owner's remaining unplaced people
+    /// after the current work placement (`work_quota - workers_placed - 1`).
+    /// `None` on boardless contexts, so
+    /// [`CardRequirement::HasUnplacedPerson`] fails closed there.
+    unplaced_people: Option<u8>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -1219,6 +1207,7 @@ impl<'a> CardPlayContext<'a> {
             player_count: None,
             card_counters: None,
             max_cards_in_front: None,
+            unplaced_people: None,
         }
     }
 
@@ -1228,10 +1217,18 @@ impl<'a> CardPlayContext<'a> {
         seat: usize,
     ) -> Self {
         let max_cards_in_front = max_cards_in_front_any_player(definitions, &public.players);
+        let unplaced_people = public
+            .work_quota
+            .get(seat)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(public.workers_placed.get(seat).copied().unwrap_or(0))
+            .saturating_sub(1);
         Self {
             player_count: Some(public.players.len()),
             card_counters: public.card_accumulations.get(&seat),
             max_cards_in_front: Some(max_cards_in_front),
+            unplaced_people: Some(unplaced_people),
             ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
         }
     }
@@ -1250,6 +1247,11 @@ impl<'a> CardPlayContext<'a> {
     /// fails closed.
     pub(crate) fn with_max_cards_in_front(mut self, max_cards_in_front: Option<u32>) -> Self {
         self.max_cards_in_front = max_cards_in_front;
+        self
+    }
+
+    pub(crate) fn with_unplaced_people(mut self, unplaced_people: Option<u8>) -> Self {
+        self.unplaced_people = unplaced_people;
         self
     }
 
@@ -1289,6 +1291,28 @@ pub(crate) fn can_play_in_context(
         && prerequisites_met_in_context(set, card, player, context)
         && on_play_plows_executable(player, card)
         && on_play_sows_executable(player, card)
+        && card.effects.iter().all(|effect| {
+            let CardEffect::OnPlayExchangeAnimal {
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+            } = effect
+            else {
+                return true;
+            };
+            // A009 must be able to house the cattle after the sheep leaves.
+            // Paying the last sheep can itself free the only usable space.
+            let mut projected = player.clone();
+            remove_animals_any(&mut projected, *give, *give_amount).is_ok()
+                && auto_place_animals_with_capacity(
+                    &mut projected,
+                    *receive,
+                    *receive_amount,
+                    &set.definitions,
+                )
+                .is_ok()
+        })
 }
 
 /// D028 replaces the selected occupation's printed and special costs with a
@@ -1565,6 +1589,9 @@ fn prerequisite_rules_met_in_context(
             CardRequirement::HasImprovementAnyOf { improvements } => {
                 has_any_improvement(player, improvements)
             }
+            CardRequirement::HasBakingImprovement => {
+                crate::baking_capability::owned_baking_count(set, player) > 0
+            }
             CardRequirement::MinimumCardsInFront(min) => {
                 base_occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -1646,6 +1673,17 @@ fn prerequisite_rules_met_in_context(
                 Some(cards_in_front) => cards_in_front <= u32::from(*max),
                 None => false,
             },
+            // C003 馬車旅行: the owner needs at least one unplaced person.
+            // The play validator receives the public quota/placed counts; a
+            // boardless context carries neither and fails closed.
+            CardRequirement::HasUnplacedPerson => context.unplaced_people.is_some_and(|n| n >= 1),
+            CardRequirement::AllAnimalTypes => [
+                crate::model::Animal::Sheep,
+                crate::model::Animal::Boar,
+                crate::model::Animal::Cattle,
+            ]
+            .iter()
+            .all(|animal| player.animal_count(*animal) > 0),
         }
     })
 }
@@ -1811,6 +1849,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         // here and skip that re-payment by crediting back the card-paid
         // portion is unnecessary \u2014 instead we compute the residual after
         // the stack payment and assign it directly.
+        let mut paid_wood = 0;
         let mut e123_handled = false;
         let mut e123_supply = player.supply.clone();
         if kind == CardKind::MinorImprovement {
@@ -1830,6 +1869,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
                         &mut supply,
                         &costs,
                     )?;
+                    paid_wood = costs.get(&Good::Wood).copied().unwrap_or_default();
                     e123_supply = supply;
                 }
             }
@@ -1837,7 +1877,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         if e123_handled {
             player.supply = e123_supply;
         } else {
-            player.supply = projected_card_supply(
+            (player.supply, paid_wood) = projected_card_payment(
                 &set.definitions,
                 card,
                 player,
@@ -1859,6 +1899,9 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             };
             crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
         }
+        if kind == CardKind::MinorImprovement {
+            super::per_card_generated::d074::record_payment(player, paid_wood);
+        }
         return Ok(());
     }
     let raw_options = raw_card_cost_options(card, context.round());
@@ -1877,7 +1920,12 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             .find_map(|raw| resolve_single_option_for_player(card, player, extra_food, raw))
             .ok_or("cannot pay card costs or prerequisites are unmet")?
     };
-    pay_resolved_cost_option(player, &chosen)
+    pay_resolved_cost_option(player, &chosen)?;
+    if kind == CardKind::MinorImprovement {
+        let paid_wood = chosen.goods.get(&Good::Wood).copied().unwrap_or_default();
+        super::per_card_generated::d074::record_payment(player, paid_wood);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1971,4 +2019,29 @@ mod d025_role_tests {
             "a real occupation frees D025 to cover the field role"
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a009_requires_cattle_capacity_after_paying_the_sheep() {
+    use crate::card_animal_hold::{CardAnimalHolding, SlotCapacity, SlotKind};
+
+    let mut player = Player::new(0, 0);
+    let mut holding = CardAnimalHolding::new("test", SlotKind::Mixed, SlotCapacity::Fixed(2));
+    holding.animals = vec![Animal::Boar, Animal::Sheep];
+    player.card_animal_holdings.push(holding);
+    remove_animals_any(&mut player, Animal::Sheep, 1).unwrap();
+    assert_eq!(player.card_animal_holdings[0].animals, vec![Animal::Boar]);
+
+    player.pet = Some(Animal::Boar);
+    player.farm[3].stable = true;
+    player.farm[3].stable_animal = Some(Animal::Sheep);
+    player.farm[3].stable_extra = 1;
+    let set = crate::cards::card_set_for_game(2, true);
+    let card = set.definition("A009").unwrap();
+    assert!(!can_play(&set, card, &player, 6, 0));
+    remove_animals_any(&mut player, Animal::Sheep, 1).unwrap();
+    assert_eq!(player.farm[3].stable_extra, 0);
+    assert_eq!(player.farm[3].stable_animal, Some(Animal::Sheep));
+    assert!(can_play(&set, card, &player, 6, 0));
 }

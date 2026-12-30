@@ -38,14 +38,12 @@
 //   `registry::deal_kind` deals D059 through its minor card back.
 // - The multi-type counting rule is registered in
 //   `crate::multi_role_card_ops` (minor or major, one role per check).
-// - The Bake Bread rate (1 grain -> 2 food). It is this card's *facility* rate
-//   for the shared "Bake Bread" action, usable for any number of grain, while
-//   the only per-bake hooks (`BeforeBakeBreadOptionalExchange` /
-//   `AfterBakeBreadOptionalExchange`) resolve exactly one give -> receive unit
-//   per bake action and `engine::baking::can_bake` / `bake_allocated` only read
-//   the ten supply-board `Improvement`s. Faking the rate with a one-unit hook
-//   would silently cap the conversion, so no bake effect is defined until the
-//   V04 facility hook exists (the same decision A060 recorded in #1540).
+// - The Bake Bread rate (1 grain -> 2 food) rides the shared minor baking
+//   slot: `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(
+//   MinorBakingSlot::EarthOven) }` (profile: unlimited grain, 2 food per
+//   grain, cooking symbol), the same live route E063/E064/A060 use. The
+//   ordinary Bake Bread action and the granted on-play bake quote every owned
+//   `BakingSource::Minor` alongside the physical major improvements.
 //
 // Sources for the printed wording and the readings above (details in
 // docs/rule-decisions.md and the PR body):
@@ -60,9 +58,11 @@
 // data/bga-card-tests/D059.json.
 
 use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
+use crate::baking_capability::MinorBakingSlot;
 use crate::cards::{
     AnytimeActionKind, AnytimeExchangeRate, AnytimeFrequency, AnytimeSpec, AnytimeWindowKind,
-    CardDefinition, CardEffect, CardKind, CardRequirement, CommitBoundary, PostPlayDestination,
+    CardDefinition, CardEffect, CardKind, CardRequirement, CommitBoundary, PassiveRule,
+    PostPlayDestination,
 };
 use crate::model::{Animal, Good, Improvement};
 
@@ -179,6 +179,9 @@ pub fn card_definition() -> CardDefinition {
             CardEffect::Anytime(own_turn_envelope(sheep_action())),
             CardEffect::Anytime(own_turn_envelope(boar_action())),
             CardEffect::Anytime(own_turn_envelope(cattle_action())),
+            CardEffect::Passive {
+                rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven),
+            },
         ],
         post_play: PostPlayDestination::PlayedArea,
     }
@@ -186,13 +189,13 @@ pub fn card_definition() -> CardDefinition {
 
 #[cfg(test)]
 mod tests {
-    use super::card_definition;
+    use super::{card_definition, MinorBakingSlot};
     use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, default_registry,
         verified_band_a_cards, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
         AnytimeSpec, AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardSet,
-        CommitBoundary, PostPlayDestination,
+        CommitBoundary, PassiveRule, PostPlayDestination,
     };
     use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
     use crate::model::{Animal, Config, Game, Good, Improvement, Player, Space};
@@ -301,7 +304,7 @@ mod tests {
         assert_eq!(ledger_field("card_text"), PRINTED_CARD_TEXT);
 
         // Prerequisite: a Fireplace of either size, never a Cooking Hearth.
-        assert_eq!(definition.effects.len(), 5);
+        assert_eq!(definition.effects.len(), 6);
         match &definition.effects[PREREQUISITE_EFFECT] {
             CardEffect::Prerequisite { rule } => {
                 let fireplaces = vec![Improvement::Fireplace2, Improvement::Fireplace3];
@@ -313,7 +316,7 @@ mod tests {
             other => panic!("unexpected D059 prerequisite effect: {other:?}"),
         }
 
-        for index in 1..definition.effects.len() {
+        for index in 1..=usize::from(CATTLE_EFFECT) {
             let spec = anytime(&definition, index);
             let windows = &spec.allowed_windows;
             assert_eq!(windows.len(), 2);
@@ -350,6 +353,22 @@ mod tests {
             assert_eq!(food_amount(rule), food);
         }
 
+        // The printed 「パンを焼く」 rate is the shared unlimited Earth Oven slot.
+        assert_eq!(
+            definition.effects[5],
+            CardEffect::Passive {
+                rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven),
+            }
+        );
+        assert_eq!(
+            crate::baking_capability::BakingSource::Minor(MinorBakingSlot::EarthOven).profile(),
+            Some(crate::baking_capability::BakingProfile {
+                max_grain: u32::MAX,
+                food_per_grain: 2,
+                cooking_symbol: true,
+            })
+        );
+
         // The spec and the contract carry the same printed card.
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D059 spec JSON");
         assert_eq!(spec["card_id"], CARD);
@@ -358,7 +377,10 @@ mod tests {
         assert_eq!(spec["identity"]["name_en"], "Earth Oven");
         assert_eq!(spec["play"]["action"], "special");
         assert_eq!(spec["play"]["cost"], serde_json::json!([]));
-        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(
+            spec["play"]["prerequisites"],
+            serde_json::json!([{"predicate": "has_improvement", "params": {"kind": "fireplace"}}])
+        );
         assert_eq!(spec["play"]["printed_points"], 3);
         assert_eq!(spec["play"]["cost_expr"]["item"]["kind"], "return_improvement");
         assert_eq!(
@@ -585,14 +607,10 @@ mod tests {
         assert_eq!(player.pet, Some(Animal::Boar));
     }
 
-    /// The two printed parts this file does NOT implement stay recorded as
-    /// unresolved: the Bake Bread facility rate and the executed Fireplace
-    /// return. When the V04/V08 vocabulary lands, this test is updated in the
-    /// same PR that implements them.
+    /// The printed Bake Bread rate is the shared minor baking slot, not a
+    /// one-unit bake exchange, and the spec records no unresolved field.
     #[test]
-    fn d059_bake_rate_stays_recorded_as_unresolved() {
-        // No bake hook is defined, so a one-unit exchange cannot stand in for
-        // the printed facility rate.
+    fn d059_bake_rate_is_the_shared_earth_oven_slot() {
         for effect in &card_definition().effects {
             let single_exchange = matches!(
                 effect,
@@ -607,18 +625,15 @@ mod tests {
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D059 spec JSON");
         assert_eq!(spec["review"]["status"], "needs_resolution");
-        let entries = spec["review"]["unresolved_fields"].as_array();
-        let unresolved: Vec<&str> = entries
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        let unresolved: Vec<&str> = spec["review"]["unresolved_fields"]
+            .as_array()
             .expect("unresolved_fields")
             .iter()
             .map(|item| item.as_str().expect("unresolved field text"))
             .collect();
-        let mentions = |needle: &str| unresolved.iter().any(|text| text.contains(needle));
-        assert_eq!(unresolved.len(), 1, "only the V04 bake facility rate stays open");
-        assert!(mentions("パン焼き"), "the Bake Bread rate stays open");
-        assert!(!mentions("return_improvement"), "the Fireplace return is executed");
-        assert!(!mentions("multi_type"), "the multi-type rule is registered");
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        assert_eq!(unresolved.len(), 1);
+        assert!(unresolved[0].contains("MinorBakingSlot::EarthOven"));
     }
 
     /// Issue #3983: the engine play path returns the owned Fireplace to the
@@ -672,6 +687,17 @@ mod tests {
             .improvements
             .push(Improvement::Fireplace2);
 
+        // Before the play the Earth Oven slot is not owned, so its bake is rejected.
+        game.public.players[0].supply.grain = 2;
+        let earth = crate::baking_capability::BakingSourceAllocation {
+            source: crate::baking_capability::BakingSource::Minor(MinorBakingSlot::EarthOven),
+            grain: 2,
+        };
+        assert!(
+            game.preview_registered_baking(0, &[earth]).is_err(),
+            "the Earth Oven slot cannot be quoted before D059 is played"
+        );
+
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -679,6 +705,13 @@ mod tests {
             },
         })
         .expect("playing D059 with Fireplace2 owned must succeed");
+
+        // The printed Bake Bread rate is the owned Earth Oven slot.
+        let food_before = game.public.players[0].supply.food;
+        let quote = game
+            .preview_registered_baking(0, &[earth])
+            .expect("the played Earth Oven bakes 2 grain");
+        assert_eq!(quote.supply.food, food_before + 4);
 
         let owner = &game.public.players[0];
         assert!(owner.played_cards.iter().any(|id| id == CARD));

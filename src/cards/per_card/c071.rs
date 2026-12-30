@@ -82,7 +82,7 @@ pub(crate) fn sow_options(player: &crate::model::Player) -> Vec<crate::engine::P
                     CardFieldCrop::Grain => Some(Plant {cell,crop:crate::model::Crop::Grain,extra:false}),
                     CardFieldCrop::Vegetable => Some(Plant {cell,crop:crate::model::Crop::Vegetable,extra:false}),
                     CardFieldCrop::Wood => Plant::wood(cell),
-                    CardFieldCrop::Stone => None,
+                    CardFieldCrop::Stone => Plant::stone(cell),
                 }) else {continue;};
                 for extra in [false,true] {
                     if extra && player.extra_sow_crop_per_field==0 {continue;}

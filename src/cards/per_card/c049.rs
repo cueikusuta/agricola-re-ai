@@ -284,6 +284,120 @@ mod tests {
         game
     }
 
+    #[test]
+    fn c049_organic_harvest_projection_matches_real_feeding_and_replay() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::HarvestDetailPolicy;
+        use crate::model::{Observation, Space};
+
+        struct Buy(u32);
+        impl HarvestDetailPolicy for Buy {
+            fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+                FeedingPlan {
+                    c049_buys: if obs.player_id == 0 { self.0 } else { 0 },
+                    ..Default::default()
+                }
+            }
+            fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
+                BreedingPlan::simple(&obs.public.players[obs.player_id])
+            }
+        }
+
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec![CARD.to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 49,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        // Real R1 paid play, followed by R2 construction of two stables.
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor { card_id: CARD.into() },
+        );
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::FarmExpansion,
+            Detail::Build {
+                rooms: vec![],
+                stables: vec![1, 2],
+            },
+        );
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+
+        // R3 and R4 build the grain and food stock solely by ordinary work.
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.active_player, 1);
+        assert_eq!(game.public.players[0].supply.grain, 2);
+        let food_before = game.public.players[0].supply.food;
+        assert!(food_before >= 4);
+
+        for count in 0..=3 {
+            let mut projected = game.clone();
+            let plans = [
+                FeedingPlan { c049_buys: count, ..Default::default() },
+                FeedingPlan::default(),
+            ];
+            projected.project_prepared_harvest_feeding(&plans).unwrap();
+            let mut actual = game.clone();
+            actual
+                .apply_with_harvest_policy(
+                    Action { space: Space::ClayPit, detail: Detail::None },
+                    &Buy(count),
+                )
+                .unwrap();
+            let supply = &actual.public.players[0].supply;
+            // The existing over-request contract clamps to the actual empty
+            // stable count and grain stock rather than minting extra food.
+            let converted = count.min(2);
+            assert_eq!(supply.grain, 2 - converted);
+            assert_eq!(supply.food, food_before - 4 + converted * 5);
+            assert_eq!(projected.public.players[0].supply, *supply);
+            assert_eq!(
+                Game::load_json(&actual.save_json().unwrap()).unwrap().public,
+                actual.public
+            );
+        }
+    }
+
     /// Contract case C049-empty-stable-wheat-for-food: accepting with 2
     /// unfenced empty stables pays exactly 2 grain and grants exactly 10
     /// food. The declined control run keeps its supplies.

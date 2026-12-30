@@ -560,6 +560,39 @@ mod tests {
     }
 
     #[test]
+    fn a102_real_saved_stack_must_match_logged_replay() {
+        let mut game = game_with_a102_played();
+        assert_eq!(game.public.active_player, 1);
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 0);
+        assert!(has_buy_offer(&game));
+        let before = game.public.players[0].supply.clone();
+        game.apply_free(0, buy_action()).unwrap();
+        assert_eq!(game.public.players[0].supply.food, before.food - 1);
+        assert_eq!(game.public.players[0].supply.wood, before.wood + 1);
+        assert_eq!(stack_items(&game), pile_bottom_to_top()[..7].to_vec());
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+
+        // A different valid good on the same stack must not replace the
+        // actual remaining top grain in a restamped save.
+        let mut forged = game.clone();
+        let stack =
+            crate::card_stack::get_stack_mut(&mut forged.public.card_stacks, 0, CARD).unwrap();
+        assert_eq!(stack.pop().unwrap(), CardStackToken::Good(Good::Grain));
+        stack.push(CardStackToken::Good(Good::Stone)).unwrap();
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved A102 stack"), "{error}");
+    }
+
+    #[test]
     fn a102_stack_and_purchase_survive_save_and_load() {
         // The saved position is strictly replay-consistent (only the Lessons
         // play is logged, no synthetic supply/seat edits), so load_json's

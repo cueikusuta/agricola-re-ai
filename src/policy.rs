@@ -249,12 +249,17 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             .take(p.supply.wood as usize)
             .filter_map(Plant::wood),
     );
+    result.extend(
+        crate::engine::stone_sow_cells(p)
+            .take(p.supply.stone as usize)
+            .filter_map(Plant::stone),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
     let mut plan = AnimalPlan::discard_all(animal, 0);
     let mut remaining = quantity;
-    if remaining > 0 && p.pet.is_none() {
+    if remaining > 0 && p.pet.is_none() && !p.forbids_house_animals() {
         plan.pet = true;
         remaining -= 1;
     }
@@ -412,6 +417,7 @@ pub(super) fn card_play_detail(
         for effect in &card.effects {
             let option = match effect {
                 CardEffect::OnPlayChoiceGain { options } => choice_index(&projected, options),
+                CardEffect::OnPlayChoiceAndBonusGain { .. } => 0,
                 CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => projected
                     .farm
                     .iter()
@@ -646,17 +652,47 @@ impl SimpleDetails {
             });
         }
         let player = &obs.public.players[obs.player_id];
-        let payer = if space == Space::Fencing {
-            crate::engine::checked_placement_payer(
+        let payers = if space == Space::Fencing
+            && crate::engine::pre_worker_most_recent_round_choice(
+                &obs.card_definitions,
+                player,
+                &obs.public,
+                space,
+            )
+            .is_none()
+        {
+            vec![crate::engine::checked_placement_payer(
                 &obs.card_definitions,
                 player,
                 &obs.public,
                 Some(space),
-            )?
+            )?]
         } else {
-            crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
+            crate::engine::candidate_placement_payers(
+                &obs.card_definitions,
+                player,
+                &obs.public,
+                space,
+            )
         };
-        let p = payer.as_ref();
+        for payer in payers {
+            if let Some(action) =
+                Self::produce_with_payer(obs, space, payer.as_ref(), shared_card_set)
+            {
+                return Some(action);
+            }
+        }
+        None
+    }
+}
+
+impl SimpleDetails {
+    fn produce_with_payer(
+        obs: &Observation,
+        space: Space,
+        p: &Player,
+        shared_card_set: Option<&crate::cards::CardSet>,
+    ) -> Option<Action> {
         let play_context = crate::cards::CardPlayContext::for_seat(
             &obs.card_definitions,
             &obs.public,

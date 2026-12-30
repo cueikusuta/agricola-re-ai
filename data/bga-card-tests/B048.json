@@ -71,6 +71,98 @@
         "food_on_card": 3
       },
       "notes": "Eastern Quarry also qualifies as a stone accumulation space and adds 2 food onto the card."
+    },
+    {
+      "id": "B048-pay-wood",
+      "scope": "legal_play",
+      "setup": {
+        "hand": [
+          "B048"
+        ],
+        "occupations": 1,
+        "wood": 2,
+        "stone": 0,
+        "food": 0
+      },
+      "action": {
+        "play": "B048",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "play_allowed": true,
+        "wood_delta": -2,
+        "stone_delta": 0,
+        "food_on_card": 2
+      },
+      "notes": "First printed option (2 wood) is charged and 2 food land on the card."
+    },
+    {
+      "id": "B048-pay-stone",
+      "scope": "legal_play",
+      "setup": {
+        "hand": [
+          "B048"
+        ],
+        "occupations": 1,
+        "wood": 0,
+        "stone": 1,
+        "food": 0
+      },
+      "action": {
+        "play": "B048",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "play_allowed": true,
+        "wood_delta": 0,
+        "stone_delta": -1,
+        "food_on_card": 2
+      },
+      "notes": "Second printed option (1 stone) is charged when no wood is available."
+    },
+    {
+      "id": "B048-pay-unpayable-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "hand": [
+          "B048"
+        ],
+        "occupations": 1,
+        "wood": 1,
+        "stone": 0,
+        "food": 0
+      },
+      "action": {
+        "play": "B048",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "play_allowed": false,
+        "state_unchanged": true
+      },
+      "notes": "Neither branch is affordable: the play is rejected and the state is untouched."
+    },
+    {
+      "id": "B048-prerequisite-no-occupation",
+      "scope": "legal_play",
+      "setup": {
+        "hand": [
+          "B048"
+        ],
+        "occupations": 0,
+        "wood": 2,
+        "stone": 1,
+        "food": 0
+      },
+      "action": {
+        "play": "B048",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "play_allowed": false,
+        "state_unchanged": true
+      },
+      "notes": "The card requires 1 played occupation even when either cost branch is affordable."
     }
   ]
 }

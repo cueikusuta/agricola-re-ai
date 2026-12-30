@@ -107,7 +107,7 @@ python3 scripts/validate_card_catalog.py --report catalog-audit-report.json
 python3 -m unittest discover -s tests -p test_card_catalog_validator.py -v
 ```
 
-対象CSV/スクリプト変更時に `.github/workflows/card-catalog-audit.yml` が実行され、結果をArtifactsへ保存する。構造不整合や不正なverified指定は失敗扱いにする。未検証カード0枚の状態自体は失敗ではない（正確な未完状態）。
+カタログ検証は常設の `.github/workflows/pipeline-gates.yml` が全PRで実行し、対象CSV/スクリプトの main push でも同ワークフローが走る（2026-12-28 に card-catalog-audit.yml を統合）。構造不整合や不正なverified指定は失敗扱いにする。未検証カード0枚の状態自体は失敗ではない（正確な未完状態）。
 
 ## 残作業・受け入れ
 
