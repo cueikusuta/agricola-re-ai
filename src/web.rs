@@ -11364,10 +11364,7 @@ impl Session {
                             {
                                 for (chosen_card, chosen_index) in &next.harvest_spend_choices {
                                     if chosen_card == "C041" {
-                                        if let Some(plan) = replan.feeding.first_mut() {
-                                            plan.spend_choices
-                                                .insert(chosen_card.clone(), *chosen_index);
-                                        }
+                                        replan.set_spend_choice(0, chosen_card, *chosen_index);
                                     }
                                 }
                             }
