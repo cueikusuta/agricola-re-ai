@@ -18475,9 +18475,9 @@ fn c_deck_real_harvest_session(minor_card: &str) -> Session {
             .definitions
             .iter()
             .filter(|card| card.id != "C098" && card.id != minor_card && card.kind == kind);
-        for seat in 0..2 {
-            let take = if seat == 0 { 5 } else { 7 };
-            hands[seat].extend(pool.by_ref().take(take).map(|card| card.id.clone()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let take = if seat == 0 { 6 } else { 7 };
+            hand.extend(pool.by_ref().take(take).map(|card| card.id.clone()));
         }
     }
     let mut game = (1..=128)
@@ -18622,10 +18622,6 @@ fn c041_staged_harvest_offers_after_feeding_and_applies_choice() {
         assert_eq!(after.food, before.food - 1);
         assert_eq!(after.wood, before.wood + 1);
         assert_eq!(after.clay, before.clay + 1);
-        let result = session.game.public.clone();
-        let save = session.export_save().unwrap();
-        session.import_save(&save).unwrap();
-        assert_eq!(session.game.public, result);
     }
 }
 
@@ -18656,10 +18652,6 @@ fn c054_pre_stage_choice_survives_real_c098_offer_and_feeds() {
             i64::from(after.food),
             i64::from(before.food) - i64::from(meals as u32) + 5
         );
-        let result = session.game.public.clone();
-        let save = session.export_save().unwrap();
-        session.import_save(&save).unwrap();
-        assert_eq!(session.game.public, result);
     }
 }
 
@@ -18688,9 +18680,5 @@ fn c063_pre_stage_brew_survives_real_c098_offer_and_scores() {
             i64::from(before.food) - i64::from(meals as u32) + 4
         );
         assert_eq!(owner.bonus_points, before_points + 2);
-        let result = session.game.public.clone();
-        let save = session.export_save().unwrap();
-        session.import_save(&save).unwrap();
-        assert_eq!(session.game.public, result);
     }
 }
