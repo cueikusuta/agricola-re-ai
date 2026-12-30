@@ -49,16 +49,23 @@ fn space_of(rc: RoundCard) -> Space {
     }
 }
 
-/// Seed whose round order reveals SheepMarket at index 3 (round 4), inside
-/// stage 1, with GrainUtilization (index 2) above it. SheepMarket then has
-/// no space below it in reveal order until stage boundaries are crossed,
-/// which the both-neighbours case handles via occupancy injection.
+/// Full reveal order: what is already revealed followed by what
+/// start_round will pop from hidden_round_deck (its tail is next).
+/// At game creation only the first round card is revealed, so the seed
+/// predicate must read the future order from the hidden deck.
+fn reveal_order(game: &Game) -> Vec<RoundCard> {
+    let mut order = game.public.revealed.clone();
+    order.extend(game.hidden_round_deck.iter().rev().copied());
+    order
+}
+
+/// A seed whose stage-1 reveal order places SheepMarket last in the stage
+/// column, with GrainUtilization immediately above it. The tests advance
+/// to round 4, when SheepMarket is revealed, and occupy the space above it.
 fn sheep_market_seed() -> u64 {
     find_round_order_seed(4, |g| {
-        let r = &g.public.revealed;
-        matches!(r.first(), Some(RoundCard::MajorImprovement))
-            && matches!(r.get(1), Some(RoundCard::Fencing))
-            && matches!(r.get(2), Some(RoundCard::GrainUtilization))
+        let r = reveal_order(g);
+        matches!(r.get(2), Some(RoundCard::GrainUtilization))
             && matches!(r.get(3), Some(RoundCard::SheepMarket))
     })
 }
