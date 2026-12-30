@@ -74,7 +74,7 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. Implemented in src/cards/per_card/e058.rs and field_crop_batch4_ops::apply_e058_harvest_choice via FeedingPlan::e058_skip_field_and_breeding at each harvest start."
   }
