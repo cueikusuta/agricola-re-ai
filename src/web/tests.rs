@@ -15845,7 +15845,7 @@ fn a115_web_sow_one_field_quotes_each_option_and_replays() {
     use crate::engine::Action;
 
     let config = crate::web::Config::default();
-    let mut game = game_with_a115(config);
+    let mut game = game_with_a115(config.clone());
     let seat = game.public.active_player;
 
     let tr = game
@@ -15859,7 +15859,7 @@ fn a115_web_sow_one_field_quotes_each_option_and_replays() {
         "Forest must grant the sow"
     );
 
-    let mut session = crate::web::Session::new(config).unwrap();
+    let mut session = crate::web::Session::new(config.clone()).unwrap();
     session.game = game;
 
     let decision = session.view()["decision"].clone();
