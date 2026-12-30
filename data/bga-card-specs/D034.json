@@ -87,6 +87,6 @@
     "implementation_status": "tested",
     "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "At scoring, 4 bonus points if stone rooms outnumber people; only one card may award this. Dedicated tests/e2e/d034-luxurious-hostel.test.cjs verifies real dealt D034, paid rooms and wood-to-clay-to-stone renovations, equal/excess-room boundaries, both legitimate C030/D034 play orders under the existing exclusive MaxScore rule and canonical final-score save/replay. No change to the shared scoring contract."
+    "notes": "At scoring, 4 bonus points if stone rooms outnumber people; only one card may award this."
   }
 }
