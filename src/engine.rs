@@ -3225,7 +3225,10 @@ impl Game {
                 self.dispatch_after_sow_with_payload(player, payload)?;
                 Ok(())
             }
-            (GrantedActionKind::PlayMinorImprovement, Detail::PlayMinor { card_id }) => {
+            (
+                GrantedActionKind::PlayMinorImprovement,
+                detail @ (Detail::PlayMinor { .. } | Detail::PlayMinorChoice { .. }),
+            ) => {
                 // B131 装備品揃え (Equipper): "play 1 minor improvement from
                 // hand" after a wood accumulation space (ledger card_text).
                 // Normal cost and prerequisites go through the shared
@@ -3234,19 +3237,45 @@ impl Game {
                 // v4.1 / BGA #73640 this grant is not a "Minor Improvement"
                 // action (A109's action gate and D131's
                 // `allow_major_via_minor` never see the play).
-                let Some(card) = self.card_set.definition(card_id) else {
+                let (card_id, chosen_option) = match detail {
+                    Detail::PlayMinor { card_id } => (card_id, None),
+                    Detail::PlayMinorChoice { card_id, option } => (card_id, Some(*option)),
+                    _ => unreachable!(),
+                };
+                let Some(card) = self.card_set.definition(card_id).cloned() else {
                     return Err("unknown minor improvement in granted play".into());
                 };
                 if card.kind != crate::cards::CardKind::MinorImprovement {
                     return Err("granted play requires a minor improvement".into());
                 }
-                // Same channel limit as the offer filter above: a minor whose
-                // on-play effect asks for a choice has no option index in this
-                // Detail, so reject it instead of silently skipping its gain.
-                if card.effects.iter().any(|effect| {
-                    matches!(effect, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                }) {
-                    return Err("granted play cannot resolve a choice minor".into());
+                let choice_options = card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                        Some(options.clone())
+                    }
+                    _ => None,
+                });
+                let has_choice = choice_options.is_some() || crate::cards::has_minor_choice(&card);
+                if has_choice && chosen_option.is_none() {
+                    return Err(
+                        "card requires a choice: use PlayMinorChoice with the chosen option".into(),
+                    );
+                }
+                if !has_choice && chosen_option.is_some() {
+                    return Err("granted play minor has no on-play choice".into());
+                }
+                if let Some(option) = chosen_option {
+                    if let Some(options) = &choice_options {
+                        if *option >= options.len() {
+                            return Err("granted play choice index out of range".into());
+                        }
+                    }
+                    if crate::cards::has_minor_choice(&card) {
+                        crate::cards::validate_minor_choice(
+                            &card,
+                            &self.public.players[player],
+                            *option,
+                        )?;
+                    }
                 }
                 if !self.cards.hands[player].iter().any(|id| id == card_id) {
                     return Err("minor improvement is not in hand".into());
@@ -3296,6 +3325,23 @@ impl Game {
                     &mut self.public.card_stacks,
                     &mut self.public.card_uses_game,
                 )?;
+                if let Some(option) = chosen_option {
+                    if crate::cards::has_minor_choice(&card) {
+                        crate::cards::apply_minor_choice(
+                            &self.card_set.definitions,
+                            &card,
+                            &mut self.public.players[player],
+                            *option,
+                        )?;
+                    }
+                    if let Some(options) = &choice_options {
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[player],
+                            options,
+                            *option,
+                        )?;
+                    }
+                }
                 let num_players = self.public.players.len();
                 let card_set = self.card_set.clone();
                 let mut ctx = CardMoveCtx {

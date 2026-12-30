@@ -2586,7 +2586,37 @@ fn occupation_play_options(
 // B131 装備品揃え (Equipper): after a wood accumulation space the owner may
 // play 1 minor improvement from hand at normal cost. The granted action is
 // answered by picking one hand minor or declining.
-fn b131_minor_options(game: &Game) -> Vec<(String, crate::engine::Detail)> {
+fn b131_choice_count(card: &crate::cards::CardDefinition) -> Option<usize> {
+    use crate::cards::CardEffect;
+    let mut count: Option<usize> = None;
+    for effect in &card.effects {
+        let n = match effect {
+            CardEffect::OnPlayChoiceGain { options } => options.len(),
+            CardEffect::OnPlayPayAlternativeCost { options } => options.len(),
+            CardEffect::OnPlayBuyAnimalWithFood { options } => options.len() + 1,
+            CardEffect::OnPlayExchangeUpTo { max_amount, .. } => *max_amount as usize + 1,
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                if *max_exchanges >= 2 {
+                    13
+                } else if *max_exchanges == 1 {
+                    4
+                } else {
+                    1
+                }
+            }
+            CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => {
+                *max_stables as usize + 1
+            }
+            _ => continue,
+        };
+        count = Some(count.map_or(n, |current: usize| current.max(n)));
+    }
+    count
+}
+
+fn b131_minor_options(
+    game: &Game,
+) -> Vec<(String, crate::engine::Detail, Option<usize>)> {
     use crate::cards::CardKind;
     let mut options = Vec::new();
     for id in &game.cards.hands[0] {
@@ -2596,17 +2626,35 @@ fn b131_minor_options(game: &Game) -> Vec<(String, crate::engine::Detail)> {
         if card.kind != CardKind::MinorImprovement {
             continue;
         }
-        let detail = crate::engine::Detail::PlayMinor {
-            card_id: id.clone(),
-        };
-        if game
-            .clone()
-            .resolve_pending_and_resume(PendingResolution::GrantedAction {
-                detail: Some(detail.clone()),
-            })
-            .is_ok()
-        {
-            options.push((id.clone(), detail));
+        if let Some(count) = b131_choice_count(card) {
+            for option in 0..count {
+                let detail = crate::engine::Detail::PlayMinorChoice {
+                    card_id: id.clone(),
+                    option,
+                };
+                if game
+                    .clone()
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                        detail: Some(detail.clone()),
+                    })
+                    .is_ok()
+                {
+                    options.push((id.clone(), detail, Some(option)));
+                }
+            }
+        } else {
+            let detail = crate::engine::Detail::PlayMinor {
+                card_id: id.clone(),
+            };
+            if game
+                .clone()
+                .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                    detail: Some(detail.clone()),
+                })
+                .is_ok()
+            {
+                options.push((id.clone(), detail, None));
+            }
         }
     }
     options
@@ -2632,7 +2680,13 @@ fn b131_minor_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<V
     let options: Vec<Value> = b131_minor_options(game)
         .into_iter()
         .enumerate()
-        .map(|(index, (card_id, _))| json!({"index":index, "card_id":card_id}))
+        .map(|(index, (card_id, _, option))| {
+            json!({
+                "index": index,
+                "card_id": card_id,
+                "option": option,
+            })
+        })
         .collect();
     Some(json!({
         "type": "b131_minor_improvement",
@@ -2655,7 +2709,7 @@ fn b131_minor_answer(game: &Game, input: &Value, id: u64) -> Result<PendingResol
         .as_u64()
         .and_then(|n| usize::try_from(n).ok())
         .ok_or("選べない小進歩です。")?;
-    let (_, detail) = b131_minor_options(game)
+    let (_, detail, _) = b131_minor_options(game)
         .into_iter()
         .nth(index)
         .ok_or("その小進歩は今出せません。")?;
