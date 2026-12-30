@@ -1248,6 +1248,14 @@ if(decision.type==="sow_one_field"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
+ }else if(decision.type==="c085_housing"){
+  $("notice").textContent=cardLabel("C085")+"：麦1・食料2を払ってこのカードに1人分の住居枠を得るか、辞退してください。";
+  const pay=document.createElement("button");pay.type="button";pay.id="c085Pay";
+  pay.textContent="麦1・食料2を払って住居枠を得る";
+  pay.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:0});
+  const decline=document.createElement("button");decline.type="button";decline.id="c085Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+  $("actions").append(pay,decline);
  }else if(decision.type==="b113_purchase"){
   $("notice").textContent="苗床の管理人：食料を払って作物を得るか、辞退してください。";
   for(const option of decision.options){
@@ -2021,7 +2029,7 @@ if(decision.type==="sow_one_field"){
   const b=document.createElement("button");b.textContent=roomSource+"：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
  }else if(decision.type==="paid_plow"||freePlow){
   const name=plowOfferName(decision);
-  $("notice").textContent=freePlow?name+"：無料で畑を1枚耕すか、辞退してください。":"種子図鑑：食料1を払って畑1枚を耕すか、支払わずに辞退してください。";
+  $("notice").textContent=freePlow?name+"：無料で畑を1枚耕すか、辞退してください。":name+"：食料"+(decision.food_cost??1)+"を払って畑1枚を耕すか、支払わずに辞退してください。";
   const b=document.createElement("button");b.id="paidPlowDecision";b.textContent=name+"：畑を選ぶ";b.onclick=openPaidPlow;
   $("actions").append(b);
  }else if(decision.type==="b003_moonshine"){
@@ -2104,6 +2112,8 @@ if(decision.type==="sow_one_field"){
    ? `食料${decision.food_amount}とボーナス${decision.points}点を得る`
    : decision.action==="optional_exchange"
    ? `${(goods[decision.receive_good]||decision.receive_good)}${decision.receive_amount}を得る`
+   : decision.action==="optional_multi_exchange"
+   ? (decision.gains||[]).map(([g,n])=>(goods[g]||g)+n).join("・")+"を得る"
    : decision.action==="optional_food_per_person_and_good"
    ? `家族1人につき食料${decision.food_per_person}と${(goods[decision.bonus_good]||decision.bonus_good)}${decision.bonus_amount}を得る`
    : decision.action==="optional_food_per_occupation"
@@ -3189,7 +3199,7 @@ editorWorkRevision=what==="work"?(state?.clock?.work_revision??null):null;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function plowOfferName(decision){
- return decision.source_card==="A017"?"開墾鋤":decision.source_card==="B019"?"突き鋤":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
+ return decision.source_card==="A017"?"開墾鋤":decision.source_card==="B019"?"突き鋤":decision.source_card==="C090"?"畑番":decision.source_card==="C091"?"耕作の英雄":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
 }
 function openPaidPlow(){
  const decision=state?.decision;
@@ -3551,6 +3561,19 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
    ?animals[receive.animal.animal]+receive.animal.amount+"（"+animalSite(swap.destination)+"）"
    :goods[receive.good.good]+receive.good.amount;
   return ["exchange:"+i,cardLabel(card.id)+" "+pay+" → "+reward];
+ }
+ if(choice.payload.field_grain_to_vegetable){
+  return ["exchange:"+i,cardLabel(card.id)+" 畑"+choice.payload.field_grain_to_vegetable.field+" 穀物3 → 野菜1"];
+ }
+ if(choice.payload.field_vegetable_discard){
+  return ["exchange:"+i,cardLabel(card.id)+" 畑"+choice.payload.field_vegetable_discard.field+" 野菜1 → 食料4"];
+ }
+ if(choice.payload.card_field_vegetable_discard){
+  const discard=choice.payload.card_field_vegetable_discard;
+  return ["exchange:"+i,cardLabel(card.id)+" "+cardLabel(discard.card_id)+" 野菜1 → 食料4"];
+ }
+ if(choice.payload.farm_cells){
+  return ["exchange:"+i,cardLabel(card.id)+" 石の部屋を建設（畑"+choice.payload.farm_cells[0]+"）"];
  }
  const takeTop=action.take_top_from_card_stack;
  if(takeTop){

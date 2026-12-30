@@ -8,7 +8,6 @@ const {
 
 test("C075: Firewood places 1 wood on itself at returning home", {
   timeout: 300000,
-  todo: "C075's returning-home wood is not stored in the observable Web state (no card accumulation appears and the card counter stays at 1)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C075", {food: 20});
   const ctx = await start(t, {
