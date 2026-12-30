@@ -5824,6 +5824,20 @@ fn breeding_buy_stage_offer(
     None
 }
 
+/// Keep a human C124 石材輸入業者 breeding-phase purchase open: the Web
+/// renders it during the staged harvest instead of auto-declining it.
+fn finish_web_followups_keeping_breeding_buy(
+    game: &mut Game,
+    transition: Transition,
+) -> Result<(), String> {
+    if let Transition::Paused(ref pending) = transition {
+        if pending.player == 0 && crate::round_boundary::is_breeding_optional_buy_offer(pending) {
+            return Ok(());
+        }
+    }
+    finish_web_followups(game, transition)
+}
+
 pub(crate) fn finish_web_followups(
     game: &mut Game,
     mut transition: Transition,
@@ -11519,7 +11533,7 @@ impl Session {
                         let transition = stage.staged.resolve_pending_and_resume(
                             PendingResolution::HarvestBreedingPlans { plans },
                         )?;
-                        finish_web_followups(&mut stage.staged, transition)?;
+                        finish_web_followups_keeping_breeding_buy(&mut stage.staged, transition)?;
                         next.game = *stage.staged;
                         finish_cpu_final_bonus(&mut next.game)?;
                         next.advance_cpu()?;
@@ -11602,25 +11616,7 @@ impl Session {
                                 .resolve_pending_and_resume(PendingResolution::Custom {
                                     payload: json!({ "feeding": feeding, "breeding": breeding }),
                                 })?;
-                        // A recorded C124 breeding-phase answer is resolved by
-                        // the post-step below; do not let the follow-up default
-                        // decline it first.
-                        let keep_breeding_buy = breeding_buy.as_ref().is_some_and(|(card_id, answer)| {
-                            answer.is_some()
-                                && next.game.pending().is_some_and(|pending| {
-                                    pending.player == 0
-                                        && matches!(
-                                            &pending.kind,
-                                            PendingKind::HarvestDecisionWindow(payload)
-                                                if payload.offer.card_id == *card_id
-                                                    && payload.offer.stage
-                                                        == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
-                                        )
-                                })
-                        });
-                        if !keep_breeding_buy {
-                            finish_web_followups(&mut next.game, transition)?;
-                        }
+                        finish_web_followups_keeping_breeding_buy(&mut next.game, transition)?;
                         next.game
                             .pending()
                             .map_or(Transition::Completed, |pending| {
