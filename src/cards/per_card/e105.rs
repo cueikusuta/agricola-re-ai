@@ -1434,6 +1434,12 @@ mod tests {
 
         // Player 1 picks food: dairy chain ends (owner cattle granted by
         // the handler) and the queued E105 choice opens for player 0.
+        // Unlike the E167 scenario fixtures, this test never zeroes
+        // supplies, so seat 1 still holds the engine's initial 3 food
+        // (docs/design.md: start player 2, other players 3). The dairy
+        // choice must add exactly +2 on top of that base.
+        let food_p1_before_dairy = game.public.players[1].supply.get(Good::Food);
+        assert_eq!(food_p1_before_dairy, 3);
         let next_tr = game
             .resolve_pending_and_resume(PendingResolution::Custom {
                 payload: serde_json::json!({"good": Good::Food, "amount": 2}),
@@ -1447,7 +1453,10 @@ mod tests {
             PendingKind::ChooseGain { source_card, .. } if source_card == "E105"
         ));
         assert_eq!(e105_pending.player, 0);
-        assert_eq!(game.public.players[1].supply.get(Good::Food), 2);
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            food_p1_before_dairy + 2
+        );
 
         let done = game
             .resolve_pending_and_resume(PendingResolution::ChooseGain {
@@ -1461,7 +1470,12 @@ mod tests {
         assert!(game.public.used.contains(&Space::Lessons));
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Food), 4);
-        assert_eq!(game.public.players[1].supply.get(Good::Food), 2);
+        // The final E105 ChooseGain (Stone) must leave player 1's dairy
+        // gain untouched.
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            food_p1_before_dairy + 2
+        );
         game.validate().expect("post dairy+E105 state must validate");
     }
 
