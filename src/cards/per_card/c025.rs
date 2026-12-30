@@ -441,11 +441,14 @@ mod tests {
     #[test]
     fn c025_a030_c061_choose_trigger_order_and_trailing_after_worker() {
         // C076 (+2 wood on Forest) and C025 both fire in AfterWorker::After,
-        // so the owner picks the outer AfterWorker order AND the inner
-        // AfterBakeBread order (A030 vs C061). All 4 combinations must run
-        // every effect exactly once and round-trip save hashes.
+        // so the owner picks the outer AfterWorker order. A030 and C061 both
+        // fire in AfterBakeBread::Interrupt (where ChooseTriggerOrder is
+        // excluded by design; they pause sequentially in played_cards order).
+        // Verify both outer orders and both accept/decline combinations on the
+        // second exchange preserve c025_outer_ordered_effects and run C076
+        // exactly once, with matching save hashes.
         for c025_first in [true, false] {
-            for order in [vec![0, 1], vec![1, 0]] {
+            for accept_second in [true, false] {
                 let mut game = setup_with_cards(
                     2,
                     0,
@@ -489,42 +492,44 @@ mod tests {
                     })
                     .unwrap();
                 expect_bake_offer(Space::Forest, true, t);
-                let pause = game
+                let Transition::Paused(first) = game
                     .resolve_pending_and_resume(bake_detail(Improvement::Fireplace2, 1))
-                    .unwrap();
-                let Transition::Paused(choice) = pause else {
-                    panic!("A030 + C061 must pause with ChooseTriggerOrder");
+                    .unwrap()
+                else {
+                    panic!("A030 must pause after baking 1/3 grain");
                 };
                 assert!(matches!(
-                    choice.kind,
-                    PendingKind::ChooseTriggerOrder {
-                        site: EventKind::AfterBakeBread,
-                        ref triggers,
-                        ..
-                    } if triggers.len() == 2
+                    first.kind,
+                    PendingKind::AfterBakeBreadOptionalExchange {
+                        ref source_card, ..
+                    } if source_card == "A030"
                 ));
-                let first = game
-                    .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
-                        chosen_order: order,
-                    })
-                    .unwrap();
-                assert!(matches!(first, Transition::Paused(_)));
-                let second = game
+                let Transition::Paused(second) = game
                     .resolve_pending_and_resume(
                         PendingResolution::AfterBakeBreadOptionalExchange { confirmed: true },
                     )
-                    .unwrap();
-                assert!(matches!(second, Transition::Paused(_)));
+                    .unwrap()
+                else {
+                    panic!("C061 must pause after A030 resolves");
+                };
+                assert!(matches!(
+                    second.kind,
+                    PendingKind::AfterBakeBreadOptionalExchange {
+                        ref source_card, ..
+                    } if source_card == "C061"
+                ));
                 let done = game
                     .resolve_pending_and_resume(
-                        PendingResolution::AfterBakeBreadOptionalExchange { confirmed: true },
+                        PendingResolution::AfterBakeBreadOptionalExchange {
+                            confirmed: accept_second,
+                        },
                     )
                     .unwrap();
                 assert!(matches!(done, Transition::Completed));
                 let p = &game.public.players[0];
-                assert_eq!(p.supply.grain, 0);
-                assert_eq!(p.supply.food, food + 6);
-                assert_eq!(p.bonus_points, bp + 2);
+                assert_eq!(p.supply.grain, if accept_second { 0 } else { 1 });
+                assert_eq!(p.supply.food, food + if accept_second { 6 } else { 4 });
+                assert_eq!(p.bonus_points, bp + if accept_second { 2 } else { 1 });
                 // Round 1 Forest yields 3 wood; C076 adds 2 exactly once.
                 assert_eq!(p.supply.wood, wood + 5);
                 let saved = game.save_json().expect("save");
