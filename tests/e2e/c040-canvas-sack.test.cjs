@@ -6,12 +6,8 @@ const {
   driveUntil, playMinor, safe, saveReload, start,
 } = require("./support/verify-batch12.cjs");
 
-// Known Web gap: C040's OnPlayPayAlternativeCost is not in the Web
-// explicitMinorPayments map, so the minor form sends PlayMinor without the
-// required PlayMinorChoice; the server rejects the play.
 test("C040: Canvas Sack is paid with grain or reed and grants 1 vegetable or 4 wood", {
   timeout: 180000,
-  todo: "the Web minor form has no C040 payment choice and sends PlayMinor; the server rejects with 'card requires a choice: use PlayMinorChoice with the chosen option'",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_C040", kind: "minor_improvement", cost: [], points: 0,
@@ -38,8 +34,14 @@ test("C040: Canvas Sack is paid with grain or reed and grants 1 vegetable or 4 w
       v.public.active_player === 0 && !v.decision && !v.harvest, safe, 400);
   assert.equal(view.public.players[0].played_cards.filter(id => id.startsWith("E2E_SETUP")).length, 1);
   const before = view.public.players[0].supply;
-  view = await playMinor(ctx, "C040");
-  assert.ok(view.public.players[0].played_cards.includes("C040"));
+  const {page} = ctx;
+  await ctx.reload();
+  await ctx.openSpace("meeting_place");
+  await page.locator("#minor").selectOption("C040");
+  await page.locator("#coopPayment").selectOption("0");
+  const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(played.ok, true, played.text);
+  view = played.view;
   const after = view.public.players[0].supply;
   const paidGrain = after.grain === before.grain - 1;
   const paidReed = after.reed === before.reed - 1;
