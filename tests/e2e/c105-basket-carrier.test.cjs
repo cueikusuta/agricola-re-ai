@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, finishHarvest, playOccupation, setupOccupation, start, quietPick,
+  driveUntil, playOccupation, setupOccupation, start, quietPick,
 } = require("./support/verify-batch17.cjs");
 const {openHarvestEditor} = require("./support/verify-batch15.cjs");
 
@@ -37,11 +37,21 @@ test("C105: Basket Carrier offers its once-per-harvest 2 food purchase in the We
   assert.equal(view.harvest?.phase, "feeding", "the harvest reached its feeding phase");
 
   const editor = await openHarvestEditor(page);
-  const labels = await editor.locator("label").allTextContents();
-  assert.ok(labels.some(label => label.includes("かご運び") || label.includes("C105")),
-    "the harvest editor must offer C105's purchase: " + JSON.stringify(labels));
-
-  let after = await finishHarvest(api, view);
-  assert.ok(after.public.players[0].supply.wood >= view.public.players[0].supply.wood + 1);
+  const label = editor.locator("label", {hasText: "かご運び"});
+  assert.equal(await label.count(), 1,
+    "the harvest editor must offer C105's purchase control: " +
+      JSON.stringify(await editor.locator("label").allTextContents()));
+  await label.locator("input").check();
+  const before = view.public.players[0].supply;
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === "POST" &&
+      new URL(r.url()).pathname === "/api/harvest"),
+    page.locator("#confirm").click(),
+  ]);
+  assert.equal(response.ok(), true, await response.text());
+  const after = await response.json();
+  assert.equal(before.food - after.public.players[0].supply.food, 2 + 4,
+    "2 food is paid for the purchase plus the feeding cost");
+  assert.equal(after.public.players[0].supply.wood - before.wood, 1, "1 wood is gained");
   assert.deepEqual(errors, []);
 });

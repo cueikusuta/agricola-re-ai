@@ -62,6 +62,11 @@ test("C106: Potato Harvester gains 3 food on play and 1 extra food per vegetable
 
   const finished = await finishHarvest(api, view);
   const after = finished.public.players[0];
+  const feedingCost = (view.public.players[0].family ?? 2) * 2;
+  assert.equal(after.supply.vegetable, beforeField.vegetable + 1,
+    "the harvested vegetable is actually credited to the supply");
+  assert.equal(after.supply.food, beforeField.food + 1 - feedingCost,
+    "C106's extra food is actually credited and the 4-food meal is paid");
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("C106"));
     assert.equal(loaded.public.players[0].supply.food, after.supply.food);
