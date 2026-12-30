@@ -37,11 +37,11 @@ test("C006: Stone Clearing puts 1 stone on each empty field and yields them at t
 
   const stoneBefore = after.supply.stone;
   view = await finishTurnsUntilHarvest(ctx, view);
+  view = await finishHarvest(api, view);
   assert.equal(view.public.players[0].supply.stone, stoneBefore + 2,
     "the next field phase yields the two field stones");
   assert.equal(view.public.players[0].farm.reduce((sum, cell) => sum + (cell.field_stones ?? 0), 0), 0,
     "the field stones are cleared");
-  view = await finishHarvest(api, view);
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].supply.stone, view.public.players[0].supply.stone);
   });
