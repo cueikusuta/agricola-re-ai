@@ -5730,6 +5730,7 @@ impl Game {
             }
         }
         let pre_work_player = next.public.players[player].clone();
+        let prev_played_len = pre_work_player.played_cards.len();
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
         // A097 Freshman: the accepted replacement already played the
@@ -5784,7 +5785,34 @@ impl Game {
                     card_index: 0,
                     effect_index: 0,
                 });
-            let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
+            let c146_played_this_action = next.public.players[player]
+                .played_cards
+                .iter()
+                .skip(prev_played_len)
+                .any(|id| {
+                    next.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                            )
+                        })
+                    })
+                });
+            let step = if pause_step == Some(crate::pending::ChainStep::AfterWorker)
+                && (matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::PlaceResourcePairsOnCard { .. }
+                ) || (matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, .. }
+                        if source_card == "B109"
+                ) && c146_played_this_action))
+            {
+                crate::pending::ChainStep::AfterCardPlay
+            } else {
+                pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker)
+            };
             let pause_phase = pending
                 .context
                 .get("phase")
