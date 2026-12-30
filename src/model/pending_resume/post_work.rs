@@ -1223,6 +1223,20 @@ impl Game {
                     &completion,
                 );
             }
+            // A092 養父母: a child offer granted by the placement (for example
+            // A093's accepted family growth) can create a newborn after an
+            // earlier pause. Re-offer on the resumed tail with the same
+            // pre-placement snapshot so the newborn can still act this round.
+            if let Some(offer) = next.a092_adopt_newborn_offer(player, &completion.previous_player)
+            {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
             // E053 ボアスピア: the conversion offer rides the same
             // FinishPlacement tail as the wares salesman offer above, so an
             // action that paused at an earlier chain step still offers the

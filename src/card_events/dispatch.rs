@@ -1808,6 +1808,12 @@ mod boundary_trigger_tests {
 
         // A096 sees the new reveal. Only A076's clay counts as work-phase income.
         game.start_round().unwrap();
+        while let Some(pending) = game.pending().cloned() {
+            let resolution = pending
+                .headless_default_resolution()
+                .expect("A076's optional exchange has a headless confirm default");
+            game.resolve_pending_and_resume(resolution).unwrap();
+        }
         let stock = &game.public.players[2].supply;
         assert_eq!((stock.grain, stock.wood, stock.clay), (0, 1, 3));
         assert_eq!(stock.work_phase_building_resources_gained(), 2);

@@ -28,6 +28,18 @@ fn own_a076(game: &mut Game, player: usize) {
         .push("A076".to_string());
 }
 
+fn confirm_a076(game: &mut Game) {
+    let pending = game
+        .pending()
+        .cloned()
+        .expect("A076 offers its optional exchange");
+    assert_eq!(pending.player, 0);
+    game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": true}),
+    })
+    .expect("confirm A076");
+}
+
 /// A076-normal: when the owner has clay >= 1 and multiple grain (grain = 2),
 /// exactly 1 grain is exchanged for 2 clay + 1 food at work phase start.
 #[test]
@@ -40,6 +52,7 @@ fn a076_normal_exchanges_only_one_grain_when_holding_multiple() {
     let food_before = game.public.players[0].supply.food;
 
     game.start_round().expect("advance to round 2");
+    confirm_a076(&mut game);
 
     assert_eq!(
         game.public.players[0].supply.grain, 1,
@@ -111,6 +124,7 @@ fn a076_does_not_trigger_for_opponent_without_card() {
     let p1_food_before = game.public.players[1].supply.food;
 
     game.start_round().expect("advance to round 2");
+    confirm_a076(&mut game);
 
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.clay, 3);
@@ -152,6 +166,7 @@ fn a076_cost_and_timing_before_work_phase_start() {
     assert_eq!(game.public.players[0].supply.food, food_before);
 
     game.start_round().expect("advance to round 2");
+    confirm_a076(&mut game);
 
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.clay, 3);

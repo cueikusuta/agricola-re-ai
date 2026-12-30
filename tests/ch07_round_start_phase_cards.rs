@@ -157,6 +157,15 @@ fn a076_exchanges_grain_for_clay_and_food_at_work_phase_start() {
         game.public.players[0].supply.clay,
     );
     game.start_round().expect("advance to round 2");
+    let pending = game
+        .pending()
+        .cloned()
+        .expect("A076 offers its optional work-phase-start exchange");
+    game.resolve_pending_and_resume(agricola_re_ai::pending::PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": true}),
+    })
+    .expect("confirm A076");
+    assert_eq!(pending.player, 0);
     assert_eq!(game.public.players[0].supply.grain, 0, "the grain is paid");
     assert_eq!(
         game.public.players[0].supply.clay,
@@ -182,6 +191,14 @@ fn a076_exchanges_grain_for_clay_and_food_at_work_phase_start() {
     // Round 4: another grain with clay present -> exactly one more exchange.
     game.public.players[0].supply.grain = 1;
     game.start_round().expect("advance to round 4");
+    assert!(
+        game.pending().is_some(),
+        "A076 offers the exchange again in round 4"
+    );
+    game.resolve_pending_and_resume(agricola_re_ai::pending::PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": true}),
+    })
+    .expect("confirm A076");
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.clay, clay_before + 4);
     assert_eq!(game.public.players[0].supply.food, food_before + 2);
