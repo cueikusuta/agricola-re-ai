@@ -12159,7 +12159,9 @@ impl Session {
             PendingKind::Custom { .. } if a076_offer(pending, pending.id).is_some() => {
                 a076_answer(input, pending, pending.id)?
             }
-            PendingKind::Custom { .. } if b085_center_stable_offer(pending, pending.id).is_some() => {
+            PendingKind::Custom { .. }
+                if b085_center_stable_offer(pending, pending.id).is_some() =>
+            {
                 b085_center_stable_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. } if d092_growth_offer(pending, pending.id).is_some() => {

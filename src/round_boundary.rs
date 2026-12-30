@@ -315,7 +315,10 @@ pub enum RoundBoundaryOfferKind {
         receive: ResourceBundle,
     },
     /// B089 馬手 (Groom): build one stable for `wood_cost` at `cell`.
-    StoneHouseStable { cell: usize, wood_cost: u32 },
+    StoneHouseStable {
+        cell: usize,
+        wood_cost: u32,
+    },
     /// B081 手引き車 (Handcart): take the offered resource from one
     /// qualifying accumulation space.
     AccumulationTake {
@@ -539,8 +542,7 @@ pub(crate) fn start_opening_offers(
     // and the per-kind limit are both respected.
     if crate::model::HARVEST_ROUNDS.contains(&game.public.round) {
         for player in &game.public.players {
-            let Some(played_order) = player.played_cards.iter().position(|id| id == "B070")
-            else {
+            let Some(played_order) = player.played_cards.iter().position(|id| id == "B070") else {
                 continue;
             };
             let Some(def) = game.card_set.definition("B070") else {
@@ -672,8 +674,7 @@ pub(crate) fn start_opening_offers(
                 player,
                 crate::cards::StablePlacementScope::AnySite,
             )
-            .first()
-            else {
+            .first() else {
                 continue;
             };
             queue.enqueue(RoundBoundaryOffer {
@@ -737,10 +738,7 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
             | ("C143", RoundBoundaryOfferKind::OptionalExchange { .. })
             | ("B070", RoundBoundaryOfferKind::OptionalExchange { .. })
             | ("B081", RoundBoundaryOfferKind::AccumulationTake { .. })
-            | (
-                "B089",
-                RoundBoundaryOfferKind::StoneHouseStable { .. }
-            )
+            | ("B089", RoundBoundaryOfferKind::StoneHouseStable { .. })
     );
     (valid && offer.player == pending.player
         && matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == &offer.card_id))
