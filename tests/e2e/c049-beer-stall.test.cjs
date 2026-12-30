@@ -18,17 +18,26 @@
 // take Grain Seeds or the Farm Expansion first.
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const {test} = require("node:test");
 const {finishHarvestApi, start} = require("./support/verify-batch2.cjs");
 
 const CARD = "C049";
 
-/// Progress notes for CI triage: GitHub turns `::notice` stdout lines into
-/// annotations, so a failing case reports its last step and its message even
-/// though the browser log itself is not readable from the run summary.
+/// Progress notes for CI triage. The node test reporter prefixes test stdout
+/// with `# `, so a `::notice` workflow command never reaches the runner as a
+/// command; the job summary file is the channel that survives.
 function note(step) {
-  console.log(`::notice title=C049e2e:: ${step}`);
+  console.log(`C049e2e: ${step}`);
+  const path = process.env.GITHUB_STEP_SUMMARY;
+  if (!path) return;
+  try {
+    fs.appendFileSync(path, `- C049e2e: ${step}\n`);
+  } catch {
+    // A read-only summary must never mask the test result.
+  }
 }
+
 const IDLE = ["grain_seeds", "day_laborer", "fishing", "traveling_players", "forest"];
 
 /// Ordinary placements until the harvest pauses for the human's feeding answer.
