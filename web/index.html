@@ -1426,6 +1426,18 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
    $("actions").append(b);
   }
+ }else if(decision.type==="a137_take_other_accumulation"){
+  const item=decision.animal_side?animals.sheep:goods.reed;
+  const target=names[decision.other_space]||decision.other_space;
+  $("notice").textContent=cardLabel(decision.source_card)+"："+target+"から"+item+"1つを取りますか？";
+  for(const [id,label,confirmed] of [
+   ["a137TakeAccept","取る",true],
+   ["a137TakeDecline","辞退する",false],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
  }else if(decision.type==="c147_animal_placement"){
   $("notice").textContent=cardLabel(decision.source_card)+"："+animals[decision.animal]+"1頭の置き先を選んでください。";
   for(const [index,plan] of decision.options.entries()){
@@ -1449,6 +1461,18 @@ if(decision.type==="b097_play"){
   }
   add("a168Decline","辞退する",{option:null});
   add("a168Cancel","この手を取り消す",{cancel:true});
+ }else if(decision.type==="a147_animal_purchase"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：食料"+decision.cost+"で"+animals[decision.animal]+"1頭を買い、置き先を選ぶか辞退してください。";
+  for(const [index,{cost,plan}] of decision.options.entries()){
+   const destination=plan.cook?"その場で調理":plan.pet?"家に置く":plan.to_cards.length?cardLabel(plan.to_cards[0].card_id)+"に置く":plan.to_stables.length?`厩（マス${plan.to_stables[0]}）に置く`:`牧場${plan.to_pastures[0][0]}に置く`;
+   const b=document.createElement("button");b.type="button";b.id="a147Purchase"+index;
+   b.textContent=`${animals[decision.animal]}1頭（食料${cost}）：${destination}`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:index});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="a147Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+  $("actions").append(decline);
  }else if(decision.type==="b166_cattle_purchase"){
   $("notice").textContent=`牛飼いの女：食料${decision.cost}で牛1頭を買うか、辞退してください。`;
   for(const [index,option] of decision.options.entries()){
@@ -1899,6 +1923,8 @@ if(decision.type==="b097_play"){
    ? `食料${decision.food_amount}とボーナス${decision.points}点を得る`
    : decision.action==="optional_exchange"
    ? `${(goods[decision.receive_good]||decision.receive_good)}${decision.receive_amount}を得る`
+   : decision.action==="optional_food_per_person_and_good"
+   ? `家族1人につき食料${decision.food_per_person}と${(goods[decision.bonus_good]||decision.bonus_good)}${decision.bonus_amount}を得る`
    : `次の${decision.rounds}ラウンドのラウンドスペースに食料1を置く`;
   const extra=decision.action==="after_fence_build_exchange"?"（ストックの柵"+decision.fence_amount+"本も支払います）":"";
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って"+effect+"ことができます。"+extra+"適用するか、辞退してください。";

@@ -6,14 +6,8 @@ const {
   driveUntil, playOccupation, safe, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
-// Known gap: A138's after-worker optional payment on Fishing
-// (`AfterWorkerOptionalPayForFoodPerPersonAndGood`) is not presented by the
-// Web. After using Fishing with wood in supply the browser response carries
-// `decision: null`, so the owner can never pay 1 wood for 1 reed and 1 food
-// per family member. Enable once the optional Web decision is wired.
 test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family member on Fishing", {
   timeout: 180000,
-  todo: "A138's optional Fishing payment is not presented in the Web (decision null)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A138", {food: 30, wood: 5});
   const ctx = await start(t, {
@@ -26,6 +20,27 @@ test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family m
   view = await playOccupation(ctx, "A138", "extra_lessons");
   assert.ok(view.public.players[0].played_cards.includes("A138"));
   view = await driveUntil(api, view, v => v.legal.includes("fishing"), safe);
+  const before = view.public.players[0];
   view = await api("/api/play", {space: "fishing", detail: "None"});
   assert.ok(view.decision, "an optional Fishing payment decision is offered");
+  assert.equal(view.decision.type, "after_worker_optional");
+  assert.equal(view.decision.source_card, "A138");
+  assert.equal(view.decision.action, "optional_food_per_person_and_good");
+  assert.equal(view.decision.cost_good, "wood");
+  assert.equal(view.decision.cost_amount, 1);
+  assert.equal(view.decision.food_per_person, 1);
+  assert.equal(view.decision.bonus_good, "reed");
+  assert.equal(view.decision.bonus_amount, 1);
+  const next = await api("/api/decision", {
+    decision_id: view.decision.decision_id,
+    confirmed: true,
+  });
+  const after = next.public.players[0];
+  assert.equal(after.supply.wood, before.supply.wood - 1, "pays 1 wood");
+  assert.equal(after.supply.reed, before.supply.reed + 1, "gains 1 reed");
+  assert.equal(
+    after.supply.food,
+    before.supply.food + 1 + before.family,
+    "Fishing pays 1 food and A138 pays 1 food per family member",
+  );
 });
