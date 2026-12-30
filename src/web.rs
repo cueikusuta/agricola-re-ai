@@ -111,6 +111,46 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
     view
 }
 
+// D113 counts field tokens, not grain in supply (C105, E112 and other
+// bonuses are not field receipts). Quote the standing pre-field tokens and
+// actual card-field harvest events; the browser adjusts its field choices
+// before submitting the existing authoritative FeedingPlan.
+fn d113_field_quote(owner: &crate::model::Player, card_set: &CardSet) -> Option<Value> {
+    if owner.c108_next_harvest_skip.armed
+        || card_set.definition("D113").is_none()
+        || !owner.played_cards.iter().any(|id| id == "D113")
+    {
+        return None;
+    }
+    let fields: Vec<Value> = owner
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(cell, entry)| match &entry.tile {
+            crate::model::Tile::Field {
+                crop: Some(crate::model::Crop::Grain),
+                remaining,
+            } if *remaining > 0 => Some(json!({"cell":cell,"remaining":remaining})),
+            _ => None,
+        })
+        .collect();
+    let mut projected = owner.clone();
+    let mut card_grain = 0;
+    let mut card_last_grain = 0;
+    for event in crate::card_field::harvest_card_fields(&mut projected) {
+        if event.good == Good::Grain {
+            card_grain += event.amount;
+            if event.removed_last_good {
+                card_last_grain += event.amount;
+            }
+        }
+    }
+    if fields.is_empty() && card_grain == 0 {
+        return None;
+    }
+    Some(json!({"fields":fields,"card_grain":card_grain,"card_last_grain":card_last_grain}))
+}
+
 /// A166 草干し (Haydryer): the optional before-harvest cattle purchase and
 /// the concrete placement plans the owner can choose in the feeding form.
 fn web_a166_cattle_buy_options(owner: &crate::model::Player, card_set: &CardSet) -> Option<Value> {
@@ -10267,6 +10307,9 @@ impl Session {
                         let owner = &preview.players[0];
                         let mut hints = feeding_hints_for_owner(owner);
                         if let Some(pre_field) = pre_field_owner.as_ref() {
+                            if let Some(quote) = d113_field_quote(pre_field, &self.game.card_set) {
+                                hints["d113_grain_quote"] = quote;
+                            }
                             if self.game.card_set.definition("C063").is_some()
                                 && pre_field.played_cards.iter().any(|id| id == "C063")
                                 && !pre_field.c108_next_harvest_skip.armed
