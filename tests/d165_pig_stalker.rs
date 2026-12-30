@@ -232,6 +232,9 @@ fn animal_market_purchase_never_triggers() {
     // AnimalMarket (-1,1) in the 4p layout; ExtraLessons (-1,0) is its
     // vertical neighbour above. Seat 0 occupies ExtraLessons, then buys
     // one sheep through AnimalMarket:+1 food.
+    // AnimalMarket legality reads config, not only the public mirror:
+    // available_spaces/space_pool key off config.additional_action_space_enabled.
+    game.config.additional_action_space_enabled = true;
     game.public.additional_action_space_enabled = true;
     let above = Space::ExtraLessons;
     game.public.active_player = 0;
