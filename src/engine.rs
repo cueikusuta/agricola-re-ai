@@ -25,7 +25,8 @@ pub(crate) use construction::{
     build_room_with_payment, build_room_with_reed_discount,
     build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
     can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
-    check_wood_sites, default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
+    check_clay_supports_sites, check_wood_sites, clay_supports_room_quote,
+    default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
     hammer_crusher_before_stone_renovation, hammer_crusher_boosted, hammer_crusher_room_offer,
     renovate_for_action, renovate_for_action_with_e123_stack, renovate_with_cost, renovation_offer,
     renovation_quote, room_build_candidates, room_quote, settle_e087_renovation,
@@ -5147,6 +5148,10 @@ impl Game {
                         || crate::returning_home::is_d102_minor_child(pending)
                         || (pending.player == 0
                             && crate::returning_home::is_returning_home_choice_offer(pending))
+                        || (pending.player == 0
+                            && crate::returning_home::is_returning_home_optional_payment_offer(
+                                pending,
+                            ))
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
                         || pending.is_e027_after_harvest_deposit()
