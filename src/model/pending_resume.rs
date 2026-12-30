@@ -1882,6 +1882,18 @@ impl Game {
             num_players,
             decision,
         )?;
+        let mut move_ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        crate::card_zones::handle_post_play_destination(
+            &mut move_ctx,
+            &self.card_set,
+            pending.player,
+            "B003",
+            num_players,
+        )?;
         Ok(())
     }
 
@@ -1931,6 +1943,19 @@ impl Game {
             animal,
             &self.card_set.definitions,
             exchange,
+        )?;
+        let player_count = self.public.players.len();
+        let mut move_ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        crate::card_zones::handle_post_play_destination(
+            &mut move_ctx,
+            &self.card_set,
+            pending.player,
+            "B009",
+            player_count,
         )?;
         Ok(())
     }
