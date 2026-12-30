@@ -78,57 +78,6 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
-    },
-    {
-      "trigger": "anytime",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "take_card_counter_to_supply",
-            "good": "reed",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "unlimited",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "owner",
-      "notes": "Anytime the owner may move the stored reed(s) from this card back to their supply. Implemented as V10 Anytime with AnytimeActionKind::TakeCardCounterToSupply (OwnTurnBeforeWork/OwnTurnAfterWork/OtherPlayerTurn, unlimited, ReversibleUntilBarrier); legal only while this card's counter holds a reed, and each use takes exactly 1 reed."
-    },
-    {
-      "trigger": "anytime",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "spend_resource",
-          "target": "owner",
-          "params": {
-            "good": "reed",
-            "amount": 1,
-            "source": "card"
-          }
-        },
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "action": "sow"
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "unlimited",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "owner",
-      "notes": "Anytime the owner may return one stored reed to the general supply to take an unconditional Sow action. Implemented as V10 Anytime with AnytimeActionKind::GrantCardCounterForSow (OwnTurnBeforeWork/OwnTurnAfterWork/OtherPlayerTurn, unlimited, ReversibleUntilBarrier), which appends a 'sow' GrantedAction for the owner once the shared can_sow gate holds; the same way C151/D112 grants are consumed."
     }
   ],
   "post_play": {
@@ -138,7 +87,8 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "effects.0.conditions (語彙不足 V02): 大進歩建設のみに絞る predicate `improvement_matches(kind=\"major\")` は V02 提案段階でありコア語彙未登録（`after_improvement` は大小両進歩で発火するため raw_text 保持）",
-      "effects.0.target (出典差分・未確認): 英語原文/Compendium v4.1 は建設した大進歩カード上（\"on that card\"）、BGA日本語Wikiは本カード上（\"このカードの上に\"）と表記が食い違う。かまど→調理場等の大進歩返却時に葦が残るか要BGA実機確認"
+      "effects.0.target (出典差分・未確認): 英語原文/Compendium v4.1 は建設した大進歩カード上（\"on that card\"）、BGA日本語Wikiは本カード上（\"このカードの上に\"）と表記が食い違う。かまど→調理場等の大進歩返却時に葦が残るか要BGA実機確認",
+      "effects.1 (語彙/基盤不足 V07+V10): カード上在庫からの任意取り出し（`take_from_card_storage`）と、手元移動または一般ストック返却による無条件「種をまく」アクション交換の `anytime` フリーアクション受付窓API（手番境界・収穫中・R14最終収穫後不可・取消境界・再演ハッシュ）が未定義のため effect を削除し未解決"
     ],
     "test_case_ids": [
       "C115-normal",
@@ -150,6 +100,6 @@
     "implementation_status": "tested",
     "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Resolved semantics: triggers only on building a major improvement (not minor); places 1 reed from general supply; exchanging that reed returns it to general supply for an unconditional Sow action; anytime window does not extend past end of final harvest in round 14 (BGA #115289). The two printed anytime powers are now implemented as V10 Anytime effects (AnytimeActionKind::TakeCardCounterToSupply and AnytimeActionKind::GrantCardCounterForSow) executed in engine/anytime.rs; remaining unknowns: EN ('on that card') vs JA ('このカードの上に') placement target when the major improvement is returned, and the V02 improvement_matches(major) predicate."
+    "notes": "Resolved semantics: triggers only on building a major improvement (not minor); places 1 reed from general supply; exchanging that reed returns it to general supply for an unconditional Sow action; anytime window does not extend past end of final harvest in round 14 (BGA #115289). Remaining blockers: EN ('on that card') vs JA ('このカードの上に') placement target when major improvement is returned, plus V02/V07/V10 vocabulary & anytime free-action API."
   }
 }

@@ -5834,8 +5834,6 @@ pub(crate) fn finish_web_followups(
         if crate::round_boundary::keep_live_web_round_boundary(&pending)
             || crate::returning_home::keep_live_web_home_offer(&pending)
             || (pending.player == 0
-                && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
-            || (pending.player == 0
                 && matches!(
                     &pending.kind,
                     PendingKind::ChooseGain { source_card, .. }

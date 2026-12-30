@@ -39,5 +39,17 @@ test("C115: Sower stacks a reed per major improvement and offers its anytime ree
   const exchanges = view.free_action_hints?.exchanges ?? [];
   assert.ok(exchanges.some(action => action.CardAnytime?.card_id === "C115"),
     "C115 must expose its anytime move/sow exchange in the Web free actions");
+  const takeAction = exchanges.find(action =>
+    action.CardAnytime?.card_id === "C115" &&
+    action.CardAnytime?.effect_index === 1);
+  assert.ok(takeAction, "C115 offers moving the stored reed back to supply");
+  const reedBefore = view.public.players[0].supply.reed;
+  view = await api("/api/free", {action: takeAction});
+  assert.equal(view.public.players[0].supply.reed, reedBefore + 1,
+    "the stored reed leaves the card for the owner's supply");
+  const afterTake = await api("/api/save", {});
+  const loaded = JSON.parse(afterTake.save_text).game;
+  assert.equal(loaded.public.card_accumulations?.["0"]?.C115?.reed ?? 0, 0,
+    "the card's reed counter is empty after the move");
   assert.deepEqual(errors, []);
 });
