@@ -3379,7 +3379,7 @@ impl Game {
                 } else {
                     None
                 };
-                let active_set = order_set.unwrap_or_else(|| self.card_set.clone());
+                let active_set = order_set.unwrap_or_else(|| self.card_set.card_set().clone());
                 let (card_id, chosen_option) = match detail {
                     Detail::PlayMinor { card_id } => (card_id, None),
                     Detail::PlayMinorChoice { card_id, option } => (card_id, Some(*option)),
