@@ -1642,6 +1642,14 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice_index:index});
    $("actions").append(b);
   }
+ }else if(decision.type==="b167_stable_master"){
+  $("notice").textContent=`厩舎長：食料${decision.food_cost}を払って羊1・猪1・牛1を得ますか？（3頭すべてを飼える場合のみ）`;
+  for(const accept of [true,false]){
+   const b=document.createElement("button");b.type="button";b.id=accept?"b167Accept":"b167Decline";
+   b.textContent=accept?`食料${decision.food_cost}を払って得る`:"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:accept});
+   $("actions").append(b);
+  }
  }else if(decision.type==="e106_emergency_seller"){
   renderE106EmergencySeller(decision,$("actions"));
  }else if(decision.type==="c138_day_laborer_choice"){

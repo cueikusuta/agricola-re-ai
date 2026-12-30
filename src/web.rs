@@ -1060,6 +1060,7 @@ impl HarvestWork {
                             || p.is_c138_day_laborer_offer()
                             || p.is_e082_exchange_offer()
                             || is_e106_offer(p)
+                            || is_b167_offer(p)
                             || is_e148_reserve_stables(p)
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -2025,7 +2026,7 @@ fn preview_resume_post_work_sequence(
         return game.preview_resume_e167_dairy(choice, space);
     }
     if game.pending().is_some_and(|p| {
-        (is_e106_offer(p) || is_e148_reserve_stables(p))
+        (is_e106_offer(p) || is_b167_offer(p) || is_e148_reserve_stables(p))
             && matches!(&p.continuation, crate::pending::Continuation::PostWork { completion, .. }
                 if completion.action.space == space)
     }) {
@@ -2407,6 +2408,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || mushroom::cpu_wood_choice_default(pending).as_ref() == Some(answer)
                 || e167_cpu_default(pending).as_ref() == Some(answer)
                 || e106_cpu_default(pending).as_ref() == Some(answer)
+                || b167_cpu_default(pending).as_ref() == Some(answer)
                 || e148_cpu_default(pending).as_ref() == Some(answer)
                 || cpu_c146_renovation_prefix_default(game, pending).as_ref() == Some(answer)
                 || (pending.player != 0
@@ -3932,6 +3934,53 @@ fn e106_answer(
     })
 }
 
+/// B167 厩舎長 (Stable Sergeant): the owner's optional pay-2-food bundle
+/// (1 sheep + 1 boar + 1 cattle), paused as a Custom decision on play when
+/// the owner can pay and house all three animals. The engine
+/// (`apply_b167_stable_master`) stays the final validator.
+fn is_b167_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+        if source_card == "B167" && payload["type"] == "b167_stable_master")
+}
+
+fn b167_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && is_b167_offer(pending) {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+fn b167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !is_b167_offer(pending) {
+        return None;
+    }
+    Some(json!({
+        "type": "b167_stable_master",
+        "decision_id": id,
+        "source_card": "B167",
+        "food_cost": 2,
+        "gains": [
+            {"animal": "sheep", "amount": 1},
+            {"animal": "boar", "amount": 1},
+            {"animal": "cattle", "amount": 1},
+        ],
+    }))
+}
+
+fn b167_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(id) {
+        return Err("現在の厩舎長の選択ではありません。".into());
+    }
+    let confirmed = input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or("食料2を払って羊・猪・牛を得るか、辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"type": "b167_stable_master", "confirmed": confirmed}),
+    })
+}
+
 fn d093_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_d093_return_placed_person_home_offer() {
         return None;
@@ -4769,6 +4818,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = e106_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = b167_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = d093_offer(decision, id) {
         return Some(offer);
     }
@@ -5326,6 +5378,7 @@ impl Session {
                 game.pending().ok_or("厩の予約選択がありません。")?,
                 *id,
             )?,
+            Some("b167_stable_master") => b167_answer(input, *id)?,
             Some("e106_emergency_seller") => e106_answer(
                 input,
                 game.pending().ok_or("急ぎの売り手の選択がありません。")?,
@@ -5748,10 +5801,11 @@ impl Session {
                 answers.push(answer);
             }
         }
-        while let Some(answer) = trial
-            .pending()
-            .and_then(|p| e106_cpu_default(p).or_else(|| e148_cpu_default(p)))
-        {
+        while let Some(answer) = trial.pending().and_then(|p| {
+            b167_cpu_default(p)
+                .or_else(|| e106_cpu_default(p))
+                .or_else(|| e148_cpu_default(p))
+        }) {
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
             } else {
@@ -7948,8 +8002,9 @@ impl Session {
                     )?;
                     continue;
                 }
-                if let Some(answer) =
-                    e106_cpu_default(pending).or_else(|| e148_cpu_default(pending))
+                if let Some(answer) = b167_cpu_default(pending)
+                    .or_else(|| e106_cpu_default(pending))
+                    .or_else(|| e148_cpu_default(pending))
                 {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
@@ -8626,6 +8681,9 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if e106_offer(pending, pending.id).is_some() => {
                     e106_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if b167_offer(pending, pending.id).is_some() => {
+                    b167_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if d093_offer(pending, pending.id).is_some() => {
                     d093_offer(pending, pending.id).unwrap_or(Value::Null)
@@ -11078,7 +11136,9 @@ impl Session {
             return Ok(());
         }
         if projection.pending().is_some_and(|p| {
-            e106_offer(p, p.id).is_some() || e148_reserve_stables_offer(p, p.id).is_some()
+            e106_offer(p, p.id).is_some()
+                || b167_offer(p, p.id).is_some()
+                || e148_reserve_stables_offer(p, p.id).is_some()
         }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -14303,6 +14363,13 @@ impl Session {
                 if source_card == "E106" && pending.player == 0 =>
             {
                 e106_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { source_card, .. }
+                if source_card == "B167"
+                    && pending.player == 0
+                    && input["decision_id"].as_u64() == Some(pending.id) =>
+            {
+                b167_answer(input, pending.id)?
             }
             PendingKind::Custom { source_card, .. } if source_card == "E097" => {
                 let offer = e097_web_offer(&self.game, pending, pending.id)

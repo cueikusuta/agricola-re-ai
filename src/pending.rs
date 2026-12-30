@@ -2547,6 +2547,21 @@ impl PendingKind {
             // a decision. Interactive callers still receive the owner's
             // choice, and the decline travels as a real `pending_resolution`
             // event so replay stays exact.
+            // B167 厩舎長: the printed 「食料2を払えば」 bundle is an optional
+            // payment, so the one-shot headless path DECLINES it — never
+            // spend food without a decision. Interactive callers still get
+            // the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B167" && payload["type"] == "b167_stable_master" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "b167_stable_master",
+                        "confirmed": false,
+                    }),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,
