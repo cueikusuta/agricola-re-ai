@@ -1342,6 +1342,9 @@ pub(crate) enum OwnerPlowSource {
     /// C091 耕作の英雄 (Plow Hero): optional 1-food extra plow on the first
     /// Farmland / Cultivation use of the round.
     PlowHero,
+    /// D017 ドリル鍬 (Drill Harrow): optional pay-3-food plow before an
+    /// unconditional Sow action.
+    DrillHarrow,
 }
 
 impl OwnerPlowSource {
@@ -1373,6 +1376,7 @@ impl OwnerPlowSource {
             ("C091", Some((Good::Food, 1)), Space::Farmland | Space::Cultivation, false) => {
                 Self::PlowHero
             }
+            ("D017", Some((Good::Food, 3)), Space::GrainUtilization, false) => Self::DrillHarrow,
             _ => return None,
         };
         Some((source, valid_sites))
@@ -3161,11 +3165,11 @@ impl PendingDecision {
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
                 // `optional: true`). Otherwise the required number is exact,
-                // except C019's printed "up to 2" which accepts 1..=amount.
+                // except C019/D020's printed "up to 2" which accepts 1..=amount.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if source_card == "C019" {
+                if source_card == "C019" || source_card == "D020" {
                     if site_indices.len() > *amount as usize {
                         return Err("cannot choose more fields than offered".into());
                     }

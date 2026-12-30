@@ -9,7 +9,6 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("D014: Hammer Crusher gains 2 clay and 1 reed and offers Build Rooms before renovating to stone", {
   timeout: 300000,
-  todo: "石の家への改築前に D014 のレンガ2・葦1獲得と部屋建設オファーが Web で提示されず、通常改築だけで完了する",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D014");
   const ctx = await start(t, {players: 2, cardIds: ["D014", "E2E_SETUP_D014"], definitions: {E2E_SETUP_D014: setup}});

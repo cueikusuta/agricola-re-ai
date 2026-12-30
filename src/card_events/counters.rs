@@ -983,7 +983,7 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     }
     let tiles_on_card =
         get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
-    if card_id == "B019" || card_id == "C019" {
+    if card_id == "B019" || card_id == "C019" || card_id == "D020" {
         let valid_sites = crate::sow_hooks::valid_plow_sites_for_player(ctx.player);
         let cap = if card_id == "B019" { 1 } else { max };
         let amount = tiles_on_card.min(cap).min(valid_sites.len() as u32);

@@ -9,7 +9,6 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("D019: Pulverizer Plow offers an optional pay-1-clay plow after using the clay pit", {
   timeout: 300000,
-  todo: "粘土坑の使用後の D019 任意選択（粘土1を払って畑1を耕す）が Web に提示されない",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D019");
   const ctx = await start(t, {players: 2, cardIds: ["D019", "E2E_SETUP_D019"], definitions: {E2E_SETUP_D019: setup}});
