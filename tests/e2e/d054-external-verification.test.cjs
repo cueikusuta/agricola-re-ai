@@ -138,7 +138,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     // setup occupation's on-play gain, ...). On a round-start transition
     // after D054 is played (including the play that ends the round), add
     // the expected D054 gain judged from the pile in the new view.
-    function checkStep(prev, next, actionFood, {isFeeding = false, viaD054Play = false} = {}) {
+    function checkStep(prev, next, actionFood, {isFeeding = false, viaD054Play = false, actionSpace = ""} = {}) {
       const delta = owner(next).supply.food - owner(prev).supply.food;
       let expected = actionFood - (isFeeding ? state.feedingCost : 0);
       const roundChanged = next.public.round !== prev.public.round;
@@ -146,21 +146,44 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       if (roundChanged) {
         assert.equal(next.public.round, prev.public.round + 1,
           `round advances by one (${prev.public.round} -> ${next.public.round})`);
-        if ((state.d054Played || viaD054Play) && next.public.start_player === 0) {
-          const gain = pile(next) >= 3 ? 1 : 0;
-          expected += gain;
-          state.transitions.push(
-            `round ${next.public.round}: pile=${pile(next)} gain=${gain} delta=${delta}`,
-          );
-          if (pile(next) <= 2) {
-            state.belowThreshold = true;
-            if (state.tookFishing) state.postTakeBelow = true;
+        if (state.d054Played || viaD054Play) {
+          // The round-start gain (after removing this step's own action
+          // effect and any harvest feeding) must be exactly 0 or 1.
+          const gainPart = delta - actionFood + (isFeeding ? state.feedingCost : 0);
+          assert.ok(gainPart === 0 || gainPart === 1,
+            `D054 round-start gain must be 0 or 1 at round ${next.public.round} ` +
+            `(got ${gainPart}; pile prev=${pile(prev)} next=${pile(next)})`);
+          if (next.public.start_player === 0) {
+            // Owner moves first: the visible pile is the dispatch pile.
+            assert.equal(gainPart, pile(next) >= 3 ? 1 : 0,
+              `direct round-start gain mismatch at round ${next.public.round} pile=${pile(next)}`);
+            state.transitions.push(
+              `round ${next.public.round}: direct pile=${pile(next)} gain=${gainPart}`,
+            );
+            if (pile(next) <= 2) {
+              state.belowThreshold = true;
+              if (state.tookFishing) state.postTakeBelow = true;
+            }
+            if (pile(next) === 3) state.exactThree = true;
+            if (pile(next) >= 4) state.atLeastFour = true;
+          } else {
+            // CPU moved first, so it may already have taken Fishing. A
+            // fired gain proves nobody took Fishing after the owner's
+            // last placement of the previous round (otherwise the
+            // dispatch pile would be 1), so the dispatch pile is the
+            // previous view's pile (+1 refill), or 0+1 after the owner's
+            // own Fishing take.
+            state.transitions.push(
+              `round ${next.public.round}: inferred gain=${gainPart} prevPile=${pile(prev)}`,
+            );
+            if (gainPart === 1) {
+              const dispatch = (actionSpace === "fishing" ? 0 : pile(prev)) + 1;
+              assert.ok(dispatch >= 3,
+                `gain fired but inferred dispatch pile ${dispatch} < 3 at round ${next.public.round}`);
+              if (dispatch === 3) state.exactThree = true;
+              if (dispatch >= 4) state.atLeastFour = true;
+            }
           }
-          if (pile(next) === 3) state.exactThree = true;
-          if (pile(next) >= 4) state.atLeastFour = true;
-        } else if (state.d054Played || viaD054Play) {
-          // The CPU moved first this round, so the visible pile may already
-          // be reduced; the transition is not used as evidence either way.
           skip = true;
         }
       } else if (!isFeeding) {
@@ -182,20 +205,20 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     async function stepPlay(prev, action) {
       assert.equal(prev.decision, null, `unexpected decision ${prev.decision?.type}`);
       const next = await api("/api/play", {space: action.space, detail: action.detail});
-      return checkStep(prev, next, action.food);
+      return checkStep(prev, next, action.food, {actionSpace: action.space});
     }
 
     async function stepHarvest(prev) {
       if (prev.harvest.phase === "feeding") {
         state.feedingCost = owner(prev).family;
         const next = await api("/api/harvest", {feeding: FEEDING});
-        const settled = checkStep(prev, next, 0, {isFeeding: true});
+        const settled = checkStep(prev, next, 0, {isFeeding: true, actionSpace: "harvest-feeding"});
         state.feedingCost = null;
         return settled;
       }
       assert.equal(prev.harvest.phase, "breeding", `harvest phase ${prev.harvest.phase}`);
       const next = await api("/api/harvest", {breeding: {births: []}});
-      return checkStep(prev, next, 0);
+      return checkStep(prev, next, 0, {actionSpace: "harvest-breeding"});
     }
 
     // Phase 1: play the setup occupation (clay 4, food 30 on play) via the
@@ -233,7 +256,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
         assert.ok(owner(view).played_cards.includes("D054"), "D054 enters the played area");
         assert.equal(owner(prev).supply.clay - owner(view).supply.clay, 2, "D054 costs 2 clay");
         state.d054Played = true;
-        checkStep(prev, view, 0, {viaD054Play: true});
+        checkStep(prev, view, 0, {viaD054Play: true, actionSpace: "meeting_place"});
         break;
       }
       const action = neutralAction(view);
