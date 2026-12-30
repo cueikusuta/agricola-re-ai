@@ -762,6 +762,16 @@ impl HarvestWork {
         Ok((preview, count, vegetable_receipt))
     }
 
+    /// The owner's state immediately before the harvest field phase (after
+    /// final-work projection and pre-harvest preparation), used to quote
+    /// harvest-start card offers such as A166 against the state the real
+    /// pipeline validates them on.
+    fn pre_field_owner(&self, game: &Game) -> Option<crate::model::Player> {
+        let mut projected = self.final_work_projection(game).ok()?;
+        projected.prepare_pre_harvest().ok()?;
+        projected.public.players.first().cloned()
+    }
+
     fn final_work_projection(&self, game: &Game) -> Result<Game, String> {
         match self {
             Self::Ordinary(action) => game.preview_final_work_for_harvest(action, None, None, None),
@@ -7577,45 +7587,53 @@ impl Session {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
                 feeding_hints_for_owner(&stage.staged.public.players[0])
             }
-            Some(PendingHarvest::Feeding(action)) => action
-                .feeding_preview_with_receipts(&self.game)
-                .ok()
-                .map(|(preview, c070_receipt, vegetable_receipt)| {
-                    let owner = &preview.players[0];
-                    let mut hints = feeding_hints_for_owner(owner);
-                    if c070_receipt > 0 {
-                        hints["c070_harvested_vegetables"] = json!(c070_receipt);
-                    }
-                    if self.game.card_set.definition("A059").is_some()
-                        && owner.played_cards.iter().any(|id| id == "A059")
-                        && !owner.c108_next_harvest_skip.armed
-                    {
-                        use crate::harvest_conversion_ops::PotatoRidgerDecision;
-                        match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
-                            vegetable_receipt,
-                            owner.supply.vegetable,
-                        ) {
-                            PotatoRidgerDecision::Optional { .. } => {
-                                hints["a059_exchange_optional"] = json!(true);
-                            }
-                            PotatoRidgerDecision::Mandatory { .. } => {
-                                hints["a059_exchange_mandatory"] = json!(true);
-                            }
-                            PotatoRidgerDecision::NotEligible => {}
+            Some(PendingHarvest::Feeding(action)) => {
+                let pre_field_owner = action.pre_field_owner(&self.game);
+                action
+                    .feeding_preview_with_receipts(&self.game)
+                    .ok()
+                    .map(|(preview, c070_receipt, vegetable_receipt)| {
+                        let owner = &preview.players[0];
+                        let mut hints = feeding_hints_for_owner(owner);
+                        if c070_receipt > 0 {
+                            hints["c070_harvested_vegetables"] = json!(c070_receipt);
                         }
-                    }
-                    if crate::harvest::a061_winnowing_fan_terms(owner, &self.game.card_set)
-                        .is_some()
-                    {
-                        hints["a061_bake_available"] = json!(true);
-                    }
-                    if let Some(a166) = web_a166_cattle_buy_options(owner, &self.game.card_set) {
-                        hints["a166_cattle_buy_cost"] = a166["cost"].clone();
-                        hints["a166_cattle_buy_options"] = a166["options"].clone();
-                    }
-                    hints
-                })
-                .unwrap_or(Value::Null),
+                        if self.game.card_set.definition("A059").is_some()
+                            && owner.played_cards.iter().any(|id| id == "A059")
+                            && !owner.c108_next_harvest_skip.armed
+                        {
+                            use crate::harvest_conversion_ops::PotatoRidgerDecision;
+                            match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
+                                vegetable_receipt,
+                                owner.supply.vegetable,
+                            ) {
+                                PotatoRidgerDecision::Optional { .. } => {
+                                    hints["a059_exchange_optional"] = json!(true);
+                                }
+                                PotatoRidgerDecision::Mandatory { .. } => {
+                                    hints["a059_exchange_mandatory"] = json!(true);
+                                }
+                                PotatoRidgerDecision::NotEligible => {}
+                            }
+                        }
+                        if crate::harvest::a061_winnowing_fan_terms(owner, &self.game.card_set)
+                            .is_some()
+                        {
+                            hints["a061_bake_available"] = json!(true);
+                        }
+                        // A166's purchase is settled before the field phase,
+                        // so quote it against the pre-field owner rather than
+                        // the post-harvest preview.
+                        if let Some(a166) = pre_field_owner.as_ref().and_then(|owner| {
+                            web_a166_cattle_buy_options(owner, &self.game.card_set)
+                        }) {
+                            hints["a166_cattle_buy_cost"] = a166["cost"].clone();
+                            hints["a166_cattle_buy_options"] = a166["options"].clone();
+                        }
+                        hints
+                    })
+                    .unwrap_or(Value::Null)
+            }
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
