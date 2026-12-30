@@ -3,7 +3,9 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
-const {drive, idleAction, playMinor, playOccupation, readSavedGame, start} = require("./support/verify-b-batch.cjs");
+const {
+  drive, idleAction, leftNeighborHand, playMinor, playOccupation, readSavedGame, start,
+} = require("./support/verify-b-batch.cjs");
 
 // B009 prints "すぐに葦1を得る。または葦1を牛1に交換する" — the owner chooses
 // between gaining 1 reed and exchanging 1 reed for 1 cattle. With a reed in
@@ -30,5 +32,9 @@ test("B009: Beating Rod offers gaining 1 reed or exchanging 1 reed for 1 cattle"
     "the exchange pays 1 reed");
   const saved = await readSavedGame(ctx);
   assert.equal(saved.public.players[0].supply.reed, before.supply.reed - 1);
-  assert.ok(saved.public.players[0].played_cards.includes("B009"));
+  assert.equal(saved.public.players[0].played_cards.includes("B009"), false,
+    "the traveling minor passes left after its choice");
+  const hand = await leftNeighborHand(ctx);
+  assert.equal(hand.filter(id => id === "B009").length, 1,
+    "the left neighbour receives B009");
 });
