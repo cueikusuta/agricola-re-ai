@@ -3967,7 +3967,9 @@ impl Session {
                 after_bake_bread_exchange_answer(input, *id)?
             }
             Some("c060_before_bake_build") => {
-                let pending = game.pending().ok_or("現在の陶工の小窯の選択ではありません。")?;
+                let pending = game
+                    .pending()
+                    .ok_or("現在の陶工の小窯の選択ではありません。")?;
                 let mut answer_input = input.clone();
                 answer_input["decision_id"] = json!(pending.id);
                 decisions::c060_answer(&answer_input, Some(pending))?
@@ -4164,7 +4166,9 @@ impl Session {
                 let value = input.get("baking_sources").ok_or("bake or decline")?;
                 let detail = if value.is_null() {
                     if offer["optional"] == false {
-                        return Err("先に焼成前の効果を選んだため、パンを焼く必要があります。".into());
+                        return Err(
+                            "先に焼成前の効果を選んだため、パンを焼く必要があります。".into()
+                        );
                     }
                     None
                 } else {

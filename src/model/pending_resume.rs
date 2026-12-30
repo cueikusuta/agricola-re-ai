@@ -2811,7 +2811,11 @@ impl Game {
             true,
         )?;
         if let Transition::Paused(child) = harvest_result {
-            attach_child(&mut next, crate::pending::ChainStep::AfterHarvestBake, child)?;
+            attach_child(
+                &mut next,
+                crate::pending::ChainStep::AfterHarvestBake,
+                child,
+            )?;
             *self = next;
             return Ok(());
         }
@@ -2850,10 +2854,10 @@ impl Game {
             .get("next_card_index")
             .and_then(serde_json::Value::as_u64)
             .ok_or("invalid C025 before-bake card index")? as usize;
-        let next_effect_index = meta
-            .get("next_effect_index")
-            .and_then(serde_json::Value::as_u64)
-            .ok_or("invalid C025 before-bake effect index")? as usize;
+        let next_effect_index =
+            meta.get("next_effect_index")
+                .and_then(serde_json::Value::as_u64)
+                .ok_or("invalid C025 before-bake effect index")? as usize;
         let trigger_space: Space = serde_json::from_value(
             meta.get("trigger_space")
                 .cloned()
@@ -2871,9 +2875,9 @@ impl Game {
         let accepted = match resolution {
             PendingResolution::BeforeWorkerExchange { take } => *take,
             PendingResolution::BeforeBakeBreadOptionalExchange { confirmed } => *confirmed,
-            PendingResolution::Custom { payload } => {
-                payload.get("build").is_some_and(serde_json::Value::is_string)
-            }
+            PendingResolution::Custom { payload } => payload
+                .get("build")
+                .is_some_and(serde_json::Value::is_string),
             _ => false,
         };
         let must_bake = prev_must_bake || accepted;

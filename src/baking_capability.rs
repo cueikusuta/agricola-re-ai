@@ -696,8 +696,7 @@ pub(crate) fn c025_b067_bonus_grain(
         return 0;
     };
     let extra = u32::from(
-        !space_applied
-            && game.public.space_occupant_owner.get(&trigger_space) != Some(&owner_idx),
+        !space_applied && game.public.space_occupant_owner.get(&trigger_space) != Some(&owner_idx),
     );
     let accum_workers = game
         .count_player_workers_on_accumulation_spaces(owner_idx)
