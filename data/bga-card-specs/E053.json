@@ -113,8 +113,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "Cost 1 wood + 1 stone (base ledger still marks cost=unknown with cost_alternative='1 木, 1_石'), no prereqs, 1 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2700), and BGA reports (#168416, #198628): triggers on any wild boar gain outside harvest breeding phase; owner may immediately convert any subset of the newly gained boars at 4 food each (pre-existing boars excluded; converted boars bypass capacity). Implemented in src/cards/per_card/e053.rs and engine::place_animals via boars_gained_pending_convert and e053_boar_spear_offer."
+    "notes": "Cost 1 wood + 1 stone (base ledger still marks cost=unknown with cost_alternative='1 木, 1_石'), no prereqs, 1 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2700), and BGA reports (#168416, #198628): triggers on any wild boar gain outside harvest breeding phase; owner may immediately convert any subset of the newly gained boars at 4 food each (pre-existing boars excluded; converted boars bypass capacity). Implemented in src/cards/per_card/e053.rs and engine::place_animals via boars_gained_pending_convert and e053_boar_spear_offer. 2026-12-31 Web 実機検証: failed — Web が E053 の boar_spear_convert 決定（猪1頭→食料4）を描画できず、変換操作ができない"
   }
 }

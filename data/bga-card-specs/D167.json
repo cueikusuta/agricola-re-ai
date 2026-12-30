@@ -107,8 +107,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に木1獲得。収穫のないラウンドの終了時に、2頭以上所有する家畜1種のみ繁殖できる（通常の繁殖フェイズとは別扱い）。実装は main の共有ヘルパ（non_harvest_round_end_ops の breed_single_species_outside_phase / breeding::special_breed_one、A084/C084/D167 ファミリー）で行われ、ラウンド終了ディスパッチ（dispatch_round_end、収穫のないラウンドのみ）から発火する。出産は家畜の取得でもあるため A153/B154 の取得後ボーナスを再評価する（breeding::special_breed_one 経由の出産後に award_animal_acquisition_bonuses を呼ぶ）。種の選択は羊→猪→牛の固定順。テスト: tests/t_da381e3f_non_harvest_round_end.rs（D167 出産・収穫ラウンド不発火・A153 再評価）。"
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に木1獲得。収穫のないラウンドの終了時に、2頭以上所有する家畜1種のみ繁殖できる（通常の繁殖フェイズとは別扱い）。実装は main の共有ヘルパ（non_harvest_round_end_ops の breed_single_species_outside_phase / breeding::special_breed_one、A084/C084/D167 ファミリー）で行われ、ラウンド終了ディスパッチ（dispatch_round_end、収穫のないラウンドのみ）から発火する。出産は家畜の取得でもあるため A153/B154 の取得後ボーナスを再評価する（breeding::special_breed_one 経由の出産後に award_animal_acquisition_bonuses を呼ぶ）。種の選択は羊→猪→牛の固定順。テスト: tests/t_da381e3f_non_harvest_round_end.rs（D167 出産・収穫ラウンド不発火・A153 再評価）。 2026-12-31 Web 実機検証: passed (tests/e2e/d167-pure-breeder.test.cjs)."
   }
 }

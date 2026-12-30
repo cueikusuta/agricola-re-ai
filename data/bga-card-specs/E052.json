@@ -119,8 +119,8 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "notes": "Cost 1 reed + (1 wood OR 1 clay), 1 printed point. Each room built places 1 food per room on the card; each feeding phase grants food equal to the food on the card. Verified against the third-party BGA wiki; bonus points are processed by the card effect.",
-    "web_test_status": "not_run",
+    "notes": "Cost 1 reed + (1 wood OR 1 clay), 1 printed point. Each room built places 1 food per room on the card; each feeding phase grants food equal to the food on the card. Verified against the third-party BGA wiki; bonus points are processed by the card effect. 2026-12-31 Web 実機検証: failed — E052の支払い選択（1葦＋木1またはレンガ1）がWebフォームになく、PlayMinorはchoice requiredで拒否される",
+    "web_test_status": "failed",
     "simulator_test_status": "passed"
   }
 }
