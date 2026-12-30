@@ -715,12 +715,13 @@ pub(crate) mod tests {
         let loaded = Game::load_json(&saved).expect("load_json succeeds");
         assert_eq!(loaded.state_hash(), game.state_hash(), "load preserves hash");
         assert_eq!(loaded.save_json().expect("resave"), saved);
-        let replayed = Game::replay_with_setup_and_start_player(
+        let replayed = Game::replay_with_setup_and_start_player_inner(
             game.config.clone(),
             (*game.card_set).clone(),
             game.log.initial_hands.clone(),
             game.log.initial_start_player_override,
             &game.log.events,
+            game.has_pending(),
         )
         .expect("event replay succeeds");
         assert_eq!(replayed.state_hash(), game.state_hash(), "replay preserves hash");
@@ -965,6 +966,7 @@ pub(crate) mod tests {
         assert_eq!(stored_pairs(&game), vec![(Good::Reed, Good::Stone)]);
 
         // Second renovation claims Reed+Stone -> storage pruned.
+        game.public.used.retain(|s| *s != Space::HouseRedevelopment);
         let Transition::Paused(_) = renovate(&mut game, 2) else {
             panic!("seat 2 renovation must offer second claim");
         };
