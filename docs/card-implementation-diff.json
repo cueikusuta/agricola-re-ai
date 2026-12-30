@@ -16720,7 +16720,7 @@
       ],
       "implemented": true,
       "files": [
-        "src/cards/per_card/B103.rs"
+        "src/cards/per_card/b103.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
