@@ -93,9 +93,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
-    "web_test_status": "not_run",
-    "simulator_test_status": "not_run",
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Resolved via Lookout 2016 Appendix p.11, Compendium v4.1, and BGA wiki (?p=2821). At end_scoring, gain 1 bonus point per base scoring category at the maximum of 4 points across the exact 8 max-4 categories (fields, pastures, grain, vegetables, sheep, boar, cattle, fenced_stables). Uncapped categories (rooms, people, cards) and bonus points from other cards do not count. Vocabulary (end_scoring + gain_points + custom count max_scoring_categories_count) and Rust implementation (ScoreBonusRule::CategoriesAtMaxFour in src/cards/mod.rs & src/cards/band_d.rs with unit tests) both match without approximation."
   }
 }

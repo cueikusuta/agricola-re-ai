@@ -1192,42 +1192,89 @@ pub(crate) mod tests {
 
     #[test]
     fn b088_a152_night_school_fires_d081() {
-        let mut game = scenario_game_with_cards(&["A152", ID], &["D081"], &[]);
+        let pool = card_set_for_game(4, true);
+        let mut definitions = Vec::new();
+        let mut hands = vec![Vec::new(); 4];
+        for id in ["A152", ID, "D081"] {
+            definitions.push(
+                pool.definition(id)
+                    .unwrap_or_else(|| panic!("{id} must be in the 4-player card pool"))
+                    .clone(),
+            );
+            hands[0].push(id.to_owned());
+        }
+        for seat in 0..4 {
+            let occ_have = if seat == 0 { 2 } else { 0 };
+            for index in occ_have..7 {
+                let id = format!("B088_A152_OCC_{seat}_{index}");
+                definitions.push(inert_card(id.clone(), CardKind::Occupation));
+                hands[seat].push(id);
+            }
+            let min_have = if seat == 0 { 1 } else { 0 };
+            for index in min_have..7 {
+                let id = format!("B088_A152_MIN_{seat}_{index}");
+                definitions.push(inert_card(id.clone(), CardKind::MinorImprovement));
+                hands[seat].push(id);
+            }
+        }
+        let set = CardSet { definitions };
+        set.validate(4).expect("4-player A152/B088/D081 set validates");
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 152,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("4-player A152/B088/D081 game setup");
         let config = game.config.clone();
         let cards = game.card_set.as_ref().clone();
-        let hands = game.log.initial_hands.clone();
-        assert_eq!(
-            work(
-                &mut game,
-                Space::Lessons,
+        let initial_hands = game.log.initial_hands.clone();
+        // Round 1: seat 0 plays A152 (free) and gathers 3 wood.
+        for space in [
+            Space::Lessons,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+        ] {
+            let detail = if space == Space::Lessons {
                 Detail::PlayOccupation {
                     card_id: "A152".into(),
-                },
-            ),
-            Transition::Completed
-        );
-        work(&mut game, Space::ClayPit, Detail::None);
-        work(&mut game, Space::Forest, Detail::None);
-        work(&mut game, Space::ReedBank, Detail::None);
-        work(
-            &mut game,
+                }
+            } else {
+                Detail::None
+            };
+            assert_eq!(work(&mut game, space, detail), Transition::Completed);
+        }
+        assert_eq!(game.public.round, 2);
+        // Round 2: nobody uses Lessons; seat 0 plays D081 (1 wood) and takes 3 more wood (total 5).
+        for space in [
             Space::MeetingPlace,
-            Detail::PlayMinor {
-                card_id: "D081".into(),
-            },
-        );
-        work(&mut game, Space::ClayPit, Detail::None);
-        work(&mut game, Space::Forest, Detail::None);
-        work(&mut game, Space::ReedBank, Detail::None);
-        work(&mut game, Space::Forest, Detail::None);
-        work(&mut game, Space::ClayPit, Detail::None);
-        work(&mut game, Space::DayLaborer, Detail::None);
-        work(&mut game, Space::ReedBank, Detail::None);
-        work(&mut game, Space::DayLaborer, Detail::None);
-        work(&mut game, Space::ClayPit, Detail::None);
-        work(&mut game, Space::GrainSeeds, Detail::None);
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::Copse,
+            Space::Grove,
+        ] {
+            let detail = if space == Space::MeetingPlace {
+                Detail::PlayMinor {
+                    card_id: "D081".into(),
+                }
+            } else {
+                Detail::None
+            };
+            assert_eq!(work(&mut game, space, detail), Transition::Completed);
+        }
         assert!(matches!(
-            work(&mut game, Space::ReedBank, Detail::None),
+            work(&mut game, Space::Hollow, Detail::None),
             Transition::Paused(_)
         ));
         let choice = choose_b088(&game);
@@ -1238,22 +1285,24 @@ pub(crate) mod tests {
         assert!(is_night_school_b088_fences(game.pending().unwrap()));
         assert_eq!(game.public.players[0].house, House::Clay);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 5);
         assert_eq!(
             game.resolve_pending_and_resume(PendingResolution::GrantedAction {
                 detail: Some(Detail::Fence {
-                    pastures: vec![vec![13, 14]],
+                    pastures: vec![vec![14]],
                 }),
             })
             .unwrap(),
             Transition::Completed
         );
-        assert_eq!(game.public.players[0].fences.len(), 6);
+        assert_eq!(game.public.players[0].fences.len(), 4);
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
-        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.round, 3);
         let replay = Game::replay_with_setup_and_start_player(
             config,
             cards,
-            hands,
+            initial_hands,
             Some(0),
             &game.log.events,
         )

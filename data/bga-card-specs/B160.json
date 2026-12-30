@@ -97,7 +97,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "On play: gain grain 1. End of work phase: Forest/Clay Pit/Reed Field all occupied => gain grain 1. bga_checked is third-party BGA wiki cross-check, not official Lookout verification. Both halves are implemented behind a MinimumPlayers(4) guard: the on-play gain with the existing OnPlayGain variant and the end-of-work-phase gain with the dedicated EndOfWorkPhaseGainIfSpacesOccupied variant fired for every player once the round's worker quota is filled (EventKind::WorkPhaseEnd, tests/b_ch01_remaining_effects.rs)."
   }

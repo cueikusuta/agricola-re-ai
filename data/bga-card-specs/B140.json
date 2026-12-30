@@ -98,7 +98,7 @@
     "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=8093, BGA wiki)",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Trigger after_work_phase (B117/E026). Rule semantics resolved via Compendium v4.1, PlayAgricola id=8093, and BGA wiki (?p=3117). 2026-12-27 (Issue #3713 / #3984): the predicate farmyard_goods_placed_this_phase is registered in docs/bga-card-effect-vocabulary.md and the engine tracker (Player::work_phase_farmyard_goods_placed, counted as a before/after diff of farmyard_goods_count on each worker-action commit) plus the end-of-work-phase gain EndOfWorkPhaseGainIfFarmyardGoodPlaced are implemented in src/cards/per_card/b140.rs with 15 tests. unresolved_fields cleared and implementation_status set to tested."
   }

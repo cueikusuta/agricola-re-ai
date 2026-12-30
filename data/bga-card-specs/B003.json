@@ -80,7 +80,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Draw 1 random occupation; play it for 2 food or pass it left; the card also passes left."
   }

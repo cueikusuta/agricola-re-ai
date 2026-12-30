@@ -746,67 +746,12 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     if !card_set.enabled() {
         return Ok(Transition::Completed);
     }
-    // B081 手引き車 (Handcart): before each work phase, take 1 building
-    // resource from at most 1 building-resource accumulation space whose own
-    // resource count meets 6 wood / 5 clay / 4 reed / 4 stone. This dedicated
-    // pass needs both `accumulations` and `space_extra_goods`, which the
-    // generic `DispatchContext` cannot borrow; `effect_condition_holds`
-    // returns false for the variant so the generic scan does not double-run
-    // it. Seat order is deterministic, and the optional choice follows the
-    // fixed policy documented on the variant.
+    // B081 手引き車 (Handcart): the optional work-phase-start accumulation
+    // take is offered through the resumable round-boundary channel
+    // (`round_boundary::start_opening_offers`) so the printed "may" is the
+    // owner's choice; `effect_condition_holds` returns false for the variant
+    // and the generic scan does not apply it.
     let player_count = players.len();
-    for p in players.iter_mut() {
-        let played = p.played_cards.clone();
-        for card_id in played {
-            let Some(def) = card_set.definition(&card_id) else {
-                continue;
-            };
-            for effect in &def.effects {
-                let CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
-                    wood_min,
-                    clay_min,
-                    reed_min,
-                    stone_min,
-                    take_amount,
-                } = effect
-                else {
-                    continue;
-                };
-                let thresholds = [
-                    (Good::Wood, *wood_min),
-                    (Good::Clay, *clay_min),
-                    (Good::Reed, *reed_min),
-                    (Good::Stone, *stone_min),
-                ];
-                let Some((space, good, amount)) =
-                    crate::space_accum::select_threshold_building_resource_space(
-                        accumulations,
-                        space_extra_goods,
-                        player_count,
-                        &thresholds,
-                        *take_amount,
-                    )
-                else {
-                    continue;
-                };
-                consume_budget(event_budget)?;
-                let limit = card_use_limits
-                    .get(card_id.as_str())
-                    .copied()
-                    .unwrap_or(u32::MAX);
-                check_card_use(card_uses, &card_id, EventKind::WorkPhaseStart, limit)?;
-                crate::space_accum::take_building_resource_from_accumulation_maps(
-                    accumulations,
-                    space_extra_goods,
-                    player_count,
-                    &mut p.supply,
-                    space,
-                    good,
-                    amount,
-                )?;
-            }
-        }
-    }
     let all_players = players.to_vec();
     let actor = all_players[0].id;
     let trigger = boundary_trigger(EventKind::WorkPhaseStart, used_spaces, revealed_round_cards);

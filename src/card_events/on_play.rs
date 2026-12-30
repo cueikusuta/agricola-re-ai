@@ -822,13 +822,48 @@ pub fn handle_moonshine(
     }
     occupations.sort();
     let chosen = occupations.remove(0);
+    resolve_moonshine_occupation(ctx, &chosen, food_cost, num_players, decision)
+}
+
+/// B003 Web choice: resolve the Moonshine decision for the occupation the
+/// pending decision revealed. The card must still be an occupation in the
+/// owner's hand.
+pub fn handle_moonshine_chosen(
+    ctx: &mut DispatchContext<'_>,
+    chosen: &str,
+    food_cost: u32,
+    num_players: usize,
+    decision: MoonshineDecision,
+) -> Result<EffectResult, String> {
+    let actor = ctx.actor;
+    let held = ctx.cards.hands[actor].iter().any(|id| {
+        id == chosen
+            && ctx
+                .card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+    });
+    if !held {
+        return Err("the drawn Moonshine occupation is no longer in hand".into());
+    }
+    resolve_moonshine_occupation(ctx, chosen, food_cost, num_players, decision)
+}
+
+fn resolve_moonshine_occupation(
+    ctx: &mut DispatchContext<'_>,
+    chosen: &str,
+    food_cost: u32,
+    num_players: usize,
+    decision: MoonshineDecision,
+) -> Result<EffectResult, String> {
+    let actor = ctx.actor;
     // 2. Price only the chosen occupation. Passing it is not a play.
     let payment = if matches!(decision, MoonshineDecision::Pass) {
         None
     } else {
         let card = ctx
             .card_set
-            .definition(&chosen)
+            .definition(chosen)
             .ok_or("unknown occupation")?;
         match crate::cards::payer_before_card_cost(
             &ctx.card_set.definitions,
@@ -858,7 +893,7 @@ pub fn handle_moonshine(
     if let Some(supply) = payment {
         // Zone move: hand -> played (2016 Lookout p.6), then apply the played
         // card's own Before-phase effects and points.
-        crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
+        crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, chosen)
             .map_err(|e| e.to_string())?;
         ctx.player.supply = supply;
         let accumulations = &mut *ctx.card_accumulations;
@@ -867,7 +902,7 @@ pub fn handle_moonshine(
         crate::cards::apply_on_play_with_receipts(
             ctx.card_set,
             ctx.player,
-            &chosen,
+            chosen,
             Some(round),
             |recipient, good, amount| {
                 if good == Good::Grain {
@@ -884,12 +919,7 @@ pub fn handle_moonshine(
             },
         )?;
         let prior_grain = ctx.player.supply.grain;
-        crate::cards::apply_player_count_play_gains(
-            ctx.card_set,
-            ctx.player,
-            &chosen,
-            num_players,
-        )?;
+        crate::cards::apply_player_count_play_gains(ctx.card_set, ctx.player, chosen, num_players)?;
         let grain = ctx.player.supply.grain.saturating_sub(prior_grain);
         settle_grain_receipt(
             ctx.player,
@@ -899,7 +929,7 @@ pub fn handle_moonshine(
             grain,
             crate::trigger_phase::GainSource::CardEffect,
         )?;
-        if let Some(card) = ctx.card_set.definition(&chosen) {
+        if let Some(card) = ctx.card_set.definition(chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
         }
     } else {
@@ -910,7 +940,7 @@ pub fn handle_moonshine(
             // Canonical zone move: hand -> left neighbour's hand (Issue #266).
             // Fail-closed: a card that vanished from the hand errors instead of
             // being silently dropped.
-            crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, &chosen)
+            crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, chosen)
                 .map_err(|e| e.to_string())?;
         }
     }
@@ -1040,21 +1070,50 @@ pub(super) fn handle_on_play_gain_or_exchange_animal(
     pay_amount: u32,
     animal: &Animal,
 ) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    if p.supply.get(*pay_good) >= pay_amount {
-        p.supply.pay(*pay_good, pay_amount)?;
-        let plan = auto_animal_plan(p, *animal, 1);
-        crate::engine::place_animals(p, &plan, 1, &ctx.card_set.definitions)
+    let exchange = ctx.player.supply.get(*pay_good) >= pay_amount;
+    apply_gain_or_exchange_animal(
+        ctx.player,
+        *gain_good,
+        gain_amount,
+        *pay_good,
+        pay_amount,
+        *animal,
+        &ctx.card_set.definitions,
+        exchange,
+    )?;
+    Ok(EffectResult::Resolved)
+}
+
+/// B009 むち Web choice: apply the owner's explicit gain-or-exchange answer.
+/// Exchange is refused when the payment stock is short.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_gain_or_exchange_animal(
+    player: &mut Player,
+    gain_good: Good,
+    gain_amount: u32,
+    pay_good: Good,
+    pay_amount: u32,
+    animal: Animal,
+    definitions: &[crate::cards::CardDefinition],
+    exchange: bool,
+) -> Result<(), String> {
+    if exchange {
+        if player.supply.get(pay_good) < pay_amount {
+            return Err("not enough to exchange for the animal".into());
+        }
+        player.supply.pay(pay_good, pay_amount)?;
+        let plan = auto_animal_plan(player, animal, 1);
+        crate::engine::place_animals(player, &plan, 1, definitions)
             .map_err(|e| format!("on-play animal placement failed: {e}"))?;
     } else {
-        let next = p
+        let next = player
             .supply
-            .get(*gain_good)
+            .get(gain_good)
             .checked_add(gain_amount)
             .ok_or("on-play gain overflow")?;
-        p.supply.set(*gain_good, next);
+        player.supply.set(gain_good, next);
     }
-    Ok(EffectResult::Resolved)
+    Ok(())
 }
 
 /// Reusable `on_play` + `predicate: round_in` handler.

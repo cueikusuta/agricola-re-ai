@@ -543,6 +543,10 @@ impl Game {
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        // D095 site manager purchase offered by an occupation
+                        // played through B003 Moonshine suspends the answer's
+                        // post-work chain the same way.
+                        || matches!(&decision.kind, PendingKind::SiteManagerPurchase { .. })
                         || (decision.context.get("site_manager_oven_purchase").is_some()
                             && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                         // A granted or discounted minor oven (A095, E130) pauses
@@ -1138,11 +1142,14 @@ impl Game {
                 Transition::Paused(Box::new(next.clone()))
             }));
         }
-        if matches!(transition, Transition::Completed)
-            && manual_harvest
-            && HARVEST_ROUNDS.contains(&self.public.round)
-        {
-            return self.open_night_school_harvest();
+        if matches!(transition, Transition::Completed) {
+            if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
+                return self.open_night_school_harvest();
+            }
+            self.finish_night_school_round()?;
+            if let Some(pending) = self.pending() {
+                return Ok(Transition::Paused(Box::new(pending.clone())));
+            }
         }
         Ok(transition)
     }

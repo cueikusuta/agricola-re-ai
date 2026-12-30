@@ -1087,6 +1087,11 @@ if(decision.type==="sow_one_field"){
   const decline=document.createElement("button");decline.type="button";decline.id="b014Decline";decline.textContent="建てない";
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b014_build:false});
   $("actions").append(decline);
+ }else if(decision.type==="b014_discard"){
+  $("notice").textContent=cardLabel("B014")+"：石の家ではないため、ラウンド12の部屋建設予約を破棄します。";
+  const discard=document.createElement("button");discard.type="button";discard.id="b014Discard";discard.textContent="予約を破棄する";
+  discard.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b014_discard:true});
+  $("actions").append(discard);
  }else if(decision.type==="d069_purchase"){
  $("notice").textContent=`小温室：食料${decision.cost}を支払って予約野菜1を購入できます。`;
  const buy=document.createElement("button");buy.type="button";
@@ -1781,6 +1786,37 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c143_buy:buy});
    $("actions").append(b);
   }
+ }else if(decision.type==="b070_crop_purchase"){
+  const gain=(decision.receive?.grain??0)>0?"小麦1":"野菜1";
+  const cost=decision.give?.food??0;
+  $("notice").textContent=`新規購入：食料${cost}を払って${gain}を購入できます。`;
+  for(const [id,label,buy] of [["b070Buy","購入する",true],["b070Decline","辞退する",false]]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b070_buy:buy});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="b081_accumulation_take"){
+  $("notice").textContent="手引き車：条件を満たした累積スペースから建設資材を1つ取得できます。";
+  for(const option of decision.options||[]){
+   const b=document.createElement("button");b.type="button";b.id="b081Take_"+option.space;
+   b.textContent=(names[option.space]??option.space)+"から"+(goods[option.good]??option.good)+option.amount;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b081_space:option.space});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b081Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b081_space:null});
+  $("actions").append(decline);
+ }else if(decision.type==="b089_stable_build"){
+  $("notice").textContent=`馬手：木材${decision.wood_cost}を払って厩を1軒建てられます。`;
+  for(const cell of decision.cells||[]){
+   const b=document.createElement("button");b.type="button";b.id=`b089Build_${cell}`;
+   b.textContent=`畑${cell+1}に厩を建てる`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b089_cell:cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b089Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b089_cell:null});
+  $("actions").append(decline);
  }else if(decision.type==="e027_after_harvest_food_deposit"){
   $("notice").textContent="貯金箱：食料1をこのカードの上に置くことができます。";
   for(const [id,label,deposit] of [["e027Deposit","食料1を置く",true],["e027Decline","辞退する",false]]){
@@ -1900,6 +1936,20 @@ if(decision.type==="sow_one_field"){
   $("notice").textContent=freePlow?name+"：無料で畑を1枚耕すか、辞退してください。":"種子図鑑：食料1を払って畑1枚を耕すか、支払わずに辞退してください。";
   const b=document.createElement("button");b.id="paidPlowDecision";b.textContent=name+"：畑を選ぶ";b.onclick=openPaidPlow;
   $("actions").append(b);
+ }else if(decision.type==="b003_moonshine"){
+  $("notice").textContent=cardLabel("B003")+"：職業「"+cardLabel(decision.occupation)+"」を食料"+decision.food_cost+"を払って出すか、左隣に渡すかを選んでください。";
+  const pay=document.createElement("button");pay.type="button";pay.id="b003Pay";pay.textContent="食料"+decision.food_cost+"を払って出す";pay.disabled=!decision.can_pay;
+  pay.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"pay"});
+  const pass=document.createElement("button");pass.type="button";pass.id="b003Pass";pass.textContent="左隣に渡す";
+  pass.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"pass"});
+  $("actions").append(pay,pass);
+ }else if(decision.type==="b009_choice"){
+  $("notice").textContent=cardLabel("B009")+"："+(goods[decision.gain_good]||decision.gain_good)+decision.gain_amount+"を得るか、"+(goods[decision.pay_good]||decision.pay_good)+decision.pay_amount+"を払って"+(animals[decision.animal]||decision.animal)+"1を得るかを選んでください。";
+  const gain=document.createElement("button");gain.type="button";gain.id="b009Gain";gain.textContent=(goods[decision.gain_good]||decision.gain_good)+decision.gain_amount+"を得る";
+  gain.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"gain"});
+  const swap=document.createElement("button");swap.type="button";swap.id="b009Exchange";swap.textContent=(goods[decision.pay_good]||decision.pay_good)+decision.pay_amount+"を払って"+(animals[decision.animal]||decision.animal)+"1を得る";swap.disabled=!decision.can_exchange;
+  swap.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"exchange"});
+  $("actions").append(gain,swap);
  }else if(decision.type==="b027_workshop"){
   const choose=option=>request("/api/decision",{decision_id:decision.decision_id,option});
   decision.options.forEach((item,index)=>{
@@ -1968,6 +2018,8 @@ if(decision.type==="sow_one_field"){
    ? `${(goods[decision.receive_good]||decision.receive_good)}${decision.receive_amount}を得る`
    : decision.action==="optional_food_per_person_and_good"
    ? `家族1人につき食料${decision.food_per_person}と${(goods[decision.bonus_good]||decision.bonus_good)}${decision.bonus_amount}を得る`
+   : decision.action==="buy_bonus_point"
+   ? `ボーナス${decision.points}点を得る`
    : `次の${decision.rounds}ラウンドのラウンドスペースに食料1を置く`;
   const extra=decision.action==="after_fence_build_exchange"?"（ストックの柵"+decision.fence_amount+"本も支払います）":"";
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って"+effect+"ことができます。"+extra+"適用するか、辞退してください。";
@@ -2010,6 +2062,13 @@ if(decision.type==="sow_one_field"){
  const gain=decision.receive.map(([g,n])=>(goods[g]??g)+n).join("・");
  $("notice").textContent=`わら粘土：${pay}を払って${gain}と交換できます。`;
  for(const [id,label,confirmed] of [["a076Accept","交換する",true],["a076Decline","辞退する",false]]){
+  const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+  $("actions").append(b);
+ }
+}else if(decision.type==="b085_center_stable"){
+ $("notice").textContent="作手：2×2の畑の中心に厩を1軒建てられます（ゲーム中1度）。";
+ for(const [id,label,confirmed] of [["b085Accept","中心に厩を建てる",true],["b085Decline","辞退する",false]]){
   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
   $("actions").append(b);
@@ -2240,6 +2299,7 @@ const explicitMinorPayments={
  B043:["木2","レンガ2"],
  B044:["木1","レンガ1"],
  B046:["木3","レンガ2"],
+ B065:["木2","レンガ2","石2"],
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"]
 };
@@ -3139,10 +3199,13 @@ function attachFarmPicker(space,a020=false,playerProjection=null){
 function sourceField(){
 select("動物の場所","sourceType",[["Pet","家"],["Pasture","牧場"],["Stable","厩"]]);add("牧場ID / 厩マス（家なら不要）","sourceIndex","number",0);
 }
-function arrangeFields(){add("各牧場の家畜（例：0:猪:2;1:なし:0）","arrPastures","text","","全牧場を列挙する");add("厩の家畜（例：3:羊,6:猪）","arrStables","text");select("家に置く1匹","arrPet",[["none","なし"]].concat(Object.entries(animals)));}
+function arrangePlayer(){return ((state.harvest?.preview||state.public)?.players?.[0])||{};}
+function arrangeFields(){add("各牧場の家畜（例：0:猪:2;1:なし:0）","arrPastures","text","","全牧場を列挙する");add("厩の家畜（例：3:羊,6:猪）","arrStables","text");select("家に置く1匹","arrPet",[["none","なし"]].concat(Object.entries(animals)));for(const holding of (arrangePlayer().card_animal_holdings||[])){add(cardLabel(holding.card_id)+" のカード上の家畜（例：羊,猪 / 空欄で全て降ろす）","arrCard_"+holding.card_id,"text",(holding.animals||[]).join(","));}}
 function getArrangement(){
 const pasture=val("arrPastures").split(";").map(x=>x.trim()).filter(Boolean).map(x=>{const [id,animal,quantity]=x.split(":");return [Number(id),animal==="none"||animal==="なし"?null:animalId(animal),Number(quantity)];});
-const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(animal)]);return {pasture,stables,pet:val("arrPet")==="none"?null:val("arrPet")};}
+const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(animal)]);
+const cards=(arrangePlayer().card_animal_holdings||[]).map(holding=>{const field=$("arrCard_"+holding.card_id);const list=field?String(field.value||"").split(/[,\s、]+/).map(x=>x.trim()).filter(Boolean).map(animalId):(holding.animals||[]);return {card_id:holding.card_id,animals:list};});
+return {pasture,stables,pet:val("arrPet")==="none"?null:val("arrPet"),cards};}
 function openFree(){
 openEditor("任意の操作","ワーカーを使わない操作です。","free",null);
 const fh=state.free_action_hints;if(fh){const p=document.createElement("p");p.className="minor";const crops=fh.convertible_crops.filter(x=>x[1]>0).map(x=>goods[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));const cook=fh.cookable_animals.map(x=>animals[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));p.textContent="通常のフリーアクションで変換可能: "+(crops.concat(cook).join("、")||"なし")+"（工房加工は収穫時の給餌で指定します）";$("fields").append(p);}
@@ -3264,6 +3327,10 @@ if(state.feeding_hints?.a118_wood_buys>0){
  select("樹木庭師：食料1で木材を買う数（最大"+maxBuys+"）","a118WoodBuys",Array.from({length:maxBuys+1},(_,i)=>[String(i),i===0?"買わない":"食料"+i+"で木材"+i]),"0");
 }
 if(state.feeding_hints?.a059_exchange_mandatory){const note=document.createElement("p");note.textContent="じゃがいも畝立て機：野菜4以上なので、野菜1を食料6に必ず交換します。";$("fields").append(note);}
+const a166=state.feeding_hints?.a166_cattle_buy_options??[];
+if(a166.length){
+ select("草干し：収穫前に牛1を買う（食料"+(state.feeding_hints?.a166_cattle_buy_cost??0)+"）","a166Buy",[["","買わない"],...a166.map((option,index)=>[String(index),option.label])],"");
+}
 const smuggler=owner.played_cards?.includes("E142")&&!owner.c108_next_harvest_skip?.armed;
 if(smuggler){
  const options=[["","交換しない"],["wood_for_grain","木材1 → 小麦1"],["grain_for_stone","小麦1 → 石材1"]];
@@ -3350,8 +3417,9 @@ const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
 if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
+const a166Buy=$("a166Buy")?.value??"";
 const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{})}};
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
