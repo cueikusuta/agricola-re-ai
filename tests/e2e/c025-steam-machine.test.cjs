@@ -121,7 +121,7 @@ test("C025: Steam Machine bakes explicit allocation on last accumulation space a
   const snapshot = exchanged.view.harvest ? exchanged.view.harvest.preview : exchanged.view.public;
   assert.equal(snapshot.players[0].supply.grain, before.supply.grain - 2);
   assert.equal(snapshot.players[0].supply.food, before.supply.food + 7);
-  assert.equal(snapshot.players[0].bonus_points, before.bonus_points + 1);
+  assert.equal(snapshot.players[0].bonus_points, (before.bonus_points ?? 0) + 1);
 
   const settled = exchanged.view.harvest
     ? await finishHarvest(api, exchanged.view)
