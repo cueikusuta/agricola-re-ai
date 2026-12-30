@@ -1,0 +1,102 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {driveUntil, finishHarvest, playMinor, playOccupation, saveReload, setupOccupation, start} =
+  require("./support/verify-batch7.cjs");
+const {openHarvestEditor, confirmHarvestUi} = require("./support/verify-batch15.cjs");
+
+const CARD = "D061";
+const setup = "E2E_SETUP_D061";
+const owner = v => v.public.players[0];
+const quiet = v => {
+  const space = ["reed_bank", "clay_pit", "forest", "grain_seeds", "western_quarry", "eastern_quarry"]
+    .find(id => v.legal.includes(id));
+  return space ? [space, "None"] : null;
+};
+const ready = (v, space) => v.public.active_player === 0 && v.public.workers_placed[0] === 0 &&
+  v.legal.includes(space) && !v.decision && !v.harvest;
+const fieldCrop = (p, cell) => p.farm[cell].tile.Field?.crop;
+const countGrain = p => p.farm.filter(c => c.tile.Field?.crop === "grain" && c.tile.Field.remaining > 0).length;
+
+for (const positive of [true, false]) {
+  test("D061: real Web " + (positive ? "three grain fields grants two food" : "two grain and one vegetable field grants zero") +
+    " before feeding, ordinary harvest and replay", {timeout: 360000}, async t => {
+    // Only supply setup; all three fields are plowed and sown via actual UI.
+    const ctx = await start(t, {players: 2, cardIds: [CARD, setup],
+      definitions: {[setup]: setupOccupation(setup, {food: 30, grain: 3, vegetable: 1})}});
+    let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
+    view = await playOccupation(ctx, setup);
+    view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place"), quiet);
+    const beforePlay = {...owner(view).supply};
+    const meetingFood = view.public.accumulations.meeting_place ?? 0;
+    view = await playMinor(ctx, CARD);
+    assert.ok(owner(view).played_cards.includes(CARD));
+    assert.equal(owner(view).supply.food, beforePlay.food + meetingFood, "no immediate card food");
+    assert.equal(countGrain(owner(view)), 0);
+
+    const cells = [];
+    for (let i = 0; i < 3; i++) {
+      view = await driveUntil(ctx.api, view, v => ready(v, "farmland") &&
+        (v.detail_hints?.farmland?.plow_cells ?? []).length > 0, quiet);
+      const cell = view.detail_hints.farmland.plow_cells[0];
+      assert.ok(!cells.includes(cell));
+      await ctx.reload();
+      await ctx.openSpace("farmland");
+      await ctx.page.locator("#cell").fill(String(cell));
+      const plowed = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+      assert.equal(plowed.ok, true, plowed.text);
+      view = plowed.view;
+      assert.ok(owner(view).farm[cell].tile.Field);
+      cells.push(cell);
+    }
+    assert.equal(cells.length, 3);
+    view = await driveUntil(ctx.api, view, v => ready(v, "grain_utilization"), quiet);
+    const grainBefore = owner(view).supply.grain;
+    const vegBefore = owner(view).supply.vegetable;
+    await ctx.reload();
+    await ctx.openSpace("grain_utilization");
+    await ctx.page.locator("#plants").fill(cells.map((cell, i) => cell + ":" +
+      (!positive && i === 2 ? "野菜" : "小麦")).join(","));
+    const sown = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+    assert.equal(sown.ok, true, sown.text);
+    view = sown.view;
+    assert.equal(countGrain(owner(view)), positive ? 3 : 2);
+    assert.equal(fieldCrop(owner(view), cells[2]), positive ? "grain" : "vegetable");
+    assert.equal(owner(view).supply.grain, grainBefore - (positive ? 3 : 2));
+    assert.equal(owner(view).supply.vegetable, vegBefore - (positive ? 0 : 1));
+
+    // Next harvest from ordinary non-food actions; preview shows the actual
+    // pre-feeding food gain, not a later guessed public delta.
+    for (let i = 0; i < 120 && !view.harvest; i++) {
+      assert.equal(view.decision, null);
+      assert.equal(view.public.finished, false);
+      const action = quiet(view);
+      assert.ok(action);
+      view = await ctx.api("/api/play", {space: action[0], detail: action[1]});
+    }
+    assert.equal(view.harvest?.phase, "feeding");
+    assert.equal(countGrain(owner(view)), positive ? 3 : 2);
+    const preview = view.harvest.preview.players[0];
+    const expected = positive ? 2 : 0;
+    assert.equal(preview.supply.food - owner(view).supply.food, expected,
+      "D061 counts standing grain fields at start of harvest, not vegetables");
+    assert.equal(view.harvest.preview.players[1].supply.food - view.public.players[1].supply.food, 0,
+      "the other seat does not get D061 food");
+    const owed = preview.family * 2;
+    assert.ok(preview.supply.food >= owed);
+    await openHarvestEditor(ctx.page);
+    const fed = await confirmHarvestUi(ctx.page);
+    assert.equal(fed.ok, true, fed.text);
+    const completed = await finishHarvest(ctx.api, fed.view);
+    assert.equal(completed.harvest ?? null, null);
+    assert.equal(owner(completed).supply.food, preview.supply.food - owed,
+      "received food is available for this same harvest's feeding");
+    const raw = JSON.parse((await ctx.api("/api/save", {})).save_text);
+    assert.ok(raw.game.log.integrity_hash);
+    await saveReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public));
+    const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
+    assert.equal(after.game.log.integrity_hash, raw.game.log.integrity_hash);
+    assert.deepEqual(ctx.errors, []);
+  });
+}

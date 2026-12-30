@@ -8,7 +8,6 @@ const {
 
 test("C104: Collector's private action space lets the owner pick distinct goods in the Web", {
   timeout: 240000,
-  todo: "C104 Collector's owner-only action space is usable only with the default goods mask; the Web exposes no picker for choosing 6/7/8/9 distinct goods and the detail hints contain no options.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C104",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});

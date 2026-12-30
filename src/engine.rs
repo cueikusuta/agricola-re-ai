@@ -3014,6 +3014,125 @@ impl Game {
         Ok(())
     }
 
+    /// C103 青果商 (Green Grocer): each work-phase start offers the owner
+    /// exactly one of the six printed exchanges, or a decline. Options the
+    /// owner cannot pay, or whose received animals have no legal home, are
+    /// omitted from the offer.
+    pub(crate) fn offer_work_phase_start_choose_exchange(&mut self) -> Result<()> {
+        if self.public.finished || self.pending.is_some() || !self.card_set.enabled() {
+            return Ok(());
+        }
+        let count = self.public.players.len();
+        for offset in 0..count {
+            let seat = (self.public.start_player + offset) % count;
+            if !self.public.players[seat]
+                .played_cards
+                .iter()
+                .any(|id| id == "C103")
+            {
+                continue;
+            }
+            let Some(def) = self.card_set.definition("C103") else {
+                continue;
+            };
+            let mut available = Vec::new();
+            for effect in &def.effects {
+                let crate::cards::CardEffect::StartRoundChooseExchange { options } = effect else {
+                    continue;
+                };
+                for (index, option) in options.iter().enumerate() {
+                    let player = &self.public.players[seat];
+                    if option
+                        .give
+                        .iter()
+                        .any(|(good, amount)| player.supply.get(*good) < *amount)
+                        || option
+                            .give_animals
+                            .iter()
+                            .any(|(animal, amount)| player.animal_count(*animal) < *amount)
+                    {
+                        continue;
+                    }
+                    let mut trial = player.clone();
+                    let mut legal = true;
+                    for (good, amount) in &option.give {
+                        if trial.supply.pay(*good, *amount).is_err() {
+                            legal = false;
+                            break;
+                        }
+                    }
+                    if legal {
+                        for (animal, amount) in &option.give_animals {
+                            if crate::field_sow_occ_ops::remove_animals_from_any_location(
+                                &mut trial, *animal, *amount,
+                            )
+                            .is_err()
+                            {
+                                legal = false;
+                                break;
+                            }
+                        }
+                    }
+                    if legal {
+                        for (animal, amount) in &option.receive_animals {
+                            let plan =
+                                crate::card_events::auto_animal_plan(&trial, *animal, *amount);
+                            if plan.discard > 0
+                                || place_animals(
+                                    &mut trial,
+                                    &plan,
+                                    *amount,
+                                    &self.card_set.definitions,
+                                )
+                                .is_err()
+                            {
+                                legal = false;
+                                break;
+                            }
+                        }
+                    }
+                    if legal {
+                        available.push(serde_json::json!({
+                            "index": index,
+                            "give": option.give,
+                            "give_animals": option.give_animals,
+                            "receive": option.receive,
+                            "receive_animals": option.receive_animals,
+                        }));
+                    }
+                }
+            }
+            if available.is_empty() {
+                continue;
+            }
+            let decision_id = self.next_decision_id;
+            self.next_decision_id = self
+                .next_decision_id
+                .checked_add(1)
+                .ok_or("decision ID overflow")?;
+            let payload = serde_json::json!({
+                "type": "c103_round_start_exchange",
+                "card": "C103",
+                "owner": seat,
+                "options": available,
+            });
+            let mut pending = crate::pending::PendingDecision::new(
+                decision_id,
+                seat,
+                crate::pending::PendingKind::Custom {
+                    source_card: "C103".into(),
+                    payload: payload.clone(),
+                },
+                self.state_hash(),
+                payload,
+            );
+            pending.continuation = crate::pending::Continuation::RoundSpace;
+            self.pending = Some(pending);
+            return Ok(());
+        }
+        Ok(())
+    }
+
     /// C125 夜間労働者: apply an accepted night placement — move the space's
     /// whole accumulation into the owner's personal supply and place one
     /// person there against the normal worker quota. The printed text has
@@ -4760,6 +4879,12 @@ impl Game {
                         || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
                         || pending.d115_sow_options().is_some()
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::MajorOrMinorImprovementAction { source_card, .. }
+                                    if source_card == "C096"
+                            ))
                         || (pending.player == 0
                             && matches!(
                                 &pending.kind,
