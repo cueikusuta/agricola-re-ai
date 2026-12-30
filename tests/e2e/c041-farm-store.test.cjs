@@ -3,13 +3,12 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  confirmHarvestUi, driveUntil, openHarvestEditor, playMinor, playOccupation, reachFeeding,
-  safe, saveReload, setupOccupation, start,
+  confirmHarvestUi, driveUntil, finishHarvest, openHarvestEditor, playMinor, playOccupation,
+  reachFeeding, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch15.cjs");
 
 test("C041: Farm Store offers to exchange 1 food for 2 different resources or 1 vegetable after feeding", {
   timeout: 240000,
-  todo: "after the Web feeding submission the C041 optional spend_resource offer is not presented; the response returns decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C041", {food: 20, wood: 4, clay: 4});
   const ctx = await start(t, {
@@ -26,6 +25,7 @@ test("C041: Farm Store offers to exchange 1 food for 2 different resources or 1 
   assert.ok(view.public.players[0].played_cards.includes("C041"));
 
   view = await reachFeeding(api, view, safe);
+  const meals = view.feeding_hints.owed_food;
   await openHarvestEditor(page);
   const confirmed = await confirmHarvestUi(page);
   assert.equal(confirmed.ok, true, confirmed.text);
@@ -43,8 +43,10 @@ test("C041: Farm Store offers to exchange 1 food for 2 different resources or 1 
   ]);
   assert.equal(response.ok(), true, await response.text());
   view = await response.json();
+  assert.equal(view.decision, null, "the C041 decision is settled");
+  view = await finishHarvest(api, view);
   const after = view.public.players[0];
-  assert.equal(after.supply.food, before.supply.food - 1, "1 food is paid");
+  assert.equal(after.supply.food, before.supply.food - meals - 1, "1 food is paid after the meals");
   assert.equal(after.supply.wood, before.supply.wood + 1, "1 wood is gained");
   assert.equal(after.supply.clay, before.supply.clay + 1, "1 clay is gained");
 

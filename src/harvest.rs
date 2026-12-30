@@ -504,6 +504,12 @@ impl HarvestReplanContinuation {
             .get(player)
             .map_or(&[], |plan| &plan.e112_leave_crop_fields)
     }
+
+    pub(crate) fn set_spend_choice(&mut self, player: usize, card_id: &str, index: usize) {
+        if let Some(plan) = self.feeding.get_mut(player) {
+            plan.spend_choices.insert(card_id.to_string(), index);
+        }
+    }
 }
 
 /// Find the playable one-exchange field rule on this specific source card.

@@ -100,7 +100,7 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Confirmed via Compendium v4.1: pay 1 grain on own turn to use the space right neighbor just used (cannot target empty accumulation space; no explicit per-round cap). Kept needs_resolution due to missing turn-history predicate."
   }
