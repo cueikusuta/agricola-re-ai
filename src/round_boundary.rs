@@ -774,9 +774,6 @@ pub(crate) fn resolve_opening_offer(
         let grain = receive.grain;
         let food_cost = give.food;
         let player = &mut game.public.players[offer.player];
-        if !player.played_cards.iter().any(|id| id == "B070") {
-            return Err("stale B070 purchase".into());
-        }
         // An earlier accepted purchase of the same round can leave the
         // later printed offer unaffordable; treat it as declined.
         if matches!(&resolution, RoundBoundaryResolution::AcceptExchange)
