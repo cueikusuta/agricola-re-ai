@@ -101,7 +101,7 @@ fn game_with_d165_played() -> Game {
 }
 
 /// Advance with neutral filler placements until `target_round` starts.
-fn advance_to_round(game: &mut Game, target_round: u32) {
+fn advance_to_round(game: &mut Game, target_round: u8) {
     while game.public.round < target_round {
         let legal = game.legal_spaces();
         let filler = [Space::DayLaborer, Space::Fishing, Space::ClayPit]
