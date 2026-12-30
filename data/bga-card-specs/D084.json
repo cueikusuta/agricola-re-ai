@@ -103,7 +103,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Gain 1 sheep on play; each feeding phase may turn 1 vegetable into an animal of a type already owned."
   }
