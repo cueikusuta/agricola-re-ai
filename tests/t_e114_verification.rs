@@ -75,6 +75,17 @@ fn seat_act(game: &mut Game, seat: usize, space: Space, detail: Detail) {
         .expect("canonical seat action");
 }
 
+/// Take a neutral, never grain/vegetable-producing action on `seat`'s turn.
+fn seat_idle(game: &mut Game, seat: usize) {
+    advance_until(game, seat);
+    let space = idle_space(game);
+    game.apply(Action {
+        space,
+        detail: Detail::None,
+    })
+    .expect("neutral seat action");
+}
+
 fn free_stable_cells(game: &Game, seat: usize, count: usize) -> Vec<usize> {
     let cells: Vec<usize> = game.public.players[seat]
         .farm
@@ -194,8 +205,7 @@ fn e114_preexisting_two_stables_are_not_retroactive_and_third_grants_vegetable()
 
     // Two ordinary Forest actions fund the first two stables BEFORE E114 is played.
     seat_act(&mut game, 0, Space::Forest, Detail::None);
-    let neutral = idle_space(&game);
-    seat_act(&mut game, 0, neutral, Detail::None);
+    seat_idle(&mut game, 0);
     seat_act(&mut game, 0, Space::Forest, Detail::None);
     build_stables(&mut game, 0, vec![cells[0], cells[1]]);
     assert_eq!(game.public.players[0].occupied_stables(), 2);
