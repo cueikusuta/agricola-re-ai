@@ -25,6 +25,7 @@ test("B152: Junior Artist moves the Day Laborer worker to Lessons for E145 with 
   view = await driveUntil(api, view,
     v => v.legal.includes("day_laborer") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
+  const workersBefore = view.public.workers_placed[0];
   view = await api("/api/play", {space: "day_laborer", detail: "None"});
   assert.equal(view.decision?.type, "b152_junior_artist", "B152 offers the optional move");
   assert.equal(view.decision?.source_card, "B152");
@@ -46,8 +47,12 @@ test("B152: Junior Artist moves the Day Laborer worker to Lessons for E145 with 
   assert.equal(after.supply.clay, clayBefore * 2, "E145 doubles the chosen clay stock");
   assert.equal(after.supply.food, before.supply.food - 2,
     "the 1-food move and 1-food Lessons fee are paid");
-  assert.equal(accepted.view.public.workers_placed[0], view.public.workers_placed[0],
-    "the Day Laborer worker is moved instead of placing another");
+  assert.equal(accepted.view.public.workers_placed[0], workersBefore + 1,
+    "the same worker is committed on the target space");
+  assert.ok(accepted.view.public.used.includes("lessons"),
+    "the moved worker finishes on Lessons");
+  assert.ok(!accepted.view.public.used.includes("day_laborer"),
+    "Day Laborer is vacated by the move");
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("E145"));
     assert.equal(loaded.public.players[0].supply.clay, after.supply.clay);
@@ -73,6 +78,7 @@ test("B152: declining leaves the Day Laborer worker, food, and hand untouched", 
   view = await driveUntil(api, view,
     v => v.legal.includes("day_laborer") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
+  const workersBefore = view.public.workers_placed[0];
   view = await api("/api/play", {space: "day_laborer", detail: "None"});
   assert.equal(view.decision?.type, "b152_junior_artist");
   const before = view.public.players[0];
@@ -83,6 +89,9 @@ test("B152: declining leaves the Day Laborer worker, food, and hand untouched", 
   assert.equal(after.supply.food, before.supply.food, "declining pays no move or lesson cost");
   assert.equal(after.supply.clay, before.supply.clay);
   assert.ok(!after.played_cards.includes("E145"));
-  assert.equal(declined.view.public.workers_placed[0], view.public.workers_placed[0]);
+  assert.equal(declined.view.public.workers_placed[0], workersBefore + 1);
+  assert.ok(declined.view.public.used.includes("day_laborer"),
+    "declining leaves the worker on Day Laborer");
+  assert.ok(!declined.view.public.used.includes("lessons"));
   assert.deepEqual(errors, []);
 });

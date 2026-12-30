@@ -25,13 +25,14 @@ test("B150: Large-Scale Farmer moves the same worker to Major Improvement and th
   view = await driveUntil(api, view,
     v => v.legal.includes("major_improvement") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
+  const workersBefore = view.public.workers_placed[0];
   view = await api("/api/play", {
     space: "major_improvement",
     detail: {Buy: {improvement: "fireplace2", instant_bake: 0}},
   });
   assert.equal(view.decision?.type, "b150_move_to_other", "B150 offers moving to Farm Expansion");
   assert.equal(view.decision?.source_card, "B150");
-  assert.deepEqual(view.decision?.other_space, "farm_expansion");
+  assert.equal(view.decision?.other_space, "farm_expansion");
   const before = view.public.players[0];
   const roomsBefore = before.farm.filter(cell => cell.tile === "Room").length;
   assert.equal(roomsBefore, 2, "the starting farm has two rooms");
@@ -45,9 +46,13 @@ test("B150: Large-Scale Farmer moves the same worker to Major Improvement and th
   assert.equal(after.farm[2].tile, "Room", "the second room is legal next to the new room");
   assert.equal(after.farm.filter(cell => cell.tile === "Room").length, 4);
   assert.equal(after.supply.food, before.supply.food - 1, "the 1-food move cost is paid");
-  assert.equal(accepted.view.public.workers_placed[0], view.public.workers_placed[0],
-    "the same worker moves instead of placing another");
-  assert.equal(accepted.view.decision, undefined, "the B150 follow-up is resolved");
+  assert.equal(accepted.view.public.workers_placed[0], workersBefore + 1,
+    "the same worker is committed on the target space");
+  assert.ok(accepted.view.public.used.includes("farm_expansion"),
+    "the moved worker finishes on Farm Expansion");
+  assert.ok(!accepted.view.public.used.includes("major_improvement"),
+    "Major Improvement is vacated by the move");
+  assert.equal(accepted.view.decision, null, "the B150 follow-up is resolved");
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].farm.filter(cell => cell.tile === "Room").length, 4);
     assert.equal(loaded.public.players[0].supply.food, after.supply.food);
@@ -73,6 +78,7 @@ test("B150: declining keeps the worker on Major Improvement without paying the m
   view = await driveUntil(api, view,
     v => v.legal.includes("major_improvement") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quiet, 400);
+  const workersBefore = view.public.workers_placed[0];
   view = await api("/api/play", {
     space: "major_improvement",
     detail: {Buy: {improvement: "fireplace2", instant_bake: 0}},
@@ -86,6 +92,9 @@ test("B150: declining keeps the worker on Major Improvement without paying the m
   const after = declined.view.public.players[0];
   assert.equal(after.farm.filter(cell => cell.tile === "Room").length, roomsBefore);
   assert.equal(after.supply.food, before.supply.food, "declining does not pay the move food");
-  assert.equal(declined.view.public.workers_placed[0], view.public.workers_placed[0]);
+  assert.equal(declined.view.public.workers_placed[0], workersBefore + 1);
+  assert.ok(declined.view.public.used.includes("major_improvement"),
+    "declining leaves the worker on Major Improvement");
+  assert.ok(!declined.view.public.used.includes("farm_expansion"));
   assert.deepEqual(errors, []);
 });
