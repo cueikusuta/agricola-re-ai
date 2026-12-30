@@ -4485,11 +4485,7 @@ impl Game {
         // occupation cost or on-play effects are applied. Answering resumes
         // the stored BeforeWork action; non-Web paths retain the established
         // post-play offer path.
-        let web_play = next
-            .public
-            .card_uses_game
-            .remove("B109_WEB_PLAY")
-            .is_some();
+        let web_play = next.public.card_uses_game.remove("B109_WEB_PLAY").is_some();
         if web_play && player == 0 && next.pending.is_none() {
             let new_occupation = match &action.detail {
                 Detail::PlayOccupation { card_id }
