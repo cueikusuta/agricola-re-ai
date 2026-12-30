@@ -141,6 +141,7 @@ mod tests {
                 "D094-second-person-build-room-first-at-meeting-place-no-effect",
                 "D094-first-person-build-room-no-effect",
                 "D094-third-person-build-room-no-effect",
+                "D094-second-person-build-stable-only-no-effect",
             ]
         );
     }
@@ -264,6 +265,27 @@ mod tests {
             },
         })
         .unwrap_or_else(|error| panic!("the 2nd placement (build room) must succeed: {error}"));
+    }
+
+    /// Seat 0's 2nd placement this round: the Farm Expansion space, but building
+    /// ONLY a stable (no room). This is the "Build Stables" action, NOT the
+    /// "Build Rooms" action, so it must NOT trigger the D094 recall.
+    fn place_second_on_build_stable_only(game: &mut Game) {
+        game.public.active_player = 0;
+        let cell = game
+            .detail_hints(Space::FarmExpansion)
+            .stable_cells
+            .first()
+            .copied()
+            .expect("a Build Rooms stable site must be available");
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![],
+                stables: vec![cell],
+            },
+        })
+        .unwrap_or_else(|error| panic!("the 2nd placement (build stable only) must succeed: {error}"));
     }
 
     /// Contract case D094-second-person-build-room-returns-first: the 2nd
@@ -399,6 +421,75 @@ mod tests {
         assert!(
             !game.public.card_uses.contains_key(&cap_key()),
             "the forbidden recall must not consume the round cap"
+        );
+    }
+
+    /// P1 boundary (card-acceptance-policy.md §0/§2.4): building ONLY a stable
+    /// on the Farm Expansion space with the 2nd worker must NOT trigger the
+    /// recall. The printed text ("部屋の建設" = room construction) and the
+    /// official wording ("use a 'Build Rooms' action") require an actual room;
+    /// the Build Stables action is distinct from the Build Rooms action.
+    #[test]
+    fn d094_second_worker_builds_only_stable_is_a_no_op() {
+        let mut game = setup();
+        // 1st worker on Forest (a legal non-Meeting-Place space, so a buggy
+        // broad trigger would wrongly return it).
+        place_first_on_forest(&mut game);
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert!(game.public.used.contains(&Space::Forest));
+
+        place_second_on_build_stable_only(&mut game);
+
+        assert_eq!(
+            game.public.players[0].occupied_stables(),
+            1,
+            "the stable must still be built"
+        );
+        assert_eq!(
+            game.public.workers_placed[0],
+            2,
+            "no worker is returned when only a stable is built"
+        );
+        assert!(
+            game.public.used.contains(&Space::Forest),
+            "the 1st worker stays on Forest (no recall)"
+        );
+        assert!(
+            !game.public.card_uses.contains_key(&cap_key()),
+            "building only a stable must not fire the recall"
+        );
+    }
+
+    /// Contract case D094-third-person-build-room-no-effect: the 3rd worker
+    /// placed this round (worker_ordinal == 3) builds a room but must NOT
+    /// trigger the recall, which is gated to exactly the 2nd placement.
+    #[test]
+    fn d094_third_worker_on_build_room_is_a_no_op() {
+        let mut game = setup();
+        // Give seat 0 a third family member/worker so a 3rd placement is legal
+        // this round (work_quota[0] <= family is a validated invariant).
+        game.public.players[0].family = 3;
+        game.public.work_quota[0] = 3;
+        place_first_on_forest(&mut game);
+        game.public.active_player = 0;
+        place(&mut game, Space::ReedBank);
+        assert_eq!(game.public.workers_placed[0], 2);
+
+        place_second_on_build_room(&mut game);
+
+        assert_eq!(
+            game.public.players[0].rooms(),
+            3,
+            "the room must still be built"
+        );
+        assert_eq!(
+            game.public.workers_placed[0],
+            3,
+            "the 3rd worker is not returned (effect is gated to the 2nd)"
+        );
+        assert!(
+            !game.public.card_uses.contains_key(&cap_key()),
+            "no return effect fires for the 3rd person"
         );
     }
 }
