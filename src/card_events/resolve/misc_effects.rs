@@ -194,6 +194,12 @@ pub(super) fn resolve_misc_effects(
                 handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?
             }
         }
+        // B053 彫刻学科: the optional exchange is offered by the resumable
+        // round-end queue (`returning_home::scheduled_round_end_effects`),
+        // so the non-pausing scan stays a no-op.
+        CardEffect::NonHarvestRoundEndChooseExchange { .. } if card_id == "B053" => {
+            EffectResult::Resolved
+        }
         CardEffect::NonHarvestRoundEndChooseExchange { options } => {
             handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
         }
