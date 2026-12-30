@@ -10972,19 +10972,15 @@ impl Session {
                 },
                 None => Detail::PlayOccupation { card_id },
             };
+            let work_input = json!({
+                "space": serde_json::to_value(action.space).map_err(|e| e.to_string())?,
+                "detail": serde_json::to_value(&detail).map_err(|e| e.to_string())?,
+            });
             let mut next = self.clone();
-            let mut game = *prior;
-            let transition = game.apply_with_decisions(Action {
-                space: action.space,
-                detail,
-            })?;
-            next.game = game;
+            next.game = *prior;
             next.pending = None;
-            if let Transition::Paused(_) = transition {
-                next.bind_stage_id();
-            } else {
-                next.advance_cpu()?;
-            }
+            next.stage_human_work(&work_input)?;
+            next.advance_cpu()?;
             *self = next;
             return Ok(());
         }
