@@ -72,7 +72,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "While the Grain Seeds action space is occupied, each time you use the Farmland action space, you may plow 1 additional field. Trigger space corrected from Cultivation to Farmland to match the ledger card_text and the BGA wiki page (?p=3167), which both name the Farmland space; the extra plow is optional."
   }
