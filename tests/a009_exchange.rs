@@ -1,6 +1,6 @@
 use agricola_re_ai::cards::{can_play, card_set_for_game, CardKind};
-use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{cell_edges, Animal, Config, Game, Pasture, Space, Tile};
+use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
+use agricola_re_ai::model::{Animal, Config, Game, Space};
 
 fn start(quantity: u32) -> Game {
     let players = 2;
@@ -29,33 +29,83 @@ fn start(quantity: u32) -> Game {
         seat,
     )
     .unwrap();
-    for _ in 1..4 {
-        for space in [
-            Space::Forest,
-            Space::ReedBank,
-            Space::ClayPit,
-            Space::DayLaborer,
-        ] {
-            game.apply(Action {
+    let take = |g: &mut Game, target, detail| {
+        for _ in 0..48 {
+            let legal = g.legal_spaces();
+            if g.public.active_player == 0 && legal.contains(&target) {
+                g.apply(Action {
+                    space: target,
+                    detail,
+                })
+                .unwrap();
+                return;
+            }
+            let space = [
+                Space::Fishing,
+                Space::DayLaborer,
+                Space::ReedBank,
+                Space::GrainSeeds,
+                Space::ClayPit,
+            ]
+            .into_iter()
+            .find(|s| legal.contains(s))
+            .unwrap();
+            g.apply(Action {
                 space,
                 detail: Detail::None,
             })
             .unwrap();
         }
-    }
-    let player = &mut game.public.players[0];
-    player.pet = Some(Animal::Boar);
-    player.fences.extend(cell_edges(3));
-    player.farm[3].tile = Tile::Pasture { id: 0 };
-    player.pastures.push(Pasture {
-        id: 0,
-        cells: vec![3],
-        animal: Some(Animal::Sheep),
-        quantity,
-    });
+        panic!("could not reach {target:?}");
+    };
+    take(&mut game, Space::Forest, Detail::None);
+    take(&mut game, Space::ClayPit, Detail::None);
+    take(&mut game, Space::Forest, Detail::None);
+    take(
+        &mut game,
+        Space::Fencing,
+        Detail::Fence {
+            pastures: vec![vec![14]],
+        },
+    );
+    take(
+        &mut game,
+        Space::PigMarket,
+        Detail::Animals(AnimalPlan {
+            animal: Animal::Boar,
+            pet: true,
+            discard: 0,
+            cook: 0,
+            to_cards: vec![],
+            to_pastures: vec![],
+            to_stables: vec![],
+        }),
+    );
+    let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+    take(
+        &mut game,
+        Space::SheepMarket,
+        Detail::Animals(AnimalPlan {
+            animal: Animal::Sheep,
+            pet: false,
+            discard: sheep - quantity,
+            cook: 0,
+            to_cards: vec![],
+            to_pastures: vec![(0, quantity)],
+            to_stables: vec![],
+        }),
+    );
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.active_player, 0);
+    let player = &game.public.players[0];
     let set = card_set_for_game(2, true);
     let card = set.definition("A009").unwrap();
-    assert_eq!(can_play(&set, card, player, 4, 0), quantity == 1);
+    let offered = can_play(&set, card, player, game.public.round, 0);
+    assert_eq!(offered, quantity == 1);
     assert_eq!(player.animal_count(Animal::Sheep), quantity);
     game.validate().unwrap();
     game
