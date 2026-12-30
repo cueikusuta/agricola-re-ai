@@ -2135,9 +2135,14 @@ impl Game {
             .as_ref()
             .ok_or("missing Straw Hat placement ordinal")?
             .ordinal;
-        let owns_source = self.public.round_placement_history.records.iter().rev().find(|r| {
-            r.player == player && r.currently_occupies(source)
-        }).is_some_and(|r| r.player_ordinal == ordinal);
+        let owns_source = self
+            .public
+            .round_placement_history
+            .records
+            .iter()
+            .rev()
+            .find(|r| r.player == player && r.currently_occupies(source))
+            .is_some_and(|r| r.player_ordinal == ordinal);
         if !owns_source
             || self.public.space_occupant_owner.get(&source) != Some(&player)
             || self.public.space_occupancy_ledger.occupant_count(source) != 1
@@ -2153,7 +2158,9 @@ impl Game {
                 ignore_occupancy: false,
             },
         )?;
-        self.public.space_occupancy_ledger.move_latest_worker(source, target, player);
+        self.public
+            .space_occupancy_ledger
+            .move_latest_worker(source, target, player);
         if self.public.space_occupancy_ledger.occupant_count(target) != 1
             || self.public.space_occupant_owner.get(&target) != Some(&player)
             || !self.public.round_placement_history.records.iter().any(|r| {
