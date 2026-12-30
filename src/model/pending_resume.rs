@@ -1805,6 +1805,193 @@ impl Game {
         Ok(())
     }
 
+    /// B003 密造酒 (Moonshine): apply the owner's explicit choice for the
+    /// drawn occupation. `pay` spends the printed 2 food to play the
+    /// occupation immediately; `pass` hands it to the left neighbour.
+    fn apply_b003_moonshine(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("B003 decision payload missing".into());
+        };
+        if offer.get("type").and_then(serde_json::Value::as_str) != Some("b003_moonshine") {
+            return Err("B003 decision payload missing".into());
+        }
+        let Some(fields) = payload.as_object() else {
+            return Err("B003 answer must be an object".into());
+        };
+        if fields.len() != 2
+            || fields.get("type").and_then(serde_json::Value::as_str) != Some("b003_moonshine")
+        {
+            return Err("invalid B003 answer fields".into());
+        }
+        let decision = match fields.get("choice").and_then(serde_json::Value::as_str) {
+            Some("pay") => crate::card_events::MoonshineDecision::Pay,
+            Some("pass") => crate::card_events::MoonshineDecision::Pass,
+            _ => {
+                return Err("choose whether to pay for the drawn occupation or pass it left".into())
+            }
+        };
+        let chosen = offer
+            .get("occupation")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("B003 decision occupation missing")?
+            .to_owned();
+        let food_cost = offer
+            .get("food_cost")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or("B003 decision food cost missing")? as u32;
+        let actor = pending.player;
+        let num_players = self.public.players.len();
+        let mut slot = None;
+        let continuation = pending.continuation.clone();
+        let mut ctx = crate::card_events::DispatchContext {
+            card_set: &self.card_set,
+            player: &mut self.public.players[actor],
+            card_accumulations: &mut self.public.card_accumulations,
+            cards: &mut self.cards,
+            improvement_market: &mut self.public.improvement_market,
+            delayed_well: &mut self.delayed_well,
+            round: self.public.round,
+            start_player: self.public.start_player,
+            used_spaces: &self.public.used,
+            accumulations: Some(&mut self.public.accumulations),
+            well_food_schedule: Some(&mut self.public.well_food_schedule),
+            animal_accumulations: Some(&self.public.animal_accumulations),
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: num_players,
+            event_budget: &mut self.event_budget,
+            card_uses: &mut self.public.card_uses,
+            card_uses_game: &mut self.public.card_uses_game,
+            card_use_limits: &self.card_use_limits,
+            pending: &mut slot,
+            actor,
+            card_owner: actor,
+            beneficiary: actor,
+            pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
+        };
+        crate::card_events::handle_moonshine_chosen(
+            &mut ctx,
+            &chosen,
+            food_cost,
+            num_players,
+            decision,
+        )?;
+        let mut child = slot;
+        if child.is_none()
+            && self.public.players[pending.player]
+                .played_cards
+                .iter()
+                .any(|id| id == &chosen)
+            && self.card_set.definition(&chosen).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
+                })
+            })
+        {
+            let options = self.site_manager_options(pending.player)?;
+            if !options.is_empty() {
+                child = Some(PendingDecision::new(
+                    0,
+                    pending.player,
+                    PendingKind::SiteManagerPurchase { options },
+                    String::new(),
+                    serde_json::json!({"phase": "After"}),
+                ));
+            }
+        }
+        let mut move_ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        crate::card_zones::handle_post_play_destination(
+            &mut move_ctx,
+            &self.card_set,
+            pending.player,
+            "B003",
+            num_players,
+        )?;
+        if let Some(mut child) = child {
+            let id = self.next_decision_id;
+            self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+            child.id = id;
+            child.state_hash_before = self.state_hash();
+            child.continuation = continuation;
+            self.pending = Some(child);
+        }
+        Ok(())
+    }
+
+    /// B009 むち (Beating Rod): apply the owner's gain-or-exchange answer.
+    fn apply_b009_choice(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("B009 decision payload missing".into());
+        };
+        if offer.get("type").and_then(serde_json::Value::as_str) != Some("b009_choice") {
+            return Err("B009 decision payload missing".into());
+        }
+        let Some(fields) = payload.as_object() else {
+            return Err("B009 answer must be an object".into());
+        };
+        if fields.len() != 2
+            || fields.get("type").and_then(serde_json::Value::as_str) != Some("b009_choice")
+        {
+            return Err("invalid B009 answer fields".into());
+        }
+        let exchange = match fields.get("choice").and_then(serde_json::Value::as_str) {
+            Some("exchange") => true,
+            Some("gain") => false,
+            _ => return Err("choose gain or exchange for the beating rod".into()),
+        };
+        let gain_good: crate::model::Good = serde_json::from_value(offer["gain_good"].clone())
+            .map_err(|_| "B009 gain good missing")?;
+        let gain_amount = offer["gain_amount"]
+            .as_u64()
+            .ok_or("B009 gain amount missing")? as u32;
+        let pay_good: crate::model::Good = serde_json::from_value(offer["pay_good"].clone())
+            .map_err(|_| "B009 pay good missing")?;
+        let pay_amount = offer["pay_amount"]
+            .as_u64()
+            .ok_or("B009 pay amount missing")? as u32;
+        let animal: crate::model::Animal =
+            serde_json::from_value(offer["animal"].clone()).map_err(|_| "B009 animal missing")?;
+        crate::card_events::apply_gain_or_exchange_animal(
+            &mut self.public.players[pending.player],
+            gain_good,
+            gain_amount,
+            pay_good,
+            pay_amount,
+            animal,
+            &self.card_set.definitions,
+            exchange,
+        )?;
+        let player_count = self.public.players.len();
+        let mut move_ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        crate::card_zones::handle_post_play_destination(
+            &mut move_ctx,
+            &self.card_set,
+            pending.player,
+            "B009",
+            player_count,
+        )?;
+        Ok(())
+    }
+
     fn apply_e106_emergency_seller(
         &mut self,
         pending: &PendingDecision,
@@ -3394,6 +3581,23 @@ impl Game {
                                 == Some("a027_oven_build")
                 ) {
                     return self.apply_a027_oven_build(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "B003"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("b003_moonshine")
+                ) {
+                    return self.apply_b003_moonshine(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "B009"
+                            && p.get("type").and_then(|v| v.as_str()) == Some("b009_choice")
+                ) {
+                    return self.apply_b009_choice(pending, payload);
                 }
                 if matches!(
                     &pending.kind,
@@ -5803,6 +6007,13 @@ impl Game {
                         .is_some_and(crate::on_play_real_actions::is_dwelling_plan)
                 {
                     return crate::on_play_real_actions::finish_dwelling_plan(
+                        self,
+                        pending.player,
+                        choice,
+                    );
+                }
+                if source_card == "B001" {
+                    return crate::on_play_real_actions::finish_b001_upscale_lifestyle(
                         self,
                         pending.player,
                         choice,
