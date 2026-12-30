@@ -124,7 +124,7 @@ fn b167_play_offers_optional_pay_two_food_bundle() {
     use crate::engine::Detail;
     use crate::model::{Animal, Good};
 
-    let game = b167_actual_game(167);
+    let game = b167_actual_game(168);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     session
