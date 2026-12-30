@@ -15,7 +15,7 @@ const SETUP = "E2E_SETUP_D005";
 // explicitly played resource setup occupation, actual Plow and Sow actions.
 // No crop/hand/resource injection or pass-left state mutation.
 test("D005: only planted fields count, paid UI play and canonical left transfer", {timeout: 300000}, async t => {
-  const setup = setupOccupation(SETUP, {grain: 2, food: 32});
+  const setup = setupOccupation(SETUP, {grain: 2, food: 30});
   const ctx = await start(t, {
     players: 3, cardIds: ["D005", SETUP], definitions: {[SETUP]: setup},
   });

@@ -34,7 +34,7 @@ test("D094 Henpecked Husband: normal Web placements, paid rooms, retrieval and r
   await page.goto(BASE);
   await page.waitForFunction(() => !!state && !busy);
   const api = apiFor(page);
-  const setup = setupOccupation("E2E_SETUP_D094", {wood: 20, reed: 12, food: 40});
+  const setup = setupOccupation("E2E_SETUP_D094", {wood: 20, reed: 12, food: 30});
   let view = (await dealWithCards(api, {
     players: 2, cardIds: ["D094", setup.id], overrides: {[setup.id]: setup},
   })).view;
