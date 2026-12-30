@@ -418,7 +418,7 @@ pub(crate) mod tests {
         let mut game = game();
         let config = game.config.clone();
         let cards = game.card_set.as_ref().clone();
-        let hands = game.cards.hands.clone();
+        let hands = game.log.initial_hands.clone();
         for space in [
             Space::Forest,
             Space::DayLaborer,
@@ -459,7 +459,7 @@ pub(crate) mod tests {
             let replay = Game::replay_with_setup_and_start_player(
                 config.clone(),
                 cards.clone(),
-                Some(hands.clone()),
+                hands.clone(),
                 Some(0),
                 &resumed.log.events,
             )
@@ -473,7 +473,7 @@ pub(crate) mod tests {
         let mut game = reach_d097_offer(true, false);
         let config = game.config.clone();
         let cards = game.card_set.as_ref().clone();
-        let hands = game.cards.hands.clone();
+        let hands = game.log.initial_hands.clone();
         let wood_before = game.public.players[0].supply.get(Good::Wood);
         let reed_before = game.public.players[0].supply.get(Good::Reed);
         let clay_before = game.public.players[0].supply.get(Good::Clay);
@@ -524,7 +524,7 @@ pub(crate) mod tests {
             let replay = Game::replay_with_setup_and_start_player(
                 config.clone(),
                 cards.clone(),
-                Some(hands.clone()),
+                hands.clone(),
                 Some(0),
                 &resumed.log.events,
             )
@@ -582,7 +582,7 @@ pub(crate) mod tests {
             let mut game = reach_d097_offer(true, true);
             let config = game.config.clone();
             let cards = game.card_set.as_ref().clone();
-            let hands = game.cards.hands.clone();
+            let hands = game.log.initial_hands.clone();
             let wood_before = game.public.players[0].supply.get(Good::Wood);
             let choice = choose_b088(&game);
             assert!(matches!(
@@ -624,7 +624,7 @@ pub(crate) mod tests {
             let replay = Game::replay_with_setup_and_start_player(
                 config,
                 cards,
-                Some(hands),
+                hands,
                 Some(0),
                 &game.log.events,
             )

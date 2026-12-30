@@ -10611,6 +10611,17 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if crate::returning_home::is_night_school_b088_fences(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の成功者の柵の選択ではありません。".into());
+            }
+            let resolution = c016_answer(input, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(resolution)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if crate::cards::per_card_generated::e087::is_offer(pending)
             || crate::cards::per_card_generated::e087::is_order_offer(pending)
         {
@@ -11331,7 +11342,6 @@ impl Session {
             }
         };
 
-        let returning_home_b088 = crate::returning_home::is_night_school_b088_fences(pending);
         let paper_knife_sequence =
             crate::paper_knife::web_sequence_offer(&self.game, pending).is_some();
         let mut next = self.clone();
@@ -11346,7 +11356,7 @@ impl Session {
             }
         }
         finish_cpu_final_bonus(&mut next.game)?;
-        if !returning_home_b088 && next.game.has_pending() {
+        if next.game.has_pending() {
             next.bind_stage_id();
         } else {
             next.advance_cpu()?;
