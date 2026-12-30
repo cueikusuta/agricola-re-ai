@@ -11,7 +11,6 @@ const {drive, idleAction, playMinor, playOccupation, start} = require("./support
 // clay +2 and food +1 are applied without raising a decision.
 test("A076: Cob offers the optional 1 grain -> 2 clay + 1 food exchange at the work-phase start", {
   timeout: 180000,
-  skip: "A076 auto-applies the grain -> 2 clay + 1 food exchange at the work-phase start with no optional choice",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A076", {grain: 2, clay: 1});
   const ctx = await start(t, {cardIds: ["A076", "E2E_SETUP_A076"], definitions: {E2E_SETUP_A076: setup}});
@@ -26,12 +25,12 @@ test("A076: Cob offers the optional 1 grain -> 2 clay + 1 food exchange at the w
     view = await api("/api/play", {space: space[0], detail: space[1] ?? "None"});
   }
   assert.equal(view.public.round, 2, "the next work phase has started");
-  assert.equal(view.decision?.type, "returning_home_decision", "A076 must offer the optional work-phase-start exchange decision");
+  assert.equal(view.decision?.type, "a076_work_phase_start_exchange", "A076 must offer the optional work-phase-start exchange decision");
   const offered = view.public.players[0].supply;
   assert.equal(offered.grain, before.grain, "no grain is exchanged before the choice");
   assert.equal(offered.clay, before.clay, "no clay is gained before the choice");
   assert.equal(offered.food, before.food - 1, "only A076's 1-food play cost is paid");
-  view = await api("/api/decision", {decision_id: view.decision.decision_id, returning_home_response: 0});
+  view = await api("/api/decision", {decision_id: view.decision.decision_id, confirmed: true});
   const after = view.public.players[0].supply;
   assert.equal(after.grain, before.grain - 1, "the grain is spent upon accepting");
   assert.equal(after.clay, before.clay + 2, "the clay is gained upon accepting");

@@ -3387,6 +3387,48 @@ impl Game {
                     return Ok(());
                 }
                 if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("a076_work_phase_start_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let give: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("give")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid A076 give good: {e}"))?;
+                        let give_amount = pending
+                            .context
+                            .get("give_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(1) as u32;
+                        let receive: Vec<(Good, u32)> = serde_json::from_value(
+                            pending
+                                .context
+                                .get("receive")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid A076 receive goods: {e}"))?;
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(give, give_amount)?;
+                        for (good, amount) in receive {
+                            let next = player
+                                .supply
+                                .get(good)
+                                .checked_add(amount)
+                                .ok_or("resource overflow")?;
+                            player.supply.set(good, next);
+                        }
+                    }
+                    return Ok(());
+                }
+                if pending.context.get("type").and_then(|v| v.as_str())
                     == Some(crate::returning_home::RETURNING_HOME_DECISION_TYPE)
                 {
                     return crate::returning_home::apply_returning_home_resolution(

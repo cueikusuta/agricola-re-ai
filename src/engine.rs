@@ -2810,6 +2810,74 @@ impl Game {
         Ok(())
     }
 
+    /// A076 わら粘土 (Cob): each work-phase start offers the owner the printed
+    /// 1 grain -> 2 clay + 1 food exchange while they hold at least 1 clay and
+    /// 1 grain. The generic work-phase-start dispatch has no resolution
+    /// window, so the offer is raised here as its own pending decision.
+    pub(crate) fn offer_work_phase_start_optional_exchange(&mut self) -> Result<(), String> {
+        if self.public.finished || self.pending.is_some() || !self.card_set.enabled() {
+            return Ok(());
+        }
+        let count = self.public.players.len();
+        for offset in 0..count {
+            let seat = (self.public.start_player + offset) % count;
+            let played = self.public.players[seat].played_cards.clone();
+            for card_id in played {
+                if card_id != "A076" {
+                    continue;
+                }
+                let Some(def) = self.card_set.definition(&card_id) else {
+                    continue;
+                };
+                for effect in &def.effects {
+                    let crate::cards::CardEffect::WorkPhaseStartOptionalExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        require_good,
+                        require_amount,
+                    } = effect
+                    else {
+                        continue;
+                    };
+                    let supply = &self.public.players[seat].supply;
+                    if supply.get(*require_good) < *require_amount
+                        || supply.get(*give) < *give_amount
+                    {
+                        continue;
+                    }
+                    let decision_id = self.next_decision_id;
+                    self.next_decision_id = self
+                        .next_decision_id
+                        .checked_add(1)
+                        .ok_or("decision ID overflow")?;
+                    let payload = serde_json::json!({
+                        "type": "a076_work_phase_start_exchange",
+                        "card": card_id,
+                        "give": give,
+                        "give_amount": give_amount,
+                        "receive": receive,
+                        "owner": seat,
+                    });
+                    let mut pending = crate::pending::PendingDecision::new(
+                        decision_id,
+                        seat,
+                        crate::pending::PendingKind::Custom {
+                            source_card: card_id.clone(),
+                            payload: payload.clone(),
+                        },
+                        self.state_hash(),
+                        payload,
+                    );
+                    pending.continuation = crate::pending::Continuation::RoundSpace;
+                    self.pending = Some(pending);
+                    return Ok(());
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// C125 夜間労働者: apply an accepted night placement — move the space's
     /// whole accumulation into the owner's personal supply and place one
     /// person there against the normal worker quota. The printed text has
@@ -4460,7 +4528,57 @@ impl Game {
                         ))
                     // E082 不当利得: the optional post-Day-Laborer exchange is
                     // presented to the human owner.
-                    || (pending.player == 0 && pending.is_e082_exchange_offer()))
+                    || (pending.player == 0 && pending.is_e082_exchange_offer())
+                    // A086 調教師: the printed wood/grain on-play choice is
+                    // presented to the human instead of auto-granting wood.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::ChooseGain { source_card, .. }
+                                if source_card == "A086"
+                        ))
+                    // A082 労働証明書 / A093 ベッド造り: the optional after-worker
+                    // decisions stay open for the human owner.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { payload, .. }
+                                if matches!(
+                                    payload.get("type").and_then(serde_json::Value::as_str),
+                                    Some(
+                                        "after_worker_optional_take_building_resource"
+                                            | "optional_family_growth_after_room"
+                                    )
+                                )
+                        ))
+                    // A091 焼畑農家: the optional paid plow after a wood
+                    // accumulation space is the human's choice.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::PlowFields { source_card, .. }
+                                if source_card == "A091"
+                        ))
+                    // A092 養父母: the optional 1-food same-round adoption is
+                    // presented to the human owner.
+                    || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
+                    // A076 わら粘土: the optional work-phase-start exchange.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { payload, .. }
+                                if payload.get("type").and_then(serde_json::Value::as_str)
+                                    == Some("a076_work_phase_start_exchange")
+                        ))
+                    // A096 受注生産職人: the granted Minor Improvement action
+                    // from the play-time effect is queued as a round-space
+                    // reservation the human must answer.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::RoundSpace { entries, .. }
+                                if entries.iter().any(|entry| entry.card_id == "A096")
+                        )))
             {
                 return Ok(step);
             }

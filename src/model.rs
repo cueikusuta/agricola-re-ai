@@ -4239,6 +4239,12 @@ impl Game {
         if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
+        // A076 わら粘土: the optional work-phase-start exchange is an owner
+        // choice; headless callers resolve it with the confirm default.
+        self.offer_work_phase_start_optional_exchange()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
         // C125 夜間労働者 (Nightworker): at the start of each work phase the
         // owner may place one person on a building-material accumulation
         // space before the phase's regular placements. The offer is created
@@ -4263,6 +4269,15 @@ impl Game {
     ) -> Result<Transition, String> {
         use crate::cards::per_card_generated::c016;
         use crate::engine::Detail;
+        if pending.context.get("type").and_then(|value| value.as_str())
+            == Some("a076_work_phase_start_exchange")
+        {
+            self.offer_before_work_phase_placement()?;
+            return Ok(match self.pending.clone() {
+                Some(pending) => Transition::Paused(Box::new(pending)),
+                None => Transition::Completed,
+            });
+        }
         let player = pending.player;
         let before = &previous.public.players[player];
         let owner = &mut self.public.players[player];
