@@ -128,9 +128,17 @@ pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
         || matches!(
             &pending.kind,
             PendingKind::Custom { payload, .. }
-                if payload.get("type").and_then(serde_json::Value::as_str)
-                    == Some("a076_work_phase_start_exchange")
-        )
+                if matches!(
+                    payload.get("type").and_then(serde_json::Value::as_str),
+                    Some("a076_work_phase_start_exchange" | "c103_round_start_exchange")
+                )
+        ) && (pending.player == 0
+            || !matches!(
+                &pending.kind,
+                PendingKind::Custom { payload, .. }
+                    if payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("c103_round_start_exchange")
+            ))
 }
 
 /// Context type tag stored in `PendingDecision::context["type"]`.

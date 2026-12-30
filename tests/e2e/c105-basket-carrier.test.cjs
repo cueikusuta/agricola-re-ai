@@ -9,7 +9,6 @@ const {openHarvestEditor} = require("./support/verify-batch15.cjs");
 
 test("C105: Basket Carrier offers its once-per-harvest 2 food purchase in the Web harvest editor", {
   timeout: 240000,
-  todo: "C105 Basket Carrier's once-per-harvest purchase (pay 2 food for 1 wood, 1 reed, 1 grain) has no control in the Web harvest editor; the feeding editor labels list no Basket Carrier option.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C105",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});
