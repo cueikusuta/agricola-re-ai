@@ -2565,6 +2565,14 @@ if(space==="animal_market")select("家畜の種類","species",Object.entries(ani
 add("牧場への割り当て（例：0:2,1:3）","animalPastures");add("厩のマス（例：4,5）","animalStables");add("家に1匹置く","pet","checkbox",false);add("調理して食料にする数","cook","number",0);add("返す数","discard","number",0);break;
 case "lessons":case "extra_lessons":{
  const occupation=select("使う職業","occupation",choiceFrom(hints.occupations&&hints.occupations.length?hints.occupations:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation")),false));
+ // E139 ウサギ飼い: choose the single future round on which
+ // (target_round - current_round) food is reserved. No future round exists in
+ // round 14, so no choice is shown or sent there.
+ const e139Rounds=select("ウサギ飼い：食料を置くラウンド","e139Round",
+  Array.from({length:Math.max(0,14-state.public.round)},(_,i)=>
+   [String(state.public.round+i+1),"ラウンド"+(state.public.round+i+1)+"（食料"+(i+1)+"）"]));
+ const updateE139=()=>{e139Rounds.parentElement.hidden=state.public.round>=14||occupation.value!=="E139";};
+ occupation.addEventListener("change",updateE139);updateE139();
  const picks=document.createElement("fieldset");picks.id="a089Rounds";
  const legend=document.createElement("legend");legend.textContent="厩の予約（選ばなくても可・残り"+state.a089_free_stables+"軒）";picks.append(legend);
  for(const offset of [3,6,9]){
@@ -2805,6 +2813,11 @@ case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 return {"Animals":{animal:val("species"),to_pastures:pairs("animalPastures").map(([id,n])=>[Number(id),Number(n)]),to_stables:cells("animalStables"),pet:checked("pet"),cook:num("cook"),discard:num("discard")}};
 case "lessons":case "extra_lessons":{
  const card_id=val("occupation");
+ if(card_id==="E139"&&state.public.round<14){
+  const round=Number(val("e139Round"));
+  if(!(round>state.public.round&&round<=14))throw Error("将来のラウンドを選んでください。");
+  return {PlayOccupationWithRoundSpaces:{card_id,rounds:[round]}};
+ }
  if(card_id==="A089"){
   const rounds=Array.from($("a089Rounds").querySelectorAll("input:checked"),box=>Number(box.value));
   if(rounds.length>state.a089_free_stables)throw Error("予約できる厩の数を超えています。");
