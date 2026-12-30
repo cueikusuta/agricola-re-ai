@@ -36,10 +36,8 @@ UNHANDLED_ALLOWLIST = {
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
-    "a092_adopt_newborn": "existing custom pending without a Web view",
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
     "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
-    "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
     "before_work_phase_placement": "existing pending context without a Web view",
     "boar_spear_convert": "existing custom pending without a Web view",
@@ -55,7 +53,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "night_school_fireplace": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "night_school_site_manager": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "one_of": "E030 card effect JSON, not a pending decision payload",
-    "optional_family_growth_after_room": "existing custom pending without a Web view",
 }
 PENDING_KIND_ALLOWLIST = {
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
@@ -75,6 +72,7 @@ TRACKED_VIEWS = {"apiary_sow": "E023: allowlist removal owned by #4106"}
 PARTIAL_PENDING_KINDS = {
     "BuildStable": "player 0, D016 only; unresolved: A015, D089 (#3919, #3967)",
     "ChooseAnimalPlacement": "player 0, C147 amount=1 only; unresolved: A167 (#3920, #4081)",
+    "RenovationPayment": "ordinary=true path covered via renovate_offer_view; unresolved: ordinary=false payment choice",
 }
 
 CUSTOM_OP_ENUMS = (

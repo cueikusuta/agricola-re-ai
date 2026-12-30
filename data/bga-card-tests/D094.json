@@ -82,6 +82,26 @@
         "reason": "not the 2nd person this round (3rd person)"
       },
       "notes": "3rd person builds room -> no effect (must be exactly 2nd person)."
+    },
+    {
+      "id": "D094-second-person-build-stable-only-no-effect",
+      "scope": "effect_only",
+      "setup": {
+        "round": 3,
+        "people_placed": 1,
+        "first_person_at_meeting_place": false,
+        "rooms_before": 2
+      },
+      "action": {
+        "trigger": "after_room_construction",
+        "person_index": 1,
+        "action_type": "build_stable_only"
+      },
+      "expected": {
+        "first_person_returned_home": false,
+        "reason": "the 2nd person built only a stable, not a room (Build Stables != Build Rooms action)"
+      },
+      "notes": "2nd person builds only a stable on the Farm Expansion space -> no effect (printed 'room construction')."
     }
   ]
 }

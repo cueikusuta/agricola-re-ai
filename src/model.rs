@@ -3059,14 +3059,17 @@ impl Game {
         let mut legacy_owner = result.public.players.iter().position(|p| {
             p.alternative_action_rules.is_empty() && p.played_cards.iter().any(|id| id == "C140")
         });
+        let mut moonshine_seat = None;
         for index in 0..result.log.events.len() {
-            let moonshine = legacy_owner.filter(|&seat| {
-                replayed.cards.hands.get(seat).is_some_and(|hand| {
-                    hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
-                })
-            });
+            if moonshine_seat.is_none() {
+                moonshine_seat = legacy_owner.filter(|&seat| {
+                    replayed.cards.hands.get(seat).is_some_and(|hand| {
+                        hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
+                    })
+                });
+            }
             replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
-            if let Some(seat) = moonshine {
+            if let Some(seat) = moonshine_seat {
                 let owner = &mut replayed.public.players[seat];
                 if !replayed.cards.hands[seat].iter().any(|id| id == "B003")
                     && owner.played_cards.iter().any(|id| id == "C140")
@@ -3075,6 +3078,7 @@ impl Game {
                         .alternative_action_rules
                         .retain(|r| r.card_id != "C140");
                     legacy_owner = None;
+                    moonshine_seat = None;
                 }
             }
         }
@@ -4236,6 +4240,15 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
+        // A076 わら粘土: the optional work-phase-start exchange is an owner
+        // choice; headless callers resolve it with the confirm default. It is
+        // offered before the round-space reservation queue, matching the
+        // original work-phase-start dispatch order, so a due reservation can
+        // never swallow the offer.
+        self.offer_work_phase_start_optional_exchange()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
         if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
@@ -4263,6 +4276,18 @@ impl Game {
     ) -> Result<Transition, String> {
         use crate::cards::per_card_generated::c016;
         use crate::engine::Detail;
+        if pending.context.get("type").and_then(|value| value.as_str())
+            == Some("a076_work_phase_start_exchange")
+        {
+            if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
+                return Ok(Transition::Paused(pending));
+            }
+            self.offer_before_work_phase_placement()?;
+            return Ok(match self.pending.clone() {
+                Some(pending) => Transition::Paused(Box::new(pending)),
+                None => Transition::Completed,
+            });
+        }
         let player = pending.player;
         let before = &previous.public.players[player];
         let owner = &mut self.public.players[player];

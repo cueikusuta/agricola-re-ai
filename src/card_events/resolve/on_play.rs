@@ -370,7 +370,9 @@ pub(super) fn resolve_on_play(
             *fence_spaces,
             *build_fences_action,
         )?,
-        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } if card_id == "A003" => {
+        CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+            if card_id == "A003" || card_id == "B003" =>
+        {
             EffectResult::Resolved
         }
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
@@ -408,15 +410,21 @@ pub(super) fn resolve_on_play(
             pay_good,
             pay_amount,
             animal,
-        } => handle_on_play_gain_or_exchange_animal(
-            ctx,
-            player,
-            gain_good,
-            *gain_amount,
-            pay_good,
-            *pay_amount,
-            animal,
-        )?,
+        } => {
+            if card_id == "B009" {
+                EffectResult::Resolved
+            } else {
+                handle_on_play_gain_or_exchange_animal(
+                    ctx,
+                    player,
+                    gain_good,
+                    *gain_amount,
+                    pay_good,
+                    *pay_amount,
+                    animal,
+                )?
+            }
+        }
         CardEffect::OnPlayGainEachWithAtLeast {
             goods,
             threshold,

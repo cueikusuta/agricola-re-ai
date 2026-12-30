@@ -1510,8 +1510,20 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // and the legacy `PostPlayPassLeft` effect), uses the canonical clockwise
     // left-neighbour seat, and adjusts `card_points` atomically.
     if let Some(card) = card_set.definition(new_card_id) {
-        // D002 and D003 finish their pending choice before passing left
-        // in the normal worker path; other play routes still pass here.
+        // D002, D003 and the B-deck choice cards finish their pending
+        // choice before passing left in the normal worker path; other play
+        // routes still pass here.
+        let b003_offer = card.id == "B003"
+            && cards.hands[player].iter().any(|id| {
+                card_set
+                    .definition(id)
+                    .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+            });
+        let b009_offer = card.id == "B009"
+            && card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::OnPlayGainOrExchangeAnimal { .. }));
         let deferred =
             matches!(
                 played_on_space,
@@ -1527,7 +1539,18 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 card_set,
             ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
                 || crate::on_play_real_actions::shelter_work_offer(card, &players[player])
-                    .is_some());
+                    .is_some()
+                || (card.id == "B001"
+                    && crate::engine::renovation_offer(
+                        &players[player],
+                        card_set,
+                        "B001",
+                        crate::cards::RenovateCost::Normal,
+                        None,
+                    )
+                    .is_some())
+                || b003_offer
+                || b009_offer);
         let paper_knife = card.id == "A003";
         if paper_knife
             && !placements.granted_paper_knife

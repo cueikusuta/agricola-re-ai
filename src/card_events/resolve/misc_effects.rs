@@ -120,6 +120,7 @@ pub(super) fn resolve_misc_effects(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
         | CardEffect::ReturningHomeCurator
+        | CardEffect::ReturningHomeStrawHatRelocateOrFood
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
@@ -192,6 +193,12 @@ pub(super) fn resolve_misc_effects(
             } else {
                 handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?
             }
+        }
+        // B053 彫刻学科: the optional exchange is offered by the resumable
+        // round-end queue (`returning_home::scheduled_round_end_effects`),
+        // so the non-pausing scan stays a no-op.
+        CardEffect::NonHarvestRoundEndChooseExchange { .. } if card_id == "B053" => {
+            EffectResult::Resolved
         }
         CardEffect::NonHarvestRoundEndChooseExchange { options } => {
             handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?

@@ -24,14 +24,12 @@ async function playToolbox(t) {
   return {ctx, view};
 }
 
-// Known gap: B027 prints "労働フェイズに部屋か、厩か、柵を1つ以上建設するたびに
+// B027 prints "労働フェイズに部屋か、厩か、柵を1つ以上建設するたびに
 // その手番の後で、大きい進歩の「家具製作所」「製陶所」「カゴ製作所」のうち1つを
-// 建設できる". After playing B027 and building a wooden room through the Web
-// UI with all three workshops still in the market and enough resources, the
-// response has `decision: null` and the saved pending is null.
+// 建設できる". After building a room or fences through the Web UI with the
+// three workshops still in the market, the post-build workshop offer appears.
 test("B027: Toolbox offers a market workshop build after building a room in the work phase", {
   timeout: 150000,
-  todo: "B027 never offers the post-build workshop after building a room; reproduction in the PR body",
 }, async t => {
   const {ctx, view} = await playToolbox(t);
   const cell = view.public.players[0].farm.findIndex(cell => cell.tile === "Empty");
@@ -43,7 +41,6 @@ test("B027: Toolbox offers a market workshop build after building a room in the 
 
 test("B027: Toolbox offers a market workshop build after building fences in the work phase", {
   timeout: 150000,
-  todo: "B027 never offers the post-build workshop after building fences; reproduction in the PR body",
 }, async t => {
   const {ctx, view} = await playToolbox(t);
   const {page, api} = ctx;

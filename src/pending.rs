@@ -1334,6 +1334,18 @@ impl PendingDecision {
         )
     }
 
+    /// B085 作手 (Farm Hand): true for the engine's optional centre-stable
+    /// offer opened after a Build Stables action with four fields in a 2x2.
+    pub(crate) fn is_b085_center_stable_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B085"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("b085_center_stable")
+        )
+    }
+
     pub(crate) fn is_c015_market_placement(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "C015" && payload["type"] == "c015_market_placement")
@@ -1548,6 +1560,7 @@ impl PendingDecision {
         if crate::returning_home::is_pre_harvest_offer(self)
             || crate::returning_home::is_copy_offer(self)
             || crate::returning_home::is_archway_offer(self)
+            || crate::returning_home::is_straw_hat_offer(self)
         {
             return Some(crate::returning_home::night_school_decline());
         }
@@ -1563,6 +1576,19 @@ impl PendingDecision {
             });
         }
         if crate::returning_home::is_returning_home_choice_offer(self) {
+            // B053 彫刻学科: the owner's optional round-end exchange keeps the
+            // deterministic headless choice (the best printed conversion, the
+            // last affordable option) while interactive Web callers choose.
+            if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "B053")
+            {
+                let index = self.context["effect"]["op"]["options"]
+                    .as_array()
+                    .map(|options| options.len().saturating_sub(1))
+                    .unwrap_or(0);
+                return Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "action": "choose_option", "index": index }),
+                });
+            }
             // D107 釣鐘鋳造師 family: the printed
             // discard-all-clay choice is DECLINED on the one-shot headless
             // path, so simulations never discard the clay without a
@@ -1716,6 +1742,49 @@ impl PendingDecision {
                 return Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "choice": "build_fences", "wood": wood }),
                 });
+            }
+            // B070 offers each printed affordable crop purchase, B081 lists
+            // the qualifying accumulation spaces, and B089 offers one lawful
+            // stone-house stable build. The one-shot headless path keeps the
+            // legacy deterministic behavior by accepting each offer.
+            match offer.card_id.as_str() {
+                "B070" => {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({ "choice": "accept_exchange" }),
+                    })
+                }
+                "B089" => {
+                    if let crate::round_boundary::RoundBoundaryOfferKind::StoneHouseStable {
+                        cells,
+                        ..
+                    } = &offer.kind
+                    {
+                        if let Some(cell) = cells.first() {
+                            return Some(PendingResolution::Custom {
+                                payload: serde_json::json!({
+                                    "choice": "build_stone_house_stable",
+                                    "cell": cell,
+                                }),
+                            });
+                        }
+                    }
+                }
+                "B081" => {
+                    if let crate::round_boundary::RoundBoundaryOfferKind::AccumulationTake {
+                        options,
+                    } = &offer.kind
+                    {
+                        if let Some(first) = options.first() {
+                            return Some(PendingResolution::Custom {
+                                payload: serde_json::json!({
+                                    "choice": "accept_accumulation_take",
+                                    "space": first.space,
+                                }),
+                            });
+                        }
+                    }
+                }
+                _ => {}
             }
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "choice": "decline" }),
@@ -2106,6 +2175,29 @@ impl PendingKind {
                     payload: serde_json::json!({ "improvement": first }),
                 })
             }
+            // B003 密造酒: the one-shot headless path keeps the previous
+            // deterministic policy: pay when affordable, otherwise pass the
+            // drawn occupation to the left neighbour.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B003" && payload["type"] == "b003_moonshine" => {
+                let choice = payload["default"].as_str().unwrap_or("pass").to_owned();
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"type":"b003_moonshine", "choice":choice}),
+                })
+            }
+            // B009 むち: the one-shot headless path keeps the previous policy:
+            // exchange when the payment good is in stock, otherwise gain.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B009" && payload["type"] == "b009_choice" => {
+                let choice = payload["default"].as_str().unwrap_or("gain").to_owned();
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"type":"b009_choice", "choice":choice}),
+                })
+            }
             // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
             // is optional, so the one-shot headless path DECLINES it and the
             // bake proceeds with whatever the player already owns. Interactive
@@ -2387,6 +2479,35 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": true }),
                 })
             }
+            // A076 わら粘土 (Cob): the work-phase-start exchange is optional,
+            // so the one-shot headless path confirms the printed exchange and
+            // keeps the legacy deterministic default. Interactive callers
+            // receive the accept/decline decision.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A076"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("a076_work_phase_start_exchange") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // B085 作手 (Farm Hand): the printed centre stable is optional;
+            // the one-shot headless path keeps building it whenever the
+            // conditions hold while interactive callers choose.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B085"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("b085_center_stable") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
             // A082 労働証明書 (Work Certificate): the take also costs nothing,
             // so the one-shot headless path confirms it; the resolver falls
             // back to the deterministic default choice recorded in the
@@ -2488,6 +2609,14 @@ impl PendingKind {
             // default to the first legal site.
             Self::PlaceTriggeredReservedStable { .. } => {
                 Some(PendingResolution::PlaceTriggeredReservedStable { site_index: 0 })
+            }
+            // B001 裕福な生活: the printed renovation is optional and the
+            // one-shot headless path declined it before the interactive offer
+            // existed; keep declining it.
+            Self::Renovate { source_card, .. } | Self::RenovationPayment { source_card, .. }
+                if source_card == "B001" =>
+            {
+                Some(PendingResolution::Renovate { confirmed: false })
             }
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
             Self::RenovationPayment { ordinary, .. } => Some(PendingResolution::Renovate {

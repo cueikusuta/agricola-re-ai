@@ -679,17 +679,17 @@ pub(super) fn handle_work_phase_start_optional_exchange(
     require_good: Good,
     require_amount: u32,
 ) -> Result<EffectResult, String> {
-    if ctx.player.supply.get(require_good) < require_amount
-        || ctx.player.supply.get(give) < give_amount
-    {
-        return Ok(EffectResult::Resolved);
-    }
-    let mut paid = ctx.player.supply.clone();
-    paid.pay(give, give_amount)?;
-    ctx.player.supply = paid;
-    for (good, amount) in receive {
-        gain_good(ctx, *good, *amount)?;
-    }
+    // The optional exchange is offered by `finish_round_opening` as its own
+    // pending decision (A076). The generic work-phase-start dispatch has no
+    // resolution window here, so it leaves the supplies untouched.
+    let _ = (
+        ctx,
+        give,
+        give_amount,
+        receive,
+        require_good,
+        require_amount,
+    );
     Ok(EffectResult::Resolved)
 }
 

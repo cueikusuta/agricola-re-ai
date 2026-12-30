@@ -21,6 +21,7 @@ impl Game {
         mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
+        relocated: bool,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -334,6 +335,21 @@ impl Game {
                                             card,
                                             &mut players[player],
                                             completion.action.space,
+                                            card_index,
+                                            effect_index,
+                                        )
+                                    })
+                                    .or_else(|| {
+                                        if !matches!(card.id.as_str(), "B003" | "B009") {
+                                            return None;
+                                        }
+                                        let hand = cards.hands[player].clone();
+                                        crate::on_play_real_actions::b_deck_post_play_offer(
+                                            card,
+                                            &card_set,
+                                            &hand,
+                                            &players[player],
+                                            round,
                                             card_index,
                                             effect_index,
                                         )
@@ -1329,6 +1345,20 @@ impl Game {
                     &completion,
                 );
             }
+            // A092 養父母: a child offer granted by the placement (for example
+            // A093's accepted family growth) can create a newborn after an
+            // earlier pause. Re-offer on the resumed tail with the same
+            // pre-placement snapshot so the newborn can still act this round.
+            if let Some(offer) = next.a092_adopt_newborn_offer(player, &completion.previous_player)
+            {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
             // E053 ボアスピア: the conversion offer rides the same
             // FinishPlacement tail as the wares salesman offer above, so an
             // action that paused at an earlier chain step still offers the
@@ -1344,6 +1374,27 @@ impl Game {
             }
         }
 
+        // B085 作手 (Farm Hand): the centre-stable offer is the last
+        // FinishPlacement offer, so an earlier offer (for example D093) can
+        // resolve first and still reach it on the resumed tail. The marker
+        // records that this action already presented the offer, so resolving
+        // B085 itself (accept or decline) cannot reopen it.
+        if next.pending.is_none() {
+            let b085_marker = format!("B085:center_stable_offer:{player}");
+            if !next.public.card_uses.contains_key(&b085_marker) {
+                if let Some(offer) = next.b085_center_stable_offer(player, &completion.action) {
+                    next.public.card_uses.insert(b085_marker, 1);
+                    return self.commit_second_pause(
+                        next,
+                        &offer,
+                        player,
+                        crate::pending::ChainStep::FinishPlacement,
+                        &completion,
+                    );
+                }
+            }
+        }
+
         // C080 may have become eligible only after an earlier field choice
         // (e.g. B091 Day Laborer) resolved. Keep the previously supported
         // higher-priority FinishPlacement choices ahead of it. The
@@ -1352,7 +1403,14 @@ impl Game {
         if resume.step != crate::pending::ChainStep::FinishPlacement
             && next.pending.is_none()
             && (will_harvest || next.stock_protector_offer(player, space, true).is_none())
-            && next.full_peasant_offer(player, space).is_none()
+            && if relocated {
+                completion.placement.as_ref().is_some_and(|placement| {
+                    next.full_peasant_offer_for_ordinal(player, space, placement.ordinal)
+                        .is_none()
+                })
+            } else {
+                next.full_peasant_offer(player, space).is_none()
+            }
             && next.junior_artist_offer(player, space).is_none()
         {
             use crate::cards::per_card_generated::c080;
@@ -1367,6 +1425,13 @@ impl Game {
                     &completion,
                 );
             }
+        }
+
+        // A moved worker belongs to the suspended home queue. Only that
+        // queue may advance the round once the work chain is exhausted.
+        if relocated {
+            *self = next;
+            return Ok(Transition::Completed);
         }
 
         if let Some(expected_space) = stop_before_harvest {
