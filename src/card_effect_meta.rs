@@ -1325,10 +1325,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_build_fireplace",
             &[CardPlayed],
         ),
-        // A027 窯置き場: the granted fixed-cost oven build resolves inside
-        // the play's Before chain, after the card's resource gains.
+        // A027 窯置き場: the granted fixed-cost oven build resolves after the
+        // card's resource gains in the selectable After chain so the Web can
+        // pause for the optional oven choice; headless callers keep the
+        // deterministic first-payable selection.
         CardEffect::OnPlayBuildMajorImprovement { .. } => row(
-            TriggerPhase::Before,
+            TriggerPhase::After,
             "on_play_build_major_improvement",
             &[CardPlayed],
         ),
