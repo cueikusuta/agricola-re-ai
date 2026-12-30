@@ -214,11 +214,11 @@ impl Game {
                             crate::pending::Continuation::PostWork { .. }
                         ) {
                             return Err(
-                                "C025 outer ordered suffix requires a post-work decision".into(),
+                                "C025 outer ordered suffix requires a post-work decision".into()
                             );
                         }
-                        let order: OrderedEffects =
-                            serde_json::from_value(outer_tail.clone()).map_err(|e| e.to_string())?;
+                        let order: OrderedEffects = serde_json::from_value(outer_tail.clone())
+                            .map_err(|e| e.to_string())?;
                         if !order.effects.is_empty() {
                             self.run_ordered_effects(&pending, order)?;
                         }
