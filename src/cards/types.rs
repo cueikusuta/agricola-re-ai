@@ -1508,9 +1508,10 @@ pub enum PassiveRule {
     WorkingGloves,
     /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
     /// up to 3 animals of one type. Latched into
-    /// `Player::c089_stable_master`; the chosen stable is derived live from
-    /// board state (first unfenced stable holding a single type). Appended
-    /// at enum tail for serde stability.
+    /// `Player::c089_stable_master`; the owner chooses the enhanced stable by
+    /// placing the extra animal there (`Player::c089_enhanced_stable_cell`),
+    /// so it moves with the animals and ends when that cell is fenced.
+    /// Appended at enum tail for serde stability.
     OneUnfencedStableCapacity3,
     /// An immutable minor-card oven capability, read from the actual played
     /// card definition; never converted into a physical market piece.

@@ -314,6 +314,11 @@ pub(super) fn resolve_on_play(
         CardEffect::OnPlayGainEachOtherPlayer { .. } => EffectResult::Resolved,
         // A001/C002/E001: free stable builds (A001: one-cell pasture
         // only); sites picked deterministically inside the handler.
+        // C089 厩の親方 pays 1 wood and is optional ("you may"), so the
+        // build is left to the post-work `AfterCardPlay` scan, which offers
+        // the owner a `BuildStable` accept/decline decision
+        // (`on_play_real_actions::paid_on_play_stable_offer`). Building here
+        // would spend the owner's wood without their choice.
         CardEffect::OnPlayBuildStable {
             amount,
             wood_cost,
@@ -328,6 +333,16 @@ pub(super) fn resolve_on_play(
                     .is_some_and(crate::on_play_real_actions::shelter_work_space)
             {
                 // The ordinary worker path offers the choice after the card is in play.
+                EffectResult::Resolved
+            } else if ctx
+                .card_set
+                .definition(card_id)
+                .is_some_and(|card| {
+                    crate::on_play_real_actions::paid_on_play_stable_build_cost(card)
+                        == Some(*wood_cost)
+                })
+            {
+                // Optional paid build: offered after the play completes.
                 EffectResult::Resolved
             } else {
                 handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?

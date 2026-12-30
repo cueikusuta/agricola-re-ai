@@ -115,13 +115,24 @@ pub fn total_animal_capacity(player: &Player) -> u32 {
         .iter()
         .map(|pasture| player.pasture_capacity(pasture))
         .sum();
-    let unfenced_stable_cap: u32 = player
+    let unfenced: Vec<usize> = player
         .farm
         .iter()
         .enumerate()
         .filter(|(i, c)| c.stable && !fenced.contains(i))
-        .map(|(i, _)| player.unfenced_stable_cell_capacity(i))
-        .sum();
+        .map(|(i, _)| i)
+        .collect();
+    // C089 厩の親方 raises exactly one unfenced stable to 3, so the total is
+    // the base capacity per unfenced stable plus that single raise.
+    let base = player.unfenced_stable_capacity();
+    let raise = unfenced
+        .iter()
+        .map(|&cell| player.unfenced_stable_cell_capacity(cell).saturating_sub(base))
+        .max()
+        .unwrap_or(0);
+    let unfenced_stable_cap = base
+        .saturating_mul(unfenced.len() as u32)
+        .saturating_add(raise);
     // +1 for the house pet slot
     pasture_cap
         .saturating_add(unfenced_stable_cap)

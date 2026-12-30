@@ -671,8 +671,12 @@ pub(super) fn handle_on_play_build_stable(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     for _ in 0..amount {
-        // Optional paid builds (C089: 1 wood) resolve as a no-op when the
-        // owner cannot pay; the play itself still succeeds.
+        // Free on-play builds (A001/C002/E001) land here deterministically;
+        // the optional paid build (C089: 1 wood) is the owner's own choice and
+        // is offered by the post-work `AfterCardPlay` scan instead
+        // (`on_play_real_actions::paid_on_play_stable_offer`). Anything that
+        // still reaches this handler without the wood resolves as a no-op and
+        // the play itself still succeeds.
         if p.supply.get(crate::model::Good::Wood) < wood_cost {
             break;
         }

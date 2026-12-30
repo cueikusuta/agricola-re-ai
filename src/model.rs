@@ -948,8 +948,9 @@ pub struct Player {
     pub unfenced_stable_bonus: u32,
     /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
     /// up to 3 animals of one type. Latched by
-    /// `PassiveRule::OneUnfencedStableCapacity3`; the chosen stable is
-    /// derived live from board state (see
+    /// `PassiveRule::OneUnfencedStableCapacity3`; the owner chooses that
+    /// stable by placing the extra animal there and the choice is derived
+    /// live from board state (see `Player::c089_enhanced_stable_cell` and
     /// `Player::c089_chosen_stable_cell`). Zero/false is skipped in
     /// serialization so existing saves and the LOG_VERSION=5 state hash
     /// stay byte-identical; deliberately absent from

@@ -265,11 +265,29 @@ pub(crate) fn rearrange_animals(
             || !p.farm[*i].stable
             || !matches!(p.farm[*i].tile, Tile::Empty)
             || p.farm[*i].stable_animal.is_none()
-            || *extra > p.unfenced_stable_cell_capacity(*i)
+            // `stable_extra` counts the animals beyond the first, so the head
+            // in the cell is `1 + extra`; compare that against the capacity.
+            || 1 + *extra > p.unfenced_stable_cell_capacity(*i)
         {
             return Err("bad extra stable animal".into());
         }
         p.farm[*i].stable_extra = *extra;
+    }
+    // C089 厩の親方: at most one unfenced stable may hold more than the base
+    // capacity. The per-cell checks above ran before every extra landed, so
+    // the "exactly one enhanced stable" rule is enforced on the final layout.
+    if p.c089_stable_master {
+        let base = p.unfenced_stable_capacity();
+        let enhanced = p
+            .farm
+            .iter()
+            .filter(|c| {
+                c.stable && matches!(c.tile, Tile::Empty) && 1 + c.stable_extra > base
+            })
+            .count();
+        if enhanced > 1 {
+            return Err("C089: only one unfenced stable may hold extra animals".into());
+        }
     }
     // Card holdings are rewritten from the submitted final state; every
     // species rule and dynamic capacity is re-checked here.

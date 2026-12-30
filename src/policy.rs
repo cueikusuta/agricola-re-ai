@@ -271,6 +271,12 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
             }
         }
     }
+    // C089 厩の親方: exactly one unfenced stable may exceed the base
+    // capacity, so the plan may spend the raise on a single cell. `boosted`
+    // is the cell that already uses it (committed state) or the first cell
+    // this plan puts extra animals into; every other cell keeps the base
+    // capacity, which keeps the generated plan legal.
+    let mut boosted = p.c089_enhanced_stable_cell();
     for (cell_index, cell) in p.farm.iter().enumerate() {
         if remaining == 0 {
             break;
@@ -280,10 +286,15 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
                 plan.to_stables.push(cell_index);
                 remaining -= 1
             } else if p.c089_stable_master && cell.stable_animal == Some(animal) {
-                let free = p
-                    .unfenced_stable_cell_capacity(cell_index)
-                    .saturating_sub(1 + cell.stable_extra);
+                let capacity = match boosted {
+                    Some(used) if used != cell_index => p.unfenced_stable_capacity(),
+                    _ => p.unfenced_stable_cell_capacity(cell_index),
+                };
+                let free = capacity.saturating_sub(1 + cell.stable_extra);
                 let take = free.min(remaining);
+                if take > 0 {
+                    boosted = Some(cell_index);
+                }
                 for _ in 0..take {
                     plan.to_stables.push(cell_index);
                 }
