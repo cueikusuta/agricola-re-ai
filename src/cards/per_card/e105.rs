@@ -1212,12 +1212,14 @@ mod tests {
             .any(|c| c == "B109"));
         assert_eq!(game.public.players[0].supply.get(Good::Food), food_r2 - 1);
 
-        // P1 takes two non-wood spaces; P0's 2nd R2 action takes Forest so
-        // the B109 offer (pay 1 wood) is affordable in Round 3.
+        // P1 takes two non-wood spaces (ClayPit, ReedBank); P0's 2nd R2
+        // action takes Forest so the B109 offer (pay 1 wood) is affordable
+        // in Round 3. Hand turns alternate, so Forest must come before
+        // ReedBank: after P1's ClayPit it is P0's turn.
         game.apply(act(Space::ClayPit, Detail::None)).unwrap();
-        game.apply(act(Space::ReedBank, Detail::None)).unwrap();
         let wood_before_forest = game.public.players[0].supply.get(Good::Wood);
         game.apply(act(Space::Forest, Detail::None)).unwrap();
+        game.apply(act(Space::ReedBank, Detail::None)).unwrap();
         let wood_r3 = game.public.players[0].supply.get(Good::Wood);
         assert_eq!(wood_r3, wood_before_forest + 3);
         assert_eq!(game.public.round, 3);
