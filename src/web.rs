@@ -74,6 +74,19 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
                 view["c055_convert_options"] = json!(options);
             }
         }
+        // C049 ビール屋台 (Beer Stall): at each harvest's feeding phase the owner
+        // may exchange 1 grain for 5 food per empty stable outside fences. The
+        // real executor clamps a larger request at both the stable count and the
+        // grain on hand, so the feeding form offers the same ceiling instead of a
+        // number the engine would silently reduce. Absent when nothing can be
+        // converted, matching the other optional-exchange hints.
+        if player.played_cards.iter().any(|id| id == "C049") {
+            let max_buys =
+                crate::harvest::c049_unfenced_empty_stables(player).min(player.supply.grain);
+            if max_buys > 0 {
+                view["c049_buys_max"] = json!(max_buys);
+            }
+        }
     }
     view
 }

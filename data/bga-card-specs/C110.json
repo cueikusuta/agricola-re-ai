@@ -112,7 +112,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Rule semantics resolved via Compendium v4.1 (p.34) and BGA wiki (?p=2979): after the field phase of each harvest (before feeding), optionally convert exactly 1 grain from the player's supply (including grain just harvested in that field phase) into either 3 food (usable in that harvest's feeding phase) or 1 bonus point, at most once per harvest. Implemented in src/cards/per_card/c110.rs with SpendResourceTrigger::HarvestFieldPhase."
   }
