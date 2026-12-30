@@ -5,6 +5,10 @@ std::thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+std::thread_local! {
+    static B109_PRE_OFFER_VALIDATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 #[cfg(test)]
 pub(crate) fn take_missing_headless_default() -> Option<String> {
     MISSING_HEADLESS_DEFAULT.with(|slot| slot.borrow_mut().take())
@@ -4487,7 +4491,6 @@ impl Game {
         // post-play offer path.
         if (allow_pause || matches!(resolution, WorkResolution::LiveWebRoundBoundary))
             && next.pending.is_none()
-            && next.validate_action(&action).is_ok()
         {
             let new_occupation = match &action.detail {
                 Detail::PlayOccupation { card_id }
@@ -4531,6 +4534,19 @@ impl Game {
                         if food_gain > 0
                             && next.public.players[player].supply.get(give) >= give_amount
                         {
+                            let legal = if B109_PRE_OFFER_VALIDATION.with(|flag| flag.get()) {
+                                false
+                            } else {
+                                B109_PRE_OFFER_VALIDATION.with(|flag| {
+                                    flag.set(true);
+                                    let legal = next.validate_action(&action).is_ok();
+                                    flag.set(false);
+                                    legal
+                                })
+                            };
+                            if !legal {
+                                return Err("illegal occupation play cannot offer B109".into());
+                            }
                             let payload = serde_json::json!({
                                 "type": "after_worker_optional",
                                 "card": "B109",
