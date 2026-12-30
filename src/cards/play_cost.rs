@@ -676,38 +676,9 @@ fn projected_card_payment(
 pub(crate) fn remove_animals_any(
     player: &mut Player,
     kind: Animal,
-    mut count: u32,
+    count: u32,
 ) -> Result<(), String> {
-    if player.animal_count(kind) < count {
-        return Err(format!("not enough {kind:?} to pay"));
-    }
-    if player.pet == Some(kind) && count > 0 {
-        player.pet = None;
-        count -= 1;
-    }
-    for cell in &mut player.farm {
-        if count == 0 {
-            break;
-        }
-        if cell.stable_animal == Some(kind) {
-            cell.stable_animal = None;
-            count -= 1;
-        }
-    }
-    for pasture in &mut player.pastures {
-        if count == 0 {
-            break;
-        }
-        if pasture.animal == Some(kind) {
-            let take = pasture.quantity.min(count);
-            pasture.quantity -= take;
-            if pasture.quantity == 0 {
-                pasture.animal = None;
-            }
-            count -= take;
-        }
-    }
-    Ok(())
+    pay_animals_from_farm(player, kind, count)
 }
 
 pub(crate) fn auto_place_animals_with_capacity(
@@ -1320,6 +1291,28 @@ pub(crate) fn can_play_in_context(
         && prerequisites_met_in_context(set, card, player, context)
         && on_play_plows_executable(player, card)
         && on_play_sows_executable(player, card)
+        && card.effects.iter().all(|effect| {
+            let CardEffect::OnPlayExchangeAnimal {
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+            } = effect
+            else {
+                return true;
+            };
+            // A009 must be able to house the cattle after the sheep leaves.
+            // Paying the last sheep can itself free the only usable space.
+            let mut projected = player.clone();
+            remove_animals_any(&mut projected, *give, *give_amount).is_ok()
+                && auto_place_animals_with_capacity(
+                    &mut projected,
+                    *receive,
+                    *receive_amount,
+                    &set.definitions,
+                )
+                .is_ok()
+        })
 }
 
 /// D028 replaces the selected occupation's printed and special costs with a
@@ -2026,4 +2019,29 @@ mod d025_role_tests {
             "a real occupation frees D025 to cover the field role"
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a009_requires_cattle_capacity_after_paying_the_sheep() {
+    use crate::card_animal_hold::{CardAnimalHolding, SlotCapacity, SlotKind};
+
+    let mut player = Player::new(0, 0);
+    let mut holding = CardAnimalHolding::new("test", SlotKind::Mixed, SlotCapacity::Fixed(2));
+    holding.animals = vec![Animal::Boar, Animal::Sheep];
+    player.card_animal_holdings.push(holding);
+    remove_animals_any(&mut player, Animal::Sheep, 1).unwrap();
+    assert_eq!(player.card_animal_holdings[0].animals, vec![Animal::Boar]);
+
+    player.pet = Some(Animal::Boar);
+    player.farm[3].stable = true;
+    player.farm[3].stable_animal = Some(Animal::Sheep);
+    player.farm[3].stable_extra = 1;
+    let set = crate::cards::card_set_for_game(2, true);
+    let card = set.definition("A009").unwrap();
+    assert!(!can_play(&set, card, &player, 6, 0));
+    remove_animals_any(&mut player, Animal::Sheep, 1).unwrap();
+    assert_eq!(player.farm[3].stable_extra, 0);
+    assert_eq!(player.farm[3].stable_animal, Some(Animal::Sheep));
+    assert!(can_play(&set, card, &player, 6, 0));
 }
