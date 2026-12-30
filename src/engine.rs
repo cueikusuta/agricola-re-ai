@@ -2814,7 +2814,7 @@ impl Game {
     /// 1 grain -> 2 clay + 1 food exchange while they hold at least 1 clay and
     /// 1 grain. The generic work-phase-start dispatch has no resolution
     /// window, so the offer is raised here as its own pending decision.
-    pub(crate) fn offer_work_phase_start_optional_exchange(&mut self) -> Result<(), String> {
+    pub(crate) fn offer_work_phase_start_optional_exchange(&mut self) -> Result<()> {
         if self.public.finished || self.pending.is_some() || !self.card_set.enabled() {
             return Ok(());
         }

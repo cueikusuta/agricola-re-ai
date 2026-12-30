@@ -3437,7 +3437,7 @@ impl Game {
                             crate::card_events::settle_grain_receipt(
                                 player,
                                 &mut self.public.card_accumulations,
-                                &mut self.card_uses_game,
+                                &mut self.public.card_uses_game,
                                 round,
                                 grain_receipt,
                                 crate::trigger_phase::GainSource::CardEffect,
