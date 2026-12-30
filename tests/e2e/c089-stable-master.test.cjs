@@ -79,7 +79,9 @@ test("C089: the owner declines the paid stable — no wood, no stable, card stay
   const owner = h.player(played.view);
   assert.equal(owner.supply.wood, 3, "nothing is paid before the answer");
   assert.equal(stableCells(owner).length, 0, "no stable is built before the answer");
-  assert.ok(owner.played_cards.includes("C089"), "the card is already in play");
+  // The play is still open, so the owner has no card in front of them yet; the
+  // card has simply left the hand (it lands in played_cards once answered).
+  assert.ok(!played.view.hand.includes("C089"), "the played card leaves the hand");
   await page.locator("#buildStableDecline").waitFor({state: "visible"});
 
   // The pending offer survives save → reload → replay and the browser reload.
