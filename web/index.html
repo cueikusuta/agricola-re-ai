@@ -1046,6 +1046,15 @@ if(decision.type==="sow_one_field"){
   $("actions").append(b);
  });
  if(decision.c140_baking_sources?.length)appendC140ReservationButton();
+}else if(decision.type==="e028_play"){
+ $("notice").textContent="しおり：職業コストを支払わずに職業カードを1枚出せます（カード自体のコスト・前提条件は必要）。";
+ [...decision.options,null].forEach((label,index)=>{
+  const b=document.createElement("button");b.type="button";
+  b.id=label===null?"e028Decline":"e028Play_"+index;
+  b.textContent=label===null?"見送る":cardLabel(label);
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e028_play:label===null?null:index});
+  $("actions").append(b);
+ });
 }else if(decision.type==="e152_minor"){
  $("notice").textContent="バーゲンハンター：小劇場に食料1を置き、コストを払って小進歩を出せます。";
  [...decision.options,null].forEach((label,index)=>{
@@ -2925,11 +2934,24 @@ case "lessons":case "extra_lessons":{
 }
 case "meeting_place":{
  const payments=hints.d131_payments??{};
- const majors=Object.keys(payments);
- const kind=majors.length?select("進歩の種類","buyKind",[["minor","小改善"],["major","主要改善（職人技術奨励者）"]],"minor"):null;
- if(kind){
-  select("買う下段の主要改善","d131Major",[["","買わない"],...majors.map(id=>[id,improvements[id]])]);
+ const d131Majors=Object.keys(payments);
+ const allowedMajors=hints.improvements??[];
+ const viaMinorMajors=d131Majors.length?allowedMajors.filter(id=>!Object.hasOwn(payments,id)):allowedMajors;
+ const kindOptions=[["minor","小改善"]];
+ if(d131Majors.length)kindOptions.push(["major","主要改善（職人技術奨励者）"]);
+ if(viaMinorMajors.length)kindOptions.push([d131Majors.length?"major_via_minor":"major","主要改善（カード効果）"]);
+ const kind=kindOptions.length>1?select("進歩の種類","buyKind",kindOptions,"minor"):null;
+ if(d131Majors.length){
+  select("買う下段の主要改善","d131Major",[["","買わない"],...d131Majors.map(id=>[id,improvements[id]])]);
   select("下段の主要改善の支払い","d131Tender",[]);
+ }
+ if(viaMinorMajors.length){
+  const seat=state?.decision?.player??state.public.active_player??0;
+  const d025=(state.public.players[seat]?.played_cards??[]).includes("D025");
+  select("買う主要改善","meetingMajor",[["","買わない"],...viaMinorMajors.map(id=>[id,improvements[id]||id])]);
+  select("支払い方法","meetingMajorMode",[["Auto","通常（自動交換）"],["Pay","材料で支払う"]].concat(["fireplace2","fireplace3"].map(x=>["exchange_"+x,"手持ちの"+improvements[x]+"を交換"])).concat(d025?[["exchange_d025","魔女の踊り場をかまどとして返す"]]:[]));
+ }
+ if(kind){
   add("購入直後のパン焼き","baking","text","","改善名:麦の個数（日本語名または内部ID）");
  }
  const minors=hints.minors?.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement"));
@@ -2937,31 +2959,46 @@ case "meeting_place":{
  minorPaymentField(minor,kind);
  minorRoundSpaceOrderField(minor);
  if(kind){
+  const d131Major=$("d131Major");
+  const meetingMajor=$("meetingMajor");
   const refresh=()=>{
-   const major=kind.value==="major";
+   const d131Selected=Boolean(d131Major)&&kind.value==="major";
+   const viaMinorSelected=Boolean(meetingMajor)&&(kind.value==="major_via_minor"||(!d131Major&&kind.value==="major"));
+   const major=d131Selected||viaMinorSelected;
    minor.parentElement.style.display=major?"none":"";
-   const item=val("d131Major"), tender=$("d131Tender");
-   const options=payments[item]??[];
-   const choices=options.length===1&&options[0]===0?[]:[new Option("支払いを選ぶ","")];
-   for(const amount of options)choices.push(new Option(amount===0?"材料のみ":"食料1で木材"+amount+"を代用",String(amount)));
-   tender.replaceChildren(...choices);
-   $("d131Major").parentElement.style.display=major?"":"none";
-   tender.parentElement.style.display=major&&options.length?"":"none";
-   const oven=["clay_oven","stone_oven"].includes(val("d131Major"));
+   let oven=false;
+   if(d131Major){
+    const item=val("d131Major"), tender=$("d131Tender");
+    const options=payments[item]??[];
+    const choices=options.length===1&&options[0]===0?[]:[new Option("支払いを選ぶ","")];
+    for(const amount of options)choices.push(new Option(amount===0?"材料のみ":"食料1で木材"+amount+"を代用",String(amount)));
+    tender.replaceChildren(...choices);
+    d131Major.parentElement.style.display=d131Selected?"":"none";
+    tender.parentElement.style.display=d131Selected&&options.length?"":"none";
+    if(d131Selected)oven=["clay_oven","stone_oven"].includes(item);
+   }
+   if(meetingMajor){
+    meetingMajor.parentElement.style.display=viaMinorSelected?"":"none";
+    $("meetingMajorMode").parentElement.style.display=viaMinorSelected?"":"none";
+    if(viaMinorSelected)oven=["clay_oven","stone_oven"].includes(val("meetingMajor"));
+   }
    $("baking").parentElement.style.display=major&&oven?"":"none";
    if(!major||!oven)$("baking").value="";
   };
   kind.addEventListener("change",refresh);
-  $("d131Major").addEventListener("change",refresh);refresh();
+  if(d131Major)d131Major.addEventListener("change",refresh);
+  if(meetingMajor)meetingMajor.addEventListener("change",refresh);
+  refresh();
  }
  const c140=c140ActionField(hints);
  if(c140){
   const refreshC140=()=>{
-   if(kind&&kind.value==="major"){c140.value="minor";c140.parentElement.style.display="none";}
+   const isMajor=kind&&(kind.value==="major"||kind.value==="major_via_minor");
+   if(isMajor){c140.value="minor";c140.parentElement.style.display="none";}
    else c140.parentElement.style.display="";
    $("typedBakingFields").style.display=c140BakeSelected()?"":"none";
    syncC140MinorField(minor);
-   if(kind&&kind.value==="major")minor.parentElement.style.display="none";
+   if(isMajor)minor.parentElement.style.display="none";
   };
   c140.addEventListener("change",refreshC140);
   if(kind)kind.addEventListener("change",refreshC140);
@@ -3164,7 +3201,8 @@ case "lessons":case "extra_lessons":{
  return {PlayOccupation:{card_id}};
 }
 case "meeting_place":
- if($("buyKind")?.value==="major")return val("d131Major")?{"BuyWithMode":{improvement:val("d131Major"),instant_baking:parseBaking(),mode:"Pay"}}:"None";
+ if($("buyKind")?.value==="major"&&$("d131Major"))return val("d131Major")?{"BuyWithMode":{improvement:val("d131Major"),instant_baking:parseBaking(),mode:"Pay"}}:"None";
+ if($("buyKind")?.value==="major_via_minor"||($("buyKind")?.value==="major"&&$("meetingMajor")))return val("meetingMajor")?{"BuyWithMode":{improvement:val("meetingMajor"),instant_baking:parseBaking(),mode:purchaseMode("meetingMajorMode")}}:"None";
  return ordinaryMinorDetail(space);
 case "family_growth_with_room":case "modest_family_growth":return ordinaryMinorDetail(space);
 case "pioneering_spirit":{
