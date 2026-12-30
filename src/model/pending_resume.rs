@@ -1888,8 +1888,35 @@ impl Game {
             self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
             child.id = id;
             child.state_hash_before = self.state_hash();
-            child.continuation = continuation;
+            child.continuation = continuation.clone();
             self.pending = Some(child);
+        }
+        if self.pending.is_none()
+            && self.public.players[pending.player]
+                .played_cards
+                .iter()
+                .any(|id| id == &chosen)
+            && self.card_set.definition(&chosen).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
+                })
+            })
+        {
+            let options = self.site_manager_options(pending.player)?;
+            if !options.is_empty() {
+                let id = self.next_decision_id;
+                self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+                let mut child = PendingDecision::new(
+                    id,
+                    pending.player,
+                    PendingKind::SiteManagerPurchase { options },
+                    String::new(),
+                    serde_json::json!({"phase": "After"}),
+                );
+                child.state_hash_before = self.state_hash();
+                child.continuation = continuation;
+                self.pending = Some(child);
+            }
         }
         let mut move_ctx = crate::card_zones::CardMoveCtx {
             cards: &mut self.cards,
