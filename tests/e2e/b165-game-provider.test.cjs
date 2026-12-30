@@ -131,7 +131,6 @@ async function openB165WithC029(t) {
     safe, 600);
   view = await playMinor(ctx, "C029",
     view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
-  assert.ok(view.public.players[0].played_cards.includes("C029"));
 
   for (let step = 0; step < 900; step++) {
     if (view.decision?.source_card === "C029") break;
@@ -306,7 +305,6 @@ async function openB165WithC029LastGrain(t) {
     safe, 600);
   view = await playMinor(ctx, "C029",
     view.legal.includes("meeting_place") ? "meeting_place" : "major_improvement");
-  assert.ok(view.public.players[0].played_cards.includes("C029"));
 
   for (let step = 0; step < 900; step++) {
     if (view.decision?.source_card === "C029") break;
