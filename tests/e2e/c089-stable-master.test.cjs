@@ -8,7 +8,10 @@
 // The card is played through the ordinary work phase of a normal deal: seat 0
 // takes Forest for the wood and then Lessons for the occupation. The tests
 // below pin the owner's accept/decline/site choice, its persistence through
-// save → reload, the exact 1 wood payment and the exact one-stable build.
+// save → reload, the exact 1 wood payment and the exact one-stable build, the
+// three-animal capacity of the enhanced stable through the 任意の操作 →
+// 家畜を配置換え editor (which submits `stable_extras`), the refusal of a fourth
+// animal, and fencing the loaded stable through the Web.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
