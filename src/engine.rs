@@ -1561,6 +1561,69 @@ impl Game {
         true
     }
 
+    pub(crate) fn check_night_loot_prereqs(&self, card_id: &str) -> Result<()> {
+        use crate::cards::CardEffect;
+        let Some(card) = self.card_set.definition(card_id) else {
+            return Ok(());
+        };
+        let player_count = self.public.players.len();
+        for effect in &card.effects {
+            if let CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } =
+                effect
+            {
+                if crate::pass_left_special_ops::distinct_building_resource_types(
+                    &self.public.accumulations,
+                    player_count,
+                ) < usize::from(*count)
+                {
+                    return Err(
+                        "insufficient distinct building resource types on accumulation spaces"
+                            .into(),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply_night_loot_effects(&mut self, player: usize, card_id: &str) -> Result<()> {
+        use crate::cards::CardEffect;
+        let counts: Vec<u8> = self
+            .card_set
+            .definition(card_id)
+            .map(|card| {
+                card.effects
+                    .iter()
+                    .filter_map(|effect| match effect {
+                        CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+                            count,
+                        } => Some(*count),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for count in counts {
+            // E005 夜の戦利品: `dispatch_play_with_accumulations_and_space`
+            // receives board accumulations read-only
+            // (`DispatchContext.accumulations == None`), so execute it
+            // here where `self.public.accumulations` is mutable.
+            let player_count = self.public.players.len();
+            let taken = crate::pass_left_special_ops::apply_e005_night_loot_auto(
+                &mut self.public.players[player],
+                &mut self.public.accumulations,
+                player_count,
+                usize::from(count),
+            )?;
+            for (space, _) in taken {
+                if self.public.accumulations.get(&space) == Some(&0) {
+                    self.public.accumulations.remove(&space);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn apply_post_play_engine_effects(
         &mut self,
         player: usize,
@@ -1596,6 +1659,7 @@ impl Game {
                 )?;
             }
         }
+        self.apply_night_loot_effects(player, card_id)?;
 
         if card_id == "B022" {
             self.grant_b022_extra_person(player);
@@ -4900,7 +4964,9 @@ impl Game {
                                 &pending.kind,
                                 crate::pending::PendingKind::BakeBread { source_card, .. }
                                     if source_card == "B108"
-                            )))
+                            ))
+                        || (pending.player == 0
+                            && crate::round_boundary::is_breeding_optional_buy_offer(pending)))
                 {
                     return Ok(current);
                 }
@@ -5107,6 +5173,14 @@ impl Game {
                             crate::pending::PendingKind::BakeBread { source_card, .. }
                                 if source_card == "B108"
                         ))
+                    // C125 夜間労働者: the before-work-phase placement is a
+                    // round-opening offer the Web renders for the human owner.
+                    || (pending.player == 0
+                        && crate::round_boundary::is_c125_night_placement(pending))
+                    // C124 石材輸入業者: the breeding-phase optional purchase
+                    // is the human owner's choice during the staged breeding.
+                    || (pending.player == 0
+                        && crate::round_boundary::is_breeding_optional_buy_offer(pending))
                     // C126 掘削人 / C131 個人教師 / C142 てき屋: the human
                     // owner's optional after-worker offers are presented by
                     // the Web instead of being auto-declined at the boundary.
