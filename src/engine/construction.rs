@@ -287,6 +287,17 @@ pub(crate) fn renovation_payment_with_e123_stack(
     selected: Option<&crate::cards::CardSet>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
 ) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount(p, cost_mode, target_house, selected, stacks, None)
+}
+
+fn renovation_payment_with_explicit_discount(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
+) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return None;
@@ -319,22 +330,36 @@ pub(crate) fn renovation_payment_with_e123_stack(
     } else {
         renovation_reed_cost(p)
     };
-    let variants: Vec<(u32, u32)> = match cost_mode {
-        FreeBuildingResources => vec![(0, 0)],
-        Normal => vec![(material, reed)],
-        DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
-        DiscountOneBuildingResource => [
-            material.checked_sub(1).map(|m| (m, reed)),
-            reed.checked_sub(1).map(|r| (material, r)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
-        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
-        // building resources, so the material saturates at zero while the
-        // reed keeps its normal amount (the printed text discounts only the
-        // building material; no reed fallback, unlike E087 above).
-        MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+    let variants: Vec<(u32, u32)> = if let Some(choice) = e087_choice {
+        use crate::work_phase_end_triggers::E087RenovationChoice::*;
+        if cost_mode != DiscountOneBuildingResource {
+            return None;
+        }
+        match choice {
+            Decline => return None,
+            Material => vec![(material.checked_sub(1)?, reed)],
+            Reed => vec![(material, reed.checked_sub(1)?)],
+            NoResourceCost if material == 0 && reed == 0 => vec![(0, 0)],
+            NoResourceCost => return None,
+        }
+    } else {
+        match cost_mode {
+            FreeBuildingResources => vec![(0, 0)],
+            Normal => vec![(material, reed)],
+            DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
+            DiscountOneBuildingResource => [
+                material.checked_sub(1).map(|m| (m, reed)),
+                reed.checked_sub(1).map(|r| (material, r)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+            // building resources, so the material saturates at zero while the
+            // reed keeps its normal amount (the printed text discounts only the
+            // building material; no reed fallback, unlike E087 above).
+            MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+        }
     };
     // E123 資材ためこみ屋: quote each discounted variant against a cloned
     // trial registry so a failed variant (or a rejected follow-up choice
@@ -411,6 +436,138 @@ pub(crate) fn can_renovate_with_cost(
 
 pub(super) fn can_renovate(p: &Player) -> bool {
     action_renovation_payment(p, None, None).is_some()
+}
+
+/// D014 ハンマー破砕機 (Hammer Crusher): a clay-house owner with the card in
+/// play gains 2 clay and 1 reed immediately before renovating to stone, then
+/// may take a Build Rooms action before the renovation payment.
+pub(crate) fn hammer_crusher_bonus_applies(p: &Player) -> bool {
+    p.house == House::Clay
+        && !p.renovation_forbidden
+        && p.played_cards.iter().any(|id| id == "D014")
+}
+
+pub(crate) fn apply_hammer_crusher_gain(p: &mut Player) {
+    let clay = p.supply.clay.saturating_add(2);
+    let reed = p.supply.reed.saturating_add(1);
+    p.supply.set(Good::Clay, clay);
+    p.supply.set(Good::Reed, reed);
+}
+
+pub(crate) fn hammer_crusher_boosted(p: &Player) -> std::borrow::Cow<'_, Player> {
+    if hammer_crusher_bonus_applies(p) {
+        let mut boosted = p.clone();
+        apply_hammer_crusher_gain(&mut boosted);
+        std::borrow::Cow::Owned(boosted)
+    } else {
+        std::borrow::Cow::Borrowed(p)
+    }
+}
+
+fn hammer_crusher_requested_target(detail: &crate::engine::Detail) -> Option<Option<House>> {
+    use crate::engine::Detail;
+    let renovation_detail = matches!(
+        detail,
+        Detail::Renovate { .. }
+            | Detail::RenovateDetailed { .. }
+            | Detail::BakeWithSources { .. }
+            | Detail::SubstituteBakeBread
+            | Detail::RenovateAndPlayMinor { .. }
+    );
+    if renovation_detail {
+        return Some(None);
+    }
+    match detail {
+        Detail::WithConstructionPayment { detail, payment } => {
+            let detail = detail.as_ref();
+            let renovation_detail = matches!(
+                detail,
+                Detail::Renovate { .. }
+                    | Detail::RenovateDetailed { .. }
+                    | Detail::BakeWithSources { .. }
+                    | Detail::SubstituteBakeBread
+                    | Detail::RenovateAndPlayMinor { .. }
+            );
+            if !renovation_detail {
+                return None;
+            }
+            match payment {
+                crate::engine::ConstructionPayment::Renovation => Some(None),
+                crate::engine::ConstructionPayment::RenovationTo { target, .. } => {
+                    Some(Some(target.house()))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn hammer_crusher_before_stone_renovation(
+    action: &crate::engine::Action,
+    p: &Player,
+) -> bool {
+    if !matches!(
+        action.space,
+        Space::HouseRedevelopment | Space::FarmRedevelopment
+    ) || !hammer_crusher_bonus_applies(p)
+    {
+        return false;
+    }
+    let Some(requested) = hammer_crusher_requested_target(&action.detail) else {
+        return false;
+    };
+    renovation_target_for(p, requested).is_some_and(|(new, _, _)| new == House::Stone)
+}
+
+/// Legal room sites and the headless default for D014's Build Rooms action.
+/// The default builds the maximum affordable rooms that still leave the
+/// Clay -> Stone renovation payable; it falls back to declining the build.
+pub(crate) fn hammer_crusher_room_offer(
+    p_after_bonus: &Player,
+    set: &crate::cards::CardSet,
+    round: u8,
+) -> (Vec<usize>, Vec<usize>) {
+    let valid_sites = room_build_candidates(p_after_bonus);
+    let mut default_sites = default_room_build_sites(p_after_bonus, 0, Some(round));
+    while !default_sites.is_empty() {
+        let mut built = p_after_bonus.clone();
+        let built_ok =
+            if default_sites.len() >= 2 && built.played_cards.iter().any(|id| id == "A014") {
+                build_room_bundle(
+                    &mut built,
+                    &default_sites,
+                    &[],
+                    0,
+                    Some(set),
+                    Some(round),
+                    false,
+                )
+                .is_ok()
+            } else {
+                default_sites.iter().enumerate().all(|(idx, &site)| {
+                    can_build_room_with_reed_discount(&built, 0)
+                        && build_room_with_reed_discount_for_batch(
+                            &mut built,
+                            site,
+                            0,
+                            default_sites.len() - idx,
+                        )
+                        .is_ok()
+                })
+            };
+        if built_ok
+            && can_renovate_with_cost(
+                &built,
+                crate::cards::RenovateCost::Normal,
+                Some(House::Stone),
+            )
+        {
+            return (valid_sites, default_sites);
+        }
+        default_sites.pop();
+    }
+    (valid_sites, default_sites)
 }
 
 /// Reed due on one house renovation. The base payment is exactly 1 reed;
@@ -1260,6 +1417,45 @@ fn renovate_with_payment_impl(
         renovation_payment_with_e123_stack(p, cost_mode, target_house, selected, Some(stacks))
             .ok_or("not enough resources to renovate")?;
     finish_renovation(p, new, supply);
+    Ok(())
+}
+
+pub(crate) fn e087_renovation_quote(
+    p: &Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: House,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount(
+        p,
+        crate::cards::RenovateCost::DiscountOneBuildingResource,
+        Some(target),
+        None,
+        Some(stacks),
+        Some(choice),
+    )
+}
+
+pub(crate) fn settle_e087_renovation(
+    p: &mut Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: Option<House>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    if matches!(
+        choice,
+        crate::work_phase_end_triggers::E087RenovationChoice::Decline
+    ) {
+        return if target.is_none() {
+            Ok(())
+        } else {
+            Err("E087 decline cannot specify a target house".into())
+        };
+    }
+    let target = target.ok_or("E087 requires a target house")?;
+    let (house, supply) = e087_renovation_quote(p, choice, target, stacks)
+        .ok_or("E087 selected renovation discount is unavailable")?;
+    finish_renovation(p, house, supply);
     Ok(())
 }
 

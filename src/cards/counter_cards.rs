@@ -176,21 +176,17 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
         // C075 薪 (Firewood): each round's Return Home phase, place 1 wood on card;
         // when building Fireplace, Cooking Hearth, or Kiln, move up to 4 wood
         // from card to supply before building.
-        // NOTE: the printed trigger is the Return Home phase of each round;
-        // StartRoundGainFromCard is the round-boundary effect this vocabulary
-        // offers and it fires once per round with the same net counter change.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "C075".to_owned(),
             kind: minor,
-            cost: vec![],
+            cost: vec![(Good::Food, 2)],
             points: 0,
             effects: vec![
-                CardEffect::StartRoundGainFromCard {
+                CardEffect::ReturningHomePlaceOnCard {
                     good: Good::Wood,
                     amount: 1,
-                    condition: RoundStartCardCondition::None,
                 },
                 CardEffect::BeforeCookingImprovementMoveFromCard { max: 4 },
             ],
@@ -382,7 +378,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E031".to_owned(),
             kind: minor,
-            cost: vec![(Good::Reed, 1)],
+            cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterAnyImprovementPlaceOnCard {
                 good: Good::Reed,
@@ -390,16 +386,20 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                 points_per: 1,
             }],
         },
-        // E038 釣竿集め (Rod Collection): each Fishing action, may place up to 2 wood
-        // on card; scoring: 1 point per wood except 1st, 4th, 7th, 10th.
+        // E038 釣竿集め (Rod Collection): prerequisite 3 occupations; each Fishing
+        // action, may place up to 2 wood on card; scoring: 1 point per wood except
+        // 1st, 4th, 7th, 10th; 1 printed point.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "E038".to_owned(),
             kind: minor,
             cost: vec![],
-            points: 0,
+            points: 1,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(3),
+                },
                 CardEffect::AfterWorkerPlaceOnCard {
                     space: Space::Fishing,
                     good: Good::Wood,
@@ -432,16 +432,20 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
-        // E052 小部屋 (Cubbyhole): each room built, place 1 food per room on card;
-        // each Feeding Phase, gain food equal to food on card.
+        // E052 小部屋 (Cubbyhole): cost 1 reed + (1 wood OR 1 clay), 1 printed
+        // point; each room built, place 1 food per room on card; each Feeding
+        // Phase, gain food equal to food on card.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "E052".to_owned(),
             kind: minor,
-            cost: vec![],
-            points: 0,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
             effects: vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Wood, 1)], vec![(Good::Clay, 1)]],
+                },
                 CardEffect::AfterRoomBuildPlaceOnCard {
                     good: Good::Food,
                     amount: 1,

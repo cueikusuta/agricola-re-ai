@@ -87,6 +87,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Exactly two rooms: mandatory free renovation if possible. Only after success may the owner build fences at normal cost (#2253)."
   }
 }

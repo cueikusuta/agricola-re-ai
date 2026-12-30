@@ -303,26 +303,22 @@ pub(crate) fn shelter_work_offer(card: &CardDefinition, player: &Player) -> Opti
 
 pub(crate) fn post_play_offer(
     card: &CardDefinition,
-    previous_house: crate::model::House,
+    card_uses_game: &mut std::collections::BTreeMap<String, u32>,
     owner: &mut Player,
     space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
     if card.id == "B088" && effect_index == 0 {
-        if owner.rooms() != 2 || owner.house == previous_house || !crate::engine::can_fence(owner) {
+        let renovated = card_uses_game
+            .remove(crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY)
+            .is_some();
+        if !renovated || !crate::engine::can_fence(owner) {
             return None;
         }
-        return Some(crate::pending::PendingDecision::new(
-            0,
+        return Some(crate::cards::per_card_generated::b088::fence_offer(
             owner.id,
-            crate::pending::PendingKind::GrantedAction {
-                source_card: card.id.clone(),
-                action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
-                trigger_space: space,
-                optional: true,
-            },
-            String::new(),
+            space,
             serde_json::json!({"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
         ));
     }
@@ -342,7 +338,7 @@ pub(crate) fn post_play_offer(
     // another decision must offer the same purchase. Other
     // `OnPlayExchangeGain` cards keep their unconditional-if-affordable
     // resolution and fall through to the shelter check below.
-    if card.id == "C057" {
+    if matches!(card.id.as_str(), "C057" | "C143") {
         if let CardEffect::OnPlayExchangeGain {
             give,
             give_amount,

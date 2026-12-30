@@ -56,6 +56,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Cost: 1 food. 0 points. Effect: perimeter fence edges can use 2 wood instead of fence piece; each substitution = 1 bonus point. Requires fence edge geometry (perimeter vs interior)."
   }
 }

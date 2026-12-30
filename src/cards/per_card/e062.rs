@@ -23,9 +23,10 @@
 // agents/card-worker.md §3):
 // - 「職業3」 -> `CardEffect::Prerequisite { MinimumOccupations(3) }`, counted by
 //   `play_cost::occupation_count` over the ids in `Player::played_cards`.
-// - 「パン焼き進歩1」 -> `CardEffect::Prerequisite { HasImprovementAnyOf }` over
-//   the improvements that actually enable a Bake Bread action, listed once in
-//   `baking_improvements()` below.
+// - 「パン焼き進歩1」 -> `CardEffect::Prerequisite { HasBakingImprovement }`,
+//   counted by `baking_capability::owned_baking_count`, which covers both the
+//   physical major improvements that enable a Bake Bread action and the minor
+//   baking slots (A060/D059/E063/E064).
 // `prerequisites_met_in_context` ANDs every `Prerequisite` effect, and the
 // engine play arms funnel through `play_validate_pay_with_plan`, which rejects
 // an unmet prerequisite BEFORE anything is paid or moved - so the gate holds on
@@ -86,34 +87,6 @@
 //   unavailable or is offered and fails. It belongs to the unwired effect half.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
-use crate::model::Improvement;
-
-/// The printed 「パン焼き進歩」 (baking improvement) category: every base
-/// improvement that lets its owner take a Bake Bread action, i.e. the two
-/// fireplaces, the two cooking hearths and the two ovens. The tests assert this
-/// list is exactly what `engine::can_bake_bread` accepts, so the prerequisite
-/// never blocks a player who could bake anyway.
-///
-/// The narrower existing variant `CardRequirement::HasCookingImprovement` is
-/// deliberately NOT reused: it reads `Improvement::is_cooking()`, which names only
-/// the fireplaces and the hearths and not the ovens, so it would block a player who
-/// can bake perfectly well. `HasImprovementAnyOf` over this list is the bake
-/// category the printed prerequisite means.
-///
-/// Minor improvements that would also count as baking improvements (E063 鉄窯,
-/// E064 簡易窯) are registered nowhere in the engine yet - the V04 gap their own
-/// spec JSONs record - so they are intentionally absent; widening this list is a
-/// vocabulary task, not a change to E062's printed rule.
-pub fn baking_improvements() -> Vec<Improvement> {
-    vec![
-        Improvement::Fireplace2,
-        Improvement::Fireplace3,
-        Improvement::Hearth4,
-        Improvement::Hearth5,
-        Improvement::ClayOven,
-        Improvement::StoneOven,
-    ]
-}
 
 /// Returns the CardDefinition for E062 発酵生地 (Sour Dough).
 ///
@@ -132,9 +105,7 @@ pub fn card_definition() -> CardDefinition {
                 rule: CardRequirement::MinimumOccupations(3),
             },
             CardEffect::Prerequisite {
-                rule: CardRequirement::HasImprovementAnyOf {
-                    improvements: baking_improvements(),
-                },
+                rule: CardRequirement::HasBakingImprovement,
             },
         ],
         post_play: PostPlayDestination::PlayedArea,
@@ -143,7 +114,7 @@ pub fn card_definition() -> CardDefinition {
 
 #[cfg(test)]
 mod tests {
-    use super::{baking_improvements, card_definition};
+    use super::card_definition;
     use crate::card_pool::builtin_implemented_cards;
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, verified_basic_card_set,
@@ -261,9 +232,7 @@ mod tests {
                     rule: CardRequirement::MinimumOccupations(3),
                 },
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovementAnyOf {
-                        improvements: baking_improvements(),
-                    },
+                    rule: CardRequirement::HasBakingImprovement,
                 },
             ],
             "the definition carries exactly the two printed prerequisites"
@@ -416,20 +385,7 @@ mod tests {
         let set = set();
         let card = set.definition(CARD).expect("E062 must be in the set");
 
-        // The declared category: four cooking improvements plus the two ovens.
-        assert_eq!(
-            baking_improvements(),
-            vec![
-                Improvement::Fireplace2,
-                Improvement::Fireplace3,
-                Improvement::Hearth4,
-                Improvement::Hearth5,
-                Improvement::ClayOven,
-                Improvement::StoneOven,
-            ]
-        );
-
-        // Each branch of the OR is sufficient on its own, and the accepted set
+        // Each baking improvement is sufficient on its own, and the accepted set
         // is exactly what the engine's own bake gate takes, so 「パン焼き進歩」
         // reads as "you can bake" rather than as a hand-picked list.
         for improvement in Improvement::ALL {
@@ -453,8 +409,8 @@ mod tests {
         // reads `Improvement::is_cooking()`: the two fireplaces and the two
         // hearths, and NOT the ovens. 「パン焼き進歩」 is the category whose owner
         // can take a Bake Bread action, so an oven alone must satisfy this gate -
-        // which is why the definition spells the six out through
-        // `HasImprovementAnyOf` instead of borrowing the cooking variant.
+        // which is why the definition reads `HasBakingImprovement` instead of
+        // borrowing the cooking variant.
         for oven in [Improvement::ClayOven, Improvement::StoneOven] {
             let mut player = owner_with_occupations(3);
             player.supply.grain = 1;

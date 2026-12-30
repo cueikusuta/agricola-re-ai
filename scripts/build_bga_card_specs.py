@@ -196,6 +196,7 @@ PREREQ = {
     "C010": [cond("major_improvement_count", n=2)],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
+    "A010": [cond("house_is", house="wood")],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A018": [cond("occupation_count", n=2)],
     "A020": [cond("round_in", values=[1, 2, 3, 4, 5])],
@@ -242,7 +243,16 @@ PREREQ = {
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
     "B073": [cond("occupation_count", n=3)],
+    "A061": [cond("has_improvement", kind="baking_improvement")],
+    "C011": [cond("occupation_count", n=2)],
+    "D006": [cond("occupation_count", n=2)],
+    "D010": [cond("occupation_count", n=5)],
+    "D019": [cond("occupation_count", n=1)],
+    "D021": [cond("has_empty_room")],
+    "D028": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
+    "C011": [cond("occupation_count", n=2)],
+    "E038": [cond("occupation_count", n=3)],
     "C017": [cond("field_count", n=3)],
         "C023": [cond("occupation_count", n=0)],
         "C029": [cond("resource_count", good="grain", n=0)],
@@ -259,6 +269,8 @@ PREREQ = {
     "B154": [cond("animal_count_less", animal="sheep", n=7)],
     "C001": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
+    "C011": [cond("occupation_count", n=2)],
+    "E038": [cond("occupation_count", n=3)],
     "C017": [cond("field_count", n=3)],
     "C003": [cond("has_unplaced_person", scope="owner", min=1)],
     "C020": [cond("round_in", values=[9, 10, 11, 12, 13, 14])],
@@ -860,11 +872,7 @@ CARDS = {
                 snap="before_effect",
             ),
         ],
-        "status": "needs_resolution",
-        "unresolved": [
-            "person_on_accumulation_space の累積スペース別人数が PublicState / DispatchContext に露出していない（Issue #347）"
-        ],
-        "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. Held as needs_resolution: DispatchContext exposes used_spaces but not the count of own people standing on accumulation spaces (Issue #347).",
+        "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. 2026-12-29: the former Issue #347 hold is stale; the person_on_accumulation_space count is implemented and covered by the Rust scenario tests in src/card_events/b004_wood_pile_scenario_tests.rs.",
         "tests": [
             case("B004-normal", {"people_on_accumulation_spaces": 2}, {"play": "B004"},
                  {"wood_delta": 2, "post_play": "left_neighbor_hand"}),
@@ -998,12 +1006,8 @@ CARDS = {
     "B037": {
         "post": "played_area",
         "effects": [effect("on_play", [gain("food", 1)])],
-        "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types.",
+        "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types (both enforced).",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "play 前提条件（field_count n=6 + all_animal_types）を CardRequirement 語彙が表現できないため未施行。語彙追加の後続 issue まで play は無 guard のまま（food 付与は1回のみ、tests/ch03_onplay_per_count.rs の b037_* テストで固定）。推測で前提条件を実装しない（AGENTS.md 第3項）"
-        ],
         "tests": [
             case("B037-normal", {"food": 0}, {"play": "B037"}, {"food_delta": 1}),
             case("B037-not-triggered", {"field_tiles": 5, "animal_types": 3},
@@ -1486,7 +1490,7 @@ CARDS = {
                    cond=[cond("animal_count_at_least", animal="sheep", n=7)],
                    freq="once_per_game", dur="permanent"),
         ],
-        "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
+        "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food. The prerequisite matches the ledger entry 羊7頭未満.",
         "implementation_status": "tested",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
@@ -1530,14 +1534,10 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [gain("clay", per(count("clay_room"), 1)),
-                               gain("clay", per(count("improvement"), 1))]),
+                               gain("clay", per(count("major_improvement"), 1))]),
         ],
-        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left.",
+        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left. 2026-12-29: the former Issue #349 count-semantics hold is stale; the print and the implementation count only owned major improvements (CountKind::MajorImprovements in src/cards/band_c.rs).",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "count[improvement] の語義が spec notes「1 clay per major improvement owned」と実装（improvement_count_in_front = プレイ済み小進歩カード + 所有大進歩、A117 木材調達人 先行）で不一致。語義確定まで実装は improvement_count_in_front に固定（AGENTS §3・人間決定待ち、Issue #349）"
-        ],
         "tests": [
             case("C005-normal", {"clay_rooms": 2, "major_improvements": 1},
                  {"play": "C005"}, {"clay_delta": 3}),
@@ -2439,7 +2439,7 @@ CARDS = {
                                        improvements=["joinery", "well"])],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action. Only the Minor-action clause is implemented (PassiveRule::AllowMajorViaMinor); the both-at-once Major-action clause is not implemented yet.",
+        "notes": "Joinery and Well may be built with a Minor Improvement action (PassiveRule::AllowMajorViaMinor). Both may also be built together with one Major Improvement action: Detail::BuyPair builds the pair on Space::MajorImprovement for the sum of both printed costs, with each build running the normal improvement hooks. Covered by tests/d026_e024_major_via_minor.rs.",
  "implementation_status": "in_progress",
         "tests": [
             case("D026-normal", {"hand": ["joinery"]}, {"use_space": "minor_improvement"},
@@ -3202,7 +3202,7 @@ CARDS = {
                                      {"op": "count", "args": ["wood_on_card"]}]})],
                    freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th.",
+        "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th. Play prerequisite 3 occupations added from the ledger/wiki.",
         "tests": [
             case("E038-normal", {"wood": 2}, {"use_space": "fishing"},
                  {"wood_on_card_delta": 2}),
@@ -3674,7 +3674,8 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "The card holds up to 1 sheep, 1 wild boar and 1 cattle."
-                 + HOLDING_REVIEW_NOTES,
+                 + HOLDING_REVIEW_NOTES
+                 + " Play prerequisite 2 occupations added from the ledger/wiki.",
         "implementation_status": "tested",
         "checked_on": "2026-12-02",
         "tests": [
@@ -4939,9 +4940,9 @@ CARDS = {
             effect("after_worker_space", [gain("grain", 1)],
                    cond=[cond("worker_space_used", spaces=["sheep_market", "pig_market", "cattle_market"]),
                          cond("already_owns_animal_type")],
-                   freq="every_use", dur="permanent"),
+                   freq="every_use", dur="permanent", snap="before_event"),
         ],
-        "notes": "Animal accumulation space while already owning that animal type: 1 grain.",
+        "notes": "Animal accumulation space while already owning that animal type before the action: 1 grain.",
         "tests": [
             case("A066-normal", {"owned": ["sheep"]}, {"use_space": "sheep_market"},
                  {"grain_delta": 1}),
@@ -5319,10 +5320,12 @@ CARDS = {
             "post": "played_area",
             "effects": [
                 effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
-                effect("end_scoring", [points(table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}))],
+                effect("end_scoring", [{"operation": "gain_points", "target": "other",
+                                        "params": {"points": table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}),
+                                                   "applies_to": "all_players"}}],
                        freq="end_of_game", dur="permanent", snap="live_state", order=1),
             ],
-            "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal.",
+            "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring every player with 2+/3+/4+ of each animal type gains 1/3/5 bonus points.",
             "implementation_status": "in_progress",
             "tests": [
                 case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
@@ -5957,11 +5960,11 @@ CARDS = {
     "A157": {
         "post": "played_area",
         "effects": [
-            effect("round_start", [gain("food", 1)],
-                   cond=[cond("lessons_occupants_at_least", n=1)],
+            effect("returning_home_phase", [gain("food", 1)],
+                   cond=[cond("lessons_unoccupied_at_least", n=1)],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "At the start of each round: 1 food if Lessons holds at least 1 person.",
+        "notes": "At the start of each returning-home phase: 1 food if at least one Lessons space is unoccupied.",
         "tests": [
             case("A157-normal", {"lessons_occupants": 2}, {"start_round": 5},
                  {"food_delta": 1}),
@@ -6951,6 +6954,8 @@ def build_spec(row: dict) -> dict:
         "checked_on": checked_on,
         # implementation_status の正本は台帳。同期は scripts/sync_card_ledger.py が担う。
         "implementation_status": row.get("implementation_status", "not_started"),
+        "web_test_status": row.get("web_test_status", "not_run"),
+        "simulator_test_status": row.get("simulator_test_status", "not_run"),
         "notes": entry["notes"],
     }
     spec = {
@@ -6999,16 +7004,15 @@ def build_spec(row: dict) -> dict:
 
 
 def rust_scenario_migrated_cards() -> set[str]:
-    """Card IDs migrated to Rust scenario tests (whose test JSONs are retired)."""
-    import re
-    covered: set[str] = set()
-    if not RUST_SCENARIOS.exists():
-        return covered
-    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
-        text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
-            covered.add(match.group(1).upper())
-    return covered
+    """Card IDs whose test JSON contract is retired.
+
+    2026-12-29: Rust scenario migration no longer retires the JSON contract;
+    every card keeps its ``data/bga-card-tests/<ID>.json`` alongside the
+    executable Rust scenario tests so the spec ``review.test_case_ids`` have a
+    concrete contract record again.  Kept as a function because the builder
+    test reads this set.
+    """
+    return set()
 
 
 def build_tests(row: dict) -> dict:

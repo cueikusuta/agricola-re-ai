@@ -1017,6 +1017,9 @@ fn card_priority(
                                 // sibling granted bake actions.
                                 CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 CardEffect::OnPlayBakeBread => horizon * 6,
+                                CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {
+                                    horizon * 4
+                                }
                                 CardEffect::HarvestFeedingBakeBread => card_good_value(Good::Food) * horizon / 2,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
@@ -1093,6 +1096,13 @@ fn card_priority(
                                     .max(0)
                                         * horizon
                                         / 2
+                                }
+                                // D074 王家の木材: a turn-end rebate of half
+                                // the wood paid on qualifying build turns;
+                                // worth about half a wood per remaining
+                                // round of building activity.
+                                CardEffect::AfterTurnWoodPaidRefund { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 2
                                 }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
@@ -1607,6 +1617,7 @@ fn card_priority(
                                 | CardEffect::BeforeWorkerSpaceBuildFences { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
+                                | CardEffect::ReturningHomePlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
                                 | CardEffect::AfterWorkerPlowExtraFromCard { .. }
                                 | CardEffect::OnPlayPlaceFencesOnCard { .. }
