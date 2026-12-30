@@ -65,5 +65,26 @@ test("C053: gain 1 extra food when cooking 2 vegetables with a fireplace in the 
   const supply = h.player(after).supply;
   assert.equal(supply.vegetable, 0);
   assert.equal(supply.food, before.food + 5, "2 vegetables at fireplace rate 2 (4 food) + 1 C053 food");
+
+  // Preserve the already proven normal browser conversion across the
+  // canonical save/event-log replay, including the same-turn batch counter.
+  const saved = await send("/api/save", {});
+  assert.equal(typeof saved.save_text, "string");
+  const original = JSON.parse(saved.save_text);
+  assert.ok(original.game.log.integrity_hash);
+  await h.syncPage(page);
+  const restoredResponse = await page.request.post(h.endpoint("/api/load"), {
+    headers: {"content-type": "application/json"},
+    data: saved.save_text,
+  });
+  const restoredText = await restoredResponse.text();
+  assert.ok(restoredResponse.ok(), restoredText);
+  const restored = JSON.parse(restoredText);
+  assert.deepEqual(restored.public, after.public, "reload keeps conversion and its batch count");
+  await h.syncPage(page);
+  assert.deepEqual(await page.evaluate(() => state.public), restored.public);
+  const replayed = JSON.parse((await send("/api/save", {})).save_text);
+  assert.equal(replayed.game.log.integrity_hash, original.game.log.integrity_hash);
+  assert.deepEqual(replayed.game.public, original.game.public);
   assert.deepEqual(errors, []);
 });

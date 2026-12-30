@@ -8,7 +8,6 @@ const {
 
 test("C057: Crudite offers buying 1 vegetable for 3 food when played", {
   timeout: 240000,
-  todo: "C057's on-play optional purchase is not presented by the Web; playing it returns decision null and grants no vegetable",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C057", {food: 20});
   const ctx = await start(t, {

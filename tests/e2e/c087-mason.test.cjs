@@ -8,7 +8,6 @@ const {
 
 test("C087: Mason offers building the stored stone room for free in a 4-room stone house", {
   timeout: 360000,
-  todo: "C087's stored stone room and any-time free build are not offered by the Web; playing it in a 4-room stone house returns decision null with no free action hint",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C087", {food: 30, wood: 10, clay: 30, reed: 12, stone: 12});
   const ctx = await start(t, {
