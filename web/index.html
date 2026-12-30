@@ -1433,7 +1433,9 @@ if(decision.type==="sow_one_field"){
    $("actions").append(b);
   }
  }else if(decision.type==="choose_gain"){
-  $("notice").textContent=cardLabel(decision.source_card)+"：得るものを選んでください。";
+  $("notice").textContent=decision.source_card==="E022"
+   ?cardLabel(decision.source_card)+"：カードの上に置く食料の数を選んでください。"
+   :cardLabel(decision.source_card)+"：得るものを選んでください。";
   (decision.options||[]).forEach((option,index)=>{
    const b=document.createElement("button");b.type="button";b.id="chooseGainOption_"+index;
    b.textContent=(goods[option.good]??option.good)+option.amount;
@@ -3564,6 +3566,10 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
  if(takeTop){
   const cost=(takeTop.cost||[]).map(([g,n])=>goods[g]+n).join("・");
   return ["exchange:"+i,cardLabel(card.id)+" 山の一番上を買う（"+cost+"）"];
+ }
+ const guestWorker=action.spend_card_counter_for_temporary_worker;
+ if(guestWorker){
+  return ["exchange:"+i,cardLabel(card.id)+" カード上の"+goods[guestWorker.good]+guestWorker.cost+"を捨てて、ストックの人物1人を配置"];
  }
  const exchange=action.exchange_with_points??action.exchange;
  const rate=choice.payload.rate_mix?exchange.rates[choice.payload.rate_mix[0][0]]:exchange.rates[0];
