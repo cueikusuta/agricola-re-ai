@@ -1932,7 +1932,14 @@ impl Game {
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
-        let (detail, wood_sites, wood_renovation, renovation_target, c056_choice) = match detail {
+        let (
+            detail,
+            wood_sites,
+            wood_renovation,
+            renovation_target,
+            c056_choice,
+            frame_builder_renovation,
+        ) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
                 match (space, detail.as_ref(), payment) {
                     (
@@ -1941,7 +1948,14 @@ impl Game {
                         ConstructionPayment::Rooms { wood_sites },
                     ) => {
                         check_wood_sites(rooms, wood_sites)?;
-                        (detail.as_ref(), wood_sites.as_slice(), false, None, None)
+                        (
+                            detail.as_ref(),
+                            wood_sites.as_slice(),
+                            false,
+                            None,
+                            None,
+                            false,
+                        )
                     }
                     (
                         Space::FarmExpansion,
@@ -1958,7 +1972,14 @@ impl Game {
                         if *use_clay && self.public.players[id].supply.clay < 1 {
                             return Err("C056 clay payment requires 1 clay".into());
                         }
-                        (detail.as_ref(), &[][..], false, None, Some(*use_clay))
+                        (
+                            detail.as_ref(),
+                            &[][..],
+                            false,
+                            None,
+                            Some(*use_clay),
+                            false,
+                        )
                     }
                     (
                         Space::HouseRedevelopment
@@ -1971,7 +1992,7 @@ impl Game {
                         Space::HouseRedevelopment,
                         Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::Renovation,
-                    ) => (detail.as_ref(), &[][..], true, None, None),
+                    ) => (detail.as_ref(), &[][..], true, None, None, false),
                     (
                         Space::HouseRedevelopment
                         | Space::FarmRedevelopment
@@ -1983,11 +2004,28 @@ impl Game {
                         Space::HouseRedevelopment,
                         Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::RenovationTo { target, with_wood },
-                    ) => (detail.as_ref(), &[][..], *with_wood, Some(*target), None),
+                    ) => (
+                        detail.as_ref(),
+                        &[][..],
+                        *with_wood,
+                        Some(*target),
+                        None,
+                        false,
+                    ),
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationFrameBuilder,
+                    ) => (detail.as_ref(), &[][..], false, None, None, true),
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationToFrameBuilder { target },
+                    ) => (detail.as_ref(), &[][..], false, Some(*target), None, true),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
-            _ => (detail, &[][..], false, None, None),
+            _ => (detail, &[][..], false, None, None, false),
         };
         if detail.card_space_choice().is_some() && !space.is_card_action_space() {
             return Err("exchange requires a card space".into());
@@ -3783,23 +3821,43 @@ impl Game {
             },
             Space::HouseRedevelopment => match detail {
                 Detail::BakeWithSources { baking } => {
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     self.apply_c140_typed_substitute_bake_bread(id, baking)?;
                 }
                 Detail::SubstituteBakeBread => {
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     self.apply_c140_substitute_bake_bread(id)?;
                 }
                 Detail::Renovate {
@@ -3810,13 +3868,23 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if let Some(i) = bonus_improvement {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
@@ -3869,13 +3937,23 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     // Playing a hand minor after the renovation is a "Major or
                     // Minor Improvement" action, so A109 fires (Issue #390).
                     self.play_minor_after_renovation(
@@ -3895,13 +3973,23 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if let Some(improvement) = bonus_improvement {
                         if !instant_baking.is_empty() {
                             self.apply_before_bake_gains_for(id)?;
@@ -3963,13 +4051,23 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
@@ -3994,13 +4092,23 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,

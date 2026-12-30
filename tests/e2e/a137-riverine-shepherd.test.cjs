@@ -3,17 +3,11 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, playOccupation, safe, setupOccupation, start,
+  driveUntil, finishHarvest, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
-// Known gap: A137's after-worker optional take from the other accumulation
-// space (`after_worker_optional_take_other_accumulation`) is not presented by
-// the Web. After using the Reed Bank with sheep on the Sheep Market, the
-// browser response carries `decision: null`, so the owner never gets the
-// optional 1-good take. Enable once the optional Web decision is wired.
 test("A137: Riverine Shepherd offers the optional 1 good from the other accumulation space", {
   timeout: 180000,
-  todo: "A137's after-worker optional take from the other accumulation space is not presented in the Web (decision null)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A137", {food: 30});
   const ctx = await start(t, {
@@ -27,6 +21,25 @@ test("A137: Riverine Shepherd offers the optional 1 good from the other accumula
   assert.ok(view.public.players[0].played_cards.includes("A137"));
   view = await driveUntil(api, view, v => v.legal.includes("reed_bank") &&
     (v.public.animal_accumulations?.sheep_market ?? 0) > 0, safe);
+  const sheepBefore = view.public.animal_accumulations?.sheep_market ?? 0;
   view = await api("/api/play", {space: "reed_bank", detail: "None"});
   assert.ok(view.decision, "an optional take decision is offered after using the Reed Bank");
+  assert.equal(view.decision.type, "a137_take_other_accumulation");
+  assert.equal(view.decision.source_card, "A137");
+  assert.equal(view.decision.animal_side, true);
+  assert.equal(view.decision.other_space, "sheep_market");
+  await ctx.reload();
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#a137TakeAccept").click());
+  assert.equal(accepted.ok, true, accepted.text);
+  assert.equal(
+    accepted.view.public.animal_accumulations?.sheep_market ?? 0,
+    sheepBefore - 1,
+    "confirming moves one sheep from the Sheep Market",
+  );
+  const next = await finishHarvest(api, accepted.view);
+  const marketAfter = next.public.animal_accumulations?.sheep_market ?? 0;
+  await saveReload(ctx, loaded => {
+    assert.ok(loaded.public.players[0].played_cards.includes("A137"));
+    assert.equal(loaded.public.animal_accumulations?.sheep_market ?? 0, marketAfter);
+  });
 });
