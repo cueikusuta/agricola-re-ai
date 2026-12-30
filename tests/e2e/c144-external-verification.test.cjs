@@ -32,11 +32,13 @@ const {definitionMap, openBrowser} = require("./optional-choice-helpers.cjs");
 
 const CARD = "C144";
 
-// Feeding priorities without reed crafting (no basketry), so resolving a
-// harvest can never spend the owner's reed and hide/confuse a C144 gain.
+// The engine requires every feeding source exactly once. Basketry (the
+// only reed-crafting source) is last, and the driver keeps stored food at
+// 6+ before harvests, so resolving a harvest never spends the owner's
+// reed and cannot hide/confuse a C144 gain.
 const FEED_NO_REED = [
   "stored_food", "joinery", "pottery", "vegetables", "grain",
-  "sheep", "boar", "cattle",
+  "sheep", "boar", "cattle", "basketry",
 ];
 
 const SAFE_IDLE = [
@@ -61,20 +63,6 @@ function houseSteps(before, after) {
 }
 
 class SeedAbort extends Error {}
-
-// Diagnostic only: write a workflow command to the test-runner parent's
-// stdout (fd 1 of ppid), bypassing TAP comment prefixing, so the message
-// becomes a check annotation readable via the GitHub API.
-const fs = require("node:fs");
-function diag(message) {
-  try {
-    const text = String(message).replaceAll("%", "%25")
-      .replaceAll("\r", " ").replaceAll("\n", " ").slice(0, 450);
-    const fd = fs.openSync(`/proc/${process.ppid}/fd/1`, "w");
-    fs.writeSync(fd, `::warning title=C144::${text}\n`);
-    fs.closeSync(fd);
-  } catch { /* diagnostics are best-effort */ }
-}
 
 async function finishHarvestNoReed(send, view) {
   let current = view;
@@ -168,10 +156,7 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
       const a = after.players[seat].supply;
       const reedPaid = a.reed === b.reed - 1 && a.clay === b.clay - 2 && a.wood === b.wood;
       const woodPaid = a.reed === b.reed && a.clay === b.clay - 2 && a.wood === b.wood - 1;
-      if ((reedPaid || woodPaid) && !tracker.leakChecked) {
-        tracker.leakChecked = true;
-        diag(`leak identity ok round=${after.round} seat=${seat} reedPaid=${reedPaid}`);
-      }
+      if (reedPaid || woodPaid) tracker.leakChecked = true;
     }
   }
   return next;
@@ -237,7 +222,6 @@ async function dealAndPlay4(page, send, cardSet, seed) {
     view.public.players[0].supply.reed, reedBeforePlay,
     "C144-two-or-four-player: no immediate reed in a 4-player game",
   );
-  diag(`dealAndPlay4 ok seed=${seed}`);
   return view;
 }
 
@@ -258,17 +242,14 @@ async function dealAndPlay3(page, send, cardSet, seed) {
     view.public.players[0].supply.reed, reedBeforePlay + 1,
     "C144-three-player: playing in a 3-player game immediately gains 1 reed",
   );
-  diag(`dealAndPlay3 ok seed=${seed}`);
   return view;
 }
 
 test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
   timeout: 120000,
 }, async t => {
-  diag("A start");
   const ctx = await start(t, {players: 3, cardIds: [CARD]});
   const {errors} = ctx;
-  diag(`A dealt seed=${ctx.seed}`);
   const reedBeforePlay = ctx.view.public.players[0].supply.reed;
   const view = await playOccupation(ctx, CARD, "lessons");
   assert.ok(view.public.players[0].played_cards.includes(CARD),
@@ -287,10 +268,8 @@ test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
 test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
   timeout: 240000,
 }, async t => {
-  diag("B1 start");
   const {page, errors, send} = await h.openPage(t);
   const cardSet = await h.cardSetFor(send, 4, [CARD]);
-  diag("B1 cardSet ready");
   let completed = false;
   let drives = 0;
 
@@ -319,7 +298,7 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
           );
         }
         const space = pickGather(view, [
-          [current.supply.food < 3, ["day_laborer", "fishing"]],
+          [current.supply.food < 6, ["day_laborer", "fishing"]],
           [current.supply.clay < 2, ["clay_pit", "hollow"]],
           [current.supply.wood < 1, ["forest", "copse", "grove"]],
         ]);
@@ -327,7 +306,6 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
         view = await advance(send, view, space, "None", 0, tracker, "phase-1 idle");
       }
     } catch (error) {
-      diag(`B1 seed=${seed} abort=${error instanceof SeedAbort} ${error.message}`);
       if (!(error instanceof SeedAbort)) throw error;
     }
   }
@@ -339,10 +317,8 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
 test("C144: owner room-only build and own renovation grant nothing (3-player negatives)", {
   timeout: 240000,
 }, async t => {
-  diag("B1 start");
   const {page, errors, send} = await h.openPage(t);
   const cardSet = await h.cardSetFor(send, 4, [CARD]);
-  diag("B1 cardSet ready");
   let completed = false;
   let drives = 0;
 
@@ -394,7 +370,7 @@ test("C144: owner room-only build and own renovation grant nothing (3-player neg
           }
           const space = pickGather(view, [
             [current.supply.wood < 1, ["forest", "copse", "grove"]],
-            [current.supply.food < 4, ["day_laborer", "fishing"]],
+            [current.supply.food < 6, ["day_laborer", "fishing"]],
             [current.supply.clay < 2, ["clay_pit", "hollow"]],
           ]);
           if (!space) throw new SeedAbort("no gathering space for room phase");
@@ -420,13 +396,12 @@ test("C144: owner room-only build and own renovation grant nothing (3-player neg
         }
         const space = pickGather(view, [
           [current.supply.clay < 2, ["clay_pit", "hollow"]],
-          [current.supply.food < 4, ["day_laborer", "fishing"]],
+          [current.supply.food < 6, ["day_laborer", "fishing"]],
         ]);
         if (!space) throw new SeedAbort("no gathering space for own-renovation phase");
         view = await advance(send, view, space, "None", 0, tracker, "gather clay for own renovation");
       }
     } catch (error) {
-      diag(`B2 seed=${seed} abort=${error instanceof SeedAbort} ${error.message}`);
       if (!(error instanceof SeedAbort)) throw error;
     }
   }
@@ -438,10 +413,8 @@ test("C144: owner room-only build and own renovation grant nothing (3-player neg
 test("C144: excluded from the 2-player pool, present for 3 players", {
   timeout: 120000,
 }, async t => {
-  diag("C start");
   const {page, errors} = await openBrowser(t);
   const defs2 = await definitionMap(page, 2);
-  diag(`C defs2 hasC144=${"C144" in defs2}`);
   assert.equal(defs2.C144, undefined,
     "C144 is not eligible/dealt in a 2-player game (spec eligibility 2: no)");
   const defs3 = await definitionMap(page, 3);
