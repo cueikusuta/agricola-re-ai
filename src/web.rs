@@ -3922,7 +3922,6 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("A056", "optional_exchange")
             | ("A138", "optional_food_per_person_and_good")
             | ("C154", "buy_bonus_point")
-            | ("B109", "optional_food_per_occupation")
             | ("B123", "optional_stone_per_room")
             | ("B127", "optional_family_growth")
     ) {
