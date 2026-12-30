@@ -634,6 +634,7 @@ impl Game {
                         pending.player,
                         &state_snapshot.public.players[pending.player],
                         crate::card_effect_meta::TriggerPhase::After,
+                        false,
                     ) {
                         Ok(Transition::Paused(_)) => true,
                         Ok(Transition::Completed) => false,
