@@ -5,10 +5,6 @@ const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
 const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-// Known gap: A076's work-phase-start exchange is optional in the spec
-// (optional = true, decision_owner = owner), but the engine resolves it inline
-// at every round's work-phase start: with grain and clay in stock, grain -1,
-// clay +2 and food +1 are applied without raising a decision.
 test("A076: Cob offers the optional 1 grain -> 2 clay + 1 food exchange at the work-phase start", {
   timeout: 180000,
 }, async t => {

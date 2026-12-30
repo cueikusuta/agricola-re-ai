@@ -3415,15 +3415,33 @@ impl Game {
                                 .unwrap_or(serde_json::Value::Null),
                         )
                         .map_err(|e| format!("invalid A076 receive goods: {e}"))?;
+                        let round = self.public.round;
+                        let grain_receipt: u32 = receive
+                            .iter()
+                            .filter(|(good, _)| *good == Good::Grain)
+                            .map(|(_, amount)| *amount)
+                            .sum();
                         let player = &mut self.public.players[pending.player];
-                        player.supply.pay(give, give_amount)?;
-                        for (good, amount) in receive {
-                            let next = player
-                                .supply
-                                .get(good)
-                                .checked_add(amount)
+                        let mut paid = player.supply.clone();
+                        paid.pay(give, give_amount)?;
+                        for (good, amount) in &receive {
+                            let next = paid
+                                .get(*good)
+                                .checked_add(*amount)
                                 .ok_or("resource overflow")?;
-                            player.supply.set(good, next);
+                            paid.set(*good, next);
+                        }
+                        player.supply = paid;
+                        if grain_receipt > 0 {
+                            let player = &mut self.public.players[pending.player];
+                            crate::card_events::settle_grain_receipt(
+                                player,
+                                &mut self.public.card_accumulations,
+                                &mut self.card_uses_game,
+                                round,
+                                grain_receipt,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
                         }
                     }
                     return Ok(());

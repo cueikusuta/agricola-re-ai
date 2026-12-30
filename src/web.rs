@@ -799,6 +799,18 @@ impl HarvestWork {
                             || d096_improvement_offer(p, p.id).is_some()
                             || d027_swap_view(p, p.id).is_some()
                             || after_worker_optional_offer(p, p.id).is_some()
+                            || a096_entry(p).is_some()
+                            || p.is_a092_adopt_newborn_offer()
+                            || matches!(
+                                &p.kind,
+                                PendingKind::ChooseGain { source_card, .. }
+                                    if source_card == "A086"
+                            )
+                            || matches!(
+                                &p.kind,
+                                PendingKind::PlowFields { source_card, .. }
+                                    if source_card == "A091"
+                            )
                             || p.is_c003_offer()
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
@@ -4433,7 +4445,14 @@ impl Session {
                 return Err("人物帰宅の選択を再現できません。".into());
             }
         }
-        let harvesting = self.game.will_harvest_after_work() && !returning_worker;
+        let a092_extra_worker = offer["type"] == "a092_adopt_newborn"
+            && matches!(
+                &choice,
+                PendingResolution::Custom { payload }
+                    if payload.get("confirmed").and_then(Value::as_bool) == Some(true)
+            );
+        let harvesting =
+            self.game.will_harvest_after_work() && !returning_worker && !a092_extra_worker;
         let mut step = if harvesting {
             preview_resume_post_work_sequence(&mut trial, action.space, choice.clone())?
         } else {
