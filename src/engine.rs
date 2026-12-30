@@ -4379,9 +4379,7 @@ impl Game {
                     .card_set
                     .definition(new_card_id)
                     .is_some_and(|def| def.kind == crate::cards::CardKind::Occupation)
-                    && next.cards.hands[player]
-                        .iter()
-                        .any(|id| id == new_card_id)
+                    && next.cards.hands[player].iter().any(|id| id == new_card_id)
                 {
                     let b109_terms = next.public.players[player]
                         .played_cards
