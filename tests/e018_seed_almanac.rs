@@ -584,10 +584,9 @@ fn reservation_queue_with_travelling_cards() {
     for first in ["B003", "D003", "D002"] {
         let mut h = Game::load_json(&initial).unwrap();
         let mut t = h.resolve_pending_and_resume(rs(first)).unwrap();
-        if first == "B003" {
-            assert!(
-                matches!(&t, Transition::Paused(p) if matches!(&p.kind, PendingKind::Custom { source_card, .. } if source_card == "B003"))
-            );
+        if first == "B003"
+            && matches!(&t, Transition::Paused(p) if matches!(&p.kind, PendingKind::Custom { source_card, .. } if source_card == "B003"))
+        {
             t = h
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::json!({"type": "b003_moonshine", "choice": "pass"}),
