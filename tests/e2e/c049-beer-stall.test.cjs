@@ -22,6 +22,13 @@ const {test} = require("node:test");
 const {drive, finishHarvestApi, start} = require("./support/verify-batch2.cjs");
 
 const CARD = "C049";
+
+/// Progress notes for CI triage: GitHub turns `::notice` stdout lines into
+/// annotations, so a failing case reports its last step and its message even
+/// though the browser log itself is not readable from the run summary.
+function note(step) {
+  console.log(`::notice title=C049e2e:: ${step}`);
+}
 const IDLE = ["grain_seeds", "day_laborer", "fishing", "traveling_players", "forest"];
 
 function unfencedEmptyStables(player) {
@@ -64,7 +71,18 @@ function chooser(stableCells) {
 test("C049: the feeding form settles the Beer Stall exchange", {
   timeout: 240000,
 }, async t => {
+  try {
+    await run(t);
+  } catch (error) {
+    note(`failed: ${String((error && error.message) || error).replace(/\s+/g, " ").slice(0, 600)}`);
+    throw error;
+  }
+});
+
+async function run(t) {
+  note("start");
   const ctx = await start(t, {cardIds: [CARD]});
+  note(`started: card in hand ${JSON.stringify(ctx.view.public.players[0].hand || [])}`.slice(0, 200));
   const stableCells = ctx.view.detail_hints?.farm_expansion?.stable_cells ?? [];
   assert.ok(stableCells.length >= 2, "the Farm Expansion offers two stable cells");
   const feeding = await drive(
@@ -73,6 +91,7 @@ test("C049: the feeding form settles the Beer Stall exchange", {
     view => view.harvest?.phase === "feeding",
     chooser(stableCells),
   );
+  note(`reached harvest: phase ${feeding.harvest && feeding.harvest.phase}`);
   assert.equal(feeding.harvest.phase, "feeding", "the round-4 harvest asks for feeding");
   const owner = feeding.harvest.preview.players[0];
   assert.ok(
@@ -87,8 +106,10 @@ test("C049: the feeding form settles the Beer Stall exchange", {
     "the server quotes the ceiling the engine settles",
   );
 
+  note(`owner: stables ${stables} grain ${owner.supply.grain} food ${owner.supply.food}`);
   await ctx.reload();
   await ctx.page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+  note("harvest form opened");
   const control = ctx.page.locator("#c049Buys");
   if (units === 0) {
     // The CPU took every Grain Seeds or the Farm Expansion this game, so there
@@ -113,11 +134,13 @@ test("C049: the feeding form settles the Beer Stall exchange", {
     Array.from({length: units + 1}, (_, index) => String(index)),
     `the form offers 0..${units} units`,
   );
+  note(`control options ${units + 1}`);
   await control.selectOption(String(units));
   const answer = await ctx.uiPost("/api/harvest", () => ctx.page.locator("#confirm").click());
   assert.equal(answer.ok, true, answer.text);
   assert.ok(answer.view.harvest, "the harvest continues with breeding");
 
+  note("feeding submitted");
   const finished = await finishHarvestApi(ctx.api, answer.view);
   const after = finished.public.players[0].supply;
   assert.equal(finished.harvest ?? null, null, "the harvest finished");
@@ -129,4 +152,4 @@ test("C049: the feeding form settles the Beer Stall exchange", {
   );
   assert.equal(finished.public.round, 5, "the round-4 harvest ended");
   assert.deepEqual(ctx.errors, []);
-});
+}
