@@ -1883,15 +1883,8 @@ impl Game {
             num_players,
             decision,
         )?;
-        if let Some(mut child) = slot {
-            let id = self.next_decision_id;
-            self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
-            child.id = id;
-            child.state_hash_before = self.state_hash();
-            child.continuation = continuation.clone();
-            self.pending = Some(child);
-        }
-        if self.pending.is_none()
+        let mut child = slot;
+        if child.is_none()
             && self.public.players[pending.player]
                 .played_cards
                 .iter()
@@ -1904,18 +1897,13 @@ impl Game {
         {
             let options = self.site_manager_options(pending.player)?;
             if !options.is_empty() {
-                let id = self.next_decision_id;
-                self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
-                let mut child = PendingDecision::new(
-                    id,
+                child = Some(PendingDecision::new(
+                    0,
                     pending.player,
                     PendingKind::SiteManagerPurchase { options },
                     String::new(),
                     serde_json::json!({"phase": "After"}),
-                );
-                child.state_hash_before = self.state_hash();
-                child.continuation = continuation;
-                self.pending = Some(child);
+                ));
             }
         }
         let mut move_ctx = crate::card_zones::CardMoveCtx {
@@ -1930,6 +1918,14 @@ impl Game {
             "B003",
             num_players,
         )?;
+        if let Some(mut child) = child {
+            let id = self.next_decision_id;
+            self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+            child.id = id;
+            child.state_hash_before = self.state_hash();
+            child.continuation = continuation;
+            self.pending = Some(child);
+        }
         Ok(())
     }
 
