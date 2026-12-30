@@ -192,7 +192,9 @@ fn c146_web_b109_c146_a168_legal_flow() {
             .iter()
             .position(|opt| opt["animal"] == "sheep" && opt["cost"] == 0)
             .expect("sheep at 0 food must be offered");
-        let option = a168_accept.then_some(json!(sheep_index)).unwrap_or(Value::Null);
+        let option = a168_accept
+            .then_some(json!(sheep_index))
+            .unwrap_or(Value::Null);
         session
             .resolve_decision(&json!({
                 "decision_id": a168_offer["decision_id"],
