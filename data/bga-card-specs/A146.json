@@ -110,7 +110,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Whenever the owner takes exactly 2/3/4/5 food from any food accumulation space, also gain 1 stone/reed/clay/wood respectively; 1 or 6+ food gives no bonus. Fixed-food actions and non-food accumulations are outside the scope."
   }
