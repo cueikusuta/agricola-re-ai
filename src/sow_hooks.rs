@@ -191,9 +191,10 @@ impl SowPayload {
         let mut sown_fields = Vec::with_capacity(plantings.len());
 
         for plant in plantings {
-            // Wood contributes to the field sow count, but is not a crop
-            // and has no board coordinate.
-            if plant.is_wood() {
+            // Wood (and E080 stone) contributes to the card-field sow
+            // count, but is not a grain/vegetable crop and has no board
+            // coordinate.
+            if plant.is_wood() || plant.is_stone() {
                 any_card_field_sown = true;
                 continue;
             }
