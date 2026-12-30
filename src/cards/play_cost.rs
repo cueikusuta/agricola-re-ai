@@ -746,7 +746,6 @@ pub(crate) fn has_minor_choice(card: &CardDefinition) -> bool {
                 | CardEffect::OnPlayBuyAnimalWithFood { .. }
                 | CardEffect::OnPlayExchangeUpTo { .. }
                 | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. }
-                | CardEffect::OnPlayReturnStablesForGood { .. }
         )
     })
 }
@@ -858,15 +857,6 @@ pub(crate) fn validate_minor_choice(
                 }
                 return Ok(());
             }
-            CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => {
-                if option > *max_stables as usize {
-                    return Err("on-play choice index out of range".into());
-                }
-                if option > player.occupied_stables() {
-                    return Err("not enough stables on farm to return".into());
-                }
-                return Ok(());
-            }
             _ => {}
         }
     }
@@ -942,20 +932,6 @@ pub(crate) fn apply_minor_choice(
                     pay_building_resources(&mut player.supply, cost)?;
                     auto_place_animals_with_capacity(player, animal, 1, definitions)?;
                 }
-                return Ok(());
-            }
-            CardEffect::OnPlayReturnStablesForGood {
-                max_stables,
-                good,
-                amount_per_stable,
-            } => {
-                crate::cards::apply_return_stables_for_good(
-                    player,
-                    *max_stables,
-                    *good,
-                    *amount_per_stable,
-                    option,
-                )?;
                 return Ok(());
             }
             _ => {}

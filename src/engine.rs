@@ -3411,7 +3411,17 @@ impl Game {
                     crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
                     _ => None,
                 });
-                let has_choice = choice_options.is_some() || crate::cards::has_minor_choice(&card);
+                let return_stables_spec = card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                        max_stables,
+                        good,
+                        amount_per_stable,
+                    } => Some((*max_stables, *good, *amount_per_stable)),
+                    _ => None,
+                });
+                let has_choice = choice_options.is_some()
+                    || crate::cards::has_minor_choice(&card)
+                    || return_stables_spec.is_some();
                 if has_choice && chosen_option.is_none() && !is_order_choice {
                     return Err(
                         "card requires a choice: use PlayMinorChoice with the chosen option".into(),
@@ -3426,7 +3436,14 @@ impl Game {
                             return Err("granted play choice index out of range".into());
                         }
                     }
-                    if crate::cards::has_minor_choice(&card) {
+                    if let Some((max_stables, _, _)) = return_stables_spec {
+                        if option > max_stables as usize {
+                            return Err("granted play choice index out of range".into());
+                        }
+                        if option > self.public.players[player].occupied_stables() {
+                            return Err("not enough stables on farm to return".into());
+                        }
+                    } else if crate::cards::has_minor_choice(&card) {
                         crate::cards::validate_minor_choice(
                             &card,
                             &self.public.players[player],
@@ -3483,7 +3500,15 @@ impl Game {
                     &mut self.public.card_uses_game,
                 )?;
                 if let Some(option) = chosen_option {
-                    if crate::cards::has_minor_choice(&card) {
+                    if let Some((max_stables, good, amount_per_stable)) = return_stables_spec {
+                        crate::cards::apply_return_stables_for_good(
+                            &mut self.public.players[player],
+                            max_stables,
+                            good,
+                            amount_per_stable,
+                            option,
+                        )?;
+                    } else if crate::cards::has_minor_choice(&card) {
                         crate::cards::apply_minor_choice(
                             &active_set.definitions,
                             &card,
@@ -4354,6 +4379,9 @@ impl Game {
                     .card_set
                     .definition(new_card_id)
                     .is_some_and(|def| def.kind == crate::cards::CardKind::Occupation)
+                    && next.cards.hands[player]
+                        .iter()
+                        .any(|id| id == new_card_id)
                 {
                     let b109_terms = next.public.players[player]
                         .played_cards
