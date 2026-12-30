@@ -3,30 +3,6 @@
 
 use super::*;
 
-/// Every space that can be an accumulation space on some board. The
-/// condition scan already gates on `Space::is_accumulation_space` for the
-/// actual player count; the executor filters this list the same way, and
-/// spaces a given board does not print can never be triggered anyway.
-fn accumulation_space_list() -> Vec<crate::model::Space> {
-    use crate::model::Space;
-    [
-        Space::Forest,
-        Space::ClayPit,
-        Space::ReedBank,
-        Space::Fishing,
-        Space::WesternQuarry,
-        Space::EasternQuarry,
-        Space::Copse,
-        Space::Grove,
-        Space::Hollow,
-        Space::TravelingPlayers,
-        Space::SheepMarket,
-        Space::PigMarket,
-        Space::CattleMarket,
-    ]
-    .to_vec()
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_after_worker(
     ctx: &mut DispatchContext<'_>,
@@ -493,18 +469,75 @@ pub(super) fn resolve_after_worker(
         // what `registered_legacy_bake_pending` later binds the canonical
         // Web route (and its pre-harvest preview) to this card.
         CardEffect::AfterLastAccumulationSpaceBakeBread => {
-            let spaces: Vec<crate::model::Space> = accumulation_space_list()
-                .into_iter()
-                .filter(|space| space.is_accumulation_space(player_count, true))
-                .collect();
-            let result = handle_after_worker_space_bake_bread(ctx, card_id, &spaces, trigger_data)?;
-            match result {
-                EffectResult::Pending(mut decision) => {
-                    decision.context["worker_is_last"] =
-                        serde_json::json!(trigger_data.worker_is_last);
-                    EffectResult::Pending(decision)
+            let Some(space) = trigger_data.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if trigger_data.event_kind != EventKind::WorkerPlaced
+                || !trigger_data.worker_is_last
+                || !space.is_accumulation_space(player_count, true)
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            if !crate::card_events::c025_has_before_bake_enabler_with_market(
+                ctx.card_set,
+                ctx.player,
+                ctx.improvement_market,
+                1,
+            ) {
+                return Ok(EffectResult::Resolved);
+            }
+            if let Some(before) = crate::card_events::c025_next_before_bake_offer(
+                ctx.card_set,
+                ctx.card_owner,
+                ctx.player,
+                ctx.improvement_market,
+                space,
+                false,
+                ctx.event_budget,
+                ctx.card_uses,
+                ctx.card_use_limits,
+                0,
+                0,
+                false,
+            )? {
+                EffectResult::Pending(Box::new(before))
+            } else {
+                let b067_bonus = ctx.player.played_cards.iter().any(|id| {
+                    ctx.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|eff| {
+                            matches!(
+                                eff,
+                                CardEffect::BeforeBakeGainPerAccumulationWorker {
+                                    good: Good::Grain,
+                                    amount,
+                                } if *amount > 0
+                            )
+                        })
+                    })
+                });
+                if crate::baking_capability::owned_baking_count(ctx.card_set, ctx.player) == 0
+                    || (ctx.player.supply.grain == 0 && !b067_bonus)
+                {
+                    return Ok(EffectResult::Resolved);
                 }
-                other => other,
+                let decision = PendingDecision::new(
+                    0,
+                    ctx.card_owner,
+                    crate::pending::PendingKind::GrantedAction {
+                        source_card: card_id.to_owned(),
+                        action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                        trigger_space: space,
+                        optional: true,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "space": space,
+                        "worker_is_last": trigger_data.worker_is_last,
+                        "c025_must_bake": false,
+                    }),
+                );
+                EffectResult::Pending(Box::new(decision))
             }
         }
         // A072 石灰肥料: one extra of each planted field's own crop per

@@ -306,6 +306,8 @@ fn round_start_trigger_data_structure() {
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
 
     // These fields are used by the handlers:

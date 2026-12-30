@@ -38,7 +38,7 @@ pub fn b137_token_for_space(space: Space) -> Option<CardStackToken> {
 }
 
 fn place_one_animal_default(player: &mut Player, animal: Animal) -> Result<(), String> {
-    if player.pet.is_none() {
+    if player.pet.is_none() && !player.forbids_house_animals() {
         player.pet = Some(animal);
         return Ok(());
     }

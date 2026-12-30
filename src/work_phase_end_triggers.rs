@@ -104,6 +104,16 @@ impl RenovationCostDiscount {
     }
 }
 
+/// Explicit E087 reduction. Decline is never treated as a payment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum E087RenovationChoice {
+    Decline,
+    Material,
+    Reed,
+    NoResourceCost,
+}
+
 /// Free additional action granted at work-phase end without placing a worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FreeWorkPhaseEndAction {

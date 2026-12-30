@@ -66,17 +66,17 @@ pub(crate) use animal_bonuses::{
     auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
     build_choose_animal_double_decision,
 };
-pub(crate) use dispatch::dispatch_clay_construction_phases;
 pub(crate) use dispatch::trigger_charcoal_burner_for_major;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
-    building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
+    building_resources_converted_to_food_by_improvement, c025_has_before_bake_enabler_with_market,
+    c025_next_before_bake_offer, dispatch_after_bake_bread,
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
     dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
     dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
     dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload,
-    dispatch_after_worker, dispatch_after_worker_with_accumulations,
-    dispatch_after_worker_with_board_context,
+    dispatch_after_sow_with_payload_and_pause, dispatch_after_worker,
+    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_bake_bread, dispatch_before_work_step,
     dispatch_harvest_field, dispatch_harvest_field_with_accumulations, dispatch_play,
@@ -92,6 +92,9 @@ pub(crate) use dispatch::{
     dispatch_room_construction_reactions, dispatch_stable_build_rewards,
     trigger_claypit_owner_for_new_improvements, trigger_claypit_owner_improvement,
     wares_salesman_work_offer,
+};
+pub(crate) use dispatch::{
+    dispatch_after_worker_cross_player_tail, dispatch_clay_construction_phases,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -907,6 +910,8 @@ fn resolve_phase_scan(
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
             worker_is_last: trigger_data.worker_is_last,
+            d074_wood_paid: trigger_data.d074_wood_paid,
+            d074_qualifying: trigger_data.d074_qualifying,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -1213,6 +1218,10 @@ pub struct PhaseTriggerData {
     /// closed for effects that require the last-person predicate.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub worker_is_last: bool,
+    #[serde(default)]
+    pub d074_wood_paid: u32,
+    #[serde(default)]
+    pub d074_qualifying: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1239,6 +1248,10 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             all_accumulated_animals_accommodated: bool,
             #[serde(default)]
             worker_is_last: bool,
+            #[serde(default)]
+            d074_wood_paid: u32,
+            #[serde(default)]
+            d074_qualifying: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1261,6 +1274,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
             worker_is_last: h.worker_is_last,
+            d074_wood_paid: h.d074_wood_paid,
+            d074_qualifying: h.d074_qualifying,
         })
     }
 }
@@ -1341,7 +1356,7 @@ pub(crate) fn execute_ordered_effects_with_players<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     all_players: &[Player],
-    allow_e131_pause: bool,
+    allow_worker_order_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     execute_ordered_effects_with_card_play(
         ctx,
@@ -1352,7 +1367,7 @@ pub(crate) fn execute_ordered_effects_with_players<'a>(
         effects,
         None,
         all_players,
-        allow_e131_pause,
+        allow_worker_order_pause,
     )
 }
 
@@ -1379,7 +1394,7 @@ fn execute_ordered_effects_with_card_play<'a>(
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     card_play_accumulation_people: Option<u32>,
     all_players: &[Player],
-    allow_e131_pause: bool,
+    allow_worker_order_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     // Respect the caller's pause policy. Legacy workers expect an immediate
     // scan, while E013's saved ordered suffix can resume a typed B016 child.
@@ -1441,10 +1456,15 @@ fn execute_ordered_effects_with_card_play<'a>(
             &[]
         };
         let previous_pause_permitted = ctx.pause_permitted;
-        if allow_e131_pause && trigger.card_id == "E131" {
-            // A saved post-work order can attach E131's typed child to its
-            // parent continuation. Do not enable this for legacy fallbacks or
-            // for any other card's optional decisions.
+        if allow_worker_order_pause
+            && (trigger.card_id == "E131"
+                || (trigger.card_id == "A048"
+                    && matches!(effect, CardEffect::AfterWoodDepositThresholdExchange)))
+        {
+            // A genuine saved post-work order may attach these specific
+            // typed children to its parent. A048 must still ask at 5–6 wood,
+            // even when another after-worker effect was ordered before it.
+            // Do not enable this for legacy fallbacks or unrelated cards.
             ctx.pause_permitted = true;
         }
         let result = resolve_effect(

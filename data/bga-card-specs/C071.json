@@ -90,6 +90,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-26",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Effect: in the breeding phase of each harvest, if newborns of at least 2 distinct animal types are accommodated (kept), the owner immediately gets an optional standard Sow action. Cost free, 0 VP, no prerequisite, played area. Rulings (docs/rule-decisions md sec.4): Sow executes immediately in that breeding phase (not deferred); legal in Round 14 final harvest for scoring; only accommodated newborns count (no cooking during breeding). Sources: ledger card_text (primary transcription), unofficial Compendium v4.1 and BGA wiki (secondary, agree). Implementation: src/cards/per_card/c071.rs (effects: []) with harvest offer in src/harvest.rs and apply_c071_sow_offer. Eligibility 2/3/4 yes."
   }
 }

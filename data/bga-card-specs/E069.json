@@ -122,6 +122,8 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
+    "web_test_status": "not_run",
+    "simulator_test_status": "not_run",
     "notes": "The ledger says the owner can plow 1 field when the last vegetable is harvested. The effect is optional and owner-decided; the runtime decision channel remains unimplemented."
   }
 }
