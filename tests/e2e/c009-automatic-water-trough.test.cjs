@@ -8,7 +8,6 @@ const {
 
 test("C009: Automatic Water Trough lets the owner buy an animal on play for 0/1/2 food", {
   timeout: 360000,
-  todo: "the Web UI cannot send PlayMinorChoice for C009, so playing the card is rejected with 'card requires a choice'",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C009", {food: 20, wood: 12});
   const ctx = await start(t, {

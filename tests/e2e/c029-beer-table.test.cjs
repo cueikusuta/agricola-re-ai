@@ -18,7 +18,6 @@ function safePick(view) {
 
 test("C029: Beer Table offers to pay 1 grain for 2 points at the end of the field phase", {
   timeout: 360000,
-  todo: "C029's HarvestDecisionWindow is not projected by the Web; the harvest view stops with an unsupported decision",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C029", {food: 20, wood: 6});
   const ctx = await start(t, {
@@ -43,7 +42,8 @@ test("C029: Beer Table offers to pay 1 grain for 2 points at the end of the fiel
   view = await api("/api/play", {space: "grain_seeds", detail: "None"});
   assert.ok(view.public.players[0].supply.grain >= 1, "grain is in stock before the harvest");
 
-  view = await finishTurnsUntilHarvest(ctx, view);
+  view = await finishTurnsUntilHarvest(ctx, view, 900,
+    v => v.harvest || v.decision?.source_card === "C029");
   assert.equal(view.decision?.source_card, "C029",
     "the Web offers the Beer Table's 1 grain for 2 points exchange");
   assert.deepEqual(errors, []);

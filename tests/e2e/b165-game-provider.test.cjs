@@ -9,7 +9,6 @@ const {
 
 test("B165: Game Provider offers the pre-harvest grain-for-boar exchange", {
   timeout: 360000,
-  todo: "the Web harvest editor has no control for B165's b165_grain_fields choice",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B165", {food: 20, grain: 6}, [
     {OnPlayPlowField: {fields: 4, adjacent: false, vegetable_only: false}},

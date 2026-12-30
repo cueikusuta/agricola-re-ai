@@ -8,7 +8,6 @@ const {
 
 test("C018: Roll-Over Plow discards a cultivated field's goods and plows one field at any time", {
   timeout: 360000,
-  todo: "the Web has no control or free-action hint for C018's anytime ClearFieldAndPlow action",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C018", {food: 20, grain: 4, wood: 8}, [
     {OnPlayPlowField: {fields: 3, adjacent: false, vegetable_only: false}},

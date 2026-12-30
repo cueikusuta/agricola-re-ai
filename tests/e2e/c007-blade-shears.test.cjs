@@ -8,7 +8,6 @@ const {
 
 test("C007: Blade Shears offers the flat 3 food or 1 food per sheep choice", {
   timeout: 360000,
-  todo: "the Web UI cannot send PlayMinorChoice for C007, so playing the card is rejected with 'card requires a choice'",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C007", {food: 20, wood: 12});
   const ctx = await start(t, {

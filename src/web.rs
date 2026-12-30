@@ -429,7 +429,7 @@ impl CubeCutterHarvest {
             }
             pending.player == 0
                 && matches!(&pending.kind, PendingKind::HarvestDecisionWindow(window)
-                if matches!(window.offer.card_id.as_str(), "C098" | "B101")
+                if matches!(window.offer.card_id.as_str(), "C098" | "B101" | "C029")
                     && window.offer.stage == HarvestSubStage::FieldPhaseAfterFields
                     && window.offer.optional
                     && window.offer.follow_up == Some(HarvestFollowUpAction::BonusPointExchange))
@@ -7471,7 +7471,8 @@ impl Session {
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
         let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
         let field_bonus_offer = self.has_cube_cutter_rule()
-            || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "B101").is_some();
+            || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "B101").is_some()
+            || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "C029").is_some();
         if field_bonus_offer || might_offer {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
                 if staged.pending().is_some_and(|p| {
@@ -8899,9 +8900,7 @@ impl Session {
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
                         }
-                        if space == Space::MeetingPlace
-                            && player.played_cards.iter().any(|id| id == "D131")
-                        {
+                        if space == Space::MeetingPlace && !hints.improvements.is_empty() {
                             value["d131_payments"] =
                                 json!(self.d131_meeting_place_payments(&hints.improvements));
                         }
@@ -9017,6 +9016,24 @@ impl Session {
                 .collect();
             if !crop_moves.is_empty() {
                 hints["crop_moves"] = json!(crop_moves);
+            }
+            let c018_actions: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime {
+                            card_id,
+                            payload: crate::engine::AnytimePayload::FieldClearAndPlow { .. },
+                            ..
+                        } if card_id == "C018"
+                    )
+                })
+                .collect();
+            if !c018_actions.is_empty() {
+                hints["c018_clear_field_and_plow"] = json!(c018_actions);
             }
             let future_round_placements: Vec<_> = self
                 .game
@@ -9181,6 +9198,29 @@ impl Session {
                         }) {
                             hints["a166_cattle_buy_cost"] = a166["cost"].clone();
                             hints["a166_cattle_buy_options"] = a166["options"].clone();
+                        }
+                        if let Some(owner) = pre_field_owner.as_ref().filter(|owner| {
+                            owner.played_cards.iter().any(|id| id == "B165")
+                                && !owner.c108_next_harvest_skip.armed
+                        }) {
+                            let fields: Vec<usize> = owner
+                                .farm
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, cell)| {
+                                    matches!(
+                                        cell.tile,
+                                        crate::model::Tile::Field {
+                                            crop: Some(crate::model::Crop::Grain),
+                                            remaining,
+                                        } if remaining >= 1
+                                    )
+                                })
+                                .map(|(index, _)| index)
+                                .collect();
+                            if !fields.is_empty() {
+                                hints["b165_grain_fields"] = json!(fields);
+                            }
                         }
                         hints
                     })
