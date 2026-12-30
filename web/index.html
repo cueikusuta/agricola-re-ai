@@ -2131,10 +2131,23 @@ if(decision.type==="sow_one_field"){
    }else{
     const sel=document.createElement("select");sel.className="b152Occupation";
     for(const card of occupations){const o=document.createElement("option");o.value=card;o.textContent=cardLabel(card);sel.append(o);}
+    const rounds=document.createElement("input");rounds.type="text";rounds.className="b152Rounds";rounds.placeholder="E139：将来ラウンドをカンマ区切り（例: 7,10）";
+    const syncRounds=()=>{rounds.hidden=sel.value!=="E139";};
+    sel.addEventListener("change",syncRounds);syncRounds();
     b.textContent=(space==="extra_lessons"?"追加の授業":"授業")+"へ移して職業を出す";
     b.disabled=!occupations.length;
-    b.onclick=()=>{if(!sel.value)return;request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space,detail:{PlayOccupation:{card_id:sel.value}}});};
-    $("actions").append(sel);
+    b.onclick=()=>{
+     if(!sel.value)return;
+     let detail={PlayOccupation:{card_id:sel.value}};
+     if(sel.value==="E139"){
+      const parts=rounds.value.split(",").map(x=>x.trim()).filter(Boolean);
+      const values=parts.map(Number);
+      if(values.some(n=>!Number.isInteger(n))){$("notice").textContent="将来ラウンドは数字をカンマ区切りで入力してください。";return;}
+      detail={PlayOccupationWithRoundSpaces:{card_id:sel.value,rounds:values}};
+     }
+     request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space,detail});
+    };
+    $("actions").append(sel,rounds);
    }
    $("actions").append(b);
   }
@@ -2145,10 +2158,24 @@ if(decision.type==="sow_one_field"){
   const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って同じ人物を空いているもう一方のスペース（"+(names[decision.other_space]??decision.other_space)+"）へ移して使えます。";
   const actions=$("actions");
+  const baking=document.createElement("input");baking.type="text";baking.id="b150Baking";
+  baking.placeholder="大進歩の直後にパンを焼く場合：改善名:麦の個数（例: レンガ窯:1）";
+  const parseBake=()=>{
+   const text=baking.value.trim();if(!text)return [];
+   return text.split(",").map(x=>x.trim()).filter(Boolean).map(x=>{
+    const parts=x.split(":");
+    if(parts.length!==2)throw Error("パン焼きは「改善名:麦の個数」の形で入力してください。");
+    const name=parts[0].trim(),grain=Number(parts[1]);
+    if(!Number.isInteger(grain)||grain<0)throw Error("麦の個数が正しくありません。");
+    const id=Object.entries(improvements).find(([,ja])=>ja===name)?.[0]||name;
+    return {improvement:id,grain};
+   });
+  };
+  actions.append(baking);
   for(const imp of decision.improvements||[]){
    const b=document.createElement("button");b.type="button";
    b.textContent=(improvements[imp]||imp)+"を買って移動する";
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{Buy:{improvement:imp,instant_bake:0}}});
+   b.onclick=()=>{try{request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{BuyWithMode:{improvement:imp,instant_baking:parseBake(),mode:"Auto"}}});}catch(error){$("notice").textContent=error.message;}};
    actions.append(b);
   }
   for(const card of decision.minors||[]){
@@ -2157,16 +2184,47 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{PlayMinor:{card_id:card}}});
    actions.append(b);
   }
+  const farmPlayer=state.public.players[decision.player]??state.public.players[0];
+  const farm=farmPlayer?.farm||[];
+  const tileKind=cell=>{const tile=cell?.tile;return typeof tile==="string"?tile:Object.keys(tile||{})[0]||"";};
+  const neighborsOf=cell=>{const row=Math.floor(cell/5),col=cell%5,out=[];if(row>0)out.push(cell-5);if(row<2)out.push(cell+5);if(col>0)out.push(cell-1);if(col<4)out.push(cell+1);return out;};
+  const roomSel=[],stableSel=[];
+  const roomHost=document.createElement("div"),stableHost=document.createElement("div");
+  const renderBuild=()=>{
+   roomHost.replaceChildren();stableHost.replaceChildren();
+   const roomsNow=new Set(farm.map((cell,i)=>tileKind(cell)==="Room"?i:-1).filter(i=>i>=0));
+   for(const i of roomSel)roomsNow.add(i);
+   const chosenStables=new Set(stableSel);
+   const roomCandidates=farm.map((cell,i)=>i).filter(i=>{
+    if(roomSel.includes(i))return false;
+    if(tileKind(farm[i])!=="Empty"||farm[i].stable||chosenStables.has(i))return false;
+    return neighborsOf(i).some(j=>roomsNow.has(j));
+   });
+   const stableCandidates=farm.map((cell,i)=>i).filter(i=>{
+    if(stableSel.includes(i)||roomSel.includes(i))return false;
+    const kind=tileKind(farm[i]);
+    return !farm[i].stable&&(kind==="Empty"||kind==="Pasture");
+   });
+   for(const cell of [...roomSel,...roomCandidates]){
+    const label=document.createElement("label"),box=document.createElement("input");
+    box.type="checkbox";box.className="b150Room";box.value=String(cell);box.checked=roomSel.includes(cell);
+    box.onchange=()=>{if(box.checked){if(!roomSel.includes(cell))roomSel.push(cell);}else{const at=roomSel.indexOf(cell);if(at>=0)roomSel.splice(at,1);}renderBuild();};
+    label.append(box,document.createTextNode("部屋"+cell));roomHost.append(label);
+   }
+   for(const cell of [...stableSel,...stableCandidates]){
+    const label=document.createElement("label"),box=document.createElement("input");
+    box.type="checkbox";box.className="b150Stable";box.value=String(cell);box.checked=stableSel.includes(cell);
+    box.onchange=()=>{if(box.checked){if(!stableSel.includes(cell))stableSel.push(cell);}else{const at=stableSel.indexOf(cell);if(at>=0)stableSel.splice(at,1);}renderBuild();};
+    label.append(box,document.createTextNode("厩"+cell));stableHost.append(label);
+   }
+  };
   if((decision.room_cells||[]).length||(decision.stable_cells||[]).length){
-   const boxes=[];
-   for(const cell of decision.room_cells||[]){const l=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.className="b150Room";c.value=String(cell);l.append(c,document.createTextNode("部屋"+cell));actions.append(l);boxes.push([c,"room"]);}
-   for(const cell of decision.stable_cells||[]){const l=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.className="b150Stable";c.value=String(cell);l.append(c,document.createTextNode("厩"+cell));actions.append(l);boxes.push([c,"stable"]);}
+   renderBuild();
+   actions.append(roomHost,stableHost);
    const build=document.createElement("button");build.type="button";build.id="b150MoveBuild";build.textContent="選んだ施設を建てて移動する";
    build.onclick=()=>{
-    const rooms=[...actions.querySelectorAll(".b150Room:checked")].map(x=>Number(x.value));
-    const stables=[...actions.querySelectorAll(".b150Stable:checked")].map(x=>Number(x.value));
-    if(!rooms.length&&!stables.length)return;
-    request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{Build:{rooms,stables}}});
+    if(!roomSel.length&&!stableSel.length)return;
+    request("/api/decision",{decision_id:decision.decision_id,confirmed:true,detail:{Build:{rooms:[...roomSel],stables:[...stableSel]}}});
    };
    actions.append(build);
   }

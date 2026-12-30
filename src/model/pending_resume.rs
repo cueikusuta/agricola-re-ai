@@ -2806,6 +2806,7 @@ impl Game {
                 detail,
                 crate::engine::Detail::PlayOccupation { .. }
                     | crate::engine::Detail::PlayOccupationChoice { .. }
+                    | crate::engine::Detail::PlayOccupationWithRoundSpaces { .. }
             ),
             _ => false,
         };
