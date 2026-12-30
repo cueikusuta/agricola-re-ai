@@ -643,4 +643,84 @@ mod tests {
         assert_eq!(replay.public, game.public);
     }
 
+    // Diagnostic regression for the exact official M7-on eval/random wave.
+    // The without-E010 set is a test-only counterfactual, not a way to
+    // remove E010 from production or to bypass the unchanged M7 gate.
+    #[test]
+    fn e010_a_m7_on_pool_delta_reports_exact_failing_action() {
+        use crate::benchmark::SeatPolicies;
+        use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
+        use crate::policy::{CardChoiceDetails, RandomPolicy, resolve_decision, apply_policy_action};
+        use rand::SeedableRng;
+        use rand_chacha::ChaCha8Rng;
+
+        let current = card_set_for_game(2, true);
+        let mut baseline = current.clone();
+        baseline.definitions.retain(|card| card.id != CARD);
+        assert_eq!(baseline.definitions.len() + 1, current.definitions.len());
+        let details = CardChoiceDetails;
+        let eval = DetailAwareEvaluationPolicy {
+            weights: WeightedEvaluationPolicy {prior_weight:0.5,state_weight:2.0},
+            details: &details,
+        };
+        let random = RandomPolicy;
+        let mut failures = Vec::new();
+        for (label, set) in [("without-E010", &baseline), ("with-E010", &current)] {
+            for seed in 901..911 {
+                for swapped in [false, true] {
+                    let config = Config {
+                        players: 2,
+                        seed,
+                        additional_action_space_enabled: true,
+                    };
+                    let mut game = Game::with_cards(config, set.clone()).unwrap();
+                    let initial_hands = game.cards.hands.clone();
+                    let seats = if swapped {
+                        SeatPolicies {seats:[&random,&eval]}
+                    } else {
+                        SeatPolicies {seats:[&eval,&random]}
+                    };
+                    for _ in 0..320 {
+                        if game.public.finished {
+                            break;
+                        }
+                        let actor = game.public.active_player;
+                        let obs = game.observation(actor).unwrap();
+                        let legal = game.legal_spaces();
+                        let mut rng = ChaCha8Rng::seed_from_u64(
+                            game.log.action_seed
+                                ^ (game.log.events.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                        );
+                        let action = match resolve_decision(
+                            &obs, &legal, &seats, &details, &mut rng, None,
+                        ) {
+                            Ok((action, _)) => action,
+                            Err(error) => {
+                                failures.push(format!("{label} seed={seed} swapped={swapped} R{} seat={actor}: {error}", game.public.round));
+                                break;
+                            }
+                        };
+                        let trace = format!("{label} seed={seed} swapped={swapped} R{} seat={actor} action={action:?} initial_hands={initial_hands:?} played={:?} hand={:?}",
+                            game.public.round,
+                            game.public.players.iter().map(|p| &p.played_cards).collect::<Vec<_>>(),
+                            game.cards.hands[actor]
+                        );
+                        if let Err(error) = apply_policy_action(
+                            &mut game, action, &crate::harvest::SimpleHarvestDetails,
+                        ) {
+                            failures.push(format!("{trace}: {error}"));
+                            break;
+                        }
+                    }
+                    if !game.public.finished && !failures.iter().any(|line| {
+                        line.starts_with(&format!("{label} seed={seed} swapped={swapped} "))
+                    }) {
+                        failures.push(format!("{label} seed={seed} swapped={swapped} did not finish"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "M7-on exact eval/random diagnostic:\n{}", failures.join("\n"));
+    }
+
 }
