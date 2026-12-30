@@ -533,12 +533,19 @@ impl Game {
                         RoomEventSource::PostWorkBeforeHarvest(space)
                             if completion.action.space == space
                     );
+                    // E130's discounted improvement offer precedes the Web
+                    // final-worker harvest the same way (BeforeWork continuation).
+                    let e130_preview = matches!(
+                        &pending.kind,
+                        PendingKind::DiscountedImprovementAction { source_card, .. }
+                            if source_card == "E130"
+                    );
                     match self.resume_before_work(
                         player, stage, next_owner, next_card_index, completion,
                         match room_source {
                             RoomEventSource::PostWorkBeforeHarvest(space)
                                 if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
-                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview =>
+                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview || e130_preview =>
                             { Some(space) }
                             _ => None,
                         },

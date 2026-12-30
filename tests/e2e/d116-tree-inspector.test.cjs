@@ -13,7 +13,6 @@ const owner = view => view.public.players[0];
 // action space card is newly revealed.
 test("D116: the owner-only wood accumulation space is offered and usable", {
   timeout: 300000,
-  todo: "Web のアクション一覧に D116 の個人累積スペース（card_action_spaces.spaces.D116）が表示されず、通常対局から使用できない",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D116");
   const ctx = await start(t, {

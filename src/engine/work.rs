@@ -2458,7 +2458,8 @@ impl Game {
             | Space::Archway
             | Space::AlchemistsLab
             | Space::Collector
-            | Space::ForestOwner => {
+            | Space::ForestOwner
+            | Space::TreeInspector => {
                 unreachable!("typed card spaces returned before board-space execution")
             }
             Space::PioneeringSpirit => {

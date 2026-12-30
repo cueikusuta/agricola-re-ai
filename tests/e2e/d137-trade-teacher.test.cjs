@@ -10,7 +10,6 @@ const {
 // different goods (grain/stone/sheep/boar for 1 food; cattle/vegetable for 2).
 test("D137: using Lessons offers the optional two-different-goods purchase", {
   timeout: 300000,
-  todo: "授業（レッスン）の after-worker SpendResource オファーが Web で提示されず decision null のまま",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D137");
   const second = {id: "E2E_SECOND_D137", kind: "occupation", cost: [], points: 0, effects: []};

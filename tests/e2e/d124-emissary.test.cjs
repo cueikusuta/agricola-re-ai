@@ -12,7 +12,6 @@ const owner = view => view.public.players[0];
 // not already on this card onto it to gain 1 stone; each good type once.
 test("D124: the browser offers the anytime unique-good-for-stone action", {
   timeout: 300000,
-  todo: "Web の free_action_hints.exchanges に D124 の anytime（PlaceUniqueGoodOnCardForGain）が含まれず、画面から実行できない",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D124");
   const ctx = await start(t, {
