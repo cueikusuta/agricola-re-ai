@@ -97,9 +97,9 @@ fn stockyard_with_two_species() -> (Game, usize) {
             } else {
                 None
             }
-        } else if played && player.pet == Some(Animal::Sheep)
-            && stable.is_some() && legal.contains(&Space::PigMarket)
-        {
+        } else if let Some(cell) = stable.filter(|_| {
+            played && player.pet == Some(Animal::Sheep) && legal.contains(&Space::PigMarket)
+        }) {
             let count = game.public.animal_accumulations[&Space::PigMarket];
             if count > 0 {
                 Some((
@@ -107,7 +107,7 @@ fn stockyard_with_two_species() -> (Game, usize) {
                     Detail::Animals(AnimalPlan {
                         animal: Animal::Boar,
                         to_pastures: vec![],
-                        to_stables: vec![stable.unwrap()],
+                        to_stables: vec![cell],
                         pet: false,
                         cook: 0,
                         discard: count - 1,
