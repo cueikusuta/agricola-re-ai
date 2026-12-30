@@ -23,7 +23,7 @@ use agricola_re_ai::cards::{
     verified_band_a_cards, verified_band_b_cards, verified_band_c_cards, verified_band_d_cards,
     verified_band_e_cards, CardSet, CardState,
 };
-use agricola_re_ai::model::{Player, Space};
+use agricola_re_ai::model::{Improvement, Player, Space};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn batch_set() -> CardSet {
@@ -57,7 +57,7 @@ fn run(
     let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
     let used: BTreeSet<Space> = BTreeSet::new();
     let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
-    let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+    let mut animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
     let mut budget: u32 = 64;
     let mut uses: BTreeMap<String, u32> = BTreeMap::new();
     let mut uses_game: BTreeMap<String, u32> = BTreeMap::new();
