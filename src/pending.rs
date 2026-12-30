@@ -2853,10 +2853,7 @@ impl PendingDecision {
                 PendingResolution::SiteManagerPurchase { option_index, .. },
             ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
-            (
-                PendingKind::BakeBread { .. },
-                PendingResolution::BakeBreadWithSources { baking },
-            ) => {
+            (PendingKind::BakeBread { .. }, PendingResolution::BakeBreadWithSources { baking }) => {
                 if baking.is_empty() {
                     Err("choose grain to bake or decline".into())
                 } else {

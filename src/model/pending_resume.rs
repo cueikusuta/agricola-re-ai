@@ -5748,10 +5748,7 @@ impl Game {
                 }
                 Ok(())
             }
-            (
-                PendingKind::BakeBread { .. },
-                PendingResolution::BakeBreadWithSources { baking },
-            ) => {
+            (PendingKind::BakeBread { .. }, PendingResolution::BakeBreadWithSources { baking }) => {
                 if baking.is_empty() {
                     return Err("must bake at least one grain".into());
                 }

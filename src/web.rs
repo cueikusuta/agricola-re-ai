@@ -11185,7 +11185,10 @@ impl Session {
                 }
                 Some("fence") => {
                     let detail: Detail = serde_json::from_value(
-                        input.get("detail").cloned().ok_or("柵を建てる牧場を指定してください。")?,
+                        input
+                            .get("detail")
+                            .cloned()
+                            .ok_or("柵を建てる牧場を指定してください。")?,
                     )
                     .map_err(|_| "柵を建てる牧場を指定してください。")?;
                     if !matches!(
