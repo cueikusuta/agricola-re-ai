@@ -8857,13 +8857,17 @@ impl Session {
                     Vec::new()
                 };
                 let preview = if action.b165_fields().is_empty() {
-                    projected.project_harvest_after_preparation(None).expect("validated harvest")
+                    projected
+                        .project_harvest_after_preparation(None)
+                        .expect("validated harvest")
                 } else {
                     let mut plans = vec![FeedingPlan::default(); self.game.config.players];
                     if let Some(plan) = plans.first_mut() {
                         plan.b165_grain_fields = action.b165_fields().to_vec();
                     }
-                    projected.apply_before_harvest_plans(&plans).expect("validated B165");
+                    projected
+                        .apply_before_harvest_plans(&plans)
+                        .expect("validated B165");
                     projected
                         .harvest_fields_for_preview_with_plan(&plans)
                         .expect("validated harvest");
@@ -11915,10 +11919,11 @@ impl Session {
                         stage.staged = replayed;
                         stage.b165_fields = b165_fields;
                     } else if !b165_fields.is_empty() {
-                        next.pending = Some(PendingHarvest::Feeding(HarvestWork::B165GrainFields {
-                            work: Box::new(stage.work),
-                            fields: b165_fields,
-                        }));
+                        next.pending =
+                            Some(PendingHarvest::Feeding(HarvestWork::B165GrainFields {
+                                work: Box::new(stage.work),
+                                fields: b165_fields,
+                            }));
                         *self = next;
                         return Ok(());
                     } else {
