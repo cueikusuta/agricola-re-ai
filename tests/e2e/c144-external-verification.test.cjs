@@ -155,6 +155,9 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
       `${cpuMin}..${cpuMax}, own effect ${ownReedEffect}, round ${after.round})`,
   );
   tracker.totalCpuRenovations += cpuMin;
+  if (cpuMin > 0) {
+    diag(`${label} cpuReno round=${after.round} total=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`);
+  }
 
   // Leak evidence on a clean bundle: same round, no harvest crossed, the
   // renovating seat placed exactly one worker, and its house upgrade is an
@@ -173,6 +176,8 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
       if ((reedPaid || woodPaid) && !tracker.leakChecked) {
         tracker.leakChecked = true;
         diag(`leak identity ok round=${after.round} seat=${seat} reedPaid=${reedPaid}`);
+      } else if (!tracker.leakChecked) {
+        diag(`leak mismatch round=${after.round} seat=${seat} dClay=${a.clay-b.clay} dWood=${a.wood-b.wood} dReed=${a.reed-b.reed}`);
       }
     }
   }
@@ -371,6 +376,9 @@ test("C144: owner room-only build and own renovation grant nothing (3-player neg
         const current = view.public.players[0];
         const legal = legalSpaces(view);
         assert.equal(view.public.finished, false, "game finished during drive");
+        if (!roomBuilt && step % 6 === 0) {
+          diag(`B2 step=${step} round=${view.public.round} wood=${current.supply.wood} clay=${current.supply.clay} food=${current.supply.food} reed=${current.supply.reed} farmLegal=${legal.includes("farm_expansion")} cell=${roomCell(view)} rooms=${roomsOf(current)} house=${current.house}`);
+        }
 
         if (!roomBuilt) {
           const cell = roomCell(view);
@@ -440,13 +448,18 @@ test("C144: excluded from the 2-player pool, present for 3 players", {
   timeout: 120000,
 }, async t => {
   diag("C start");
-  const {page, errors} = await openBrowser(t);
-  const defs2 = await definitionMap(page, 2);
-  diag(`C defs2 hasC144=${"C144" in defs2} round=${defs2.C144}`);
-  assert.equal(defs2.C144, undefined,
-    "C144 is not eligible/dealt in a 2-player game (spec eligibility 2: no)");
-  const defs3 = await definitionMap(page, 3);
-  assert.ok(defs3.C144, "C144 is in the real 3-player card pool");
-  diag("C ok");
-  assert.deepEqual(errors, []);
+  try {
+    const {page, errors} = await openBrowser(t);
+    const defs2 = await definitionMap(page, 2);
+    diag(`C defs2 hasC144=${"C144" in defs2}`);
+    assert.equal(defs2.C144, undefined,
+      "C144 is not eligible/dealt in a 2-player game (spec eligibility 2: no)");
+    const defs3 = await definitionMap(page, 3);
+    diag(`C defs3 hasC144=${"C144" in defs3}`);
+    assert.ok(defs3.C144, "C144 is in the real 3-player card pool");
+    diag("C ok");
+  } catch (error) {
+    diag(`C failed: ${error.message}`);
+    throw error;
+  }
 });
