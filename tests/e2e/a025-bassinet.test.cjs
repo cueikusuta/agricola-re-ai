@@ -8,17 +8,14 @@ const ACCUMULATING = [
   "forest", "clay_pit", "reed_bank", "fishing", "copse", "grove",
   "hollow", "western_quarry", "eastern_quarry",
 ];
+const SIMPLE_SHARED = [
+  "day_laborer", "grain_seeds", "lessons", "meeting_place",
+  "resource_market", "clay_pit", "reed_bank", "hollow", "forest",
+  "copse", "grove",
+];
 
-// Known Web UI gap: after A025 is played, the engine's legal list includes the
-// CPU's first non-accumulating space (for example farmland: legal contains it,
-// space_occupants has 1 CPU person), but the Web view's `available` list omits
-// it and renderActionBoard draws only `available`. The player therefore cannot
-// pick the shared space in the real browser even though the server would accept
-// it. Enable this test once the shared space is included in the Web action
-// board.
 test("A025: Bassinet shares the first non-accumulating space used by another player", {
   timeout: 180000,
-  skip: "Web action board omits the Bassinet shared space from `available`; reproduction in the PR body",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_A025", kind: "occupation", cost: [], points: 0,
@@ -43,7 +40,8 @@ test("A025: Bassinet shares the first non-accumulating space used by another pla
     assert.equal(view.decision, null);
     const first = view.public.first_non_accum_space_used;
     const owner = first ? view.public.space_occupant_owner?.[first] : undefined;
-    if (first && owner === 1 && view.legal.includes(first) &&
+    if (first && owner !== undefined && owner !== 0 && view.legal.includes(first) &&
+        SIMPLE_SHARED.includes(first) &&
         !view.public.players[0].bassinet_first_occupied_used) {
       shared = first;
       break;
@@ -59,6 +57,27 @@ test("A025: Bassinet shares the first non-accumulating space used by another pla
   assert.ok(shared);
   assert.equal(view.available.includes(shared), true,
     "the Web action board must include the Bassinet shared space");
+  const ownerBefore = view.public.space_occupant_owner[shared];
+  const roundBefore = view.public.round;
   await reload();
   await ctx.openSpace(shared);
+  const settled = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  assert.equal(settled.ok, true, settled.text);
+  assert.equal(settled.view.decision, null);
+  const finished = settled.view.harvest ? await finishHarvestApi(api, settled.view) : settled.view;
+  if (finished.public.round === roundBefore) {
+    assert.equal(finished.public.players[0].bassinet_first_occupied_used, true,
+      "the Bassinet share is consumed through the Web board");
+  }
+  const saved = await api("/api/save", {});
+  const game = JSON.parse(saved.save_text).game;
+  const workActions = game.log.events
+    .filter(event => event.kind === "work" && event.player === 0)
+    .map(event => event.payload?.Work?.action);
+  assert.equal(workActions.at(-1)?.space, shared,
+    "the saved action history records the human worker entering the shared space");
+  const shareEntries = workActions.filter(action => action?.space === shared).length;
+  assert.ok(shareEntries >= 1, "the shared-space entry is an actual committed work action");
+  assert.ok(ownerBefore !== undefined && ownerBefore !== 0);
+  assert.ok(roundBefore >= 1);
 });
