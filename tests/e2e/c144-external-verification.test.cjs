@@ -63,19 +63,6 @@ function houseSteps(before, after) {
 
 class SeedAbort extends Error {}
 
-// Diagnostic only: write a workflow command to the test-runner parent's
-// stdout (fd 1 of ppid), bypassing TAP comment prefixing, so the message
-// becomes a check annotation readable via the GitHub API.
-const fs = require("node:fs");
-function diag(message) {
-  try {
-    const text = String(message).replaceAll("%", "%25")
-      .replaceAll("\r", " ").replaceAll("\n", " ").slice(0, 450);
-    const fd = fs.openSync(`/proc/${process.ppid}/fd/1`, "w");
-    fs.writeSync(fd, `::warning title=C144::${text}\n`);
-    fs.closeSync(fd);
-  } catch { /* diagnostics are best-effort */ }
-}
 
 
 async function finishHarvestNoReed(send, view) {
@@ -173,11 +160,6 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
     );
   }
   tracker.totalCpuRenovations += cpuMin;
-  if (cpuMin > 0) {
-    diag(`${label} cpuReno round=${after.round} total=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`);
-  }
-  if (cpuMin > 0) {
-  }
 
   // Leak evidence on a clean bundle: same round, no harvest crossed, the
   // renovating seat placed exactly one worker, and its house upgrade is an
@@ -193,9 +175,7 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
       const a = after.players[seat].supply;
       const reedPaid = a.reed === b.reed - 1 && a.clay === b.clay - 2 && a.wood === b.wood;
       const woodPaid = a.reed === b.reed && a.clay === b.clay - 2 && a.wood === b.wood - 1;
-      if ((reedPaid || woodPaid) && !tracker.leakChecked) {
-        tracker.leakChecked = true;
-      }
+      if (reedPaid || woodPaid) tracker.leakChecked = true;
     }
   }
   return next;
@@ -245,6 +225,25 @@ async function saveReloadView(page, send, currentView) {
   return loaded;
 }
 
+// 4-player variant: assert no immediate reed (C144-two-or-four-player).
+async function dealAndPlay4(page, send, cardSet, seed) {
+  let view = await h.startGame(send, 4, cardSet, seed);
+  if (!view.hand.includes(CARD)) return null;
+  const reedBeforePlay = view.public.players[0].supply.reed;
+  await h.syncPage(page);
+  const played = await h.uiPlay(page, "lessons", async () => {
+    await page.locator("#occupation").selectOption(CARD);
+  });
+  view = played.view;
+  assert.ok(view.public.players[0].played_cards.includes(CARD),
+    "C144 is in the played area");
+  assert.equal(
+    view.public.players[0].supply.reed, reedBeforePlay,
+    "C144-two-or-four-player: no immediate reed in a 4-player game",
+  );
+  return view;
+}
+
 // Deal a 3-player game with C144 in the human hand and play it through the
 // browser Lessons UI; assert the immediate +1 reed (C144-three-player).
 async function dealAndPlay3(page, send, cardSet, seed) {
@@ -282,7 +281,6 @@ test("C144: 3-player on-play reed via browser Lessons (C144-three-player)", {
     assert.deepEqual(loaded.public, view.public, "save/reload after on-play");
     assert.ok(loaded.public.players[0].played_cards.includes(CARD));
   });
-  diag("A3 ok");
   assert.deepEqual(errors, []);
 });
 
@@ -303,26 +301,25 @@ test("C144: 4-player on-play gives no reed (C144-two-or-four-player)", {
     assert.deepEqual(loaded.public, view.public, "save/reload after on-play");
     assert.ok(loaded.public.players[0].played_cards.includes(CARD));
   });
-  diag("A4 ok");
   assert.deepEqual(errors, []);
 });
 
-test("C144: other-seat renovations each grant the owner 1 reed (3-player)", {
+test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
   timeout: 300000,
 }, async t => {
   const {page, errors, send} = await h.openPage(t);
-  const cardSet = await h.cardSetFor(send, 3, [CARD]);
+  const cardSet = await h.cardSetFor(send, 4, [CARD]);
   let completed = false;
   let drives = 0;
 
   for (let seed = 1; seed <= 80 && !completed && drives < 2; seed++) {
-    let view = await dealAndPlay3(page, send, cardSet, seed);
+    let view = await dealAndPlay4(page, send, cardSet, seed);
     if (!view) continue;
     drives++;
     view = await saveReloadView(page, send, view);
     const tracker = makeTracker();
     try {
-      for (let step = 0; step < 80 && !completed; step++) {
+      for (let step = 0; step < 220 && !completed; step++) {
         if (view.decision || view.harvest) {
           view = (await resolvePauses(send, view)).view;
           continue;
@@ -334,28 +331,55 @@ test("C144: other-seat renovations each grant the owner 1 reed (3-player)", {
           break;
         }
         const current = view.public.players[0];
+        const legal = legalSpaces(view);
         assert.equal(view.public.finished, false, "game finished during drive");
-        if (step % 5 === 0) {
-          diag(`B1 step=${step} round=${view.public.round} cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`);
+        if (view.public.round > 13 && tracker.totalCpuRenovations === 0) {
+          throw new SeedAbort(`round ${view.public.round} with no other-seat renovation`);
         }
-        if (view.public.round > 13) {
-          throw new SeedAbort(
-            `round ${view.public.round} cpu=${tracker.totalCpuRenovations} leak=${tracker.leakChecked}`,
-          );
+        // Mirror the proven C149 drive shape: renovate the owner's own
+        // wooden house early, then keep food up. This leaves clay/wood
+        // accumulation to the CPU seats, whose own renovations are then
+        // observed through the bundle accounting.
+        let action = null;
+        if (current.house === "wood") {
+          if (current.supply.clay >= 2 && current.supply.reed >= 1 &&
+              legal.includes("house_redevelopment")) {
+            action = ["house_redevelopment",
+              {Renovate: {bonus_improvement: null, instant_bake: 0, pastures: []}}, -1];
+          } else if (current.supply.clay < 2 && legal.includes("clay_pit")) {
+            action = ["clay_pit", "None", 0];
+          } else if (current.supply.clay < 2 && legal.includes("hollow")) {
+            action = ["hollow", "None", 0];
+          } else if (current.supply.reed < 1 && legal.includes("reed_bank")) {
+            action = ["reed_bank", "None", {minGain: 1}];
+          } else if (current.supply.food < 4 && legal.includes("day_laborer")) {
+            action = ["day_laborer", "None", 0];
+          } else if (current.supply.food < 4 && legal.includes("fishing")) {
+            action = ["fishing", "None", 0];
+          }
+        } else if (current.supply.food < 6) {
+          const gain = ["day_laborer", "fishing"].find(space => legal.includes(space));
+          if (gain) action = [gain, "None", 0];
         }
-        // Food only: never compete with the CPU seats for clay/wood, so
-        // their own renovations are reached as early as their policy allows.
-        const space = pickGather(view, [
-          [current.supply.food < 6, ["day_laborer", "fishing"]],
-        ]);
-        if (!space) throw new SeedAbort(`no safe idle space at round ${view.public.round}`);
-        view = await advance(send, view, space, "None", 0, tracker, "phase-1 idle");
+        if (!action) {
+          const space = pickGather(view, [
+            [current.supply.food < 6, ["day_laborer", "fishing"]],
+          ]);
+          if (!space) throw new SeedAbort(`no safe idle space at round ${view.public.round}`);
+          action = [space, "None", 0];
+        }
+        view = await advance(send, view, action[0], action[1], action[2], tracker, "drive");
+        if (action[0] === "house_redevelopment") {
+          assert.equal(view.public.players[0].house, "clay",
+            "the owner's early renovation really renovated wood -> clay");
+        }
       }
     } catch (error) {
       if (!(error instanceof SeedAbort)) throw error;
     }
   }
-  assert.ok(completed, "no 3-player game with a tracked other-seat renovation completed");
+
+  assert.ok(completed, "no 4-player game with a tracked other-seat renovation completed");
   assert.deepEqual(errors, []);
 });
 
@@ -484,6 +508,5 @@ test("C144: excluded from the 2-player pool", {
     ctx.view.card_definitions.some(card => card.id === CARD), false,
     "C144 is absent from the real 2-player card pool",
   );
-  diag("C ok");
   assert.deepEqual(errors, []);
 });
