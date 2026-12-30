@@ -70,7 +70,7 @@ async function driveUntil(api, view, done, choose = idle, maxSteps = 600) {
   let current = view;
   for (let step = 0; step < maxSteps; step++) {
     if (current.decision) {
-      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}`);
+      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}: ${JSON.stringify(current.decision)}`);
     }
     if (current.harvest) {
       current = await finishHarvest(api, current);
@@ -89,7 +89,7 @@ async function playOccupationWhenReady(ctx, view, cardId, choose = safe) {
   let current = view;
   for (let step = 0; step < 600; step++) {
     if (current.decision) {
-      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}`);
+      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}: ${JSON.stringify(current.decision)}`);
     }
     if (current.harvest) {
       current = await finishHarvest(ctx.api, current);

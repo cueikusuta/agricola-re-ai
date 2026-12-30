@@ -1294,6 +1294,11 @@ pub(crate) enum OwnerPlowSource {
     MolePlow,
     ReclamationPlow,
     MoldboardPlow,
+    /// C090 畑番 (Field Watchman): optional free extra plow after Grain Seeds.
+    FieldWatchman,
+    /// C091 耕作の英雄 (Plow Hero): optional 1-food extra plow on the first
+    /// Farmland / Cultivation use of the round.
+    PlowHero,
 }
 
 impl OwnerPlowSource {
@@ -1320,6 +1325,10 @@ impl OwnerPlowSource {
             ("B019", None, Space::Farmland, false) => Self::MoldboardPlow,
             ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
                 Self::ReclamationPlow
+            }
+            ("C090", None, Space::GrainSeeds, false) => Self::FieldWatchman,
+            ("C091", Some((Good::Food, 1)), Space::Farmland | Space::Cultivation, false) => {
+                Self::PlowHero
             }
             _ => return None,
         };
@@ -2654,6 +2663,31 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // C103 青果商 (Green Grocer): the one-shot headless path keeps the
+            // legacy first-affordable policy; interactive callers choose.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C103"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c103_round_start_exchange") =>
+            {
+                let first = payload
+                    .get("options")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|options| options.first())
+                    .and_then(|option| option.get("index"))
+                    .and_then(serde_json::Value::as_u64);
+                Some(PendingResolution::Custom {
+                    payload: match first {
+                        Some(index) => serde_json::json!({
+                            "choice": "accept",
+                            "option_index": index,
+                        }),
+                        None => serde_json::json!({ "choice": "decline" }),
+                    },
                 })
             }
             // B085 作手 (Farm Hand): the printed centre stable is optional;

@@ -106,7 +106,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Place 1 wood on each of the next 5 round spaces (rounds past 14 discarded). At the start of these rounds, you get the wood."
   }

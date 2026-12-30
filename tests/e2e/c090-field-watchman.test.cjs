@@ -8,7 +8,6 @@ const {
 
 test("C090: Field Watchman offers an additional plow after using Grain Seeds", {
   timeout: 240000,
-  todo: "C090's optional additional plow is not presented by the Web; Grain Seeds resolves with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C090", {food: 20});
   const ctx = await start(t, {
@@ -18,6 +17,12 @@ test("C090: Field Watchman offers an additional plow after using Grain Seeds", {
   });
   const {api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_C090");
+  view = await driveUntil(api, view,
+    v => v.legal.includes("lessons") && v.public.workers_placed[0] === 0 &&
+      v.public.active_player === 0 && !v.decision && !v.harvest && v.hand.includes("C090"),
+    quietPick, 400);
+  view = await playOccupation(ctx, "C090");
+  assert.ok(view.public.players[0].played_cards.includes("C090"), "C090 was played");
   view = await driveUntil(api, view,
     v => v.legal.includes("grain_seeds") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 400);

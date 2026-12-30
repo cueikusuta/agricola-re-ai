@@ -684,7 +684,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         ),
         // D035 飼料部屋 (Fodder Chamber): cost 3 stone + 3 grain, printed
         // 2 points; at scoring, 1 bonus point per threshold number of own
-        // livestock (2p: 7 animals/point, 3p: 5, 4p: 4). Each player-count
+        // livestock (1p: 7, 2p: 5, 3p: 4, 4+p: 3 animals/point). Each player-count
         // run is guarded by Minimum/MaximumPlayers so the game-entry
         // projection keeps exactly one end-game bonus per player count.
         CardDefinition {
@@ -695,10 +695,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             points: 2,
             effects: vec![
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumPlayers(2),
+                    rule: CardRequirement::MaximumPlayers(1),
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::LivestockThresholds(7),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumPlayers(2),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::LivestockThresholds(5),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
@@ -707,13 +716,13 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MaximumPlayers(3),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(5),
+                    rule: ScoreBonusRule::LivestockThresholds(4),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(4),
+                    rule: ScoreBonusRule::LivestockThresholds(3),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

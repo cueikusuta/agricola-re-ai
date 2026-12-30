@@ -4208,6 +4208,7 @@ impl Game {
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
                 self.public.round,
+                self.public.start_player,
                 &self.public.used,
                 &mut self.public.accumulations,
                 &mut self.public.space_extra_goods,
@@ -4249,6 +4250,11 @@ impl Game {
         if let Some(pending) = self.pending.clone() {
             return Ok(Transition::Paused(Box::new(pending)));
         }
+        // C103 青果商: the six printed exchanges are a real owner choice.
+        self.offer_work_phase_start_choose_exchange()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
         if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
@@ -4276,9 +4282,10 @@ impl Game {
     ) -> Result<Transition, String> {
         use crate::cards::per_card_generated::c016;
         use crate::engine::Detail;
-        if pending.context.get("type").and_then(|value| value.as_str())
-            == Some("a076_work_phase_start_exchange")
-        {
+        if matches!(
+            pending.context.get("type").and_then(|value| value.as_str()),
+            Some("a076_work_phase_start_exchange" | "c103_round_start_exchange")
+        ) {
             if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
                 return Ok(Transition::Paused(pending));
             }
