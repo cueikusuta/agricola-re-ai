@@ -73,6 +73,20 @@ pub(crate) fn check_wood_sites(sites: &[usize], wood_sites: &[usize]) -> Result<
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum A123ChargeMode {
+    /// Ordinary payment; use A123 only as an automatic fallback when the
+    /// ordinary payment is unaffordable.
+    Automatic,
+    /// Room-building batch planning: try A123 before the ordinary charge,
+    /// while preserving E123 stack priority and the ordinary fallback.
+    Prefer,
+    /// Explicit A123 payment: pay the printed 1 wood substitution or fail.
+    Force,
+    /// Quote only the pure ordinary payment (no A123 fallback).
+    Disabled,
+}
+
 fn construction_charge(
     player: &Player,
     material: Good,
@@ -82,7 +96,15 @@ fn construction_charge(
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<Supply> {
     construction_charge_with_a123_preference(
-        None, None, player, material, amount, reed_due, scope, selected, false,
+        None,
+        None,
+        player,
+        material,
+        amount,
+        reed_due,
+        scope,
+        selected,
+        A123ChargeMode::Automatic,
     )
 }
 
@@ -163,7 +185,7 @@ fn construction_charge_with_a123_preference(
     reed_due: u32,
     scope: crate::field_sow_occ_ops::FlexibleCostScope,
     selected: Option<&crate::cards::CardSet>,
-    prefer_frame_builder: bool,
+    a123_mode: A123ChargeMode,
 ) -> Result<Supply> {
     use crate::field_sow_occ_ops::{resolve_flexible_cost, FlexibleCostSubstitutionRule};
     let mut after = player.supply.clone();
@@ -175,7 +197,7 @@ fn construction_charge_with_a123_preference(
     // unchanged in that case. The mutated stack is committed here because
     // the charge result itself is the committed payment (callers execute on
     // a transaction clone).
-    if !prefer_frame_builder {
+    if a123_mode != A123ChargeMode::Force {
         if let (Some(key), Some(registry)) = (keys, stacks) {
             let mut costs = BTreeMap::new();
             if amount > 0 {
@@ -200,14 +222,26 @@ fn construction_charge_with_a123_preference(
         }
     }
     let Some(set) = selected else {
-        if prefer_frame_builder {
-            if !frame_builder_substitution_applies(player, material, amount) {
-                return Err("A123 substitution is not applicable to this payment".into());
+        match a123_mode {
+            A123ChargeMode::Force => {
+                if !frame_builder_substitution_applies(player, material, amount) {
+                    return Err("A123 substitution is not applicable to this payment".into());
+                }
+                return frame_builder_charge(player, material, amount, reed_due)
+                    .map_err(|_| "cannot afford the A123 1 wood substitution".into());
             }
-            return frame_builder_charge(player, material, amount, reed_due)
-                .map_err(|_| "cannot afford the A123 1 wood substitution".into());
+            A123ChargeMode::Prefer => {
+                if frame_builder_substitution_applies(player, material, amount) {
+                    if let Ok(preferred) = frame_builder_charge(player, material, amount, reed_due)
+                    {
+                        return Ok(preferred);
+                    }
+                }
+            }
+            A123ChargeMode::Automatic | A123ChargeMode::Disabled => {}
         }
-        let a123_applies = frame_builder_substitution_applies(player, material, amount);
+        let a123_applies = a123_mode != A123ChargeMode::Disabled
+            && frame_builder_substitution_applies(player, material, amount);
         let ordinary: Result<Supply> = (|| {
             let mut after = player.supply.clone();
             if player.flexible_cost_substitutions.is_empty() {
@@ -298,7 +332,26 @@ pub(crate) fn renovation_payment_with_e123_stack(
         selected,
         stacks,
         None,
-        false,
+        A123ChargeMode::Automatic,
+    )
+}
+
+/// Pure ordinary renovation payment, used by Web quotes so an A123 fallback
+/// is never mislabeled as the ordinary payment.
+fn renovation_payment_without_a123_fallback(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        selected,
+        None,
+        None,
+        A123ChargeMode::Disabled,
     )
 }
 
@@ -317,7 +370,7 @@ pub(crate) fn renovation_payment_with_frame_builder(
         None,
         stacks,
         None,
-        true,
+        A123ChargeMode::Force,
     )
 }
 
@@ -336,7 +389,7 @@ fn renovation_payment_with_explicit_discount(
         selected,
         stacks,
         e087_choice,
-        false,
+        A123ChargeMode::Automatic,
     )
 }
 
@@ -347,7 +400,7 @@ fn renovation_payment_with_explicit_discount_mode(
     selected: Option<&crate::cards::CardSet>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
     e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
-    force_frame_builder: bool,
+    a123_mode: A123ChargeMode,
 ) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
@@ -440,8 +493,12 @@ fn renovation_payment_with_explicit_discount_mode(
             amount,
             due,
             crate::field_sow_occ_ops::FlexibleCostScope::Renovation,
-            if force_frame_builder { None } else { selected },
-            force_frame_builder,
+            if a123_mode == A123ChargeMode::Force {
+                None
+            } else {
+                selected
+            },
+            a123_mode,
         ) {
             if let (Some(original), Some(trial_registry)) = (stacks.as_mut(), trial) {
                 **original = trial_registry;
@@ -801,7 +858,11 @@ fn room_charge_for_round_with_e123_stack(
         crate::persistent_effects::effective_room_reed_cost_for_round(p, discount, round),
         crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
         selected,
-        prefer_frame_builder,
+        if prefer_frame_builder {
+            A123ChargeMode::Prefer
+        } else {
+            A123ChargeMode::Automatic
+        },
     )
 }
 
@@ -1004,7 +1065,7 @@ pub(crate) fn work_renovation_quotes(
         .filter_map(|target| {
             let house = Some(target.house());
             let (_, material, _) = renovation_target_for(p, house)?;
-            let plain = renovation_payment(p, Normal, house, None);
+            let plain = renovation_payment_without_a123_fallback(p, Normal, house, None);
             let quote = |after: Supply| ConstructionQuote {
                 material,
                 amount: p.supply.get(material) - after.get(material),
@@ -1012,7 +1073,7 @@ pub(crate) fn work_renovation_quotes(
                 wood: p.supply.wood - after.wood,
                 ordinary: plain.is_some(),
             };
-            let b145_wood = renovation_payment(p, Normal, house, Some(set))
+            let b145_wood = renovation_payment_without_a123_fallback(p, Normal, house, Some(set))
                 .filter(|(_, after)| plain.as_ref().is_none_or(|(_, ordinary)| ordinary != after))
                 .map(|(_, after)| quote(after))
                 .filter(|cost| cost.wood > 0);
@@ -1895,6 +1956,29 @@ mod renovation_target_quote_tests {
         assert_eq!((a123.amount, a123.reed, a123.wood), (0, 1, 1));
         let b145 = quote.b145_wood.as_ref().expect("separate B145 wood quote");
         assert_eq!((b145.amount, b145.reed, b145.wood), (2, 0, 1));
+    }
+
+    #[test]
+    fn a123_only_affordable_renovation_quote_is_an_explicit_wood_option() {
+        let set = crate::cards::CardSet {
+            definitions: crate::cards::verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.house = House::Wood;
+        p.played_cards = vec!["A123".into()];
+        p.frame_builder_substitution = true;
+        p.supply.clay = 0;
+        p.supply.reed = 1;
+        p.supply.wood = 1;
+        let quotes = work_renovation_quotes(&p, &set);
+        let quote = quotes
+            .iter()
+            .find(|q| q.target == super::super::RenovationTarget::Clay)
+            .expect("A123-only clay renovation quote");
+        assert!(quote.ordinary.is_none());
+        assert!(quote.wood_frame_builder);
+        let wood = quote.wood.as_ref().expect("explicit A123 wood quote");
+        assert_eq!((wood.amount, wood.reed, wood.wood), (0, 1, 1));
     }
 }
 

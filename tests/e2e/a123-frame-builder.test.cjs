@@ -20,15 +20,9 @@ test("A123: Frame Builder offers the optional 1 wood substitution for renovation
   assert.ok(quotes?.some(quote => quote.wood),
     "a wooden renovation payment must be offered by the browser");
   const before = view.public.players[0];
-  view = await api("/api/play", {
-    space: "house_redevelopment",
-    detail: {
-      WithConstructionPayment: {
-        detail: {RenovateDetailed: {bonus_improvement: null, instant_baking: [], purchase_mode: "Auto", pastures: [], occupancy: null}},
-        payment: "RenovationFrameBuilder",
-      },
-    },
-  });
+  await ctx.openSpace("house_redevelopment");
+  await ctx.page.locator("#renovationTender").selectOption("wood_fb");
+  view = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   const after = view.public.players[0];
   assert.equal(after.house, "clay", "the selected renovation completes");
   assert.equal(after.supply.wood, before.supply.wood - 1,
