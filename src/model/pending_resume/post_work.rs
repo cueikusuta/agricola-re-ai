@@ -604,7 +604,7 @@ impl Game {
                             next.public.card_uses_game = card_uses_game;
                             let mut child = p.as_ref().clone();
                             if let Some(parent) = c025_parent.as_ref() {
-                                let mut saved = parent.clone();
+                                let mut saved = *parent;
                                 saved.space_applied = true;
                                 child.context["c025_parent_resume"] =
                                     serde_json::to_value(saved).map_err(|e| e.to_string())?;
@@ -663,7 +663,7 @@ impl Game {
                             next.public.card_uses_game = card_uses_game;
                             let mut child = p.as_ref().clone();
                             if let Some(parent) = c025_parent.as_ref() {
-                                let mut saved = parent.clone();
+                                let mut saved = *parent;
                                 saved.space_applied = true;
                                 child.context["c025_parent_resume"] =
                                     serde_json::to_value(saved).map_err(|e| e.to_string())?;
@@ -683,7 +683,7 @@ impl Game {
                     // AfterBakeBread without re-running clay construction or
                     // restarting AfterWorker from card 0. Now restore the
                     // parent AfterWorker cursor strictly after C025.
-                    if let Some(mut parent) = c025_parent.clone() {
+                    if let Some(mut parent) = c025_parent {
                         next.public.players = players;
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
