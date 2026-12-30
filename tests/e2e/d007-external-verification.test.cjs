@@ -1,10 +1,21 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const {test} = require("node:test");
 const {
   driveUntil, idle, playOccupation, setupOccupation, start,
 } = require("./support/verify-batch12.cjs");
+
+const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+function diag(line) {
+  if (summaryPath) {
+    try {
+      fs.appendFileSync(summaryPath, `D007_E2E_DIAG ${line}\n`);
+    } catch {}
+  }
+}
+diag("module_loaded");
 
 // D007 三つ又の矛 (Trident): cost 1 wood, printed points 0. Playing it in round
 // 3/6/9/12 grants 3/4/5/6 food immediately; afterwards the card passes to the
@@ -194,10 +205,12 @@ for (const entry of CASES) {
   test(`D007: round ${entry.round} (${entry.players}p) grants ${entry.food} food and passes left`, {
     timeout: 180000,
   }, async t => {
+    diag(`R${entry.round}_start`);
     try {
       await runCase(t, entry);
+      diag(`R${entry.round}_pass`);
     } catch (error) {
-      console.log(`::error::D007_DIAG_R${entry.round}=${String(error).replace(/\s+/g, " ").slice(0, 600)}`);
+      diag(`R${entry.round}_FAIL ${String(error).replace(/\s+/g, " ").slice(0, 1200)}`);
       throw error;
     }
   });
