@@ -40,7 +40,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
     "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
     "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
-    "after_worker_optional_take_other_accumulation": "existing custom pending without a Web view",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
     "before_work_phase_placement": "existing pending context without a Web view",
     "boar_spear_convert": "existing custom pending without a Web view",
@@ -64,7 +63,6 @@ PENDING_KIND_ALLOWLIST = {
     "DelayedWellRelief": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
     "ChooseAnimalDouble": "existing pending kind without a Web view",
-    "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
@@ -76,8 +74,8 @@ RETURNING_HOME_OP_ALLOWLIST = {}
 TRACKED_VIEWS = {"apiary_sow": "E023: allowlist removal owned by #4106"}
 PARTIAL_PENDING_KINDS = {
     "BuildStable": "player 0, D016 only; unresolved: A015, D089 (#3919, #3967)",
-    "RenovationPayment": "ordinary=true path covered via renovate_offer_view; unresolved: ordinary=false payment choice",
     "ChooseAnimalPlacement": "player 0, C147 amount=1 only; unresolved: A167 (#3920, #4081)",
+    "RenovationPayment": "ordinary=true path covered via renovate_offer_view; unresolved: ordinary=false payment choice",
 }
 
 CUSTOM_OP_ENUMS = (
