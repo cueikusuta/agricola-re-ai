@@ -1227,7 +1227,7 @@ mod tests {
 
         // R3 action 1: P0 plays E105 on Lessons (3rd occupation, 1 food fee).
         // B109 is in play and the wood offer is affordable, so the B109 offer
-        // pauses first with E105's ChooseGain queued behind it.
+        // pauses right before the occupation is played.
         let stone_r3 = game.public.players[0].supply.get(Good::Stone);
         let tr = game
             .apply_with_decisions(act(
@@ -1245,16 +1245,14 @@ mod tests {
         // fixed +1 food landed once: one less food than Round 2 started with.
         assert_eq!(game.public.players[0].supply.get(Good::Food), food_r2 - 1);
         let food_at_pause = game.public.players[0].supply.get(Good::Food);
-        // The queued choice behind B109 carries owner + firing receipt.
-        let queued = crate::pending::queued_on_play_choices(&b109_pending.context)
-            .expect("queued on-play choices must parse");
-        assert_eq!(queued.len(), 1);
-        assert_eq!(queued[0].owner, 0);
-        assert_eq!(queued[0].source_card, "E105");
-        assert_eq!(queued[0].options.len(), 4);
+        assert!(!game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "E105"));
 
         // Confirm B109: pays the wood, gains 2 food (the 2 occupations
-        // already in play: other_occ AND B109 itself), then opens E105.
+        // already in play: other_occ AND B109 itself), then plays E105 and
+        // opens its ChooseGain.
         let next_tr = game
             .resolve_pending_and_resume(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed": true}),
