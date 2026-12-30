@@ -4056,9 +4056,7 @@ fn c072_improvement_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         return None;
     }
     match &pending.kind {
-        PendingKind::MajorOrMinorImprovementAction { source_card, .. }
-            if source_card == "C072" =>
-        {
+        PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "C072" => {
             major_or_minor_improvement_view(pending, id)
         }
         _ => None,

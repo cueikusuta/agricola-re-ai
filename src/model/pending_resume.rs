@@ -2020,7 +2020,10 @@ impl Game {
         pending: &PendingDecision,
         payload: &serde_json::Value,
     ) -> Result<(), String> {
-        let Some(confirmed) = payload.get("confirmed").and_then(serde_json::Value::as_bool) else {
+        let Some(confirmed) = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+        else {
             return Err("B167 answer must state confirmed".into());
         };
         if !confirmed {
