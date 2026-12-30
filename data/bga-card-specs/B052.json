@@ -108,7 +108,7 @@
     "checked_by": "Unofficial Compendium v4.1 + BGA forum cross-check",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3205, BGA forum t=29192): cost 2 clay + 1 reed, 2 VP. Playable only if total farmyard spaces enclosed in pastures (not number of pastures) >= completed rounds (current_round - 1; 0 in round 1); on play gain food equal to current_round. Kept needs_resolution pending V02 pasture_spaces_at_least_completed_rounds and current_round vocabulary/engine support. 2026-12-29: the former V02 vocabulary/engine hold is stale; CardRequirement::PastureSpacesAtLeastCompletedRounds and the current-round gain are implemented and covered by src/on_play_conditional_gains.rs tests."
   }

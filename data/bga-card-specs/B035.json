@@ -103,7 +103,7 @@
   "checked_by": "AI source comparison",
   "checked_on": "2026-12-22",
   "implementation_status": "tested",
-  "web_test_status": "not_run",
+  "web_test_status": "passed",
   "simulator_test_status": "passed",
   "notes": "Cost 1 wood, no prerequisite, no printed victory points. The base-ledger card_text and the BGA wiki page agree that the bonus is immediate and once-only, so the earlier end-scoring trigger recorded on 2026-11-14 was an AI inference and is corrected here. The bonus points land in Player::animal_acquisition_bonus_points, the ledger the cards scoring row sums (kept apart from card_points, which must equal the printed points of played cards). The sheep count is Player::animal_count, the same reading A153 豚持ち and B154 羊持ち use, so sheep held on cards or kept as a pet count too. As with those two cards, the threshold is observed on an acquisition after the card is in play: playing the knife while already keeping the threshold pays nothing until the next acquisition."
  }

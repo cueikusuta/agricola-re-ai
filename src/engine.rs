@@ -3610,6 +3610,24 @@ impl Game {
                 .filter(|&i| stable_site_available(me, i))
                 .collect();
         }
+        if space == Space::DayLaborer {
+            let mut gains: Vec<(Good, u32)> = Vec::new();
+            for id in &me.played_cards {
+                if let Some(card) = self.card_set.definition(id) {
+                    for effect in &card.effects {
+                        if let crate::cards::CardEffect::AfterWorkerRoundGatedGain { rule } = effect
+                        {
+                            for (_, option) in rule.legal_options(space, self.public.round) {
+                                if !gains.contains(&(option.good, option.amount)) {
+                                    gains.push((option.good, option.amount));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            hints.day_laborer_gains = gains;
+        }
         if matches!(space, Space::GrainUtilization | Space::Cultivation) {
             hints.sow_fields = (0..FARM_CELLS)
                 .filter(|&i| {
@@ -4413,7 +4431,13 @@ impl Game {
                         || pending.is_d132_exemption_offer()
                         || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
-                        || pending.d115_sow_options().is_some())
+                        || pending.d115_sow_options().is_some()
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::SowOneField { .. }
+                                    | crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
+                            )))
                 {
                     return Ok(current);
                 }
@@ -4578,6 +4602,17 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::RoundSpace { entries, .. }
                                 if entries.iter().any(|entry| entry.card_id == "A096")
+                        ))
+                    // A115 森林官: the granted single-field sow is an explicit
+                    // human choice in the Web UI.
+                    || (pending.player == 0
+                        && matches!(&pending.kind, crate::pending::PendingKind::SowOneField { .. }))
+                    // A111 壁装飾人: the optional room-construction food
+                    // placement is an explicit human choice in the Web UI.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
                         )))
             {
                 return Ok(step);
