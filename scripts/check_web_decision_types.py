@@ -76,6 +76,7 @@ RETURNING_HOME_OP_ALLOWLIST = {}
 TRACKED_VIEWS = {"apiary_sow": "E023: allowlist removal owned by #4106"}
 PARTIAL_PENDING_KINDS = {
     "BuildStable": "player 0, D016 only; unresolved: A015, D089 (#3919, #3967)",
+    "RenovationPayment": "ordinary=true path covered via renovate_offer_view; unresolved: ordinary=false payment choice",
     "ChooseAnimalPlacement": "player 0, C147 amount=1 only; unresolved: A167 (#3920, #4081)",
 }
 
