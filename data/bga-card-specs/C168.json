@@ -92,8 +92,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "実装済み: `src/cards/per_card/c168.rs` が `AfterWorkerDayLaborerReplaceFoodWithAnimals` を宣言し、`card_events/worker.rs` の after_worker_optional 経路が Day Laborer の食料2を羊・猪・牛に置換し、残り収穫回数（現ラウンド含む）×1食料を支払う任意処理を実行する。ルール解釈は Compendium v4.1、BGA wiki (?p=2921)。"
+    "notes": "実装済み: `src/cards/per_card/c168.rs` が `AfterWorkerDayLaborerReplaceFoodWithAnimals` を宣言し、`card_events/worker.rs` の after_worker_optional 経路が Day Laborer の食料2を羊・猪・牛に置換し、残り収穫回数（現ラウンド含む）×1食料を支払う任意処理を実行する。ルール解釈は Compendium v4.1、BGA wiki (?p=2921)。 web_test failed: Web の after_worker_optional 許可リストに C168 の c168_day_laborer_animals が無く、日雇い使用後の任意交換が提示されず自動辞退される（decision null）。"
   }
 }

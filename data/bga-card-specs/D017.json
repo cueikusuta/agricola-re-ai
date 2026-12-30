@@ -89,8 +89,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "Before each unconditional Sow, may pay 3 food to plow 1 field."
+    "notes": "Before each unconditional Sow, may pay 3 food to plow 1 field. web_test failed: 種まき前の D017 任意選択（食料3で畑1を耕す）が提示されず、3食料を自動で支払って耕してしまう。"
   }
 }

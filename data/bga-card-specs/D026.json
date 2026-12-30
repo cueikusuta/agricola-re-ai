@@ -84,8 +84,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "Joinery and Well may be built with a Minor Improvement action (PassiveRule::AllowMajorViaMinor). Both may also be built together with one Major Improvement action: Detail::BuyPair builds the pair on Space::MajorImprovement for the sum of both printed costs, with each build running the normal improvement hooks. Covered by tests/d026_e024_major_via_minor.rs."
+    "notes": "Joinery and Well may be built with a Minor Improvement action (PassiveRule::AllowMajorViaMinor). Both may also be built together with one Major Improvement action: Detail::BuyPair builds the pair on Space::MajorImprovement for the sum of both printed costs, with each build running the normal improvement hooks. Covered by tests/d026_e024_major_via_minor.rs. web_test failed: D026 で Meeting Place から家具製作所/井戸を建てる選択が Web フォームに出ず、PlayMinor も unknown card で拒否される。"
   }
 }

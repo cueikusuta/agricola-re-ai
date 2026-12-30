@@ -96,8 +96,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "Returning-home phase: with more rooms than people, pay 1 food for a Family Growth action."
+    "notes": "Returning-home phase: with more rooms than people, pay 1 food for a Family Growth action. web_test failed: 帰宅フェイズの D010 任意家族増員が Web に提示されず、部屋が家族より多い状態でもラウンドを自動で通過する。"
   }
 }
