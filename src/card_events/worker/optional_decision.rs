@@ -504,7 +504,10 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .ok_or("after-worker optional decision missing amount")?
                 as u32;
             let cards = cards.ok_or("B146 requires the card state")?;
-            let hand = cards.hands.get_mut(beneficiary).ok_or("B146 hand is missing")?;
+            let hand = cards
+                .hands
+                .get_mut(beneficiary)
+                .ok_or("B146 hand is missing")?;
             if hand.is_empty() {
                 return Err("B146 requires at least 1 card in hand to discard".into());
             }
@@ -518,7 +521,11 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .position(|card| *card == chosen)
                 .ok_or("B146 chosen card is not in hand")?;
             let removed = hand.remove(position);
-            cards.discarded.entry(beneficiary).or_default().push(removed);
+            cards
+                .discarded
+                .entry(beneficiary)
+                .or_default()
+                .push(removed);
             player.has_discarded_from_hand = true;
             let next = player
                 .supply

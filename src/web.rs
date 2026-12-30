@@ -4817,9 +4817,7 @@ impl Session {
                         payload: json!({"confirmed": false}),
                     }
                 } else {
-                    let pending = game
-                        .pending()
-                        .ok_or("B152 の選択がありません。")?;
+                    let pending = game.pending().ok_or("B152 の選択がありません。")?;
                     let offer = b152_junior_artist_offer(pending, pending.id)
                         .ok_or("B152 の選択を確認できません。")?;
                     let target = input
@@ -12572,9 +12570,7 @@ impl Session {
                     PendingResolution::Custom { payload }
                 }
             }
-            PendingKind::Custom { .. }
-                if b150_move_offer_view(pending, pending.id).is_some() =>
-            {
+            PendingKind::Custom { .. } if b150_move_offer_view(pending, pending.id).is_some() => {
                 let confirmed = input
                     .get("confirmed")
                     .and_then(Value::as_bool)

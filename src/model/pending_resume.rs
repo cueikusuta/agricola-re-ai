@@ -2904,21 +2904,18 @@ impl Game {
         if !confirmed {
             return Ok(None);
         }
-        let owns_b150 = self.public.players[player]
-            .played_cards
-            .iter()
-            .any(|id| {
-                self.card_set.definition(id).is_some_and(|card| {
-                    card.effects.iter().any(|effect| {
-                        matches!(
-                            effect,
-                            crate::cards::CardEffect::Passive {
-                                rule: crate::cards::PassiveRule::LargeScaleFarmer
-                            }
-                        )
-                    })
+        let owns_b150 = self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::LargeScaleFarmer
+                        }
+                    )
                 })
-            });
+            })
+        });
         if !owns_b150 {
             return Err("B150 is not in play for this player".into());
         }
