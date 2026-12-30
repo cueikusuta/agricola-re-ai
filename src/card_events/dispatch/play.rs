@@ -231,6 +231,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // already in play, offer paying 1 wood to gain 1 food per occupation
     // already in play.
     if pending.is_none()
+        && card_uses_game.remove("B109_PRE_OFFER").is_none()
         && card_set
             .definition(new_card_id)
             .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)

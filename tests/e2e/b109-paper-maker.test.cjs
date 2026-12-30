@@ -14,7 +14,7 @@ function quietPick(v) {
 test("B109: Paper Maker offers to pay 1 wood for 1 food per occupation when another occupation is played", {
   timeout: 180000,
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_B109", {food: 20, wood: 5});
+  const setup = setupOccupation("E2E_SETUP_B109", {food: 20, wood: 1});
   const ctx = await start(t, {
     players: 2,
     cardIds: ["B109", "E2E_SETUP_B109", "B117"],
@@ -33,16 +33,20 @@ test("B109: Paper Maker offers to pay 1 wood for 1 food per occupation when anot
   const woodBefore = view.public.players[0].supply.wood;
   const foodBefore = view.public.players[0].supply.food;
   view = await playOccupation(ctx, "B117");
-  assert.ok(view.public.players[0].played_cards.includes("B117"));
-  assert.ok(view.decision, "the B109 optional pay-wood offer must be presented as a decision");
+  assert.ok(view.decision, "the B109 optional pay-wood offer must be presented before the occupation is played");
   assert.equal(view.decision.source_card, "B109");
-  assert.equal(view.public.players[0].supply.wood, woodBefore + 1,
-    "B117 adds 1 wood on play; the B109 payment is still pending");
+  assert.equal(view.decision.food_gain, 2, "B109 counts E2E_SETUP_B109 and B109 before B117 is played");
+  assert.ok(!view.public.players[0].played_cards.includes("B117"),
+    "B117 must wait until the B109 pre-play choice is answered");
+  assert.equal(view.public.players[0].supply.wood, woodBefore,
+    "the B109 wood payment is confirmed only by the answer");
   const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#afterWorkerOptionalAccept").click());
   assert.equal(accepted.ok, true, accepted.text);
+  assert.ok(accepted.view.public.players[0].played_cards.includes("B117"),
+    "the occupation is played after the B109 choice");
   assert.equal(accepted.view.public.players[0].supply.wood, woodBefore,
-    "1 wood is paid after accepting the B109 offer (B117 +1, B109 -1)");
-  assert.ok(accepted.view.public.players[0].supply.food >= foodBefore + 1,
-    "B109 gains 1 food per duty-filled occupation after paying the play cost");
+    "B109 pays 1 wood before B117 adds 1 wood on play");
+  assert.equal(accepted.view.public.players[0].supply.food, foodBefore + 1,
+    "Lessons costs 1 food, while B109 gains 2 food for the two occupations already in play");
   assert.deepEqual(errors, []);
 });

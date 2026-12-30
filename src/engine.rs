@@ -4361,6 +4361,97 @@ impl Game {
                 }
             }
         }
+        // B109 紙すき (Paper Maker): on the live Web path the printed
+        // "right before playing an occupation" payment is offered before the
+        // occupation cost or on-play effects are applied. Answering resumes
+        // the stored BeforeWork action; non-Web paths retain the established
+        // post-play offer path.
+        if matches!(resolution, WorkResolution::LiveWebRoundBoundary) && next.pending.is_none() {
+            let new_occupation = match &action.detail {
+                Detail::PlayOccupation { card_id }
+                | Detail::PlayOccupationChoice { card_id, .. }
+                | Detail::PlayOccupationWithRoundSpaces { card_id, .. } => Some(card_id.as_str()),
+                _ => None,
+            };
+            if let Some(new_card_id) = new_occupation {
+                if next
+                    .card_set
+                    .definition(new_card_id)
+                    .is_some_and(|def| def.kind == crate::cards::CardKind::Occupation)
+                    && next.cards.hands[player]
+                        .iter()
+                        .any(|id| id == new_card_id)
+                {
+                    let b109_terms = next.public.players[player]
+                        .played_cards
+                        .iter()
+                        .find_map(|id| {
+                            let def = next.card_set.definition(id)?;
+                            def.effects.iter().find_map(|effect| match effect {
+                                crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    give,
+                                    give_amount,
+                                    food_per_occupation,
+                                } => Some((id.clone(), *give, *give_amount, *food_per_occupation)),
+                                _ => None,
+                            })
+                        });
+                    let occ_before = next.public.players[player]
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            id.as_str() != new_card_id
+                                && next.card_set.definition(id).is_some_and(|def| {
+                                    def.kind == crate::cards::CardKind::Occupation
+                                })
+                        })
+                        .count() as u32;
+                    if let Some((b109_id, give, give_amount, food_per_occupation)) = b109_terms {
+                        let food_gain = occ_before.saturating_mul(food_per_occupation);
+                        if food_gain > 0
+                            && next.public.players[player].supply.get(give) >= give_amount
+                        {
+                            let payload = serde_json::json!({
+                                "type": "after_worker_optional",
+                                "card": "B109",
+                                "action": "optional_food_per_occupation",
+                                "cost_good": give,
+                                "cost_amount": give_amount,
+                                "food_gain": food_gain,
+                                "b109_pre_play": true,
+                            });
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::Custom {
+                                    source_card: b109_id,
+                                    payload: payload.clone(),
+                                },
+                                String::new(),
+                                payload,
+                            );
+                            next.public
+                                .card_uses_game
+                                .insert("B109_PRE_OFFER".to_owned(), 1);
+                            crate::a144_milestone::settle(&mut next, &a144_before);
+                            return self.commit_before_work_pause_decision(
+                                next,
+                                Box::new(decision),
+                                player,
+                                &action,
+                                &forced,
+                                &forced_breeding,
+                                0,
+                                crate::pending::BeforeWorkStage::Actor,
+                                0,
+                                before,
+                                record,
+                            );
+                        }
+                    }
+                }
+            }
+        }
         // Before-work card triggers (e.g., D017 Drill Harrow: optional plow before
         // unconditional Sow). Runs BEFORE `execute_work` so the action sees the
         // modified board/supply after resolution.
