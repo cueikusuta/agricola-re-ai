@@ -12,7 +12,6 @@ const {
 // notice with zero buttons, so the extra field cannot be chosen.
 test("B090: Cooperative Plower offers the optional extra field in the browser", {
   timeout: 180000,
-  todo: "plow_fields decision has no Web UI renderer (notice shows unsupported choice, 0 buttons)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B090", {food: 20});
   const ctx = await start(t, {
@@ -55,7 +54,7 @@ test("B090: Cooperative Plower offers the optional extra field in the browser", 
   assert.equal(await choice.isVisible(), true,
     "the Web must offer a button to plow the extra field");
   const resolved = await ctx.uiPost("/api/decision", () => choice.click());
-  const fieldsAfterExtra = resolved.public.players[0].farm
+  const fieldsAfterExtra = resolved.view.public.players[0].farm
     .filter(c => c.tile && typeof c.tile === "object" && c.tile.Field).length;
   assert.equal(fieldsAfterExtra, fieldsAfterBase + 1, "the extra field is plowed on acceptance");
   await saveReload(ctx, loaded => {

@@ -1012,6 +1012,13 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // C025 Steam Machine: fires only when the
+                                // owner's last worker lands on an accumulation
+                                // space, so it is worth less than the
+                                // unconditional sibling bake grants above.
+                                CardEffect::AfterLastAccumulationSpaceBakeBread => {
+                                    horizon * 5
+                                }
                                 // B025 パン焼き棒: an extra Bake Bread action
                                 // after each occupation play; valued like the
                                 // sibling granted bake actions.
@@ -1895,6 +1902,16 @@ fn card_priority(
                                 CardEffect::BeforeBakeBuildMajorImprovement { .. } => 0,
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
+                                }
+                                // C146 工房の助手: the placed pairs bank two
+                                // building resources each for later retrieval
+                                // (one pair per other player's renovation), so
+                                // value the bank modestly at placement time.
+                                CardEffect::OnPlayPlaceResourcePairsOnImprovements => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {
+                                    horizon * 4
                                 }
                             };
     }
