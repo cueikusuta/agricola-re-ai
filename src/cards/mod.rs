@@ -1763,6 +1763,7 @@ pub enum CardEffect {
         good: Good,
     },
     /// Gain a counter from this card at the start of each round (with conditions).
+    /// E056 ローマ土器 instead uses the printed work-phase-start event site.
     StartRoundGainFromCard {
         good: Good,
         amount: u32,

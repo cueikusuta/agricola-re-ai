@@ -632,10 +632,13 @@ mod p1_2_repro_tests {
             "D035" => match players {
                 2 => Some(vec![
                     CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(2),
+                    },
+                    CardEffect::Prerequisite {
                         rule: CardRequirement::MaximumPlayers(2),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(7),
+                        rule: ScoreBonusRule::LivestockThresholds(5),
                     },
                 ]),
                 3 => Some(vec![
@@ -646,7 +649,7 @@ mod p1_2_repro_tests {
                         rule: CardRequirement::MaximumPlayers(3),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(5),
+                        rule: ScoreBonusRule::LivestockThresholds(4),
                     },
                 ]),
                 4 => Some(vec![
@@ -654,7 +657,7 @@ mod p1_2_repro_tests {
                         rule: CardRequirement::MinimumPlayers(4),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(4),
+                        rule: ScoreBonusRule::LivestockThresholds(3),
                     },
                 ]),
                 _ => None,

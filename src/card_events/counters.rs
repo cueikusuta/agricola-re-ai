@@ -573,9 +573,12 @@ pub(super) fn handle_start_round_gain_from_card(
     let should_trigger = match condition {
         crate::cards::RoundStartCardCondition::None => true,
         crate::cards::RoundStartCardCondition::LastInTurnOrder => {
-            // V07 §3.2 F9: support 2/3/4 players using actual seat count
-            // (fallback to 2 when unit fixtures leave `cards.hands` empty).
-            let n = if ctx.cards.hands.len() >= 2 {
+            // V07 §3.2 F9 / V02: support 2/3/4 players using the dispatch's
+            // real seat count first, then `cards.hands`, then 2 for legacy
+            // unit fixtures that leave both unset.
+            let n = if ctx.player_count >= 2 {
+                ctx.player_count
+            } else if ctx.cards.hands.len() >= 2 {
                 ctx.cards.hands.len()
             } else {
                 2

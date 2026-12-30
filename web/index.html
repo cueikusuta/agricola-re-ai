@@ -2531,6 +2531,7 @@ const wrap=document.createElement("label");wrap.textContent=label;const el=docum
 for(const [key,value] of values){const o=document.createElement("option");o.value=key;o.textContent=value;el.append(o);}if(defaultValue!==undefined)el.value=defaultValue;wrap.append(el);$("fields").append(wrap);return el;
 }
 const explicitMinorPayments={
+ D006:["木0（交換なし）","木1→石1","木2→石2","木3→石3"],
  A004:["食料2","小麦1"],
  B043:["木2","レンガ2"],
  B044:["木1","レンガ1"],
@@ -2758,6 +2759,37 @@ function buildWorkFields(hints){
  add("建てる厩のマス","stables","text","",hints.stable_cells?.length?"例："+hints.stable_cells.join(","):"建てられる厩マスなし");
 }
 function swagmanSelected(){return $("swagmanMove")?.value==="move";}
+// C104's canonical CardActionSpaceChoice indexes ascending ten-bit masks.
+// Read the public use count; only the direct ordinary work editor opts in.
+names.collector="コレクター（C104・自分だけ）";
+const collectorGoods=["wood","clay","reed","stone","food","grain","vegetable","sheep","boar","cattle"];
+function collectorRequiredGoods(){
+ const uses=state.public.card_action_spaces?.spaces?.C104?.effect?.Collector?.uses;
+ if(!Number.isInteger(uses)||uses<0)throw Error("コレクターの使用回数を確認できません。");
+ return uses<4?6+uses:0;
+}
+function collectorFields(){
+ const count=collectorRequiredGoods();
+ if(count===0){add("物乞いカード1枚（品物なし）","collectorNoGoods","text","確定").disabled=true;return;}
+ for(const good of collectorGoods)add((goods[good]??animals[good])+"1","collector_"+good,"checkbox",false);
+ const note=document.createElement("p");note.className="minor";note.id="collectorCount";
+ const refresh=()=>{const chosen=collectorGoods.filter(good=>checked("collector_"+good)).length;note.textContent="異なる品物を"+count+"種類選択（"+chosen+"/"+count+"）・物乞いカード1枚";};
+ for(const good of collectorGoods)$("collector_"+good).addEventListener("change",refresh);
+ $("fields").append(note);refresh();
+}
+function collectorDetail(){
+ const count=collectorRequiredGoods();
+ if(count===0)return {CardActionSpaceChoice:{option:0}};
+ const selected=collectorGoods.map(good=>checked("collector_"+good));
+ if(selected.filter(Boolean).length!==count)throw Error("異なる品物を"+count+"種類選んでください。");
+ const mask=selected.reduce((value,picked,bit)=>value+(picked?1<<bit:0),0);
+ let option=0;
+ for(let candidate=0;candidate<mask;candidate++){
+  let bits=0;for(let n=candidate;n>0;n&=n-1)bits++;
+  if(bits===count)option++;
+ }
+ return {CardActionSpaceChoice:{option}};
+}
 function workFields(space,hints){
 hints=hints||{};
 if(hints.swagman&&["farm_expansion","grain_seeds"].includes(space)){
@@ -2769,6 +2801,7 @@ if(hints.swagman&&["farm_expansion","grain_seeds"].includes(space)){
 const none=["forest_clay_gap","forest","clay_pit","reed_bank","fishing","grain_seeds","vegetable_seeds","western_quarry","eastern_quarry","copse","grove","hollow","traveling_players","family_growth_no_room"];
 if(none.includes(space)){add("追加の指定はありません","nothing","text","None").disabled=true;return;}
 switch(space){
+case "collector":if(mode==="work")collectorFields();else add("追加の指定はありません","nothing","text","None").disabled=true;break;
 case "day_laborer":{
  const gains=hints.day_laborer_gains??[];
  if(gains.length>1){
@@ -3071,6 +3104,7 @@ if(showingA020(space)){
  return {PlayMinorWithPlow:{card_id:"A020",cells:selected?selected.split(",").map(Number):[]}};
 }
 switch(space){
+case "collector":return mode==="work"?collectorDetail():"None";
 case "day_laborer":return $("dayLaborerGain")?{DayLaborerGain:val("dayLaborerGain")}:"None";
 case "resource_market":return state.public.players.length===3?{"MarketChoice":val("market")}:"None";
 case "farmland":return $("skimmerSecond")?.value?{"PlowTwo":{cells:[num("cell"),num("skimmerSecond")]}}:{"Plow":{cell:num("cell")}};
@@ -3620,6 +3654,10 @@ if(owner.supply.vegetable>0&&!owner.c108_next_harvest_skip?.armed){
 if(owner.played_cards?.includes("D108")&&owner.supply.stone>0&&!owner.c108_next_harvest_skip?.armed){
  add("石工：石1を食料3に交換する","d108Exchange","checkbox",false);
 }
+if(owner.played_cards?.includes("C049")&&(state.feeding_hints?.c049_buys_max??0)>0&&!owner.c108_next_harvest_skip?.armed){
+ const maxBuys=state.feeding_hints.c049_buys_max;
+ select("ビール屋台：柵の外の空の厩で小麦を食料に交換する数（最大"+maxBuys+"）","c049Buys",Array.from({length:maxBuys+1},(_,i)=>[String(i),i===0?"辞退":"小麦"+i+" → 食料"+(i*5)]),"0");
+}
 if(owner.played_cards?.includes("E132")&&possibleGrain&&spendSupply.vegetable>0&&!owner.c108_next_harvest_skip?.armed){
  add("野菜愛好家：小麦1と野菜1を食料6に交換する","e132Exchange","checkbox",false);
 }
@@ -3687,7 +3725,7 @@ if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
 const a166Buy=$("a166Buy")?.value??"";
 const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{})}};
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...($("c049Buys")&&num("c049Buys")>0?{c049_buys:num("c049Buys")}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
