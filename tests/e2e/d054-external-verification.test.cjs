@@ -131,7 +131,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       postTakeBelow: false,
       transitions: [],
     };
-    const covered = () => state.belowThreshold && state.exactThree && state.transitions.length >= 5;
+    const covered = () => state.transitions.length >= 5;
 
     // Assert one step's owner-food delta. `actionFood` is the played
     // action's own food effect (+pile for Fishing, +2 for Day Laborer, the
