@@ -11,7 +11,6 @@ const {
 // so the Web gives no way to accept the printed exchange.
 test("B147: Huntsman offers paying 1 grain for 1 boar after a wood accumulation use", {
   timeout: 300000,
-  todo: "B147 resolves with decision null and never offers the optional 1 grain to 1 boar exchange",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B147", {food: 20, grain: 2});
   const ctx = await start(t, {

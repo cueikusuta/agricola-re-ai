@@ -4396,6 +4396,16 @@ pub enum CardEffect {
     /// bytes and `CardSet::content_hash` stay byte-identical for
     /// unaffected cards.
     AfterLastAccumulationSpaceBakeBread,
+    /// E105 開拓者 (Pioneer): on play, gain `bonus_amount` of `bonus_good`
+    /// from the general supply, then the owner chooses one of `options`
+    /// (a building resource in the printed text). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayChoiceAndBonusGain {
+        options: Vec<ChoiceGainOption>,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -5183,6 +5193,20 @@ pub(crate) fn apply_on_play_with_receipts(
                 if matches!(id, "B113" | "B141" | "C085") {
                     continue;
                 }
+                if let Some(opt) = options.first() {
+                    let amount = match opt.per_animal {
+                        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
+                        None => opt.amount,
+                    };
+                    safe_gain(player, opt.good, amount)?;
+                }
+            }
+            CardEffect::OnPlayChoiceAndBonusGain {
+                options,
+                bonus_good,
+                bonus_amount,
+            } => {
+                safe_gain(player, *bonus_good, *bonus_amount)?;
                 if let Some(opt) = options.first() {
                     let amount = match opt.per_animal {
                         Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
