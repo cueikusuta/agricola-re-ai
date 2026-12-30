@@ -412,7 +412,10 @@ fn a147_web_final_worker_purchase_uses_public_offer_id_and_replays_after_harvest
         .harvest(&json!({"breeding": BreedingPlan::simple(&fed.players[0])}))
         .unwrap();
     assert!(!session.game.has_pending());
-    assert_eq!(session.game.public.players[0].supply.food, food_before - 1);
+    assert_eq!(
+        session.game.public.players[0].supply.food,
+        purchase_food - 4
+    );
     assert_eq!(
         session.game.public.players[0].animal_count(Animal::Sheep),
         1
@@ -423,7 +426,7 @@ fn a147_web_final_worker_purchase_uses_public_offer_id_and_replays_after_harvest
     assert_eq!(restored.game.state_hash(), session.game.state_hash());
     assert_eq!(
         restored.game.public.players[0].supply.food,
-        food_before - 1,
+        purchase_food - 4,
         "save and restore must not charge the purchase twice"
     );
     assert_eq!(
