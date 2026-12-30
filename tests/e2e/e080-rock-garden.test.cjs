@@ -148,18 +148,16 @@ test("E080: Rock Garden shows stone sow hint, rejects grain, sows all 3 stone sl
       view = afterSow;
       sowRound = roundBeforeSow;
       // The server may also execute player 1's turn immediately after player 0's
-      // sow, which can trigger the harvest field phase (and feeding phase) right
-      // away. Validate either remaining=2 (pre-harvest) or remaining=1 (harvest
-      // already fired for roundBeforeSow) across all 3 fixed slots.
+      // sow, which can open PendingHarvest::Feeding (`afterSow.harvest`). That
+      // pause leaves `self.game` before the field phase runs; `harvest_fields`
+      // only commits once `/api/harvest` advances past `roundBeforeSow`.
       const ownerAfterSow = afterSow.public.players[0];
-      const harvestRanOnSow =
-        Boolean(afterSow.harvest) ||
-        afterSow.public.round > roundBeforeSow ||
-        afterSow.public.finished;
-      if (!harvestRanOnSow) {
+      const harvestCommitted =
+        afterSow.public.round > roundBeforeSow || afterSow.public.finished;
+      if (!harvestCommitted) {
         assert.equal(ownerAfterSow.supply.grain, beforeReject.public.players[0].supply.grain);
       }
-      const expectedAfterSowRem = harvestRanOnSow ? 1 : 2;
+      const expectedAfterSowRem = harvestCommitted ? 1 : 2;
       assert.deepEqual(ownerAfterSow.card_fields[0].slots, [
         {crop: "stone", remaining: expectedAfterSowRem},
         {crop: "stone", remaining: expectedAfterSowRem},
@@ -167,7 +165,7 @@ test("E080: Rock Garden shows stone sow hint, rejects grain, sows all 3 stone sl
       ]);
       assert.equal(
         ownerAfterSow.supply.stone,
-        harvestRanOnSow
+        harvestCommitted
           ? beforeReject.public.players[0].supply.stone
           : beforeReject.public.players[0].supply.stone - 3,
       );
