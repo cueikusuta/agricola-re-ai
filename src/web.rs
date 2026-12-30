@@ -5583,7 +5583,11 @@ impl Session {
         }
         while let Some(answer) = trial
             .pending()
-            .and_then(|p| e106_cpu_default(p).or_else(|| e148_cpu_default(p)))
+            .and_then(|p| {
+                b167_cpu_default(p)
+                    .or_else(|| e106_cpu_default(p))
+                    .or_else(|| e148_cpu_default(p))
+            })
         {
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
@@ -7698,8 +7702,9 @@ impl Session {
                     )?;
                     continue;
                 }
-                if let Some(answer) =
-                    e106_cpu_default(pending).or_else(|| e148_cpu_default(pending))
+                if let Some(answer) = b167_cpu_default(pending)
+                    .or_else(|| e106_cpu_default(pending))
+                    .or_else(|| e148_cpu_default(pending))
                 {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
@@ -8242,6 +8247,9 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if e106_offer(pending, pending.id).is_some() => {
                     e106_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if b167_offer(pending, pending.id).is_some() => {
+                    b167_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if d093_offer(pending, pending.id).is_some() => {
                     d093_offer(pending, pending.id).unwrap_or(Value::Null)
