@@ -110,8 +110,8 @@ impl Game {
         detail: Option<&Detail>,
     ) -> Result<()> {
         use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
-        let prepaid_payload = delivery.action.is_some()
-            && matches!(delivery.card_id.as_str(), "B093" | "B096");
+        let prepaid_payload =
+            delivery.action.is_some() && matches!(delivery.card_id.as_str(), "B093" | "B096");
         let action = delivery.action.ok_or("reservation has no action")?;
         if let RoundSpaceAction::BuildRoom {
             required_house: Some(house),
