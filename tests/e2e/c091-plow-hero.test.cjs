@@ -34,7 +34,7 @@ test("C091: Plow Hero lets the first worker of a round pay 1 food to plow an ext
   assert.equal(view.decision.source_card, "C091");
 
   const resolved = await api("/api/decision", {
-    paid_plow: true, decision_id: view.decision.decision_id, cell: emptyCell(view),
+    paid_plow: true, decision_id: view.decision.decision_id, cell: view.decision.valid_sites[0],
   });
   const owner = resolved.public.players[0];
   assert.equal(resolved.decision, null);

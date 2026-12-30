@@ -22,13 +22,15 @@ test("C069: Land Consolidation exposes the anytime 3 grain to 1 vegetable exchan
       v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 400);
   const field = view.detail_hints.farmland.plow_cells[0];
   view = await api("/api/play", {space: "farmland", detail: {Plow: {cell: field}}});
-  view = await driveUntil(api, view,
-    v => v.legal.includes("grain_utilization") && v.public.workers_placed[0] === 0 &&
-      v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 400);
-  view = await api("/api/play", {
-    space: "grain_utilization",
-    detail: {SowDetailed: {plantings: [{cell: field, crop: "grain"}], baking: []}},
-  });
+  for (let i = 0; i < 3; i++) {
+    view = await driveUntil(api, view,
+      v => v.legal.includes("grain_utilization") && v.public.workers_placed[0] === 0 &&
+        v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 500);
+    view = await api("/api/play", {
+      space: "grain_utilization",
+      detail: {SowDetailed: {plantings: [{cell: field, crop: "grain", extra: false}], baking: []}},
+    });
+  }
   view = await driveUntil(api, view,
     v => v.legal.includes("meeting_place") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest && v.hand.includes("C069"),
