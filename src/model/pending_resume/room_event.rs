@@ -308,6 +308,41 @@ impl Game {
                                     })
                                 }
                             }
+                        } else if let Some(parent) =
+                            pending.context.get("b088_returning_home_parent")
+                        {
+                            match transition {
+                                Transition::Paused(_) => {
+                                    let child = self.pending.as_mut().expect("renovation paused");
+                                    child.context["b088_returning_home_parent"] = parent.clone();
+                                    Transition::Paused(Box::new(child.clone()))
+                                }
+                                Transition::Completed => {
+                                    let cont: crate::returning_home::ReturningHomeContinuation =
+                                        match serde_json::from_value(parent["cont"].clone()) {
+                                            Ok(cont) => cont,
+                                            Err(error) => {
+                                                *self = state_snapshot;
+                                                return Err(format!(
+                                                    "invalid B088 returning-home parent: {error}"
+                                                ));
+                                            }
+                                        };
+                                    let manual_harvest =
+                                        parent["manual_harvest"].as_bool().unwrap_or(false);
+                                    match self.finish_b088_returning_home_after_renovation(
+                                        player,
+                                        cont,
+                                        manual_harvest,
+                                    ) {
+                                        Ok(next) => next,
+                                        Err(error) => {
+                                            *self = state_snapshot;
+                                            return Err(error);
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             transition
                         }
@@ -471,6 +506,27 @@ impl Game {
                 resume,
                 completion,
             } => {
+                let parent = pending.context.get("straw_hat_parent");
+                if let Some(parent) = parent {
+                    let space = completion.action.space;
+                    if !resume.space_applied
+                        || !matches!(self.public.round, 3 | 6)
+                        || !self
+                            .public
+                            .players
+                            .get(player)
+                            .is_some_and(|p| p.played_cards.iter().any(|id| id == "E010"))
+                        || self.public.space_occupant_owner.get(&space) != Some(&player)
+                    {
+                        *self = state_snapshot;
+                        return Err("invalid Straw Hat relocation".into());
+                    }
+                    // A child created by the answer itself can bypass the
+                    // dispatcher below (ordered effects, another grant).
+                    if let Some(child) = self.pending.as_mut() {
+                        child.context["straw_hat_parent"] = parent.clone();
+                    }
+                }
                 // The `work` event for the paused action was already recorded at
                 // pause time (with `after` = the paused hash), so only the
                 // resolution event is appended here; it spans the whole resume.
@@ -500,6 +556,7 @@ impl Game {
                     Transition::Paused(Box::new(child.clone()))
                 } else {
                     let mut completion = *completion;
+                    let mut moved_child = None;
                     if matches!(&resolution,
                         PendingResolution::SiteManagerPurchase { baking, .. } if !baking.is_empty())
                     {
@@ -510,22 +567,34 @@ impl Game {
                     // it (inside the snapshot transaction), so the resume
                     // commits the moved person there exactly once.
                     if pending.is_full_peasant_offer() {
-                        if let Err(error) =
-                            self.apply_b130_full_peasant(player, &mut completion, &resolution)
-                        {
-                            *self = state_snapshot;
-                            return Err(error);
+                        match self.apply_b130_full_peasant(
+                            player,
+                            &mut completion,
+                            &resolution,
+                            parent.is_some(),
+                        ) {
+                            Ok(child) => moved_child = child,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error);
+                            }
                         }
                     }
                     // B152 駆け出し画家: same commit rewrite onto the chosen
                     // empty target space (Small Theater / Lessons), so Day
                     // Laborer is vacated exactly once.
                     if pending.is_junior_artist_offer() {
-                        if let Err(error) =
-                            self.apply_b152_junior_artist(player, &mut completion, &resolution)
-                        {
-                            *self = state_snapshot;
-                            return Err(error);
+                        match self.apply_b152_junior_artist(
+                            player,
+                            &mut completion,
+                            &resolution,
+                            parent.is_some(),
+                        ) {
+                            Ok(child) => moved_child = child,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error);
+                            }
                         }
                     }
                     // C022 籠椅子: a confirmed follow-up moves the first
@@ -559,18 +628,82 @@ impl Game {
                             return Err(error);
                         }
                     }
-                    match self.resume_post_work(
-                        player,
-                        resume,
-                        completion,
-                        match room_source {
-                            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
-                            _ => None,
-                        },
-                        pending.is_stock_protector_offer()
-                            && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
-                    ) {
+                    let resumed = if let Some((mut child, step)) = moved_child {
+                        let index = |key: &str| child.context[key].as_u64().unwrap_or(0) as usize;
+                        let phase = if child.context["phase"] == "After" {
+                            crate::card_events::TriggerPhase::After
+                        } else {
+                            crate::card_events::TriggerPhase::Interrupt
+                        };
+                        child.continuation = crate::pending::Continuation::PostWork {
+                            player,
+                            resume: crate::pending::PostWorkResume {
+                                step,
+                                phase,
+                                after: crate::pending::ChainPosition {
+                                    card_index: index("card_index"),
+                                    effect_index: index("effect_index"),
+                                },
+                                space_applied: true,
+                            },
+                            completion: Box::new(completion),
+                        };
+                        child.id = self.next_decision_id;
+                        let Some(next_id) = child.id.checked_add(1) else {
+                            *self = state_snapshot;
+                            return Err("decision ID overflow".into());
+                        };
+                        self.next_decision_id = next_id;
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child.clone());
+                        Ok(Transition::Paused(Box::new(child)))
+                    } else {
+                        self.resume_post_work(
+                            player,
+                            resume,
+                            completion,
+                            match room_source {
+                                RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                                RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+                                _ => None,
+                            },
+                            pending.is_stock_protector_offer()
+                                && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                            parent.is_some(),
+                        )
+                    };
+                    match resumed.and_then(|transition| {
+                        let Some(parent) = parent else {
+                            return Ok(transition);
+                        };
+                        if let Some(child) = self.pending.as_mut() {
+                            child.context["straw_hat_parent"] = parent.clone();
+                            return Ok(Transition::Paused(Box::new(child.clone())));
+                        }
+                        let parent: crate::returning_home::StrawHatParent =
+                            serde_json::from_value(parent.clone()).map_err(|e| e.to_string())?;
+                        if parent.last_worker >= self.public.players.len()
+                            || parent.home.stage
+                                != crate::returning_home::ReturningHomeStage::ReturningHomeStart
+                        {
+                            return Err("invalid Straw Hat parent".into());
+                        }
+                        self.public.active_player = parent.last_worker;
+                        let tail = crate::returning_home::resume_returning_home_continuation(
+                            self,
+                            *parent.home,
+                        )?;
+                        if matches!(tail, Transition::Completed) {
+                            if parent.manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
+                                return self.open_night_school_harvest();
+                            }
+                            self.finish_night_school_round()?;
+                            if let Some(next) = self.pending() {
+                                return Ok(Transition::Paused(Box::new(next.clone())));
+                            }
+                        }
+                        Ok(tail)
+                    }) {
                         Err(err) => {
                             // Restore all state on error
                             *self = state_snapshot;
@@ -709,6 +842,11 @@ impl Game {
                 };
 
                 let result = (|| {
+                    if crate::returning_home::is_straw_hat_offer(&pending) {
+                        if let Some(child) = self.pending() {
+                            return Ok(Transition::Paused(Box::new(child.clone())));
+                        }
+                    }
                     if night_school
                         || paper_maker
                         || (free_occ && source.as_deref() == Some("B088"))
@@ -721,6 +859,16 @@ impl Game {
                             }
                             child.context["night_school_parent"] = serde_json::Value::Bool(true);
                             child.context["night_school_deferred_play"] = serde_json::json!(source);
+                            if source.as_deref() == Some("B088")
+                                && self.public.card_uses_game.contains_key(
+                                    crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY,
+                                )
+                            {
+                                child.context["b088_previous_player"] = serde_json::to_value(
+                                    &state_snapshot.public.players[pending.player],
+                                )
+                                .map_err(|e| e.to_string())?;
+                            }
                             Some(child)
                         } else if (night_school || paper_maker) && source.as_deref() == Some("D095")
                         {
@@ -756,15 +904,42 @@ impl Game {
                                     crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY,
                                 )
                                 .is_some();
-                            (renovated
-                                && crate::engine::can_fence(&self.public.players[pending.player]))
-                            .then(|| {
-                                crate::cards::per_card_generated::b088::fence_offer(
+                            if renovated {
+                                let previous = if paper_maker {
+                                    serde_json::from_value(
+                                        pending
+                                            .context
+                                            .get("b088_previous_player")
+                                            .cloned()
+                                            .ok_or("missing pre-renovation snapshot for B088")?,
+                                    )
+                                    .map_err(|e| {
+                                        format!("invalid pre-renovation snapshot for B088: {e}")
+                                    })?
+                                } else {
+                                    state_snapshot.public.players[pending.player].clone()
+                                };
+                                let transition = self.advance_free_renovation(
                                     pending.player,
-                                    Space::Lessons,
-                                    serde_json::json!({"night_school_b088": true}),
-                                )
-                            })
+                                    &previous,
+                                    crate::card_effect_meta::TriggerPhase::After,
+                                )?;
+                                if matches!(transition, Transition::Paused(_)) {
+                                    let child = self.pending.as_mut().expect("renovation paused");
+                                    child.context["b088_returning_home_parent"] =
+                                        serde_json::json!({
+                                            "cont": cont,
+                                            "manual_harvest": manual_harvest,
+                                        });
+                                    return Ok(Transition::Paused(Box::new(child.clone())));
+                                }
+                                return self.finish_b088_returning_home_after_renovation(
+                                    pending.player,
+                                    *cont,
+                                    manual_harvest,
+                                );
+                            }
+                            None
                         } else {
                             None
                         };
@@ -839,8 +1014,10 @@ impl Game {
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
                     let archway = crate::returning_home::is_archway_offer(&pending);
+                    let straw_hat = crate::returning_home::is_straw_hat_offer(&pending);
                     if (copy
                         || archway
+                        || straw_hat
                         || night_school
                         || farmland
                         || apiary
@@ -869,7 +1046,8 @@ impl Game {
                                 || free_occ
                                 || copy
                                 || c092_growth
-                                || archway)
+                                || archway
+                                || straw_hat)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
@@ -929,6 +1107,43 @@ impl Game {
             // Restore all state on error
             *self = state_snapshot;
             return Err(err);
+        }
+        Ok(transition)
+    }
+
+    fn finish_b088_returning_home_after_renovation(
+        &mut self,
+        player: usize,
+        cont: crate::returning_home::ReturningHomeContinuation,
+        manual_harvest: bool,
+    ) -> Result<Transition, String> {
+        if crate::engine::can_fence(&self.public.players[player]) {
+            let mut child = crate::cards::per_card_generated::b088::fence_offer(
+                player,
+                Space::Lessons,
+                serde_json::json!({"night_school_b088": true}),
+            );
+            child.id = self.next_decision_id;
+            self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+            child.state_hash_before = self.state_hash();
+            child.context["night_school_manual"] = serde_json::Value::Bool(manual_harvest);
+            child.continuation = crate::pending::Continuation::ReturningHome(Box::new(cont));
+            self.pending = Some(child.clone());
+            return Ok(Transition::Paused(Box::new(child)));
+        }
+        let round_end_resume = cont.stage == crate::returning_home::ReturningHomeStage::RoundEnd;
+        let transition = crate::returning_home::resume_returning_home_continuation(self, cont)?;
+        if round_end_resume && matches!(transition, Transition::Completed) {
+            self.finish_round_end_after_pause()?;
+            return Ok(self.pending().map_or(Transition::Completed, |next| {
+                Transition::Paused(Box::new(next.clone()))
+            }));
+        }
+        if matches!(transition, Transition::Completed)
+            && manual_harvest
+            && HARVEST_ROUNDS.contains(&self.public.round)
+        {
+            return self.open_night_school_harvest();
         }
         Ok(transition)
     }

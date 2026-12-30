@@ -680,4 +680,681 @@ pub(crate) mod tests {
         assert_eq!(game.public.players[0].fences.len(), 0);
         assert_eq!(game.public.round, 5);
     }
+    fn scenario_game_with_cards(
+        occupations: &[&str],
+        minors: &[&str],
+        seat1_occupations: &[&str],
+    ) -> Game {
+        let pool = card_set_for_game(2, true);
+        let mut definitions = Vec::new();
+        let mut hand0 = Vec::new();
+        for id in occupations.iter().chain(minors.iter()) {
+            let def = pool
+                .definition(id)
+                .unwrap_or_else(|| panic!("{id} must be in the 2-player card pool"))
+                .clone();
+            definitions.push(def);
+            hand0.push((*id).to_owned());
+        }
+        for index in occupations.len()..7 {
+            let id = format!("B088_SCEN_OCC_0_{index}");
+            definitions.push(inert_card(id.clone(), CardKind::Occupation));
+            hand0.push(id);
+        }
+        for index in minors.len()..7 {
+            let id = format!("B088_SCEN_MIN_0_{index}");
+            definitions.push(inert_card(id.clone(), CardKind::MinorImprovement));
+            hand0.push(id);
+        }
+        let mut hand1 = Vec::new();
+        for id in seat1_occupations {
+            let def = pool
+                .definition(id)
+                .unwrap_or_else(|| panic!("{id} must be in the 2-player card pool"))
+                .clone();
+            definitions.push(def);
+            hand1.push((*id).to_owned());
+        }
+        for index in seat1_occupations.len()..7 {
+            let id = format!("B088_SCEN_OCC_1_{index}");
+            definitions.push(inert_card(id.clone(), CardKind::Occupation));
+            hand1.push(id);
+        }
+        for index in 0..7 {
+            let id = format!("B088_SCEN_MIN_1_{index}");
+            definitions.push(inert_card(id.clone(), CardKind::MinorImprovement));
+            hand1.push(id);
+        }
+        let set = CardSet { definitions };
+        set.validate(2).expect("B088 renovation-trigger set validates");
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 88,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("B088 renovation-trigger game setup")
+    }
+
+    pub(crate) fn reach_d097_offer_with_renovation_triggers(
+        with_wood: bool,
+        include_b109: bool,
+    ) -> Game {
+        reach_d097_offer_with_renovation_triggers_setup(with_wood, include_b109, &[], |_| {})
+    }
+
+    fn reach_d097_offer_with_renovation_triggers_setup(
+        with_wood: bool,
+        include_b109: bool,
+        seat1_occupations: &[&str],
+        setup: impl FnOnce(&mut Game),
+    ) -> Game {
+        let occupations: Vec<&str> = if include_b109 {
+            vec!["D097", ID, "B109"]
+        } else {
+            vec!["D097", ID]
+        };
+        let mut game = scenario_game_with_cards(&occupations, &["D081", "B016"], seat1_occupations);
+        setup(&mut game);
+        if include_b109 {
+            assert!(with_wood, "B109 scenario expects wood for fencing");
+            // Round 1: play B109 (free), gather 3 wood.
+            assert_eq!(
+                work(
+                    &mut game,
+                    Space::Lessons,
+                    Detail::PlayOccupation {
+                        card_id: "B109".into(),
+                    },
+                ),
+                Transition::Completed
+            );
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(&mut game, Space::Forest, Detail::None);
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 2: play D081 via MeetingPlace (1 wood), take DayLaborer (+2 food).
+            work(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D081".into(),
+                },
+            );
+            if seat1_occupations.contains(&"E154") {
+                work(
+                    &mut game,
+                    Space::Lessons,
+                    Detail::PlayOccupation {
+                        card_id: "E154".into(),
+                    },
+                );
+            } else {
+                work(&mut game, Space::ClayPit, Detail::None);
+            }
+            work(&mut game, Space::DayLaborer, Detail::None);
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 3: play D097 (1 food), decline B109; play B016 (1 wood).
+            let paused = work(
+                &mut game,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "D097".into(),
+                },
+            );
+            assert!(matches!(paused, Transition::Paused(_)));
+            assert_eq!(
+                game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+                .unwrap(),
+                Transition::Completed
+            );
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "B016".into(),
+                },
+            );
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 4: Forest accumulated 9 wood -> total 10 wood; harvest start fires D097.
+            work(&mut game, Space::Forest, Detail::None);
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(&mut game, Space::DayLaborer, Detail::None);
+            let offered = work(&mut game, Space::ReedBank, Detail::None);
+            assert!(matches!(offered, Transition::Paused(_)));
+        } else {
+            // Round 1: play D097 (free), gather 3 wood.
+            assert_eq!(
+                work(
+                    &mut game,
+                    Space::Lessons,
+                    Detail::PlayOccupation {
+                        card_id: "D097".into(),
+                    },
+                ),
+                Transition::Completed
+            );
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(&mut game, Space::Forest, Detail::None);
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 2: play D081 via MeetingPlace (1 wood).
+            work(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D081".into(),
+                },
+            );
+            if seat1_occupations.contains(&"E154") {
+                work(
+                    &mut game,
+                    Space::Lessons,
+                    Detail::PlayOccupation {
+                        card_id: "E154".into(),
+                    },
+                );
+            } else {
+                work(&mut game, Space::ClayPit, Detail::None);
+            }
+            work(
+                &mut game,
+                if with_wood {
+                    Space::Forest
+                } else {
+                    Space::DayLaborer
+                },
+                Detail::None,
+            );
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 3: play B016 via MeetingPlace (1 wood).
+            work(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "B016".into(),
+                },
+            );
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(
+                &mut game,
+                if with_wood {
+                    Space::Forest
+                } else {
+                    Space::DayLaborer
+                },
+                Detail::None,
+            );
+            work(&mut game, Space::ReedBank, Detail::None);
+            // Round 4: seat 1 takes final worker so active_player == 1 at D097 offer.
+            work(&mut game, Space::DayLaborer, Detail::None);
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(&mut game, Space::GrainSeeds, Detail::None);
+            let offered = work(&mut game, Space::ReedBank, Detail::None);
+            assert!(matches!(offered, Transition::Paused(_)));
+        }
+        assert_eq!(game.public.active_player, 1);
+        let pending = game.pending().expect("D097 offer");
+        assert!(is_d097_free_occupation_offer(pending));
+        assert_eq!(pending.player, 0);
+        game
+    }
+
+    fn resolve_d081_b016_order(
+        game: &mut Game,
+        save_and_reload: bool,
+        stable_cell: Option<usize>,
+    ) -> Transition {
+        if save_and_reload {
+            let saved = game.save_json().expect("save at ChooseTriggerOrder");
+            *game = Game::load_json(&saved).expect("load at ChooseTriggerOrder");
+        }
+        let pending = game.pending().expect("ChooseTriggerOrder after B088").clone();
+        let PendingKind::ChooseTriggerOrder { site, triggers, .. } = &pending.kind else {
+            panic!("expected ChooseTriggerOrder, got {:?}", pending.kind);
+        };
+        assert_eq!(*site, crate::registry::EventKind::ClayConstruction);
+        assert_eq!(triggers.len(), 2);
+        let index = |id: &str| {
+            triggers
+                .iter()
+                .position(|(card, _, _)| card == id)
+                .unwrap_or_else(|| panic!("{id} missing from triggers: {triggers:?}"))
+        };
+        let order = vec![index("B016"), index("D081")];
+        assert!(matches!(
+            game.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: order,
+            })
+            .unwrap(),
+            Transition::Paused(_)
+        ));
+        if save_and_reload {
+            let saved = game.save_json().expect("save at B016 stable offer");
+            *game = Game::load_json(&saved).expect("load at B016 stable offer");
+        }
+        let b016 = game.pending().expect("B016 stable offer");
+        assert!(matches!(
+            &b016.kind,
+            PendingKind::AfterRenovationBuildStable { source_card, free_stables: 1, .. }
+                if source_card == "B016"
+        ));
+        game.resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {
+            cell: stable_cell,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn b088_d097_fires_d081_and_b016_before_fences_and_replays() {
+        for (stable_cell, build_fences) in [(Some(2), true), (None, false), (Some(2), false)] {
+            let mut game = reach_d097_offer_with_renovation_triggers(true, false);
+            let config = game.config.clone();
+            let cards = game.card_set.as_ref().clone();
+            let hands = game.log.initial_hands.clone();
+            let wood_before = game.public.players[0].supply.get(Good::Wood);
+            let stone_before = game.public.players[0].supply.get(Good::Stone);
+            let choice = choose_b088(&game);
+            assert!(matches!(
+                game.resolve_pending_and_resume(choice).unwrap(),
+                Transition::Paused(_)
+            ));
+            assert_eq!(game.public.players[0].house, House::Clay);
+            assert!(matches!(
+                resolve_d081_b016_order(&mut game, true, stable_cell),
+                Transition::Paused(_)
+            ));
+            let fence_pending = game.pending().expect("B088 fences follow D081/B016");
+            assert!(is_night_school_b088_fences(fence_pending));
+            assert_eq!(
+                game.public.players[0].supply.get(Good::Stone),
+                stone_before + 1
+            );
+            assert_eq!(game.public.players[0].farm[2].stable, stable_cell.is_some());
+            assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_before);
+            let saved = game.save_json().expect("save at B088 fences");
+            let mut resumed = Game::load_json(&saved).expect("load at B088 fences");
+            let detail = build_fences.then(|| Detail::Fence {
+                pastures: vec![vec![13, 14]],
+            });
+            assert_eq!(
+                resumed
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction { detail })
+                    .unwrap(),
+                Transition::Completed
+            );
+            let owner = &resumed.public.players[0];
+            assert_eq!(owner.house, House::Clay);
+            assert_eq!(owner.supply.get(Good::Stone), stone_before + 1);
+            assert_eq!(owner.farm[2].stable, stable_cell.is_some());
+            assert_eq!(
+                owner.supply.get(Good::Wood),
+                wood_before - if build_fences { 6 } else { 0 }
+            );
+            assert_eq!(owner.fences.len(), if build_fences { 6 } else { 0 });
+            assert_eq!(resumed.public.round, 5);
+            let replay = Game::replay_with_setup_and_start_player(
+                config,
+                cards,
+                hands,
+                Some(0),
+                &resumed.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, resumed.public);
+        }
+
+        // Without wood (!can_fence): D081 and B016 still fire once before round 5.
+        let mut no_wood = reach_d097_offer_with_renovation_triggers(false, false);
+        let config = no_wood.config.clone();
+        let cards = no_wood.card_set.as_ref().clone();
+        let hands = no_wood.log.initial_hands.clone();
+        let stone_before = no_wood.public.players[0].supply.get(Good::Stone);
+        let choice = choose_b088(&no_wood);
+        assert!(matches!(
+            no_wood.resolve_pending_and_resume(choice).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            resolve_d081_b016_order(&mut no_wood, true, Some(2)),
+            Transition::Completed
+        );
+        assert_eq!(no_wood.public.players[0].house, House::Clay);
+        assert_eq!(no_wood.public.players[0].supply.get(Good::Stone), stone_before + 1);
+        assert!(no_wood.public.players[0].farm[2].stable);
+        assert_eq!(no_wood.public.players[0].fences.len(), 0);
+        assert_eq!(no_wood.public.round, 5);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            cards,
+            hands,
+            Some(0),
+            &no_wood.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, no_wood.public);
+    }
+
+    #[test]
+    fn b088_d097_b109_chain_preserves_pre_renovation_snapshot_for_d081_and_b016() {
+        for accept_b109 in [false, true] {
+            let mut game = reach_d097_offer_with_renovation_triggers(true, true);
+            let config = game.config.clone();
+            let cards = game.card_set.as_ref().clone();
+            let hands = game.log.initial_hands.clone();
+            let wood_before = game.public.players[0].supply.get(Good::Wood);
+            let stone_before = game.public.players[0].supply.get(Good::Stone);
+            let choice = choose_b088(&game);
+            assert!(matches!(
+                game.resolve_pending_and_resume(choice).unwrap(),
+                Transition::Paused(_)
+            ));
+            let saved_at_b109 = game.save_json().expect("save at B109");
+            let mut missing_snapshot = Game::load_json(&saved_at_b109).unwrap();
+            missing_snapshot
+                .pending
+                .as_mut()
+                .unwrap()
+                .context
+                .as_object_mut()
+                .unwrap()
+                .remove("b088_previous_player");
+            assert!(missing_snapshot
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": accept_b109 }),
+                })
+                .is_err());
+
+            game = Game::load_json(&saved_at_b109).expect("load at B109");
+            assert!(is_night_school_paper_maker(game.pending().unwrap()));
+            assert_eq!(game.public.players[0].house, House::Clay);
+            assert!(matches!(
+                game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": accept_b109 }),
+                })
+                .unwrap(),
+                Transition::Paused(_)
+            ));
+            assert!(matches!(
+                resolve_d081_b016_order(&mut game, true, Some(2)),
+                Transition::Paused(_)
+            ));
+            let fence_pending = game.pending().expect("B088 fences follow B109/D081/B016");
+            assert!(is_night_school_b088_fences(fence_pending));
+            let expected_wood = wood_before - u32::from(accept_b109);
+            assert_eq!(game.public.players[0].supply.get(Good::Wood), expected_wood);
+            assert_eq!(
+                game.public.players[0].supply.get(Good::Stone),
+                stone_before + 1
+            );
+            assert!(game.public.players[0].farm[2].stable);
+            assert_eq!(
+                game.resolve_pending_and_resume(PendingResolution::GrantedAction {
+                    detail: Some(Detail::Fence {
+                        pastures: vec![vec![13, 14]],
+                    }),
+                })
+                .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(
+                game.public.players[0].supply.get(Good::Wood),
+                expected_wood - 6
+            );
+            assert_eq!(game.public.players[0].fences.len(), 6);
+            assert_eq!(game.public.players[0].supply.get(Good::Stone), stone_before + 1);
+            assert_eq!(game.public.round, 5);
+            let replay = Game::replay_with_setup_and_start_player(
+                config,
+                cards,
+                hands,
+                Some(0),
+                &game.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, game.public);
+        }
+    }
+
+    #[test]
+    fn b088_d097_clay_to_stone_and_e154_and_three_rooms_negative() {
+        let mut game =
+            reach_d097_offer_with_renovation_triggers_setup(true, false, &["E154"], |g| {
+                g.public.players[0].house = House::Clay;
+                g.public.players[1].house = House::Stone;
+            });
+        let p0_stone_before = game.public.players[0].supply.get(Good::Stone);
+        let p1_food_before = game.public.players[1].supply.get(Good::Food);
+        let choice = choose_b088(&game);
+        assert!(matches!(
+            game.resolve_pending_and_resume(choice).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            p1_food_before + 2,
+            "E154 must fire once for seat 0's D097/B088 Clay->Stone renovation"
+        );
+        assert!(matches!(
+            resolve_d081_b016_order(&mut game, false, None),
+            Transition::Paused(_)
+        ));
+        assert!(is_night_school_b088_fences(game.pending().unwrap()));
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Stone),
+            p0_stone_before + 1
+        );
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[0].house, House::Stone);
+        assert_eq!(game.public.round, 5);
+
+        // Negative case: 3-room house -> no D081, no B016, no E154, no fences.
+        let mut three_rooms =
+            reach_d097_offer_with_renovation_triggers_setup(true, false, &["E154"], |g| {
+                g.public.players[0].farm[1].tile = Tile::Room;
+                g.public.players[1].house = House::Stone;
+            });
+        let p0_stone_before = three_rooms.public.players[0].supply.get(Good::Stone);
+        let p1_food_before = three_rooms.public.players[1].supply.get(Good::Food);
+        let choice = choose_b088(&three_rooms);
+        assert_eq!(
+            three_rooms.resolve_pending_and_resume(choice).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(three_rooms.public.players[0].house, House::Wood);
+        assert_eq!(
+            three_rooms.public.players[0].supply.get(Good::Stone),
+            p0_stone_before
+        );
+        assert_eq!(
+            three_rooms.public.players[1].supply.get(Good::Food),
+            0,
+            "E154 must not grant food when 3-room B088 does not renovate"
+        );
+        assert_eq!(
+            three_rooms.public.players[1].begging, 1,
+            "without E154's +2 food seat 1 is short 1 food at Round 4 harvest"
+        );
+        assert_eq!(p1_food_before, 3);
+        assert!(!three_rooms.public.players[0].farm[2].stable);
+        assert_eq!(three_rooms.public.players[0].fences.len(), 0);
+        assert_eq!(three_rooms.public.round, 5);
+    }
+
+    #[test]
+    fn b088_a152_night_school_fires_d081() {
+        let mut game = scenario_game_with_cards(&["A152", ID], &["D081"], &[]);
+        let config = game.config.clone();
+        let cards = game.card_set.as_ref().clone();
+        let hands = game.log.initial_hands.clone();
+        assert_eq!(
+            work(
+                &mut game,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A152".into(),
+                },
+            ),
+            Transition::Completed
+        );
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::Forest, Detail::None);
+        work(&mut game, Space::ReedBank, Detail::None);
+        work(
+            &mut game,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D081".into(),
+            },
+        );
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::Forest, Detail::None);
+        work(&mut game, Space::ReedBank, Detail::None);
+        work(&mut game, Space::Forest, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::ReedBank, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::GrainSeeds, Detail::None);
+        assert!(matches!(
+            work(&mut game, Space::ReedBank, Detail::None),
+            Transition::Paused(_)
+        ));
+        let choice = choose_b088(&game);
+        assert!(matches!(
+            game.resolve_pending_and_resume(choice).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(is_night_school_b088_fences(game.pending().unwrap()));
+        assert_eq!(game.public.players[0].house, House::Clay);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::Fence {
+                    pastures: vec![vec![13, 14]],
+                }),
+            })
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[0].fences.len(), 6);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+        assert_eq!(game.public.round, 5);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            cards,
+            hands,
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+    }
+
+    #[test]
+    fn b088_lessons_fires_d081_and_b016_exactly_once() {
+        for (with_wood, build_fences) in [(true, false), (true, true), (false, false)] {
+            let mut game = scenario_game_with_cards(&[ID], &["D081", "B016"], &[]);
+            let config = game.config.clone();
+            let cards = game.card_set.as_ref().clone();
+            let hands = game.log.initial_hands.clone();
+            work(&mut game, Space::Forest, Detail::None);
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D081".into(),
+                },
+            );
+            work(&mut game, Space::ReedBank, Detail::None);
+            work(
+                &mut game,
+                if with_wood {
+                    Space::Forest
+                } else {
+                    Space::DayLaborer
+                },
+                Detail::None,
+            );
+            work(&mut game, Space::ClayPit, Detail::None);
+            work(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "B016".into(),
+                },
+            );
+            work(&mut game, Space::ReedBank, Detail::None);
+            work(
+                &mut game,
+                if with_wood {
+                    Space::Forest
+                } else {
+                    Space::DayLaborer
+                },
+                Detail::None,
+            );
+            work(&mut game, Space::ClayPit, Detail::None);
+            let wood_before = game.public.players[0].supply.get(Good::Wood);
+            let stone_before = game.public.players[0].supply.get(Good::Stone);
+            let paused = work(
+                &mut game,
+                Space::Lessons,
+                Detail::PlayOccupation { card_id: ID.into() },
+            );
+            assert!(matches!(paused, Transition::Paused(_)));
+            if with_wood {
+                let fence_pending = game.pending().expect("B088 fences on Lessons");
+                assert!(matches!(
+                    &fence_pending.kind,
+                    PendingKind::GrantedAction { source_card, .. } if source_card == ID
+                ));
+                let detail = build_fences.then(|| Detail::Fence {
+                    pastures: vec![vec![13, 14]],
+                });
+                assert!(matches!(
+                    game.resolve_pending_and_resume(PendingResolution::GrantedAction { detail })
+                        .unwrap(),
+                    Transition::Paused(_)
+                ));
+            }
+            assert_eq!(
+                resolve_d081_b016_order(&mut game, false, Some(2)),
+                Transition::Completed
+            );
+            let owner = &game.public.players[0];
+            assert_eq!(owner.house, House::Clay);
+            assert_eq!(
+                owner.supply.get(Good::Stone),
+                stone_before + 1,
+                "D081 must fire once, never twice, on normal Lessons"
+            );
+            assert!(owner.farm[2].stable);
+            assert_eq!(
+                owner.supply.get(Good::Wood),
+                wood_before - if build_fences { 6 } else { 0 }
+            );
+            assert_eq!(owner.fences.len(), if build_fences { 6 } else { 0 });
+            let replay = Game::replay_with_setup_and_start_player(
+                config,
+                cards,
+                hands,
+                Some(0),
+                &game.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, game.public);
+        }
+    }
 }

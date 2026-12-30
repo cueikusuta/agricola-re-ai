@@ -36,11 +36,8 @@ UNHANDLED_ALLOWLIST = {
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
-    "a092_adopt_newborn": "existing custom pending without a Web view",
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
     "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
-    "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
-    "after_worker_optional_take_other_accumulation": "existing custom pending without a Web view",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
     "before_work_phase_placement": "existing pending context without a Web view",
     "boar_spear_convert": "existing custom pending without a Web view",
@@ -56,7 +53,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "night_school_fireplace": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "night_school_site_manager": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "one_of": "E030 card effect JSON, not a pending decision payload",
-    "optional_family_growth_after_room": "existing custom pending without a Web view",
 }
 PENDING_KIND_ALLOWLIST = {
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
@@ -64,7 +60,6 @@ PENDING_KIND_ALLOWLIST = {
     "DelayedWellRelief": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
     "ChooseAnimalDouble": "existing pending kind without a Web view",
-    "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",

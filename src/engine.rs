@@ -668,6 +668,8 @@ mod site_manager;
 #[derive(Clone, Copy)]
 pub(crate) enum PostWorkMode<'a> {
     Commit(bool),
+    /// E010 acts with an existing person's placement ordinal.
+    Relocated(u8, bool),
     HarvestPreview {
         fireplace_choice: Option<usize>,
         site_manager_choice: Option<(usize, &'a [BakeAllocation])>,
@@ -2382,7 +2384,8 @@ impl Game {
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
-        let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
+        let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty()
+            || !crate::returning_home::straw_hat_relocation_offers(self).is_empty();
         let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
         let renovator = crate::cards::per_card_generated::e087::eligible_owner(self);
         let sowers = crate::e026_sundial::eligible_owners(self);
@@ -2517,7 +2520,8 @@ impl Game {
             return Ok(crate::returning_home::night_school_decline());
         }
         if (crate::returning_home::is_copy_offer(pending)
-            || crate::returning_home::is_archway_offer(pending))
+            || crate::returning_home::is_archway_offer(pending)
+            || crate::returning_home::is_straw_hat_offer(pending))
             && projected.pause_at_night_school()?.is_some()
         {
             return Ok(crate::returning_home::night_school_decline());
@@ -2638,6 +2642,10 @@ impl Game {
             // action space. Offered at every player count.
             if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::archway_relocation_offers(self));
+                // E010 Straw Hat (Issue #3605): at the end of the work
+                // phases of rounds 3 and 6 the person on Farmland may
+                // move to an unoccupied space or gain 1 food.
+                effects.extend(crate::returning_home::straw_hat_relocation_offers(self));
             }
             if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
                 if four_players {
@@ -2659,7 +2667,8 @@ impl Game {
                 if allow_offers
                     && (crate::returning_home::is_pre_harvest_offer(&pending)
                         || crate::returning_home::is_copy_offer(&pending)
-                        || crate::returning_home::is_archway_offer(&pending))
+                        || crate::returning_home::is_archway_offer(&pending)
+                        || crate::returning_home::is_straw_hat_offer(&pending))
                 {
                     return Ok(());
                 }
@@ -2806,6 +2815,74 @@ impl Game {
                 serde_json::json!({ "type": "before_work_phase_placement", "owner": owner }),
             ));
             return Ok(());
+        }
+        Ok(())
+    }
+
+    /// A076 わら粘土 (Cob): each work-phase start offers the owner the printed
+    /// 1 grain -> 2 clay + 1 food exchange while they hold at least 1 clay and
+    /// 1 grain. The generic work-phase-start dispatch has no resolution
+    /// window, so the offer is raised here as its own pending decision.
+    pub(crate) fn offer_work_phase_start_optional_exchange(&mut self) -> Result<()> {
+        if self.public.finished || self.pending.is_some() || !self.card_set.enabled() {
+            return Ok(());
+        }
+        let count = self.public.players.len();
+        for offset in 0..count {
+            let seat = (self.public.start_player + offset) % count;
+            let played = self.public.players[seat].played_cards.clone();
+            for card_id in played {
+                if card_id != "A076" {
+                    continue;
+                }
+                let Some(def) = self.card_set.definition(&card_id) else {
+                    continue;
+                };
+                for effect in &def.effects {
+                    let crate::cards::CardEffect::WorkPhaseStartOptionalExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        require_good,
+                        require_amount,
+                    } = effect
+                    else {
+                        continue;
+                    };
+                    let supply = &self.public.players[seat].supply;
+                    if supply.get(*require_good) < *require_amount
+                        || supply.get(*give) < *give_amount
+                    {
+                        continue;
+                    }
+                    let decision_id = self.next_decision_id;
+                    self.next_decision_id = self
+                        .next_decision_id
+                        .checked_add(1)
+                        .ok_or("decision ID overflow")?;
+                    let payload = serde_json::json!({
+                        "type": "a076_work_phase_start_exchange",
+                        "card": card_id,
+                        "give": give,
+                        "give_amount": give_amount,
+                        "receive": receive,
+                        "owner": seat,
+                    });
+                    let mut pending = crate::pending::PendingDecision::new(
+                        decision_id,
+                        seat,
+                        crate::pending::PendingKind::Custom {
+                            source_card: card_id.clone(),
+                            payload: payload.clone(),
+                        },
+                        self.state_hash(),
+                        payload,
+                    );
+                    pending.continuation = crate::pending::Continuation::RoundSpace;
+                    self.pending = Some(pending);
+                    return Ok(());
+                }
+            }
         }
         Ok(())
     }
@@ -3541,6 +3618,24 @@ impl Game {
             hints.stable_cells = (0..FARM_CELLS)
                 .filter(|&i| stable_site_available(me, i))
                 .collect();
+        }
+        if space == Space::DayLaborer {
+            let mut gains: Vec<(Good, u32)> = Vec::new();
+            for id in &me.played_cards {
+                if let Some(card) = self.card_set.definition(id) {
+                    for effect in &card.effects {
+                        if let crate::cards::CardEffect::AfterWorkerRoundGatedGain { rule } = effect
+                        {
+                            for (_, option) in rule.legal_options(space, self.public.round) {
+                                if !gains.contains(&(option.good, option.amount)) {
+                                    gains.push((option.good, option.amount));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            hints.day_laborer_gains = gains;
         }
         if matches!(space, Space::GrainUtilization | Space::Cultivation) {
             hints.sow_fields = (0..FARM_CELLS)
@@ -4345,7 +4440,13 @@ impl Game {
                         || pending.is_d132_exemption_offer()
                         || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
-                        || pending.d115_sow_options().is_some())
+                        || pending.d115_sow_options().is_some()
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::SowOneField { .. }
+                                    | crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
+                            )))
                 {
                     return Ok(current);
                 }
@@ -4460,13 +4561,75 @@ impl Game {
                         ))
                     // E082 不当利得: the optional post-Day-Laborer exchange is
                     // presented to the human owner.
-                    || (pending.player == 0 && pending.is_e082_exchange_offer()))
+                    || (pending.player == 0 && pending.is_e082_exchange_offer())
+                    // A086 調教師: the printed wood/grain on-play choice is
+                    // presented to the human instead of auto-granting wood.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::ChooseGain { source_card, .. }
+                                if source_card == "A086"
+                        ))
+                    // A082 労働証明書 / A093 ベッド造り: the optional after-worker
+                    // decisions stay open for the human owner.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { payload, .. }
+                                if matches!(
+                                    payload.get("type").and_then(serde_json::Value::as_str),
+                                    Some(
+                                        "after_worker_optional_take_building_resource"
+                                            | "optional_family_growth_after_room"
+                                    )
+                                )
+                        ))
+                    // A091 焼畑農家: the optional paid plow after a wood
+                    // accumulation space is the human's choice.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::PlowFields { source_card, .. }
+                                if source_card == "A091"
+                        ))
+                    // A092 養父母: the optional 1-food same-round adoption is
+                    // presented to the human owner.
+                    || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
+                    // A076 わら粘土: the optional work-phase-start exchange.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { payload, .. }
+                                if payload.get("type").and_then(serde_json::Value::as_str)
+                                    == Some("a076_work_phase_start_exchange")
+                        ))
+                    // A096 受注生産職人: the granted Minor Improvement action
+                    // from the play-time effect is queued as a round-space
+                    // reservation the human must answer.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::RoundSpace { entries, .. }
+                                if entries.iter().any(|entry| entry.card_id == "A096")
+                        ))
+                    // A115 森林官: the granted single-field sow is an explicit
+                    // human choice in the Web UI.
+                    || (pending.player == 0
+                        && matches!(&pending.kind, crate::pending::PendingKind::SowOneField { .. }))
+                    // A111 壁装飾人: the optional room-construction food
+                    // placement is an explicit human choice in the Web UI.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::A111RoomBuildRoundFood { .. }
+                        )))
             {
                 return Ok(step);
             }
             let default = if (crate::returning_home::is_pre_harvest_offer(pending)
                 || crate::returning_home::is_copy_offer(pending)
-                || crate::returning_home::is_archway_offer(pending))
+                || crate::returning_home::is_archway_offer(pending)
+                || crate::returning_home::is_straw_hat_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?

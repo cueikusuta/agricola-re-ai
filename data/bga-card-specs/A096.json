@@ -108,7 +108,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Gain 1 wood + one Minor Improvement action when played and whenever a new stone accumulation space appears in a preparation phase."
   }
