@@ -51,8 +51,8 @@ fn seed_b167_housing(game: &mut Game) {
 
     let player = &mut game.public.players[0];
     player.supply.set(Good::Food, 20);
-    for cell in 1..=3 {
-        player.farm[cell].stable = true;
+    for cell in player.farm.iter_mut().take(4).skip(1) {
+        cell.stable = true;
     }
 }
 

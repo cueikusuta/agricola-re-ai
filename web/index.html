@@ -2117,6 +2117,8 @@ if(decision.type==="sow_one_field"){
    ? `ボーナス${decision.points}点を得る`
    : decision.action==="optional_pay_good_gain_animal"
    ? `${animals[decision.animal]||decision.animal}${decision.animal_amount}を得る`
+   : decision.action==="space_return_or_place_exchange"
+   ? "木材4を森林スペースへ戻し、石材2・レンガ1・葦1・小麦1を得る"
    : discard
    ? `${goods[decision.good]||decision.good}${decision.amount}を追加で得る`
    : `次の${decision.rounds}ラウンドのラウンドスペースに食料1を置く`;
@@ -2316,6 +2318,24 @@ if(decision.type==="sow_one_field"){
  for(const [id,label,confirmed] of [["a076Accept","交換する",true],["a076Decline","辞退する",false]]){
   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+  $("actions").append(b);
+ }
+}else if(decision.type==="c103_round_start_exchange"){
+ const fmt=list=>list.map(([name,n])=>(goods[name]??animals[name]??name)+n).join("・");
+ const parts=o=>{
+  const give=fmt(o.give).concat(o.give_animals?.length?(fmt(o.give).length?"・":"")+fmt(o.give_animals):"")||"なし";
+  const gain=fmt(o.receive).concat(o.receive_animals?.length?(fmt(o.receive).length?"・":"")+fmt(o.receive_animals):"")||"なし";
+  return give+" → "+gain;
+ };
+ $("notice").textContent="青果商：次の6種類の交換から1つを選ぶか、辞退してください。";
+ for(const option of decision.options||[]){
+  const b=document.createElement("button");b.type="button";b.id="c103Option"+option.index;b.textContent=parts(option);
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:option.index});
+  $("actions").append(b);
+ }
+ for(const [id,label,decline] of [["c103Decline","辞退する",true]]){
+  const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,decline});
   $("actions").append(b);
  }
 }else if(decision.type==="b085_center_stable"){
@@ -3555,6 +3575,7 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
    :goods[receive.good.good]+receive.good.amount;
   return ["exchange:"+i,cardLabel(card.id)+" "+pay+" → "+reward];
  }
+ if(action.farm_exchange==="stall_holder")return ["exchange:"+i,cardLabel(card.id)+" 小麦2 → ボーナス1点＋食料（柵の外の厩に応じて1〜5）"];
  if(choice.payload.field_grain_to_vegetable){
   return ["exchange:"+i,cardLabel(card.id)+" 畑"+choice.payload.field_grain_to_vegetable.field+" 穀物3 → 野菜1"];
  }
@@ -3682,6 +3703,9 @@ if(owner.supply.vegetable>0&&!owner.c108_next_harvest_skip?.armed){
  if(owner.played_cards?.includes("C059"))add("シュナップス蒸留所：野菜1を食料5に交換する","c059Cook","checkbox",false);
  if(owner.played_cards?.includes("C109"))add("シュナップス蒸留者：野菜1を食料5に交換する","c109Cook","checkbox",false);
 }
+if(state.feeding_hints?.c105_basket_carrier_purchase_available){
+ add("かご運び：食料2で木材1・葦1・小麦1を買う","c105Buy","checkbox",false);
+}
 if(owner.played_cards?.includes("D108")&&owner.supply.stone>0&&!owner.c108_next_harvest_skip?.armed){
  add("石工：石1を食料3に交換する","d108Exchange","checkbox",false);
 }
@@ -3756,7 +3780,7 @@ if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
 const a166Buy=$("a166Buy")?.value??"";
 const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...($("c049Buys")&&num("c049Buys")>0?{c049_buys:num("c049Buys")}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{})}};
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...((state.feeding_hints?.spend_choices??[]).some(c=>checked("harvestSpend_"+c.card_id))?{spend_choices:Object.fromEntries(state.feeding_hints.spend_choices.filter(c=>checked("harvestSpend_"+c.card_id)).map(c=>[c.card_id,c.index]))}:{}),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("c105Buy")?.checked?{c105_basket_carrier_purchase:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...($("c049Buys")&&num("c049Buys")>0?{c049_buys:num("c049Buys")}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);

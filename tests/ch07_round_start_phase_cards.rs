@@ -460,30 +460,69 @@ fn b116_grants_wood_when_the_reed_bank_was_empty() {
     );
 }
 
-/// C103 青果商: exactly one exchange per round start, resolved in printed
-/// order while the owner holds the goods to give (2 food <-> 1 grain).
+/// C103 青果商: exactly one exchange per round start, chosen by the owner from
+/// the printed options (2 food <-> 1 grain) or declined.
 #[test]
 fn c103_exchanges_food_and_grain_in_both_directions() {
     let mut game = game_2p(42);
     own(&mut game, 0, "C103");
+    let choose = |game: &mut Game, option_index: u64| {
+        let pending = game.pending().cloned().expect("C103 offers its exchange");
+        assert_eq!(pending.context["type"], "c103_round_start_exchange");
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "accept", "option_index": option_index}),
+        })
+        .expect("resolve the chosen C103 exchange");
+    };
 
     // 2 food -> 1 grain.
     game.public.players[0].supply.food = 2;
     game.start_round().expect("advance to round 2");
+    assert_eq!(game.pending().expect("C103 choice").context["type"], "c103_round_start_exchange");
+    assert_eq!(
+        game.public.players[0].supply.food, 2,
+        "no payment happens before the owner chooses"
+    );
+    choose(&mut game, 0);
     assert_eq!(game.public.players[0].supply.food, 0);
     assert_eq!(game.public.players[0].supply.grain, 1);
 
     // 1 grain -> 2 food (the reverse option is next in printed order and the
     // 2-food option is no longer affordable).
     game.start_round().expect("advance to round 3");
+    choose(&mut game, 1);
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.food, 2);
 
-    // Neither side affordable -> no exchange.
+    // Neither side affordable and no animal: no exchange is offered.
     game.public.players[0].supply.food = 0;
     game.public.players[0].supply.grain = 0;
     game.start_round().expect("advance to round 4");
+    assert!(game.pending().is_none(), "no affordable option means no choice");
     assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].supply.grain, 0);
+
+    // Cattle 1 -> vegetable 1 is one of the printed animal-side options.
+    game.public.players[0].pet = Some(agricola_re_ai::model::Animal::Cattle);
+    game.start_round().expect("advance to round 5");
+    assert_eq!(
+        game.pending().expect("animal option offered").context["type"],
+        "c103_round_start_exchange"
+    );
+    choose(&mut game, 2);
+    assert_eq!(game.public.players[0].pet, None);
+    assert_eq!(game.public.players[0].supply.vegetable, 1);
+
+    // Declining leaves every supply untouched.
+    game.public.players[0].supply.food = 2;
+    game.start_round().expect("advance to round 6");
+    let pending = game.pending().cloned().expect("C103 choice");
+    assert_eq!(pending.context["type"], "c103_round_start_exchange");
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"choice": "decline"}),
+    })
+    .expect("decline C103");
+    assert_eq!(game.public.players[0].supply.food, 2);
     assert_eq!(game.public.players[0].supply.grain, 0);
 }
 

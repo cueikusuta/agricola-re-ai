@@ -2659,6 +2659,31 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": true }),
                 })
             }
+            // C103 青果商 (Green Grocer): the one-shot headless path keeps the
+            // legacy first-affordable policy; interactive callers choose.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C103"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c103_round_start_exchange") =>
+            {
+                let first = payload
+                    .get("options")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|options| options.first())
+                    .and_then(|option| option.get("index"))
+                    .and_then(serde_json::Value::as_u64);
+                Some(PendingResolution::Custom {
+                    payload: match first {
+                        Some(index) => serde_json::json!({
+                            "choice": "accept",
+                            "option_index": index,
+                        }),
+                        None => serde_json::json!({ "choice": "decline" }),
+                    },
+                })
+            }
             // B085 作手 (Farm Hand): the printed centre stable is optional;
             // the one-shot headless path keeps building it whenever the
             // conditions hold while interactive callers choose.

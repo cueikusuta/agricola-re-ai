@@ -14,7 +14,6 @@ const pick = view => {
 
 test("C103: Green Grocer offers the owner a choice among its six round-start exchanges", {
   timeout: 240000,
-  todo: "C103's start-of-round exchange is not presented as a choice: the engine applies the first affordable food/grain exchange deterministically, skips all animal options, and never lets the owner decline.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C103", {food: 20, grain: 5});
   const ctx = await start(t, {
@@ -22,7 +21,7 @@ test("C103: Green Grocer offers the owner a choice among its six round-start exc
     cardIds: ["C103", "E2E_SETUP_C103"],
     definitions: {E2E_SETUP_C103: setup},
   });
-  const {api, errors} = ctx;
+  const {api, errors, page} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_C103");
   view = await driveUntil(api, view,
     v => v.legal.includes("lessons") && v.public.workers_placed[0] === 0 &&
@@ -47,5 +46,15 @@ test("C103: Green Grocer offers the owner a choice among its six round-start exc
     "no food is paid before the owner chooses");
   assert.equal(view.public.players[0].supply.grain, grainBefore,
     "no grain is gained before the owner chooses");
+
+  await ctx.reload();
+  assert.equal(await page.locator("#c103Option0").count(), 1,
+    "the Web must render the six-exchange choice");
+  const chosen = await ctx.uiPost("/api/decision", () => page.locator("#c103Option0").click());
+  assert.equal(chosen.ok, true, chosen.text);
+  assert.equal(chosen.view.public.players[0].supply.food, foodBefore - 2,
+    "choosing 2 food for 1 grain pays the printed cost");
+  assert.equal(chosen.view.public.players[0].supply.grain, grainBefore + 1,
+    "choosing 2 food for 1 grain grants the printed grain");
   assert.deepEqual(errors, []);
 });
