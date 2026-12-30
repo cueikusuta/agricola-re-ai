@@ -4212,10 +4212,40 @@ impl Game {
         }
         next.execute_growth_checked_worker(&self.public.players[player], &action)?;
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
-            (
-                Transition::Paused(Box::new(play_pending)),
-                Some(crate::pending::ChainStep::AfterWorker),
-            )
+            // C146 工房の助手: play-time pair placement (or a B109 offer
+            // pre-empting it on the same occupation play) occurs before the
+            // post-work chain has started. Resume at AfterCardPlay instead of
+            // AfterWorker/Interrupt so later AfterWorker After-phase triggers
+            // (such as A168) still run in canonical order after placement.
+            let prev_played_len = self.public.players[player].played_cards.len();
+            let c146_played_this_action = next.public.players[player]
+                .played_cards
+                .iter()
+                .skip(prev_played_len)
+                .any(|id| {
+                    next.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                            )
+                        })
+                    })
+                });
+            let step = if matches!(
+                &play_pending.kind,
+                crate::pending::PendingKind::PlaceResourcePairsOnCard { .. }
+            ) || (matches!(
+                &play_pending.kind,
+                crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "B109"
+            ) && c146_played_this_action)
+            {
+                crate::pending::ChainStep::AfterCardPlay
+            } else {
+                crate::pending::ChainStep::AfterWorker
+            };
+            (Transition::Paused(Box::new(play_pending)), Some(step))
         } else {
             next.apply_post_work_card_effects(
                 player,
