@@ -11799,32 +11799,22 @@ impl Session {
             }
             (None, Some(Value::Bool(confirmed))) if CubeCutterHarvest::is_offer(&stage.staged) => {
                 let e112_fields: Vec<usize> = match input.get("e112_leave_crop_fields") {
-                    Some(raw) => {
-                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?
-                    }
+                    Some(raw) => serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?,
                     None => Vec::new(),
                 };
                 let b165_fields: Vec<usize> = match input.get("b165_grain_fields") {
-                    Some(raw) => {
-                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?
-                    }
+                    Some(raw) => serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?,
                     None => stage.b165_fields.clone(),
                 };
                 if !e112_fields.is_empty() {
                     let candidates = next.cube_cutter_e112_fields(&stage)?;
-                    if e112_fields
-                        .iter()
-                        .any(|field| !candidates.contains(field))
-                    {
+                    if e112_fields.iter().any(|field| !candidates.contains(field)) {
                         return Err("小麦を残せる畑を指定してください。".into());
                     }
                 }
                 if !b165_fields.is_empty() {
                     let candidates = next.cube_cutter_b165_fields(&stage)?;
-                    if b165_fields
-                        .iter()
-                        .any(|field| !candidates.contains(field))
-                    {
+                    if b165_fields.iter().any(|field| !candidates.contains(field)) {
                         return Err("B165 で小麦を捨てる畑を指定してください。".into());
                     }
                 }
