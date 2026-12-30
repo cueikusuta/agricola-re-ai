@@ -1786,6 +1786,37 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c143_buy:buy});
    $("actions").append(b);
   }
+ }else if(decision.type==="b070_crop_purchase"){
+  const gain=(decision.receive?.grain??0)>0?"小麦1":"野菜1";
+  const cost=decision.give?.food??0;
+  $("notice").textContent=`新規購入：食料${cost}を払って${gain}を購入できます。`;
+  for(const [id,label,buy] of [["b070Buy","購入する",true],["b070Decline","辞退する",false]]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b070_buy:buy});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="b081_accumulation_take"){
+  $("notice").textContent="手引き車：条件を満たした累積スペースから建設資材を1つ取得できます。";
+  for(const option of decision.options||[]){
+   const b=document.createElement("button");b.type="button";b.id="b081Take_"+option.space;
+   b.textContent=(names[option.space]??option.space)+"から"+(goods[option.good]??option.good)+option.amount;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b081_space:option.space});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b081Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b081_space:null});
+  $("actions").append(decline);
+ }else if(decision.type==="b089_stable_build"){
+  $("notice").textContent=`馬手：木材${decision.wood_cost}を払って厩を1軒建てられます。`;
+  for(const cell of decision.cells||[]){
+   const b=document.createElement("button");b.type="button";b.id=`b089Build_${cell}`;
+   b.textContent=`畑${cell+1}に厩を建てる`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b089_cell:cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b089Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b089_cell:null});
+  $("actions").append(decline);
  }else if(decision.type==="e027_after_harvest_food_deposit"){
   $("notice").textContent="貯金箱：食料1をこのカードの上に置くことができます。";
   for(const [id,label,deposit] of [["e027Deposit","食料1を置く",true],["e027Decline","辞退する",false]]){
@@ -2034,6 +2065,13 @@ if(decision.type==="sow_one_field"){
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
   $("actions").append(b);
  }
+}else if(decision.type==="b085_center_stable"){
+ $("notice").textContent="作手：2×2の畑の中心に厩を1軒建てられます（ゲーム中1度）。";
+ for(const [id,label,confirmed] of [["b085Accept","中心に厩を建てる",true],["b085Decline","辞退する",false]]){
+  const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+  $("actions").append(b);
+ }
 }else if(decision.type==="a027_oven_build"){
   $("notice").textContent=cardLabel(decision.source_card)+"：レンガ窯または石窯をレンガ1と石材1で建設できます。";
   for(const option of decision.options||[]){
@@ -2260,6 +2298,7 @@ const explicitMinorPayments={
  B043:["木2","レンガ2"],
  B044:["木1","レンガ1"],
  B046:["木3","レンガ2"],
+ B065:["木2","レンガ2","石2"],
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"]
 };

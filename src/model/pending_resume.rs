@@ -3522,6 +3522,11 @@ impl Game {
             ) if pending.is_a092_adopt_newborn_offer() => {
                 self.apply_a092_adopt_newborn(pending, offers, payload)
             }
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.is_b085_center_stable_offer() =>
+            {
+                self.apply_b085_center_stable(pending, payload)
+            }
             // E097 受益者 (Beneficiary): the owner's answer to the 3rd-
             // occupation follow-up offer. The resolution names at most one
             // occupation and at most one minor; each half is independently
@@ -7420,6 +7425,32 @@ impl Game {
             *quota = quota.saturating_add(1);
         }
         self.immediate_extra_worker_player = Some(player);
+        Ok(())
+    }
+
+    /// B085 作手 (Farm Hand): answers the optional centre-stable offer
+    /// opened after a Build Stables action with four fields standing in a
+    /// 2x2. `payload.confirmed` is `true` to build or `false` to decline.
+    fn apply_b085_center_stable(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("B085 resolution requires a `confirmed` field (false declines)")?;
+        if !confirmed {
+            return Ok(());
+        }
+        let player = self
+            .public
+            .players
+            .get_mut(pending.player)
+            .ok_or("B085 names no player")?;
+        if !crate::cards::per_card_generated::b085::maybe_build_center_stable(player, true) {
+            return Err("B085 centre stable is no longer available".into());
+        }
         Ok(())
     }
 

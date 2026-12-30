@@ -3464,8 +3464,9 @@ pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
         // B070 新規購入 (New Purchase): before each round that ends with a
         // harvest starts, buy up to 1 of each crop kind: 2 food -> 1 grain,
         // 4 food -> 1 vegetable. Spec: data/bga-card-specs/B070.json
-        // (trigger harvest_start, offers with max_per_type 1). The card is
-        // passed to the left neighbour after play (post_play).
+        // (trigger harvest_start, offers with max_per_type 1). The card stays
+        // in its owner's played area (spec post_play.destination =
+        // "played_area"; the pass-left move belongs only to cards 001-009).
         CardDefinition {
             use_limit: None,
             id: "B070".into(),
@@ -3486,7 +3487,7 @@ pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
                     },
                 ],
             }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B089 馬手 (Groom): when played, immediately gain 1 wood; once the
         // owner lives in a stone house, at the start of each round they may
