@@ -122,9 +122,19 @@ fn place(game: &mut Game, seat: usize, space: Space) {
 /// Round 1 has no harvest, so the round ends on the eighth placement.
 fn play_round_one(game: &mut Game, owner: usize) {
     let opening = if owner == 0 {
-        [Space::Lessons, Space::ClayPit, Space::ReedBank, Space::Fishing]
+        [
+            Space::Lessons,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+        ]
     } else {
-        [Space::ClayPit, Space::Lessons, Space::ReedBank, Space::Fishing]
+        [
+            Space::ClayPit,
+            Space::Lessons,
+            Space::ReedBank,
+            Space::Fishing,
+        ]
     };
     for (seat, space) in opening.into_iter().enumerate() {
         place(game, seat, space);
@@ -240,7 +250,10 @@ fn c154_web_owner_buys_the_point_from_a_naturally_equal_pair() {
     assert_eq!(acc(&session.game, Space::Grove), 2);
     let pause_food = session.game.public.players[0].supply.food;
     let pause_wood = session.game.public.players[0].supply.wood;
-    assert_eq!(pause_wood, 7, "1 wood from round 1 and 4 from round 2, + 2 taken");
+    assert_eq!(
+        pause_wood, 7,
+        "1 wood from round 1 and 4 from round 2, + 2 taken"
+    );
 
     // A stale or foreign decision id, or a non-boolean answer, leaves the
     // offer on screen and settles nothing.
@@ -264,8 +277,7 @@ fn c154_web_owner_buys_the_point_from_a_naturally_equal_pair() {
     );
     assert_eq!(owner.bonus_points, 1, "the printed purchase is 1 point");
     assert_eq!(
-        owner.supply.wood,
-        pause_wood,
+        owner.supply.wood, pause_wood,
         "the take itself still pays and the purchase costs no wood"
     );
     assert!(
@@ -373,11 +385,14 @@ fn c154_web_offer_survives_save_and_reload() {
     let decision = session.view()["decision"].clone();
     let id = c154_offer(&decision);
 
-    let save = session.export_save().expect("the live offer must be savable");
+    let save = session
+        .export_save()
+        .expect("the live offer must be savable");
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&save).expect("the save must load");
     assert_eq!(
-        restored.view()["decision"], decision,
+        restored.view()["decision"],
+        decision,
         "the reloaded session must show the same offer"
     );
     assert_eq!(restored.game.state_hash(), session.game.state_hash());
