@@ -3303,8 +3303,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         }));
     }
     if source_card == "A093"
-        && payload.get("type").and_then(Value::as_str)
-            == Some("optional_family_growth_after_room")
+        && payload.get("type").and_then(Value::as_str) == Some("optional_family_growth_after_room")
     {
         return Some(json!({
             "type": "a093_family_growth",
@@ -11394,14 +11393,10 @@ impl Session {
             {
                 before_worker_gain_or_exchange_answer(input, pending.id)?
             }
-            PendingKind::Custom { .. }
-                if a092_offer(pending, pending.id).is_some() =>
-            {
+            PendingKind::Custom { .. } if a092_offer(pending, pending.id).is_some() => {
                 a092_answer(input, pending, pending.id)?
             }
-            PendingKind::Custom { .. }
-                if a076_offer(pending, pending.id).is_some() =>
-            {
+            PendingKind::Custom { .. } if a076_offer(pending, pending.id).is_some() => {
                 a076_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. }
