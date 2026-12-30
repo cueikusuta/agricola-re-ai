@@ -87,6 +87,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "May immediately sow in exactly one field with the usual crop cost and yield, then pass left. The field limit is not an unconditional Sow. Unspecified headless choice declines."
   }
 }

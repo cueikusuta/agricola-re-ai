@@ -121,6 +121,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に畑タイル2枚をこのカード上に置き、農地または耕作を使用するたびにカード上の畑タイルを最大2枚まで消費して追加で耕せる（消費式）。語彙・エンジン基盤（OnPlayPlaceFieldTilesOnCard, AfterWorkerPlowExtraFromCard）を実装し、Rustシナリオテストで動作確認済み。"
+    "web_test_status": "failed",
+    "simulator_test_status": "passed",
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に畑タイル2枚をこのカード上に置き、農地または耕作を使用するたびにカード上の畑タイルを最大2枚まで消費して追加で耕せる（消費式）。語彙・エンジン基盤（OnPlayPlaceFieldTilesOnCard, AfterWorkerPlowExtraFromCard）を実装し、Rustシナリオテストで動作確認済み。 web_test failed: 農地使用後の D020 任意追加耕作（最大2枚）が提示されず、カード上の畑2枚を自動で耕してしまう。"
   }
 }

@@ -848,8 +848,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // No player-count prerequisite: the spec carries none and the ledger
         // eligibility is unknown (kept out of the two-player preset like the
         // rest of band E). Ported from PR #919's end-of-work-phase chapter;
-        // the optional accept/decline offer is Issue #2700 (until then the
-        // effect resolves as the printed decline).
+        // the optional accept/decline offer is opened by the work-phase-end
+        // boundary through `crate::e026_sundial`.
         CardDefinition {
             use_limit: None,
             id: "E026".to_owned(),

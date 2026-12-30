@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0
       - name: Re-evaluate gate and publish required check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,9 +96,11 @@ jobs:
               --mode "$LEDGER_GATE_MODE" \
               --scope-json "$RUNNER_TEMP/ledger-scope.json" \
               --base-sha "$BASE_SHA" \
+              --base-ref "$BASE_REF" \
               --head-sha "$HEAD_SHA" \
               --evaluate-head-worktree \
               --require-up-to-date \
+              --base-advanced-policy fail \
               --repo "$GITHUB_REPOSITORY" \
               --pr "$PR_NUMBER" \
               --summary "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/ledger-gate.out" 2>&1 || gate_exit_rc=$?

@@ -504,6 +504,12 @@ impl HarvestReplanContinuation {
             .get(player)
             .map_or(&[], |plan| &plan.e112_leave_crop_fields)
     }
+
+    pub(crate) fn set_spend_choice(&mut self, player: usize, card_id: &str, index: usize) {
+        if let Some(plan) = self.feeding.get_mut(player) {
+            plan.spend_choices.insert(card_id.to_string(), index);
+        }
+    }
 }
 
 /// Find the playable one-exchange field rule on this specific source card.
@@ -1616,9 +1622,9 @@ impl Game {
         if self
             .queued_harvest_offers
             .iter()
-            .any(|queued| queued.offer.card_id == "C071")
+            .any(|queued| matches!(queued.offer.card_id.as_str(), "C071" | "D115"))
         {
-            return Err("C071 sow must come from actual breeding".into());
+            return Err("breeding-phase sow offer must come from actual breeding".into());
         }
         let mut due = Vec::new();
         let mut rest = Vec::new();
@@ -1766,6 +1772,57 @@ impl Game {
                     follow_up_choices: vec![],
                 });
             }
+            // C113 冬場の管理人 (Winter Caretaker): at the end of each harvest
+            // the owner may pay 2 food to buy exactly 1 vegetable. Offered after
+            // the harvest tail dispatch at the resumable post-harvest stage.
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || self.card_set.definition("C113").is_none()
+                    || !player.played_cards.iter().any(|id| id == "C113")
+                    || player.supply.get(Good::Food) < 2
+                {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("C113:{round}:{}", player.id),
+                        card_id: "C113".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![],
+                        follow_up: Some(HarvestFollowUpAction::Custom(
+                            "after_harvest_vegetable_purchase".to_string(),
+                        )),
+                        optional: true,
+                    },
+                    follow_up_choices: vec![],
+                });
+            }
+            // E027 貯金箱 (Piggy Bank): at the end of each harvest the owner may
+            // place 1 food from supply on this card.
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || self.card_set.definition("E027").is_none()
+                    || !player.played_cards.iter().any(|id| id == "E027")
+                    || player.supply.get(Good::Food) < 1
+                {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("E027:{round}:{}", player.id),
+                        card_id: "E027".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![],
+                        follow_up: Some(HarvestFollowUpAction::Custom(
+                            "e027_after_harvest_food_deposit".to_string(),
+                        )),
+                        optional: true,
+                    },
+                    follow_up_choices: vec![],
+                });
+            }
         }
         if stage == HarvestSubStage::BreedingPhase {
             // C071 Slurry: after the breeding phase, if the owner kept
@@ -1806,6 +1863,55 @@ impl Game {
                         },
                         follow_up_choices: vec![],
                     });
+                }
+            }
+            // D115 Fodder Planter (飼い葉の栽培人): in the breeding phase of
+            // each harvest, for each newborn animal legally obtained (excluding
+            // discarded newborns; Official Rules 2016 p.9, BGA bug #56462),
+            // the owner may sow crops in up to 1 empty field per newborn. Runs
+            // after `BreedingPlan::apply` and the E134 transfer (so fields
+            // plowed by E090 are sowable and a transferred birth still counts
+            // as obtained rather than discarded).
+            // C108/E058-skipped owners never breed and receive no offer.
+            {
+                let round = self.public.round;
+                for (idx, player) in self.public.players.iter().enumerate() {
+                    if player.c108_next_harvest_skip.armed
+                        || feeding
+                            .get(idx)
+                            .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+                        || !player.played_cards.iter().any(|id| id == "D115")
+                        || self.card_set.definition("D115").is_none()
+                    {
+                        continue;
+                    }
+                    let Some(plan) = breeding.get(idx) else {
+                        continue;
+                    };
+                    let gained = crate::cards::per_card_generated::d115::kept_newborns(plan);
+                    if gained == 0
+                        || crate::cards::per_card_generated::d115::sow_options(player).is_empty()
+                    {
+                        continue;
+                    }
+                    // Issue #3250 makes one optional sow decision per legally
+                    // obtained newborn, not one batched decision for the whole
+                    // breeding phase. The ordinal is part of the existing offer id so
+                    // the continuation can resume the exact remaining choices.
+                    for newborn_index in 0..gained {
+                        due.push(QueuedHarvestOffer {
+                            offer: HarvestDecisionOffer {
+                                offer_id: format!("D115:{round}:{}:{newborn_index}", player.id),
+                                card_id: "D115".into(),
+                                player: player.id,
+                                stage,
+                                discard_down_to: vec![],
+                                follow_up: Some(HarvestFollowUpAction::Sow),
+                                optional: true,
+                            },
+                            follow_up_choices: vec![],
+                        });
+                    }
                 }
             }
             if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
@@ -1922,6 +2028,7 @@ impl Game {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
                 || queued.offer.card_id == "D132"
                 || queued.offer.card_id == "C071"
+                || queued.offer.card_id == "D115"
         }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -2519,14 +2626,40 @@ impl Game {
                 {
                     continue;
                 }
-                plan.apply(player)?;
+                // Apply the plan and E134 transfer on a disposable player so
+                // a destination/removal error cannot leave a half-applied
+                // breeding phase. E133 still runs before the E134 move, as in
+                // the original harvest ordering.
+                let mut changed = player.clone();
+                plan.apply(&mut changed)?;
                 if e133_in_play {
                     crate::cards::per_card_generated::e133::award_breeding_phase_bonus(
-                        player, plan,
+                        &mut changed,
+                        plan,
                     );
                 }
-                if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {
-                    let _ = crate::action_timing_ops::remove_one_animal_from_farm(player, animal);
+                let e134_birth = if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {
+                    let birth = plan
+                        .births
+                        .iter()
+                        .find(|birth| {
+                            birth.species == animal
+                                && !matches!(
+                                    birth.destination,
+                                    crate::breeding::BirthDestination::Discard
+                                )
+                        })
+                        .cloned()
+                        .ok_or("e134 stored newborn must have a kept birth destination")?;
+                    Some((animal, birth))
+                } else {
+                    None
+                };
+                if let Some((_, birth)) = &e134_birth {
+                    crate::breeding::remove_newborn_at_destination(&mut changed, birth)?;
+                }
+                *player = changed;
+                if let Some((animal, _)) = e134_birth {
                     e134_pending_storage.push((seat_i, animal));
                 }
             }
@@ -2765,8 +2898,23 @@ impl Game {
         &mut self,
         cont: &mut crate::harvest_window_and_adjacency::HarvestWindowContinuation,
     ) -> Option<crate::pending::Transition> {
-        if !cont.remaining_offers.is_empty() {
+        while !cont.remaining_offers.is_empty() {
             let next_offer = cont.remaining_offers.remove(0);
+            // If an earlier breeding-phase sow (e.g. C071) already filled the
+            // last empty field or spent the last seed, skip a queued D115
+            // offer that now has no legal sow target instead of pausing with
+            // zero options.
+            if next_offer.offer.card_id == "D115"
+                && self
+                    .public
+                    .players
+                    .get(next_offer.offer.player)
+                    .is_some_and(|p| {
+                        crate::cards::per_card_generated::d115::sow_options(p).is_empty()
+                    })
+            {
+                continue;
+            }
             let decision_id = cont.next_decision_id.max(1);
             cont.next_decision_id = decision_id.saturating_add(1);
             if matches!(
@@ -2778,6 +2926,7 @@ impl Game {
                 )
                 || next_offer.offer.card_id == "D132"
                 || next_offer.offer.card_id == "C071"
+                || next_offer.offer.card_id == "D115"
             {
                 self.next_decision_id = cont.next_decision_id;
             }
@@ -3621,18 +3770,13 @@ fn execute_harvest_feeding_exchanges(
         // C049 ビール屋台 (Beer Stall): for each empty unfenced stable,
         // optionally convert 1 grain into 5 food. The plan carries the
         // requested count; execution clamps at the actual number of
-        // unfenced empty stables (a stable on Tile::Empty with no animal,
-        // same predicate as animal_bonuses.rs). Best-effort: a request
-        // that exceeds available grain or unfenced empty stables resolves
-        // to the affordable count rather than aborting the harvest.
+        // unfenced empty stables counted by `c049_unfenced_empty_stables`
+        // (the same predicate the Web feeding hint quotes). Best-effort: a
+        // request that exceeds available grain or unfenced empty stables
+        // resolves to the affordable count rather than aborting the
+        // harvest.
         if plan.c049_buys > 0 && owns("C049", &player.played_cards) {
-            let unfenced_empty: u32 = player
-                .farm
-                .iter()
-                .filter(|cell| {
-                    cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
-                })
-                .count() as u32;
+            let unfenced_empty = c049_unfenced_empty_stables(player);
             let conversions = plan.c049_buys.min(unfenced_empty).min(player.supply.grain);
             if conversions > 0 {
                 player.supply.grain -= conversions;
@@ -3645,6 +3789,24 @@ fn execute_harvest_feeding_exchanges(
         }
     }
     Ok(())
+}
+
+/// C049 ビール屋台 (Beer Stall): the number of stables that satisfy the
+/// printed 「柵で囲まれていない空の厩」 unit — a built stable on an empty
+/// farm cell that holds no animal. A fenced stable sits on a cell whose tile
+/// became `Tile::Pasture`, so it is excluded; a field or room cell cannot
+/// carry a stable at all, and `stable_animal` marks a stable in use. The
+/// feeding executor above and the Web feeding hint
+/// (`web::web_feeding_hints`, `c049_buys_max`) share this predicate so the
+/// presented ceiling and the settled conversion cannot drift apart.
+pub fn c049_unfenced_empty_stables(player: &Player) -> u32 {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+        })
+        .count() as u32
 }
 
 /// Plan-driven generic harvest SpendResource execution (`FeedingPlan::spend_choices`).

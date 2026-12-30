@@ -106,6 +106,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `CardEffect::Anytime` の `AnytimeSpec`（own-turn before/after work、`AnytimeFrequency::OncePerRound`）と `AnytimeActionKind::FarmExchange(AnytimeExchange::StallHolder)`。5棟目以上の厩は個人厩上限4（`docs/base-rules-spec.md`）により成立しないため、0〜4の表で処理が閉じる。"
   }
 }

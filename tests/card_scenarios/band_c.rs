@@ -20,9 +20,8 @@ fn c004_normal_and_pass_left() {
     s.play_minor("C004").expect("C004 should play");
     assert_eq!(s.good(0, Good::Wood), 3);
     assert_eq!(s.good(0, Good::Food), 0);
-    // Note: C004's Rust definition currently uses PostPlayDestination::PlayedArea
-    // (pass-left wiring is recorded as an unmigrated engine gap).
-    assert!(s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(s.hand(1).iter().any(|id| id == "C004"));
 }
 
 #[test]
@@ -34,7 +33,8 @@ fn c004_zero_occupations() {
 
     s.play_minor("C004").expect("C004 should play with 0 occs");
     assert_eq!(s.good(0, Good::Wood), 0);
-    assert!(s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(s.hand(1).iter().any(|id| id == "C004"));
 }
 
 // ---------------------------------------------------------------------------

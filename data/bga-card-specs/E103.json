@@ -124,6 +124,8 @@
     "checked_by": "E103 implementation (Issue #3610) primary-source recheck",
     "checked_on": "2026-12-27",
     "implementation_status": "in_progress",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Implemented 2026-12-27 (Issue #3610): src/cards/per_card/e103.rs piles clay/wood/grain bottom-to-top via CardStackLoad; the after-good-gain take rides the E053-shaped FinishPlacement offer (engine/card_hooks.rs + model/pending_resume/post_work.rs), resolved in model/pending_resume.rs (apply_e103_wolf_take) moving the top good to the supply and placing 1 wild boar via place_animals; headless Game::apply declines by default. Core semantics confirmed against BGA wiki (?p=2650), Compendium v4.1 and Agricola Norge Compendium 2024-01-01 (unofficial/secondary). Kept needs_resolution: the two unresolved_fields edge cases (harvest field-phase gains / round-space deliveries, chained triggers in one simultaneous multi-good gain) have no official ruling yet and are not opened by the implementation."
   }
 }
