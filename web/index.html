@@ -2131,23 +2131,45 @@ if(decision.type==="sow_one_field"){
    }else{
     const sel=document.createElement("select");sel.className="b152Occupation";
     for(const card of occupations){const o=document.createElement("option");o.value=card;o.textContent=cardLabel(card);sel.append(o);}
-    const rounds=document.createElement("input");rounds.type="text";rounds.className="b152Rounds";rounds.placeholder="E139：将来ラウンドをカンマ区切り（例: 7,10）";
-    const syncRounds=()=>{rounds.hidden=sel.value!=="E139";};
-    sel.addEventListener("change",syncRounds);syncRounds();
+    const extra=document.createElement("span");extra.className="b152Extra";
+    const syncExtra=()=>{
+     extra.replaceChildren();
+     const definition=state.card_definitions.find(c=>c.id===sel.value);
+     if(sel.value==="E139"){
+      const rounds=document.createElement("input");rounds.type="text";rounds.className="b152Rounds";
+      rounds.placeholder="将来ラウンドをカンマ区切り（例: 7,10）";extra.append(rounds);return;
+     }
+     const doubleSpec=definition?.effects?.find(e=>e.OnPlayDoubleChosenSupplyIfRoundAtMost)?.OnPlayDoubleChosenSupplyIfRoundAtMost;
+     if(doubleSpec&&state.public.round<=doubleSpec.max_round){
+      const choice=document.createElement("select");choice.className="b152Choice";
+      for(const [index,good] of (doubleSpec.goods||[]).entries()){const o=document.createElement("option");o.value=String(index);o.textContent=(goods[good]||good)+"を倍にする";choice.append(o);}
+      extra.append(choice);return;
+     }
+     if(sel.value==="E125"){
+      const gain=definition?.effects?.find(e=>e.OnPlayChoiceGain)?.OnPlayChoiceGain;
+      const choice=document.createElement("select");choice.className="b152Choice";
+      for(const [index,option] of (gain?.options||[]).entries()){const o=document.createElement("option");o.value=String(index);o.textContent=(goods[option.good]||option.good)+option.amount;choice.append(o);}
+      extra.append(choice);
+     }
+    };
+    sel.addEventListener("change",syncExtra);syncExtra();
     b.textContent=(space==="extra_lessons"?"追加の授業":"授業")+"へ移して職業を出す";
     b.disabled=!occupations.length;
     b.onclick=()=>{
      if(!sel.value)return;
      let detail={PlayOccupation:{card_id:sel.value}};
      if(sel.value==="E139"){
-      const parts=rounds.value.split(",").map(x=>x.trim()).filter(Boolean);
+      const parts=extra.querySelector(".b152Rounds")?.value.split(",").map(x=>x.trim()).filter(Boolean)||[];
       const values=parts.map(Number);
       if(values.some(n=>!Number.isInteger(n))){$("notice").textContent="将来ラウンドは数字をカンマ区切りで入力してください。";return;}
       detail={PlayOccupationWithRoundSpaces:{card_id:sel.value,rounds:values}};
+     }else{
+      const choice=extra.querySelector(".b152Choice");
+      if(choice)detail={PlayOccupationChoice:{card_id:sel.value,option:Number(choice.value)}};
      }
      request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space,detail});
     };
-    $("actions").append(sel,rounds);
+    $("actions").append(sel,extra);
    }
    $("actions").append(b);
   }
