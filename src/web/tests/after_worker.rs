@@ -329,8 +329,9 @@ fn a147_reached_real_r4_final_worker(seed: u64) -> Option<Game> {
 
 #[test]
 fn a147_web_final_worker_purchase_uses_public_offer_id_and_replays_after_harvest() {
+    use crate::breeding::BreedingPlan;
     use crate::engine::AnimalPlan;
-    use crate::harvest::{BreedingPlan, FeedingPlan};
+    use crate::harvest::FeedingPlan;
     use crate::model::Good;
 
     let game = (1..=256)
