@@ -4339,7 +4339,73 @@ fn harvest_spend_decision_id(round: u8) -> u64 {
     HARVEST_SPEND_DECISION_ID_BASE + u64::from(round)
 }
 
+// D125 uses a typed Custom purchase; do not route it through SpendResource
+// or change the engine's recorded good/none continuation.
+fn d125_purchase_offer(
+    pending: &PendingDecision,
+    id: u64,
+    available_food: Option<u32>,
+) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "D125" || payload["type"] != "buy_building_resource" {
+        return None;
+    }
+    let ordinary = payload["wood_clay_reed_food_cost"].as_u64()?;
+    let stone = payload["stone_food_cost"].as_u64()?;
+    let options: Vec<Value> = [
+        ("wood", ordinary),
+        ("clay", ordinary),
+        ("reed", ordinary),
+        ("stone", stone),
+    ]
+    .into_iter()
+    .filter(|(_, cost)| available_food.is_none_or(|food| u64::from(food) >= *cost))
+    .map(|(good, cost)| json!({"good":good,"food_cost":cost}))
+    .collect();
+    Some(
+        json!({"type":"d125_buy_building_resource","source_card":"D125",
+        "decision_id":id,"player":0,"optional":true,"options":options}),
+    )
+}
+
+fn d125_purchase_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    d125_purchase_offer(pending, id, None).ok_or("現在の森林交易人の選択ではありません。")?;
+    if !input
+        .as_object()
+        .is_some_and(|object| object.len() == 2 && object.contains_key("good"))
+    {
+        return Err("建築資材を1つ選ぶか、辞退してください。".into());
+    }
+    let good = match &input["good"] {
+        Value::Null => "none",
+        Value::String(good) if matches!(good.as_str(), "wood" | "clay" | "reed" | "stone") => {
+            good.as_str()
+        }
+        _ => return Err("提示された建築資材を1つ選んでください。".into()),
+    };
+    Ok(PendingResolution::Custom {
+        payload: json!({"good":good}),
+    })
+}
+
 fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if let Some(offer) = d125_purchase_offer(pending, id, None) {
+        return Some(offer);
+    }
     if pending.player != 0 {
         return None;
     }
@@ -4456,6 +4522,9 @@ fn after_worker_optional_answer(
     let Some(offer) = after_worker_optional_offer(pending, id) else {
         return Err("現在の任意効果の選択ではありません。".into());
     };
+    if offer["type"] == "d125_buy_building_resource" {
+        return d125_purchase_answer(input, pending, id);
+    }
     let confirmed = input
         .get("confirmed")
         .and_then(Value::as_bool)
@@ -5126,6 +5195,13 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = d151_extra_placement_offer(game, id) {
         return Some(offer);
     }
+    if let Some(offer) = d125_purchase_offer(
+        decision,
+        id,
+        Some(game.public.players[0].supply.get(Good::Food)),
+    ) {
+        return Some(offer);
+    }
     if let Some(offer) = after_worker_optional_offer(decision, id) {
         return Some(offer);
     }
@@ -5478,7 +5554,9 @@ impl Session {
                 let pending = game.pending().ok_or("任意効果の選択がありません。")?;
                 after_worker_optional_answer(input, pending, *id)?
             }
-            Some("a082_take_building_resource" | "a093_family_growth") => {
+            Some(
+                "a082_take_building_resource" | "a093_family_growth" | "d125_buy_building_resource",
+            ) => {
                 let pending = game.pending().ok_or("任意効果の選択がありません。")?;
                 after_worker_optional_answer(input, pending, *id)?
             }
@@ -6503,6 +6581,9 @@ fn finish_web_followups_with_breeding_choice(
         // offer order.
         if matches!(pending.kind, PendingKind::ChooseTriggerOrder { .. }) {
             return Err("効果順の選択にはまだ対応していません。この手を取り消せます。".into());
+        }
+        if d125_purchase_offer(&pending, pending.id, None).is_some() {
+            return Ok(());
         }
         let Some(default) = crate::paper_knife::cpu_child_default(&pending)
             .or_else(|| pending.kind.default_resolution())
@@ -9081,7 +9162,9 @@ impl Session {
                     b085_center_stable_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if after_worker_optional_offer(pending, pending.id).is_some() => {
-                    after_worker_optional_offer(pending, pending.id).unwrap_or(Value::Null)
+                    d125_purchase_offer(
+                        pending, pending.id, Some(self.game.public.players[0].supply.get(Good::Food))
+                    ).or_else(|| after_worker_optional_offer(pending, pending.id)).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
                     c142_bundle_offer(pending, pending.id).unwrap_or(Value::Null)
