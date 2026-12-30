@@ -114,7 +114,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "On play: place 1 stone on every unplayed even-round space; at the start of those rounds you take the stone."
   }
