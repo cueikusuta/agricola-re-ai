@@ -4530,10 +4530,7 @@ fn c142_bundle_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         return None;
     };
     if source_card != "C142"
-        || pending
-            .context
-            .get("type")
-            .and_then(Value::as_str)
+        || pending.context.get("type").and_then(Value::as_str)
             != Some("after_worker_optional_bundle_gain")
     {
         return None;
