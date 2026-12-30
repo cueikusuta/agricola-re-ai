@@ -10,7 +10,6 @@ const {
 // the same worker to the empty Small Theater / Lessons space is never offered.
 test("B152: Junior Artist offers moving the Day Laborer worker to Small Theater or Lessons for 1 food", {
   timeout: 360000,
-  todo: "B152 resolves with decision null after Day Laborer and offers no move choice",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B152", {food: 20});
   const ctx = await start(t, {

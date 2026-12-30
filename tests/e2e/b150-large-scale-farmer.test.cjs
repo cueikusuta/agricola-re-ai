@@ -11,7 +11,6 @@ const {
 // the engine submits it only through the wrapped ConstructionPayment action.
 test("B150: Large-Scale Farmer offers moving the same worker to the other space for 1 food", {
   timeout: 360000,
-  todo: "B150 has no Web action or choice for the combined two-space turn",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B150", {food: 25, wood: 8, reed: 4});
   const ctx = await start(t, {

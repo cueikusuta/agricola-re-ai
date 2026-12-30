@@ -788,10 +788,35 @@ pub(super) fn resolve_after_worker(
             trigger_data,
             round_now,
         )?,
-        // B146 イリュージョニスト: `decide_hand_discard` answers the optional
-        // cost, so this effect never pauses the chain.
+        // B146 イリュージョニスト: the printed "may discard 1 hand card"
+        // cost is the owner's choice, so an owner with a hand card to discard
+        // gets the optional offer (headless paths resolve it with the
+        // auto-confirm default in `headless_default_resolution`).
         CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount } => {
-            resolve_discard_for_building_resource(ctx, *amount, trigger_data, decide_hand_discard)?
+            match discard_for_building_resource_offer(ctx, trigger_data) {
+                Some((good, hand)) => {
+                    let decision = PendingDecision::new(
+                        0,
+                        ctx.card_owner,
+                        crate::pending::PendingKind::Custom {
+                            source_card: card_id.to_owned(),
+                            payload: serde_json::json!({
+                                "type": "after_worker_optional",
+                                "card": card_id,
+                                "space": trigger_data.space,
+                                "action": "discard_for_building_resource",
+                                "good": good,
+                                "amount": amount,
+                                "hand": hand,
+                            }),
+                        },
+                        String::new(),
+                        serde_json::json!({}),
+                    );
+                    Ok(EffectResult::Pending(Box::new(decision)))
+                }
+                None => Ok(EffectResult::Resolved),
+            }
         }
         _ => {
             return Err(format!(

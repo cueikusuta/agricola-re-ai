@@ -11,7 +11,6 @@ const {
 // so the Web never lets the owner decline the optional exchange.
 test("B146: Illusionist offers discarding 1 hand card for 1 extra accumulated good", {
   timeout: 300000,
-  todo: "B146 auto-applies the hand-card discard with decision null instead of offering the optional exchange",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B146", {food: 20});
   const ctx = await start(t, {

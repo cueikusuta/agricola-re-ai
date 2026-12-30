@@ -880,6 +880,8 @@ impl HarvestWork {
                             || d096_improvement_offer(p, p.id).is_some()
                             || d027_swap_view(p, p.id).is_some()
                             || after_worker_optional_offer(p, p.id).is_some()
+                            || b152_junior_artist_offer(p, p.id).is_some()
+                            || b150_move_offer_view(p, p.id).is_some()
                             || a096_entry(p).is_some()
                             || p.is_a092_adopt_newborn_offer()
                             || matches!(
@@ -1882,6 +1884,8 @@ fn preview_resume_post_work_sequence(
         after_worker_optional_offer(p, p.id).is_some()
             || a137_take_other_accumulation_offer(p, p.id).is_some()
             || p.is_c003_offer()
+            || b152_junior_artist_offer(p, p.id).is_some()
+            || b150_move_offer_view(p, p.id).is_some()
     }) || game
         .pending()
         .is_some_and(|p| a147_animal_purchase_offer(game, p.id).is_some())
@@ -2183,6 +2187,42 @@ fn renovation_exchange_offer(decision: &PendingDecision, id: u64) -> Option<Valu
     Some(
         json!({"type":"a037_renovation_exchange","decision_id":id,"source_card":source_card,"give":give,"give_amount":give_amount,"receive":receive,"receive_amount":receive_amount,"bonus_points":bonus_points}),
     )
+}
+
+fn b152_junior_artist_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_junior_artist_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "b152_junior_artist",
+        "decision_id": id,
+        "source_card": "B152",
+        "space": payload.get("space"),
+        "targets": payload.get("targets"),
+        "cost_good": payload.get("cost_good"),
+        "cost_amount": payload.get("cost_amount"),
+    }))
+}
+
+fn b150_move_offer_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_b150_move_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "b150_move_to_other",
+        "decision_id": id,
+        "source_card": "B150",
+        "space": payload.get("space"),
+        "other_space": payload.get("other_space"),
+        "cost_good": payload.get("cost_good"),
+        "cost_amount": payload.get("cost_amount"),
+    }))
 }
 
 fn registered_bake_sequence_offer(
@@ -3600,6 +3640,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("A056", "optional_exchange")
             | ("A138", "optional_food_per_person_and_good")
             | ("C154", "buy_bonus_point")
+            | ("B146", "discard_for_building_resource")
+            | ("B147", "optional_pay_good_gain_animal")
     ) {
         return None;
     }
@@ -3621,6 +3663,11 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "food_per_person": payload.get("food_per_person"),
         "bonus_good": payload.get("bonus_good"),
         "bonus_amount": payload.get("bonus_amount"),
+        "animal": payload.get("animal"),
+        "animal_amount": payload.get("animal_amount"),
+        "good": payload.get("good"),
+        "amount": payload.get("amount"),
+        "hand": payload.get("hand"),
     }))
 }
 
@@ -3669,7 +3716,10 @@ fn after_worker_optional_answer(
         });
     }
     Ok(PendingResolution::Custom {
-        payload: json!({"confirmed": true}),
+        payload: match input.get("card_id").and_then(Value::as_str) {
+            Some(card_id) => json!({"confirmed": true, "card_id": card_id}),
+            None => json!({"confirmed": true}),
+        },
     })
 }
 
@@ -4044,6 +4094,12 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = b152_junior_artist_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = b150_move_offer_view(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = e097_web_offer(game, decision, id) {
         return Some(offer);
     }
@@ -4090,7 +4146,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         options,
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A086" | "E122" | "E163")
+        if matches!(source_card.as_str(), "A086" | "E122" | "E163" | "B156")
             && !crate::baking_capability::oven_cottar_pending(decision)
             && !(source_card == "E122"
                 && crate::on_play_real_actions::shelter_preceding_cottar(game, decision))
@@ -4751,6 +4807,50 @@ impl Session {
                     .clone();
                 PendingResolution::ChooseGain { chosen }
             }
+            Some("b152_junior_artist") => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B152 の移動を行うか辞退してください。")?;
+                if !confirmed {
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": false}),
+                    }
+                } else {
+                    let pending = game
+                        .pending()
+                        .ok_or("B152 の選択がありません。")?;
+                    let offer = b152_junior_artist_offer(pending, pending.id)
+                        .ok_or("B152 の選択を確認できません。")?;
+                    let target = input
+                        .get("target_space")
+                        .cloned()
+                        .or_else(|| {
+                            offer["targets"]
+                                .as_array()
+                                .and_then(|targets| targets.first().cloned())
+                        })
+                        .ok_or("移動先のスペースを選んでください。")?;
+                    let mut payload = json!({"confirmed": true, "target_space": target});
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                    PendingResolution::Custom { payload }
+                }
+            }
+            Some("b150_move_to_other") => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B150 の移動を行うか辞退してください。")?;
+                let mut payload = json!({"confirmed": confirmed});
+                if confirmed {
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                }
+                PendingResolution::Custom { payload }
+            }
             Some("b130_fences") => {
                 if !input.as_object().is_some_and(|obj| obj.len() == 2) {
                     return Err("invalid B130 fence answer".into());
@@ -5291,7 +5391,20 @@ pub(crate) fn finish_web_followups(
             || (pending.player == 0
                 && matches!(
                     &pending.kind,
-                    PendingKind::ChooseGain { source_card, .. } if source_card == "A086"
+                    PendingKind::ChooseGain { source_card, .. }
+                        if matches!(source_card.as_str(), "A086" | "B156")
+                ))
+            || (pending.player == 0
+                && (pending.is_junior_artist_offer() || pending.is_b150_move_offer()))
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::Custom { source_card, payload }
+                        if matches!(
+                            (source_card.as_str(), payload["action"].as_str()),
+                            (Some("B146"), Some("discard_for_building_resource"))
+                                | (Some("B147"), Some("optional_pay_good_gain_animal"))
+                        )
                 ))
             || (pending.player == 0
                 && matches!(
@@ -7522,6 +7635,12 @@ impl Session {
                 PendingKind::Custom { .. } if after_worker_optional_offer(pending, pending.id).is_some() => {
                     after_worker_optional_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if b152_junior_artist_offer(pending, pending.id).is_some() => {
+                    b152_junior_artist_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if b150_move_offer_view(pending, pending.id).is_some() => {
+                    b150_move_offer_view(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if a137_take_other_accumulation_offer(pending, pending.id).is_some() => {
                     a137_take_other_accumulation_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -7837,13 +7956,17 @@ impl Session {
                 PendingKind::ChooseGain {
                     source_card,
                     options,
-                } if pending.player == 0 && source_card == "A086" => json!({
-                    "type": "choose_gain",
-                    "decision_id": pending.id,
-                    "player": pending.player,
-                    "source_card": source_card,
-                    "options": options,
-                }),
+                } if pending.player == 0
+                    && matches!(source_card.as_str(), "A086" | "B156") =>
+                {
+                    json!({
+                        "type": "choose_gain",
+                        "decision_id": pending.id,
+                        "player": pending.player,
+                        "source_card": source_card,
+                        "options": options,
+                    })
+                }
                 PendingKind::ChooseGain {
                     source_card,
                     options,
@@ -8170,7 +8293,10 @@ impl Session {
                     matches!(
                         action,
                         FreeAction::CardAnytime { card_id, .. }
-                            if matches!(card_id.as_str(), "B069" | "D046" | "D106" | "C046")
+                            if matches!(
+                                card_id.as_str(),
+                                "B069" | "D046" | "D106" | "C046" | "B157"
+                            )
                     )
                 })
                 .collect();
@@ -9431,7 +9557,7 @@ impl Session {
         let optional_card_choice = matches!(&probe, Transition::Paused(p)
             if p.player == 0
                 && (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. }
-                        if matches!(source_card.as_str(), "A086" | "C073" | "E122" | "E163"))
+                        if matches!(source_card.as_str(), "A086" | "C073" | "E122" | "E163" | "B156"))
                     || matches!(&p.kind, PendingKind::SpendResource { source_card, .. }
                         if matches!(source_card.as_str(), "A040" | "E054"))
                     || p.is_e082_exchange_offer()
@@ -10067,6 +10193,8 @@ impl Session {
         }
         if projection.pending().is_some_and(|pending| {
             registered_bake_sequence_offer(&projection, pending, 0).is_some()
+                || b152_junior_artist_offer(pending, 0).is_some()
+                || b150_move_offer_view(pending, 0).is_some()
         }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -12413,6 +12541,51 @@ impl Session {
                 if after_worker_optional_offer(pending, pending.id).is_some() =>
             {
                 after_worker_optional_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. }
+                if b152_junior_artist_offer(pending, pending.id).is_some() =>
+            {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B152 の移動を行うか辞退してください。")?;
+                if !confirmed {
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": false}),
+                    }
+                } else {
+                    let offer = b152_junior_artist_offer(pending, pending.id)
+                        .ok_or("B152 の選択を確認できません。")?;
+                    let target = input
+                        .get("target_space")
+                        .cloned()
+                        .or_else(|| {
+                            offer["targets"]
+                                .as_array()
+                                .and_then(|targets| targets.first().cloned())
+                        })
+                        .ok_or("移動先のスペースを選んでください。")?;
+                    let mut payload = json!({"confirmed": true, "target_space": target});
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                    PendingResolution::Custom { payload }
+                }
+            }
+            PendingKind::Custom { .. }
+                if b150_move_offer_view(pending, pending.id).is_some() =>
+            {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B150 の移動を行うか辞退してください。")?;
+                let mut payload = json!({"confirmed": confirmed});
+                if confirmed {
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                }
+                PendingResolution::Custom { payload }
             }
             PendingKind::Custom { .. }
                 if a137_take_other_accumulation_offer(pending, pending.id).is_some() =>

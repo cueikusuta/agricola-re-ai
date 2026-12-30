@@ -1380,6 +1380,14 @@ impl PendingDecision {
             if source_card == "B152" && payload["type"] == "junior_artist_followup")
     }
 
+    /// B150 大規模農家 (Large-Scale Farmer): the optional combined turn after
+    /// using Farm Expansion / Major Improvement, moving the same person to the
+    /// other space for 1 food.
+    pub(crate) fn is_b150_move_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B150" && payload["type"] == "b150_move_to_other")
+    }
+
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A142")
     }
@@ -1466,6 +1474,22 @@ impl PendingDecision {
                     payload: serde_json::json!({"action":"choose_option","index":0}),
                 });
             }
+        }
+        // B146 イリュージョニスト: the optional discard is confirmed with the
+        // first hand card on the one-shot headless path, matching the
+        // historical deterministic `decide_hand_discard` behavior.
+        if matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B146"
+                    && payload.get("type").and_then(|v| v.as_str())
+                        == Some("after_worker_optional")
+                    && payload.get("action").and_then(|v| v.as_str())
+                        == Some("discard_for_building_resource")
+        ) {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": true}),
+            });
         }
         if self.is_e082_exchange_offer() {
             return Some(PendingResolution::Custom {
@@ -1687,6 +1711,15 @@ impl PendingDecision {
         // decision, and the Lessons target would need an explicit
         // occupation selection anyway.
         if self.is_junior_artist_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+
+        // B150 大規模農家: the printed 「できる」 combined turn is DECLINED on
+        // the one-shot headless path (the B130/B152 precedent) so simulations
+        // never spend the food without a decision.
+        if self.is_b150_move_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -2520,6 +2553,18 @@ impl PendingKind {
             } if source_card == "B152"
                 && payload.get("type").and_then(serde_json::Value::as_str)
                     == Some("junior_artist_followup") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
+            // B150 大規模農家: same one-shot decline default as B130/B152.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B150"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("b150_move_to_other") =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": false }),

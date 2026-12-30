@@ -2008,7 +2008,8 @@ if(decision.type==="sow_one_field"){
    if(selected)request("/api/decision",{decision_id:decision.decision_id,occupation:selected.occupation,minor:minor.value||null});};
   $("actions").append(occupation,minor,submit);
  }else if(decision.type==="after_worker_optional"){
-  const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
+  const discard=decision.action==="discard_for_building_resource";
+  const cost=discard?"手札1枚":(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
   const effect=decision.action==="spend_plow_field"
    ? `畑${decision.plow}枚を耕す`
    : decision.action==="after_fence_build_exchange"
@@ -2019,18 +2020,61 @@ if(decision.type==="sow_one_field"){
    ? `家族1人につき食料${decision.food_per_person}と${(goods[decision.bonus_good]||decision.bonus_good)}${decision.bonus_amount}を得る`
    : decision.action==="buy_bonus_point"
    ? `ボーナス${decision.points}点を得る`
+   : decision.action==="optional_pay_good_gain_animal"
+   ? `${animals[decision.animal]||decision.animal}${decision.animal_amount}を得る`
+   : discard
+   ? `${goods[decision.good]||decision.good}${decision.amount}を追加で得る`
    : `次の${decision.rounds}ラウンドのラウンドスペースに食料1を置く`;
   const extra=decision.action==="after_fence_build_exchange"?"（ストックの柵"+decision.fence_amount+"本も支払います）":"";
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って"+effect+"ことができます。"+extra+"適用するか、辞退してください。";
+  let b146Card=null;
+  if(discard){
+   b146Card=document.createElement("select");b146Card.id="b146Card";
+   for(const card of decision.hand||[]){const o=document.createElement("option");o.value=card;o.textContent=cardLabel(card);b146Card.append(o);}
+   $("actions").append(b146Card);
+  }
   for(const [id,label,confirmed] of [
    ["afterWorkerOptionalAccept","支払って適用する",true],
    ["afterWorkerOptionalDecline","辞退する",false],
   ]){
    const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed,...(b146Card?{card_id:b146Card.value}:{})});
+   $("actions").append(b);
+  }
+
+}else if(decision.type==="b152_junior_artist"){
+  const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
+  $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って同じ人物を空いている小劇場または授業へ移して使えます。";
+  const occupations=state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation"));
+  for(const space of decision.targets||[]){
+   const b=document.createElement("button");b.type="button";
+   if(space==="TravelingPlayers"){
+    b.textContent="小劇場へ移動する";
+    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space});
+   }else{
+    const sel=document.createElement("select");sel.className="b152Occupation";
+    for(const card of occupations){const o=document.createElement("option");o.value=card;o.textContent=cardLabel(card);sel.append(o);}
+    b.textContent=(space==="ExtraLessons"?"追加の授業":"授業")+"へ移して職業を出す";
+    b.onclick=()=>{if(!sel.value)return;request("/api/decision",{decision_id:decision.decision_id,confirmed:true,target_space:space,detail:{PlayOccupation:{card_id:sel.value}}});};
+    $("actions").append(sel);
+   }
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b152Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
+  $("actions").append(decline);
+}else if(decision.type==="b150_move_to_other"){
+  const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
+  $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って同じ人物を空いているもう一方のスペース（"+(names[decision.other_space]??decision.other_space)+"）へ移して使えます。";
+  for(const [id,label,confirmed] of [
+   ["b150MoveAccept","支払って移動する",true],
+   ["b150MoveDecline","辞退する",false],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
- 
+
 }else if(decision.type==="a082_take_building_resource"){
  $("notice").textContent="労働証明書：建設資材を4つ以上積んでいる累積スペースから1つ取得できます。";
  for(const candidate of decision.candidates){

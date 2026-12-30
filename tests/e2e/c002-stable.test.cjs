@@ -8,7 +8,6 @@ const {
 
 test("C002: Stable builds one free stable and passes left", {
   timeout: 300000,
-  todo: "C002 stays in the owner's played area instead of passing to the left neighbor's hand",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C002", {food: 20, wood: 5});
   const ctx = await start(t, {

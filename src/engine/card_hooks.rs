@@ -1627,6 +1627,20 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            if let Some(mut offer) =
+                self.b150_move_offer_for_ordinal(player, action.space, worker_ordinal)
+            {
+                let key = b150_turn_key(player, self.public.round, worker_ordinal);
+                self.public.card_uses.insert(key, 1);
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             // C080 岩石地帯 (Rocky Terrain): each time the owner plows a field
             // (a field tile or a card that gives one) they may buy 1 stone for
             // 1 food. The typed vocabulary has no paid field/plow trigger, so
@@ -2121,4 +2135,52 @@ impl Game {
             serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
         ))
     }
+
+    /// B150 大規模農家 (Large-Scale Farmer): after the owner used Farm
+    /// Expansion or Major Improvement, offer paying 1 food to move the SAME
+    /// person onto the other space of the pair when it is still empty. Once
+    /// per turn, tracked through the same `card_uses` ledger as B130 so the
+    /// second step or a resumed tail can never reopen the offer.
+    pub(crate) fn b150_move_offer_for_ordinal(
+        &self,
+        player: usize,
+        space: Space,
+        ordinal: u8,
+    ) -> Option<crate::pending::PendingDecision> {
+        use crate::cards::per_card_generated::b150;
+        if !self.player_has_passive(player, PassiveRule::LargeScaleFarmer) {
+            return None;
+        }
+        let other_space = b150::other_space(space)?;
+        if self.public.used.contains(&other_space)
+            || self.public.space_occupancy_ledger.is_occupied(other_space)
+            || self.public.players[player].supply.get(Good::Food) < b150::MOVE_FOOD_COST
+        {
+            return None;
+        }
+        let key = b150_turn_key(player, self.public.round, ordinal);
+        if self.public.card_uses.contains_key(&key) {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B150".into(),
+                payload: serde_json::json!({
+                    "type": "b150_move_to_other",
+                    "space": space,
+                    "other_space": other_space,
+                    "cost_good": Good::Food,
+                    "cost_amount": b150::MOVE_FOOD_COST,
+                }),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+}
+
+pub(crate) fn b150_turn_key(player: usize, round: u8, ordinal: u8) -> String {
+    format!("B150:once_per_turn:{player}:{round}:{ordinal}")
 }

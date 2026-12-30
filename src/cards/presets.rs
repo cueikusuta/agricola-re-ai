@@ -3046,10 +3046,8 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::AnySite,
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed 「左隣に渡す」: passes to the left neighbor's hand.
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // E001 簡易納屋 (Pole Barns): cost 2 wood and requires 15 fence
         // segments; on play build up to 3 free stables (the printed "up to"

@@ -11,7 +11,6 @@ const {
 // cannot represent, so the action fails instead of offering clay or grain.
 test("B156: Storehouse Keeper offers clay or grain after Resource Market", {
   timeout: 300000,
-  todo: "Using Resource Market with B156 fails with an unrepresentable pending decision",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B156", {food: 20});
   const ctx = await start(t, {
