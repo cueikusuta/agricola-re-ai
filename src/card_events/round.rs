@@ -1035,7 +1035,7 @@ pub(super) fn handle_start_round_play_card_if_stone_house(
 // because no effect can place goods on future round spaces yet.
 pub(super) fn handle_start_round_gain_if_goods_on_round_spaces(
     ctx: &mut DispatchContext<'_>,
-    _player: usize,
+    player: usize,
     good: &Good,
     amount: u32,
     trigger_data: &PhaseTriggerData,
@@ -1059,7 +1059,11 @@ pub(super) fn handle_start_round_gain_if_goods_on_round_spaces(
                     crate::model::RoundSpacePayload::Good { amount, .. } if amount > 0
                 )
             })
-        });
+        })
+        || ctx
+            .delayed_well
+            .get(&ctx.round)
+            .is_some_and(|owners| owners.contains(&player));
     if has_round_space_goods {
         let p = &mut ctx.player;
         let next = p

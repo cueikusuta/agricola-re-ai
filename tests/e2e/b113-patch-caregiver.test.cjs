@@ -38,7 +38,7 @@ test("B113: Patch Caregiver offers the grain/vegetable purchase choice in the br
   if (view.decision) {
     const grainButton = page.locator("#actions").getByRole("button", {name: /小麦1/}).first();
     const resolved = await ctx.uiPost("/api/decision", () => grainButton.click());
-    const after = resolved.public.players[0].supply;
+    const after = resolved.view.public.players[0].supply;
     assert.equal(after.food, afterPlay.food - 1, "1 food paid for grain");
     assert.equal(after.grain, afterPlay.grain + 1, "+1 grain");
   }
