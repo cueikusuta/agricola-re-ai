@@ -180,9 +180,12 @@ test("E003: Tea Time returns Grain Utilization worker, allows same-round re-plac
   assert.ok(replaySpace, "a legal space must exist to re-place the returned worker");
   await ctx.reload();
   await ctx.openSpace(replaySpace);
-  const replayed = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  const [request, replayed] = await Promise.all([
+    ctx.page.waitForRequest(r => new URL(r.url()).pathname === "/api/play" && r.method() === "POST"),
+    ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()),
+  ]);
   assert.equal(replayed.ok, true, replayed.text);
-  assert.equal(replayed.payload.space, replaySpace, "the selected extra placement was submitted");
+  assert.equal(request.postDataJSON().space, replaySpace, "the selected extra placement was submitted");
   let afterReplay = replayed.view;
   if (afterReplay.harvest) afterReplay = await finishHarvest(api, afterReplay);
   // Returning a worker licenses another placement, not unconditional round
