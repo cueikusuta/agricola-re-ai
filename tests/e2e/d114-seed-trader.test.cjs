@@ -27,9 +27,9 @@ test("D114: on-play stock and the anytime grain/vegetable purchases", {
     v => v.legal.includes("lessons") && v.public.active_player === 0 &&
       v.hand.includes("D114") && !v.decision && !v.harvest,
     idle, 600);
-  const before = view.public.players[0].supply;
   view = await playOccupation(ctx, "D114");
   assert.ok(view.public.players[0].played_cards.includes("D114"));
+  const before = view.public.players[0].supply;
 
   await page.reload();
   await page.waitForFunction(() => !!state && !busy);

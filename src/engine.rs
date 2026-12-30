@@ -5177,7 +5177,26 @@ impl Game {
                                     if source_card == "B108"
                             ))
                         || (pending.player == 0
-                            && crate::round_boundary::is_breeding_optional_buy_offer(pending)))
+                            && crate::round_boundary::is_breeding_optional_buy_offer(pending))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::HarvestDecisionWindow(payload)
+                                    if payload.offer.card_id == "D129"
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::SpendResource { source_card, optional: true, .. }
+                                    if matches!(source_card.as_str(), "D039" | "D073" | "D137")
+                            ))
+                        || (pending.player == 0
+                            && matches!(
+                                &pending.kind,
+                                crate::pending::PendingKind::Custom { payload, .. }
+                                    if payload.get("action").and_then(serde_json::Value::as_str)
+                                        == Some("animal_space_leave_one")
+                            )))
                 {
                     return Ok(current);
                 }

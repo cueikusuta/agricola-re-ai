@@ -53,6 +53,8 @@ test("D039: a wood space use offers the optional 1 food for 1 bonus point", {
   assert.equal(view.decision?.type, "spend_resource",
     "the optional Truffle Slicer purchase is presented after a wood space use");
   assert.equal(view.decision.source_card, "D039");
+  await ctx.page.reload();
+  await ctx.page.waitForFunction(() => !!state && !busy);
   const resolved = await ctx.uiPost("/api/decision",
     () => ctx.page.locator("#spendResourceOption_0").click());
   assert.equal(resolved.ok, true, resolved.text);
