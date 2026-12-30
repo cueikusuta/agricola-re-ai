@@ -111,7 +111,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-23",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Cost wood1 stone2, 1 printed point, no prerequisites. Effect: end-game scoring, 0.5 bonus point (rounded up) per grain+vegetable pair, counting all crops in stock and on fields. Resolution of the former open points, from the BGA wiki card page (agricola.cloudfree.jp ?p=2890, re-checked 2026-12-23; the Consul Dirigens rules PDF referenced by the ledger covers deck structure only and carries no per-card text): (1) pair count = min(total grain, total vegetable), because a pair is one wheat plus one vegetable and the wiki commentary scores 4 grain + 4 vegetable as exactly +2 (4 pairs x 0.5); (2) scope = stock + fields via Player::total_crop, the same supply + planted-field + card-field total the standard grain/vegetable scoring categories read, so the bonus never disagrees with ordinary crop scoring about what counts as a crop; (3) rounding = the total half-point bonus is rounded up once (ceil_div(pairs, 2)), matching the wiki note that odd pair counts profit slightly from the rounding. Implemented as ScoreBonusRule::GrainVegetablePairsHalfPoint whose arm calls player_targeting::storeroom_grain_vegetable_pair_bonus, verified by Rust scenario tests."
   }
