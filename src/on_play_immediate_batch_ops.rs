@@ -205,29 +205,6 @@ fn find_adjacent_room_site(player: &Player) -> Option<usize> {
     None
 }
 
-fn try_house_all_animals_strict(
-    player: &mut Player,
-    card_set: &CardSet,
-    grants: &[(Animal, u32)],
-) -> bool {
-    let mut clone = player.clone();
-    for &(animal, amount) in grants {
-        if amount == 0 {
-            continue;
-        }
-        let before = clone.animal_count(animal);
-        let plan = crate::card_events::auto_animal_plan(&clone, animal, amount);
-        if crate::engine::place_animals(&mut clone, &plan, amount, &card_set.definitions).is_err() {
-            return false;
-        }
-        if clone.animal_count(animal) < before + amount {
-            return false;
-        }
-    }
-    *player = clone;
-    true
-}
-
 fn grant_animals_best_effort(
     player: &mut Player,
     card_set: &CardSet,
@@ -320,6 +297,52 @@ pub fn apply_b127_lothario(player: &mut Player, round: u8) -> bool {
     true
 }
 
+/// `B167` 厩舎長: the placement plans that house 1 sheep, 1 boar and 1 cattle
+/// at the same time, or `None` when no arrangement fits. Every species order
+/// is tried because `auto_animal_plan` fills the first eligible pasture; a
+/// fixed order can miss a legal layout (an empty pasture listed before the
+/// owner's sheep pasture must take the boar, not the sheep).
+pub fn b167_bundle_plans(
+    player: &Player,
+    card_set: &CardSet,
+) -> Option<Vec<crate::engine::AnimalPlan>> {
+    const ORDERS: [[Animal; 3]; 6] = [
+        [Animal::Sheep, Animal::Boar, Animal::Cattle],
+        [Animal::Sheep, Animal::Cattle, Animal::Boar],
+        [Animal::Boar, Animal::Sheep, Animal::Cattle],
+        [Animal::Boar, Animal::Cattle, Animal::Sheep],
+        [Animal::Cattle, Animal::Sheep, Animal::Boar],
+        [Animal::Cattle, Animal::Boar, Animal::Sheep],
+    ];
+    for order in ORDERS {
+        let mut trial = player.clone();
+        let mut plans = Vec::with_capacity(3);
+        let mut fits = true;
+        for animal in order {
+            let before = trial.animal_count(animal);
+            let plan = crate::card_events::auto_animal_plan(&trial, animal, 1);
+            let assigned = plan.to_pastures.iter().map(|(_, n)| *n).sum::<u32>()
+                + plan.to_stables.len() as u32
+                + u32::from(plan.pet);
+            if assigned != 1
+                || plan.cook > 0
+                || plan.discard > 0
+                || crate::engine::place_animals(&mut trial, &plan, 1, &card_set.definitions)
+                    .is_err()
+                || trial.animal_count(animal) < before + 1
+            {
+                fits = false;
+                break;
+            }
+            plans.push(plan);
+        }
+        if fits {
+            return Some(plans);
+        }
+    }
+    None
+}
+
 /// Whether `B167` 厩舎長's optional pay-2-food bundle can be offered: the
 /// owner holds 2 food and all three animals can be housed at once
 /// (all-or-nothing, per-species homes).
@@ -327,9 +350,7 @@ pub fn b167_stable_master_available(player: &Player, card_set: &CardSet) -> bool
     if player.supply.get(Good::Food) < 2 {
         return false;
     }
-    let mut trial = player.clone();
-    let grants = [(Animal::Sheep, 1), (Animal::Boar, 1), (Animal::Cattle, 1)];
-    try_house_all_animals_strict(&mut trial, card_set, &grants)
+    b167_bundle_plans(player, card_set).is_some()
 }
 
 /// `B167` 厩舎長: pay 2 food to gain 1 sheep + 1 boar + 1 cattle ONLY IF all 3 can be housed.
@@ -337,13 +358,15 @@ pub fn apply_b167_stable_master(player: &mut Player, card_set: &CardSet) -> Resu
     if player.supply.get(Good::Food) < 2 {
         return Ok(false);
     }
+    let Some(plans) = b167_bundle_plans(player, card_set) else {
+        return Ok(false);
+    };
     let mut trial = player.clone();
     if !try_pay(&mut trial, &[(Good::Food, 2)]) {
         return Ok(false);
     }
-    let grants = [(Animal::Sheep, 1), (Animal::Boar, 1), (Animal::Cattle, 1)];
-    if !try_house_all_animals_strict(&mut trial, card_set, &grants) {
-        return Ok(false);
+    for plan in &plans {
+        crate::engine::place_animals(&mut trial, plan, 1, &card_set.definitions)?;
     }
     *player = trial;
     crate::card_events::award_animal_acquisition_bonuses(card_set, player)?;
@@ -744,6 +767,38 @@ mod tests {
         assert!(apply_b167_stable_master(&mut p, &set).unwrap());
         assert_eq!(p.supply.get(Good::Food), 0);
         assert_eq!(p.animal_count(Animal::Sheep), 1);
+        assert_eq!(p.animal_count(Animal::Boar), 1);
+        assert_eq!(p.animal_count(Animal::Cattle), 1);
+    }
+
+    #[test]
+    fn b167_finds_a_legal_layout_despite_pasture_order() {
+        let set = CardSet::default();
+        let mut p = Player::new(0, 0);
+        p.supply.set(Good::Food, 2);
+        // The empty pasture is listed first; the owner's existing sheep pasture
+        // is listed second and the pet slot is still free. A fixed
+        // sheep-first order puts the sheep in the empty pasture and loses the
+        // cattle, while boar-first fits: boar in the empty pasture, new sheep
+        // in the sheep pasture, cattle in the pet slot.
+        p.farm[1].tile = Tile::Pasture { id: 1 };
+        p.pastures.push(Pasture {
+            id: 1,
+            cells: vec![1],
+            animal: None,
+            quantity: 0,
+        });
+        p.farm[2].tile = Tile::Pasture { id: 2 };
+        p.pastures.push(Pasture {
+            id: 2,
+            cells: vec![2],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        assert!(b167_stable_master_available(&p, &set));
+        assert!(apply_b167_stable_master(&mut p, &set).unwrap());
+        assert_eq!(p.supply.get(Good::Food), 0);
+        assert_eq!(p.animal_count(Animal::Sheep), 2);
         assert_eq!(p.animal_count(Animal::Boar), 1);
         assert_eq!(p.animal_count(Animal::Cattle), 1);
     }

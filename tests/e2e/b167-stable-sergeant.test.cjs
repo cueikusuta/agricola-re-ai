@@ -29,7 +29,7 @@ test("B167: Stable Sergeant offers paying 2 food for 1 sheep, 1 boar and 1 cattl
   view = await playOccupation(ctx, "B167");
   assert.ok(view.public.players[0].played_cards.includes("B167"));
   assert.equal(view.decision?.type, "b167_stable_master",
-    "B167 must ask whether to pay 2 food for 1 sheep, 1 boar and 1 cattle");
+    `B167 must ask whether to pay 2 food for 1 sheep, 1 boar and 1 cattle (decision=${JSON.stringify(view.decision)}, pastures=${JSON.stringify(view.public.players[0].pastures)})`);
   assert.equal(view.decision.food_cost, 2);
   const foodBefore = view.public.players[0].supply.food;
   assert.equal(animalCount(view.public.players[0], "sheep"), 0, "no sheep is placed before the choice");
