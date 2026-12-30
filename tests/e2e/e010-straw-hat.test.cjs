@@ -10,12 +10,9 @@ function rooms(player) {
   return player.farm.filter(cell => cell.tile === "Room").length;
 }
 
-test("E010: Straw Hat R6 owner uses native room construction from the browser", {
-  timeout: 240000,
-}, async t => {
-  const ctx = await start(t, {players: 2, cardIds: ["E010"]});
-  const {api, page, errors} = ctx;
-  let view = ctx.view;
+async function reachR6(ctx, opening) {
+  const {api, page} = ctx;
+  let view = opening;
   const plowed = new Set();
 
   for (let step = 0; step < 80; step++) {
@@ -34,7 +31,10 @@ test("E010: Straw Hat R6 owner uses native room construction from the browser", 
       view = await finishHarvest(api, view);
       continue;
     }
-    assert.ok(view.public.round <= 6, "the ordinary R6 Straw Hat offer must be reached");
+    if (view.public.round > 6) {
+      assert.ok(!plowed.has(6), "a real R6 owner Farmland action must offer E010");
+      return {view, reason: "R6 Farmland not available before CPU"};
+    }
     const player = view.public.players[0];
     const played = player.played_cards.includes("E010");
     if (!played && player.supply.reed >= 1 && view.legal.includes("meeting_place")) {
@@ -52,6 +52,7 @@ test("E010: Straw Hat R6 owner uses native room construction from the browser", 
     }
     let preferred;
     if (!played) preferred = ["reed_bank", "meeting_place", "forest"];
+    else if (view.public.round === 5 && view.legal.includes("meeting_place")) preferred = ["meeting_place"];
     else if (player.supply.wood < 5) preferred = ["forest", "reed_bank", "day_laborer"];
     else if (player.supply.reed < 2) preferred = ["reed_bank", "forest", "day_laborer"];
     else preferred = ["meeting_place", "day_laborer", "fishing", "forest", "reed_bank"];
@@ -62,8 +63,46 @@ test("E010: Straw Hat R6 owner uses native room construction from the browser", 
   }
   assert.equal(view.public.round, 6);
   assert.equal(view.decision?.source_card, "E010");
+  const owner = view.public.players[0];
+  if (owner.supply.wood < 5 || owner.supply.reed < 2) {
+    return {view, reason: "insufficient real room materials"};
+  }
+  assert.ok(Array.isArray(view.public.used), "ordinary occupied action spaces must be known");
+  if (view.public.used.includes("farm_expansion")) {
+    return {view, reason: "CPU occupied Farm Expansion"};
+  }
+  return {view, reason: null};
+}
+
+test("E010: Straw Hat R6 owner uses native room construction from the browser", {
+  timeout: 240000,
+}, async t => {
+  const ctx = await start(t, {players: 2, cardIds: ["E010"]});
+  const {api, page, errors} = ctx;
+  let view;
+  const reasons = [];
+  // Try a bounded set of ordinary fixed deals. A setup can be unusable
+  // because a CPU worker occupied a necessary space, not because the
+  // candidate UI should omit a legal action. Do not retry eligible failures.
+  for (let seed = ctx.seed; seed < ctx.seed + 24; seed++) {
+    const opening = seed === ctx.seed ? ctx.view : await api("/api/new", {
+      players: 2, seed, budget: 1, card_set: ctx.deal.card_set,
+    });
+    if (!opening.hand.includes("E010")) continue;
+    const result = await reachR6(ctx, opening);
+    if (result.reason) {
+      reasons.push(`seed ${seed}: ${result.reason}`);
+      continue;
+    }
+    view = result.view;
+    break;
+  }
+  assert.ok(view, `no eligible R6 deal: ${reasons.join("; ")}`);
+  assert.equal(view.public.round, 6);
+  assert.equal(view.decision?.source_card, "E010");
   assert.equal(view.decision?.op?.op, "relocate_farmland_worker_or_food");
-  assert.ok(view.decision.options.includes("farm_expansion"), "a legal room relocation must be offered");
+  assert.ok(view.decision.options.includes("farm_expansion"),
+    `a legal room relocation must be offered: ${JSON.stringify({options: view.decision.options, used: view.public.used, supply: view.public.players[0].supply})}`);
   assert.ok(!view.decision.options.includes("farmland"), "the occupied space cannot be reused");
   const before = view.public.players[0];
   const cell = view.detail_hints.farm_expansion.room_cells[0];
