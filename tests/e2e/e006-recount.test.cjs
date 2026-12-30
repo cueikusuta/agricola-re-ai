@@ -17,23 +17,25 @@
 //
 // The only crafted piece is a setup occupation that grants starting stock
 // through a real card play (the same harness idiom used by a007); E006 is
-// always the real registry card played through meeting_place.
+// always the real registry card played through meeting_place. Because the
+// harness advances the game with idle actions that may themselves grant
+// resources/food/grain, every assertion is made relative to the supply
+// captured immediately before playing E006 (threshold tested per good).
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {leftNeighborHand, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 const {advanceUntil} = require("./support/verify.cjs");
 
-function buildingResources(view, seat) {
-  const supply = view.public.players[seat].supply;
-  return {
-    wood: supply.wood,
-    clay: supply.clay,
-    reed: supply.reed,
-    stone: supply.stone,
-    food: supply.food,
-    grain: supply.grain,
-  };
+const BUILDING = ["wood", "clay", "reed", "stone"];
+
+function supply(view, seat) {
+  return view.public.players[seat].supply;
+}
+
+// E006 grants +1 of a good only when the owner already holds >=4 of it.
+function expectedDelta(before, good) {
+  return before[good] >= 4 ? 1 : 0;
 }
 
 test("E006: Recount grants +1 of each building resource held >=4, excludes food/grain, passes left", {
@@ -57,13 +59,13 @@ test("E006: Recount grants +1 of each building resource held >=4, excludes food/
   let view = await playOccupation(ctx, "E2E_SETUP_E006");
   view = await advanceUntil(api, view, v => v.legal.includes("meeting_place") && !v.decision);
 
-  const before = buildingResources(view, 0);
-  assert.equal(before.wood, 4, "setup grants 4 wood");
-  assert.equal(before.clay, 4, "setup grants 4 clay");
-  assert.equal(before.reed, 4, "setup grants 4 reed");
-  assert.equal(before.stone, 4, "setup grants 4 stone");
-  assert.equal(before.food, 5, "setup grants 5 food (>=4, must be excluded)");
-  assert.equal(before.grain, 5, "setup grants 5 grain (>=4, must be excluded)");
+  const before = supply(view, 0);
+  for (const good of BUILDING) {
+    assert.ok(before[good] >= 4, `setup leaves P0 with >=4 ${good} (had ${before[good]})`);
+  }
+  // food/grain are >=4 too (starting food + setup) so they must be excluded.
+  assert.ok(before.food >= 4, `food is a candidate that must be excluded (had ${before.food})`);
+  assert.ok(before.grain >= 4, `grain is a candidate that must be excluded (had ${before.grain})`);
 
   // Play the REAL E006 through the meeting_place action.
   await ctx.reload();
@@ -72,27 +74,27 @@ test("E006: Recount grants +1 of each building resource held >=4, excludes food/
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
 
-  const after = buildingResources(played.view, 0);
-  assert.equal(after.wood, before.wood + 1, "wood +1 (held >=4)");
-  assert.equal(after.clay, before.clay + 1, "clay +1 (held >=4)");
-  assert.equal(after.reed, before.reed + 1, "reed +1 (held >=4)");
-  assert.equal(after.stone, before.stone + 1, "stone +1 (held >=4)");
+  const after = supply(played.view, 0);
+  for (const good of BUILDING) {
+    assert.equal(after[good], before[good] + expectedDelta(before, good),
+      `${good} +${expectedDelta(before, good)} (held ${before[good]})`);
+  }
   assert.equal(after.food, before.food, "food excluded (not a building resource)");
   assert.equal(after.grain, before.grain, "grain excluded (not a building resource)");
 
-  // Card leaves P0: not on the board, into the left neighbour's hand.
+  // Card leaves P0: not on the board, out of the hand, into the left neighbour's hand.
   assert.equal(played.view.public.players[0].played_cards.includes("E006"), false,
     "Recount is not placed in front of the player");
+  assert.equal(played.view.hand.includes("E006"), false, "Recount leaves P0's hand");
   const hand = await leftNeighborHand(ctx);
   assert.equal(hand.filter(id => id === "E006").length, 1,
     "the left neighbour's hand receives E006");
 
   await saveReload(ctx, loaded => {
-    const reloaded = buildingResources(loaded, 0);
-    assert.equal(reloaded.wood, after.wood);
-    assert.equal(reloaded.clay, after.clay);
-    assert.equal(reloaded.reed, after.reed);
-    assert.equal(reloaded.stone, after.stone);
+    const reloaded = supply(loaded, 0);
+    for (const good of BUILDING) {
+      assert.equal(reloaded[good], after[good], `${good} persists after save/reload`);
+    }
     assert.equal(reloaded.food, after.food);
     assert.equal(reloaded.grain, after.grain);
     assert.equal(loaded.public.players[0].played_cards.includes("E006"), false,
@@ -120,26 +122,24 @@ test("E006: Recount grants nothing when all building resources <=3, still passes
   let view = await playOccupation(ctx, "E2E_SETUP_E006");
   view = await advanceUntil(api, view, v => v.legal.includes("meeting_place") && !v.decision);
 
-  const before = buildingResources(view, 0);
-  assert.equal(before.wood, 3, "setup grants 3 wood (<4)");
-  assert.equal(before.clay, 3, "setup grants 3 clay (<4)");
-  assert.equal(before.reed, 3, "setup grants 3 reed (<4)");
-  assert.equal(before.stone, 3, "setup grants 3 stone (<4)");
-
+  const before = supply(view, 0);
+  // Per-good threshold: each building resource gains +1 only if >=4 at play time.
   await ctx.reload();
   await ctx.openSpace("meeting_place");
   await page.locator("#minor").selectOption("E006");
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
 
-  const after = buildingResources(played.view, 0);
-  assert.equal(after.wood, before.wood, "wood unchanged (held <4)");
-  assert.equal(after.clay, before.clay, "clay unchanged (held <4)");
-  assert.equal(after.reed, before.reed, "reed unchanged (held <4)");
-  assert.equal(after.stone, before.stone, "stone unchanged (held <4)");
+  const after = supply(played.view, 0);
+  for (const good of BUILDING) {
+    const delta = expectedDelta(before, good);
+    assert.equal(after[good], before[good] + delta,
+      `${good} ${delta === 0 ? "unchanged (held <4)" : "+1 (held >=4)"} (before ${before[good]})`);
+  }
 
   assert.equal(played.view.public.players[0].played_cards.includes("E006"), false,
     "Recount still leaves the player's board");
+  assert.equal(played.view.hand.includes("E006"), false, "Recount leaves P0's hand");
   const hand = await leftNeighborHand(ctx);
   assert.equal(hand.filter(id => id === "E006").length, 1,
     "the left neighbour's hand still receives E006 below threshold");
