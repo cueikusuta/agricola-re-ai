@@ -7404,15 +7404,30 @@ impl Session {
                 .game
                 .legal_anytime_actions(0)
                 .into_iter()
-                .filter(|action| {
-                    matches!(
-                        action,
-                        FreeAction::CardAnytime {
-                            payload: crate::engine::AnytimePayload::RateMix(_)
-                                | crate::engine::AnytimePayload::FarmAnimalExchange(_),
-                            ..
-                        }
-                    )
+                .filter(|action| match action {
+                    FreeAction::CardAnytime {
+                        payload:
+                            crate::engine::AnytimePayload::RateMix(_)
+                            | crate::engine::AnytimePayload::FarmAnimalExchange(_),
+                        ..
+                    } => true,
+                    FreeAction::CardAnytime {
+                        card_id,
+                        payload: crate::engine::AnytimePayload::Simple,
+                        ..
+                    } => self.game.card_set.definition(card_id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::Anytime(spec)
+                                    if matches!(
+                                        spec.action,
+                                        crate::cards::AnytimeActionKind::TakeTopFromCardStack { .. }
+                                    )
+                            )
+                        })
+                    }),
+                    _ => false,
                 })
                 .collect();
             if !exchanges.is_empty() {

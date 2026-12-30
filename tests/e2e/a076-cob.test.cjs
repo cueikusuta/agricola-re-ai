@@ -8,7 +8,7 @@ const {drive, idleAction, playMinor, playOccupation, start} = require("./support
 test("A076: Cob offers the optional 1 grain -> 2 clay + 1 food exchange at the work-phase start", {
   timeout: 180000,
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_A076", {grain: 2, clay: 1});
+  const setup = setupOccupation("E2E_SETUP_A076", {grain: 2, clay: 1, food: 5});
   const ctx = await start(t, {cardIds: ["A076", "E2E_SETUP_A076"], definitions: {E2E_SETUP_A076: setup}});
   const {api} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A076");
