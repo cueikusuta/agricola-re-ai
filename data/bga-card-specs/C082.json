@@ -122,7 +122,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "After using the Day Laborer space: may pay 2 food to buy 1 wood, 1 clay, 1 reed and 1 stone."
   }
