@@ -3293,7 +3293,7 @@ editorWorkRevision=what==="work"?(state?.clock?.work_revision??null):null;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function plowOfferName(decision){
- return decision.source_card==="A017"?"開墾鋤":decision.source_card==="B019"?"突き鋤":decision.source_card==="C090"?"畑番":decision.source_card==="C091"?"耕作の英雄":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
+ return decision.source_card==="A017"?"開墾鋤":decision.source_card==="B019"?"突き鋤":decision.source_card==="C090"?"畑番":decision.source_card==="C091"?"耕作の英雄":decision.source_card==="D090"?"鋤鍛冶":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
 }
 function openPaidPlow(){
  const decision=state?.decision;

@@ -1299,6 +1299,8 @@ pub(crate) enum OwnerPlowSource {
     /// C091 耕作の英雄 (Plow Hero): optional 1-food extra plow on the first
     /// Farmland / Cultivation use of the round.
     PlowHero,
+    /// D090 Plow Maker offers a paid field on every Farmland / Cultivation use.
+    PlowMaker,
 }
 
 impl OwnerPlowSource {
@@ -1329,6 +1331,9 @@ impl OwnerPlowSource {
             ("C090", None, Space::GrainSeeds, false) => Self::FieldWatchman,
             ("C091", Some((Good::Food, 1)), Space::Farmland | Space::Cultivation, false) => {
                 Self::PlowHero
+            }
+            ("D090", Some((Good::Food, 1)), Space::Farmland | Space::Cultivation, false) => {
+                Self::PlowMaker
             }
             _ => return None,
         };

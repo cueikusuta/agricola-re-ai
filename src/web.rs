@@ -10222,6 +10222,9 @@ impl Session {
             Some(OwnerPlowSource::PlowHero) => {
                 return Some("耕作の英雄の選択を確定してから保存してください。");
             }
+            Some(OwnerPlowSource::PlowMaker) => {
+                return Some("鋤鍛冶の選択と必要な収穫を確定してから保存してください。");
+            }
             _ => {}
         }
         if matches!(self.pending, Some(PendingHarvest::PaidPlow(_)))
