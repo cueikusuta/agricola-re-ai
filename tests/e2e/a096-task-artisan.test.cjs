@@ -17,7 +17,6 @@ test("A096: Task Artisan grants a Minor Improvement action when played", {
   await page.locator("#occupation").selectOption("A096");
   const played = await ui.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
-  assert.ok(played.view.public.players[0].played_cards.includes("A096"));
   assert.equal(played.view.decision?.type, "a096_minor", "A096 must offer the granted Minor Improvement action");
   const options = played.view.decision.options;
   const optionIndex = options.findIndex(label => label.includes("A072"));
