@@ -11502,13 +11502,7 @@ impl Session {
 
     pub fn play(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
-        next.game
-            .public
-            .card_uses_game
-            .insert("B109_WEB_PLAY".to_owned(), 1);
-        let staged = next.stage_human_work(input);
-        next.game.public.card_uses_game.remove("B109_WEB_PLAY");
-        staged?;
+        next.stage_human_work(input)?;
         // Declining to finish this whole turn leaves the engine ID unchanged.
         // An earlier D003 answer is no longer valid on the next presentation.
         if let Some(PendingHarvest::Furrows { decision_id, .. }) = &mut next.pending {
