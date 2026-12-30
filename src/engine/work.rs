@@ -2220,7 +2220,9 @@ impl Game {
                 ) | (Space::GrainUtilization, Detail::AgrarianFences { .. })
                     | (
                         Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-                        Detail::GrowWithMinor { .. } | Detail::PlayMinorCostOption { .. }
+                        Detail::GrowWithMinor { .. }
+                            | Detail::PlayMinorChoice { .. }
+                            | Detail::PlayMinorCostOption { .. }
                     )
                     | (
                         Space::MajorImprovement,
@@ -3138,7 +3140,7 @@ impl Game {
                     Detail::GrowWithMinor { card_id }
                         if matches!(
                             card_id.as_str(),
-                            "A064" | "B044" | "B046" | "C044" | "D006"
+                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006"
                         ) =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
@@ -3147,7 +3149,7 @@ impl Game {
                     Detail::PlayMinorChoice { card_id, option }
                         if matches!(
                             card_id.as_str(),
-                            "A064" | "B044" | "B046" | "C044" | "D006"
+                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006"
                         ) =>
                     {
                         Some((card_id, Some(*option), None))
@@ -3199,6 +3201,26 @@ impl Game {
                             &mut self.public.players[id],
                             option,
                         )?;
+                        let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                            card.effects.iter().find_map(|effect| match effect {
+                                crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                                    Some(options.clone())
+                                }
+                                _ => None,
+                            });
+                        if let Some(options) = choice_options {
+                            if options.is_empty() {
+                                return Err("card does not offer an on-play choice".into());
+                            }
+                            if option >= options.len() {
+                                return Err("on-play choice index out of range".into());
+                            }
+                            crate::cards::apply_choice_gain(
+                                &mut self.public.players[id],
+                                &options,
+                                option,
+                            )?;
+                        }
                     }
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {

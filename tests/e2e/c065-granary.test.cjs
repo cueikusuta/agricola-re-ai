@@ -22,12 +22,8 @@ async function nextRound(api, view, choose) {
   return current;
 }
 
-// Known Web gap: C065's OnPlayPayAlternativeCost is not in the Web
-// explicitMinorPayments map, so the minor form sends PlayMinor without the
-// required PlayMinorChoice; the server rejects the play.
 test("C065: Granary places 1 grain on rounds 8, 10, 12 and pays 3 wood or 3 clay", {
   timeout: 360000,
-  todo: "the Web minor form has no C065 payment choice and sends PlayMinor; the server rejects with 'card requires a choice: use PlayMinorChoice with the chosen option'",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C065", {food: 20, wood: 3});
   const ctx = await start(t, {
@@ -41,7 +37,14 @@ test("C065: Granary places 1 grain on rounds 8, 10, 12 and pays 3 wood or 3 clay
     v => v.legal.includes("meeting_place") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, safe, 400);
   const woodBefore = view.public.players[0].supply.wood;
-  view = await playMinor(ctx, "C065");
+  const {page} = ctx;
+  await ctx.reload();
+  await ctx.openSpace("meeting_place");
+  await page.locator("#minor").selectOption("C065");
+  await page.locator("#coopPayment").selectOption("0");
+  const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(played.ok, true, played.text);
+  view = played.view;
   assert.ok(view.public.players[0].played_cards.includes("C065"));
   assert.equal(view.public.players[0].supply.wood, woodBefore - 3, "C065 costs 3 wood");
   const base = view.public.round;
