@@ -743,7 +743,7 @@ fn play_b003(game: &mut Game) {
     if let Some(default) = game
         .pending
         .as_ref()
-        .and_then(|pending| pending.default_resolution())
+        .and_then(|pending| pending.kind.default_resolution())
     {
         game.resolve_pending_and_resume(default)
             .expect("the one-shot B003 default resolves");
