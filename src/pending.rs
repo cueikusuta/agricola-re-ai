@@ -822,6 +822,89 @@ pub struct GainOption {
     pub amount: u32,
 }
 
+/// Context key carrying the typed queue of mandatory on-play choices that
+/// were stamped behind an already-pending decision (PR #3688 P1).
+///
+/// The queue lives on the pending decision that is currently paused. When
+/// that decision resolves, the PostWork resume either hands the whole queue
+/// to a nested child decision (keeping the child's own continuation suffix)
+/// or opens the head entry as its own `ChooseGain` decision whose chooser
+/// is the recorded `owner` and whose continuation is the parent's PostWork
+/// suffix. Remaining entries stay queued on the opened decision, so a
+/// parent -> child -> on-play choice -> post-work chain completes every
+/// step exactly once. Parsing is strict (fail-closed): a present but
+/// malformed queue is an error, never a defaulted source/options list.
+pub(crate) const QUEUED_ON_PLAY_CHOICES_KEY: &str = "queued_on_play_choices";
+
+/// One queued mandatory on-play choice (see [`QUEUED_ON_PLAY_CHOICES_KEY`]).
+///
+/// `owner` is the seat that played the card and must answer the choice;
+/// it is deliberately independent of the work action's player, because a
+/// play can be accompanying another player's work chain. `card_index` /
+/// `effect_index` are the firing receipt: at open time they must still
+/// name the same card in the owner's played area and the same
+/// `OnPlayChoiceAndBonusGain` effect carrying exactly `options`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedOnPlayChoice {
+    pub owner: usize,
+    pub source_card: String,
+    pub options: Vec<GainOption>,
+    pub card_index: usize,
+    pub effect_index: usize,
+}
+
+/// Parse the queued on-play choices from a pending decision context.
+/// Absent key means an empty queue; a present key must be a well-formed
+/// list of entries with non-empty options, otherwise this fails closed.
+pub(crate) fn queued_on_play_choices(
+    context: &serde_json::Value,
+) -> Result<Vec<QueuedOnPlayChoice>, String> {
+    let Some(raw) = context.get(QUEUED_ON_PLAY_CHOICES_KEY) else {
+        return Ok(Vec::new());
+    };
+    let entries: Vec<QueuedOnPlayChoice> = serde_json::from_value(raw.clone())
+        .map_err(|err| format!("invalid {QUEUED_ON_PLAY_CHOICES_KEY} in pending context: {err}"))?;
+    if entries.iter().any(|entry| entry.options.is_empty()) {
+        return Err(format!(
+            "invalid {QUEUED_ON_PLAY_CHOICES_KEY} in pending context: empty options"
+        ));
+    }
+    Ok(entries)
+}
+
+/// Replace/remove the queued on-play choices in a decision context.
+/// An empty queue removes the key so resolved decisions carry no stale tail.
+pub(crate) fn set_queued_on_play_choices(
+    context: &mut serde_json::Value,
+    entries: Vec<QueuedOnPlayChoice>,
+) -> Result<(), String> {
+    if entries.is_empty() {
+        if let Some(obj) = context.as_object_mut() {
+            obj.remove(QUEUED_ON_PLAY_CHOICES_KEY);
+        }
+        return Ok(());
+    }
+    let Some(obj) = context.as_object_mut() else {
+        return Err("pending context is not an object".into());
+    };
+    obj.insert(
+        QUEUED_ON_PLAY_CHOICES_KEY.to_owned(),
+        serde_json::to_value(entries).map_err(|err| err.to_string())?,
+    );
+    Ok(())
+}
+
+/// Append one queued on-play choice behind any entries already queued on
+/// this decision, preserving firing order.
+pub(crate) fn push_queued_on_play_choice(
+    context: &mut serde_json::Value,
+    entry: QueuedOnPlayChoice,
+) -> Result<(), String> {
+    let mut entries = queued_on_play_choices(context)?;
+    entries.push(entry);
+    set_queued_on_play_choices(context, entries)
+}
+
 /// A single payment option (multiset of goods).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaymentOption {
@@ -1622,6 +1705,23 @@ impl PendingDecision {
         } = &self.kind
         {
             if source_card == "E163" {
+                return options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
+        }
+        // E105 開拓者 (Pioneer): mandatory building-resource choice (wood /
+        // clay / reed / stone) both on play and before using the most recently
+        // revealed action space. The one-shot headless path and CPU seats take
+        // the first offered option (wood, or the first viable resource when
+        // paying for the space); interactive callers receive the full choice.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E105" {
                 return options
                     .first()
                     .cloned()
