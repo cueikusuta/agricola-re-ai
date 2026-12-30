@@ -111,8 +111,19 @@ fn game_with_d165_played() -> Game {
 fn advance_to_round(game: &mut Game, target_round: u8) {
     while game.public.round < target_round {
         let legal = game.legal_spaces();
-        let filler = [Space::DayLaborer, Space::Fishing, Space::ClayPit]
-            .into_iter()
+        let filler = [
+            Space::Fishing,
+            Space::DayLaborer,
+            Space::Grove,
+            Space::Copse,
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::Hollow,
+            Space::TravelingPlayers,
+        ]
+        .into_iter()
             .find(|s| legal.contains(s))
             .expect("a filler space must be legal");
         accept(game, filler, Detail::None);
