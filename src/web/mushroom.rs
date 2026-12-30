@@ -697,5 +697,4 @@ mod tests {
         assert_eq!(outcomes[0].food + 2, outcomes[1].food);
         assert_eq!(outcomes[0].stone, outcomes[1].stone + 2);
     }
-
 }

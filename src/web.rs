@@ -6023,8 +6023,7 @@ pub(crate) fn finish_web_followups(
         {
             return finish_cpu_final_bonus(game);
         }
-        if (pending.player == 0
-            && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
+        if (pending.player == 0 && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
             || crate::round_boundary::keep_live_web_round_boundary(&pending)
             || crate::returning_home::keep_live_web_home_offer(&pending)
             || (pending.player == 0
@@ -12194,7 +12193,9 @@ impl Session {
                             .pending()
                             .filter(|pending| {
                                 pending.player == 0
-                                    && crate::round_boundary::is_breeding_optional_buy_offer(pending)
+                                    && crate::round_boundary::is_breeding_optional_buy_offer(
+                                        pending,
+                                    )
                             })
                             .map_or(Transition::Completed, |pending| {
                                 Transition::Paused(Box::new(pending.clone()))

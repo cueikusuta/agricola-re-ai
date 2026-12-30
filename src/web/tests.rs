@@ -18958,8 +18958,7 @@ fn c124_cpu_purchase_after_real_c071_game() -> Game {
     ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| {
-            card.kind == kind
-                && !matches!(card.id.as_str(), "C071" | "C124" | "E2E_C124_CPU_FOOD")
+            card.kind == kind && !matches!(card.id.as_str(), "C071" | "C124" | "E2E_C124_CPU_FOOD")
         });
         for seat in [owner, opponent] {
             let count = hands[seat]
@@ -18989,7 +18988,9 @@ fn c124_cpu_purchase_after_real_c071_game() -> Game {
         ),
         (
             Space::Lessons,
-            Detail::PlayOccupation { card_id: setup.into() },
+            Detail::PlayOccupation {
+                card_id: setup.into(),
+            },
         ),
         (Space::Forest, Detail::None),
         (Space::ClayPit, Detail::None),
@@ -19079,7 +19080,6 @@ fn c124_cpu_purchase_after_real_c071_game() -> Game {
     assert!(game.public.players[owner].supply.vegetable >= 1);
     game
 }
-
 
 #[test]
 fn c124_cpu_purchase_does_not_strand_human_c071_breeding_choice() {
