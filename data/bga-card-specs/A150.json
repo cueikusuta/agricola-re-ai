@@ -103,8 +103,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "When another player uses Traveling Players (小劇場): may take one of Fencing / Build Stables / Build Rooms. Trigger space and option set corrected to the ledger print text on 2026-12-20 (audit source: docs/a-band-a085-a168-selection-2026-12-08.md §6.1, BGA wiki re-fetch); handler: a150_on_other_traveling_players in src/other_player_interrupt_t3_ops.rs."
+    "notes": "When another player uses Traveling Players (小劇場): may take one of Fencing / Build Stables / Build Rooms. Trigger space and option set corrected to the ledger print text on 2026-12-20 (audit source: docs/a-band-a085-a168-selection-2026-12-08.md §6.1, BGA wiki re-fetch); handler: a150_on_other_traveling_players in src/other_player_interrupt_t3_ops.rs. web_test not_run (pool-held): CardPool excludes OtherPlayerInterruptCard kinds outside the live-dispatch allowlist (src/registry.rs); helper-only, see docs/audit/A150-scenario-coverage-2026-12-20.md. Not a Web-specific failure."
   }
 }

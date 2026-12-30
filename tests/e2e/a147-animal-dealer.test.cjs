@@ -13,7 +13,7 @@ const {
 // choice. Enable once the optional Web decision is wired.
 test("A147: Animal Dealer offers the optional 1-food purchase of the same animal", {
   timeout: 180000,
-  skip: "A147's optional animal-market purchase is not presented in the Web (decision null)",
+  todo: "A147's optional animal-market purchase is not presented in the Web (decision null)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A147", {food: 30});
   const ctx = await start(t, {

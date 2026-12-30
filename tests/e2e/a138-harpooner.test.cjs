@@ -13,7 +13,7 @@ const {
 // per family member. Enable once the optional Web decision is wired.
 test("A138: Harpooner offers the optional 1 wood -> 1 reed + 1 food per family member on Fishing", {
   timeout: 180000,
-  skip: "A138's optional Fishing payment is not presented in the Web (decision null)",
+  todo: "A138's optional Fishing payment is not presented in the Web (decision null)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A138", {food: 30, wood: 5});
   const ctx = await start(t, {

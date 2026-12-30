@@ -13,7 +13,7 @@ const {
 // optional 1-good take. Enable once the optional Web decision is wired.
 test("A137: Riverine Shepherd offers the optional 1 good from the other accumulation space", {
   timeout: 180000,
-  skip: "A137's after-worker optional take from the other accumulation space is not presented in the Web (decision null)",
+  todo: "A137's after-worker optional take from the other accumulation space is not presented in the Web (decision null)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A137", {food: 30});
   const ctx = await start(t, {
