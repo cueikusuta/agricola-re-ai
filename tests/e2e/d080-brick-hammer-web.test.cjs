@@ -38,10 +38,13 @@ async function explicitMinor(ctx, view, card, option) {
   assert.equal(await picker.isVisible(), true,
     card + " must expose the printed payment choice even when both branches are affordable");
   await picker.selectOption(String(option));
-  const result = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  const [request, result] = await Promise.all([
+    ctx.page.waitForRequest(r => new URL(r.url()).pathname === "/api/play" && r.method() === "POST"),
+    ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()),
+  ]);
   assert.equal(result.ok, true, result.text);
   assert.ok(owner(result.view).played_cards.includes(card));
-  return {view: result.view, before, meetingFood, payload: result.payload};
+  return {view: result.view, before, meetingFood, payload: request.postDataJSON()};
 }
 
 for (const option of [0,1]) {
