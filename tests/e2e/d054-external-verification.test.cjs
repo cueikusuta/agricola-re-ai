@@ -248,8 +248,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       if (view.harvest) { view = await stepHarvest(view); continue; }
       if (view.public.finished) break;
       assert.equal(view.decision, null, `unexpected decision ${view.decision?.type}`);
-      if (!state.tookFishing && state.exactThree && state.atLeastFour &&
-          view.legal.includes("fishing") && pile(view) >= 3) {
+      if (!state.tookFishing && view.legal.includes("fishing") && pile(view) >= 3) {
         const take = pile(view);
         state.tookFishing = true;
         view = await stepPlay(view, {space: "fishing", detail: "None", food: take});
