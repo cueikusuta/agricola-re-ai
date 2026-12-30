@@ -507,12 +507,16 @@ fn c089_fencing_ready() -> (Game, usize, usize) {
     let (mut game, first, second) = c089_with_two_stables();
     {
         let owner = &mut game.public.players[0];
+        // The seeded one-cell pasture would make every new pasture touch it
+        // (fencing adjacency), so the fixture drops it: all three sheep sit in
+        // one unfenced stable and the other unfenced stable stays empty.
+        owner.pastures.clear();
+        owner.fences.clear();
+        owner.farm[7].tile = Tile::Empty;
         owner.farm[first].stable_animal = Some(Animal::Sheep);
         owner.farm[first].stable_extra = 2;
         owner.farm[second].stable_animal = None;
         owner.farm[second].stable_extra = 0;
-        owner.pastures[0].animal = None;
-        owner.pastures[0].quantity = 0;
         owner.supply.wood = 12;
     }
     game.validate().expect("the fencing fixture is legal");
