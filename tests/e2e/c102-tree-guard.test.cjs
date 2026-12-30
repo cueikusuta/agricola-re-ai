@@ -44,8 +44,10 @@ test("C102: Tree Guard offers its 4 wood exchange after using Forest", {
   assert.equal(after.clay - before.clay, 1, "1 clay is gained");
   assert.equal(after.reed - before.reed, 1, "1 reed is gained");
   assert.equal(after.grain - before.grain, 1, "1 grain is gained");
-  assert.equal(accepted.view.public.accumulations?.forest - beforeForest, 3 - 4,
-    "3 wood are taken and 4 wood returned to Forest");
+  assert.equal(after.wood - before.wood, beforeForest - 4,
+    "the Forest wood is taken and 4 wood are returned to Forest");
+  assert.equal(accepted.view.public.accumulations?.forest, 4,
+    "Forest holds the 4 returned wood");
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].supply.stone, after.stone);
   });

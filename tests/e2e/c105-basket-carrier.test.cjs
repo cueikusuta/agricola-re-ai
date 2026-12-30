@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, playOccupation, setupOccupation, start, quietPick,
+  driveUntil, finishHarvest, playOccupation, setupOccupation, start, quietPick,
 } = require("./support/verify-batch17.cjs");
 const {openHarvestEditor} = require("./support/verify-batch15.cjs");
 
@@ -50,8 +50,10 @@ test("C105: Basket Carrier offers its once-per-harvest 2 food purchase in the We
   ]);
   assert.equal(response.ok(), true, await response.text());
   const after = await response.json();
-  assert.equal(before.food - after.public.players[0].supply.food, 2 + 4,
+  const completed = await finishHarvest(api, after);
+  const finalSupply = completed.public.players[0].supply;
+  assert.equal(before.food - finalSupply.food, 2 + 4,
     "2 food is paid for the purchase plus the feeding cost");
-  assert.equal(after.public.players[0].supply.wood - before.wood, 1, "1 wood is gained");
+  assert.equal(finalSupply.wood - before.wood, 1, "1 wood is gained");
   assert.deepEqual(errors, []);
 });
