@@ -1203,18 +1203,18 @@ pub(crate) mod tests {
             );
             hands[0].push(id.to_owned());
         }
-        for seat in 0..4 {
+        for (seat, hand) in hands.iter_mut().enumerate() {
             let occ_have = if seat == 0 { 2 } else { 0 };
             for index in occ_have..7 {
                 let id = format!("B088_A152_OCC_{seat}_{index}");
                 definitions.push(inert_card(id.clone(), CardKind::Occupation));
-                hands[seat].push(id);
+                hand.push(id);
             }
             let min_have = if seat == 0 { 1 } else { 0 };
             for index in min_have..7 {
                 let id = format!("B088_A152_MIN_{seat}_{index}");
                 definitions.push(inert_card(id.clone(), CardKind::MinorImprovement));
-                hands[seat].push(id);
+                hand.push(id);
             }
         }
         let set = CardSet { definitions };
