@@ -646,4 +646,56 @@ mod tests {
             assert_save_replays(&initial, &trial);
         }
     }
+    #[test]
+    fn c124_web_mushroom_final_worker_keeps_human_breeding_purchase() {
+        let initial = ready(&["A164", "C124"], true);
+        assert!(initial.game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "C124"));
+        let mut offered = initial.clone();
+        let wood_choice = use_forest(&mut offered);
+        assert_eq!(wood_choice["type"], "a164_exchange");
+        offered
+            .resolve_decision(&json!({
+                "decision_id":wood_choice["decision_id"], "a164_exchange":false,
+            }))
+            .unwrap();
+        assert!(matches!(
+            &offered.pending,
+            Some(PendingHarvest::Feeding(HarvestWork::Mushroom(_)))
+        ));
+        offered
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let buy = offered.view()["decision"].clone();
+        assert_eq!(buy["type"], "breeding_optional_buy");
+        assert_eq!(buy["source_card"], "C124");
+        let mut outcomes = Vec::new();
+        for accept in [true, false] {
+            let mut trial = offered.clone();
+            trial
+                .resolve_decision(&json!({
+                    "decision_id":buy["decision_id"], "confirmed":accept,
+                }))
+                .unwrap();
+            let Some(PendingHarvest::BreedingBuy { work, feeding, .. }) = &trial.pending else {
+                panic!("actual C124 breeding purchase stage");
+            };
+            let fed = work.preview(&trial.game, Some(feeding)).unwrap();
+            trial
+                .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+                .unwrap();
+            assert_eq!(trial.game.public.round, 5);
+            assert!(!trial.game.has_pending());
+            assert!(trial.view()["decision"].is_null());
+            assert_save_replays(&initial, &trial);
+            let restored = Game::load_json(&trial.game.save_json().unwrap()).unwrap();
+            assert_eq!(restored.integrity_hash(), trial.game.integrity_hash());
+            outcomes.push(trial.game.public.players[0].supply.clone());
+        }
+        assert_eq!(outcomes[0].food + 2, outcomes[1].food);
+        assert_eq!(outcomes[0].stone, outcomes[1].stone + 2);
+    }
+
 }
