@@ -181,14 +181,17 @@ fn play_b167(game: &mut Game) -> Result<crate::pending::Transition, String> {
 fn b167_play_offers_optional_pay_two_food_bundle() {
     use super::replay::assert_session_replay;
     use crate::model::{Animal, Good};
-    use crate::pending::Transition;
+    use crate::engine::Detail;
 
-    let mut game = b167_actual_game(167);
-    let transition = play_b167(&mut game).unwrap();
-    assert!(matches!(transition, Transition::Paused(_)));
-
+    let game = b167_actual_game(167);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "B167".to_owned() },
+        }))
+        .unwrap();
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "b167_stable_master");
     assert_eq!(decision["food_cost"], 2);
@@ -226,12 +229,17 @@ fn b167_play_offers_optional_pay_two_food_bundle() {
 fn b167_decline_keeps_food_and_grants_nothing() {
     use super::replay::assert_session_replay;
     use crate::model::{Animal, Good};
-    use crate::pending::Transition;
+    use crate::engine::Detail;
 
-    let mut game = b167_actual_game(168);
-    assert!(matches!(play_b167(&mut game), Ok(Transition::Paused(_))));
+    let game = b167_actual_game(168);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "B167".to_owned() },
+        }))
+        .unwrap();
     let saved = session.export_save().unwrap();
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&saved).unwrap();
