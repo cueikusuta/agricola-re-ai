@@ -14,7 +14,6 @@ const rooms = player => player.farm.filter(cell => cell.tile === "Room").length;
 // Major Improvement actions (all three).
 test("D127: once every other player has more rooms the personal space is offered and resolves", {
   timeout: 400000,
-  todo: "Web UI の actionDetail に hardworking_man の分岐がなく「未対応アクション: hardworking_man」例外となる。day laborer の食料2は default detail で適用されるが、部屋建設・大進歩の選択 UI はありません",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D127", {wood: 25});
   const ctx = await start(t, {

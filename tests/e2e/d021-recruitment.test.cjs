@@ -9,7 +9,6 @@ const {richSetup} = require("./support/verify-batch19.cjs");
 
 test("D021: Recruitment offers Family Growth in place of a Minor Improvement action", {
   timeout: 300000,
-  todo: "D021 の「小さい進歩の代わりに家族を増やす」入力を Web の Meeting Place フォームが提供していない",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D021");
   const ctx = await start(t, {players: 2, cardIds: ["D021", "E2E_SETUP_D021"], definitions: {E2E_SETUP_D021: setup}});

@@ -1729,7 +1729,25 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         },
         // D116 樹木検査人 (Tree Inspector): owner-only personal accumulation space (+1 wood per round);
         // all accumulated wood on the card is discarded when a Quarry is newly revealed.
-        card("D116", CardKind::Occupation, vec![], vec![]),
+        CardDefinition {
+            use_limit: None,
+            id: "D116".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::CardActionSpace {
+                space: Space::TreeInspector,
+                access: crate::card_action_space_ops::SpaceAccess::OwnerOnly,
+                availability: crate::card_action_space_ops::SpaceAvailability::Always,
+                non_owner_toll: None,
+                effect: crate::card_action_space_ops::CardSpaceEffect::PersonalAccumulation {
+                    good: Good::Wood,
+                    per_round: 1,
+                    reset_on_quarry_reveal: true,
+                },
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since

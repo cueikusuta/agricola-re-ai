@@ -10,7 +10,6 @@ const {
 // space while owning at least 1 wild boar, may pay 1 food for 1 bonus point.
 test("D039: a wood space use offers the optional 1 food for 1 bonus point", {
   timeout: 300000,
-  todo: "木材累積スペース使用時の SpendResource 任意オファーが Web で提示されず decision null のまま（D039 の食料1→ボーナス1点を購入できない）",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D039");
   const ctx = await start(t, {
@@ -54,6 +53,8 @@ test("D039: a wood space use offers the optional 1 food for 1 bonus point", {
   assert.equal(view.decision?.type, "spend_resource",
     "the optional Truffle Slicer purchase is presented after a wood space use");
   assert.equal(view.decision.source_card, "D039");
+  await ctx.page.reload();
+  await ctx.page.waitForFunction(() => !!state && !busy);
   const resolved = await ctx.uiPost("/api/decision",
     () => ctx.page.locator("#spendResourceOption_0").click());
   assert.equal(resolved.ok, true, resolved.text);
