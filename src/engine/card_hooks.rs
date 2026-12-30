@@ -1232,32 +1232,6 @@ impl Game {
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;
         }
-        // B085 作手 (Farm Hand, Issue #3608): when the owner uses the
-        // Build Stables action (Farm Expansion building at least one
-        // stable) with four field tiles standing in a 2x2, build one
-        // stable in the centre of the 2x2, once per game. The centre is
-        // not a farmyard cell, so the stable is represented off-cell:
-        // one personal-stock stable is consumed and the "B085"
-        // card-housing latch grants +1 person capacity with no animal
-        // capacity (see `per_card/b085.rs`). Deterministic fixed policy:
-        // the printed "may" builds whenever every condition holds.
-        {
-            let built_stable_this_action = action.space == Space::FarmExpansion
-                && matches!(&action.detail, Detail::Build { stables, .. } if !stables.is_empty());
-            if built_stable_this_action
-                && committed
-                && self
-                    .public
-                    .players
-                    .get(player)
-                    .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "B085"))
-            {
-                crate::cards::per_card_generated::b085::maybe_build_center_stable(
-                    &mut self.public.players[player],
-                    true,
-                );
-            }
-        }
         if let Transition::Paused(mut offer) = result {
             crate::cards::per_card_generated::d151::populate_targets(self, &mut offer);
             let step = if offer.is_cord_maker_offer() {
@@ -1523,6 +1497,21 @@ impl Game {
         }
         if committed {
             let order_is_interactive = allow_pause;
+            // B085 作手 (Farm Hand): after the Build Stables action builds a
+            // stable while four fields stand in a 2x2, offer the printed
+            // optional centre stable (once per game). The headless one-shot
+            // path confirms it via the recorded default, keeping the legacy
+            // automatic build while interactive callers choose.
+            if let Some(mut offer) = self.b085_center_stable_offer(player, action) {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &self.card_set,
                 &self.public.players,
@@ -1836,6 +1825,44 @@ impl Game {
     /// expands this round's quota by one and queues an immediate repeat
     /// turn for the owner, so the adopted member places again this round
     /// and requires the adult 2-food rate at harvest feeding.
+    /// B085 作手 (Farm Hand): after a Build Stables action (Farm Expansion
+    /// building at least one stable) while four fields stand in a 2x2, and
+    /// with the once-per-game latch still absent, offer the printed optional
+    /// centre stable. Returns `None` when the action or conditions do not
+    /// match.
+    pub(crate) fn b085_center_stable_offer(
+        &self,
+        player: usize,
+        action: &Action,
+    ) -> Option<crate::pending::PendingDecision> {
+        let built_stable_this_action = action.space == Space::FarmExpansion
+            && matches!(&action.detail, Detail::Build { stables, .. } if !stables.is_empty());
+        if !built_stable_this_action {
+            return None;
+        }
+        let owner = self.public.players.get(player)?;
+        if !crate::cards::per_card_generated::b085::center_stable_ready(owner) {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B085".to_owned(),
+                payload: serde_json::json!({
+                    "type": "b085_center_stable",
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "phase": "After",
+                "card_index": 0,
+                "effect_index": 0,
+                "type": "b085_center_stable",
+            }),
+        ))
+    }
+
     pub(crate) fn a092_adopt_newborn_offer(
         &self,
         player: usize,

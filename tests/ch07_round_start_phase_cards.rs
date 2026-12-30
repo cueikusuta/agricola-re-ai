@@ -24,6 +24,7 @@ use agricola_re_ai::cards::{
     card_set_for_game, verified_round_start_phase_cards, CardDefinition, CardEffect, CardKind,
 };
 use agricola_re_ai::model::{Config, Game, Good, House, RoundCard, Space};
+use agricola_re_ai::pending::PendingResolution;
 
 fn chapter_cards() -> Vec<CardDefinition> {
     verified_round_start_phase_cards()
@@ -60,10 +61,35 @@ fn own(game: &mut Game, player: usize, id: &str) {
 /// Advance the round counter until `round` is reached, driving the real
 /// `start_round` (which opens the preparation phase and dispatches the
 /// round-start and work-phase-start triggers).
+/// Drive one real round start and resolve the resumable round-boundary
+/// offers with their deterministic headless defaults (B070 crop purchases,
+/// B089 stone-house stable), keeping the pre-interactive legacy behavior.
+fn start_round_resolving(game: &mut Game) {
+    game.start_round().expect("start_round");
+    while let Some(pending) = game.pending().cloned() {
+        let offer = pending
+            .context
+            .get("offer")
+            .cloned()
+            .expect("round-boundary offer context");
+        let card = offer["card_id"].as_str().unwrap_or_default();
+        let resolution = match card {
+            "B070" => serde_json::json!({"choice": "accept_exchange"}),
+            "B089" => serde_json::json!({"choice": "build_stone_house_stable"}),
+            "B081" => serde_json::json!({
+                "choice": "accept_accumulation_take",
+                "space": offer["kind"]["options"][0]["space"],
+            }),
+            _ => serde_json::json!({"choice": "decline"}),
+        };
+        game.resolve_pending_and_resume(PendingResolution::Custom { payload: resolution })
+            .expect("resolve the round-start default");
+    }
+}
+
 fn advance_to(game: &mut Game, round: u8) {
     while game.public.round < round {
-        game.start_round()
-            .unwrap_or_else(|e| panic!("start_round to {round}: {e}"));
+        start_round_resolving(game);
     }
 }
 
@@ -258,7 +284,7 @@ fn b070_buys_crops_before_harvest_rounds_only() {
 
     // Round 2 is not a harvest round: nothing happens.
     game.public.players[0].supply.food = 6;
-    game.start_round().expect("advance to round 2");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].supply.food, 6);
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.vegetable, 0);
@@ -277,7 +303,7 @@ fn b070_buys_crops_before_harvest_rounds_only() {
 
     // Round 5 is not a harvest round.
     game.public.players[0].supply.food = 6;
-    game.start_round().expect("advance to round 5");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].supply.food, 6);
     assert_eq!(game.public.players[0].supply.grain, 1);
     assert_eq!(game.public.players[0].supply.vegetable, 1);
@@ -302,7 +328,7 @@ fn b070_buys_crops_before_harvest_rounds_only() {
 
     // Round 8 (non-harvest) with 6 food: no purchase at all.
     game.public.players[0].supply.food = 6;
-    game.start_round().expect("advance to round 8");
+    start_round_resolving(&mut game);
     assert_eq!(
         game.public.players[0].supply.food, 6,
         "no purchase off a harvest round"
@@ -322,13 +348,13 @@ fn b089_builds_one_stable_per_round_in_a_stone_house() {
     // Wooden house: no stable build even with wood available.
     game.public.players[0].house = House::Wood;
     game.public.players[0].supply.wood = 3;
-    game.start_round().expect("advance to round 2");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].occupied_stables(), 0);
     assert_eq!(game.public.players[0].supply.wood, 3);
 
     // Stone house with 3 wood: one stable is built for 1 wood.
     game.public.players[0].house = House::Stone;
-    game.start_round().expect("advance to round 3");
+    start_round_resolving(&mut game);
     assert_eq!(
         game.public.players[0].occupied_stables(),
         1,
@@ -337,13 +363,13 @@ fn b089_builds_one_stable_per_round_in_a_stone_house() {
     assert_eq!(game.public.players[0].supply.wood, 2, "1 wood paid");
 
     // Next round another stable (the farm has sites), then the wood runs out.
-    game.start_round().expect("advance to round 4");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].occupied_stables(), 2);
     assert_eq!(game.public.players[0].supply.wood, 1);
-    game.start_round().expect("advance to round 5");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].occupied_stables(), 3);
     assert_eq!(game.public.players[0].supply.wood, 0);
-    game.start_round().expect("advance to round 6");
+    start_round_resolving(&mut game);
     assert_eq!(
         game.public.players[0].occupied_stables(),
         3,

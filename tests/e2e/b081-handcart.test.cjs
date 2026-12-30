@@ -6,12 +6,11 @@ const {
   driveUntil, finishHarvest, playMinor, playOccupation, safe, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
-// Known gap: B081 prints "may take 1" from at most one qualified accumulation
-// space before each work phase. The Web never offers that optional choice;
-// the engine takes automatically with a fixed priority.
+// B081 手引き車: before each work phase the owner may take 1 building
+// resource from at most 1 accumulation space that holds at least
+// 6 wood / 5 clay / 4 reed / 4 stone. The Web offers that take as a choice.
 test("B081: Handcart offers the optional threshold accumulation take before the work phase", {
   timeout: 240000,
-  todo: "B081's optional take is applied automatically with a fixed priority and decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B081", {wood: 3, food: 24});
   const ctx = await start(t, {
@@ -30,22 +29,36 @@ test("B081: Handcart offers the optional threshold accumulation take before the 
     const space = ["day_laborer", "grain_seeds", "fishing", "meeting_place"].find(id => v.legal.includes(id));
     return space ? [space, "None"] : null;
   };
-  let ready = false;
-  for (let step = 0; step < 200 && !ready; step++) {
-    if (view.harvest) { view = await finishHarvest(api, view); continue; }
-    if (view.public.finished) break;
-    const acc = view.public.accumulations ?? {};
-    ready = (acc.clay_pit ?? 0) >= 5 || (acc.forest ?? 0) >= 6 ||
-      (acc.reed_bank ?? 0) >= 4 || (acc.western_quarry ?? 0) >= 4 ||
-      (acc.eastern_quarry ?? 0) >= 4;
-    if (!ready) {
-      assert.equal(view.decision, null, "no decision is offered at ordinary round starts");
-      const action = choose(view);
-      assert.ok(action, `no action at round ${view.public.round}`);
-      view = await api("/api/play", {space: action[0], detail: action[1]});
+  let taken = null;
+  for (let step = 0; step < 200 && !taken; step++) {
+    if (view.harvest) {
+      view = await finishHarvest(api, view);
+      continue;
     }
+    if (view.public.finished) break;
+    if (view.decision) {
+      assert.equal(view.decision.type, "b081_accumulation_take");
+      assert.ok(view.decision.options.length >= 1, "at least one qualifying space is offered");
+      const option = view.decision.options[0];
+      assert.ok(option.amount === 1);
+      const before = view.public.players[0].supply[option.good] ?? 0;
+      const beforeAcc = view.public.accumulations?.[option.space] ?? 0;
+      await ctx.reload();
+      const response = await ctx.uiPost("/api/decision",
+        () => ctx.page.locator(`#b081Take_${option.space}`).click());
+      assert.equal(response.ok, true, response.text);
+      view = response.view;
+      assert.equal(view.public.players[0].supply[option.good], before + 1,
+        `the chosen ${option.good} is taken`);
+      assert.ok((view.public.accumulations?.[option.space] ?? 0) < beforeAcc,
+        "the taken resource was removed from the accumulation space");
+      taken = option;
+      break;
+    }
+    const action = choose(view);
+    assert.ok(action, `no action at round ${view.public.round}`);
+    view = await api("/api/play", {space: action[0], detail: action[1]});
   }
-  assert.ok(ready, "an accumulation space reached the take threshold");
-  assert.ok(view.decision, "the printed optional take must be offered as a choice");
+  assert.ok(taken, "an accumulation space reached the take threshold and offered the choice");
   assert.deepEqual(errors, []);
 });

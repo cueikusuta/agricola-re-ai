@@ -24,7 +24,7 @@ pub use acquirer::Purchase as AcquirerPurchase;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Game, Good, Player, Supply};
+use crate::model::{Game, Good, Player, Space, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 
 /// The free, optional round-start plow of a reserved field tile: A019
@@ -272,6 +272,15 @@ pub struct AnimalChoiceOption {
     pub cost: ResourceBundle,
 }
 
+/// One selectable accumulation space of
+/// [`RoundBoundaryOfferKind::AccumulationTake`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccumulationTakeOption {
+    pub space: Space,
+    pub good: Good,
+    pub amount: u32,
+}
+
 /// Supported round-boundary optional choice and action-grant channels.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -304,6 +313,13 @@ pub enum RoundBoundaryOfferKind {
     OptionalExchange {
         give: ResourceBundle,
         receive: ResourceBundle,
+    },
+    /// B089 馬手 (Groom): build one stable for `wood_cost` at `cell`.
+    StoneHouseStable { cell: usize, wood_cost: u32 },
+    /// B081 手引き車 (Handcart): take the offered resource from one
+    /// qualifying accumulation space.
+    AccumulationTake {
+        options: Vec<AccumulationTakeOption>,
     },
 }
 
@@ -349,6 +365,10 @@ pub enum RoundBoundaryResolution {
     },
     AcceptAcquirerPurchase {
         purchase: AcquirerPurchase,
+    },
+    BuildStoneHouseStable,
+    AcceptAccumulationTake {
+        space: Space,
     },
 }
 
@@ -513,6 +533,162 @@ pub(crate) fn start_opening_offers(
             optional: true,
         });
     }
+    // B070 新規購入 (New Purchase): at the start of every harvest round the
+    // owner may buy up to 1 grain (2 food) and 1 vegetable (4 food). Each
+    // affordable purchase is its own optional offer, so the printed "may"
+    // and the per-kind limit are both respected.
+    if crate::model::HARVEST_ROUNDS.contains(&game.public.round) {
+        for player in &game.public.players {
+            let Some(played_order) = player.played_cards.iter().position(|id| id == "B070")
+            else {
+                continue;
+            };
+            let Some(def) = game.card_set.definition("B070") else {
+                continue;
+            };
+            for effect in &def.effects {
+                let crate::cards::CardEffect::StartRoundBuyCropsIfHarvestRound { offers } = effect
+                else {
+                    continue;
+                };
+                for purchase in offers {
+                    if player.supply.get(Good::Food) < purchase.cost_food {
+                        continue;
+                    }
+                    let mut receive = ResourceBundle::default();
+                    match purchase.gain_good {
+                        Good::Grain => receive.grain = purchase.gain_amount,
+                        Good::Vegetable => receive.vegetable = purchase.gain_amount,
+                        _ => continue,
+                    }
+                    queue.enqueue(RoundBoundaryOffer {
+                        stage: RoundBoundaryStage::AfterRoundCardReveal,
+                        player: player.id,
+                        card_id: "B070".into(),
+                        played_order,
+                        kind: RoundBoundaryOfferKind::OptionalExchange {
+                            give: ResourceBundle {
+                                food: purchase.cost_food,
+                                ..ResourceBundle::default()
+                            },
+                            receive,
+                        },
+                        optional: true,
+                    });
+                }
+            }
+        }
+    }
+    // B081 手引き車 (Handcart): before each work phase the owner may take 1
+    // building resource from at most 1 accumulation space that meets the
+    // printed threshold (6/5/4/4 wood/clay/reed/stone). The offer lists the
+    // qualifying spaces; declining takes nothing.
+    for player in &game.public.players {
+        let Some(played_order) = player.played_cards.iter().position(|id| id == "B081") else {
+            continue;
+        };
+        let Some(def) = game.card_set.definition("B081") else {
+            continue;
+        };
+        for effect in &def.effects {
+            let crate::cards::CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
+                wood_min,
+                clay_min,
+                reed_min,
+                stone_min,
+                take_amount,
+            } = effect
+            else {
+                continue;
+            };
+            let thresholds = [
+                (Good::Wood, *wood_min),
+                (Good::Clay, *clay_min),
+                (Good::Reed, *reed_min),
+                (Good::Stone, *stone_min),
+            ];
+            let candidates = crate::space_accum::threshold_building_resource_candidates(
+                &game.public.accumulations,
+                &game.public.space_extra_goods,
+                game.config.players,
+                &thresholds,
+                *take_amount,
+            );
+            if candidates.is_empty() {
+                continue;
+            }
+            let best = crate::space_accum::select_threshold_building_resource_space(
+                &game.public.accumulations,
+                &game.public.space_extra_goods,
+                game.config.players,
+                &thresholds,
+                *take_amount,
+            );
+            let mut options: Vec<_> = candidates
+                .into_iter()
+                .map(|(space, good, amount)| AccumulationTakeOption {
+                    space,
+                    good,
+                    amount,
+                })
+                .collect();
+            if let Some((space, _, _)) = best {
+                if let Some(index) = options.iter().position(|option| option.space == space) {
+                    options.rotate_left(index);
+                }
+            }
+            queue.enqueue(RoundBoundaryOffer {
+                stage: RoundBoundaryStage::WorkPhaseStart,
+                player: player.id,
+                card_id: "B081".into(),
+                played_order,
+                kind: RoundBoundaryOfferKind::AccumulationTake { options },
+                optional: true,
+            });
+        }
+    }
+    // B089 馬手 (Groom): once the owner lives in a stone house, at the start
+    // of each round they may build exactly 1 stable for the printed wood
+    // cost at a legal site. Only affordable builds with a free site are
+    // offered.
+    for player in &game.public.players {
+        let Some(played_order) = player.played_cards.iter().position(|id| id == "B089") else {
+            continue;
+        };
+        let Some(def) = game.card_set.definition("B089") else {
+            continue;
+        };
+        for effect in &def.effects {
+            let crate::cards::CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } = effect
+            else {
+                continue;
+            };
+            if player.house != crate::model::House::Stone
+                || player.supply.get(Good::Wood) < *wood_cost
+            {
+                continue;
+            }
+            let Some(&cell) = crate::engine::free_stable_site_candidates(
+                player,
+                crate::cards::StablePlacementScope::AnySite,
+            )
+            .first()
+            else {
+                continue;
+            };
+            queue.enqueue(RoundBoundaryOffer {
+                stage: RoundBoundaryStage::WorkPhaseStart,
+                player: player.id,
+                card_id: "B089".into(),
+                played_order,
+                kind: RoundBoundaryOfferKind::StoneHouseStable {
+                    cell,
+                    wood_cost: *wood_cost,
+                },
+                optional: true,
+            });
+        }
+    }
     if !game.card_set.definition("E102").is_some_and(|card| {
         card.effects.iter().any(|effect| {
             matches!(
@@ -547,7 +723,7 @@ pub(crate) fn start_opening_offers(
 
 pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
     if !matches!(
-        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143")
+        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143" | "B070" | "B081" | "B089")
     ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
     {
         return None;
@@ -559,6 +735,12 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
         ("E102", RoundBoundaryOfferKind::AcquirerPurchase { .. })
             | ("E088", RoundBoundaryOfferKind::FenceMaster { .. })
             | ("C143", RoundBoundaryOfferKind::OptionalExchange { .. })
+            | ("B070", RoundBoundaryOfferKind::OptionalExchange { .. })
+            | ("B081", RoundBoundaryOfferKind::AccumulationTake { .. })
+            | (
+                "B089",
+                RoundBoundaryOfferKind::StoneHouseStable { .. }
+            )
     );
     (valid && offer.player == pending.player
         && matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == &offer.card_id))
@@ -586,6 +768,82 @@ pub(crate) fn resolve_opening_offer(
         }
         apply_offer_resolution(player, offer, &resolution)?;
         return Ok(());
+    }
+    if offer.card_id == "B070" {
+        let RoundBoundaryOfferKind::OptionalExchange { give, receive } = &offer.kind else {
+            return Err("invalid B070 offer".into());
+        };
+        let grain = receive.grain;
+        let food_cost = give.food;
+        let player = &mut game.public.players[offer.player];
+        if !player.played_cards.iter().any(|id| id == "B070") {
+            return Err("stale B070 purchase".into());
+        }
+        // An earlier accepted purchase of the same round can leave the
+        // later printed offer unaffordable; treat it as declined.
+        if matches!(&resolution, RoundBoundaryResolution::AcceptExchange)
+            && player.supply.get(Good::Food) < food_cost
+        {
+            return Ok(());
+        }
+        apply_offer_resolution(player, offer, &resolution)?;
+        if grain > 0 {
+            crate::card_events::settle_grain_receipt(
+                player,
+                &mut game.public.card_accumulations,
+                &mut game.public.card_uses_game,
+                game.public.round,
+                grain,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
+        return Ok(());
+    }
+    if offer.card_id == "B089" {
+        if !game.public.players[offer.player]
+            .played_cards
+            .iter()
+            .any(|id| id == "B089")
+        {
+            return Err("stale B089 build".into());
+        }
+        let player = &mut game.public.players[offer.player];
+        apply_offer_resolution(player, offer, &resolution)?;
+        return Ok(());
+    }
+    if offer.card_id == "B081" {
+        if !game.public.players[offer.player]
+            .played_cards
+            .iter()
+            .any(|id| id == "B081")
+        {
+            return Err("stale B081 take".into());
+        }
+        let RoundBoundaryOfferKind::AccumulationTake { options } = &offer.kind else {
+            return Err("invalid B081 offer".into());
+        };
+        match resolution {
+            RoundBoundaryResolution::Decline => return Ok(()),
+            RoundBoundaryResolution::AcceptAccumulationTake { space } => {
+                let Some(choice) = options.iter().find(|option| option.space == space) else {
+                    return Err("B081 take is not one of the offered spaces".into());
+                };
+                let players = game.config.players;
+                let mut supply = game.public.players[offer.player].supply.clone();
+                crate::space_accum::take_building_resource_from_accumulation_maps(
+                    &mut game.public.accumulations,
+                    &mut game.public.space_extra_goods,
+                    players,
+                    &mut supply,
+                    choice.space,
+                    choice.good,
+                    choice.amount,
+                )?;
+                game.public.players[offer.player].supply = supply;
+                return Ok(());
+            }
+            _ => return Err("invalid B081 take choice".into()),
+        }
     }
     let RoundBoundaryOfferKind::AcquirerPurchase { cost, options } = &offer.kind else {
         return Err("invalid E102 offer".into());
@@ -770,6 +1028,23 @@ pub fn apply_offer_resolution(
             }
             _ => Err("AcceptExchange does not match offer kind".to_string()),
         },
+        RoundBoundaryResolution::BuildStoneHouseStable => match &offer.kind {
+            RoundBoundaryOfferKind::StoneHouseStable { cell, wood_cost } => {
+                crate::engine::build_free_stable(player, *cell, *wood_cost)?;
+                Ok(RoundBoundaryResolutionRecord {
+                    stage: offer.stage,
+                    player: offer.player,
+                    card_id: offer.card_id.clone(),
+                    accepted: true,
+                    chosen_animal: None,
+                    granted_action_tag: None,
+                })
+            }
+            _ => Err("BuildStoneHouseStable does not match offer kind".to_string()),
+        },
+        RoundBoundaryResolution::AcceptAccumulationTake { .. } => {
+            Err("B081 requires the opening resolver".into())
+        }
     }
 }
 

@@ -3,16 +3,14 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, playOccupation, safe, setupOccupation, start,
+  driveUntil, finishHarvest, playOccupation, safe, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 const {readGame} = require("./support/verify-batch10.cjs");
 
-// Known gap: B089 prints "may build 1 stable for 1 wood" at the round start
-// in a stone house. The Web never offers that optional build; the engine
-// builds the stable automatically when the conditions hold.
+// B089 馬手: gains 1 wood on play, then in a stone house at each round start
+// the owner may build 1 stable for 1 wood. The Web offers that choice.
 test("B089: Groom gains 1 wood on play, then offers the optional stone-house stable in the browser", {
   timeout: 300000,
-  todo: "B089's optional stone-house stable build is applied automatically with decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B089", {wood: 8, clay: 4, reed: 8, stone: 6, food: 30});
   const ctx = await start(t, {
@@ -40,12 +38,36 @@ test("B089: Groom gains 1 wood on play, then offers the optional stone-house sta
   }
   const beforeRound = await readGame(ctx);
   const stablesBefore = beforeRound.public.players[0].farm.filter(cell => cell.stable).length;
-  const round = view.public.round;
-  view = await driveUntil(api, view, v => v.public.round > round && !v.decision, safe, 500);
+  let offered = false;
+  for (let step = 0; step < 500 && !offered; step++) {
+    if (view.harvest) {
+      view = await finishHarvest(api, view);
+      continue;
+    }
+    if (view.decision) {
+      assert.equal(view.decision.type, "b089_stable_build");
+      offered = true;
+      break;
+    }
+    if (view.public.finished) break;
+    const action = safe(view);
+    assert.ok(action, `no action at round ${view.public.round}`);
+    view = await api("/api/play", {space: action[0], detail: action[1]});
+  }
+  assert.ok(offered, "the printed optional stone-house stable build is offered as a choice");
+  const woodCost = view.decision.wood_cost;
+  const pending = await readGame(ctx);
+  assert.equal(pending.public.players[0].farm.filter(cell => cell.stable).length, stablesBefore,
+    "no stable is built automatically at the stone-house round start");
+  await ctx.reload();
+  assert.equal(await ctx.page.locator("#b089Build").isVisible(), true,
+    "the browser offers the optional stable build");
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#b089Build").click());
+  assert.equal(accepted.ok, true, accepted.text);
   const afterRound = await readGame(ctx);
   const stablesAfter = afterRound.public.players[0].farm.filter(cell => cell.stable).length;
-  assert.equal(stablesAfter, stablesBefore + 1,
-    "observed: a stable is built automatically at the stone-house round start");
-  assert.ok(view.decision, "the printed optional stone-house stable build must be offered as a choice");
+  assert.equal(stablesAfter, stablesBefore + 1, "exactly one stable is built");
+  assert.equal(afterRound.public.players[0].supply.wood,
+    pending.public.players[0].supply.wood - woodCost, "the printed wood cost is paid");
   assert.deepEqual(errors, []);
 });
