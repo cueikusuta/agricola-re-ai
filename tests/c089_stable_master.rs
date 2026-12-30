@@ -28,8 +28,8 @@
 //! `review.unresolved_fields`; these tests do not decide them.
 
 use agricola_re_ai::cards::card_set_for_game;
-use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Animal, Config, Game, Pasture, Space, Tile};
+use agricola_re_ai::engine::{Action, Detail, FreeAction, PastureOccupancy};
+use agricola_re_ai::model::{Animal, Config, Game, Pasture, RoundCard, Space, Tile};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
 const CARD: &str = "C089";
@@ -393,4 +393,270 @@ fn c089_four_animals_in_the_enhanced_stable_are_rejected() {
         game.validate().is_err(),
         "1 + stable_extra = 4 exceeds the capacity 3"
     );
+}
+
+/// Pass filler placements until it is seat 0's own turn: the rearrangement free
+/// action is taken in the owner's turn, not while the opponent is placing.
+fn pass_until_seat_zero(game: &mut Game) {
+    for _ in 0..12 {
+        if game.pending.is_none() && game.public.active_player == 0 {
+            return;
+        }
+        let space = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Forest,
+            Space::Grove,
+            Space::Copse,
+            Space::Hollow,
+            Space::GrainSeeds,
+            Space::TravelingPlayers,
+        ]
+        .into_iter()
+        .find(|space| game.available_spaces().contains(space))
+        .expect("a filler space stays legal");
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .expect("filler placement");
+    }
+    panic!("seat 0 must reach its own turn");
+}
+
+/// C089's capacity is reached through the ordinary free action: `stables` names
+/// the species in a cell and `stable_extras` the animals beyond the first, so
+/// the same cell appears in both lists. A refused rearrangement must leave the
+/// farm untouched.
+#[test]
+fn c089_a_real_rearrange_holds_three_in_one_unfenced_stable() {
+    let (mut game, first, second) = c089_with_two_stables();
+    pass_until_seat_zero(&mut game);
+    let pasture_id = game.public.players[0].pastures[0].id;
+    let rearrange = |stables: Vec<(usize, Animal)>, extras: Vec<(usize, u32)>| {
+        FreeAction::RearrangeAnimals {
+            pasture: vec![(pasture_id, None, 0)],
+            stables,
+            stable_extras: extras,
+            pet: None,
+            cards: Vec::new(),
+        }
+    };
+    game.apply_free(
+        0,
+        rearrange(vec![(second, Animal::Sheep)], vec![(second, 2)]),
+    )
+    .expect("three sheep may be gathered in one unfenced stable");
+    game.validate().expect("the rearranged farm is consistent");
+    {
+        let owner = &game.public.players[0];
+        assert_eq!(
+            owner.animal_count(Animal::Sheep),
+            3,
+            "the rearrangement keeps every sheep"
+        );
+        assert_eq!(owner.farm[first].stable_animal, None);
+        assert_eq!(owner.farm[first].stable_extra, 0);
+        assert_eq!(owner.farm[second].stable_animal, Some(Animal::Sheep));
+        assert_eq!(1 + owner.farm[second].stable_extra, 3);
+        assert_eq!(owner.pastures[0].quantity, 0);
+        assert_eq!(owner.pastures[0].animal, None);
+        assert_eq!(owner.c089_chosen_stable_cell(), Some(second));
+        assert_eq!(
+            owner.unfenced_stable_cell_capacity(first),
+            1,
+            "the other unfenced stable keeps the base capacity"
+        );
+    }
+    // Two enhanced stables at once stay illegal on the same entry point.
+    let before = game.save_json().expect("the state serializes");
+    let both = game.apply_free(
+        0,
+        rearrange(
+            vec![(first, Animal::Sheep), (second, Animal::Sheep)],
+            vec![(first, 1), (second, 1)],
+        ),
+    );
+    assert!(
+        both.as_ref()
+            .is_err_and(|error| error.contains("only one unfenced stable")),
+        "only one unfenced stable may hold extra animals: {both:?}"
+    );
+    assert_eq!(
+        game.save_json().expect("the state serializes"),
+        before,
+        "a refused rearrangement changes nothing"
+    );
+    // The accepted layout survives save → reload → replay.
+    let replayed = round_trip(&game);
+    replayed
+        .validate()
+        .expect("the reloaded farm is consistent");
+    assert_eq!(
+        replayed.public.players[0].c089_chosen_stable_cell(),
+        Some(second)
+    );
+}
+
+/// Seat 0 with three sheep in one unfenced stable, wood for fences, and
+/// `Fencing` pinned to the next round.
+fn c089_fencing_ready() -> (Game, usize, usize) {
+    let (mut game, first, second) = c089_with_two_stables();
+    {
+        let owner = &mut game.public.players[0];
+        owner.farm[first].stable_animal = Some(Animal::Sheep);
+        owner.farm[first].stable_extra = 2;
+        owner.farm[second].stable_animal = None;
+        owner.farm[second].stable_extra = 0;
+        owner.pastures[0].animal = None;
+        owner.pastures[0].quantity = 0;
+        owner.supply.wood = 12;
+    }
+    game.validate().expect("the fencing fixture is legal");
+    game.hidden_round_deck.retain(|card| *card != RoundCard::Fencing);
+    game.hidden_round_deck.push(RoundCard::Fencing);
+    for _ in 0..10 {
+        if game.public.round >= 2
+            && game.public.active_player == 0
+            && game.available_spaces().contains(&Space::Fencing)
+        {
+            return (game, first, second);
+        }
+        let space = [
+            Space::Forest,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Grove,
+            Space::Copse,
+            Space::Hollow,
+            Space::GrainSeeds,
+            Space::TravelingPlayers,
+        ]
+        .into_iter()
+        .find(|space| game.available_spaces().contains(space))
+        .expect("a filler space stays legal");
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .expect("filler placement");
+    }
+    panic!("Fencing must reach seat 0 in round 2");
+}
+
+/// Fencing a stable that holds three animals moves all three into the new
+/// pasture, clears the extra head count, and leaves the enhancement free for
+/// another unfenced stable.
+#[test]
+fn c089_fencing_the_three_animal_stable_moves_every_animal() {
+    let (mut game, first, second) = c089_fencing_ready();
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![first]],
+        },
+    })
+    .expect("a single-cell pasture around the loaded unfenced stable is legal");
+    game.validate()
+        .expect("the fenced farm stays consistent");
+    let pasture_id = {
+        let owner = &game.public.players[0];
+        assert_eq!(
+            owner.animal_count(Animal::Sheep),
+            3,
+            "fencing keeps every sheep"
+        );
+        let pasture = owner
+            .pastures
+            .iter()
+            .find(|pasture| pasture.cells.contains(&first))
+            .expect("the fenced cell joins a pasture");
+        assert_eq!(pasture.animal, Some(Animal::Sheep));
+        assert_eq!(pasture.quantity, 3, "all three sheep move together");
+        assert!(owner.farm[first].stable, "the stable stays in the pasture");
+        assert_eq!(owner.farm[first].stable_animal, None);
+        assert_eq!(
+            owner.farm[first].stable_extra, 0,
+            "the extra head count is cleared with the animals"
+        );
+        assert_eq!(owner.c089_enhanced_stable_cell(), None);
+        pasture.id
+    };
+    // The enhancement now belongs to the remaining unfenced stable.
+    pass_until_seat_zero(&mut game);
+    game.apply_free(
+        0,
+        FreeAction::RearrangeAnimals {
+            pasture: vec![(pasture_id, None, 0)],
+            stables: vec![(second, Animal::Sheep)],
+            stable_extras: vec![(second, 2)],
+            pet: None,
+            cards: Vec::new(),
+        },
+    )
+    .expect("three sheep may move into the remaining unfenced stable");
+    game.validate()
+        .expect("the re-housed farm is consistent");
+    assert_eq!(
+        game.public.players[0].c089_chosen_stable_cell(),
+        Some(second),
+        "the enhancement follows the animals"
+    );
+    let replayed = round_trip(&game);
+    replayed
+        .validate()
+        .expect("the reloaded farm is consistent");
+    assert_eq!(
+        replayed.public.players[0].c089_chosen_stable_cell(),
+        Some(second)
+    );
+}
+
+/// The explicit fencing path must carry every animal out of the stable; a short
+/// allocation is refused and the accepted one clears the extra head count.
+#[test]
+fn c089_explicit_fence_occupancy_carries_all_three_animals() {
+    let (mut short_game, first, _second) = c089_fencing_ready();
+    assert!(
+        short_game
+            .apply(Action {
+                space: Space::Fencing,
+                detail: Detail::FenceDetailed {
+                    pastures: vec![vec![first]],
+                    occupancy: vec![PastureOccupancy {
+                        animal: Some(Animal::Sheep),
+                        quantity: 1,
+                    }],
+                },
+            })
+            .is_err(),
+        "one animal may not be fenced away from the other two"
+    );
+    let (mut game, first, _second) = c089_fencing_ready();
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::FenceDetailed {
+            pastures: vec![vec![first]],
+            occupancy: vec![PastureOccupancy {
+                animal: Some(Animal::Sheep),
+                quantity: 3,
+            }],
+        },
+    })
+    .expect("the explicit allocation may carry all three sheep");
+    game.validate()
+        .expect("the explicitly fenced farm is consistent");
+    let owner = &game.public.players[0];
+    assert_eq!(owner.animal_count(Animal::Sheep), 3);
+    let pasture = owner
+        .pastures
+        .iter()
+        .find(|pasture| pasture.cells.contains(&first))
+        .expect("the fenced cell joins a pasture");
+    assert_eq!(pasture.quantity, 3);
+    assert_eq!(owner.farm[first].stable_extra, 0);
 }

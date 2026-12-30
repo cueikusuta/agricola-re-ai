@@ -182,6 +182,13 @@ async function rawPlay(page, data) {
   return {ok: response.ok(), status: response.status(), text: await response.text()};
 }
 
+/** The server's own public state, never the (possibly stale) browser copy. */
+async function serverPublic(page) {
+  const response = await page.request.get(new URL("/api/state", h.origin).href);
+  assert.ok(response.ok(), await response.text());
+  return JSON.stringify((await response.json()).public);
+}
+
 test("C089: the enhanced unfenced stable houses three of one type and refuses a fourth", {
   timeout: 180000,
 }, async t => {
@@ -219,8 +226,8 @@ test("C089: the enhanced unfenced stable houses three of one type and refuses a 
   assert.equal(1 + cell.stable_extra, 3, "three sheep of one type");
 
   // A fourth sheep and a second species are both refused: the Web request
-  // fails and the client state stays byte-identical.
-  const before = await page.evaluate(() => JSON.stringify(state.public));
+  // fails and the server state stays byte-identical.
+  const before = await serverPublic(page);
   if (current.legal.includes("animal_market")) {
     const fourth = await rawPlay(page, {
       space: "animal_market",
@@ -230,6 +237,7 @@ test("C089: the enhanced unfenced stable houses three of one type and refuses a 
       }},
     });
     assert.equal(fourth.ok, false, "a fourth sheep cannot enter the enhanced stable");
+    assert.equal(fourth.status, 400, `a fourth sheep is a client error: ${fourth.text}`);
     const mixed = await rawPlay(page, {
       space: "animal_market",
       detail: {Animals: {
@@ -238,7 +246,8 @@ test("C089: the enhanced unfenced stable houses three of one type and refuses a 
       }},
     });
     assert.equal(mixed.ok, false, "a second species cannot enter the same stable");
-    const after = await page.evaluate(() => JSON.stringify(state.public));
+    assert.equal(mixed.status, 400, `a second species is a client error: ${mixed.text}`);
+    const after = await serverPublic(page);
     assert.equal(after, before, "refused placements change nothing");
   } else {
     t.diagnostic("animal_market was unavailable this round; the negative placement stays engine-tested");
