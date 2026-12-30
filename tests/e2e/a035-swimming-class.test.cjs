@@ -89,6 +89,21 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   }
   assert.ok(readyForBoost(view),
     "reach a harvest round start with Meeting Place, Lessons and Fishing available");
+  // Probe D092's -2 bonus point cost on a non-Fishing action so A035 cannot
+  // offset it, then restore the exact fixture before the boost sequence.
+  const preCostProbe = (await api("/api/save", {})).save_text;
+  const probeAction = idleAction(view, ["fishing", "meeting_place", "lessons"]);
+  assert.ok(probeAction, "a non-Fishing action is available to probe D092's cost");
+  const probeBonus = view.public.players[0].bonus_points ?? 0;
+  let probe = await api("/api/play", {space: probeAction[0], detail: probeAction[1] ?? "None"});
+  assert.equal(probe.decision?.type, "a168_d092_growth",
+    "D092 follows a non-Fishing worker action");
+  assert.equal(probe.decision?.source_card, "D092");
+  probe = await api("/api/decision", {decision_id: probe.decision.decision_id, confirmed: true});
+  assert.equal(probe.public.players[0].bonus_points ?? 0, probeBonus - 2,
+    "D092 charges its 2 bonus point cost on acceptance independently of A035");
+  view = await loadSaveText(ctx, preCostProbe);
+  assert.ok(readyForBoost(view), "the pre-probe fixture restores the boost round");
   const boostRound = view.public.round;
   const quotaBefore = [...view.public.work_quota];
   view = await api("/api/play", {
@@ -192,9 +207,6 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.equal(grownResult.ok, true, grownResult.text);
   assert.equal(grownResult.view.decision, null);
   assert.ok(grownResult.view.harvest, "the final placement opens the harvest after D092 resolves");
-  const expectedBonus = beforeGrowth.bonus_points ?? 0;
-  assert.equal(grownResult.view.public.players[0].bonus_points ?? 0, expectedBonus - 2,
-    "D092 charges its 2 bonus point cost when the growth is accepted");
 
   const rejectedSave = await page.request.post(new URL("/api/save", BASE).href, {data: {}});
   assert.equal(rejectedSave.ok(), false,
@@ -207,6 +219,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.equal(grownHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
   const finished = grownHarvest.view;
   const finalPlayer = finished.public.players[0];
+  const expectedBonus = beforeGrowth.bonus_points ?? 0;
   assert.equal(finalPlayer.family, beforeGrowth.family + 1,
     "D092 created a newborn on the Fishing placement");
   assert.equal(finalPlayer.bonus_points ?? 0, expectedBonus,
