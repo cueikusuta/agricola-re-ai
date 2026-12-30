@@ -94,6 +94,6 @@
     "implementation_status": "tested",
     "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "Declining a Minor Improvement action while a room is free: may take Family Growth instead. web_test failed: D021 の「小さい進歩の代わりに家族を増やす」入力を Web の Meeting Place フォームが提供していない。"
+    "notes": "Declining a Minor Improvement action while a room is free: may take Family Growth instead."
   }
 }

@@ -103,6 +103,6 @@
     "implementation_status": "tested",
     "web_test_status": "failed",
     "simulator_test_status": "passed",
-    "notes": "After a clay accumulation space, may pay 1 clay to plow 1 field and return the clay there. web_test failed: 粘土坑の使用後の D019 任意選択（粘土1を払って畑1を耕す）が Web に提示されない。"
+    "notes": "After a clay accumulation space, may pay 1 clay to plow 1 field and return the clay there."
   }
 }
