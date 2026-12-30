@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, finishHarvest, playMinor, playOccupation, safe, setupOccupation, start,
+  driveUntil, finishHarvest, playMinor, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
 // B070 新規購入: stays face-up in its owner's played area and before each
@@ -43,7 +43,9 @@ test("B070: New Purchase stays in play and offers the optional harvest-round pur
       const price = gainKind === "grain" ? 2 : 4;
       assert.equal(view.decision.give.food, price);
       const foodBefore = view.public.players[0].supply.food;
-      await ctx.reload();
+      await saveReload(ctx, loaded => {
+        assert.equal(loaded.decision?.type, "b070_crop_purchase");
+      });
       assert.equal(await page.locator("#b070Buy").isVisible(), true,
         "the browser offers the optional purchase");
       const response = await ctx.uiPost("/api/decision", () => page.locator("#b070Buy").click());

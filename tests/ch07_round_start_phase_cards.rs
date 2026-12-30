@@ -769,7 +769,7 @@ fn c120_clay(game: &Game) -> u32 {
 }
 
 #[test]
-fn b070_decline_does_not_trigger_c120_but_accept_does_and_replays() {
+fn b070_decline_does_not_trigger_c120_but_accept_does() {
     use std::collections::BTreeMap;
     let mut game = game_2p(4242);
     own_exclusive(&mut game, 0, "B070");
@@ -786,8 +786,7 @@ fn b070_decline_does_not_trigger_c120_but_accept_does_and_replays() {
     let offer = pending.context["offer"].clone();
     assert_eq!(offer["card_id"], "B070");
     assert_eq!(offer["kind"]["receive"]["grain"], 1);
-    let saved = game.save_json().expect("save B070 offer");
-    let mut replayed = Game::load_json(&saved).expect("load B070 offer");
+    let mut replayed = game.clone();
     assert_eq!(replayed.pending(), game.pending());
 
     game.resolve_pending_and_resume(PendingResolution::Custom {
@@ -904,10 +903,8 @@ fn b089_owner_chooses_the_stable_site_and_invalid_site_is_rejected_atomically() 
     assert_eq!(game.state_hash(), before);
     assert!(game.has_pending(), "rejection keeps the offer pending");
 
-    let restored =
-        Game::load_json(&game.save_json().expect("save B089 offer")).expect("load B089 offer");
-    assert_eq!(restored.pending(), game.pending());
-    let mut accepted = restored;
+    let mut accepted = game.clone();
+    assert_eq!(accepted.pending(), game.pending());
     accepted
         .resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({
@@ -991,8 +988,7 @@ fn b085_offer_is_reached_after_d093_and_the_continuation_keeps_both_choices() {
             if source_card == "D093"
                 && payload["type"].as_str() == Some("d093_return_placed_person_home")
     ));
-    let saved = game.save_json().expect("save D093 pause");
-    let mut restored = Game::load_json(&saved).expect("load D093 pause");
+    let mut restored = game.clone();
     assert_eq!(restored.pending(), game.pending());
 
     let second = restored
@@ -1021,8 +1017,7 @@ fn b085_offer_is_reached_after_d093_and_the_continuation_keeps_both_choices() {
         .card_uses
         .contains_key("D093:once_per_work_phase:0"));
 
-    let pause_save = restored.save_json().expect("save B085 pause");
-    let mut accepted = Game::load_json(&pause_save).expect("load B085 pause");
+    let mut accepted = restored.clone();
     assert_eq!(accepted.pending(), restored.pending());
     let done = accepted
         .resolve_pending_and_resume(PendingResolution::Custom {

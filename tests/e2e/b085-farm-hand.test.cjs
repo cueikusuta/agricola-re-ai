@@ -59,7 +59,9 @@ test("B085: Farm Hand offers the optional centre stable after building a stable 
     "the ordinary stable is built");
   assert.ok(!(pending.public.players[0].card_housing_latches ?? []).includes("B085"),
     "the centre stable is not applied automatically");
-  await ctx.reload();
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.decision?.type, "b085_center_stable");
+  });
   assert.equal(await ctx.page.locator("#b085Accept").isVisible(), true,
     "the browser offers the optional centre stable");
   const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#b085Accept").click());

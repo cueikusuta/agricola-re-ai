@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, finishHarvest, playOccupation, safe, setupOccupation, start,
+  driveUntil, finishHarvest, playOccupation, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 const {readGame} = require("./support/verify-batch10.cjs");
 
@@ -63,7 +63,9 @@ test("B089: Groom gains 1 wood on play, then offers the optional stone-house sta
   const pending = await readGame(ctx);
   assert.equal(pending.public.players[0].farm.filter(cell => cell.stable).length, stablesBefore,
     "no stable is built automatically at the stone-house round start");
-  await ctx.reload();
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.decision?.type, "b089_stable_build");
+  });
   assert.equal(await ctx.page.locator(`#b089Build_${chosen}`).isVisible(), true,
     "the browser offers the optional stable build on each legal site");
   const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator(`#b089Build_${chosen}`).click());
