@@ -230,7 +230,8 @@ test("E145: played in round 8 or later has no doubling effect", {
   assert.equal(owner.supply.clay, 3, "round 8+ clay is not doubled");
   assert.equal(owner.supply.reed, 2, "round 8+ reed is not doubled");
   assert.equal(owner.supply.wood, confirmBefore[0].wood, "late play costs nothing");
-  assert.equal(owner.supply.food, confirmBefore[0].food, "late play grants no food");
+  assert.equal(owner.supply.food, confirmBefore[0].food - 1,
+    "late play pays only the 1-food Lessons fee and grants no food");
   assert.ok(owner.played_cards.includes("E145"), "late play still completes into the played area");
 
   const preSave = await (await page.request.get(new URL("/api/state", page.url()).href)).json();
