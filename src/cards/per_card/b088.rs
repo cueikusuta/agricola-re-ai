@@ -1378,8 +1378,28 @@ pub(crate) mod tests {
                     Transition::Paused(_)
                 ));
             }
+            // On ordinary PostWork Lessons, ChooseTriggerOrder over [B016, D081]
+            // without A037 currently runs with pause_permitted=false (existing
+            // main contract tested in renovation_followup_tests.rs:612-622), so
+            // D081 fires exactly once and B016's optional stable is declined.
+            let pending = game.pending().expect("ChooseTriggerOrder on Lessons").clone();
+            let PendingKind::ChooseTriggerOrder { site, triggers, .. } = &pending.kind else {
+                panic!("expected ChooseTriggerOrder, got {:?}", pending.kind);
+            };
+            assert_eq!(*site, crate::registry::EventKind::ClayConstruction);
+            assert_eq!(triggers.len(), 2);
+            let index = |id: &str| {
+                triggers
+                    .iter()
+                    .position(|(card, _, _)| card == id)
+                    .unwrap_or_else(|| panic!("{id} missing from triggers: {triggers:?}"))
+            };
+            let order = vec![index("B016"), index("D081")];
             assert_eq!(
-                resolve_d081_b016_order(&mut game, false, Some(2)),
+                game.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: order,
+                })
+                .unwrap(),
                 Transition::Completed
             );
             let owner = &game.public.players[0];
@@ -1389,7 +1409,10 @@ pub(crate) mod tests {
                 stone_before + 1,
                 "D081 must fire once, never twice, on normal Lessons"
             );
-            assert!(owner.farm[2].stable);
+            assert!(
+                owner.farm.iter().all(|c| !c.stable),
+                "PostWork chosen-order without A037 declines B016 per existing main contract"
+            );
             assert_eq!(
                 owner.supply.get(Good::Wood),
                 wood_before - if build_fences { 6 } else { 0 }
