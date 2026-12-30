@@ -227,6 +227,67 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let improvement_count_before = players[player].improvements.len();
+    // B109 紙すき (Paper Maker): non-worker occupation plays (for example
+    // Night-School Student's deferred play) keep the established post-play
+    // offer. Direct Lessons/ExtraLessons plays are handled before payment by
+    // the BeforeWork continuation so the printed "right before playing an
+    // occupation" timing is exact there.
+    if pending.is_none()
+        && !matches!(played_on_space, Some(Space::Lessons | Space::ExtraLessons))
+        && card_set
+            .definition(new_card_id)
+            .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+    {
+        let occ_before = players[player]
+            .played_cards
+            .iter()
+            .filter(|id| {
+                id.as_str() != new_card_id
+                    && card_set
+                        .definition(id)
+                        .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+            })
+            .count();
+        if occ_before > 0 {
+            'b109_scan: for id in &players[player].played_cards {
+                if id.as_str() == new_card_id {
+                    continue;
+                }
+                if let Some(def) = card_set.definition(id) {
+                    for effect in &def.effects {
+                        if let CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                            give,
+                            give_amount,
+                            food_per_occupation,
+                        } = effect
+                        {
+                            if players[player].supply.get(*give) >= *give_amount {
+                                *pending = Some(PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::Custom {
+                                        source_card: id.clone(),
+                                        payload: serde_json::json!({
+                                            "type": "after_worker_optional",
+                                            "card": "B109",
+                                            "action": "optional_food_per_occupation",
+                                            "cost_good": give,
+                                            "cost_amount": give_amount,
+                                            "food_gain": (occ_before as u32)
+                                                .saturating_mul(*food_per_occupation),
+                                        }),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({}),
+                                ));
+                                break 'b109_scan;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // E167 酪農家 (Dairy Crier): on play, every player (including the
     // owner) independently chooses one gain option
     // (`decision_owner: affected_player`). The play executor cannot pause

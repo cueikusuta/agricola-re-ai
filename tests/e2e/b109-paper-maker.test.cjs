@@ -35,6 +35,7 @@ test("B109: Paper Maker offers to pay 1 wood for 1 food per occupation when anot
   view = await playOccupation(ctx, "B117");
   assert.ok(view.decision, "the B109 optional pay-wood offer must be presented before the occupation is played");
   assert.equal(view.decision.source_card, "B109");
+  assert.equal(view.decision.food_gain, 2, "B109 counts E2E_SETUP_B109 and B109 before B117 is played");
   assert.ok(!view.public.players[0].played_cards.includes("B117"),
     "B117 must wait until the B109 pre-play choice is answered");
   assert.equal(view.public.players[0].supply.wood, woodBefore,
@@ -45,7 +46,7 @@ test("B109: Paper Maker offers to pay 1 wood for 1 food per occupation when anot
     "the occupation is played after the B109 choice");
   assert.equal(accepted.view.public.players[0].supply.wood, woodBefore,
     "B109 pays 1 wood before B117 adds 1 wood on play");
-  assert.equal(accepted.view.public.players[0].supply.food, foodBefore + 2,
-    "B109 gains 1 food per occupation already in play (E2E_SETUP_B109 and B109)");
+  assert.equal(accepted.view.public.players[0].supply.food, foodBefore + 1,
+    "Lessons costs 1 food, while B109 gains 2 food for the two occupations already in play");
   assert.deepEqual(errors, []);
 });
