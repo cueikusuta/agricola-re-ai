@@ -7544,9 +7544,9 @@ impl Session {
                             "type":"b081_accumulation_take", "player":0, "source_card":source_card,
                             "decision_id":pending.id, "options":options,
                         }),
-                        Some(RoundBoundaryOfferKind::StoneHouseStable { cell, wood_cost }) => json!({
+                        Some(RoundBoundaryOfferKind::StoneHouseStable { cells, wood_cost }) => json!({
                             "type":"b089_stable_build", "player":0, "source_card":source_card,
-                            "decision_id":pending.id, "wood_cost":wood_cost, "cell":cell,
+                            "decision_id":pending.id, "wood_cost":wood_cost, "cells":cells,
                         }),
                         _ => json!({"type":"unsupported"}),
                     }
@@ -11891,14 +11891,15 @@ impl Session {
                     RoundBoundaryResolution::AcceptAccumulationTake { space }
                 }
             } else if offer.card_id == "B089" {
-                let build = input
-                    .get("b089_build")
-                    .and_then(Value::as_bool)
-                    .ok_or("厩を建てるか、辞退してください。")?;
-                if build {
-                    RoundBoundaryResolution::BuildStoneHouseStable
-                } else {
+                let cell = input
+                    .get("b089_cell")
+                    .ok_or("厩を建てる土地を選ぶか、辞退してください。")?;
+                if cell.is_null() {
                     RoundBoundaryResolution::Decline
+                } else {
+                    let cell: usize = serde_json::from_value(cell.clone())
+                        .map_err(|_| "提示された土地を選んでください。")?;
+                    RoundBoundaryResolution::BuildStoneHouseStable { cell }
                 }
             } else if offer.card_id == "E088" {
                 fence_master_answer(input)?

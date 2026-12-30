@@ -314,9 +314,10 @@ pub enum RoundBoundaryOfferKind {
         give: ResourceBundle,
         receive: ResourceBundle,
     },
-    /// B089 馬手 (Groom): build one stable for `wood_cost` at `cell`.
+    /// B089 馬手 (Groom): build one stable for `wood_cost` at any offered
+    /// free stable site.
     StoneHouseStable {
-        cell: usize,
+        cells: Vec<usize>,
         wood_cost: u32,
     },
     /// B081 手引き車 (Handcart): take the offered resource from one
@@ -369,7 +370,9 @@ pub enum RoundBoundaryResolution {
     AcceptAcquirerPurchase {
         purchase: AcquirerPurchase,
     },
-    BuildStoneHouseStable,
+    BuildStoneHouseStable {
+        cell: usize,
+    },
     AcceptAccumulationTake {
         space: Space,
     },
@@ -670,20 +673,20 @@ pub(crate) fn start_opening_offers(
             {
                 continue;
             }
-            let Some(&cell) = crate::engine::free_stable_site_candidates(
+            let cells = crate::engine::free_stable_site_candidates(
                 player,
                 crate::cards::StablePlacementScope::AnySite,
-            )
-            .first() else {
+            );
+            if cells.is_empty() {
                 continue;
-            };
+            }
             queue.enqueue(RoundBoundaryOffer {
                 stage: RoundBoundaryStage::WorkPhaseStart,
                 player: player.id,
                 card_id: "B089".into(),
                 played_order,
                 kind: RoundBoundaryOfferKind::StoneHouseStable {
-                    cell,
+                    cells,
                     wood_cost: *wood_cost,
                 },
                 optional: true,
@@ -773,21 +776,21 @@ pub(crate) fn resolve_opening_offer(
         };
         let grain = receive.grain;
         let food_cost = give.food;
-        let player = &mut game.public.players[offer.player];
-        // An earlier accepted purchase of the same round can leave the
-        // later printed offer unaffordable; treat it as declined.
-        if matches!(&resolution, RoundBoundaryResolution::AcceptExchange)
-            && player.supply.get(Good::Food) < food_cost
-        {
-            return Ok(());
-        }
-        apply_offer_resolution(player, offer, &resolution)?;
-        if grain > 0 {
-            crate::card_events::settle_grain_receipt(
-                player,
-                &mut game.public.card_accumulations,
-                &mut game.public.card_uses_game,
-                game.public.round,
+        let accepted = {
+            let player = &mut game.public.players[offer.player];
+            // An earlier accepted purchase of the same round can leave the
+            // later printed offer unaffordable; treat it as declined.
+            if matches!(&resolution, RoundBoundaryResolution::AcceptExchange)
+                && player.supply.get(Good::Food) < food_cost
+            {
+                return Ok(());
+            }
+            apply_offer_resolution(player, offer, &resolution)?.accepted
+        };
+        if accepted && grain > 0 {
+            crate::card_events::settle_game_grain_receipt(
+                game,
+                offer.player,
                 grain,
                 crate::trigger_phase::GainSource::CardEffect,
             )?;
@@ -1023,8 +1026,10 @@ pub fn apply_offer_resolution(
             }
             _ => Err("AcceptExchange does not match offer kind".to_string()),
         },
-        RoundBoundaryResolution::BuildStoneHouseStable => match &offer.kind {
-            RoundBoundaryOfferKind::StoneHouseStable { cell, wood_cost } => {
+        RoundBoundaryResolution::BuildStoneHouseStable { cell } => match &offer.kind {
+            RoundBoundaryOfferKind::StoneHouseStable { cells, wood_cost }
+                if cells.contains(cell) =>
+            {
                 crate::engine::build_free_stable(player, *cell, *wood_cost)?;
                 Ok(RoundBoundaryResolutionRecord {
                     stage: offer.stage,
@@ -1034,6 +1039,9 @@ pub fn apply_offer_resolution(
                     chosen_animal: None,
                     granted_action_tag: None,
                 })
+            }
+            RoundBoundaryOfferKind::StoneHouseStable { .. } => {
+                Err("BuildStoneHouseStable site is not offered".to_string())
             }
             _ => Err("BuildStoneHouseStable does not match offer kind".to_string()),
         },

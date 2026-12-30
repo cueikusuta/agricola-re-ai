@@ -1718,9 +1718,20 @@ impl PendingDecision {
                     })
                 }
                 "B089" => {
-                    return Some(PendingResolution::Custom {
-                        payload: serde_json::json!({ "choice": "build_stone_house_stable" }),
-                    })
+                    if let crate::round_boundary::RoundBoundaryOfferKind::StoneHouseStable {
+                        cells,
+                        ..
+                    } = &offer.kind
+                    {
+                        if let Some(cell) = cells.first() {
+                            return Some(PendingResolution::Custom {
+                                payload: serde_json::json!({
+                                    "choice": "build_stone_house_stable",
+                                    "cell": cell,
+                                }),
+                            });
+                        }
+                    }
                 }
                 "B081" => {
                     if let crate::round_boundary::RoundBoundaryOfferKind::AccumulationTake {

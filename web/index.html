@@ -1803,11 +1803,15 @@ if(decision.type==="sow_one_field"){
   $("actions").append(decline);
  }else if(decision.type==="b089_stable_build"){
   $("notice").textContent=`馬手：木材${decision.wood_cost}を払って厩を1軒建てられます。`;
-  for(const [id,label,build] of [["b089Build","厩を建てる",true],["b089Decline","辞退する",false]]){
-   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b089_build:build});
+  for(const cell of decision.cells||[]){
+   const b=document.createElement("button");b.type="button";b.id=`b089Build_${cell}`;
+   b.textContent=`畑${cell+1}に厩を建てる`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b089_cell:cell});
    $("actions").append(b);
   }
+  const decline=document.createElement("button");decline.type="button";decline.id="b089Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b089_cell:null});
+  $("actions").append(decline);
  }else if(decision.type==="e027_after_harvest_food_deposit"){
   $("notice").textContent="貯金箱：食料1をこのカードの上に置くことができます。";
   for(const [id,label,deposit] of [["e027Deposit","食料1を置く",true],["e027Decline","辞退する",false]]){

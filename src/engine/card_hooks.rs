@@ -1642,6 +1642,26 @@ impl Game {
                     ));
                 }
             }
+            // B085 作手 (Farm Hand): after the Build Stables action builds a
+            // stable while four fields stand in a 2x2, offer the printed
+            // optional centre stable (once per game). It stays last so the
+            // established FinishPlacement offers keep their priority, and the
+            // resumed tail re-checks it after an earlier offer resolves. The
+            // marker stops a declined or accepted offer from reopening there.
+            let b085_marker = format!("B085:center_stable_offer:{player}");
+            if !self.public.card_uses.contains_key(&b085_marker) {
+                if let Some(mut offer) = self.b085_center_stable_offer(player, action) {
+                    self.public.card_uses.insert(b085_marker, 1);
+                    if !order_is_interactive {
+                        offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                            serde_json::Value::Bool(true);
+                    }
+                    return Ok((
+                        Transition::Paused(Box::new(offer)),
+                        Some(crate::pending::ChainStep::FinishPlacement),
+                    ));
+                }
+            }
         }
         // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions

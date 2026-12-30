@@ -56,17 +56,25 @@ test("B089: Groom gains 1 wood on play, then offers the optional stone-house sta
   }
   assert.ok(offered, "the printed optional stone-house stable build is offered as a choice");
   const woodCost = view.decision.wood_cost;
+  const cells = view.decision.cells;
+  assert.ok(Array.isArray(cells) && cells.length >= 2,
+    "the browser lists the legal stable sites");
+  const chosen = cells[cells.length - 1];
   const pending = await readGame(ctx);
   assert.equal(pending.public.players[0].farm.filter(cell => cell.stable).length, stablesBefore,
     "no stable is built automatically at the stone-house round start");
   await ctx.reload();
-  assert.equal(await ctx.page.locator("#b089Build").isVisible(), true,
-    "the browser offers the optional stable build");
-  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator("#b089Build").click());
+  assert.equal(await ctx.page.locator(`#b089Build_${chosen}`).isVisible(), true,
+    "the browser offers the optional stable build on each legal site");
+  const accepted = await ctx.uiPost("/api/decision", () => ctx.page.locator(`#b089Build_${chosen}`).click());
   assert.equal(accepted.ok, true, accepted.text);
   const afterRound = await readGame(ctx);
   const stablesAfter = afterRound.public.players[0].farm.filter(cell => cell.stable).length;
   assert.equal(stablesAfter, stablesBefore + 1, "exactly one stable is built");
+  assert.equal(afterRound.public.players[0].farm[chosen].stable, true,
+    "the chosen site receives the stable");
+  assert.equal(afterRound.public.players[0].farm[cells[0]].stable, false,
+    "the other offered site stays free");
   assert.equal(afterRound.public.players[0].supply.wood,
     pending.public.players[0].supply.wood - woodCost, "the printed wood cost is paid");
   assert.deepEqual(errors, []);
