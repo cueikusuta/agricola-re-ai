@@ -1727,7 +1727,7 @@ pub(crate) mod tests {
 
         let opponent = 1 - owner;
         let mut set = crate::cards::card_set_for_game(2, true);
-        if registered {
+        if registered && set.definition("E064").is_none() {
             set.definitions
                 .push(crate::cards::card_definition("E064").unwrap());
         }

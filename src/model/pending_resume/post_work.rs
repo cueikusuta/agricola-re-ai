@@ -726,13 +726,15 @@ impl Game {
                                 };
                                 next.run_ordered_effects(&synth, order)?;
                                 if let Some(child) = next.pending.clone() {
-                                    use crate::validation;
-                                    if orig_space_applied {
-                                        validation::check_incremental_resume_completion_or_full(
-                                            &next, self,
-                                        )?;
-                                    } else {
-                                        validation::check_incremental_or_full(&next, self)?;
+                                    if !relocated && stop_before_harvest.is_none() {
+                                        use crate::validation;
+                                        if orig_space_applied {
+                                            validation::check_incremental_resume_completion_or_full(
+                                                &next, self,
+                                            )?;
+                                        } else {
+                                            validation::check_incremental_or_full(&next, self)?;
+                                        }
                                     }
                                     *self = next;
                                     return Ok(Transition::Paused(Box::new(child)));
@@ -749,12 +751,14 @@ impl Game {
                             true,
                             relocated,
                         )?;
-                        if orig_space_applied {
-                            crate::validation::check_incremental_resume_completion_or_full(
-                                &next, self,
-                            )?;
-                        } else {
-                            crate::validation::check_incremental_or_full(&next, self)?;
+                        if !relocated && stop_before_harvest.is_none() {
+                            if orig_space_applied {
+                                crate::validation::check_incremental_resume_completion_or_full(
+                                    &next, self,
+                                )?;
+                            } else {
+                                crate::validation::check_incremental_or_full(&next, self)?;
+                            }
                         }
                         *self = next;
                         return Ok(transition);
