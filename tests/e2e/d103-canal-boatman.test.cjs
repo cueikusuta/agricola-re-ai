@@ -8,7 +8,6 @@ const {
 
 test("D103: Canal Boatman offers the optional 1-food person-on-card reward after Fishing", {
   timeout: 300000,
-  todo: "漁または葦原使用後の任意1食料で人物を置く D103 offer が Web に提示されない（after_worker_optional の許可リスト外）",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D103");
   const ctx = await start(t, {

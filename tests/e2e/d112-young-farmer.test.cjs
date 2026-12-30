@@ -3,12 +3,11 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, filler, playOccupation, setupOccupation, saveReload, start,
+  driveUntil, filler, isField, playOccupation, setupOccupation, saveReload, start,
 } = require("./support/verify-batch20.cjs");
 
 test("D112: Young Farmer gains 1 grain after Major Improvement and offers a Sow action", {
   timeout: 300000,
-  todo: "大進歩使用後の任意の種まきアクションが Web に提示されない（小麦1加算は反映されるが decision null）",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_D112", {
     food: 25, wood: 10, clay: 10, reed: 10, stone: 10, grain: 3, vegetable: 2,
@@ -48,7 +47,12 @@ test("D112: Young Farmer gains 1 grain after Major Improvement and offers a Sow 
   const labels = await page.locator("#actions button").allTextContents();
   const sow = page.locator("#actions button", {hasText: "種をまく"});
   assert.ok(await sow.count() > 0, `a Sow button is offered (buttons: ${labels.join(", ")})`);
-  const resolved = await ctx.uiPost("/api/decision", () => sow.first().click());
+  await sow.first().click();
+  await page.waitForSelector("#editor[open]");
+  const fieldCell = after.farm.findIndex(isField);
+  assert.ok(fieldCell >= 0, "a plowed field is ready to sow");
+  await page.locator("#plants").fill(`${fieldCell}:小麦`);
+  const resolved = await ctx.uiPost("/api/decision", () => page.locator("#confirm").click());
   assert.equal(resolved.ok, true, resolved.text);
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("D112"));

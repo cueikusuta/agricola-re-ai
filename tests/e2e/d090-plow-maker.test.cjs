@@ -8,7 +8,6 @@ const {
 
 test("D090: Plow Maker offers an optional 1-food extra plow after using Farmland", {
   timeout: 300000,
-  todo: "農地使用後の任意追加耕作（食料1）が選択肢として表示されず、decision null のまま自動適用される",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D090");
   const ctx = await start(t, {

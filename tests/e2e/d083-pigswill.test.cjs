@@ -3,12 +3,11 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  animalCount, driveUntil, filler, playMinor, playOccupation, richSetup, saveReload, start,
+  animalCount, driveUntil, filler, playOccupation, richSetup, saveReload, start,
 } = require("./support/verify-batch20.cjs");
 
 test("D083: Pigswill is paid with 2 food or 1 grain and grants 1 boar after Fencing", {
   timeout: 300000,
-  todo: "Web の小改善支払い選択 UI に D083 が無く、PlayMinor が「card requires a choice: use PlayMinorChoice」で拒否される",
 }, async t => {
   const setup = richSetup("E2E_SETUP_D083");
   const ctx = await start(t, {
@@ -28,7 +27,13 @@ test("D083: Pigswill is paid with 2 food or 1 grain and grants 1 boar after Fenc
       v.hand.includes("D083") && !v.decision && !v.harvest,
     choose, 400);
   const before = view.public.players[0];
-  view = await playMinor(ctx, "D083");
+  await ctx.reload();
+  await ctx.openSpace("meeting_place");
+  await ctx.page.locator("#minor").selectOption("D083");
+  await ctx.page.locator("#coopPayment").selectOption("0");
+  const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  assert.equal(played.ok, true, played.text);
+  view = played.view;
   const after = view.public.players[0];
   assert.ok(after.played_cards.includes("D083"));
   const paidFood = before.supply.food - after.supply.food;

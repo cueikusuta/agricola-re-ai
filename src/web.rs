@@ -88,6 +88,18 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
             }
         }
     }
+    // D084 飼料ペレット (Feed Pellets): each feeding phase the owner may
+    // turn 1 vegetable into 1 animal of an already-owned type that can be
+    // placed. Only the legal animal types are offered.
+    if !player.c108_next_harvest_skip.armed
+        && player.played_cards.iter().any(|id| id == "D084")
+        && player.supply.vegetable >= 1
+    {
+        let animals = crate::harvest::d084_placeable_animals(player);
+        if !animals.is_empty() {
+            view["d084_animals"] = json!(animals);
+        }
+    }
     // C105 かご運び (Basket Carrier): once per harvest, 2 food buys
     // 1 wood + 1 reed + 1 grain. Offered only while the owner can pay.
     if player.played_cards.iter().any(|id| id == "C105")
@@ -380,6 +392,7 @@ enum PendingHarvest {
     A073Sow {
         action: Action,
         id: Option<u64>,
+        source_card: String,
     },
     CubeCutter(CubeCutterHarvest),
     Feeding(HarvestWork),
@@ -1033,7 +1046,7 @@ impl HarvestWork {
                             || matches!(
                                 &p.kind,
                                 PendingKind::PlowFields { source_card, .. }
-                                    if matches!(source_card.as_str(), "A091" | "B091")
+                                    if matches!(source_card.as_str(), "A091" | "B091" | "D090")
                             )
                             || a137_take_other_accumulation_offer(p, p.id).is_some()
                             || a147_animal_purchase_offer(&projected, p.id).is_some()
@@ -2042,7 +2055,7 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| {
         a096_entry(p).is_some()
             || p.is_a092_adopt_newborn_offer()
-            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091"))
+            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D090"))
             || matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A086")
             || matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108")
     }) {
@@ -4392,6 +4405,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C082", "optional_multi_exchange")
             | ("C168", "c168_day_laborer_animals")
             | ("D138", "animal_space_leave_one")
+            | ("D103", "place_person_on_card_for_resources")
     ) {
         return None;
     }
@@ -4428,6 +4442,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "gain_bonus_points": payload.get("gain_bonus_points"),
         "is_extra_good": payload.get("is_extra_good"),
         "plow_fields": payload.get("plow_fields"),
+        "cost_food": payload.get("cost_food"),
+        "reward_options": payload.get("reward_options"),
     }))
 }
 
@@ -4473,6 +4489,21 @@ fn after_worker_optional_answer(
                 "space": offer["default_space"],
                 "good": offer["default_good"],
             }),
+        });
+    }
+    if offer["source_card"] == "D103" {
+        let reward = input
+            .get("reward")
+            .and_then(Value::as_str)
+            .ok_or("D103 の報酬を選んでください。")?;
+        let offered = offer["reward_options"]
+            .as_array()
+            .is_some_and(|options| options.iter().any(|option| option == reward));
+        if !offered {
+            return Err("提示された報酬を選んでください。".into());
+        }
+        return Ok(PendingResolution::Custom {
+            payload: json!({"confirmed": true, "reward": reward}),
         });
     }
     Ok(PendingResolution::Custom {
@@ -4993,7 +5024,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091") {
+        if matches!(source_card.as_str(), "A091" | "B091" | "D090") {
             return Some(json!({
                 "type": "farmland_plow",
                 "player": 0,
@@ -5215,7 +5246,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091") {
+        if matches!(source_card.as_str(), "A091" | "B091" | "D090") {
             return Some(json!({
                 "type": "farmland_plow",
                 "decision_id": id,
@@ -6417,7 +6448,7 @@ pub(crate) fn finish_web_followups(
                 && matches!(
                     &pending.kind,
                     PendingKind::PlowFields { source_card, .. }
-                        if matches!(source_card.as_str(), "A091" | "B091")
+                        if matches!(source_card.as_str(), "A091" | "B091" | "D090")
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
             || (pending.player == 0
@@ -7189,7 +7220,7 @@ fn a073_sow(pending: &crate::pending::PendingDecision, player: usize) -> bool {
         action: crate::turn_flow_ops::GrantedActionKind::Sow,
         optional: true,
         ..
-    } if source_card == "A073")
+    } if matches!(source_card.as_str(), "A073" | "D112"))
 }
 
 fn a073_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
@@ -7212,8 +7243,8 @@ fn a073_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     Ok(PendingResolution::GrantedAction { detail })
 }
 
-fn a073_view(id: u64) -> Value {
-    json!({"type":"a073_sow", "player":0, "source_card":"A073", "decision_id":id})
+fn a073_view(id: u64, source_card: &str) -> Value {
+    json!({"type":"a073_sow", "player":0, "source_card":source_card, "decision_id":id})
 }
 
 fn web_furrows_decision(decision_id: u64, options: &[Plant]) -> Value {
@@ -8662,7 +8693,9 @@ impl Session {
         let decision = match &self.pending {
             Some(PendingHarvest::PaidPlow(offer))=>offer.view(),
             Some(PendingHarvest::MushroomSequence(stage)) => stage.view(),
-            Some(PendingHarvest::A073Sow { id, .. }) => id.map(a073_view),
+            Some(PendingHarvest::A073Sow { id, source_card, .. }) => {
+                id.map(|id| a073_view(id, source_card))
+            }
             Some(PendingHarvest::PostWorkSequence { game, offer_id, .. }) => offer_id.and_then(|id| post_work_sequence_offer(game, id)),
             Some(PendingHarvest::WaresSalesmanHarvest { offer, id, .. }) => Some(json!({
                 "type":"wares_salesman","source_card":"E144","decision_id":id,
@@ -9006,7 +9039,7 @@ impl Session {
                     cost,
                     ..
                 } if pending.player == 0
-                    && matches!(source_card.as_str(), "A091" | "B091" | "D020") =>
+                    && matches!(source_card.as_str(), "A091" | "B091" | "D020" | "D090") =>
                 {
                     json!({
                         "type": "farmland_plow",
@@ -9567,7 +9600,13 @@ impl Session {
                     "source_card": source_card,
                 })
             }
-            _ if a073_sow(pending, 0) => a073_view(pending.id),
+            _ if a073_sow(pending, 0) => {
+                let source_card = match &pending.kind {
+                    PendingKind::GrantedAction { source_card, .. } => source_card.as_str(),
+                    _ => "A073",
+                };
+                a073_view(pending.id, source_card)
+            }
                 PendingKind::Renovate { .. } | PendingKind::RenovationPayment { .. } => {
                     renovate_offer_view(&self.game, pending, pending.id)
                         .unwrap_or_else(|| json!({"type":"unsupported"}))
@@ -11423,7 +11462,7 @@ impl Session {
             p.player == 0
                 && (a096_entry(p).is_some()
                     || p.is_a092_adopt_newborn_offer()
-                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091")))
+                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D090")))
         }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -12027,7 +12066,15 @@ impl Session {
         }
         if projection.pending().is_some_and(|p| a073_sow(p, 0)) {
             if self.game.will_harvest_after_work() {
-                self.pending = Some(PendingHarvest::A073Sow { action, id: None });
+                let source_card = match projection.pending().map(|p| &p.kind) {
+                    Some(PendingKind::GrantedAction { source_card, .. }) => source_card.clone(),
+                    _ => "A073".to_owned(),
+                };
+                self.pending = Some(PendingHarvest::A073Sow {
+                    action,
+                    id: None,
+                    source_card,
+                });
             } else {
                 self.game.apply_with_decisions(action)?;
             }
@@ -13259,6 +13306,7 @@ impl Session {
         if let Some(PendingHarvest::A073Sow {
             action,
             id: Some(id),
+            ..
         }) = &self.pending
         {
             let work = HarvestWork::A073Sow {
@@ -14782,7 +14830,7 @@ impl Session {
             return Err("the pending decision does not belong to the human player".into());
         }
         if matches!(&pending.kind, PendingKind::PlowFields { source_card, .. }
-            if matches!(source_card.as_str(), "A091" | "B091" | "D020"))
+            if matches!(source_card.as_str(), "A091" | "B091" | "D020" | "D090"))
         {
             check_construction_id(input, pending.id)?;
             let PendingKind::PlowFields {
