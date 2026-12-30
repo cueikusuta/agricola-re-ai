@@ -1480,7 +1480,16 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 card_set,
             ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
                 || crate::on_play_real_actions::shelter_work_offer(card, &players[player])
-                    .is_some());
+                    .is_some()
+                || (card.id == "B001"
+                    && crate::engine::renovation_offer(
+                        &players[player],
+                        card_set,
+                        "B001",
+                        crate::cards::RenovateCost::Normal,
+                        None,
+                    )
+                    .is_some()));
         let paper_knife = card.id == "A003";
         if paper_knife
             && !placements.granted_paper_knife

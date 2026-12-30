@@ -27,8 +27,18 @@ test("B001: Upscale Lifestyle grants 5 clay and a paid Renovation action, then p
   assert.equal(after.supply.wood, before.supply.wood - 3, "3 wood printed cost");
   assert.ok(after.supply.clay >= 2 && after.supply.reed >= 1,
     "the clay house renovation cost (2 clay + 1 reed) is affordable after the gain");
+  assert.equal(view.decision?.type, "renovate_offer",
+    "the granted Renovation action must be offered");
+  const pendingHand = await leftNeighborHand(ctx);
+  assert.equal(pendingHand.filter(id => id === "B001").length, 0,
+    "B001 stays in play until the renovation answer resolves");
+  const resolved = await api("/api/decision", {
+    decision_id: view.decision.decision_id,
+    renovate_confirmed: true,
+  });
+  assert.equal(resolved.decision ?? null, null, "the renovation decision resolves");
+  assert.equal(resolved.public.players[0].house, "clay",
+    "confirming pays the renovation cost and upgrades the house");
   const hand = await leftNeighborHand(ctx);
   assert.equal(hand.filter(id => id === "B001").length, 1, "left neighbour receives B001");
-  assert.ok(view.decision || view.available.includes("renovation"),
-    "the granted Renovation action must be offered");
 });

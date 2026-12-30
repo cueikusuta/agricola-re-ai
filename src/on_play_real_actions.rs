@@ -127,9 +127,10 @@ pub(crate) fn can_defer_dwelling_plan(
 
 /// Finish the optional effect, then use the shared zone move for traveling cards.
 /// Callers run this on a transactional game or a discarded preview clone.
-pub(crate) fn finish_dwelling_plan(
+fn finish_optional_renovation_travel(
     game: &mut Game,
     player: usize,
+    source_card: &str,
     choice: &PendingResolution,
 ) -> Result<(), String> {
     crate::engine::settle_renovation_decision_with_e123_stack(
@@ -149,12 +150,28 @@ pub(crate) fn finish_dwelling_plan(
         &mut ctx,
         &game.card_set,
         player,
-        "D002",
+        source_card,
         game.public.round,
         None,
     )
     .map(|_| ())
     .map_err(|err| err.to_string())
+}
+
+pub(crate) fn finish_dwelling_plan(
+    game: &mut Game,
+    player: usize,
+    choice: &PendingResolution,
+) -> Result<(), String> {
+    finish_optional_renovation_travel(game, player, "D002", choice)
+}
+
+pub(crate) fn finish_b001_upscale_lifestyle(
+    game: &mut Game,
+    player: usize,
+    choice: &PendingResolution,
+) -> Result<(), String> {
+    finish_optional_renovation_travel(game, player, "B001", choice)
 }
 
 pub(crate) fn is_dwelling_plan_pending(

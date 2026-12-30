@@ -5710,6 +5710,13 @@ impl Game {
                         choice,
                     );
                 }
+                if source_card == "B001" {
+                    return crate::on_play_real_actions::finish_b001_upscale_lifestyle(
+                        self,
+                        pending.player,
+                        choice,
+                    );
+                }
                 crate::engine::settle_renovation_decision_with_e123_stack(
                     &mut self.public.players[pending.player],
                     &self.card_set,
