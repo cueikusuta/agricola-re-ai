@@ -1304,7 +1304,7 @@ impl Game {
                 }
             }
         }
-        if !suppress_b109_pre_offer && self.pending.is_none() {
+        if !suppress_b109_pre_offer && self.pending.is_none() && played_on_space.is_none() {
             let b109_terms = self.public.players[id]
                 .played_cards
                 .iter()
