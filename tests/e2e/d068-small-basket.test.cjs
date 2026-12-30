@@ -64,7 +64,8 @@ for(const players of [2,4])test("D068 Small Basket: actual "+players+"p reed pur
     assert.equal(after.food,before.food);
     view=await finishHarvestApi(api,reply.view);
     assert.equal(view.public.round,round);
-    assert.equal(view.public.accumulations.reed_bank,Number(accept&&players===4));
+    // Zero accumulation entries are omitted from the public JSON map.
+    assert.equal(view.public.accumulations.reed_bank??0,Number(accept&&players===4));
     const raw=(await api("/api/save",{})).save_text;
     const saved=JSON.parse(raw);const snapshot=view.public;
     await load(raw);assert.deepEqual(view.public,snapshot);
