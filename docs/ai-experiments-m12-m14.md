@@ -161,8 +161,8 @@ gh workflow run paired-eval.yml --ref main \
 
 `.github/workflows/m13-direct-puct-mcts.yml`は§11で事前登録した正式比較**だけ**を行う。通常PRやmain pushで2,000試合を自動実行しない。
 
-- 本人のGitHub上のIssue #106に、**本文全体が次の1行だけ**のコメントを投稿すると起動する：`/run-m13-4p-puct-vs-mcts-20261109`。GitHub Actions側で`issue_comment.created`、`github.ref=refs/heads/main`、`github.repository`、Issue番号106、GitHub投稿者/actor `cueikusuta` をすべて検査する。別人のコメント/PR/無関係なIssueはジョブを開始できない。
-- GitHub CLIでの明示起動も可能：`gh workflow run m13-direct-puct-mcts.yml --ref main`。両経路ともユーザー入力はシェルに埋め込まず、**固定**の`candidate=puct, baseline=mcts, opponent=mcts`、4人カードなし、250ブロック×4席×2arm、seed 965000、各16 simulations/depth2を実行する。
+- 起動は `gh workflow run m13-direct-puct-mcts.yml --ref main` による明示的な `workflow_dispatch` のみ。GitHub Actions側で `github.repository` と `github.ref=refs/heads/main` を検査する。旧 `issue_comment` 起動（Issue #106 への `/run-m13-4p-puct-vs-mcts-20261109` コメント）は、リポジトリ内の全コメントで skipped の run を作っていたため 2026-12-28 に廃止した。
+- ユーザー入力はシェルに埋め込まず、**固定**の`candidate=puct, baseline=mcts, opponent=mcts`、4人カードなし、250ブロック×4席×2arm、seed 965000、各16 simulations/depth2を実行する。
 - 8シャードをGitHub-hosted `ubuntu-24.04`で分散し、全実行runとコミットSHAのmeta情報・シャード固有block範囲を確認。Rust側で全試合再演ハッシュを照合し、`scripts/paired_eval_stats.py`が2,000行・全seat/seedの完全性・95%区間/期待順位・score margin・速度を検証する。失敗シャードがあれば集約はFAILし、不完全結果を強さの証拠にしない。
 - PR #213での**32試合pilot**はGitHub-hostedのスモークとしてSUCCESS、PUCT 93.75%・MCTS mirror25.00%、しかし独立seedが4ブロックしかなく4 simulations/depth1の探索的観測である。これを正式な改善主張には用いず、今回の250ブロックの結果を別に評価する。
 - 本正式比較でも両探索の**シミュレーション回数を一致**させたのであり、同時間の10秒条件にはなっていない。時間上限の可変化と対局時計は#167/#92、カード・ドラフト追加は#105/#104で別に扱う。

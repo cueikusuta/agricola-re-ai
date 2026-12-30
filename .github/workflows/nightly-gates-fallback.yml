@@ -1,0 +1,46 @@
+name: Nightly Gates Fallback
+
+# GitHub Actions `schedule` is currently not firing in this repository.
+# This workflow uses a successful main-branch Rust CI run as the trigger and
+# dispatches G0 gate / Mode-wide / Ledger read-only check at most once per 24 hours via the existing
+# manual-dispatch entry points. The heavy workflows' time defaults are kept.
+on:
+  workflow_run:
+    workflows: ["Rust CI"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: nightly-gates-fallback
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch due heavy gates
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      MIN_INTERVAL_SECONDS: 86400
+      VERIFY_TIMEOUT_SECONDS: 45
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Dispatch G0 gate and Mode-wide when due
+        run: python3 scripts/ci_nightly_fallback.py

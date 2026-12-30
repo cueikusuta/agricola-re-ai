@@ -233,15 +233,16 @@ mod tests {
             assert_eq!(deliveries[0].action, expected_action);
         }
 
-        // Round 2 start: food returns and the Sow/Fence choice is queued.
+        // Round 2 start: the reserved food is paid out before the Sow/Fence
+        // choice is queued, so the choice never delays the food.
         game.start_round().unwrap();
         assert_eq!(game.public.round, 2);
         let pending = game.pending().expect("round 2 delivery offer");
         assert!(matches!(&pending.kind, PendingKind::RoundSpace { entries, .. }
             if entries.iter().any(|e| e.card_id == CARD && e.payload == RoundSpacePayload::Good { good: Good::Food, amount: 1 })));
-        assert_eq!(game.public.players[0].supply.food, food_before - 3);
-        // Declining the optional Sow/Fence action still returns the food and
-        // consumes only the round-2 delivery.
+        assert_eq!(game.public.players[0].supply.food, food_before - 2);
+        // Declining the optional Sow/Fence action consumes only the round-2
+        // delivery; the already-paid food is kept.
         game.resolve_pending_and_resume(PendingResolution::RoundSpace {
             entry: 0,
             detail: None,

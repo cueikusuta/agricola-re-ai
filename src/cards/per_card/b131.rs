@@ -31,10 +31,10 @@
 // through the existing optional-grant resolution.
 // Spec: data/bga-card-specs/B131.json; contract cases:
 // data/bga-card-tests/B131.json (`B131-forest`, `B131-declined`,
-// `B131-other-space`, `B131-not-minor-improvement-action`). The ledger
-// keeps `implementation_status: not_started` for this issue and the spec
-// JSON must match the ledger (`scripts/validate_bga_card_specs.py`), so
-// the status flip is left to the batch step that owns the ledger CSV.
+// `B131-other-space`, `B131-not-minor-improvement-action`). The implementation
+// and its tests are accepted: the spec is bga_checked / tested and the
+// ledger row carries the same status with engine feature
+// grant_action_after_space;non_action_minor_play.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 use crate::model::Space;
@@ -311,6 +311,9 @@ mod tests {
         assert_eq!(effect["optional"], true);
         assert_eq!(effect["frequency"], "every_use");
         assert_eq!(effect["decision_owner"], "owner");
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("B131 contract");
         let contract_ids: Vec<&str> = contract["cases"]

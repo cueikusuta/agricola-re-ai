@@ -94,9 +94,20 @@ pub(crate) fn maybe_build_center_stable(
     player: &mut Player,
     used_build_stables_action: bool,
 ) -> bool {
-    if !used_build_stables_action {
+    if !used_build_stables_action || !center_stable_ready(player) {
         return false;
     }
+    if player.remove_stables_from_stock(1).is_err() {
+        return false;
+    }
+    player.grant_card_housing(B085_CARD_ID);
+    true
+}
+
+/// Whether the owner currently holds B085, has not yet used its once-per-game
+/// centre stable, still has four fields in a 2x2 block and one unbuilt stable
+/// left in stock. The Build Stables action itself is judged by the caller.
+pub(crate) fn center_stable_ready(player: &Player) -> bool {
     if !player.played_cards.iter().any(|id| id == B085_CARD_ID) {
         return false;
     }
@@ -109,14 +120,7 @@ pub(crate) fn maybe_build_center_stable(
         .try_into()
         .ok()
         .is_some_and(crate::hard_cluster_2_ops::b085_has_2x2_field_cluster);
-    if !cluster {
-        return false;
-    }
-    if player.remove_stables_from_stock(1).is_err() {
-        return false;
-    }
-    player.grant_card_housing(B085_CARD_ID);
-    true
+    cluster && player.available_stables() > 0
 }
 
 #[cfg(test)]

@@ -432,27 +432,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // saved field (agricola.cloudfree.jp ?p=3220 + /cardlist_en/, checked
         // 2026-11-09; data/bga-card-specs/B037.json).
         //
-        // Hold (data/bga-card-specs/B037.json review.unresolved_fields, same
-        // pattern as B007/C005): the spec's play prerequisites (field_count
-        // n=6 + all_animal_types) are deliberately NOT enforced. The
-        // `CardRequirement` vocabulary has no bare field-tile count and no
-        // all-animal-types rule, and this chapter adds no new variant, so the
-        // play stays unguarded until a vocabulary follow-up lands. The spec
-        // test contract's `B037-not-triggered` case (play_rejected with 5
-        // field tiles / 3 animal types) is pinned engine-side as
-        // no-double-grant on later unrelated actions and on save/resume and
-        // event replay instead; see the `b037_*` tests in
-        // tests/ch03_onplay_per_count.rs.
+        // Play prerequisites (data/bga-card-specs/B037.json): 6 field tiles
+        // plus all animal types. Both are enforced through CardRequirement
+        // (MinimumFields + AllAnimalTypes).
         CardDefinition {
             use_limit: None,
             id: "B037".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 3,
-            effects: vec![CardEffect::OnPlayGain {
-                good: Good::Food,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(6),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AllAnimalTypes,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B039 機織り機 (Loom): Minor Improvement, 1 printed point; cost

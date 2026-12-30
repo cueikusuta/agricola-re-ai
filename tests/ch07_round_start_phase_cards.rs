@@ -24,6 +24,7 @@ use agricola_re_ai::cards::{
     card_set_for_game, verified_round_start_phase_cards, CardDefinition, CardEffect, CardKind,
 };
 use agricola_re_ai::model::{Config, Game, Good, House, RoundCard, Space};
+use agricola_re_ai::pending::PendingResolution;
 
 fn chapter_cards() -> Vec<CardDefinition> {
     verified_round_start_phase_cards()
@@ -57,13 +58,53 @@ fn own(game: &mut Game, player: usize, id: &str) {
         .push(id.to_string());
 }
 
+/// Put one unique card into the played area and remove it from the card
+/// partition so a save/load round trip passes the production card invariant.
+fn own_exclusive(game: &mut Game, player: usize, id: &str) {
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != id);
+    }
+    game.cards.undealt.retain(|card| card != id);
+    own(game, player, id);
+}
+
 /// Advance the round counter until `round` is reached, driving the real
 /// `start_round` (which opens the preparation phase and dispatches the
 /// round-start and work-phase-start triggers).
+/// Drive one real round start and resolve the resumable round-boundary
+/// offers with their deterministic headless defaults (B070 crop purchases,
+/// B089 stone-house stable), keeping the pre-interactive legacy behavior.
+fn start_round_resolving(game: &mut Game) {
+    game.start_round().expect("start_round");
+    while let Some(pending) = game.pending().cloned() {
+        let offer = pending
+            .context
+            .get("offer")
+            .cloned()
+            .expect("round-boundary offer context");
+        let card = offer["card_id"].as_str().unwrap_or_default();
+        let resolution = match card {
+            "B070" => serde_json::json!({"choice": "accept_exchange"}),
+            "B089" => serde_json::json!({
+                "choice": "build_stone_house_stable",
+                "cell": offer["kind"]["cells"][0],
+            }),
+            "B081" => serde_json::json!({
+                "choice": "accept_accumulation_take",
+                "space": offer["kind"]["options"][0]["space"],
+            }),
+            _ => serde_json::json!({"choice": "decline"}),
+        };
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: resolution,
+        })
+        .expect("resolve the round-start default");
+    }
+}
+
 fn advance_to(game: &mut Game, round: u8) {
     while game.public.round < round {
-        game.start_round()
-            .unwrap_or_else(|e| panic!("start_round to {round}: {e}"));
+        start_round_resolving(game);
     }
 }
 
@@ -157,6 +198,15 @@ fn a076_exchanges_grain_for_clay_and_food_at_work_phase_start() {
         game.public.players[0].supply.clay,
     );
     game.start_round().expect("advance to round 2");
+    let pending = game
+        .pending()
+        .cloned()
+        .expect("A076 offers its optional work-phase-start exchange");
+    game.resolve_pending_and_resume(agricola_re_ai::pending::PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": true}),
+    })
+    .expect("confirm A076");
+    assert_eq!(pending.player, 0);
     assert_eq!(game.public.players[0].supply.grain, 0, "the grain is paid");
     assert_eq!(
         game.public.players[0].supply.clay,
@@ -182,6 +232,14 @@ fn a076_exchanges_grain_for_clay_and_food_at_work_phase_start() {
     // Round 4: another grain with clay present -> exactly one more exchange.
     game.public.players[0].supply.grain = 1;
     game.start_round().expect("advance to round 4");
+    assert!(
+        game.pending().is_some(),
+        "A076 offers the exchange again in round 4"
+    );
+    game.resolve_pending_and_resume(agricola_re_ai::pending::PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": true}),
+    })
+    .expect("confirm A076");
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.clay, clay_before + 4);
     assert_eq!(game.public.players[0].supply.food, food_before + 2);
@@ -241,7 +299,7 @@ fn b070_buys_crops_before_harvest_rounds_only() {
 
     // Round 2 is not a harvest round: nothing happens.
     game.public.players[0].supply.food = 6;
-    game.start_round().expect("advance to round 2");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].supply.food, 6);
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.vegetable, 0);
@@ -260,7 +318,7 @@ fn b070_buys_crops_before_harvest_rounds_only() {
 
     // Round 5 is not a harvest round.
     game.public.players[0].supply.food = 6;
-    game.start_round().expect("advance to round 5");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].supply.food, 6);
     assert_eq!(game.public.players[0].supply.grain, 1);
     assert_eq!(game.public.players[0].supply.vegetable, 1);
@@ -285,7 +343,7 @@ fn b070_buys_crops_before_harvest_rounds_only() {
 
     // Round 8 (non-harvest) with 6 food: no purchase at all.
     game.public.players[0].supply.food = 6;
-    game.start_round().expect("advance to round 8");
+    start_round_resolving(&mut game);
     assert_eq!(
         game.public.players[0].supply.food, 6,
         "no purchase off a harvest round"
@@ -305,13 +363,13 @@ fn b089_builds_one_stable_per_round_in_a_stone_house() {
     // Wooden house: no stable build even with wood available.
     game.public.players[0].house = House::Wood;
     game.public.players[0].supply.wood = 3;
-    game.start_round().expect("advance to round 2");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].occupied_stables(), 0);
     assert_eq!(game.public.players[0].supply.wood, 3);
 
     // Stone house with 3 wood: one stable is built for 1 wood.
     game.public.players[0].house = House::Stone;
-    game.start_round().expect("advance to round 3");
+    start_round_resolving(&mut game);
     assert_eq!(
         game.public.players[0].occupied_stables(),
         1,
@@ -320,13 +378,13 @@ fn b089_builds_one_stable_per_round_in_a_stone_house() {
     assert_eq!(game.public.players[0].supply.wood, 2, "1 wood paid");
 
     // Next round another stable (the farm has sites), then the wood runs out.
-    game.start_round().expect("advance to round 4");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].occupied_stables(), 2);
     assert_eq!(game.public.players[0].supply.wood, 1);
-    game.start_round().expect("advance to round 5");
+    start_round_resolving(&mut game);
     assert_eq!(game.public.players[0].occupied_stables(), 3);
     assert_eq!(game.public.players[0].supply.wood, 0);
-    game.start_round().expect("advance to round 6");
+    start_round_resolving(&mut game);
     assert_eq!(
         game.public.players[0].occupied_stables(),
         3,
@@ -402,30 +460,69 @@ fn b116_grants_wood_when_the_reed_bank_was_empty() {
     );
 }
 
-/// C103 青果商: exactly one exchange per round start, resolved in printed
-/// order while the owner holds the goods to give (2 food <-> 1 grain).
+/// C103 青果商: exactly one exchange per round start, chosen by the owner from
+/// the printed options (2 food <-> 1 grain) or declined.
 #[test]
 fn c103_exchanges_food_and_grain_in_both_directions() {
     let mut game = game_2p(42);
     own(&mut game, 0, "C103");
+    let choose = |game: &mut Game, option_index: u64| {
+        let pending = game.pending().cloned().expect("C103 offers its exchange");
+        assert_eq!(pending.context["type"], "c103_round_start_exchange");
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "accept", "option_index": option_index}),
+        })
+        .expect("resolve the chosen C103 exchange");
+    };
 
     // 2 food -> 1 grain.
     game.public.players[0].supply.food = 2;
     game.start_round().expect("advance to round 2");
+    assert_eq!(game.pending().expect("C103 choice").context["type"], "c103_round_start_exchange");
+    assert_eq!(
+        game.public.players[0].supply.food, 2,
+        "no payment happens before the owner chooses"
+    );
+    choose(&mut game, 0);
     assert_eq!(game.public.players[0].supply.food, 0);
     assert_eq!(game.public.players[0].supply.grain, 1);
 
     // 1 grain -> 2 food (the reverse option is next in printed order and the
     // 2-food option is no longer affordable).
     game.start_round().expect("advance to round 3");
+    choose(&mut game, 1);
     assert_eq!(game.public.players[0].supply.grain, 0);
     assert_eq!(game.public.players[0].supply.food, 2);
 
-    // Neither side affordable -> no exchange.
+    // Neither side affordable and no animal: no exchange is offered.
     game.public.players[0].supply.food = 0;
     game.public.players[0].supply.grain = 0;
     game.start_round().expect("advance to round 4");
+    assert!(game.pending().is_none(), "no affordable option means no choice");
     assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].supply.grain, 0);
+
+    // Cattle 1 -> vegetable 1 is one of the printed animal-side options.
+    game.public.players[0].pet = Some(agricola_re_ai::model::Animal::Cattle);
+    game.start_round().expect("advance to round 5");
+    assert_eq!(
+        game.pending().expect("animal option offered").context["type"],
+        "c103_round_start_exchange"
+    );
+    choose(&mut game, 2);
+    assert_eq!(game.public.players[0].pet, None);
+    assert_eq!(game.public.players[0].supply.vegetable, 1);
+
+    // Declining leaves every supply untouched.
+    game.public.players[0].supply.food = 2;
+    game.start_round().expect("advance to round 6");
+    let pending = game.pending().cloned().expect("C103 choice");
+    assert_eq!(pending.context["type"], "c103_round_start_exchange");
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"choice": "decline"}),
+    })
+    .expect("decline C103");
+    assert_eq!(game.public.players[0].supply.food, 2);
     assert_eq!(game.public.players[0].supply.grain, 0);
 }
 
@@ -698,4 +795,356 @@ fn e102_hides_a_cooking_option_that_would_overflow_food() {
         .unwrap();
     assert_eq!(game.public.players[0].supply.food, u32::MAX);
     assert_eq!(game.public.players[0].pet, Some(Animal::Sheep));
+}
+
+fn c120_clay(game: &Game) -> u32 {
+    game.public
+        .card_accumulations
+        .get(&0)
+        .and_then(|cards| cards.get("C120"))
+        .and_then(|goods| goods.get(&Good::Clay))
+        .copied()
+        .unwrap_or(0)
+}
+
+#[test]
+fn b070_decline_does_not_trigger_c120_but_accept_does() {
+    use std::collections::BTreeMap;
+    let mut game = game_2p(4242);
+    own_exclusive(&mut game, 0, "B070");
+    own_exclusive(&mut game, 0, "C120");
+    game.public
+        .card_accumulations
+        .entry(0)
+        .or_default()
+        .insert("C120".to_owned(), BTreeMap::from([(Good::Clay, 8)]));
+    game.public.players[0].supply.food = 10;
+    advance_to(&mut game, 3);
+    game.start_round().expect("round 4 starts");
+    let pending = game.pending().cloned().expect("B070 grain offer");
+    let offer = pending.context["offer"].clone();
+    assert_eq!(offer["card_id"], "B070");
+    assert_eq!(offer["kind"]["receive"]["grain"], 1);
+    let mut replayed = game.clone();
+    assert_eq!(replayed.pending(), game.pending());
+
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"choice": "decline"}),
+    })
+    .expect("decline grain");
+    assert_eq!(c120_clay(&game), 8, "declining does not settle grain");
+    assert_eq!(game.public.players[0].supply.clay, 0);
+    let pending = game.pending().cloned().expect("B070 vegetable offer");
+    let offer = pending.context["offer"].clone();
+    assert_eq!(offer["kind"]["receive"]["vegetable"], 1);
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"choice": "decline"}),
+    })
+    .expect("decline vegetable");
+
+    replayed
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "decline"}),
+        })
+        .expect("decline grain on the replayed state");
+    replayed
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "decline"}),
+        })
+        .expect("decline vegetable on the replayed state");
+    advance_to(&mut replayed, 6);
+    replayed.start_round().expect("round 7 starts");
+    let pending = replayed.pending().cloned().expect("B070 grain offer");
+    assert_eq!(pending.context["offer"]["kind"]["receive"]["grain"], 1);
+    replayed
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "accept_exchange"}),
+        })
+        .expect("accept grain");
+    assert_eq!(replayed.public.players[0].supply.grain, 1);
+    assert_eq!(replayed.public.players[0].supply.food, 8);
+    assert_eq!(
+        c120_clay(&replayed),
+        7,
+        "accepting settles one grain receipt"
+    );
+    assert_eq!(
+        replayed.public.players[0].supply.clay, 1,
+        "C120 moves one clay to the supply"
+    );
+    replayed
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "decline"}),
+        })
+        .expect("decline vegetable");
+    assert!(!replayed.has_pending());
+    replayed.validate().expect("B070 state stays valid");
+}
+
+#[test]
+fn b070_unaffordable_offers_are_not_opened_or_charged() {
+    let mut poor = game_2p(4243);
+    own(&mut poor, 0, "B070");
+    poor.public.players[0].supply.food = 1;
+    advance_to(&mut poor, 3);
+    poor.start_round().expect("round 4 starts");
+    assert!(
+        !poor.has_pending(),
+        "no crop offer is affordable with 1 food"
+    );
+    assert_eq!(poor.public.players[0].supply.food, 1);
+
+    let mut tight = game_2p(4244);
+    own(&mut tight, 0, "B070");
+    tight.public.players[0].supply.food = 4;
+    advance_to(&mut tight, 3);
+    tight.start_round().expect("round 4 starts");
+    tight
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "accept_exchange"}),
+        })
+        .expect("accept grain");
+    tight
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "accept_exchange"}),
+        })
+        .expect("the now-unaffordable vegetable purchase is declined");
+    assert_eq!(tight.public.players[0].supply.food, 2);
+    assert_eq!(tight.public.players[0].supply.grain, 1);
+    assert_eq!(tight.public.players[0].supply.vegetable, 0);
+    assert!(!tight.has_pending());
+}
+
+#[test]
+fn b089_owner_chooses_the_stable_site_and_invalid_site_is_rejected_atomically() {
+    let mut game = game_2p(4245);
+    own_exclusive(&mut game, 0, "B089");
+    game.public.players[0].house = House::Stone;
+    game.public.players[0].supply.wood = 3;
+    game.start_round().expect("B089 round-start offer");
+    let pending = game.pending().cloned().expect("B089 offer");
+    let offer = pending.context["offer"].clone();
+    assert_eq!(offer["card_id"], "B089");
+    let cells: Vec<usize> = serde_json::from_value(offer["kind"]["cells"].clone())
+        .expect("B089 offers every free stable site");
+    assert!(cells.len() >= 2, "B089 must offer several legal sites");
+    let chosen = cells[cells.len() - 1];
+    let before = game.state_hash();
+    let error = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({
+                "choice": "build_stone_house_stable",
+                "cell": 99,
+            }),
+        })
+        .expect_err("an unoffered site must be rejected");
+    assert!(error.contains("offered"), "unexpected error: {error}");
+    assert_eq!(game.state_hash(), before);
+    assert!(game.has_pending(), "rejection keeps the offer pending");
+
+    let mut accepted = game.clone();
+    assert_eq!(accepted.pending(), game.pending());
+    accepted
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({
+                "choice": "build_stone_house_stable",
+                "cell": chosen,
+            }),
+        })
+        .expect("build on the chosen site");
+    assert!(accepted.public.players[0].farm[chosen].stable);
+    assert!(
+        !accepted.public.players[0].farm[cells[0]].stable,
+        "the other offered site stays free"
+    );
+    assert_eq!(accepted.public.players[0].supply.wood, 2);
+    accepted.validate().expect("B089 state stays valid");
+}
+
+#[test]
+fn b085_offer_is_reached_after_d093_and_the_continuation_keeps_both_choices() {
+    use agricola_re_ai::engine::{Action, Detail};
+    use agricola_re_ai::model::Animal;
+    use agricola_re_ai::pending::Transition;
+    let mut game = game_2p(4250);
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != "B085" && card != "D093");
+    }
+    game.cards
+        .undealt
+        .retain(|card| card != "B085" && card != "D093");
+    game.public.start_player = 0;
+    game.public.active_player = 0;
+    let owner = &mut game.public.players[0];
+    for cell in [6usize, 7, 11, 12] {
+        owner.farm[cell].tile = agricola_re_ai::model::Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+    }
+    owner.played_cards.push("B085".to_owned());
+    owner.played_cards.push("D093".to_owned());
+    owner.pet = Some(Animal::Sheep);
+    owner.supply.food = 4;
+    owner.supply.wood = 5;
+    let site = (0..game.public.players[0].farm.len())
+        .find(|&i| {
+            ![6, 7, 11, 12].contains(&i)
+                && game.public.players[0].farm[i].tile == agricola_re_ai::model::Tile::Empty
+        })
+        .expect("an empty farm cell for the ordinary stable");
+    assert_eq!(
+        game.apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("first placement"),
+        Transition::Completed
+    );
+    assert_eq!(
+        game.apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("second player placement"),
+        Transition::Completed
+    );
+    let first = game
+        .apply_with_decisions(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![],
+                stables: vec![site],
+            },
+        })
+        .expect("Build Stables action");
+    let Transition::Paused(d093) = first else {
+        panic!("D093 must be offered before B085");
+    };
+    assert!(matches!(
+        &d093.kind,
+        agricola_re_ai::pending::PendingKind::Custom { source_card, payload }
+            if source_card == "D093"
+                && payload["type"].as_str() == Some("d093_return_placed_person_home")
+    ));
+    let mut restored = game.clone();
+    assert_eq!(restored.pending(), game.pending());
+
+    let second = restored
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"space": null}),
+        })
+        .expect("decline D093");
+    let Transition::Paused(b085) = second else {
+        panic!("B085 must still be offered after D093 resolves");
+    };
+    assert!(matches!(
+        &b085.kind,
+        agricola_re_ai::pending::PendingKind::Custom { source_card, payload }
+            if source_card == "B085"
+                && payload["type"].as_str() == Some("b085_center_stable")
+    ));
+    assert!(!restored.public.players[0]
+        .card_housing_latches
+        .contains("B085"));
+    assert!(restored
+        .public
+        .card_uses
+        .contains_key("B085:center_stable_offer:0"));
+    assert!(!restored
+        .public
+        .card_uses
+        .contains_key("D093:once_per_work_phase:0"));
+
+    let mut accepted = restored.clone();
+    assert_eq!(accepted.pending(), restored.pending());
+    let done = accepted
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true}),
+        })
+        .expect("accept B085");
+    assert_eq!(done, Transition::Completed);
+    let owner = &accepted.public.players[0];
+    assert!(owner.card_housing_latches.contains("B085"));
+    assert_eq!(owner.stables_removed_from_stock, 1);
+    assert_eq!(owner.occupied_stables(), 1, "only the printed farm stable");
+    assert_eq!(accepted.public.workers_placed[0], 2);
+    assert!(!accepted.has_pending(), "neither offer reopens");
+    accepted.validate().expect("B085 state stays valid");
+}
+
+#[test]
+fn b085_decline_is_final_for_the_action_and_does_not_reopen_on_resume() {
+    use agricola_re_ai::engine::{Action, Detail};
+    use agricola_re_ai::pending::Transition;
+    let mut game = game_2p(4251);
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != "B085");
+    }
+    game.cards.undealt.retain(|card| card != "B085");
+    game.public.start_player = 0;
+    game.public.active_player = 0;
+    let owner = &mut game.public.players[0];
+    for cell in [6usize, 7, 11, 12] {
+        owner.farm[cell].tile = agricola_re_ai::model::Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+    }
+    owner.played_cards.push("B085".to_owned());
+    owner.supply.wood = 5;
+    let site = (0..game.public.players[0].farm.len())
+        .find(|&i| {
+            ![6, 7, 11, 12].contains(&i)
+                && game.public.players[0].farm[i].tile == agricola_re_ai::model::Tile::Empty
+        })
+        .expect("an empty farm cell for the ordinary stable");
+    assert_eq!(
+        game.apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("first placement"),
+        Transition::Completed
+    );
+    assert_eq!(
+        game.apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("second player placement"),
+        Transition::Completed
+    );
+    let first = game
+        .apply_with_decisions(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![],
+                stables: vec![site],
+            },
+        })
+        .expect("Build Stables action");
+    let Transition::Paused(b085) = first else {
+        panic!("B085 must offer the centre stable");
+    };
+    assert!(matches!(
+        &b085.kind,
+        agricola_re_ai::pending::PendingKind::Custom { source_card, payload }
+            if source_card == "B085"
+                && payload["type"].as_str() == Some("b085_center_stable")
+    ));
+    let done = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .expect("decline B085");
+    assert_eq!(done, Transition::Completed);
+    let owner = &game.public.players[0];
+    assert!(!owner.card_housing_latches.contains("B085"));
+    assert_eq!(owner.stables_removed_from_stock, 0);
+    assert!(game
+        .public
+        .card_uses
+        .contains_key("B085:center_stable_offer:0"));
+    game.validate().expect("declined B085 stays valid");
 }

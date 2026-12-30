@@ -329,6 +329,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
         ),
         // D019 粉砕鋤 (Crusher Plow): MinorImprovement, cost 2 Wood, prereq 1 Occupation, 0 VP.
+        // Uses the shared optional after-worker offer so the printed action is
+        // reachable from the real worker-placement dispatch (Issue #2700 family).
         CardDefinition {
             use_limit: None,
             id: "D019".into(),
@@ -339,7 +341,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(1),
                 },
-                CardEffect::AfterClaySpacePlaceClayToPlow,
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "D019".into(),
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Clay,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: false,
+                    gain_goods: vec![],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 1,
+                },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
@@ -369,6 +383,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: super::PostPlayDestination::PlayedArea,
         },
         // D068 小さなかご (Small Basket): MinorImprovement, free, prereq 2 Occupations, 0 VP.
+        // Uses the shared optional after-worker offer so the printed exchange is
+        // reachable from the real worker-placement dispatch (Issue #2700 family).
         CardDefinition {
             use_limit: None,
             id: "D068".into(),
@@ -379,7 +395,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
-                CardEffect::AfterReedBankExchangeReedForVegetable,
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "D068".into(),
+                    spaces: vec![Space::ReedBank],
+                    give_good: Good::Reed,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: Some(4),
+                    is_extra_good: false,
+                    gain_goods: vec![(Good::Vegetable, 1)],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 0,
+                },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
@@ -394,13 +422,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: super::PostPlayDestination::PlayedArea,
         },
         // D101 菓子職人 (Confectioner): Occupation, free, 0 VP.
+        // Uses the shared optional after-worker offer so the printed purchase is
+        // reachable from the real worker-placement dispatch (Issue #2700 family).
         CardDefinition {
             use_limit: None,
             id: "D101".into(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint],
+            effects: vec![CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                card_id: "D101".into(),
+                spaces: vec![Space::GrainUtilization],
+                give_good: Good::Food,
+                give_amount: 1,
+                place_on_space: true,
+                place_only_if_min_players: None,
+                is_extra_good: true,
+                gain_goods: vec![],
+                gain_animal: None,
+                gain_bonus_points: 1,
+                plow_fields: 0,
+            }],
             post_play: super::PostPlayDestination::PlayedArea,
         },
         // D138 動物好き (Pet Lover): Occupation, free, 0 VP, 3+ players.
@@ -533,10 +575,10 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 tiers: crate::vocab_ext_ops::AccumulationThresholdRule::d110_fish_farmer_rules(),
             }],
         ),
-        // D005 Field Clay: requires a cultivated field, costs 1 food, and
-        // gains 1 clay per cultivated field. This change leaves the existing
-        // post-play behavior alone (printed pass-left is a separate gap).
-        card(
+        // D005 Field Clay: requires a cultivated field, costs 1 food, gains
+        // 1 clay per cultivated field, and is passed to the left neighbour's
+        // hand instead of staying in front of the player.
+        crate::cards::pass_left(card(
             "D005",
             CardKind::MinorImprovement,
             vec![(Good::Food, 1)],
@@ -550,7 +592,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-        ),
+        )),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
         card(
@@ -642,7 +684,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         ),
         // D035 飼料部屋 (Fodder Chamber): cost 3 stone + 3 grain, printed
         // 2 points; at scoring, 1 bonus point per threshold number of own
-        // livestock (2p: 7 animals/point, 3p: 5, 4p: 4). Each player-count
+        // livestock (1p: 7, 2p: 5, 3p: 4, 4+p: 3 animals/point). Each player-count
         // run is guarded by Minimum/MaximumPlayers so the game-entry
         // projection keeps exactly one end-game bonus per player count.
         CardDefinition {
@@ -653,10 +695,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             points: 2,
             effects: vec![
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumPlayers(2),
+                    rule: CardRequirement::MaximumPlayers(1),
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::LivestockThresholds(7),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumPlayers(2),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::LivestockThresholds(5),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
@@ -665,13 +716,13 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MaximumPlayers(3),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(5),
+                    rule: ScoreBonusRule::LivestockThresholds(4),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(4),
+                    rule: ScoreBonusRule::LivestockThresholds(3),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1130,6 +1181,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     allowed_windows: vec![
                         crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
                         crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                        crate::cards::AnytimeWindowKind::HarvestFeeding,
+                        crate::cards::AnytimeWindowKind::HarvestBeforeBreeding,
+                        crate::cards::AnytimeWindowKind::OtherPlayerTurn,
                     ],
                     frequency: crate::cards::AnytimeFrequency::OncePerRound,
                     commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,

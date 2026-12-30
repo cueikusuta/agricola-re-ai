@@ -57,7 +57,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterOccupationBuildStableAtCounts", "AfterOccupationGain", "AfterOccupationGainPerFoodCost", "AfterOccupationPlayOptionalPayForFoodPerOccupation", "AfterOccupationPlayOrderReward", "AfterOtherPlayerFifthPersonGain",
     "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable", "AfterRenovationOptionalExchange",
     "AfterRenovationGain", "AfterRenovationGainFoodAndPointsIfRoundInRange", "AfterRenovationInRounds", "AfterRenovationPlaceOnRoundSpaces", "AfterRenovationPlaceOnRoundSpacesRepeating", "AfterRenovationRestockCard",
-    "AfterRoomBuildGain", "AfterRoomBuildPerRoomFoodPoints", "AfterRoomBuildPlaceOnCard", "AfterRoomBuildPlaceOnRoundSpaces", "AfterSowExtraCropOnPastureAdjacent", "AfterSowGain",
+    "AfterRoomBuildGain", "AfterRoomBuildDiscountedImprovementAction", "AfterRoomBuildPerRoomFoodPoints", "AfterRoomBuildPlaceOnCard", "AfterRoomBuildPlaceOnRoundSpaces", "AfterSowExtraCropOnPastureAdjacent", "AfterSowGain",
     "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainPerVegetableField", "AfterSowGainWithRoundAlternative",
     "AfterStableBuiltGainFood", "AfterStableOrdinalGain", "AfterTurnMultipleStablesGainAnimal", "AfterWorkPhaseGainIfResourceGreaterThan", "AfterWorkerAccumulationAtMostGrantImprovementAction", "AfterWorkerAccumulationCountGain", "AfterWorkerAccumulationPairBuyPoints",
     "AfterWorkerAnimalMarketAdjacentGain", "AfterWorkerBonusPoints", "AfterWorkerBuildRoomAndStableGainAnimalByHouse", "AfterWorkerChoiceGain", "AfterWorkerGain", "AfterWorkerGainAnimal",
@@ -66,10 +66,13 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerGainInRounds", "AfterWorkerGainOtherAccumulationFood", "AfterWorkerGainPerAnimal", "AfterWorkerGainPerBakingImprovement", "AfterWorkerGainPerMarketAnimal", "AfterWorkerGainPerNewAnimal",
     "AfterWorkerOptionalBundleGain", "AfterWorkerOptionalBuyAnimalFromTable", "AfterWorkerOptionalBuyBuildingResource", "AfterWorkerOptionalBuySpecificAnimal", "AfterWorkerOptionalExchange", "AfterWorkerOptionalFamilyGrowthForPenalty",
     "AfterWorkerOptionalMultiExchange", "AfterWorkerOptionalPayForFoodPerPersonAndGood", "AfterWorkerOptionalPayGoodGainAnimal", "AfterWorkerOptionalTakeOtherAccumulation", "AfterWorkerOrdinalAccumulationGain", "AfterWorkerPayToScheduleFood",
-    "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",
+    "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpacePlayOccupationIfLessonsOccupied", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",
+    # C025 is an after-worker-space bake grant like A024 above; the legacy
+    # on-play projection has no worker-placement state to trigger it.
+    "AfterLastAccumulationSpaceBakeBread",
     "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpaceOptionalImprovementAction", "AfterWorkerSpacePayFoodRepeatImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
     "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBreadGainPerAccumulationWorker",
-    "BeforeBakeBreadOptionalExchange", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
+    "BeforeBakeBreadOptionalExchange", "BeforeBakeBuildMajorImprovement", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
     # B146 pays with a hand card after a space use; the on-play projection has neither.
     "AfterWorkerOptionalDiscardForBuildingResource",
     # B063 resolves in the live occupation-cost decision, not while projecting on-play effects.

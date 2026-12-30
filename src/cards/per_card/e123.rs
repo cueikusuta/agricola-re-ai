@@ -405,6 +405,72 @@ mod tests {
         assert_eq!(p.supply.get(Good::Wood), 0);
     }
 
+    #[test]
+    fn e123_real_saved_stack_must_match_logged_replay() {
+        let set = card_set_for_game(2, true);
+        assert!(set.definition(CARD).is_some());
+        let mut hands = vec![Vec::new(); 2];
+        hands[0].push(CARD.to_owned());
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = if seat == 0 && kind == CardKind::Occupation {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 123,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        assert_eq!(game.public.active_player, 0);
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: CARD.into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(
+            stack_goods(&game, 0),
+            vec![
+                Good::Stone,
+                Good::Clay,
+                Good::Stone,
+                Good::Reed,
+                Good::Wood,
+                Good::Clay,
+            ]
+        );
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+
+        let mut forged = game.clone();
+        let stack =
+            crate::card_stack::get_stack_mut(&mut forged.public.card_stacks, 0, CARD).unwrap();
+        assert_eq!(stack.pop().unwrap(), CardStackToken::Good(Good::Clay));
+        stack.push(CardStackToken::Good(Good::Stone)).unwrap();
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved E123 stack"), "{error}");
+    }
+
     // ---------------- payment helper (contract E123-normal / cannot-skip) ----------------
 
     fn full_stack() -> CardStack {

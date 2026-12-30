@@ -46,6 +46,9 @@ impl Game {
             if self.is_in_feeding_phase() {
                 return ActionWindow::FeedingPhase { player };
             }
+            if self.is_in_breeding_phase() {
+                return ActionWindow::HarvestBeforeBreeding { player };
+            }
             if self.is_at_round_boundary() {
                 return ActionWindow::RoundBoundary { player };
             }
@@ -56,6 +59,26 @@ impl Game {
         } else {
             ActionWindow::OwnTurnBeforeWork
         }
+    }
+
+    /// V10 timing window for one card's anytime effect. Outside any pending
+    /// decision, a non-active player gets the `OtherPlayerTurn` window; the
+    /// card's own `allowed_windows` still decides whether a printed "anytime"
+    /// effect may use it (C094's confirmed ruling and the printed anytime
+    /// cards), while own-turn-only effects stay closed.
+    pub(crate) fn anytime_window_for(&self, player: usize, _card_id: &str) -> ActionWindow {
+        let window = self.current_action_window(player);
+        if window != ActionWindow::Closed {
+            return window;
+        }
+        if !self.public.finished
+            && self.pending.is_none()
+            && player < self.public.players.len()
+            && self.public.active_player != player
+        {
+            return ActionWindow::OtherPlayerTurn { player };
+        }
+        ActionWindow::Closed
     }
 
     /// Check if the game is in the feeding phase.
@@ -70,6 +93,20 @@ impl Game {
             self.pending,
             Some(PendingDecision {
                 kind: PendingKind::HarvestFeedingPlans,
+                ..
+            })
+        )
+    }
+
+    /// Check if the game is in the harvest breeding phase.
+    ///
+    /// Signaled by the [`PendingKind::HarvestBreedingPlans`] decision, so the
+    /// `HarvestBeforeBreeding` window is reported only for that pending kind.
+    fn is_in_breeding_phase(&self) -> bool {
+        matches!(
+            self.pending,
+            Some(PendingDecision {
+                kind: PendingKind::HarvestBreedingPlans,
                 ..
             })
         )
@@ -119,45 +156,58 @@ impl Game {
     /// `player` in the current window. Depends strictly on `self.public` and
     /// `self.card_set` (never on hidden hands or undealt decks).
     pub fn legal_anytime_actions(&self, player: usize) -> Vec<FreeAction> {
-        // `apply_free` refuses every free action while a decision is pending,
-        // so the probe must stay empty there too: the `FeedingPhase` and
-        // `RoundBoundary` windows only report the phase and authorize no
-        // card anytime action (probe/executor agreement, #2636).
-        if self.pending.is_some() {
-            return Vec::new();
+        // While a decision is pending only the phase windows that can match a
+        // card's `allowed_windows` stay open (`FeedingPhase` / `RoundBoundary`
+        // / `HarvestBeforeBreeding`); every other pending keeps the probe empty
+        // (probe/executor agreement).
+        let pending_open = self.pending.is_some();
+        if pending_open {
+            let window = self.current_action_window(player);
+            if !matches!(
+                window,
+                ActionWindow::FeedingPhase { .. }
+                    | ActionWindow::RoundBoundary { .. }
+                    | ActionWindow::HarvestBeforeBreeding { .. }
+            ) {
+                return Vec::new();
+            }
         }
-        let window = self.current_action_window(player);
-        if window == ActionWindow::Closed
-            || self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN
-        {
+        if self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN {
             return Vec::new();
         }
         let Some(p) = self.public.players.get(player) else {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if self.can_declare_lasso(player) {
+        if !pending_open && self.can_declare_lasso(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "B024".into(),
                 effect_index: 0,
                 payload: AnytimePayload::Simple,
             });
         }
-        if self.can_declare_d024(player) {
+        if !pending_open && self.can_declare_d024(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D024".into(),
                 effect_index: 0,
                 payload: AnytimePayload::Simple,
             });
         }
-        if self.can_declare_d053(player) {
+        if !pending_open && self.can_declare_d053(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D053".into(),
                 effect_index: 0,
                 payload: AnytimePayload::Simple,
             });
         }
-        if self.can_declare_d159(player) {
+        if !pending_open && self.can_declare_e062(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "E062".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
+        if !pending_open && self.can_declare_d159(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D159".into(),
                 effect_index: 1,
@@ -168,6 +218,10 @@ impl Game {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
             };
+            let card_window = self.anytime_window_for(player, card_id);
+            if card_window == ActionWindow::Closed {
+                continue;
+            }
             for (idx, effect) in def.effects.iter().enumerate() {
                 let Ok(effect_index) = u8::try_from(idx) else {
                     continue;
@@ -178,7 +232,7 @@ impl Game {
                 if !spec
                     .allowed_windows
                     .iter()
-                    .any(|allowed| window.matches_spec(*allowed))
+                    .any(|allowed| card_window.matches_spec(*allowed))
                 {
                     continue;
                 }
@@ -916,7 +970,17 @@ impl Game {
             return Err("not an active game/player".into());
         }
         if self.pending.is_some() {
-            return Err("pending decision must be resolved before new action".into());
+            let window = self.current_action_window(player);
+            let phase_window = matches!(
+                window,
+                ActionWindow::FeedingPhase { .. }
+                    | ActionWindow::RoundBoundary { .. }
+                    | ActionWindow::HarvestBeforeBreeding { .. }
+            );
+            let card_anytime = matches!(free, FreeAction::CardAnytime { .. });
+            if !phase_window || !card_anytime {
+                return Err("pending decision must be resolved before new action".into());
+            }
         }
         if self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN {
             return Err("maximum free actions per turn exceeded".into());
@@ -954,7 +1018,10 @@ impl Game {
                 }),
             _ => false,
         };
+        let a144_before = crate::a144_milestone::snapshot(self);
         next.execute_free(player, &free)?;
+        // Free actions can cross the physical-field threshold (C018).
+        crate::a144_milestone::settle(&mut next, &a144_before);
         if is_card_anytime {
             crate::card_events::settle_family_growth(
                 &mut next,
@@ -973,6 +1040,7 @@ impl Game {
                 player,
                 &self.public.players[player],
                 crate::card_effect_meta::TriggerPhase::After,
+                false,
             )?;
         }
         if is_card_anytime {
@@ -1007,6 +1075,7 @@ impl Game {
         player: usize,
         previous: &Player,
         phase: crate::card_effect_meta::TriggerPhase,
+        pair_claim_suppressed: bool,
     ) -> Result<crate::pending::Transition> {
         use crate::pending::{Continuation, PendingKind, Transition};
         let transition = crate::card_events::dispatch_clay_construction_phases(
@@ -1017,6 +1086,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.card_accumulations,
+            &mut self.public.card_storage,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -1028,13 +1098,18 @@ impl Game {
             &mut self.pending,
             true,
             Some(phase),
+            pair_claim_suppressed,
         )?;
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);
         };
         let can_resume = match &child.kind {
             PendingKind::RenovationExchange { .. }
-            | PendingKind::AfterRenovationBuildStable { .. } => true,
+            | PendingKind::AfterRenovationBuildStable { .. }
+            // C146 工房の助手: another seat's pair claim is decided by that
+            // seat (its owner), then the free renovation resumes with its
+            // Interrupt phase under the acting player's continuation.
+            | PendingKind::ClaimPlacedResourcePair { .. } => true,
             // The canonical ordered resolver handles ordinary non-pausing
             // renovation effects and rejects an unsupported actual child
             // without committing the order. Do not restrict the effect list
@@ -1047,7 +1122,12 @@ impl Game {
             } => !triggers.is_empty(),
             _ => false,
         };
-        if child.player != player || self.pending.is_some() || !can_resume {
+        // The C146 claim is the one resumable renovation decision whose
+        // decider is not the renovating player (it belongs to the card's
+        // owner, another seat); every other resumable kind is the actor's.
+        let wrong_player = child.player != player
+            && !matches!(&child.kind, PendingKind::ClaimPlacedResourcePair { .. });
+        if wrong_player || self.pending.is_some() || !can_resume {
             return Err("unsupported non-worker renovation decision".into());
         }
         let resume_interrupt = child.context["free_renovation_next_phase"] == true;
@@ -1111,7 +1191,10 @@ impl Game {
                     p.work_phase_farmyard_goods_placed =
                         p.work_phase_farmyard_goods_placed.saturating_add(placed);
                 }
-                p.granted_actions.remove(idx);
+                let consumed = p.granted_actions.remove(idx);
+                if consumed.source_card == "C151" {
+                    p.granted_sow_actions = p.granted_sow_actions.saturating_sub(1);
+                }
                 let payload =
                     crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
                 self.dispatch_after_sow_with_payload(id, payload)?;
@@ -1375,10 +1458,10 @@ impl Game {
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
         }
-        if card_id == "D159" && effect_index == 1 && matches!(payload, AnytimePayload::Simple) {
-            return self.declare_d159(id);
+        if card_id == "E062" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_e062(id);
         }
-        let window = self.current_action_window(id);
+        let window = self.anytime_window_for(id, card_id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
         }
@@ -1409,6 +1492,17 @@ impl Game {
         }
         if !self.anytime_frequency_available(id, card_id, spec.frequency) {
             return Err(format!("anytime card {card_id} frequency limit reached"));
+        }
+        // Every accepted D159 declaration has to traverse the same buyer
+        // consent queue. Generic Exchange transports must never skip it.
+        if card_id == "D159" && effect_index == 1 {
+            if !matches!(
+                payload,
+                AnytimePayload::Simple | AnytimePayload::Quantity(1)
+            ) {
+                return Err("D159 must offer one reed at a time".into());
+            }
+            return self.declare_d159(id);
         }
 
         match &spec.action {
@@ -2631,7 +2725,9 @@ fn multi_animal_receive_destinations(
     use crate::engine::AnimalLocation;
     let mut out = Vec::new();
     if amount == 1 {
-        out.push(AnimalLocation::Pet);
+        if !p.forbids_house_animals() {
+            out.push(AnimalLocation::Pet);
+        }
         for (i, cell) in p.farm.iter().enumerate() {
             if cell.stable && cell.stable_animal.is_none() {
                 out.push(AnimalLocation::Stable(i));

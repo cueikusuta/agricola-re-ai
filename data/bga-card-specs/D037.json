@@ -69,6 +69,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Stone 1, 2 printed points. The current round does not count as unplayed. A stable uses its space even without a pasture."
   }
 }

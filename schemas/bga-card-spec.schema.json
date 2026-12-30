@@ -329,13 +329,41 @@
         }
       }
     },
+    "card_tags": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tags"
+      ],
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "upgrade": {
+          "type": "boolean"
+        },
+        "can_bake": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
     "review": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "status",
         "unresolved_fields",
-        "test_case_ids"
+        "test_case_ids",
+        "web_test_status",
+        "simulator_test_status"
       ],
       "properties": {
         "status": {
@@ -382,6 +410,22 @@
             "in_progress",
             "implemented",
             "tested"
+          ]
+        },
+        "web_test_status": {
+          "enum": [
+            "not_run",
+            "passed",
+            "failed",
+            "not_applicable"
+          ]
+        },
+        "simulator_test_status": {
+          "enum": [
+            "not_run",
+            "passed",
+            "failed",
+            "not_applicable"
           ]
         },
         "notes": {
