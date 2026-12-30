@@ -22,9 +22,12 @@ test("A096: Task Artisan grants a Minor Improvement action when played", {
   const options = played.view.decision.options;
   const optionIndex = options.findIndex(label => label.includes("A072"));
   assert.ok(optionIndex >= 0, "the eligible A072 minor improvement is offered");
+  const woodBefore = played.view.public.players[0].supply.wood;
   const answered = await ui.uiPost("/api/decision", () => page.locator(`#a096Minor_${optionIndex}`).click());
   assert.equal(answered.ok, true, answered.text);
   assert.ok(answered.view.public.players[0].played_cards.includes("A072"),
     "the chosen Minor Improvement is actually played");
+  assert.equal(answered.view.public.players[0].supply.wood, woodBefore + 1,
+    "A096 credits its printed one wood once the staged play resolves");
   assert.equal(answered.view.decision, null);
 });
