@@ -180,8 +180,8 @@ fn play_b167(game: &mut Game) -> Result<crate::pending::Transition, String> {
 #[test]
 fn b167_play_offers_optional_pay_two_food_bundle() {
     use super::replay::assert_session_replay;
-    use crate::model::{Animal, Good};
     use crate::engine::Detail;
+    use crate::model::{Animal, Good};
 
     let game = b167_actual_game(167);
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -228,8 +228,8 @@ fn b167_play_offers_optional_pay_two_food_bundle() {
 #[test]
 fn b167_decline_keeps_food_and_grants_nothing() {
     use super::replay::assert_session_replay;
-    use crate::model::{Animal, Good};
     use crate::engine::Detail;
+    use crate::model::{Animal, Good};
 
     let game = b167_actual_game(168);
     let mut session = Session::new(game.config.clone()).unwrap();
