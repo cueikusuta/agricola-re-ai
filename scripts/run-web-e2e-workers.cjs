@@ -135,8 +135,8 @@ async function run() {
   const requestedWorkers = Number(process.env.E2E_WORKERS)
     || Math.min(4, os.availableParallelism ? os.availableParallelism() : os.cpus().length);
   const workerCount = Math.max(1, Math.min(requestedWorkers, files.length));
-  const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-  const defaultIsolation = nodeMajor > 22 || (nodeMajor === 22 && nodeMinor >= 8) ? "none" : "";
+  const [nodeMajor] = process.versions.node.split(".").map(Number);
+  const defaultIsolation = nodeMajor >= 24 ? "none" : "";
   const isolation = process.env.E2E_TEST_ISOLATION === "process"
     ? ""
     : (process.env.E2E_TEST_ISOLATION || defaultIsolation);
