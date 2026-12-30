@@ -843,6 +843,7 @@ impl HarvestWork {
                             || crate::cards::per_card_generated::c080::web_sequence_pending(
                                 &projected, p,
                             )
+                            || cpu_c146_renovation_prefix_default(&projected, p).is_some()
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
@@ -1654,6 +1655,12 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_c080_sequence(choice, space);
     }
+    if game
+        .pending()
+        .is_some_and(|pending| cpu_c146_renovation_prefix_default(game, pending).is_some())
+    {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
     if game.pending().is_some_and(is_renovation_work_choice) {
         return game.preview_resume_renovation_exchange(choice, space);
     }
@@ -1811,6 +1818,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || e167_cpu_default(pending).as_ref() == Some(answer)
                 || e106_cpu_default(pending).as_ref() == Some(answer)
                 || e148_cpu_default(pending).as_ref() == Some(answer)
+                || cpu_c146_renovation_prefix_default(game, pending).as_ref() == Some(answer)
                 || (pending.player != 0
                     && matches!(
                         &pending.kind,
@@ -1861,6 +1869,67 @@ fn shelter_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Valu
                 "decision_id":id,"options":options,"cancellable":true,
             }));
         }
+    }
+    None
+}
+
+fn detail_may_renovate(detail: &Detail) -> bool {
+    match detail {
+        Detail::Renovate { .. }
+        | Detail::RenovateDetailed { .. }
+        | Detail::RenovateAndPlayMinor { .. } => true,
+        Detail::WithConstructionPayment { detail, .. }
+        | Detail::WithCostSubstitution { detail, .. } => detail_may_renovate(detail),
+        _ => false,
+    }
+}
+
+fn action_may_renovate(action: &Action) -> bool {
+    matches!(
+        action.space,
+        Space::HouseRedevelopment | Space::FarmRedevelopment | Space::PioneeringSpirit
+    ) || detail_may_renovate(&action.detail)
+}
+
+fn cpu_c146_renovation_prefix_default(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Option<PendingResolution> {
+    if pending.player == 0
+        || !game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "C146")
+        || !game
+            .public
+            .card_storage(0, "C146")
+            .is_some_and(|storage| !storage.pairs.is_empty())
+    {
+        return None;
+    }
+    let matches_renovation_step = matches!(
+        &pending.continuation,
+        crate::pending::Continuation::PostWork {
+            resume,
+            completion,
+            ..
+        } if matches!(
+            resume.step,
+            crate::pending::ChainStep::AfterClayConstruction
+                | crate::pending::ChainStep::AfterCardPlay
+                | crate::pending::ChainStep::AfterWorker
+        ) && action_may_renovate(&completion.action)
+    );
+    if !matches_renovation_step {
+        return None;
+    }
+    if matches!(
+        &pending.kind,
+        PendingKind::ChooseTriggerOrder { .. }
+            | PendingKind::RenovationExchange { .. }
+            | PendingKind::AfterRenovationBuildStable { .. }
+    ) {
+        return pending.headless_default_resolution();
     }
     None
 }
@@ -5681,6 +5750,71 @@ impl Session {
         session.advance_cpu()?;
         Ok(session)
     }
+    /// Step past CPU-side renovation prefix decisions so a human C146 owner's
+    /// ClaimPlacedResourcePair decision is never auto-declined by the CPU loop.
+    fn stage_c146_cpu_renovation(&mut self, action: &Action) -> Result<bool, String> {
+        let actor = self.game.public.active_player;
+        if actor == 0
+            || !self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "C146")
+            || !self
+                .game
+                .public
+                .card_storage(0, "C146")
+                .is_some_and(|storage| !storage.pairs.is_empty())
+        {
+            return Ok(false);
+        }
+        let house_before = self.game.public.players[actor].house;
+        if house_before == crate::model::House::Stone || !action_may_renovate(action) {
+            return Ok(false);
+        }
+        let (step, _) = self.game.probe_action(action)?;
+        if !matches!(step, Transition::Paused(_)) {
+            return Ok(false);
+        }
+        let harvesting = self.game.will_harvest_after_work();
+        let mut staged = self.game.clone();
+        staged.apply_with_decisions(action.clone())?;
+        let mut answers = Vec::new();
+        for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+            let Some(offer) = staged.pending() else {
+                return Ok(false);
+            };
+            if offer.player == 0
+                && matches!(&offer.kind, PendingKind::ClaimPlacedResourcePair { .. })
+            {
+                if staged.public.players[actor].house == house_before {
+                    return Ok(false);
+                }
+                if harvesting {
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action: action.clone(),
+                        answers,
+                        offer_id: None,
+                    });
+                    self.bind_stage_id();
+                } else {
+                    self.game = staged;
+                }
+                return Ok(true);
+            }
+            let Some(answer) = cpu_c146_renovation_prefix_default(&staged, offer) else {
+                return Ok(false);
+            };
+            if harvesting {
+                preview_resume_post_work_sequence(&mut staged, action.space, answer.clone())?;
+            } else {
+                staged.resolve_pending_and_resume(answer.clone())?;
+            }
+            answers.push(answer);
+        }
+        Err("工房の助手の選択が完了しません。".into())
+    }
+
     /// Keep an E167 affected human's choice before ordinary final-worker
     /// feeding, even when the occupation belongs to the CPU.
     fn stage_e167_final_worker(&mut self, action: &Action) -> Result<bool, String> {
@@ -5750,24 +5884,14 @@ impl Session {
             }
         }
         if self.game.public.active_player != 0
-            && self.game.public.players[0].played_cards.iter().any(|id| {
-                (action.space == Space::TravelingPlayers && id == "C152")
-                    || (id == "C146"
-                        && matches!(
-                            &action.detail,
-                            Detail::Renovate { .. }
-                                | Detail::RenovateDetailed { .. }
-                                | Detail::RenovateAndPlayMinor { .. }
-                        ))
-            })
+            && action.space == Space::TravelingPlayers
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "C152")
         {
             let owner_interrupt = |p: &PendingDecision| {
-                p.player == 0
-                    && matches!(
-                        &p.kind,
-                        PendingKind::C152PuppeteerInterrupt { .. }
-                            | PendingKind::ClaimPlacedResourcePair { .. }
-                    )
+                p.player == 0 && matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
             };
             let (_, projection) = self.game.probe_action(&action)?;
             if projection.pending().is_some_and(owner_interrupt) {
@@ -5791,6 +5915,9 @@ impl Session {
                 }
                 return Ok(());
             }
+        }
+        if self.stage_c146_cpu_renovation(&action)? {
+            return Ok(());
         }
         if self.stage_e167_final_worker(&action)? {
             return Ok(());

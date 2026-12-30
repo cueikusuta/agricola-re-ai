@@ -1,16 +1,321 @@
 use super::replay::assert_session_replay;
 use super::*;
 use crate::cards::per_card_generated::c146::tests::{
-    c146_claim_game, c146_game, c146_legal_four_player_lessons_ready, give_improvement,
-    stock_renovation_supplies, stored_pairs,
+    c146_legal_four_player_lessons_ready, stored_pairs,
 };
-use crate::model::{Good, Improvement};
+use crate::cards::{card_set_for_game, CardKind};
+use crate::engine::ConstructionPayment;
+use crate::model::{Good, House, Improvement, RoundCard};
+
+fn legal_take(game: &mut Game, seat: usize, space: Space) {
+    assert_eq!(game.public.active_player, seat);
+    let tr = game
+        .apply_with_decisions(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap_or_else(|e| panic!("seat {seat} on {space:?} failed: {e}"));
+    assert_eq!(tr, Transition::Completed);
+}
+
+fn legal_buy(game: &mut Game, seat: usize, improvement: Improvement) {
+    assert_eq!(game.public.active_player, seat);
+    let tr = game
+        .apply_with_decisions(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement,
+                instant_bake: 0,
+            },
+        })
+        .unwrap_or_else(|e| panic!("seat {seat} buy {improvement:?} failed: {e}"));
+    assert_eq!(tr, Transition::Completed);
+}
+
+fn legal_play_occ(game: &mut Game, seat: usize, card_id: &str) {
+    assert_eq!(game.public.active_player, seat);
+    let tr = game
+        .apply_with_decisions(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: card_id.to_owned(),
+            },
+        })
+        .unwrap_or_else(|e| panic!("seat {seat} play {card_id} failed: {e}"));
+    assert_eq!(tr, Transition::Completed);
+}
+
+fn deal_legal_hands(
+    players: usize,
+    fixed: &[&[&str]],
+) -> (crate::cards::CardSet, Vec<Vec<String>>) {
+    let set = card_set_for_game(players, true);
+    let mut hands: Vec<Vec<String>> = (0..players)
+        .map(|seat| {
+            fixed
+                .get(seat)
+                .map(|cards| cards.iter().map(|id| (*id).to_owned()).collect())
+                .unwrap_or_default()
+        })
+        .collect();
+    let mut reserved = std::collections::BTreeSet::new();
+    for hand in &hands {
+        for id in hand {
+            assert!(set.definition(id).is_some(), "missing card {id}");
+            reserved.insert(id.clone());
+        }
+    }
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !reserved.contains(&card.id))
+            .map(|card| card.id.clone())
+            .collect();
+        deck.sort();
+        let mut deck = deck.into_iter();
+        for hand in &mut hands {
+            let count = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(deck.by_ref().take(7 - count));
+        }
+    }
+    (set, hands)
+}
+
+fn c146_legal_three_player_two_improvements_ready() -> Game {
+    let (set, hands) = deal_legal_hands(3, &[&["C146"]]);
+    let seed = (1..256u64)
+        .find(|&candidate| {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 3,
+                    seed: candidate,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .is_ok_and(|g| g.public.revealed[0] == RoundCard::MajorImprovement)
+        })
+        .expect("a natural 3p seed reveals MajorImprovement in round 1");
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 3,
+            seed,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("legal 3p game");
+
+    // R1: S0 gains clay+food; S1/S2 prepare R4 harvest food.
+    legal_take(&mut game, 0, Space::ClayPit);
+    legal_take(&mut game, 1, Space::Forest);
+    legal_take(&mut game, 2, Space::ReedBank);
+    legal_take(&mut game, 0, Space::DayLaborer);
+    legal_take(&mut game, 1, Space::Fishing);
+    legal_take(&mut game, 2, Space::Grove);
+
+    // R2: S0 gathers clay and buys Fireplace2.
+    legal_take(&mut game, 0, Space::Hollow);
+    legal_take(&mut game, 1, Space::Forest);
+    legal_take(&mut game, 2, Space::ReedBank);
+    legal_buy(&mut game, 0, Improvement::Fireplace2);
+    legal_take(&mut game, 1, Space::Grove);
+    legal_take(&mut game, 2, Space::DayLaborer);
+
+    // R3: S0 gathers 2 clay for Fireplace3.
+    legal_take(&mut game, 0, Space::ClayPit);
+    legal_take(&mut game, 1, Space::Forest);
+    legal_take(&mut game, 2, Space::ReedBank);
+    legal_take(&mut game, 0, Space::Hollow);
+    legal_take(&mut game, 1, Space::DayLaborer);
+    legal_take(&mut game, 2, Space::Grove);
+
+    // R4: S0 gathers 3rd clay and buys Fireplace3; R4 harvest feeds all seats.
+    legal_take(&mut game, 0, Space::ClayPit);
+    legal_take(&mut game, 1, Space::Forest);
+    legal_take(&mut game, 2, Space::ReedBank);
+    legal_buy(&mut game, 0, Improvement::Fireplace3);
+    legal_take(&mut game, 1, Space::Grove);
+    legal_take(&mut game, 2, Space::Fishing);
+
+    assert_eq!(game.public.round, 5);
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.public.players[0]
+        .improvements
+        .contains(&Improvement::Fireplace2));
+    assert!(game.public.players[0]
+        .improvements
+        .contains(&Improvement::Fireplace3));
+    game
+}
+
+/// Build a 100% legal 4-player Session where seat 0 owns C146 with one placed
+/// (Wood, Clay) pair, seat 1 owns B168 (triggering ChooseTriggerOrder on
+/// renovation) and B145 (enabling WithConstructionPayment wood-for-reed
+/// renovation), and HouseRedevelopment naturally reveals in Round 5.
+/// When `harvesting` is false, stops at Round 5 seat 1 worker 1.
+/// When `harvesting` is true, seat 2 takes MeetingPlace in Round 6 so Round 7
+/// runs S2 -> S3 -> S0 -> S1 and stops at seat 1 worker 2 (final worker before
+/// Round 7 harvest).
+fn c146_legal_four_player_b168_renovation_session(harvesting: bool) -> Session {
+    let (set, hands) = deal_legal_hands(4, &[&["C146"], &["B168", "B145"]]);
+    let seed = (1..512u64)
+        .find(|&candidate| {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 4,
+                    seed: candidate,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .is_ok_and(|g| {
+                g.public.revealed[0] == RoundCard::MajorImprovement
+                    && g.hidden_round_deck.get(3) == Some(&RoundCard::HouseRedevelopment)
+            })
+        })
+        .expect("a natural 4p seed reveals MajorImprovement in R1 and HouseRedevelopment in R5");
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("legal 4p game");
+
+    // R1: S0 collects 2 clay (Hollow) and food; S1 plays B168 (0 food) and collects 2 clay.
+    legal_take(&mut game, 0, Space::Hollow);
+    legal_play_occ(&mut game, 1, "B168");
+    legal_take(&mut game, 2, Space::Forest);
+    legal_take(&mut game, 3, Space::GrainSeeds);
+    legal_take(&mut game, 0, Space::DayLaborer);
+    legal_take(&mut game, 1, Space::Hollow);
+    legal_take(&mut game, 2, Space::Fishing);
+    legal_take(&mut game, 3, Space::TravelingPlayers);
+
+    // R2: S0 buys Fireplace2, S1 gathers reed+food, S0 plays C146 via Web Session.
+    legal_buy(&mut game, 0, Improvement::Fireplace2);
+    legal_take(&mut game, 1, Space::ReedBank);
+    legal_take(&mut game, 2, Space::Forest);
+    legal_take(&mut game, 3, Space::GrainSeeds);
+
+    let Transition::Paused(place_pending) = game
+        .apply_with_decisions(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C146".to_owned(),
+            },
+        })
+        .expect("play C146")
+    else {
+        panic!("C146 must pause for pair placement");
+    };
+    assert_eq!(place_pending.player, 0);
+    assert_eq!(
+        c146_offer(&place_pending, place_pending.id).expect("c146_place_pairs view")["type"],
+        "c146_place_pairs"
+    );
+    let done = game
+        .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
+            pairs: vec![(Good::Wood, Good::Clay)],
+        })
+        .expect("place (Wood, Clay) pair on C146");
+    assert_eq!(done, Transition::Completed);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    // Resolve remaining R2 placements directly on session.game (no CPU loop).
+    legal_take(&mut session.game, 1, Space::DayLaborer);
+    legal_take(&mut session.game, 2, Space::Grove);
+    legal_take(&mut session.game, 3, Space::Copse);
+
+    // R3: S1 plays B145 (2nd occ, 1 food) and collects wood for WithConstructionPayment.
+    legal_take(&mut session.game, 0, Space::Fishing);
+    legal_play_occ(&mut session.game, 1, "B145");
+    legal_take(&mut session.game, 2, Space::ClayPit);
+    legal_take(&mut session.game, 3, Space::GrainSeeds);
+    legal_take(&mut session.game, 0, Space::DayLaborer);
+    legal_take(&mut session.game, 1, Space::Forest);
+    legal_take(&mut session.game, 2, Space::TravelingPlayers);
+    legal_take(&mut session.game, 3, Space::Fishing);
+
+    // R4: Feed all four seats through R4 harvest.
+    legal_take(&mut session.game, 0, Space::Fishing);
+    legal_take(&mut session.game, 1, Space::DayLaborer);
+    legal_take(&mut session.game, 2, Space::TravelingPlayers);
+    legal_take(&mut session.game, 3, Space::ClayPit);
+    legal_take(&mut session.game, 0, Space::GrainSeeds);
+    legal_take(&mut session.game, 1, Space::Grove);
+    legal_take(&mut session.game, 2, Space::Forest);
+    legal_take(&mut session.game, 3, Space::ReedBank);
+
+    assert_eq!(session.game.public.round, 5);
+    assert!(session
+        .game
+        .public
+        .revealed
+        .contains(&RoundCard::HouseRedevelopment));
+
+    if !harvesting {
+        legal_take(&mut session.game, 0, Space::DayLaborer);
+        assert_eq!(session.game.public.active_player, 1);
+        assert!(!session.game.will_harvest_after_work());
+        return session;
+    }
+
+    // R5: gather food and extra clay without spending HouseRedevelopment.
+    legal_take(&mut session.game, 0, Space::DayLaborer);
+    legal_take(&mut session.game, 1, Space::Fishing);
+    legal_take(&mut session.game, 2, Space::TravelingPlayers);
+    legal_take(&mut session.game, 3, Space::ClayPit);
+    legal_take(&mut session.game, 0, Space::Forest);
+    legal_take(&mut session.game, 1, Space::ClayPit);
+    legal_take(&mut session.game, 2, Space::Grove);
+    legal_take(&mut session.game, 3, Space::ReedBank);
+
+    // R6: S2 takes MeetingPlace so R7 runs S2 -> S3 -> S0 -> S1.
+    legal_take(&mut session.game, 0, Space::Fishing);
+    legal_take(&mut session.game, 1, Space::DayLaborer);
+    legal_take(&mut session.game, 2, Space::MeetingPlace);
+    legal_take(&mut session.game, 3, Space::TravelingPlayers);
+    legal_take(&mut session.game, 0, Space::GrainSeeds);
+    legal_take(&mut session.game, 1, Space::Forest);
+    legal_take(&mut session.game, 2, Space::DayLaborer);
+    legal_take(&mut session.game, 3, Space::Fishing);
+
+    // R7: advance to seat 1 worker 2 (final placement before R7 harvest).
+    legal_take(&mut session.game, 2, Space::Forest);
+    legal_take(&mut session.game, 3, Space::DayLaborer);
+    legal_take(&mut session.game, 0, Space::ClayPit);
+    legal_take(&mut session.game, 1, Space::Grove);
+    legal_take(&mut session.game, 2, Space::ReedBank);
+    legal_take(&mut session.game, 3, Space::GrainSeeds);
+    legal_take(&mut session.game, 0, Space::Fishing);
+
+    assert_eq!(session.game.public.round, 7);
+    assert_eq!(session.game.public.active_player, 1);
+    assert_eq!(session.game.public.workers_placed[1], 1);
+    assert!(session.game.will_harvest_after_work());
+    session
+}
 
 #[test]
 fn c146_lessons_requires_distinct_offered_pairs() {
-    let mut game = c146_game(3);
-    give_improvement(&mut game, Improvement::Fireplace2);
-    give_improvement(&mut game, Improvement::Fireplace3);
+    let game = c146_legal_three_player_two_improvements_ready();
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     session
@@ -53,95 +358,167 @@ fn c146_lessons_requires_distinct_offered_pairs() {
 #[test]
 fn c146_cpu_renovation_waits_for_owner_before_resuming() {
     for harvesting in [false, true] {
-        let mut game = c146_claim_game(vec![(Good::Wood, Good::Clay)]);
-        let spaces = [
-            Space::ClayPit,
-            Space::ReedBank,
-            Space::GrainSeeds,
-            Space::Fishing,
-            Space::Forest,
-            Space::DayLaborer,
-        ];
-        // Seat 2 takes the third placement or the last one before harvest.
-        let placements = if harvesting { 3 * spaces.len() + 5 } else { 2 };
-        for space in spaces.into_iter().cycle().take(placements) {
-            game.apply(Action {
-                space,
-                detail: Detail::None,
-            })
-            .unwrap();
-        }
-        stock_renovation_supplies(&mut game, 2);
-        assert_eq!(game.public.active_player, 2);
-        assert_eq!(game.will_harvest_after_work(), harvesting);
-        let mut session = Session::new(game.config.clone()).unwrap();
-        session.game = game;
-        assert!(session.try_cpu_candidate(&Action {
-            space: Space::HouseRedevelopment,
-            detail: Detail::Renovate {
+        let mut base = c146_legal_four_player_b168_renovation_session(harvesting);
+        // Save/load before the CPU renovation passes on both non-harvest and harvest positions.
+        let pre_save = base.export_save().unwrap();
+        base.import_save(&pre_save).unwrap();
+        let expected_s1_works = if harvesting { 14 } else { 9 };
+
+        for wrapped in [false, true] {
+            let mut session = base.clone();
+            let base_renovate = Detail::Renovate {
                 bonus_improvement: None,
                 instant_bake: 0,
                 pastures: vec![],
-            },
-        }));
-        let offer = session.view()["decision"].clone();
-        assert_eq!(offer["type"], "c146_claim_pair");
-        assert_eq!(offer["player"], 0);
-        assert_eq!(offer["available_pairs"], json!([["wood", "clay"]]));
-        let id = offer["decision_id"].as_u64().unwrap();
-        for bad in [
-            json!({"decision_id":id + 1,"pair":null}),
-            json!({"decision_id":id,"pair":["wood","stone"]}),
-            json!({"decision_id":id}),
-            json!({"decision_id":id,"cancel":true}),
-        ] {
-            assert!(session.resolve_decision(&bad).is_err());
-            assert_eq!(session.view()["decision"], offer);
-        }
-        for claim in [false, true] {
-            let mut trial = session.clone();
-            let pair = claim.then(|| json!(["wood", "clay"]));
-            let wood = trial.game.public.players[0].supply.wood;
-            let answer = json!({"decision_id":id,"pair":pair});
-            trial.resolve_decision(&answer).unwrap();
-            assert_ne!(trial.view()["decision"], offer);
-            assert!(trial.resolve_decision(&answer).is_err());
+            };
+            let detail = if wrapped {
+                Detail::WithConstructionPayment {
+                    detail: Box::new(base_renovate),
+                    payment: ConstructionPayment::Renovation,
+                }
+            } else {
+                base_renovate
+            };
+            let s1_before = session.game.public.players[1].supply.clone();
+            assert_eq!(session.game.public.players[1].house, House::Wood);
+            assert!(session.try_cpu_candidate(&Action {
+                space: Space::HouseRedevelopment,
+                detail,
+            }));
+            let offer = session.view()["decision"].clone();
+            assert_eq!(offer["type"], "c146_claim_pair");
+            assert_eq!(offer["player"], 0);
+            assert_eq!(offer["available_pairs"], json!([["wood", "clay"]]));
+            let id = offer["decision_id"].as_u64().unwrap();
             if harvesting {
-                assert!(trial.pending.is_some());
-                let harvest_view = trial.view();
-                assert_eq!(harvest_view["harvest"]["phase"], "feeding");
-                trial
-                    .harvest(&json!({
-                        "feeding": {
-                            "priorities": [
-                                "stored_food", "joinery", "pottery", "basketry",
-                                "vegetables", "grain", "sheep", "boar", "cattle"
-                            ],
-                            "preserve_pairs_first": true
-                        }
-                    }))
-                    .unwrap();
-                if trial.view()["harvest"]["phase"] == "breeding" {
+                assert!(
+                    session.export_save().is_err(),
+                    "PendingHarvest::PostWorkSequence intentionally blocks mid-stage save"
+                );
+                if let Some(PendingHarvest::PostWorkSequence { game: staged, .. }) =
+                    &session.pending
+                {
+                    assert_eq!(staged.public.workers_placed[1], 2);
+                    assert_eq!(staged.public.players[1].house, House::Clay);
+                } else {
+                    panic!("expected PendingHarvest::PostWorkSequence");
+                }
+            } else {
+                assert_eq!(session.game.public.workers_placed[1], 1);
+                assert_eq!(session.game.public.players[1].house, House::Clay);
+                let paused_save = session.export_save().unwrap();
+                session.import_save(&paused_save).unwrap();
+                assert_eq!(session.view()["decision"], offer);
+            }
+            for bad in [
+                json!({"decision_id":id + 1,"pair":null}),
+                json!({"decision_id":id,"pair":["wood","stone"]}),
+                json!({"decision_id":id}),
+                json!({"decision_id":id,"cancel":true}),
+            ] {
+                assert!(session.resolve_decision(&bad).is_err());
+                assert_eq!(session.view()["decision"], offer);
+            }
+            for claim in [false, true] {
+                let mut trial = session.clone();
+                let pair = claim.then(|| json!(["wood", "clay"]));
+                let wood0 = trial.game.public.players[0].supply.wood;
+                let answer = json!({"decision_id":id,"pair":pair});
+                trial.resolve_decision(&answer).unwrap();
+                assert_ne!(trial.view()["decision"], offer);
+                assert!(trial.resolve_decision(&answer).is_err());
+                if harvesting {
+                    assert!(trial.pending.is_some());
+                    let harvest_view = trial.view();
+                    assert_eq!(harvest_view["harvest"]["phase"], "feeding");
                     trial
                         .harvest(&json!({
-                            "breeding": { "births": [], "before_birth": null }
+                            "feeding": {
+                                "priorities": [
+                                    "stored_food", "joinery", "pottery", "basketry",
+                                    "vegetables", "grain", "sheep", "boar", "cattle"
+                                ],
+                                "preserve_pairs_first": true
+                            }
                         }))
                         .unwrap();
+                    if trial.view()["harvest"]["phase"] == "breeding" {
+                        trial
+                            .harvest(&json!({
+                                "breeding": { "births": [], "before_birth": null }
+                            }))
+                            .unwrap();
+                    }
+                    assert!(trial.pending.is_none());
+                    assert_eq!(trial.game.public.round, 8);
+                    assert_eq!(
+                        trial.game.public.players[1].supply.food,
+                        s1_before.food + 2 - 4
+                    );
+                } else {
+                    assert_eq!(trial.game.public.active_player, 0);
+                    assert_eq!(trial.game.public.workers_placed[1], 1);
+                    assert_eq!(trial.game.public.players[1].supply.food, s1_before.food + 2);
                 }
-                assert!(trial.pending.is_none());
+                assert_eq!(trial.game.public.players[1].house, House::Clay);
+                assert_eq!(trial.game.public.players[1].supply.clay, s1_before.clay - 2);
+                assert_eq!(
+                    trial.game.public.players[1].supply.reed,
+                    s1_before.reed - u32::from(!wrapped)
+                );
+                assert_eq!(
+                    trial.game.public.players[1].supply.wood,
+                    s1_before.wood - u32::from(wrapped)
+                );
                 assert_eq!(stored_pairs(&trial.game).is_empty(), claim);
                 assert_eq!(
                     trial.game.public.players[0].supply.wood,
-                    wood + u32::from(claim)
+                    wood0 + u32::from(claim)
                 );
-                assert_eq!(trial.game.public.round, 5);
-            } else {
-                assert_eq!(stored_pairs(&trial.game).is_empty(), claim);
-                assert_eq!(
-                    trial.game.public.players[0].supply.wood,
-                    wood + u32::from(claim)
+                let s1_work_events = trial
+                    .game
+                    .log
+                    .events
+                    .iter()
+                    .filter(|event| event.kind == "work" && event.player == Some(1))
+                    .count();
+                assert_eq!(s1_work_events, expected_s1_works);
+                let order_idx = trial
+                    .game
+                    .log
+                    .events
+                    .iter()
+                    .position(|event| {
+                        event.kind == "pending_resolution"
+                            && event.player == Some(1)
+                            && event
+                                .payload
+                                .get("resolution")
+                                .and_then(|res| res.get("kind"))
+                                .and_then(Value::as_str)
+                                == Some("choose_trigger_order")
+                    })
+                    .expect("B168 ChooseTriggerOrder must be logged as prefix pause");
+                let claim_idx = trial
+                    .game
+                    .log
+                    .events
+                    .iter()
+                    .position(|event| {
+                        event.kind == "pending_resolution"
+                            && event.player == Some(0)
+                            && event
+                                .payload
+                                .get("resolution")
+                                .and_then(|res| res.get("kind"))
+                                .and_then(Value::as_str)
+                                == Some("claim_placed_resource_pair")
+                    })
+                    .expect("C146 ClaimPlacedResourcePair must be logged");
+                assert!(
+                    order_idx < claim_idx,
+                    "B168 ChooseTriggerOrder must precede C146 ClaimPlacedResourcePair"
                 );
-                assert_eq!(trial.game.public.active_player, 0);
                 assert_session_replay(&mut trial);
             }
         }
