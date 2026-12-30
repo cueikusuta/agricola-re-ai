@@ -112,12 +112,12 @@ fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
     game
 }
 
-fn offer(game: &mut Game, options: Vec<HandPlayOption>) -> PendingDecision {
+fn offer(game: &mut Game, player: usize, options: Vec<HandPlayOption>) -> PendingDecision {
     let id = game.next_decision_id;
     game.next_decision_id += 1;
     let mut decision = PendingDecision::new(
         id,
-        0,
+        player,
         PendingKind::PlayOneHandCard {
             source_card: SOURCE.to_owned(),
             options,
@@ -146,7 +146,7 @@ fn occ_and_minor_options() -> Vec<HandPlayOption> {
 #[test]
 fn play_one_hand_card_plays_offered_occupation_for_extra_food() {
     let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
-    offer(&mut game, occ_and_minor_options());
+    offer(&mut game, 0, occ_and_minor_options());
     let outcome =
         game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard { option: Some(0) });
     assert!(outcome.is_ok(), "occupation branch accepted: {outcome:?}");
@@ -165,7 +165,7 @@ fn play_one_hand_card_plays_offered_occupation_for_extra_food() {
 #[test]
 fn play_one_hand_card_plays_offered_minor_at_normal_cost() {
     let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
-    offer(&mut game, occ_and_minor_options());
+    offer(&mut game, 0, occ_and_minor_options());
     let outcome =
         game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard { option: Some(1) });
     assert!(outcome.is_ok(), "minor branch accepted: {outcome:?}");
@@ -269,7 +269,7 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
         game.public.players[seat].supply.food >= 1,
         "logged action banked the fee food"
     );
-    let decision = offer(&mut game, occ_and_minor_options());
+    let decision = offer(&mut game, seat, occ_and_minor_options());
     assert!(game.pending().is_some(), "offer queued before the save");
     let saved = game.save_json().expect("save with a pending hand play");
     let mut restored = Game::load_json(&saved).expect("load restores the pending hand play");
@@ -298,7 +298,7 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
 #[test]
 fn play_one_hand_card_declining_changes_nothing() {
     let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
-    offer(&mut game, occ_and_minor_options());
+    offer(&mut game, 0, occ_and_minor_options());
     let outcome =
         game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard { option: None });
     assert!(outcome.is_ok());
