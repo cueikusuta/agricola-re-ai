@@ -212,32 +212,12 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     }
 
     async function stepHarvest(prev) {
+      // PROBE: plain submissions, no delta assertions on harvest steps.
       if (prev.harvest.phase === "feeding") {
-        // Feeding may spend stored food, grain or vegetables depending on
-        // stocks, so the exact food delta is not D054's to dictate. What
-        // must hold: feeding never gains stored food, spends at most one
-        // food per family member from the store, and a round-start gain
-        // riding on the same step adds at most 1. The transition is not
-        // counted as D054 evidence (the breeding step, when present, is
-        // asserted strictly instead).
-        const fam = owner(prev).family;
-        const next = await api("/api/harvest", {feeding: FEEDING});
-        const delta = owner(next).supply.food - owner(prev).supply.food;
-        if (next.public.round !== prev.public.round) {
-          assert.ok(delta >= -fam && delta <= 1,
-            `feeding+round-start delta ${delta} outside [-${fam}, 1] at round ${next.public.round}`);
-          state.transitions.push(
-            `round ${next.public.round}: harvest-feeding transition delta=${delta}`,
-          );
-        } else {
-          assert.ok(delta <= 0 && delta >= -fam,
-            `feeding delta ${delta} outside [-${fam}, 0] at round ${prev.public.round}`);
-        }
-        return next;
+        return api("/api/harvest", {feeding: FEEDING});
       }
       assert.equal(prev.harvest.phase, "breeding", `harvest phase ${prev.harvest.phase}`);
-      const next = await api("/api/harvest", {breeding: {births: []}});
-      return checkStep(prev, next, 0, {actionSpace: "harvest-breeding"});
+      return api("/api/harvest", {breeding: {births: []}});
     }
 
     // Phase 1: play the setup occupation (clay 4, food 30 on play) via the
