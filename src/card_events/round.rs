@@ -525,6 +525,15 @@ pub(super) fn handle_start_round_gain_if_reed_bed_received_reed(
     gain_good(ctx, *good, amount)
 }
 
+// Pre-recorded plans and live round-boundary choices share one resolver.
+pub(super) fn handle_start_round_build_fences_if_stone_house(
+    ctx: &mut DispatchContext<'_>,
+    options: &[(u32, u32)],
+) -> Result<EffectResult, String> {
+    crate::round_boundary::fence_master::consume(ctx.player, ctx.round, options);
+    Ok(EffectResult::Resolved)
+}
+
 /// B089 馬手 (Groom): once the owner lives in a stone house, at the start of
 /// each round they may build exactly 1 stable for `wood_cost` wood. The
 /// round-start dispatch has no player-decision channel (`Game::start_round`

@@ -11,7 +11,7 @@
 //! module establishes the engine-level contracts and capability primitives.
 
 use crate::cards::CardEffect;
-use crate::model::{Crop, Game, Good, Player, PublicState, Space, Tile, HARVEST_ROUNDS};
+use crate::model::{Animal, Crop, Game, Good, Player, PublicState, Space, Tile, HARVEST_ROUNDS};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -643,6 +643,18 @@ pub enum ExtraHomeAction {
         cell: usize,
         gain_goods: BTreeMap<Good, u32>,
     },
+    /// A084 穀物飼料 / C084 ライ麦飼料: pay `grain` (own field grain allowed only
+    /// for A084) to breed exactly `animal`.
+    SpecialBreed {
+        animal: Animal,
+        grain: u32,
+        allow_field_grain: bool,
+    },
+    /// A058 アスパラガスナイフ / A070 掘り取り機: take 1 vegetable from the
+    /// planted vegetable field at `cell` (the option's `gain_goods` /
+    /// `gain_points` carry the printed reward). Appended at the enum tail so
+    /// existing tagged payloads stay byte-identical.
+    TakeFieldVegetable { cell: usize },
 }
 
 /// Concrete effect of using an action space without placing a worker (D018 Steam Plow).
@@ -769,9 +781,24 @@ pub enum ReturningHomeOp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReturningHomeGainCondition {
-    OwnerSupplyExceeds { good: Good, than: Good },
-    BothSpacesOccupied { first: Space, second: Space },
-    WorkPhaseBuildingResourcesGained { at_least: u32 },
+    OwnerSupplyExceeds {
+        good: Good,
+        than: Good,
+    },
+    BothSpacesOccupied {
+        first: Space,
+        second: Space,
+    },
+    WorkPhaseBuildingResourcesGained {
+        at_least: u32,
+    },
+    /// A157 ボヘミアン (Bohemian): at least one of the two Lessons spaces
+    /// (`Lessons`, `ExtraLessons`) is unoccupied when the returning-home
+    /// phase starts.
+    AnySpaceUnoccupied {
+        first: Space,
+        second: Space,
+    },
 }
 
 impl ReturningHomeGainCondition {
@@ -780,7 +807,9 @@ impl ReturningHomeGainCondition {
             Self::OwnerSupplyExceeds { .. } | Self::WorkPhaseBuildingResourcesGained { .. } => {
                 ReturningHomeStage::DuringReturningHome
             }
-            Self::BothSpacesOccupied { .. } => ReturningHomeStage::ReturningHomeStart,
+            Self::BothSpacesOccupied { .. } | Self::AnySpaceUnoccupied { .. } => {
+                ReturningHomeStage::ReturningHomeStart
+            }
         }
     }
 
@@ -789,6 +818,12 @@ impl ReturningHomeGainCondition {
             Self::OwnerSupplyExceeds { good, than } => ctx.supply_exceeds(owner, good, than),
             Self::BothSpacesOccupied { first, second } => [first, second].iter().all(|space| {
                 ctx.public
+                    .space_occupants
+                    .get(space)
+                    .is_some_and(|&count| count > 0)
+            }),
+            Self::AnySpaceUnoccupied { first, second } => [first, second].iter().any(|space| {
+                !ctx.public
                     .space_occupants
                     .get(space)
                     .is_some_and(|&count| count > 0)
@@ -1038,6 +1073,133 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                 }),
                                 workerless_space: None,
                                 discard_all_clay: false,
+                            })
+                            .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
+                            allow_decline: true,
+                        }
+                    }
+                    CardEffect::SpecialBreed {
+                        grain,
+                        allow_field_grain,
+                    } if matches!(card_id.as_str(), "A084" | "C084") => {
+                        if HARVEST_ROUNDS.contains(&game.public.round) {
+                            continue;
+                        }
+                        let field_grain = if *allow_field_grain {
+                            player
+                                .farm
+                                .iter()
+                                .map(|cell| match cell.tile {
+                                    Tile::Field {
+                                        crop: Some(Crop::Grain),
+                                        remaining,
+                                    } => u32::from(remaining),
+                                    _ => 0,
+                                })
+                                .sum::<u32>()
+                        } else {
+                            0
+                        };
+                        if player.supply.grain + field_grain < *grain {
+                            continue;
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> =
+                            crate::breeding::special_breed_eligible_species(player)
+                                .into_iter()
+                                .map(|animal| ReturningHomeChoiceOption {
+                                    label: format!("special_breed_{animal:?}").to_lowercase(),
+                                    cost: BTreeMap::new(),
+                                    gain_goods: BTreeMap::new(),
+                                    gain_points: 0,
+                                    extra_action: Some(ExtraHomeAction::SpecialBreed {
+                                        animal,
+                                        grain: *grain,
+                                        allow_field_grain: *allow_field_grain,
+                                    }),
+                                    workerless_space: None,
+                                    discard_all_clay: false,
+                                })
+                                .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
+                            allow_decline: true,
+                        }
+                    }
+                    // A058 アスパラガスナイフ: rounds 8, 10 and 12 only; the
+                    // owner picks one planted vegetable field (or declines)
+                    // and exchanges its vegetable for 3 food + 1 bonus point.
+                    CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+                        if !crate::field_crop_ops::A058_ROUNDS.contains(&game.public.round) {
+                            continue;
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(cell, slot)| match slot.tile {
+                                Tile::Field {
+                                    crop: Some(Crop::Vegetable),
+                                    remaining,
+                                } if remaining >= 1 => Some(ReturningHomeChoiceOption {
+                                    label: format!(
+                                        "畑{}の野菜1を食料3とボーナス1点に交換",
+                                        cell + 1
+                                    ),
+                                    cost: BTreeMap::new(),
+                                    gain_goods: BTreeMap::from([(Good::Food, 3)]),
+                                    gain_points: 1,
+                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable {
+                                        cell,
+                                    }),
+                                    workerless_space: None,
+                                    discard_all_clay: false,
+                                }),
+                                _ => None,
+                            })
+                            .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
+                            allow_decline: true,
+                        }
+                    }
+                    // A070 掘り取り機: at the end of each non-harvest round
+                    // the owner picks one planted vegetable field (or
+                    // declines) and moves its vegetable to the supply.
+                    CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                        if HARVEST_ROUNDS.contains(&game.public.round) {
+                            continue;
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(cell, slot)| match slot.tile {
+                                Tile::Field {
+                                    crop: Some(Crop::Vegetable),
+                                    remaining,
+                                } if remaining >= 1 => Some(ReturningHomeChoiceOption {
+                                    label: format!("畑{}から野菜1を収入に移す", cell + 1),
+                                    cost: BTreeMap::new(),
+                                    gain_goods: BTreeMap::from([(Good::Vegetable, 1)]),
+                                    gain_points: 0,
+                                    extra_action: Some(ExtraHomeAction::TakeFieldVegetable {
+                                        cell,
+                                    }),
+                                    workerless_space: None,
+                                    discard_all_clay: false,
+                                }),
+                                _ => None,
                             })
                             .collect();
                         if options.is_empty() {
@@ -1807,6 +1969,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
         || is_ale_benches_offer(pending)
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
+        || (pending.player == 0 && is_returning_home_choice_offer(pending))
 }
 
 /// Whether `pending` is the minor-only child decision D102 opens after an
@@ -1934,6 +2097,14 @@ pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     // The last placement can itself play D130. Probe before that action,
     // but check ownership and Meeting Place history only after it commits.
     game.card_set.definition("D130").is_some()
+        || (matches!(game.public.round, 7 | 9) && game.card_set.definition("E087").is_some())
+        || (matches!(game.public.round, 7 | 9)
+            && game.card_set.definition("E026").is_some()
+            && game
+                .public
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "E026")))
         || game.card_set.definition("A100").is_some()
         || !apiary_sow_effects(game).is_empty()
         || !paid_farmland_effects(game).is_empty()
@@ -2236,6 +2407,30 @@ fn apply_extra_action(
             }
             slot.stable = false;
             grant_goods(player, gain_goods);
+        }
+        ExtraHomeAction::SpecialBreed {
+            animal,
+            grain,
+            allow_field_grain,
+        } => {
+            if crate::breeding::special_breed_species(player, *grain, *allow_field_grain, *animal)
+                .is_none()
+            {
+                return Err("special breed requires an eligible animal and payable grain".into());
+            }
+        }
+        ExtraHomeAction::TakeFieldVegetable { cell } => {
+            if !matches!(
+                player.farm.get(*cell).map(|slot| slot.tile),
+                Some(Tile::Field {
+                    crop: Some(Crop::Vegetable),
+                    remaining,
+                }) if remaining >= 1
+            ) {
+                return Err(format!("cell {cell} is not a planted vegetable field"));
+            }
+            crate::field_crop_ops::pop_crop(&mut player.farm, *cell, 1)
+                .map_err(|e| format!("cannot take a vegetable from field {cell}: {e}"))?;
         }
     }
     public
@@ -2556,6 +2751,31 @@ fn execute_sorted_queue(
                 allow_decline,
             } => {
                 let owner = effect.owner;
+                // Recompute field-vegetable options at execution: an earlier
+                // choice in this same queue (A058/A070 together) may have
+                // taken the last vegetable from a field that was planted
+                // when the option list was frozen.
+                let options: Vec<ReturningHomeChoiceOption> = options
+                    .iter()
+                    .filter(|opt| match &opt.extra_action {
+                        Some(ExtraHomeAction::TakeFieldVegetable { cell }) => matches!(
+                            game.public
+                                .players
+                                .get(owner)
+                                .and_then(|player| player.farm.get(*cell))
+                                .map(|slot| slot.tile),
+                            Some(Tile::Field {
+                                crop: Some(Crop::Vegetable),
+                                remaining,
+                            }) if remaining >= 1
+                        ),
+                        _ => true,
+                    })
+                    .cloned()
+                    .collect();
+                if options.is_empty() {
+                    continue;
+                }
                 let owned_clay = game
                     .public
                     .count_owned_good_including_card_storage(owner, Good::Clay);
@@ -2574,9 +2794,14 @@ fn execute_sorted_queue(
                     continue;
                 }
                 let remaining = effects[idx + 1..].to_vec();
+                let mut effect = effect.clone();
+                effect.op = ReturningHomeOp::Choice {
+                    options,
+                    allow_decline: *allow_decline,
+                };
                 let decision = build_returning_home_pending(
                     game,
-                    effect,
+                    &effect,
                     stage,
                     remaining,
                     already_applied_count,
@@ -2894,6 +3119,12 @@ pub fn apply_returning_home_resolution(
                         effect.owner,
                         grain,
                         crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                if matches!(action, ExtraHomeAction::SpecialBreed { .. }) {
+                    crate::card_events::award_animal_acquisition_bonuses(
+                        &game.card_set,
+                        &mut game.public.players[effect.owner],
                     )?;
                 }
             }

@@ -1114,3 +1114,9 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `spec` の `operation: other` / `minor_baking_slot`（`name: earth_oven`, `grain_to_food: 2`, `unlimited_grain: true`, `counts_as_baking_improvement: true`）が対応する。
 - D059 の定義（`src/cards/per_card/d059.rs`）に `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven) }` を追加し、`quote_baking` の `BakingSource::Minor` 経路に載せた。
 - E063/E064 は MinorBakingSlot の登録・quote・on-play grant が main に揃っているが、registry の通常配布 hold と保護 fixture の整理は別スコープとして維持。
+
+## 2026-12-28追補：E063 鉄窯・E064 簡易窯 — 配布 hold の解除
+
+- `MinorBakingSlot::IronOven`（E063）と `MinorBakingSlot::SimpleOven`（E064）は、通常の「パンを焼く」アクションとプレイ時の即時「パンを焼く」で `BakingSource::Minor` として引用される live 経路が揃ったため、registry の `has_unwired_gameplay_effect` による配布 hold を解除した（`src/registry.rs`、Issue #4134）。
+- 保護 fixture（`src/baking_capability.rs`・`src/web/tests.rs`）が E063/E064 を手動で追加していた箇所は、通常セットに含まれる前提へ更新した。
+- spec / 台帳: E063・E064 は `bga_checked`・`unresolved_fields: []`・`implementation_status: tested`、台帳は `tested`。

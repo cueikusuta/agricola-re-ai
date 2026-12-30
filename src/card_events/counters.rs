@@ -636,6 +636,11 @@ pub(super) fn handle_after_harvest_place_on_card(
     amount: u32,
     optional: bool,
 ) -> Result<EffectResult, String> {
+    // E027's optional deposit is offered explicitly at the end of the
+    // harvest window, so the card hook must not also place it automatically.
+    if optional && card_id == "E027" {
+        return Ok(EffectResult::Resolved);
+    }
     let _ = optional;
     add_card_counter(
         ctx.card_accumulations,
@@ -820,6 +825,24 @@ pub(crate) fn apply_room_build_counter(
     Ok(())
 }
 
+/// C075 薪 (Firewood): at each returning-home phase, place the printed wood
+/// on the card from the general supply.
+pub(super) fn handle_returning_home_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
 /// C075 薪 (Firewood): before a cooking improvement is built, move up to `max`
 /// wood from this card to the owner's supply.
 pub(super) fn handle_before_cooking_improvement_move_from_card(
@@ -855,13 +878,16 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
     Ok(EffectResult::Resolved)
 }
 
-/// E031 室内装飾品 (Upholstery): place one reed on this card per improvement.
+/// E031 室内装飾品 (Upholstery): place one reed on this card per improvement
+/// and gain `points_per` bonus points per placed reed, capped at the owner's
+/// current number of rooms.
 pub(super) fn handle_after_any_improvement_place_on_card(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
     card_id: &str,
     good: &Good,
     amount: u32,
+    points_per: u32,
     trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     let improvement_event = (trigger_data.site == EventKind::ClayConstruction
@@ -870,13 +896,26 @@ pub(super) fn handle_after_any_improvement_place_on_card(
     if !improvement_event {
         return Ok(EffectResult::Resolved);
     }
+    let room_cap = u32::try_from(ctx.player.rooms()).unwrap_or(u32::MAX);
+    let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
+    let place = amount.min(room_cap.saturating_sub(current));
+    if place == 0 {
+        return Ok(EffectResult::Resolved);
+    }
     add_card_counter(
         ctx.card_accumulations,
         ctx.card_owner,
         card_id,
         *good,
-        amount,
+        place,
     );
+    let delta = i32::try_from(place.saturating_mul(points_per))
+        .map_err(|_| "bonus points overflow".to_string())?;
+    let p = &mut ctx.player;
+    p.bonus_points = p
+        .bonus_points
+        .checked_add(delta)
+        .ok_or("bonus points overflow")?;
     Ok(EffectResult::Resolved)
 }
 

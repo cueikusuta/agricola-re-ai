@@ -497,6 +497,11 @@
       "tag": "after_turn_unused_farm_space_gain"
     },
     {
+      "variant": "AfterTurnWoodPaidRefund",
+      "phase": "after",
+      "tag": "after_turn_wood_paid_refund"
+    },
+    {
       "variant": "AfterWoodDepositThresholdExchange",
       "phase": "after",
       "tag": "after_wood_deposit_threshold_exchange"
@@ -967,6 +972,11 @@
       "tag": "before_bake_bread_optional_exchange"
     },
     {
+      "variant": "BeforeBakeBreadReplaceWithFreeOccupation",
+      "phase": "interrupt",
+      "tag": "before_bake_bread_replace_with_free_occupation"
+    },
+    {
       "variant": "BeforeBakeBuildMajorImprovement",
       "phase": "interrupt",
       "tag": "before_bake_build_major_improvement"
@@ -1373,7 +1383,7 @@
     },
     {
       "variant": "OnPlayBuildMajorImprovement",
-      "phase": "before",
+      "phase": "after",
       "tag": "on_play_build_major_improvement"
     },
     {
@@ -1508,7 +1518,7 @@
     },
     {
       "variant": "OnPlayGainChoice",
-      "phase": "before",
+      "phase": "after",
       "tag": "on_play_gain_choice"
     },
     {
@@ -1882,6 +1892,11 @@
       "tag": "returning_home_paid_farmland_use"
     },
     {
+      "variant": "ReturningHomePlaceOnCard",
+      "phase": "after",
+      "tag": "returning_home_place_on_card"
+    },
+    {
       "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
       "tag": "returning_home_play_occupation_if_lessons_empty"
@@ -1930,6 +1945,11 @@
       "variant": "StableFertilizerExtraHarvest",
       "phase": "interrupt",
       "tag": "stable_fertilizer_extra_harvest"
+    },
+    {
+      "variant": "StartRoundBuildFencesIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_build_fences_if_stone_house"
     },
     {
       "variant": "StartRoundBuildStableIfStoneHouse",

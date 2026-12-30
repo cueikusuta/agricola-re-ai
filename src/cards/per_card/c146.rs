@@ -709,4 +709,409 @@ pub(crate) mod tests {
         );
         assert!(game.pending().is_none());
     }
+
+    fn assert_roundtrip_and_replay(game: &Game) {
+        let saved = game.save_json().expect("save_json succeeds");
+        let loaded = Game::load_json(&saved).expect("load_json succeeds");
+        assert_eq!(loaded.state_hash(), game.state_hash(), "load preserves hash");
+        assert_eq!(loaded.save_json().expect("resave"), saved);
+        let replayed = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            game.log.initial_hands.clone(),
+            game.log.initial_start_player_override,
+            &game.log.events,
+        )
+        .expect("event replay succeeds");
+        assert_eq!(replayed.state_hash(), game.state_hash(), "replay preserves hash");
+        assert_eq!(replayed.public, game.public, "replay preserves public state");
+    }
+
+    fn take_plain(game: &mut Game, seat: usize, space: Space) {
+        assert_eq!(game.public.active_player, seat);
+        let outcome = game
+            .apply_with_decisions(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap_or_else(|err| panic!("seat {seat} on {space:?} must succeed: {err}"));
+        assert_eq!(outcome, Transition::Completed);
+    }
+
+    /// Build a 100% legal 4-player game state in Round 4 (seat 0's second
+    /// worker) where seat 0 has played A168 (and optionally B109), owns
+    /// `Fireplace2`, holds >= 3 wood and >= 3 food, has an empty pet slot,
+    /// and still holds C146 in hand ready to play on `Space::Lessons`.
+    pub(crate) fn c146_legal_four_player_lessons_ready(with_b109: bool) -> Game {
+        let set = card_set_for_game(4, true);
+        assert!(set.definition(CARD).is_some());
+        assert!(set.definition("A168").is_some());
+        assert!(set.definition("B109").is_some());
+        let build_hands = || {
+            let mut hands: Vec<Vec<String>> = vec![vec![]; 4];
+            hands[0].extend(["A168", "B109", CARD].map(str::to_owned));
+            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                let mut deck: Vec<String> = set
+                    .definitions
+                    .iter()
+                    .filter(|card| {
+                        card.kind == kind && !matches!(card.id.as_str(), "A168" | "B109" | CARD)
+                    })
+                    .map(|card| card.id.clone())
+                    .collect();
+                deck.sort();
+                let mut deck = deck.into_iter();
+                for hand in &mut hands {
+                    let fixed = hand
+                        .iter()
+                        .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                        .count();
+                    hand.extend(deck.by_ref().take(7 - fixed));
+                }
+            }
+            hands
+        };
+        let hands = build_hands();
+        let seed = (1..128u64)
+            .find(|&candidate| {
+                Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 4,
+                        seed: candidate,
+                        additional_action_space_enabled: false,
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .is_ok_and(|g| g.public.revealed[0] == RoundCard::MajorImprovement)
+            })
+            .expect("a natural seed reveals MajorImprovement in round 1");
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("legal 4-player game");
+
+        // Round 1: seat 0 plays A168 (0 food) and gathers 1 clay.
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A168".to_owned(),
+                },
+            })
+            .expect("play A168");
+        assert_eq!(tr, Transition::Completed);
+        take_plain(&mut game, 1, Space::Forest);
+        take_plain(&mut game, 2, Space::ReedBank);
+        take_plain(&mut game, 3, Space::GrainSeeds);
+        take_plain(&mut game, 0, Space::ClayPit);
+        take_plain(&mut game, 1, Space::Copse);
+        take_plain(&mut game, 2, Space::Grove);
+        take_plain(&mut game, 3, Space::Hollow);
+
+        // Round 2: seat 0 gains food, then either plays B109 (declining A168) or takes food.
+        take_plain(&mut game, 0, Space::DayLaborer);
+        take_plain(&mut game, 1, Space::Forest);
+        take_plain(&mut game, 2, Space::ReedBank);
+        take_plain(&mut game, 3, Space::GrainSeeds);
+        if with_b109 {
+            let Transition::Paused(a168) = game
+                .apply_with_decisions(Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "B109".to_owned(),
+                    },
+                })
+                .expect("play B109")
+            else {
+                panic!("A168 must pause after B109 on Lessons");
+            };
+            assert!(
+                matches!(&a168.kind, PendingKind::Custom { source_card, .. } if source_card == "A168")
+            );
+            let done = game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({ "animal": "none" }),
+                })
+                .expect("decline A168");
+            assert_eq!(done, Transition::Completed);
+        } else {
+            take_plain(&mut game, 0, Space::Fishing);
+        }
+        take_plain(&mut game, 1, Space::Copse);
+        take_plain(&mut game, 2, Space::Grove);
+        take_plain(&mut game, 3, Space::Hollow);
+
+        // Round 3: seat 0 gathers 2 clay and buys Fireplace2.
+        take_plain(&mut game, 0, Space::ClayPit);
+        take_plain(&mut game, 1, Space::DayLaborer);
+        take_plain(&mut game, 2, Space::Forest);
+        take_plain(&mut game, 3, Space::ReedBank);
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::Buy {
+                    improvement: Improvement::Fireplace2,
+                    instant_bake: 0,
+                },
+            })
+            .expect("buy Fireplace2");
+        assert_eq!(tr, Transition::Completed);
+        take_plain(&mut game, 1, Space::Copse);
+        take_plain(&mut game, 2, Space::Grove);
+        take_plain(&mut game, 3, Space::Hollow);
+
+        // Round 4: seat 0 gathers wood, leaving Lessons free for C146 as worker #2.
+        take_plain(&mut game, 0, Space::Forest);
+        take_plain(&mut game, 1, Space::DayLaborer);
+        take_plain(&mut game, 2, Space::ClayPit);
+        take_plain(&mut game, 3, Space::ReedBank);
+
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.active_player, 0);
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert!(game.public.players[0]
+            .improvements
+            .contains(&Improvement::Fireplace2));
+        assert!(game.public.players[0].supply.wood >= 1);
+        assert!(game.public.players[0].supply.food >= 1);
+        assert!(game.public.players[0].pet.is_none());
+        game
+    }
+
+    #[test]
+    fn c146_on_play_with_zero_improvements_does_not_pause() {
+        let mut game = c146_game(3);
+        let supply_before = game.public.players[0].supply.clone();
+        let outcome = play_c146_with_decisions(&mut game);
+        assert_eq!(outcome, Transition::Completed);
+        assert!(game.pending().is_none());
+        assert!(stored_pairs(&game).is_empty());
+        assert_eq!(game.public.players[0].supply.wood, supply_before.wood);
+        assert_eq!(game.public.players[0].supply.clay, supply_before.clay);
+        assert_eq!(game.public.players[0].supply.reed, supply_before.reed);
+        assert_eq!(game.public.players[0].supply.stone, supply_before.stone);
+        assert_roundtrip_and_replay(&game);
+    }
+
+    #[test]
+    fn c146_on_play_rejects_wrong_count_same_good_and_non_building_pairs() {
+        let mut game = c146_game(3);
+        give_improvement(&mut game, Improvement::Fireplace2);
+        give_improvement(&mut game, Improvement::Fireplace3);
+        let Transition::Paused(pending) = play_c146_with_decisions(&mut game) else {
+            panic!("C146 must pause for pair placement");
+        };
+        assert_eq!(pending.player, 0);
+        let before_save = game.save_json().expect("save paused");
+        for bad in [
+            vec![(Good::Wood, Good::Clay)],
+            vec![(Good::Wood, Good::Wood), (Good::Clay, Good::Stone)],
+            vec![(Good::Wood, Good::Food), (Good::Clay, Good::Stone)],
+            vec![(Good::Wood, Good::Clay), (Good::Clay, Good::Wood)],
+        ] {
+            let mut probe = game.clone();
+            assert!(
+                probe
+                    .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
+                        pairs: bad.clone(),
+                    })
+                    .is_err(),
+                "invalid pair selection must fail: {bad:?}"
+            );
+            assert_eq!(probe.save_json().expect("save after reject"), before_save);
+        }
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
+                pairs: vec![(Good::Clay, Good::Wood), (Good::Stone, Good::Reed)],
+            })
+            .expect("reversed canonical pairs normalize cleanly");
+        assert_eq!(outcome, Transition::Completed);
+        assert_eq!(
+            stored_pairs(&game),
+            vec![(Good::Wood, Good::Clay), (Good::Reed, Good::Stone)]
+        );
+    }
+
+    #[test]
+    fn c146_consecutive_renovations_exhaust_pairs_and_prune_storage() {
+        let mut game = c146_claim_game(vec![
+            (Good::Wood, Good::Clay),
+            (Good::Reed, Good::Stone),
+        ]);
+        stock_renovation_supplies(&mut game, 1);
+        stock_renovation_supplies(&mut game, 2);
+
+        // First renovation claims Wood+Clay -> Reed+Stone remains.
+        let Transition::Paused(_) = renovate(&mut game, 1) else {
+            panic!("seat 1 renovation must offer first claim");
+        };
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::ClaimPlacedResourcePair {
+                pair: Some((Good::Wood, Good::Clay)),
+            })
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(stored_pairs(&game), vec![(Good::Reed, Good::Stone)]);
+
+        // Second renovation claims Reed+Stone -> storage pruned.
+        let Transition::Paused(_) = renovate(&mut game, 2) else {
+            panic!("seat 2 renovation must offer second claim");
+        };
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::ClaimPlacedResourcePair {
+                pair: Some((Good::Reed, Good::Stone)),
+            })
+            .unwrap(),
+            Transition::Completed
+        );
+        assert!(game.public.card_storage(0, CARD).is_none());
+
+        // Third renovation (seat 1 clay -> stone) offers nothing.
+        game.public.players[1].supply.stone = 2;
+        game.public.players[1].supply.reed = 1;
+        game.public.used.retain(|s| *s != Space::HouseRedevelopment);
+        assert_eq!(renovate(&mut game, 1), Transition::Completed);
+        assert!(game.pending().is_none());
+        assert_eq!(game.public.players[1].house, House::Stone);
+        game.validate().expect("state stays valid");
+    }
+
+    /// Regression (PR #4372 independent review P1): in a fully legal 4-player
+    /// game with B109 and A168 in play, playing C146 on Lessons must run:
+    /// B109 (accept or decline) -> C146 placement -> A168 (accept or decline),
+    /// placing exactly one worker and staying save/load/replay identical at
+    /// every pause boundary and at completion.
+    #[test]
+    fn c146_b109_and_a168_preserve_after_worker_phase_and_replay() {
+        for b109_accept in [false, true] {
+            for a168_accept in [false, true] {
+                let mut game = c146_legal_four_player_lessons_ready(true);
+                let before = game.public.players[0].supply.clone();
+                let workers_before = game.public.workers_placed[0];
+
+                let Transition::Paused(b109) = play_c146_with_decisions(&mut game) else {
+                    panic!("B109 offer must pause first");
+                };
+                assert!(
+                    matches!(&b109.kind, PendingKind::Custom { source_card, .. } if source_card == "B109")
+                );
+                assert_roundtrip_and_replay(&game);
+
+                let Transition::Paused(c146) = game
+                    .resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: serde_json::json!({ "confirmed": b109_accept }),
+                    })
+                    .expect("B109 resolves")
+                else {
+                    panic!("C146 placement must pause after B109");
+                };
+                assert_eq!(c146.player, 0);
+                assert!(matches!(
+                    &c146.kind,
+                    PendingKind::PlaceResourcePairsOnCard { source_card, count: 1, .. }
+                        if source_card == CARD
+                ));
+                assert_roundtrip_and_replay(&game);
+
+                let chosen = vec![(Good::Wood, Good::Stone)];
+                let Transition::Paused(a168) = game
+                    .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
+                        pairs: chosen.clone(),
+                    })
+                    .expect("C146 placement resolves")
+                else {
+                    panic!(
+                        "A168 Lessons offer must still pause after B109={b109_accept} + C146"
+                    );
+                };
+                assert!(
+                    matches!(&a168.kind, PendingKind::Custom { source_card, payload }
+                        if source_card == "A168" && payload["type"] == "optional_buy_animal")
+                );
+                assert_roundtrip_and_replay(&game);
+
+                let done = game
+                    .resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "animal": if a168_accept { "sheep" } else { "none" }
+                        }),
+                    })
+                    .expect("A168 resolves");
+                assert_eq!(done, Transition::Completed);
+                assert!(game.pending().is_none());
+                assert_eq!(game.public.workers_placed[0], workers_before + 1);
+                assert_eq!(stored_pairs(&game), chosen);
+                let owner = &game.public.players[0];
+                assert_eq!(owner.supply.wood, before.wood - u32::from(b109_accept));
+                assert_eq!(
+                    owner.supply.food,
+                    before.food - 1 + 2 * u32::from(b109_accept)
+                );
+                assert_eq!(
+                    owner.pet,
+                    a168_accept.then_some(crate::model::Animal::Sheep)
+                );
+                game.validate().expect("state stays valid");
+                assert_roundtrip_and_replay(&game);
+            }
+        }
+    }
+
+    /// Standalone regression: playing C146 on Lessons while A168 is in play
+    /// (without B109) must still resume into A168's AfterWorker After phase.
+    #[test]
+    fn c146_standalone_with_a168_preserves_after_worker_phase() {
+        let mut game = c146_legal_four_player_lessons_ready(false);
+        let workers_before = game.public.workers_placed[0];
+
+        let Transition::Paused(c146) = play_c146_with_decisions(&mut game) else {
+            panic!("C146 placement must pause");
+        };
+        assert!(matches!(
+            &c146.kind,
+            PendingKind::PlaceResourcePairsOnCard { source_card, count: 1, .. }
+                if source_card == CARD
+        ));
+        assert_roundtrip_and_replay(&game);
+
+        let Transition::Paused(a168) = game
+            .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
+                pairs: vec![(Good::Clay, Good::Reed)],
+            })
+            .expect("C146 placement resolves")
+        else {
+            panic!("A168 Lessons offer must still pause after standalone C146");
+        };
+        assert!(
+            matches!(&a168.kind, PendingKind::Custom { source_card, payload }
+                if source_card == "A168" && payload["type"] == "optional_buy_animal")
+        );
+        assert_roundtrip_and_replay(&game);
+
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "animal": "sheep" }),
+            })
+            .expect("accept A168 sheep");
+        assert_eq!(done, Transition::Completed);
+        assert_eq!(game.public.workers_placed[0], workers_before + 1);
+        assert_eq!(stored_pairs(&game), vec![(Good::Clay, Good::Reed)]);
+        assert_eq!(
+            game.public.players[0].pet,
+            Some(crate::model::Animal::Sheep)
+        );
+        game.validate().expect("state stays valid");
+        assert_roundtrip_and_replay(&game);
+    }
 }

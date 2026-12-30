@@ -6,7 +6,10 @@ mod construction;
 mod harvest_and_bake;
 mod play;
 
-pub(crate) use after_worker::{cord_maker_offer, dispatch_e148_reserved_stable_trigger};
+pub(crate) use after_worker::{
+    cord_maker_offer, dispatch_after_worker_cross_player_tail,
+    dispatch_e148_reserved_stable_trigger,
+};
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,
     dispatch_after_worker_with_board_context,
@@ -548,6 +551,83 @@ pub fn dispatch_after_sow_with_payload(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_after_sow_with_payload_mode(
+        card_set,
+        player,
+        sow_payload,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_sow_with_payload_and_pause(
+    card_set: &CardSet,
+    player: usize,
+    sow_payload: Option<&crate::sow_hooks::SowPayload>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    dispatch_after_sow_with_payload_mode(
+        card_set,
+        player,
+        sow_payload,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_after_sow_with_payload_mode(
+    card_set: &CardSet,
+    player: usize,
+    sow_payload: Option<&crate::sow_hooks::SowPayload>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    pause_permitted: bool,
+) -> Result<Transition, String> {
     // The rich payload is authoritative only for this dispatch. Legacy
     // callers without one retain their existing state and sow semantics.
     let previous_payload =
@@ -575,7 +655,7 @@ pub fn dispatch_after_sow_with_payload(
         actor: player,
         card_owner: player,
         beneficiary: player,
-        pause_permitted: false,
+        pause_permitted,
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
@@ -597,6 +677,8 @@ pub fn dispatch_after_sow_with_payload(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     let result = resolve_phase(
         &mut ctx,
@@ -634,6 +716,8 @@ fn boundary_trigger(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     }
 }
 
@@ -911,6 +995,7 @@ pub fn dispatch_start_round(
         improvement_market,
         delayed_well,
         round,
+        0,
         used_spaces,
         accumulations,
         event_budget,
@@ -931,6 +1016,7 @@ pub fn dispatch_start_round_with_accumulations(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
+    start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
@@ -948,8 +1034,8 @@ pub fn dispatch_start_round_with_accumulations(
     }
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
-    // Get actor (start player) ID before the loop to avoid borrow checker issues
-    let actor = all_players[0].id;
+    // Round-start owner checks (LastInTurnOrder) use the real start player.
+    let actor = start_player;
     let player_count = players.len();
     let trigger = boundary_trigger(EventKind::RoundStart, used_spaces, revealed_round_cards);
     for (player, p_ref) in players.iter_mut().enumerate() {
@@ -1263,6 +1349,7 @@ pub fn dispatch_before_work_step(
     stage: crate::pending::BeforeWorkStage,
     start_card_index: usize,
     start_owner: usize,
+    turn_ordinal: u8,
 ) -> Result<
     Option<(
         PendingDecision,
@@ -1285,6 +1372,40 @@ pub fn dispatch_before_work_step(
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
+            if card_id == "D014"
+                && crate::engine::hammer_crusher_before_stone_renovation(action, &players[actor])
+            {
+                consume_budget(event_budget)?;
+                let mut projected = players[actor].clone();
+                crate::engine::apply_hammer_crusher_gain(&mut projected);
+                let (valid_sites, default_sites) =
+                    crate::engine::hammer_crusher_room_offer(&projected, card_set, round);
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BuildRooms {
+                        source_card: "D014".to_string(),
+                        valid_sites: valid_sites.clone(),
+                        default_sites: default_sites.clone(),
+                        reed_discount_per_room: 0,
+                        trigger_space: action.space,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": "D014",
+                        "stage": "before_worker_space",
+                        "valid_sites": valid_sites,
+                        "default_sites": default_sites,
+                        "optional": true
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::Actor,
+                    card_idx + 1,
+                    start_owner,
+                )));
+            }
             for effect in &card.effects {
                 if let CardEffect::BeforeWorkerSpaceBuildFences { space } = effect {
                     if action.space == *space && crate::engine::can_fence(&players[actor]) {
@@ -1408,6 +1529,67 @@ pub fn dispatch_before_work_step(
         crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
     ) && crate::engine::is_bake_bread_detail(&action.detail)
     {
+        // ActorBake resumes after declining A097, before the other bake offers.
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            if stage == crate::pending::BeforeWorkStage::ActorBake
+                || !card.effects.iter().any(|effect| {
+                    matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation)
+                })
+                || crate::engine::a097_replacement_detail(action).is_none()
+            {
+                continue;
+            }
+            let turn_key = crate::pending::a097_turn_key(actor, round, turn_ordinal);
+            if card_uses.get(&turn_key).copied().unwrap_or(0) > 0 {
+                continue;
+            }
+            let completed_harvests = crate::cards::completed_harvest_count(round) as u8;
+            let player = &players[actor];
+            let play_context = crate::cards::CardPlayContext::with_worker_spaces(round, None);
+            let hand_has_free_occupation = hands.get(actor).is_some_and(|hand| {
+                hand.iter().any(|held| {
+                    card_set.definition(held).is_some_and(|held_card| {
+                        held_card.kind == crate::cards::CardKind::Occupation
+                            && crate::cards::can_play_in_context(
+                                card_set,
+                                held_card,
+                                player,
+                                play_context,
+                                0,
+                            )
+                    })
+                })
+            });
+            if !hand_has_free_occupation {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let decision = PendingDecision::new(
+                0,
+                actor,
+                crate::pending::PendingKind::A097ReplaceBakeBreadWithFreeOccupation {
+                    source_card: card_id.clone(),
+                    trigger_space: action.space,
+                    turn_ordinal,
+                    round,
+                    completed_harvests,
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    "stage": "actor_bake",
+                }),
+            );
+            return Ok(Some((
+                decision,
+                crate::pending::BeforeWorkStage::OtherPlayers,
+                start_card_index,
+                0,
+            )));
+        }
         for card_id in &players[actor].played_cards {
             let Some(card) = card_set.definition(card_id) else {
                 continue;

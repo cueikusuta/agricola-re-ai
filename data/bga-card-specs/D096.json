@@ -129,6 +129,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "ルール解釈確定（Compendium v4.1 p.38 / BGA #51078 / PlayAgricola id=6705）: プレイ時に木材2獲得。新たに1部屋建てるたび（同時複数建設なら部屋数分）、大進歩・小進歩のいずれか1枚を木材1安く建設・プレイできる（木材コストを含まない進歩も対象）。実装（Issue #3984）: 出した時の木材2は OnPlayGain、部屋建設後の任意の大小進歩アクションは CardEffect::AfterRoomBuildDiscountedImprovementAction として配線し、PendingKind::MajorOrMinorImprovementAction を D096 専用の木材1軽減クレジット付きで再利用して部屋数分連続オファーする。単体テストで出した時・部屋建設後の任意オファー・木材無し進歩の対象・複数部屋の連続オファーを確認。"
   }
 }

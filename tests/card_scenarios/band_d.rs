@@ -35,8 +35,8 @@ fn d005_pays_one_food_and_gains_clay_per_cultivated_field() {
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 2);
     assert_eq!(s.good(0, Good::Food), 0);
-    // This issue leaves the separately tracked pass-left behavior unchanged.
-    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(s.hand(1).iter().any(|id| id == "D005"));
 }
 
 #[test]

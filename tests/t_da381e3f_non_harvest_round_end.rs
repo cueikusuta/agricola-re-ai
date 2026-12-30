@@ -57,6 +57,20 @@ fn a084_silage_breeds_on_non_harvest_round_using_field_grain() {
         quantity: 2,
     });
 
+    let transition = game
+        .run_post_harvest_round_end_stage()
+        .expect("A084 offers its option");
+    assert!(matches!(
+        transition,
+        agricola_re_ai::pending::Transition::Paused(_)
+    ));
+    game.resolve_pending_and_resume(agricola_re_ai::pending::PendingResolution::Custom {
+        payload: serde_json::to_value(
+            agricola_re_ai::returning_home::ReturningHomeResolution::ChooseOption { index: 0 },
+        )
+        .unwrap(),
+    })
+    .expect("A084 option resolves");
     game.dispatch_round_end().expect("round end");
 
     let p = &game.public.players[0];

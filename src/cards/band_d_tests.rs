@@ -415,8 +415,8 @@ mod verified_band_d_tests {
         )));
         assert_eq!(
             card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea,
-            "unchanged known gap (audit F-03/U-3): the printed card passes left"
+            crate::cards::PostPlayDestination::LeftNeighborHand,
+            "printed card passes left to the neighbour's hand"
         );
     }
 
@@ -3290,6 +3290,101 @@ mod verified_band_d_tests {
         assert_eq!(short_stone.get(Good::Stone), 2);
     }
 
+    #[test]
+    fn d014_production_flow_grants_bonus_then_optional_room_before_stone_renovation() {
+        use crate::engine::PurchaseMode;
+        use crate::model::RoundCard;
+
+        let detail = || Detail::RenovateDetailed {
+            bonus_improvement: None,
+            instant_baking: vec![],
+            purchase_mode: PurchaseMode::Auto,
+            pastures: vec![],
+            occupancy: None,
+        };
+        let setup = |clay: u32, reed: u32, stone: u32| {
+            let mut game = Game::new(Config::default());
+            game.replace_card_set(set());
+            let p = &mut game.public.players[0];
+            p.played_cards.push("D014".into());
+            p.house = House::Clay;
+            p.supply.set(Good::Clay, clay);
+            p.supply.set(Good::Reed, reed);
+            p.supply.set(Good::Stone, stone);
+            game.public.active_player = 0;
+            if !game
+                .public
+                .revealed
+                .contains(&RoundCard::HouseRedevelopment)
+            {
+                game.public.revealed.push(RoundCard::HouseRedevelopment);
+            }
+            game
+        };
+
+        // Decline: +2 clay and +1 reed are gained before the 2-stone + 1-reed cash.
+        let mut declined = setup(0, 0, 2);
+        let transition = declined
+            .apply_with_decisions(Action {
+                space: Space::HouseRedevelopment,
+                detail: detail(),
+            })
+            .expect("D014 must open the before-renovation offer");
+        let crate::pending::Transition::Paused(decision) = transition else {
+            panic!("expected the Hammer Crusher room offer");
+        };
+        assert!(matches!(
+            &decision.kind,
+            crate::pending::PendingKind::BuildRooms { source_card, .. } if source_card == "D014"
+        ));
+        assert_eq!(declined.public.players[0].supply.clay, 2);
+        assert_eq!(declined.public.players[0].supply.reed, 1);
+        assert_eq!(declined.public.players[0].house, House::Clay);
+        assert!(
+            declined
+                .resolve_pending_and_resume(crate::pending::PendingResolution::BuildRooms {
+                    sites: vec![],
+                })
+                .expect("declining the room completes the renovation")
+                == crate::pending::Transition::Completed
+        );
+        let p = &declined.public.players[0];
+        assert_eq!(p.house, House::Stone);
+        assert_eq!(p.rooms(), 2);
+        assert_eq!(p.supply.clay, 2);
+        assert_eq!(p.supply.reed, 0);
+        assert_eq!(p.supply.stone, 0);
+
+        // Build one extra clay room before renovating: the new room raises the
+        // stone renovation cost to 3 stone and the room costs 5 clay + 2 reed.
+        let mut built = setup(3, 2, 3);
+        let transition = built
+            .apply_with_decisions(Action {
+                space: Space::HouseRedevelopment,
+                detail: detail(),
+            })
+            .expect("D014 must open the before-renovation offer");
+        assert!(matches!(transition, crate::pending::Transition::Paused(_)));
+        let site = crate::engine::room_build_candidates(&built.public.players[0])
+            .into_iter()
+            .next()
+            .expect("a room site is available");
+        assert!(
+            built
+                .resolve_pending_and_resume(crate::pending::PendingResolution::BuildRooms {
+                    sites: vec![site],
+                })
+                .expect("building a room before the renovation must succeed")
+                == crate::pending::Transition::Completed
+        );
+        let p = &built.public.players[0];
+        assert_eq!(p.house, House::Stone);
+        assert_eq!(p.rooms(), 3);
+        assert_eq!(p.supply.clay, 0);
+        assert_eq!(p.supply.reed, 0);
+        assert_eq!(p.supply.stone, 0);
+    }
+
     // D123 改築準備 (Renovation Preparer): dispatcher-level pin ported from
     // PR #1441 and renamed to main's `AfterRoomBuildGain` vocabulary
     // (main #1570 superseded #1441's duplicate `AfterBuildRoomGain`).
@@ -4139,6 +4234,9 @@ mod verified_band_d_tests {
             vec![
                 crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
                 crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                crate::cards::AnytimeWindowKind::HarvestFeeding,
+                crate::cards::AnytimeWindowKind::HarvestBeforeBreeding,
+                crate::cards::AnytimeWindowKind::OtherPlayerTurn,
             ]
         );
         assert_eq!(
