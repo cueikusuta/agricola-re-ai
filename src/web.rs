@@ -9467,6 +9467,7 @@ impl Session {
                 } else {
                     Vec::new()
                 };
+                let pre_harvest = projected.public.clone();
                 let preview = if action.b165_fields().is_empty() {
                     projected
                         .project_harvest_after_preparation(None)
@@ -9486,13 +9487,76 @@ impl Session {
                 };
                 let mut view = json!({
                     "phase": "feeding",
-                    "preview": preview,
+                    "preview": &preview,
                 });
                 if !e112_fields.is_empty() {
                     view["e112_fields"] = json!(e112_fields);
                 }
                 if !action.b165_fields().is_empty() {
                     view["b165_fields"] = json!(action.b165_fields());
+                }
+                let owner_before = &pre_harvest.players[0];
+                if owner_before.played_cards.iter().any(|id| id == "D070")
+                    && owner_before.supply.grain >= 1
+                {
+                    let fields: Vec<usize> = owner_before
+                        .farm
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(cell, slot)| match slot.tile {
+                            crate::model::Tile::Field {
+                                crop: Some(crate::model::Crop::Vegetable),
+                                remaining,
+                            } if remaining > 0 => Some(cell),
+                            _ => None,
+                        })
+                        .collect();
+                    if !fields.is_empty() {
+                        view["d070_fields"] = json!(fields);
+                    }
+                }
+                if owner_before.played_cards.iter().any(|id| id == "D072") {
+                    let max =
+                        crate::field_crop_batch3_ops::count_unfenced_stables(&owner_before.farm);
+                    let fields: Vec<usize> = owner_before
+                        .farm
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(cell, slot)| match slot.tile {
+                            crate::model::Tile::Field {
+                                crop: Some(_),
+                                remaining,
+                            } if remaining > 0 => Some(cell),
+                            _ => None,
+                        })
+                        .collect();
+                    if max > 0 && !fields.is_empty() {
+                        view["d072_fields"] = json!(fields);
+                        view["d072_max"] = json!(max);
+                    }
+                }
+                if owner_before.played_cards.iter().any(|id| id == "D071") {
+                    let fields: Vec<usize> = preview
+                        .players
+                        .first()
+                        .map(|player| {
+                            player
+                                .farm
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(cell, slot)| match slot.tile {
+                                    crate::model::Tile::Field {
+                                        crop: Some(_),
+                                        remaining: 1,
+                                    } => Some(cell),
+                                    _ => None,
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    if !fields.is_empty() {
+                        view["d071_fields"] = json!(fields);
+                    }
                 }
                 view
             }

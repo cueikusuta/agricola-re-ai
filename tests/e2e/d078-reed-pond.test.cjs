@@ -7,9 +7,7 @@ const {
 } = require("./support/verify-batch20.cjs");
 
 test("D078: Reed Pond schedules 1 reed on each of the next 3 round starts", {
-  timeout: 360000,
-  todo: "D078 は round_space_deliveries に次の3ラウンド分（5,6,7）ではなく round 5,6 の2つしか登録せず、3ラウンド目の葦を得られない",
-}, async t => {
+  timeout: 360000,}, async t => {
   const setup = richSetup("E2E_SETUP_D078");
   const definitions = {
     E2E_SETUP_D078: setup,

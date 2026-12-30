@@ -8,9 +8,7 @@ const {
 const {openHarvestEditor, reachFeeding} = require("./support/verify-batch15.cjs");
 
 test("D071: Changeover offers to replace the last crop of a field after harvest", {
-  timeout: 300000,
-  todo: "収穫エディタに D071（植え替え）の収穫後選択 UI が無く、選択できない",
-}, async t => {
+  timeout: 300000,}, async t => {
   const setup = setupOccupation("E2E_SETUP_D071", {
     food: 24, grain: 3, vegetable: 2,
   }, [

@@ -1267,6 +1267,28 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             allow_decline: true,
                         }
                     }
+                    // D064 焼き菓子教室 (Baking Course): at the end of each
+                    // non-harvest round the owner may take one Bake Bread
+                    // action at the printed 1 grain -> 2 food rate. The
+                    // offer runs through the resumable round-end queue so the
+                    // owner decides instead of the engine baking automatically.
+                    CardEffect::NonHarvestRoundEndBakeBread => {
+                        if HARVEST_ROUNDS.contains(&game.public.round) || player.supply.grain < 1 {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options: vec![ReturningHomeChoiceOption {
+                                label: "パンを焼く（小麦1 → 食料2）".to_owned(),
+                                cost: BTreeMap::from([(Good::Grain, 1)]),
+                                gain_goods: BTreeMap::from([(Good::Food, 2)]),
+                                gain_points: 0,
+                                extra_action: None,
+                                workerless_space: None,
+                                discard_all_clay: false,
+                            }],
+                            allow_decline: true,
+                        }
+                    }
                     _ => continue,
                 };
                 effects.push(ScheduledHomeEffect {
