@@ -2892,7 +2892,6 @@ impl Game {
                 if let Some(result) = self.try_apply_worker_placement(pending, payload) {
                     return result;
                 }
-                }
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
                         player,
