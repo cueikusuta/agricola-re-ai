@@ -297,11 +297,86 @@ pub fn apply_b127_lothario(player: &mut Player, round: u8) -> bool {
     true
 }
 
+/// One legal single-animal placement for `animal`: every free pasture of its
+/// species, every usable unfenced stable, an empty pet slot and every card
+/// holding space that accepts it. Card holdings (C011 and similar) are part of
+/// the farm's animal accommodation, so B167 counts them too.
+fn b167_candidate_plans(player: &Player, animal: Animal) -> Vec<crate::engine::AnimalPlan> {
+    let empty = crate::engine::AnimalPlan {
+        animal,
+        to_pastures: vec![],
+        to_stables: vec![],
+        pet: false,
+        cook: 0,
+        discard: 0,
+        to_cards: vec![],
+    };
+    let mut plans = Vec::new();
+    for pasture in &player.pastures {
+        if pasture.animal.is_some() && pasture.animal != Some(animal) {
+            continue;
+        }
+        if player.pasture_capacity(pasture) > pasture.quantity {
+            let mut plan = empty.clone();
+            plan.to_pastures.push((pasture.id, 1));
+            plans.push(plan);
+        }
+    }
+    for (index, cell) in player.farm.iter().enumerate() {
+        if !cell.stable || !matches!(cell.tile, crate::model::Tile::Empty) {
+            continue;
+        }
+        if cell.stable_animal.is_some() && cell.stable_animal != Some(animal) {
+            continue;
+        }
+        let mut plan = empty.clone();
+        plan.to_stables.push(index);
+        plans.push(plan);
+    }
+    if player.pet.is_none() && !player.forbids_house_animals() {
+        let mut plan = empty.clone();
+        plan.pet = true;
+        plans.push(plan);
+    }
+    for holding in &player.card_animal_holdings {
+        let mut plan = empty.clone();
+        plan.to_cards.push(crate::engine::CardAnimalMove {
+            card_id: holding.card_id.clone(),
+            quantity: 1,
+        });
+        plans.push(plan);
+    }
+    plans
+}
+
+fn search_b167_plans(
+    player: &Player,
+    card_set: &CardSet,
+    order: &[Animal],
+    plans: &mut Vec<crate::engine::AnimalPlan>,
+) -> bool {
+    let Some((&animal, rest)) = order.split_first() else {
+        return true;
+    };
+    for plan in b167_candidate_plans(player, animal) {
+        let mut trial = player.clone();
+        if crate::engine::place_animals(&mut trial, &plan, 1, &card_set.definitions).is_err() {
+            continue;
+        }
+        plans.push(plan);
+        if search_b167_plans(&trial, card_set, rest, plans) {
+            return true;
+        }
+        plans.pop();
+    }
+    false
+}
+
 /// `B167` 厩舎長: the placement plans that house 1 sheep, 1 boar and 1 cattle
 /// at the same time, or `None` when no arrangement fits. Every species order
-/// is tried because `auto_animal_plan` fills the first eligible pasture; a
-/// fixed order can miss a legal layout (an empty pasture listed before the
-/// owner's sheep pasture must take the boar, not the sheep).
+/// is tried because a greedy first-fit can miss a legal layout (an empty
+/// pasture listed before the owner's sheep pasture, or a card holding space
+/// such as C011 that can take any of the three animals).
 pub fn b167_bundle_plans(
     player: &Player,
     card_set: &CardSet,
@@ -315,28 +390,8 @@ pub fn b167_bundle_plans(
         [Animal::Cattle, Animal::Boar, Animal::Sheep],
     ];
     for order in ORDERS {
-        let mut trial = player.clone();
         let mut plans = Vec::with_capacity(3);
-        let mut fits = true;
-        for animal in order {
-            let before = trial.animal_count(animal);
-            let plan = crate::card_events::auto_animal_plan(&trial, animal, 1);
-            let assigned = plan.to_pastures.iter().map(|(_, n)| *n).sum::<u32>()
-                + plan.to_stables.len() as u32
-                + u32::from(plan.pet);
-            if assigned != 1
-                || plan.cook > 0
-                || plan.discard > 0
-                || crate::engine::place_animals(&mut trial, &plan, 1, &card_set.definitions)
-                    .is_err()
-                || trial.animal_count(animal) < before + 1
-            {
-                fits = false;
-                break;
-            }
-            plans.push(plan);
-        }
-        if fits {
+        if search_b167_plans(player, card_set, &order, &mut plans) {
             return Some(plans);
         }
     }
@@ -801,6 +856,26 @@ mod tests {
         assert_eq!(p.animal_count(Animal::Sheep), 2);
         assert_eq!(p.animal_count(Animal::Boar), 1);
         assert_eq!(p.animal_count(Animal::Cattle), 1);
+    }
+
+    #[test]
+    fn b167_counts_card_animal_holdings_as_housing() {
+        let set = CardSet::default();
+        let mut p = Player::new(0, 0);
+        p.supply.set(Good::Food, 2);
+        p.played_cards.push("C011".to_owned());
+        p.card_animal_holdings
+            .push(crate::card_animal_hold::CardAnimalHolding::new(
+                "C011",
+                crate::card_animal_hold::SlotKind::Mixed,
+                crate::card_animal_hold::SlotCapacity::OnePerSpecies,
+            ));
+        assert!(b167_stable_master_available(&p, &set));
+        assert!(apply_b167_stable_master(&mut p, &set).unwrap());
+        assert_eq!(p.animal_count(Animal::Sheep), 1);
+        assert_eq!(p.animal_count(Animal::Boar), 1);
+        assert_eq!(p.animal_count(Animal::Cattle), 1);
+        assert_eq!(p.card_animal_holdings[0].animals.len(), 3);
     }
 
     #[test]
