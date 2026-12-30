@@ -126,7 +126,7 @@ test("E139: normal Web play in R4 choosing R7 reserves 3 food, collected only at
   const deliveries = deliveriesOf(view.public.players[0]);
   assert.equal(Object.keys(deliveries).length, 1, "only the chosen round gets a delivery");
   assert.deepEqual(deliveries["7"], [
-    {card_id: "E139", payload: {Good: {good: "food", amount: 3}}},
+    {card_id: "E139", payload: {good: {good: "food", amount: 3}}},
   ]);
   assert.deepEqual(deliveriesOf(view.public.players[1]), {},
     "the other player receives no delivery");
