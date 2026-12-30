@@ -96,7 +96,7 @@
     "checked_by": "AI primary source comparison (Unofficial Compendium v4.1 + Official Appendix)",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. 2026-12-29: the former Issue #347 hold is stale; the person_on_accumulation_space count is implemented and covered by the Rust scenario tests in src/card_events/b004_wood_pile_scenario_tests.rs."
   }

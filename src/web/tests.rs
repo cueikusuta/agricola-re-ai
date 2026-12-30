@@ -2464,6 +2464,15 @@ fn a003_final_worker_draw_restores_real_special_occupations_and_manual_harvest()
                 .play(&json!({"space":Space::FarmExpansion,
                 "detail":Detail::Build{rooms:vec![1],stables:vec![]}}))
                 .unwrap();
+            let decision_id = session.view()["decision"]["decision_id"]
+                .as_u64()
+                .expect("A111 must present its optional placement decision");
+            session
+                .resolve_decision(&json!({
+                    "decision_id": decision_id,
+                    "a111_place_food": true,
+                }))
+                .unwrap();
             for round in 6..=9 {
                 assert!(
                     session.game.public.players[0].round_space_deliveries[&round]
