@@ -13,7 +13,6 @@ const safe = view => {
 
 test("C125: Nightworker offers its before-work-phase placement in the Web", {
   timeout: 240000,
-  todo: "C125 Nightworker's before-work-phase placement is not surfaced on the real Web /api/play round opening; with all building resources at 0 the next round opens with decision null and no pending, although the Rust web unit tests cover C125 through Session.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C125", {food: 20});
   const ctx = await start(t, {
