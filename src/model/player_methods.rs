@@ -856,6 +856,10 @@ impl Player {
                 | (RoundSpacePayload::Room, RoundSpaceAction::BuildRoom { .. })
                 | (RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { .. })
                 | (
+                    RoundSpacePayload::Good { .. },
+                    RoundSpaceAction::BuyPayload { .. }
+                )
+                | (
                     RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
                     RoundSpaceAction::ChooseAction { .. }
                 )
@@ -1152,6 +1156,12 @@ impl Player {
             .sum::<usize>();
         farm + card
     }
+    /// D012 搾乳所 (Milking Place): the owner may no longer keep an animal in
+    /// the house (the pet slot), even through another card's effect.
+    pub fn forbids_house_animals(&self) -> bool {
+        self.played_cards.iter().any(|id| id == "D012")
+    }
+
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
             .pastures

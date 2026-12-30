@@ -496,3 +496,139 @@ fn e146_other_player_no_trigger() {
     assert!(!s.game.has_pending());
     s.game.validate().expect("game stays valid");
 }
+
+#[test]
+fn e146_real_saved_game_use_must_match_logged_replay() {
+    use agricola_re_ai::cards::{
+        card_set_for_game, verified_after_worker_space_cards, verified_band_e_cards, CardKind,
+    };
+    use agricola_re_ai::engine::Action;
+    use agricola_re_ai::model::{Config, Game};
+
+    let mut set = card_set_for_game(2, true);
+    let featured = ["E146", "A015"];
+    // As in the existing scenarios, use the original canonical definition
+    // in this test deal if absent from the normal pool.
+    for def in verified_band_e_cards()
+        .into_iter()
+        .chain(verified_after_worker_space_cards())
+    {
+        if featured.contains(&def.id.as_str()) && set.definition(&def.id).is_none() {
+            set.definitions.push(def);
+        }
+    }
+    assert!(featured.iter().all(|id| set.definition(id).is_some()));
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                deck.by_ref()
+                    .take(if seat == 0 { 6 } else { 7 })
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 146,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "E146".into(),
+        },
+    );
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 2);
+    let wood_before = game.public.players[0].supply.wood;
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A015".into(),
+            },
+        })
+        .unwrap()
+    else {
+        panic!("E146 must offer the printed cost of A015");
+    };
+    assert!(matches!(
+        &offer.kind,
+        PendingKind::AfterImprovementPrintedCostGain { source_card, gains, .. }
+            if source_card == "E146" && gains == &[(Good::Wood, 1)]
+    ));
+    for confirmed in [true, false] {
+        let mut branch = game.clone();
+        branch
+            .resolve_pending_and_resume(PendingResolution::AfterImprovementPrintedCostGain {
+                confirmed,
+            })
+            .unwrap();
+        assert_eq!(
+            branch.public.players[0].supply.wood,
+            wood_before - u32::from(!confirmed)
+        );
+        assert_eq!(branch.public.card_uses_game.get("E146"), Some(&1));
+        assert_eq!(
+            Game::load_json(&branch.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.public
+        );
+
+        let mut forged = branch.clone();
+        assert_eq!(forged.public.card_uses_game.remove("E146"), Some(1));
+        assert_eq!(forged.state_hash(), branch.state_hash());
+        assert_ne!(forged.integrity_hash(), branch.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved E146 game use"), "{error}");
+
+        work(&mut branch, 1, Space::Forest, Detail::None);
+        work(&mut branch, 0, Space::ClayPit, Detail::None);
+        work(&mut branch, 1, Space::Fishing, Detail::None);
+        loop {
+            assert!(branch.public.round <= 4);
+            work(&mut branch, 0, Space::ClayPit, Detail::None);
+            work(&mut branch, 1, Space::Forest, Detail::None);
+            if branch.legal_spaces().contains(&Space::MajorImprovement) {
+                break;
+            }
+            work(&mut branch, 0, Space::Fishing, Detail::None);
+            work(&mut branch, 1, Space::DayLaborer, Detail::None);
+        }
+        let transition = branch
+            .apply_with_decisions(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::Buy {
+                    improvement: Improvement::Fireplace2,
+                    instant_bake: 0,
+                },
+            })
+            .unwrap();
+        assert!(!matches!(
+            transition,
+            Transition::Paused(ref offer)
+                if matches!(&offer.kind, PendingKind::AfterImprovementPrintedCostGain { source_card, .. } if source_card == "E146")
+        ));
+        assert_eq!(branch.public.card_uses_game.get("E146"), Some(&1));
+    }
+}

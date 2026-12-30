@@ -14,9 +14,14 @@ pub struct Plant {
     pub extra: bool,
 }
 
-// Preserve the two-crop board API. Internally the upper half of each card
-// field's slot range denotes wood; the crop then describes the stack rule.
-// Web requests and replays always use the actual good and untagged cell.
+// Preserve the two-crop board API. Internally each card field's slot range
+// is partitioned: the low quarter denotes a standard grain/vegetable
+// planting, the second quarter stone (E080 石の庭, sown like vegetables),
+// and the upper half wood (D075/E068, sown like grain); the internal crop
+// then describes the stack rule a plain board field would use. Web
+// requests and replays always use the actual good and untagged cell, so
+// stone serializes as `stone`, never as a vegetable substitute.
+pub(super) const STONE_SLOT: usize = CARD_FIELD_SLOT_STRIDE / 4;
 pub(super) const WOOD_SLOT: usize = CARD_FIELD_SLOT_STRIDE / 2;
 
 #[derive(Serialize, Deserialize)]
@@ -43,6 +48,23 @@ impl Plant {
     pub(crate) fn is_wood(&self) -> bool {
         parse_card_field_sow_cell(self.cell).is_some_and(|(_, slot)| slot >= WOOD_SLOT)
     }
+
+    pub(crate) fn stone(cell: usize) -> Option<Self> {
+        let (_, slot) = parse_card_field_sow_cell(cell)?;
+        if slot >= STONE_SLOT {
+            return None;
+        }
+        Some(Self {
+            cell: cell.checked_add(STONE_SLOT)?,
+            crop: Crop::Vegetable,
+            extra: false,
+        })
+    }
+
+    pub(crate) fn is_stone(&self) -> bool {
+        parse_card_field_sow_cell(self.cell)
+            .is_some_and(|(_, slot)| (STONE_SLOT..WOOD_SLOT).contains(&slot))
+    }
 }
 
 impl TryFrom<PlantInput> for Plant {
@@ -53,13 +75,14 @@ impl TryFrom<PlantInput> for Plant {
 
         let mut plant = match input.crop {
             CardFieldCrop::Wood => Self::wood(input.cell).ok_or("invalid wood slot")?,
+            CardFieldCrop::Stone => Self::stone(input.cell).ok_or("invalid stone slot")?,
             crop => {
                 let plant = Self {
                     cell: input.cell,
                     crop: crop.as_crop().ok_or("unsupported crop")?,
                     extra: false,
                 };
-                if plant.is_wood() {
+                if plant.is_wood() || plant.is_stone() {
                     return Err("reserved card field slot");
                 }
                 plant
@@ -76,6 +99,8 @@ impl From<Plant> for PlantInput {
 
         let (cell, crop) = if plant.is_wood() {
             (plant.cell - WOOD_SLOT, CardFieldCrop::Wood)
+        } else if plant.is_stone() {
+            (plant.cell - STONE_SLOT, CardFieldCrop::Stone)
         } else {
             let crop = match plant.crop {
                 Crop::Grain => CardFieldCrop::Grain,
@@ -177,6 +202,9 @@ pub enum PurchaseMode {
     Auto,
     Pay,
     Exchange(Improvement),
+    /// D025 魔女の踊り場 counts as a no-effect Fireplace and may be returned
+    /// instead of a real Fireplace when building a Cooking Hearth.
+    ExchangeD025,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BakeAllocation {
@@ -365,6 +393,22 @@ pub enum Detail {
     CardActionSpaceChoice {
         option: usize,
     },
+    /// Explicit bake-only action using physical and/or registered minor oven
+    /// slots. Appended to preserve every old detail's encoding.
+    BakeWithSources {
+        baking: Vec<crate::baking_capability::BakingSourceAllocation>,
+    },
+    /// C140 包装の達人 (Packaging Artist): take a Bake Bread action instead of
+    /// a Minor Improvement action. Appended at the enum tail so existing
+    /// serialized details stay unchanged.
+    #[serde(rename = "substitute_bake_bread", alias = "SubstituteBakeBread")]
+    SubstituteBakeBread,
+    /// D026 大工の敷地 (Carpenter's Yard): build Joinery and Well together
+    /// with one Major Improvement action, paying both printed costs at once.
+    /// Appended at the enum tail so existing serialized details are unchanged.
+    BuyPair {
+        improvements: [Improvement; 2],
+    },
 }
 
 impl Detail {
@@ -394,6 +438,12 @@ pub enum ConstructionPayment {
         #[serde(default)]
         with_wood: bool,
     },
+    /// A123 梁打ち (Frame Builder): explicit choice to pay 1 wood instead of
+    /// 2 clay/2 stone on the renovation.
+    RenovationFrameBuilder,
+    RenovationToFrameBuilder {
+        target: RenovationTarget,
+    },
     /// B150 大規模農家 (Large-Scale Farmer): after the first action on the
     /// Farm Expansion / Major Improvement space resolves, pay 1 food, move
     /// the same person onto the other (empty) space, and execute `second`
@@ -415,6 +465,13 @@ pub enum ConstructionPayment {
     /// tail so existing serialized payments stay unchanged.
     JobContractUseLessons {
         second: Box<Action>,
+    },
+    /// C056 給餌柵 (Feed Fence): the owner's explicit once-per-build alternate
+    /// stable payment (1 clay instead of 2 wood). `use_clay == false` records
+    /// the deliberate wood payment so the engine does not re-offer it.
+    C056StablePayment {
+        #[serde(default)]
+        use_clay: bool,
     },
 }
 
@@ -496,11 +553,18 @@ pub struct DetailHints {
     pub room_cells: Vec<usize>,
     pub stable_cells: Vec<usize>,
     pub sow_fields: Vec<usize>,
+    /// E080 石の庭: empty stone-only card-field cells (untagged, like the
+    /// wood cells inside `sow_fields`). Kept separate so clients do not
+    /// mislabel stone sowing as wood.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sow_stone_fields: Vec<usize>,
     pub occupations: Vec<String>,
     pub minors: Vec<String>,
     pub improvements: Vec<Improvement>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renovation_targets: Vec<RenovationTarget>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub day_laborer_gains: Vec<(Good, u32)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnimalLocation {
@@ -564,6 +628,13 @@ pub enum FreeAction {
     Sow {
         plantings: Vec<Plant>,
     },
+    /// Eat grain or vegetables directly at the printed one food per crop,
+    /// even when a cooking improvement is available. Distinct from using
+    /// the improvement in ConvertCrop; no cooking-card triggers apply.
+    ConvertRawCrop {
+        good: Good,
+        quantity: u32,
+    },
 }
 
 /// Hard per-turn cap on free actions to prevent infinite replay/search loops
@@ -581,6 +652,7 @@ pub enum ActionWindow {
     RoundStartAfterSetup,
     FeedingPhase { player: usize },
     RoundBoundary { player: usize },
+    OtherPlayerTurn { player: usize },
     Closed,
 }
 
@@ -598,11 +670,20 @@ impl ActionWindow {
                 Self::HarvestFeeding { .. },
                 crate::cards::AnytimeWindowKind::HarvestFeeding
             ) | (
+                Self::FeedingPhase { .. },
+                crate::cards::AnytimeWindowKind::HarvestFeeding
+            ) | (
                 Self::HarvestBeforeBreeding { .. },
                 crate::cards::AnytimeWindowKind::HarvestBeforeBreeding
             ) | (
+                Self::RoundBoundary { .. },
+                crate::cards::AnytimeWindowKind::RoundStartAfterSetup
+            ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup
+            ) | (
+                Self::OtherPlayerTurn { .. },
+                crate::cards::AnytimeWindowKind::OtherPlayerTurn
             ),
         )
     }

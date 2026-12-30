@@ -1540,10 +1540,10 @@ mod verified_band_c_tests {
         .unwrap();
         {
             let p = &mut game.public.players[0];
-            // Contract prerequisites: pasture_count == 1. Build legal fenced
-            // pastures on non-adjacent cells 10 and 12.
+            // Contract prerequisites: pasture_count == 1. Build legal,
+            // edge-connected fenced pastures on cells 10 and 11.
             p.farm[10].tile = Tile::Pasture { id: 0 };
-            p.farm[12].tile = Tile::Pasture { id: 1 };
+            p.farm[11].tile = Tile::Pasture { id: 1 };
             p.pastures.push(Pasture {
                 id: 0,
                 cells: vec![10],
@@ -1554,12 +1554,12 @@ mod verified_band_c_tests {
             // Contract case C007-flat setup: 1 sheep.
             p.pastures.push(Pasture {
                 id: 1,
-                cells: vec![12],
+                cells: vec![11],
                 animal: Some(Animal::Sheep),
                 quantity: 1,
             });
             let mut fences = crate::model::pasture_border(&[10]);
-            fences.extend(crate::model::pasture_border(&[12]));
+            fences.extend(crate::model::pasture_border(&[11]));
             p.fences = fences;
         }
         // Plain PlayMinor must fail closed for the choice card.
@@ -3191,7 +3191,15 @@ mod verified_band_c_tests {
         assert!(def.cost.is_empty());
         assert_eq!(def.points, 0);
         assert_eq!(def.post_play, PostPlayDestination::LeftNeighborHand);
-        assert_eq!(def.effects, vec![CardEffect::OnPlayCarriageTrip]);
+        assert_eq!(
+            def.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasUnplacedPerson,
+                },
+                CardEffect::OnPlayCarriageTrip,
+            ]
+        );
     }
 
     #[test]
@@ -6074,8 +6082,9 @@ mod c070_lettuce_patch_tests {
 /// C094 厩掃除人 (Stable Cleaner): anytime Build Stables without a person,
 /// 1 wood + 1 food per stable on legal stable sites, with atomic rejection
 /// of illegal locations, insufficient payment, and the 4-stable farm limit.
-/// Both own-turn windows and the stable-build effects of other cards are
-/// exercised; other-turn/harvest windows stay unresolved pending Issue #2677.
+/// Both own-turn windows, the other-player-turn window, and the stable-build
+/// effects of other cards are exercised; harvest/inter-round windows stay
+/// unresolved pending Issue #2677.
 #[cfg(test)]
 mod c094_stable_cleaner_tests {
     use crate::cards::{
@@ -6138,6 +6147,7 @@ mod c094_stable_cleaner_tests {
                     vec![
                         AnytimeWindowKind::OwnTurnBeforeWork,
                         AnytimeWindowKind::OwnTurnAfterWork,
+                        AnytimeWindowKind::OtherPlayerTurn,
                     ]
                 );
                 assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
@@ -6314,14 +6324,19 @@ mod c094_stable_cleaner_tests {
     }
 
     #[test]
-    fn c094_closed_on_other_player_turn() {
+    fn c094_open_on_other_player_turn() {
         let mut game = game_with_c094();
         game.public.players[0].farm[14].tile = Tile::Empty;
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0].supply.set(Good::Food, 1);
         game.public.active_player = 1;
-        assert!(game.legal_anytime_actions(0).is_empty());
-        assert!(game.apply_free(0, build_action(1, &[14])).is_err());
+        let action = build_action(1, &[14]);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        assert!(game.legal_anytime_actions(1).is_empty());
+        game.apply_free(0, action)
+            .expect("C094 should be usable on another player's turn");
+        assert!(game.public.players[0].farm[14].stable);
+        assert_eq!(game.public.active_player, 1);
     }
 
     /// Four-player game (D166/D168/A167 are printed for four) where seat 0
@@ -6614,6 +6629,232 @@ mod c094_stable_cleaner_tests {
             .expect("replay");
             assert_eq!(replayed.public, game.public);
             assert_eq!(replayed.integrity_hash(), game.integrity_hash());
+        }
+    }
+
+    #[test]
+    fn c130_uses_the_grove_hollow_pair() {
+        let definitions = crate::cards::verified_band_c_cards();
+        let definition = definitions
+            .iter()
+            .find(|card| card.id == "C130")
+            .expect("C130 is in the verified band C set");
+        match definition.effects.get(1) {
+            Some(crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+                pair,
+                ..
+            }) => {
+                assert_eq!(*pair, crate::accum_hetero_ops::SpacePair::GroveHollow);
+            }
+            other => panic!("unexpected C130 effect: {other:?}"),
+        }
+    }
+
+    mod c003_engine_tests {
+        use crate::engine::action_grant_tests::draft;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Space};
+        use crate::pending::{PendingResolution, Transition};
+        use serde_json::json;
+
+        const CARD: &str = "C003";
+
+        fn opening(family: u8) -> Game {
+            let mut game = draft(CARD, 2);
+            let pos = game.cards.hands[0]
+                .iter()
+                .position(|id| id == CARD)
+                .expect("draft deals C003 to seat 0");
+            game.cards.hands[0].swap(0, pos);
+            game.public.players[0].family = family;
+            game.public.work_quota[0] = family;
+            game
+        }
+
+        fn until_active(game: &mut Game, seat: usize) {
+            while game.public.active_player != seat {
+                let space = game
+                    .legal_spaces()
+                    .into_iter()
+                    .next()
+                    .expect("some filler space stays legal");
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+        }
+
+        fn play_c003(game: &mut Game) -> Transition {
+            game.apply_with_decisions(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            })
+            .unwrap()
+        }
+
+        #[test]
+        fn c003_confirm_grants_extra_placement_and_passes_left() {
+            let mut game = opening(3);
+            until_active(&mut game, 0);
+            let transition = play_c003(&mut game);
+            let Transition::Paused(offer) = transition else {
+                panic!("C003 should offer its optional extra placement");
+            };
+            assert!(offer.is_c003_offer());
+            assert_eq!(
+                offer.headless_default_resolution(),
+                Some(PendingResolution::Custom {
+                    payload: json!({"confirmed": false}),
+                })
+            );
+            let transition = game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"confirmed": true}),
+                })
+                .unwrap();
+            assert!(matches!(transition, Transition::Completed));
+            assert_eq!(game.public.active_player, 0, "same player places again");
+            assert_eq!(game.immediate_extra_worker_player, None);
+            assert_eq!(game.public.workers_placed[0], 1);
+            assert!(game.cards.hands[1].iter().any(|id| id == CARD));
+            assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
+        }
+
+        #[test]
+        fn c003_decline_changes_nothing_and_passes_left() {
+            let mut game = opening(3);
+            until_active(&mut game, 0);
+            let transition = play_c003(&mut game);
+            assert!(matches!(transition, Transition::Paused(_)));
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": false}),
+            })
+            .unwrap();
+            assert_eq!(game.immediate_extra_worker_player, None);
+            assert!(game.cards.hands[1].iter().any(|id| id == CARD));
+        }
+
+        #[test]
+        fn c003_is_not_playable_with_only_one_unplaced_person_before_placement() {
+            let mut game = opening(2);
+            until_active(&mut game, 0);
+            game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+            let result = game.apply_with_decisions(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            });
+            assert!(
+                result.is_err(),
+                "the prerequisite is judged after the current placement consumes its person"
+            );
+            assert_eq!(game.immediate_extra_worker_player, None);
+        }
+
+        #[test]
+        fn c003_is_not_playable_without_unplaced_person() {
+            let mut game = opening(2);
+            until_active(&mut game, 0);
+            game.public.workers_placed[0] = game.public.work_quota[0];
+            let result = game.apply_with_decisions(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            });
+            assert!(result.is_err(), "C003 requires an unplaced person");
+        }
+    }
+
+    mod c061_engine_tests {
+        use crate::engine::action_grant_tests::draft;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Improvement, RoundCard, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        const CARD: &str = "C061";
+
+        fn game_with(grain: u32) -> Game {
+            let mut game = draft(CARD, 2);
+            game.public.active_player = 0;
+            game.public.players[0].played_cards.push(CARD.to_owned());
+            game.public.players[0]
+                .improvements
+                .push(Improvement::Fireplace2);
+            game.public.players[0].supply.grain = grain;
+            if !game.public.revealed.contains(&RoundCard::GrainUtilization) {
+                game.public.revealed.push(RoundCard::GrainUtilization);
+            }
+            game
+        }
+
+        fn bake_one(game: &mut Game) -> Transition {
+            game.apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("bake bread should succeed")
+        }
+
+        #[test]
+        fn c061_after_bake_bread_confirm_and_decline() {
+            let mut confirm = game_with(2);
+            let transition = bake_one(&mut confirm);
+            assert!(matches!(transition, Transition::Paused(_)));
+            let pending = confirm.pending().expect("C061 pending decision");
+            assert!(matches!(
+                &pending.kind,
+                PendingKind::AfterBakeBreadOptionalExchange { source_card, .. }
+                    if source_card == CARD
+            ));
+            assert_eq!(
+                confirm
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: true
+                    })
+                    .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(confirm.public.players[0].supply.grain, 0);
+            assert_eq!(confirm.public.players[0].supply.food, 6);
+            assert_eq!(confirm.public.players[0].bonus_points, 1);
+
+            let mut decline = game_with(2);
+            assert!(matches!(bake_one(&mut decline), Transition::Paused(_)));
+            assert_eq!(
+                decline
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: false
+                    })
+                    .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(decline.public.players[0].supply.grain, 1);
+            assert_eq!(decline.public.players[0].supply.food, 4);
+            assert_eq!(decline.public.players[0].bonus_points, 0);
+        }
+
+        #[test]
+        fn c061_after_bake_bread_without_remaining_grain_has_no_offer() {
+            let mut game = game_with(1);
+            assert_eq!(bake_one(&mut game), Transition::Completed);
+            assert!(game.pending().is_none());
+            assert_eq!(game.public.players[0].supply.grain, 0);
+            assert_eq!(game.public.players[0].supply.food, 4);
+            assert_eq!(game.public.players[0].bonus_points, 0);
         }
     }
 }

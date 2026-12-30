@@ -1,24 +1,62 @@
 # CIの実行条件・高速化方針
 
+CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run・PR critical path の計測手順と指標定義は [ci-metrics.md](ci-metrics.md) を参照してください。
+
+赤いチェックからの復旧手順は [ci-runbook.md](ci-runbook.md) を参照してください。
+
+
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
 - 60秒は達成目標であり、現状値ではない。2026-12-26 の計測では `split` 約240秒・`split3` 約208秒・`single` 432〜508秒で、通常のRust変更PRは目標を定常的に超えている（下記「テストトポロジの自動選択」）。
 - 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
 
-## 開発支援スクリプトの検証
+## 現在の仕様（早見表）
 
+このファイルは「現在の仕様（この節）」→「詳細な仕様」→「時系列の計測ログ（末尾）」の順に並べ直しています。過去の実験結果や計測値は仕様ではありません。
+
+PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / test / benchmark の結果を集約）です。以下の workflow は PR の変更パスやイベントに応じて追加で走ります。
+
+| ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
+| --- | --- | --- | --- |
+| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。main push は changes → lint → unit のみ。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
+| Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
+| Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド |
+| Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
+| BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |
+| Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
+| Browser UI E2E + Full Game（`web-e2e.yml`） | PR は Web 関連パス変更時のみ自動実行（`paths` フィルタ、`!src/web/tests.rs` を除く）。main は Web 関連パス push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron `0 19 * * *` は現在不発） | PR が paths に一致したとき（ラベル条件なし）。一致しないが Web 実挙動を受入確認に含む PR は手動 dispatch 必須 | `pull_request` に paths フィルタを付け、非該当 PR は run 自体を作らない。`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など共有経路は paths に含めず、Web 受入が明示された非該当 PR は `gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を実行・全成功確認する。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
+| G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
+| Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
+| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の **成功した** Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide / Ledger Daily Check / Browser UI E2E の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
+| Ledger Daily Check（`ledger-daily-check.yml`） | schedule は現在不発。main の成功した Rust CI 完了を受ける nightly-gates-fallback から24時間ガードで `workflow_dispatch`、失敗時は T3 統合担当/Captain が手動 dispatch | 実行しない | 同期 PR は作らない。read-only の drift チェックのみ |
+| Rustfmt autofix（`rustfmt-autofix.yml`） | `ci.yml` の `lint` 失敗時（`workflow_call`）、`workflow_dispatch` | PR の lint 失敗時のみ（同一リポジトリ PR） | lint 失敗時、同じ HEAD のときだけ整形コミットを作る。`workflow_run` 起動は廃止（成功・キャンセル完了でも run が作られていたため） |
+| Card implementation report（`card-implementation-report.yml`） | main push（カード関連パス）、`workflow_dispatch` | 実行しない | |
+| paired-eval / perf-baseline / mass-batch-smoke / episode-data / m13 | 専用パスの PR、または `workflow_dispatch` のみ | パス一致時のみ / 既定なし | 長時間の評価は自動では走らない |
+
+ワークフロー定義の正本は `.github/workflows/*.yml` です。この表と定義が食い違う場合は workflow 定義を優先し、この表を更新してください。
+
+## main push の Rust CI 軽量経路（2026-12-28）
+
+- 2026-12-28 の #4175 は main への merge ごとの Rust CI を 30 分間隔の `schedule` に移したが、GitHub Actions の scheduled workflow は実際には発火せず（`event=schedule` の run が 0 件）、#4202 で main push トリガーを復旧した。
+- 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` と `benchmark` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。
+- main push の unit は既存の `test-unit` ジョブを使い、`--lib` を `ci-test-unit` プロファイルで実行する。main push では `test`（single の全テスト）と `test-integration` をスキップし、`CI required` は `changes` success、`lint` success、`test-unit` success、残り skipped を正常とする。`data/bga-card-specs/**` のみの main 変更は従来どおり `test` の data-specs 経路を実行する。
+- `workflow_dispatch` は concurrency group を `rust-ci-dispatch-<ref>` に分離する。main push（`rust-ci-refs/heads/main`）の `cancel-in-progress` が手動の全検証をキャンセルしないようにする。
+- `CI required` の gate は `validation_scope=main-unit-only|full|data-specs-only|docs-only` をログと step summary に記録し、軽量 main と全検証の成功を区別できるようにする。
+- **失う検証範囲**: main マージ後の integration テストと性能ベンチマークを CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。
+- 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が concurrency によるキャンセルだった。main push の作業を lint + unit に絞ると、integration と benchmark の分だけ削減できる。1,020 分は run 時間ベースの観測値、削減率は個別 run の job 時間からの推計であり、ランナー消費額の実測値ではない。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
+
+## 開発支援スクリプトの検証
 リポジトリ直下で `python scripts/run_script_tests.py` を実行する。GitHub Actions の Script test suites と同じ検査で、個別のテスト名は `-v` で表示できる。Python のテストは `tests/test_名前.py` に unittest 形式で置く。scripts 配下の test_*.py、tests のサブディレクトリに置いたテスト、収集件数がゼロのモジュール、全体で40件未満の場合はエラーになる。
 
 性能レポートの統合だけを確認する場合は `python -m unittest discover -s tests -p test_perf_merge.py -v` を使う。旧 scripts/test_perf_merge.py の検証はこのテストに統合した。
 
 ## 変更ファイルごとの判定
-
 | 変更対象（各行のパスのみの場合） | rustfmt | clippy | cargo test | M1/M2/M7ベンチマーク |
 | --- | --- | --- | --- | --- |
 | Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
 | `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
-| `tests/**`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
+| `tests/**`、`src/**/tests.rs`、`src/**/*_tests.rs`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
 | その他のRustソース、`Cargo.toml`、`Cargo.lock` | 実行 | 実行 | 通常 | 実行 |
 | `.github/workflows/**`、ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
 | その他の未登録パス | 実行 | 実行 | 通常 | 実行 |
@@ -27,10 +65,11 @@
 
 PR時はPRのベースブランチとの差分、main/developへのpush時は直前コミットとの差分を判定する。PRとpushの重複実行を避けるため、`issue/**` へのpushではなくPRでCIを走らせる。未公開PRブランチの検査が必要なら手動実行する。
 
+ベンチマーク（M1/M2/M7 と `card_pool_report`）はテスト専用 Rust モジュール（`src/**/tests.rs`、`src/**/*_tests.rs`。いずれも `#[cfg(test)]` 配下のモジュール）だけの変更では実行しない。製品コードやワークフローを含む変更では従来どおり実行する。
+
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
 ## fmt/clippy 先行ゲート（早期失敗）
-
 `lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走り、重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, lint]` でその成功を待つ。整形・clippy の失敗はテストやベンチマークを起動せず、その場で実行を終わらせる。
 
 - 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
@@ -42,28 +81,55 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
 
 ## rustfmt 自動整形（PR ブランチへの bot コミット）
+`.github/workflows/rustfmt-autofix.yml` は同一リポジトリ PR の `ci.yml` の `lint` が失敗したとき、reusable workflow（`workflow_call`）として呼ばれ、`cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
 
-`.github/workflows/rustfmt-autofix.yml` は同一リポジトリの PR で `**/*.rs` が変更されたときに `cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
-
-- 対象: `pull_request`（opened / synchronize / reopened / ready_for_review、`**/*.rs` 変更時）。head が fork（`head.repo.full_name != github.repository`）の PR と、head がデフォルトブランチの場合は実行しない。権限は `contents: write` と `actions: write` のみ。
+- 呼び出し元: `ci.yml` の `rustfmt-autofix` ジョブ。`needs: [changes, lint]` で `failure() && needs.lint.result == 'failure'`、`github.event_name == 'pull_request'`、head が同一リポジトリ（`github.event.pull_request.head.repo.full_name == github.repository`）、head ref がデフォルトブランチでないときだけ `uses: ./.github/workflows/rustfmt-autofix.yml` を呼ぶ。これにより run は lint 失敗時だけ作られる（従来の `workflow_run` は成功・キャンセル完了でも run を作り、直近 1h49 で 83 run 中 55 が skipped だった）。
+- 権限: 権限は呼び出し元ジョブの job-level `permissions`（`contents: write`・`actions: write`）に限定し、ワークフロー全体は読み取りのまま。fork PR では GitHub が `GITHUB_TOKEN` を読み取り専用にし、さらに上記 `if` でジョブ自体を実行しないため書き込み経路に入らない。`secrets: inherit` で `RUSTFMT_AUTOFIX_TOKEN` を渡すが、未設定時は `github.token` を使う。
+- 対象: `resolve` ジョブが `inputs.head_ref` と `inputs.head_sha` を受け取り、失敗 HEAD の枝が既に進んでいれば `ls-remote` で検知して何もしない（`eligible=false`）。確認できた HEAD のときだけ書き込みジョブ `rustfmt` が走る。
 - ループ防止: 整形差分がなければ push しない。HEAD が既に `chore(fmt): apply rustfmt` で始まる場合は処理を飛ばす。push は fast-forward のみで、実行中にブランチが進んで reject された場合は次の push 実行に任せる。
 - トークン: 既定は `GITHUB_TOKEN`（`github.token`）。この場合 bot コミットに `[skip ci]` を付け、bot push で発生する pull_request ワークフロー（actor が `github-actions[bot]` として承認待ちの `action_required` になる）を抑制する。代わりに push 後に `gh workflow run ci.yml --ref <head>` で新しい HEAD の ci.yml を一度だけ起動する（同じ SHA の ci.yml run が既にあれば起動しない）。リポジトリ Secret `RUSTFMT_AUTOFIX_TOKEN`（PAT 等）が設定されている場合は `[skip ci]` を付けずにそのトークンで push し、通常の pull_request イベントで CI を走らせる（workflow_dispatch は使わない）。
-- concurrency: `rustfmt-autofix-<PR番号>` で同じ PR の自動整形ワークフローのみを直列化・キャンセルする。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。
-- 注意点: 自動修正コミットは HEAD を進めるため、進行中の独立レビュー・自動レビューの対象 HEAD は新しい SHA に読み替える必要がある。ドラフト PR も対象。既存の `rustfmt & clippy` チェックはそのまま残る。
+- concurrency: workflow レベルではなく書き込みジョブ（`rustfmt`）に置き、その手前に `resolve` ジョブを置く。`resolve` が「対象ブランチの現在 HEAD == `inputs.head_sha`」を `ls-remote` で確認して `eligible=true` のときだけ `rustfmt` ジョブが並行グループ `rustfmt-autofix-<repository>-<head_ref>-<head_sha>` に入る。グループには head SHA も含めるので、古い HEAD の実行が新しい HEAD の writer を取り消すことはなく、writer は checkout 後に branch HEAD を再確認し、非 force の push で同一 HEAD の 1 回だけ成功する。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。clippy opt-in は `clippy-autofix-<repository>-<ref>` で別管理。
+- 注意点: 自動修正コミットは HEAD を進めるため、進行中の独立レビュー・自動レビューの対象 HEAD は新しい SHA に読み替える必要がある。ドラフト PR も対象。既存の `rustfmt & clippy` チェックはそのまま残る。fmt 違反の検出は従来どおり ci.yml の `Check Rust formatting` が行い、`CI required` の判定も ci.yml のみ。autofix は失敗後に修正コミットを作るだけなので、修正後は新しい HEAD で CI がもう一度必要になる（修正到着は失敗 run の完了後）。
 - opt-in の clippy 自動修正: 手動実行のみ `gh workflow run rustfmt-autofix.yml --ref <branch> -f apply_clippy_fixes=true` で `cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features` と `cargo fmt --all` を実行し、差分があれば `chore(clippy): apply clippy fixes`（`GITHUB_TOKEN` 経路では `[skip ci]` 付き）を push する。通常の PR push では起動せず、MachineApplicable な提案だけを適用する目的の限定的な修復手段として扱う。push 後は既存の rustfmt 経路と同じく `ci.yml` を1回だけ dispatch し、残る clippy 警告やテストは CI で検証する。
 - 既定の `GITHUB_TOKEN` 経路では、ci.yml を `workflow_dispatch` で起動するため check run は commit に付くが、PR のチェック一覧（`statusCheckRollup`）に表示されない場合がある（2026-12-27 に PR #3788 の bot コミットで確認）。PR 画面のチェック表示を確実にしたい場合は `RUSTFMT_AUTOFIX_TOKEN` を設定する。
 - 運用上の注意: 失敗 run の所要は中央値 12 秒（2026-12-26 の実測）で検出自体は既に速い。このワークフローの目的は検出の高速化ではなく、失敗 run と修正の往復そのものを減らすことにある。
 
-## 重いカードなし評価ワークフローの起動条件
+## 重いワークフローの階層化（2026-12-28）
+PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/benchmark）だけにし、重いジョブをPRの既定経路から外す。PRの`critical path`を決めていたG0 gate・Mode-wide Simulator・Browser UI E2E・Browser UI Full Gameは、次の階層で実行する。
 
-`g0-gate.yml`（G0ゲート）と`mode-verification.yml`（モード検証）は1回で12〜13ジョブ／8ジョブを消費するため、`push(main)`ではカードなし評価の判定が変わりうる変更に限定する。両ワークフローは`src/cards/**`、`src/card_events/**`、`src/card_events.rs`だけの変更をpathsの否定パターンで除外する（2026-12-26、CI負荷削減）。
+| ワークフロー | 既定の起動 | PRからの明示実行 |
+| --- | --- | --- |
+| `g0-gate.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
+| `mode-verification.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
+| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron は現在不発） | PRが`web/**`・`src/web.rs`・`src/web/**`（`!src/web/tests.rs`を除く）・`tests/e2e/**`・`package.json`・workflowを変更したとき（pathsフィルタで自動）。paths非該当だがWeb受入が明示されたPRも`gh workflow run web-e2e.yml --ref <branch>`で手動実行し最新HEAD全成功を確認 |
 
-- 除外されるのはカード定義とカード効果ハンドラだけの変更。カード実装PRでもエンジン・AI・評価・Cargo定義に触れる変更が含まれれば`src/**`等の肯定パターンに一致し、従来どおり起動する。
-- カード定義のコンパイル・ルールテスト・台帳整合はPRの`ci.yml`とカード系ワークフローで検証し、`workflow_dispatch`による手動実行は引き続き可能。
-- `concurrency`の`cancel-in-progress: false`は維持する（実行中のG0証拠をキャンセルしないため）。
+- PR が Web 関連パス（`web/**`、`src/web.rs`、`src/web/**` のうち `!src/web/tests.rs` を除く、`tests/e2e/**`、`package.json`、`.github/workflows/web-e2e.yml`）を触ると自動で E2E スモークと Full Game が同じビルド済みサーバーで起動する。paths に一致しない PR は run 自体が作られず、`CI required`と軽量な検査だけが走る。
+- 共有経路（`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など）は paths に含めず、全エンジン変更へ重い検証を拡大しない。paths 非該当でも Web の本人選択や実ブラウザ受入が明示された PR は、`gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を手動実行し、E2E スモーク + Full Game の全成功記録を確認する（例: #4229 のような Web テスト・engine 経路のみの修正）。
+- `web-e2e.yml` は `labeled` 起点での skipped run を避けるため一時的に `pull_request` を外していたが、Web 関連 PR で必ず自動実行される担保を入れるため `paths` フィルタ付きの `pull_request` トリガーを戻した（2026-12-28）。paths に該当しない PR は run が作られず、該当 PR はラベル条件なしで毎 push 実行される。手動実行は `gh workflow run web-e2e.yml --ref <branch>`。重い検証は一般的な必須チェックではないが、PR で個別にブラウザ検証を要求した場合は、dispatch した run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功した記録を最新 HEAD で確認する。push 後は再実行する。古い SHA の成功を流用しない。
+- 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。重いブラウザ検証をdispatchする前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
+- main側の保証: G0とMode-wideは、main の**成功した** Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。cancelled/failure 起点では dispatcher は起動しない。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Game は main マージ後の Web 関連 push に加え、`nightly-gates-fallback.yml` から `workflow_dispatch` される。判定は `gh run list --event` で `workflow_dispatch` と `schedule` をそれぞれ取得した最新 main run の `createdAt` が24時間以上前であること、かつ main で実行中の run が無いこと（`cancel-in-progress` で進行中の試験を打ち切らないため）。日次 cron は現在発火しないが、復旧時に備えて定義は保険として残す。ただし UTC 日付の claim tag は fallback の dispatch にしか効かないため、schedule が同時刻に起動した場合は二重実行になり得る（schedule を再開するときは fallback 側の停止または観測を先に行う）。
+- どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
+- G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
+- `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
+
+## Browser UI E2E の shard 分割（2026-12-30）
+
+- `web-e2e.yml` の `Browser UI E2E + Full Game` は 4 ジョブの matrix shard（`Browser UI E2E + Full Game (1/4)` 〜 `(4/4)`）で実行する。各 shard は自前のサーバーを起動し、`node --test --test-concurrency=1 --test-shard=N/4 tests/e2e/*.test.cjs` で `tests/e2e/*.test.cjs` を round-robin に 1/4 ずつ実行する。`package.json` の `test:e2e:shard` が `TEST_SHARD` を `--test-shard` に渡す。
+- サーバー（`src/web.rs` の `serve_on`）は 1 プロセスが単一のゲームセッションをシリアル処理するため、同じサーバーに対するテストの並列実行はできない。shard ごとに別ランナー・別サーバーを持たせることで状態競合を避けている。Full Game（`tests/e2e/full-game.cjs`）は shard 1 に残し、そのサーバーを再利用する。
+- 計測（2026-12-30、両方とも PR の成功 run）:
+  - before（run 52678879181、04:26Z 開始）: ジョブ 18m48s、セットアップ 1m43s（cargo build 74s）、E2E 16m42s、Full Game 0m39s。テスト 365 ファイル / 369 トップレベルテスト、合計テスト時間 861s。
+  - after（run 52682762464、04:56Z 開始）: run の壁時計 8m15s。shard 別ジョブ時間は 8m13s / 7m30s / 6m35s / 5m43s、E2E ステップは 6m02s / 5m47s / 4m53s / 4m04s、Full Game 0m38s。セットアップは各 shard 約 1m40s。
+  - 結果: 壁時計 18m48s → 8m15s（約 2.3 倍）。ただし shard ごとにセットアップを払うため、ランナー時間の合計は約 18.8 分 → 約 28 分（+49%、公開リポジトリ）。
+- 残る偏り: `c015-trellis`・`c016-field-fences`・`c019-swing-plow` はブラウザテストの中で `cargo test` を呼んでフィクスチャを生成する。4 並列ではそれぞれの shard がテストバイナリを個別にビルドするため、3 shard が約 96〜127 秒を追加で払っている。フィクスチャ生成をブラウザテストの外へ出す、または shard 分割数を増やす前にこの 3 件を軽くすると、最長 shard をさらに 2 分短縮できる見込み。
+
+## Script test suites のカード専用プロファイル（2026-12-28）
+
+- `script-tests.yml` は PR の全 changed files（rename は元パスと先パスの両方）が明示カード allowlist（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）内で、head と base（sha・ref）がイベントと前後で一致し、files API 件数が `changed_files` と完全一致したときだけ `scripts/run_script_tests.py --profile card` を実行する。判定は `scripts/script_tests_profile.py`（`CARD_PATH_PATTERNS` + `classify_profile`）が行い、混在パス・allowlist 外・API 失敗・件数不一致・head/base 不一致・空リスト・空白や制御文字やバックスラッシュを含む曖昧なパス・`..` や絶対パス、rename なのに `previous_filename` が欠落した files 応答はすべて `full` に倒す（fail closed）。パスは判定前に strip や区切り置換をしない。`$GITHUB_OUTPUT` には `profile=card|full` の enum だけを書き、理由（パス名や例外文字列を含み得る）はログに JSON で出す。
+- `card` は `run_script_tests.py` の `CARD_PROFILE`（カードデータ・台帳・仕様・`src/cards` を読む 34 モジュール）だけを実行し、`FULL_ONLY_REASONS` に全 full 専用モジュールと理由を明示列挙する。未分類の新規 `tests/test_*.py` は card 実行時にエラーになり、分類を強制する。`scripts/**`・`tests/**`・`tests_harness/**`・`Cargo.toml`・`.github/**` の変更や `workflow_dispatch` は従来どおり `--profile full` で `tests/test_*.py` 全件。
+- 実測（2026-12-27T02:00Z〜2026-12-28T02:00Z の Actions API）: Script test suites は 651 run（pull_request 633、workflow_dispatch 18）、cancelled 61、failure 33。合計 2,466 runner 分、中央値 3.25 分、p90 5.77 分。直近 100 PR の changed files では約 30% がカード系パスのみだった。
+- ローカル実測（Windows）: full 128 秒、card 106 秒（重い `test_bga_card_spec_cost_gate`・`test_card_impl_diff`・`test_bga_card_spec_bidirectional_tests` はカードデータを読むので card にも残る）。削減幅はテストステップの約 17%。CI のテスト実行ステップは約 63 秒なので、同じ比率ならカード系 PR 1 件あたり約 10 秒。約 30% の PR が card に切り替わる前提で 633 run/24h の約 30% × 10 秒 ≒ 約 32 分/日の削減見込み（全 PR 適用の上限は約 105 分/日）。
 
 ## テストトポロジの自動選択（single / split / split3）
-
 `changes` ジョブは Rust のコンパイルより前に [ci_adaptive_shards.py](../scripts/ci_adaptive_shards.py) の `plan-build` を実行し、Live API で実行中・待機中のジョブ数（`CI_MAX_CONCURRENT_JOBS` を上限とみなす）を数えて次のいずれかを選ぶ。判定は実行のたびに変わりうる。
 
 | 条件 | `build_mode` | 使うランナー |
@@ -80,31 +146,6 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - プロファイルは用途で分ける。`--lib`（テスト本体が小さく、ビルド時間が支配的）だけ `ci-test-unit`（`opt-level=0` / `codegen-units=64`）を使い、統合テストは `ci-test`（`opt-level=1`）のままにする。統合テストを `opt-level=0` にすると PUCT・リプレイ系の実行が5〜9倍遅くなった計測があり（ci.yml の該当コメント）、ビルド短縮を打ち消すため。
 - 実行時間の実測値とジョブ別の所要時間は PR と Actions のログで確認する。この表は判定条件の説明であり、目標時間の達成を意味しない。
 
-### split3 の2シャード割り当て（2026-12-26 再計測）
-
-`_SHARD2_PINNED_SHARD` は `tests_bundle` を shard 1 に 0+2、shard 2 に 1+3 と置いていたが、実測では shard 2 が一貫して遅かった。rust-ci run 51883046151 / 51883060087 の nextest ログでテスト別の所要を合計すると、shard 1 が約104秒（`tests_bundle_0` 43〜47秒 + `tests_bundle_2` 31〜34秒 + `m1_final_acceptance` 15秒 + `integration_acceptance` 6〜7秒）、shard 2 が約153秒（`tests_bundle_1` 54〜62秒 + `tests_bundle_3` 59〜69秒 + `eval_harness_smoke` 25〜30秒 + `card_scenarios` 11〜13秒）で、テスト実行は 24〜26秒 対 38〜45秒。バンドルのコンパイルも 1+3 が重い（`sum=47.5秒` 対 `38.0秒`）。同じ2シャードのまま `tests_bundle_3` を shard 1、`tests_bundle_2` を shard 2 に移すと、テスト合計は約128秒 対 約128秒、バンドルコンパイル合計も約69秒 対 約67秒で両方向が揃う。2シャードの構成数・対象の網羅性・`--shard K/N` の排他はいずれも変えない。期待短縮は split3 実行の最長シャードで十数秒（実測の shard 2−shard 1 差 約27秒の中央値のうち、テスト実行差 12秒程度 + コンパイル差数秒）。
-
-ジョブ全体の所要はビルドが支配的で（例: split の統合テスト1本はビルド147秒 + テスト実行66秒）、テスト実行の短縮だけでは大きくは変わらない。`split`（統合テスト1本）の中央値 234秒が `split3`（最長シャード 204秒）より長いため、混雑時の `split3` 抑制条件（`queued == 0` かつ空き9枠以上）を緩める案は同時実行枠と他PRの待ち時間を押し上げるため今回も採用しない。
-
-### fmt/clippy を分割する折衷案の評価（2026-12-26）
-
-成功時の壁時計から lint の直列化（約66〜73秒、うち rustfmt 約5〜8秒・clippy 約56秒）を除くため「rustfmt だけ先行ゲート、clippy は重いジョブと並走」にする案は、直近54実行（2026-12-26 01:23Z 以降の `ci.yml`）の実測では見送る。
-
-- 成功18実行：各60秒前後の短縮見込み（18 × 約60秒 = 約1,080秒）。
-- clippy 失敗7実行：変更前は 37〜167秒で打ち切っていたのが、重い4ジョブの完了まで待つ形になり約300秒/実行。増分 約220秒 × 7 = 約1,540秒、さらに重い4ジョブ × 約200秒 ≒ 約93 job-min を浪費する。
-- rustfmt 失敗4実行は先行ゲートのままなので変化なし。
-- 差し引きで平均壁時計は悪化し、ランナー消費も増える。よって採用しない。rustfmt と clippy を同一ジョブ内で並行実行する案は rustfmt が 5〜8秒のため短縮幅も同程度で、ジョブ構造を変える利得が小さい。
-
-2026-12-26 の計測（rust-ci 実行 51856234476 / 51856047014 / 51855809491 / 51857602011 / 51857568161）で、`single` は `lib (test)` を opt-level=1 でコンパイルするためビルドだけで約293秒、実行全体で432〜508秒かかっていた。`split` は約240秒、`split3` は約208秒で、ランナー消費の合計も `split`（約370秒・2本）が `single`（約432秒・1本）より少ない。以前は `queued > 0` の時点で `single` に落ちていた（例: `queued=5>0 (active=11)` で空き10枠、`queued=3>0 (active=17)` で空き4枠）。混雑時の方が遅くなる逆転を避けるため、`single` は空きスロットが2未満（2本目のランナーを確保できない）ときだけ選び、`queued > 0` では `split3` を禁止して `split` を保つ。
-
-`scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
-
-[Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` と、カード定義・カードデータ（`src/cards/**`、`src/registry.rs`、`src/registry/**`、`data/**`、`docs/card-catalog-ae-*.csv`）の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
-
-カード実装 PR では `python3 scripts/card_impl_diff.py --check` で台帳とコードの整合性を確認する。`target/card-audit/` に出力される JSON と Markdown はコミット不要。テストでは一時ディレクトリに生成した両ファイルを検証する。
-
-対象ファイルを変更する `main` への push または手動実行で、[Card implementation report](../.github/workflows/card-implementation-report.yml) が対象 SHA から両ファイルを生成する。`--check-reports --check` で再現性と整合性を検証し、成功時に Artifact `card-implementation-diff-<SHA>` として保存する。取得方法と再生成手順は[差分レポートの案内](card-implementation-diff.md)を参照。
-
 ## 実行時間
 - 従来の `cargo test --locked --all-targets` はデバッグビルドで、400試合のテストに約90.6秒、別の再現テストに約39.8秒かかった。
 - Rustテストは nextest の `ci-test` プロファイルで実行する。通常はライブラリ・統合テストと指定バイナリが対象。仕様限定時は [run_spec_tests.py](../scripts/run_spec_tests.py) が `tests/**/*.rs` で `bga-card-specs` を含む行（行頭が `//` のものを除く）を探す。直下のファイルは対象名で実行し、サブディレクトリにも該当があれば共有コードを考慮して `--tests` に広げる。0件なら失敗する。パスの分割生成や外部ライブラリ経由の参照は検出できないため、導入時には選定方法も更新する。
@@ -113,8 +154,28 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - CI所要時間は並列実行ジョブの最遅時間＋変更判定＋ゲート確認。キャッシュがない初回、キュー待機、GitHub側の負荷で60秒を超える場合がある。**未計測の目標達成は宣言しない。**
 - Ubuntu runnerにはRustツールチェーン・rustfmt・clippyが最初からあるため、各ジョブの追加rustupセットアップを外す。Ubuntu 26への移行中にランナーの差による結果の不安定化を抑えるため、現段階では `ubuntu-24.04` に固定している。
 
-## 実測値と高速化実験の記録
+## PR 検証の Actions 逃がし（2026-11-17）
+ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを各ワーカーが push し、PR を作成・更新する（旧 Atelier の監督プロセスによる代行 push は行わない）。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
 
+- Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
+- scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
+- Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。
+
+## 確認項目
+1. 通常の実行コード変更PRでrustfmt・clippy・通常テストとM1/M2/M7統合性能計測が実行され、CI requiredが成功する。
+2. testsのみの変更PRで統合ベンチマークだけがスキップされる。
+3. 通常の文書のみの変更PRでRustジョブがスキップされ、CI requiredが成功する。
+4. 手動実行で全ジョブが選択される。
+5. 新規の未登録パス（例 `examples/new.rs`）を変更したPRでも、Rustチェックとベンチマークの両方が実行される。
+6. 冷・温キャッシュそれぞれの最遅ジョブとCI全体の時間を確認する。
+
+公式の参考: [GitHub 必須チェックのスキップ仕様](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)、[dorny/paths-filter](https://github.com/dorny/paths-filter)、[Rust cache](https://github.com/Swatinem/rust-cache)、[Cargo test --release](https://doc.rust-lang.org/cargo/commands/cargo-test.html)。
+
+## 計測ログ（時系列）
+
+過去の計測・実験の記録です。現在の仕様は上の各節を参照してください。
+
+### 2026-11: 高速化実験の記録
 | コミット | 主な設定 | GitHub Actions全体 | 判定 |
 | --- | --- | ---: | --- |
 | `794b28d` | Cargo release全テスト＋分離M1/M2 | 67秒 | 60秒超過 |
@@ -134,8 +195,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 M1/M2のリリースビルド統合は成功した。コンパイル成果物の再利用策として、`mozilla-actions/sccache-action@v0.0.11` をnextestと統合ベンチマークのreleaseビルドだけに適用した。初回は1件cache missだったが温キャッシュでは両ジョブで各1件hitを記録し、自作libの再コンパイルは短縮した。`cargo fetch --locked --offline` の事前判定はキャッシュ復元後でも失敗するため、本CIでは採用しない。CI軽量化Issue #97では、Ubuntu 24.04に組込み済みRustのバージョン照会ステップだけを削除する。Rust本体、rustfmt、clippy、nextest、全ベンチマークおよび最終ゲートは維持する。削減量の正確な判断はPRのCI成功後の実測に基づく。`ci-fast` は冷・温キャッシュの両方で60秒を超え、release方式の最速50秒に及ばなかったため撤回した。releaseキャッシュ共有とUbuntu同梱のRustツール利用を採用。最終構成の時間は最終CIログで確認する。GitHub-hostedランナーの割当てやキュー待機はリポジトリ内の設定だけで常時60秒以内に保証できない。CIの所要時間を報告するときはコミットとrun URLを付ける。
 
-## #99 Cargo registry索引キャッシュ検証（2026-11-06）
-
+### 2026-11-06: #99 Cargo registry 索引キャッシュ検証
 | 対象 | GitHub Actions run | 実測 | 結果 |
 | --- | --- | ---: | --- |
 | main `607f813`（変更前） | [42067107964](https://github.com/cueikusuta/agricola-re-ai/actions/runs/42067107964) | 89秒 | 全ゲート成功。Cargo index更新に約11秒、nextest step 53秒 |
@@ -148,20 +208,161 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 
 `actions/cache` で `~/.cargo/registry/index` を `Cargo.lock` ハッシュ別に保存する。Rustテストのjobだけが保存し、Clippy・統合ベンチマークのjobは読み取り専用にする。各jobで `cargo fetch --locked --offline` が成功した場合だけ後続のCargoをオフライン動作させる。索引またはパッケージが不足している場合は**必ずオンラインへ戻す**ため、ネットワークを理由にテストを省略しない。変更前のCI品質ゲートはすべて維持する。 `Swatinem/rust-cache` の `cache-workspace-crates: true` をreleaseテスト・性能ベンチマークに導入し、独立した共有キャッシュ名を `release-test-v3`（テスト）と `release-benchmark-v3`（性能計測）に分離した。両ジョブがそれぞれ必要な成果物を保存して再利用するため、初回作成と温キャッシュで速度を分けて検証する。コンパイル済み自作クレートも保存するが、ソースが更新された場合はCargoのフィンガープリントで再ビルドされる。**runnerの割当て待ち、ネットワーク、cache missなどの外部要因で60秒を超える場合があるため、継続的な全回保証ではない**。
 
-## 確認項目
-1. 通常の実行コード変更PRでrustfmt・clippy・通常テストとM1/M2/M7統合性能計測が実行され、CI requiredが成功する。
-2. testsのみの変更PRで統合ベンチマークだけがスキップされる。
-3. 通常の文書のみの変更PRでRustジョブがスキップされ、CI requiredが成功する。
-4. 手動実行で全ジョブが選択される。
-5. 新規の未登録パス（例 `examples/new.rs`）を変更したPRでも、Rustチェックとベンチマークの両方が実行される。
-6. 冷・温キャッシュそれぞれの最遅ジョブとCI全体の時間を確認する。
+### 2026-12-26: split3 の2シャード割り当て（再計測）
+`_SHARD2_PINNED_SHARD` は `tests_bundle` を shard 1 に 0+2、shard 2 に 1+3 と置いていたが、実測では shard 2 が一貫して遅かった。rust-ci run 51883046151 / 51883060087 の nextest ログでテスト別の所要を合計すると、shard 1 が約104秒（`tests_bundle_0` 43〜47秒 + `tests_bundle_2` 31〜34秒 + `m1_final_acceptance` 15秒 + `integration_acceptance` 6〜7秒）、shard 2 が約153秒（`tests_bundle_1` 54〜62秒 + `tests_bundle_3` 59〜69秒 + `eval_harness_smoke` 25〜30秒 + `card_scenarios` 11〜13秒）で、テスト実行は 24〜26秒 対 38〜45秒。バンドルのコンパイルも 1+3 が重い（`sum=47.5秒` 対 `38.0秒`）。同じ2シャードのまま `tests_bundle_3` を shard 1、`tests_bundle_2` を shard 2 に移すと、テスト合計は約128秒 対 約128秒、バンドルコンパイル合計も約69秒 対 約67秒で両方向が揃う。2シャードの構成数・対象の網羅性・`--shard K/N` の排他はいずれも変えない。期待短縮は split3 実行の最長シャードで十数秒（実測の shard 2−shard 1 差 約27秒の中央値のうち、テスト実行差 12秒程度 + コンパイル差数秒）。
 
-公式の参考: [GitHub 必須チェックのスキップ仕様](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)、[dorny/paths-filter](https://github.com/dorny/paths-filter)、[Rust cache](https://github.com/Swatinem/rust-cache)、[Cargo test --release](https://doc.rust-lang.org/cargo/commands/cargo-test.html)。
+ジョブ全体の所要はビルドが支配的で（例: split の統合テスト1本はビルド147秒 + テスト実行66秒）、テスト実行の短縮だけでは大きくは変わらない。`split`（統合テスト1本）の中央値 234秒が `split3`（最長シャード 204秒）より長いため、混雑時の `split3` 抑制条件（`queued == 0` かつ空き9枠以上）を緩める案は同時実行枠と他PRの待ち時間を押し上げるため今回も採用しない。
 
-## PR 検証の Actions 逃がし（2026-11-17）
+### 2026-12-26: fmt/clippy を分割する折衷案の評価
+成功時の壁時計から lint の直列化（約66〜73秒、うち rustfmt 約5〜8秒・clippy 約56秒）を除くため「rustfmt だけ先行ゲート、clippy は重いジョブと並走」にする案は、直近54実行（2026-12-26 01:23Z 以降の `ci.yml`）の実測では見送る。
 
-ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
+- 成功18実行：各60秒前後の短縮見込み（18 × 約60秒 = 約1,080秒）。
+- clippy 失敗7実行：変更前は 37〜167秒で打ち切っていたのが、重い4ジョブの完了まで待つ形になり約300秒/実行。増分 約220秒 × 7 = 約1,540秒、さらに重い4ジョブ × 約200秒 ≒ 約93 job-min を浪費する。
+- rustfmt 失敗4実行は先行ゲートのままなので変化なし。
+- 差し引きで平均壁時計は悪化し、ランナー消費も増える。よって採用しない。rustfmt と clippy を同一ジョブ内で並行実行する案は rustfmt が 5〜8秒のため短縮幅も同程度で、ジョブ構造を変える利得が小さい。
 
-- Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
-- scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
-- Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。
+2026-12-26 の計測（rust-ci 実行 51856234476 / 51856047014 / 51855809491 / 51857602011 / 51857568161）で、`single` は `lib (test)` を opt-level=1 でコンパイルするためビルドだけで約293秒、実行全体で432〜508秒かかっていた。`split` は約240秒、`split3` は約208秒で、ランナー消費の合計も `split`（約370秒・2本）が `single`（約432秒・1本）より少ない。以前は `queued > 0` の時点で `single` に落ちていた（例: `queued=5>0 (active=11)` で空き10枠、`queued=3>0 (active=17)` で空き4枠）。混雑時の方が遅くなる逆転を避けるため、`single` は空きスロットが2未満（2本目のランナーを確保できない）ときだけ選び、`queued > 0` では `split3` を禁止して `split` を保つ。
+
+`scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
+
+[Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` と、カード定義・カードデータ（`src/cards/**`、`src/registry.rs`、`src/registry/**`、`data/**`、`docs/card-catalog-ae-*.csv`）の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
+
+カード実装 PR では `python3 scripts/card_impl_diff.py --check` で台帳とコードの整合性を確認する。`target/card-audit/` に出力される JSON と Markdown はコミット不要。テストでは一時ディレクトリに生成した両ファイルを検証する。
+
+対象ファイルを変更する `main` への push または手動実行で、[Card implementation report](../.github/workflows/card-implementation-report.yml) が対象 SHA から両ファイルを生成する。`--check-reports --check` で再現性と整合性を検証し、成功時に Artifact `card-implementation-diff-<SHA>` として保存する。取得方法と再生成手順は[差分レポートの案内](card-implementation-diff.md)を参照。
+
+### 2026-12-28: main の Rust CI 30 分バッチ（#4175 → #4202 で revert）
+
+この案は #4175 で導入され、#4202（2026-12-28T02:38Z マージ）で revert された。現在は `ci.yml` の `push` が `[main, develop]` に戻り、main への push で Rust CI が起動する。以下は当時の設計と計測の記録。
+- main へのマージごとに起動していた Rust CI を、`schedule`（毎時 7 分・37 分の 30 分間隔）に移した。`ci.yml` の `push` は `develop` のみに限定し、main push では起動しない。
+- 起動した schedule run でも、`changes` ジョブの `main_batch` ステップが、このワークフローの直近の**完了した** schedule run（`event=schedule&branch=main&status=completed`）の `head_sha` と `conclusion` を確認し、同じ HEAD で `success` のときだけ `rust` / `runtime` を `false` にして重いジョブを省略する（HEAD 変化時のみ実行）。直前 run が failure / cancelled、HEAD が異なる、履歴がない、Actions API の呼び出しが失敗した場合は `needed=true` として通常の検証を実行する（fail open）。
+- no-op で重いジョブを省略した schedule run も workflow としては success で記録される。ただし省略は「直前の同一 HEAD の完了 run が success」かつ「その前に同一 HEAD の実検証が成功している」経路でしか起きない。手動実行や失敗 run しかない HEAD では省略しない（当時の対照テストは #4202 の revert で削除済み）。
+- 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が `ci.yml` の concurrency（`cancel-in-progress: true`、group `rust-ci-${{ github.event.pull_request.number || github.ref }}`）によるキャンセルだった。連続する main push の間隔は中央値 2.5 分で、5 分以内が 151/239 組。30 分バケットでまとめると 45 run / 約 300 分（約 720 分/24 時間の削減）を見込む。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
+- PR、`merge_group`、`workflow_dispatch`、`develop` への push の挙動と、`CI required` の判定条件は変更しない。`main: CI required` ルールセットの required status check は PR 向けで、main push の CI はもともとマージを止めるチェックではない。
+- **保証の範囲**: 30 分間隔は `schedule` トリガーの起動間隔であり、GitHub Actions の scheduled workflow は混雑時に遅延・欠落することがある。加えて run のキュー待ちと実行時間（main の完了 run は平均 6.6 分）も加わるため、「統合不具合を最大 30 分以内に検出する」ことの保証ではない。検出までの目安は schedule 遅延 + キュー待ち + 実行時間で、遅延・欠落した場合は次の起動または手動 `workflow_dispatch` まで延びる。
+- **手動実行との競合**: `concurrency` は `rust-ci-${{ github.event.pull_request.number || github.ref }}` のままで、main の schedule run と main への手動 `workflow_dispatch` は同じ `rust-ci-refs/heads/main` group を共有する（`cancel-in-progress: true`）。重なった場合は後から入った run がもう一方をキャンセルし、キャンセルされた run は `conclusion=cancelled` の完了 run として残るため、次の schedule は `needed=true` で再実行する。`main_batch` が参照するのは `event=schedule` の完了 run だけなので、手動実行が先に成功していてもその HEAD の schedule は 1 回実行する。
+- 日次の 1 本化（nightly 案 A）との違い: nightly は 1〜2 run / 7〜13 分で約 1,010 分/24 時間の削減と削減量は最大だが、マージ後の統合不具合の検出が最大 24 時間遅れる。30 分バッチは削減量が約 720 分とやや小さい代わりに、通常の検出遅れを 30 分間隔＋実行時間に抑える（schedule の遅延・欠落は保証外）。統合回帰を翌日まで許容できるなら nightly を選べばよい。
+
+### 2026-12-28: 無駄打ち削減の計測
+Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した before 基準を記録する。
+
+- 実行数: 1000（`cancelled` 130、キャンセル率 13.0%）
+- 実行時間合計（`run_started_at`〜`updated_at` の近似）: 2772.7 分
+- 多い順: `Rust CI` 172、`Card and player audits` 115、`Script test suites` 109、`Rustfmt autofix` 105、`BGA Card Spec Contract` 99、`Ledger Sync` 57（うち `workflow_run` 29）
+- `Ledger Sync` の `workflow_run` は 10 head で最大 5 件ずつ発生していた。
+
+今回の安全な範囲の変更は次のとおり。
+
+- `mass-batch-smoke.yml` と `episode-data.yml` の concurrency を古い PR 実行のキャンセルへ変更し、手動実行は `run_id` で分離した。
+- `rustfmt-autofix.yml` は、head がすでに `chore(fmt): apply rustfmt` または `chore(clippy): apply clippy fixes` のコミットのときに job を開始しない。PAT/GITHUB_TOKEN の既存分岐と、全適用チェックを新しい head に登録する経路は維持する。
+- `g0-gate` / `mode-verification` の `cancel-in-progress: false` は exact SHA の証拠保持方針のため変更しない。`ledger-sync` の wake を一部の完了イベントだけに限定する案は、登録遅延・順序逆転で再同期を取りこぼすため採用しない。
+
+マージ後 24 時間の after 集計は同じ API 条件で取得し、この節に追記する。
+
+### 2026-12-28: テストプロファイル実験
+統合テスト（`ci-test`、`--lib` を除く）の lib compile 支配時間を削るため、同じソース・同じ依存キャッシュでプロファイル設定だけを変えた実験を GitHub Actions 上で実施した。実験用 run: [52202695117](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52202695117)（各バリアントを別 runner で並列実行、`cargo nextest run --no-run` ののち `cargo nextest run`）。
+
+| バリアント | ビルド | テスト実行 | 合計 | 判定 |
+| --- | ---: | ---: | ---: | --- |
+| baseline（opt-level 1, codegen-units 32, debug 0） | 162s | 65s | 227s | 基準 |
+| codegen-units 64 | 186s | 86s | 272s | ビルド・テストとも悪化 |
+| codegen-units 128 | 256s | 119s | 375s | 悪化 |
+| opt-level 0, codegen-units 64 | 99s | 308s | 407s | ビルドは 63s 短縮だがテストが約 4.7 倍遅くなり総時間は悪化 |
+| strip = symbols | 173s | 85s | 258s | 短縮なし |
+| incremental 有効（cold build） | 163s | — | — | ビルド短縮なし。テスト工程は設定差で再コンパイルが発生 |
+
+- `debug` は現行 `ci-test` プロファイルで既に `0` のため、debug 情報量の削減余地はない。
+- incremental は CI の cold build では利得がなく、workspace crate キャッシュを有効化しない現行構成では効果がない。
+- 最速の opt-level 0 はテスト実行が支配的になり、CI 全体では不利。codegen-units の拡大もこのコードベースでは逆効果だった。
+- 結論: プロファイル設定の調整では lib compile 104s を実用上短縮できない。残る手段はテスト対象のビルド数削減またはクレート分割などの構造変更であり、単独の設定変更としては採用しない。
+- 2026-12-28 の shard 構成での再測定（#4191 実験、integration 1/2・2/2）: `ci-test` は build 132〜140s + run 34〜37s、`ci-test-unit` は build 60〜65s + run 114〜120s で、合計はほぼ同じ（+3〜10s）かわずかに悪化。統合テストは `ci-test` のままにする。unit ジョブは既に `ci-test-unit`（build 55〜84s + run 82〜97s）で、これ以上のプロファイル変更余地はない。一方 data-specs 経路（`scripts/run_spec_tests.py`）は対象テストが少なく実行時間の増加（60→112s）よりビルド短縮（261→93s）が勝つため `ci-test-unit` を採用した（#4190）。
+
+### 2026-12-28: 統合 shard のビルド内訳
+統合テスト shard 1/2（job 161435305004、`ci-test`）の `[build-timings]` 出力:
+
+- wall 137.9s / 31 units / unit 合計 188.0s
+  - lib: 1 unit 105.1s（55.9%、[6.0..111.1s]）
+  - tests_bundle: 2 units 44.6s（23.7%、24.6s + 20.1s、lib 完了後の [113.4..137.9s] に並列）
+  - bins: 14 units 18.3s（9.7%）
+  - standalone_tests: 12 units 14.1s（7.5%）
+  - build_script: 2 units 5.8s（3.1%）
+
+削減余地の確認:
+
+- `[dev-dependencies]` は空。`[features]` は `perf-count-alloc` のみで、`perf-baseline.yml` 専用（テストジョブでは未使用）。
+- テストターゲットは `[[test]]` 27 件（standalone + bundle 4）で、shard 1/2 と 2/2 の合計と一致し、未使用ターゲットはない。bins のテスト（`eval_harness`・`perf_baseline`・`paired_eval`）も実行されている。
+- wall の 76% は lib 単体のコンパイル（105.1s）で、ターゲット・依存・フィーチャの整理では変わらない。lib 完了後の tail は約 27s（tests_bundle のコンパイル）。
+- 結論: テスト範囲を変えずにターゲット・依存・フィーチャの整理で削れるビルド時間はほぼない。削るにはプロファイル（前節で不採用）かクレート構成の変更が必要。
+
+### 2026-12-28: cache-workspace-crates の実測
+実験（#4199、クローズ済み）: unit / integration ジョブの `Swatinem/rust-cache@v2` を `cache-workspace-crates: 'true'`・`shared-key` を v2 に変更し、キャッシュ未作成（cold）とヒット（warm）を比較した。
+
+| 実行 | 状態 | unit build | integration build | キャッシュ |
+| --- | --- | ---: | ---: | --- |
+| run 52207182349 | 新規キー（cold） | 90s | 152s / 145s（1/2・2/2） | unit ジョブが 61.6MB を保存。integration の 2 shard は同一 shared-key のため “Failed to save: Unable to reserve cache with key … another job may be creating this cache” で保存できず |
+| run 52207912521 | ヒット（src/lib.rs 変更） | 92s | 140s / 142s | 59MB を約 4 秒で復元したが `Compiling agricola-re-ai` が実行される |
+
+- 単一クレート構成では Rust ソース変更時に唯一の workspace クレートが必ず再コンパイルされるため、ヒットしてもビルドは短縮されない（cold と同等）。
+- 転送は約 60MB/PR、キャッシュステップに 4〜8 秒。見返りがないため `cache-workspace-crates: 'false'` のまま維持する。
+- integration の 2 shard は同一 `shared-key` のため同時保存が失敗する。将来キャッシュを使う場合も `add-job-id-key` などで shard ごとに分ける必要がある。
+- 効果が出るのはクレート分割で未変更側を再利用できる場合に限るが、分割自体は [ci-crate-split-estimate.md](ci-crate-split-estimate.md) のとおり非推奨。
+
+### 2026-12-28: 再実行（rerun）の実測
+2026-12-27T02:00Z〜2026-12-28T02:25Z に作成された `workflow_runs` 6,342 件を Actions API で集計し、`run_attempt > 1` を再実行として計測した。
+
+- 再実行された run: **15 件（0.24%）**、attempt 2 の実時間合計 **5,136 秒（85.6 分）**。同期間の全 run 実時間（約 21,130 分）の **0.4%**。
+- workflow 別:
+
+| workflow | 再実行 | attempt 2 | 主な原因 |
+| --- | ---: | ---: | --- |
+| Browser UI E2E | 6 | 55.6 分 | 5 件: `browser-smoke` のステップ失敗→再実行で成功（フレーク）。1 件: concurrency の cancel 後 |
+| Rust CI | 4 | 23.2 分 | `cargo test` 失敗→再実行で成功（フレーク）1、`rustfmt & clippy` の実失敗 1（再実行も失敗）、cancel 後 1、`action_required` 1 |
+| Script test suites | 1 | 3.8 分 | `action_required` |
+| Rustfmt autofix | 1 | 1.0 分 | `action_required` |
+| Card and player audits / Pipeline Gates / BGA Card Spec Contract | 3 | 2.0 分 | `action_required` |
+
+- 原因分類（attempt 2 秒ベース）: **フレーク 54.3 分（63%）**、人の操作（承認待ち `action_required` 14.6 分 + cancel 後 15.0 分）29.6 分（35%）、実失敗の再実行 1.8 分（2%）。
+- `browser-smoke` のフレークは、Playwright シナリオ 229 件が pass 229 / fail 0 でもステップが失敗している事例を含む（ジョブのステップ結論が failure）。再実行 1 回あたり 6〜13 分と高額。
+
+削減余地と対策:
+
+1. フレークの本体は Browser UI E2E（約 47 分）。`node --test` や Playwright の待機を安定化するか、テストランナーのリトライを入れる。PR の明示 dispatch と日次 cron でしか走らないため件数は少ないが 1 件の被害が大きい。
+2. 人の操作分では、concurrency の cancel を再実行しない（新しい push / 明示 dispatch で再実行される）、`action_required` の承認後にまとめて再実行しない運用にする。
+3. 実失敗（rustfmt）は再実行しても直らない。attempt 1 のジョブ結論は `/actions/runs/{id}/attempts/1/jobs` で確認できるので、再実行前に確認する。
+
+### 2026-12-28: 変更後の CI 計測（after）
+計測: `python scripts/ci_metrics.py --hours 24`（窓 2026-12-27T02:41:51Z〜2026-12-28T02:41:51Z）。ベースラインは [ci-metrics.md](ci-metrics.md) の 2026-12-28 00:35Z 時点（6,110 run / 21,660 分）。同じ before 窓（12-27T00:35Z〜12-28T00:35Z）を再取得すると 6,115 run / 21,805 分だった。
+
+#### 計測条件の注意
+
+- #4169〜#4211 の一連の変更は 2026-12-28 01:26〜02:38Z にマージされた。now の 24h 窓には最後の約 71 分しか含まれないため、**24h 全体の差分は主に日次変動**であり、変更の効果を純粋には表さない。
+- 変更の効果を見るため、変更後の 71 分スライス（12-28T01:25〜02:41Z）を前日同時刻（12-27T01:25〜02:41Z）と比較した。これも短時間・同時刻比較で活動量変動の影響を受ける。
+- `ci_metrics.py` の実行時間は workflow run の壁時計（`updated_at - run_started_at`）で、ランナー消費分数ではない。
+
+#### 24h 全体
+
+| 指標 | before（docs 基準） | before（再取得） | now | 差分（now − 再取得） |
+| --- | ---: | ---: | ---: | ---: |
+| run | 6,110 | 6,115 | 6,108 | −7 |
+| 合計分 | 21,660 | 21,805 | 20,464 | −1,341（−6.2%） |
+| 成功 / 失敗 / キャンセル / スキップ | 4,688 / 471 / 659 / 250 | 4,701 / 473 / 661 / 250 | 4,611 / 426 / 671 / 396 | |
+
+主な減少（分）: Rust CI 8,558→8,213（−345）、Card and player audits 1,321→1,126（−195）、Script test suites 2,598→2,410（−188）、Pipeline Gates 1,190→1,014（−176）、Rustfmt autofix 993→822（−171）、BGA Card Spec Contract 672→532（−140）、Browser UI E2E 2,406→2,333（−72）、G0 gate 1,125→1,056（−68）。
+
+主な増加（分）: Browser UI E2E + Full Game 0→56（#4180 の統合で新設、65 run）、Rust CI 実験 2 本 0→15、Cardless Mass Batch Smoke 0→3、Episode Dataset 0→1、Ledger Sync 605→615（+11）。キャンセル 659→671、スキップ 250→396。
+
+#### 変更後の 71 分スライス（効果の確認）
+
+| 指標 | 前日同時刻 | 変更後 |
+| --- | ---: | ---: |
+| run | 432 | 436 |
+| 合計分 | 1,669 | 429（−1,240、−74%） |
+
+減少（分）: Rust CI 573→229、Script test suites 261→75、Card and player audits 170→16、BGA Card Spec Contract 155→2、Pipeline Gates 164→16、Rustfmt autofix 136→5、G0 gate 86→0、Mode-wide Simulator Verification 48→0、Browser UI E2E 27→16、Browser UI Full Game 8→3。増: Browser UI E2E + Full Game 0→46。run 数はほぼ同じで、合計分が大幅に減っている。
+
+#### まだ効果が見えていない・注意が必要な項目
+
+- Ledger Sync: 24h 605→615 分（+11）、`workflow_run` 175→184 run（193→211 分）。#4176 の効果は窓の大半が変更前のため未反映（before 基準 405 run / 624 分 → 402 run / 615 分でほぼ横ばい）。完全な after は 2026-12-28T03:00Z 以降の 24h 窓で別途取得する（[ci-metrics.md](ci-metrics.md) の手順）。
+- main の Rust CI: 30 分バッチ（#4175）は #4202（02:38Z マージ）で revert 済み。main push は 240 run / 1,033 分（キャンセル 170）→ 220 run / 975 分（キャンセル 153）でまだ差は小さい。
+- Browser UI E2E の失敗 17→21 件は draft reload のフレーク（#4211 で修正済み）。
+

@@ -48,7 +48,11 @@
           "params": {
             "resource": "food",
             "amount": 1,
-            "rounds_ahead": [2, 3, 4],
+            "rounds_ahead": [
+              2,
+              3,
+              4
+            ],
             "description": "place_resource_on_future_spaces"
           }
         }
@@ -104,7 +108,9 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Verified against BGA wiki card page. On play: place 1 food on rounds 2,3,4 ahead. Each round start: take food back, choose Sow or Build Fences."
   }
 }

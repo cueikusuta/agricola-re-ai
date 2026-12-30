@@ -292,6 +292,11 @@
       "tag": "after_other_player_fifth_person_gain"
     },
     {
+      "variant": "AfterOtherPlayerRenovationClaimPlacedPair",
+      "phase": "after",
+      "tag": "after_other_player_renovation_claim_placed_pair"
+    },
+    {
       "variant": "AfterOtherPlayerRenovationGain",
       "phase": "after",
       "tag": "after_other_player_renovation_gain"
@@ -380,6 +385,11 @@
       "variant": "AfterRenovationRestockCard",
       "phase": "after",
       "tag": "after_renovation_restock_card"
+    },
+    {
+      "variant": "AfterRoomBuildDiscountedImprovementAction",
+      "phase": "after",
+      "tag": "after_room_build_discounted_improvement_action"
     },
     {
       "variant": "AfterRoomBuildGain",
@@ -485,6 +495,11 @@
       "variant": "AfterTurnUnusedFarmSpaceGain",
       "phase": "after",
       "tag": "after_turn_unused_farm_space_gain"
+    },
+    {
+      "variant": "AfterTurnWoodPaidRefund",
+      "phase": "after",
+      "tag": "after_turn_wood_paid_refund"
     },
     {
       "variant": "AfterWoodDepositThresholdExchange",
@@ -862,6 +877,11 @@
       "tag": "after_worker_space_optional_plow"
     },
     {
+      "variant": "AfterWorkerSpacePayFoodRepeatImprovementAction",
+      "phase": "after",
+      "tag": "after_worker_space_pay_food_repeat_improvement_action"
+    },
+    {
       "variant": "AfterWorkerSpacePlaceAndBuildFences",
       "phase": "after",
       "tag": "after_worker_space_place_and_build_fences"
@@ -890,6 +910,11 @@
       "variant": "AfterWorkerSpacePlaceWoodPlayOccupation",
       "phase": "after",
       "tag": "after_worker_space_place_wood_play_occupation"
+    },
+    {
+      "variant": "AfterWorkerSpacePlayOccupationIfLessonsOccupied",
+      "phase": "after",
+      "tag": "after_worker_space_play_occupation_if_lessons_occupied"
     },
     {
       "variant": "AfterWorkerSpacePlowFields",
@@ -947,6 +972,16 @@
       "tag": "before_bake_bread_optional_exchange"
     },
     {
+      "variant": "BeforeBakeBreadReplaceWithFreeOccupation",
+      "phase": "interrupt",
+      "tag": "before_bake_bread_replace_with_free_occupation"
+    },
+    {
+      "variant": "BeforeBakeBuildMajorImprovement",
+      "phase": "interrupt",
+      "tag": "before_bake_build_major_improvement"
+    },
+    {
       "variant": "BeforeBakeGainPerAccumulationWorker",
       "phase": "before",
       "tag": "before_bake_gain_per_accumulation_worker"
@@ -1000,6 +1035,11 @@
       "variant": "BeforeWorkerGainIfRevealedInRounds",
       "phase": "beforeworker",
       "tag": "before_worker_gain_if_revealed_in_rounds"
+    },
+    {
+      "variant": "BeforeWorkerSpaceBuildFences",
+      "phase": "before",
+      "tag": "before_worker_space_build_fences"
     },
     {
       "variant": "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable",
@@ -1242,6 +1282,11 @@
       "tag": "harvest_start_gain_if_fields"
     },
     {
+      "variant": "HarvestStartOptionalFamilyGrowth",
+      "phase": "after",
+      "tag": "harvest_start_optional_family_growth"
+    },
+    {
       "variant": "HarvestStartTakeUnbuiltFencesAndBuild",
       "phase": "after",
       "tag": "harvest_start_take_unbuilt_fences_and_build"
@@ -1338,7 +1383,7 @@
     },
     {
       "variant": "OnPlayBuildMajorImprovement",
-      "phase": "before",
+      "phase": "after",
       "tag": "on_play_build_major_improvement"
     },
     {
@@ -1360,6 +1405,11 @@
       "variant": "OnPlayCarriageTrip",
       "phase": "after",
       "tag": "on_play_carriage_trip"
+    },
+    {
+      "variant": "OnPlayChoiceAndBonusGain",
+      "phase": "before",
+      "tag": "on_play_choice_and_bonus_gain"
     },
     {
       "variant": "OnPlayChoiceGain",
@@ -1473,7 +1523,7 @@
     },
     {
       "variant": "OnPlayGainChoice",
-      "phase": "before",
+      "phase": "after",
       "tag": "on_play_gain_choice"
     },
     {
@@ -1637,6 +1687,11 @@
       "tag": "on_play_place_on_round_spaces"
     },
     {
+      "variant": "OnPlayPlaceResourcePairsOnImprovements",
+      "phase": "before",
+      "tag": "on_play_place_resource_pairs_on_improvements"
+    },
+    {
       "variant": "OnPlayPlowField",
       "phase": "before",
       "tag": "on_play_plow_field"
@@ -1675,6 +1730,11 @@
       "variant": "OnPlayReturnWorkerFromSpace",
       "phase": "before",
       "tag": "on_play_return_worker_from_space"
+    },
+    {
+      "variant": "OnPlayRunFieldPhaseOnlyOwner",
+      "phase": "before",
+      "tag": "on_play_run_field_phase_only_owner"
     },
     {
       "variant": "OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement",
@@ -1792,6 +1852,11 @@
       "tag": "returning_home_copy_effect"
     },
     {
+      "variant": "ReturningHomeCurator",
+      "phase": "after",
+      "tag": "returning_home_curator"
+    },
+    {
       "variant": "ReturningHomeDiscardAllClayChoice",
       "phase": "after",
       "tag": "returning_home_discard_all_clay_choice"
@@ -1832,6 +1897,11 @@
       "tag": "returning_home_paid_farmland_use"
     },
     {
+      "variant": "ReturningHomePlaceOnCard",
+      "phase": "after",
+      "tag": "returning_home_place_on_card"
+    },
+    {
       "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
       "tag": "returning_home_play_occupation_if_lessons_empty"
@@ -1845,6 +1915,11 @@
       "variant": "ReturningHomeReturnStableForMinorAction",
       "phase": "after",
       "tag": "returning_home_return_stable_for_minor_action"
+    },
+    {
+      "variant": "ReturningHomeStrawHatRelocateOrFood",
+      "phase": "after",
+      "tag": "returning_home_straw_hat_relocate_or_food"
     },
     {
       "variant": "RoundEndGainFromVegetables",
@@ -1880,6 +1955,11 @@
       "variant": "StableFertilizerExtraHarvest",
       "phase": "interrupt",
       "tag": "stable_fertilizer_extra_harvest"
+    },
+    {
+      "variant": "StartRoundBuildFencesIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_build_fences_if_stone_house"
     },
     {
       "variant": "StartRoundBuildStableIfStoneHouse",
@@ -2015,6 +2095,11 @@
       "variant": "StartRoundGainInRounds",
       "phase": "after",
       "tag": "start_round_gain_in_rounds"
+    },
+    {
+      "variant": "StartRoundMoveAllFromCardInRounds",
+      "phase": "after",
+      "tag": "start_round_move_all_from_card_in_rounds"
     },
     {
       "variant": "StartRoundPlaceFoodAndPlayMinor",

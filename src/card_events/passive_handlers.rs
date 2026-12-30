@@ -81,7 +81,12 @@ pub(super) fn handle_prerequisite(
                         .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
                 })
                 .count();
-            occ_count >= usize::from(*min)
+            // D025 (MultiType) may cover the occupation role when the play
+            // validator accepted it (`play_cost::prerequisites_met_in_context`);
+            // this Replace-phase re-check must not reject an already committed
+            // play the validator allowed.
+            let d025_role = usize::from(p.played_cards.iter().any(|id| id == "D025"));
+            occ_count + d025_role >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumOccupations(max) => {
             let occ_count = p
@@ -123,7 +128,8 @@ pub(super) fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::MinimumMajorImprovements(min) => {
-            p.improvements.len() >= usize::from(*min)
+            crate::multi_role_card_ops::major_improvement_count(&ctx.card_set.definitions, p)
+                >= u32::from(*min)
         }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
@@ -171,6 +177,9 @@ pub(super) fn handle_prerequisite(
         // cards::play_cost::prerequisites_met_in_context).
         crate::cards::CardRequirement::HasImprovementAnyOf { improvements } => {
             improvements.iter().any(|imp| p.improvements.contains(imp))
+        }
+        crate::cards::CardRequirement::HasBakingImprovement => {
+            crate::baking_capability::owned_baking_count(ctx.card_set, p) > 0
         }
         crate::cards::CardRequirement::MinimumCardsInFront(min) => {
             let occ_count = p
@@ -286,6 +295,18 @@ pub(super) fn handle_prerequisite(
         // carries the public table), so the arm defers like
         // `MinimumPlayers`/`MaximumPlayers` do.
         crate::cards::CardRequirement::MaxCardsInPlayAnyPlayer(_) => true,
+        // C003 馬車旅行: the owner's unplaced-person count is judged before
+        // payment in `play_validate_pay_with_plan` from the public quota and
+        // placed counters. This post-placement dispatch sees only the card
+        // owner, so it defers like `WorkerOnSpace` does.
+        crate::cards::CardRequirement::HasUnplacedPerson => true,
+        crate::cards::CardRequirement::AllAnimalTypes => [
+            crate::model::Animal::Sheep,
+            crate::model::Animal::Boar,
+            crate::model::Animal::Cattle,
+        ]
+        .iter()
+        .all(|animal| p.animal_count(*animal) > 0),
     };
 
     if !ok {
@@ -347,6 +368,7 @@ pub(super) fn handle_passive(
         // `passive_shared_space_allowed`; nothing to set on play.
         crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
         crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
+        crate::cards::PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound => {}
         // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
         // the apply gate.
         crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -384,6 +406,7 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
         | crate::cards::PassiveRule::OtherFieldGain(_)
         | crate::cards::PassiveRule::OwnFieldGain(_)
+        | crate::cards::PassiveRule::MinorBakingSlot(_)
         | crate::cards::PassiveRule::ActionTiming(_)
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
         | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter

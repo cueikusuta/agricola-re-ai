@@ -35,13 +35,8 @@ fn marginal(n: u32, threshold: u32, first: f64, later: f64) -> f64 {
 
 /// Food conversion factors match the M1 baking rules in engine::bake_allocated.
 fn baking_rate(improvement: Improvement) -> Option<u32> {
-    match improvement {
-        Improvement::Fireplace2 | Improvement::Fireplace3 => Some(2),
-        Improvement::Hearth4 | Improvement::Hearth5 => Some(3),
-        Improvement::ClayOven => Some(5),
-        Improvement::StoneOven => Some(4),
-        _ => None,
-    }
+    crate::baking_capability::major_baking_profile(improvement)
+        .map(|profile| profile.food_per_grain)
 }
 
 /// Food conversion factors match engine::cook_value / harvest::animal_food.
@@ -489,12 +484,30 @@ fn project_action_with_card_set(
 ) -> Option<ActionProjection> {
     let input = crate::score::scoring_input_for_observer(obs).ok()?;
     let mut hand_len = input.hand_len();
-    let mut p = crate::engine::placement_payer(
+    let candidates = crate::engine::candidate_placement_payers(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
-        Some(action.space),
-    )
+        action.space,
+    );
+    let mut p = match action.space {
+        Space::Fencing => candidates
+            .iter()
+            .max_by_key(|candidate| candidate.fence_material_budget())
+            .cloned()?,
+        Space::HouseRedevelopment | Space::FarmRedevelopment => candidates
+            .iter()
+            .find(|candidate| {
+                crate::engine::can_renovate_with_cost(
+                    candidate.as_ref(),
+                    crate::cards::RenovateCost::Normal,
+                    None,
+                )
+            })
+            .or_else(|| candidates.first())
+            .cloned()?,
+        _ => candidates.into_iter().next()?,
+    }
     .into_owned();
     match (&action.space, &action.detail) {
         (
@@ -665,6 +678,24 @@ fn project_action_with_card_set(
                 occupancy,
             },
         ) => fence(&mut p, pastures, Some(occupancy))?,
+        (Space::GrainUtilization, Detail::BakeWithSources { baking }) => {
+            if baking.is_empty() {
+                return None;
+            }
+            let quote = crate::baking_capability::quote_baking(
+                baking.iter().map(|entry| (entry.source, entry.grain)),
+                |source| {
+                    crate::baking_capability::owns_baking_source_in_defs(
+                        &obs.card_definitions,
+                        &p,
+                        source,
+                    )
+                },
+            )
+            .ok()?;
+            p.supply.grain = p.supply.grain.checked_sub(quote.grain)?;
+            p.supply.food = p.supply.food.checked_add(quote.food)?;
+        }
         (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
             sow(&mut p, plantings);
             for allocation in baking {
@@ -910,7 +941,40 @@ fn score_projected_action(
     // They contribute 3 utility units per point, just like score(Player).
     // The definitions are borrowed from the observation: rebuilding a `CardSet`
     // here would clone every definition once per candidate action.
-    let after_input = crate::score::ScoringInput::new(&after.player, after.hand_len);
+    let counters = obs.public.card_accumulations.get(&obs.player_id);
+    // Preserve the already-earned reserve on every projection. E038's
+    // currently authoritative Fishing receipt is the sole scored counter
+    // effect; project it on a private copy only for that actual space use.
+    let fishing_counters =
+        if space == Space::Fishing && after.player.played_cards.iter().any(|id| id == "E038") {
+            obs.card_definitions
+                .iter()
+                .find(|card| card.id == "E038")
+                .and_then(|card| {
+                    card.effects.iter().find_map(|effect| match effect {
+                        crate::cards::CardEffect::AfterWorkerPlaceOnCard {
+                            space: Space::Fishing,
+                            good,
+                            amount,
+                        } => Some((*good, *amount)),
+                        _ => None,
+                    })
+                })
+                .map(|(good, amount)| {
+                    let mut next = counters.cloned().unwrap_or_default();
+                    let quantity = next
+                        .entry("E038".into())
+                        .or_default()
+                        .entry(good)
+                        .or_default();
+                    *quantity = quantity.saturating_add(amount);
+                    next
+                })
+        } else {
+            None
+        };
+    let after_input = crate::score::ScoringInput::new(&after.player, after.hand_len)
+        .with_card_counters(fishing_counters.as_ref().or(counters));
     let card_bonus_delta =
         crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, after_input)
             - card_bonus_before;
@@ -1786,5 +1850,26 @@ impl SpacePolicy for EvaluationPolicy {
             state_weight: 2.0,
         }
         .select(obs, legal, rng)
+    }
+}
+
+#[cfg(test)]
+mod minor_oven_projection_tests {
+    use super::*;
+    use crate::policy::{DetailPolicy, SimpleDetails};
+
+    #[test]
+    fn observed_typed_oven_projection_matches_actual_plain_baking() {
+        let mut game = crate::baking_capability::tests::real_oven_game(6, false);
+        let observation = game.observation(0).unwrap();
+        let action = SimpleDetails
+            .produce(&observation, Space::GrainUtilization)
+            .unwrap();
+        let projected = project_action(&observation, &action).unwrap();
+        let food = projected.player.supply.food;
+        let grain = projected.player.supply.grain;
+        game.apply(action).unwrap();
+        assert_eq!(game.public.players[0].supply.food, food);
+        assert_eq!(game.public.players[0].supply.grain, grain);
     }
 }

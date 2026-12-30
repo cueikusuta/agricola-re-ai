@@ -79,12 +79,16 @@ pub fn place_animals(
     n: u32,
     definitions: &[crate::cards::CardDefinition],
 ) -> Result<()> {
-    let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-        + plan.to_stables.len() as u32
-        + u32::from(plan.pet)
-        + plan.cook
-        + plan.discard
-        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>();
+    let stable_count =
+        u32::try_from(plan.to_stables.len()).map_err(|_| "animal quantity overflow")?;
+    let assigned = plan
+        .to_pastures
+        .iter()
+        .map(|x| x.1)
+        .chain(plan.to_cards.iter().map(|x| x.quantity))
+        .chain([stable_count, u32::from(plan.pet), plan.cook, plan.discard])
+        .try_fold(0u32, |total, amount| total.checked_add(amount))
+        .ok_or("animal quantity overflow")?;
     if assigned != n {
         return Err("animal quantity mismatch".into());
     }
@@ -150,6 +154,9 @@ pub fn place_animals(
         }
     }
     if plan.pet {
+        if p.forbids_house_animals() {
+            return Err("house animals are forbidden".into());
+        }
         if p.pet.is_some() {
             return Err("pet already occupied".into());
         }
@@ -295,4 +302,36 @@ pub(crate) fn rearrange_animals(
         return Err("pasture overflow".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod d012_house_animal_tests {
+    use super::*;
+    use crate::model::{Animal, Player};
+
+    fn pet_plan() -> AnimalPlan {
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, 1);
+        plan.discard = 0;
+        plan.pet = true;
+        plan
+    }
+
+    #[test]
+    fn d012_forbids_placing_an_animal_in_the_house() {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D012".into());
+        assert!(player.forbids_house_animals());
+        assert_eq!(
+            place_animals(&mut player, &pet_plan(), 1, &[]).unwrap_err(),
+            "house animals are forbidden"
+        );
+        assert!(player.pet.is_none());
+    }
+
+    #[test]
+    fn pet_is_allowed_without_d012() {
+        let mut player = Player::new(0, 0);
+        place_animals(&mut player, &pet_plan(), 1, &[]).unwrap();
+        assert_eq!(player.pet, Some(Animal::Sheep));
+    }
 }

@@ -50,15 +50,15 @@
   },
   "review": {
     "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 'grant_public_action_space' (acting player gets 3 wood + owner 1 wood; owner using gets 4 wood) and acting_player recipient are not in docs/bga-card-effect-vocabulary.md"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
       "C162-normal"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
-    "notes": "Confirmed via Compendium v4.1: public action space granting 3 wood to non-owner user + 1 wood to owner, or 4 wood if used by owner. Kept needs_resolution due to missing public action space vocabulary."
+    "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "Confirmed via Compendium v4.1: public action space granting 3 wood to non-owner user + 1 wood to owner, or 4 wood if used by owner. Kept needs_resolution due to missing public action space vocabulary.2026-12-27 (Issue #3984): 未解決として記録していた語彙は docs/bga-card-effect-vocabulary.md の V12 表に登録済みだった（grant_card_action_space = operation: other の kind、transfer_resource の to: owner、acting_player は同一表のターゲット語彙）。実装は CardEffect::CardActionSpace（src/card_action_space_ops.rs、CardSpaceEffect::OwnerUseOrVisitorShare: 所有者4木材 / 訪問者3木材+所有者1木材）で、src/cards/per_card/c162.rs に定義と実行テストがある。未解決フィールドを空にし implementation_status を tested へ同期。"
   }
 }

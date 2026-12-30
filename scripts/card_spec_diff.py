@@ -92,7 +92,7 @@ def _normalize_spec_cost(raw: Any) -> tuple[str, dict[str, int] | None]:
 
 def _parse_ledger_points(raw: str | None) -> int | str | None:
     text = (raw or "").strip()
-    if text == "":
+    if text == "" or text.lower() == "unknown":
         return None
     try:
         return int(text)

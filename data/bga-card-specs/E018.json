@@ -118,6 +118,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Each time you play a minor improvement after this one, you can pay 1 food to plow 1 field."
   }
 }

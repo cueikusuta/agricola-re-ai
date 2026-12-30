@@ -37,13 +37,33 @@ pub(super) fn resolve_on_play(
         // A027 窯置き場: the granted fixed-cost build from the improvement
         // market; no market entry / unpayable cost is a clean no-op.
         CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
-            handle_on_play_build_major_improvement(ctx, options, cost)?
+            handle_on_play_build_major_improvement(ctx, card_id, options, cost, trigger_data.space)?
         }
         CardEffect::OnPlayGainChoice { options } => {
-            if let Some((good, amount)) = options.first() {
-                handle_on_play_gain(ctx, player, good, *amount)?;
+            if ctx.pause_permitted && options.len() > 1 {
+                let kind = crate::pending::PendingKind::ChooseGain {
+                    source_card: card_id.to_owned(),
+                    options: options
+                        .iter()
+                        .map(|(good, amount)| crate::pending::GainOption {
+                            good: *good,
+                            amount: *amount,
+                        })
+                        .collect(),
+                };
+                EffectResult::Pending(Box::new(PendingDecision::new(
+                    0,
+                    ctx.actor,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                )))
+            } else {
+                if let Some((good, amount)) = options.first() {
+                    handle_on_play_gain(ctx, player, good, *amount)?;
+                }
+                EffectResult::Resolved
             }
-            EffectResult::Resolved
         }
         CardEffect::OnPlayGainPerStored {
             stored,
@@ -216,6 +236,17 @@ pub(super) fn resolve_on_play(
             *give_amount,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+            card_id,
+            space,
+            food_cost,
+        } => handle_after_worker_space_play_occupation_if_lessons_occupied(
+            ctx,
+            card_id,
+            *space,
+            *food_cost,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial {
             card_id,
             min_on_space,
@@ -339,7 +370,9 @@ pub(super) fn resolve_on_play(
             *fence_spaces,
             *build_fences_action,
         )?,
-        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } if card_id == "A003" => {
+        CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+            if card_id == "A003" || card_id == "B003" =>
+        {
             EffectResult::Resolved
         }
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
@@ -354,10 +387,11 @@ pub(super) fn resolve_on_play(
             receive,
             receive_amount,
         } => {
-            if card_id == "C057" {
-                // C057 Crudite's purchase is optional and offered once by the
-                // interruptible post-play scan (`post_play_offer`); paying it
-                // unconditionally here would deny the printed decline.
+            if card_id == "C057" || card_id == "C143" {
+                // C057 Crudite / C143 Stone Buyer: the printed on-play purchase
+                // is optional and offered once by the interruptible post-play
+                // scan (`post_play_offer`); paying it unconditionally here
+                // would deny the printed decline.
                 EffectResult::Resolved
             } else {
                 handle_on_play_exchange_gain(
@@ -376,15 +410,21 @@ pub(super) fn resolve_on_play(
             pay_good,
             pay_amount,
             animal,
-        } => handle_on_play_gain_or_exchange_animal(
-            ctx,
-            player,
-            gain_good,
-            *gain_amount,
-            pay_good,
-            *pay_amount,
-            animal,
-        )?,
+        } => {
+            if card_id == "B009" {
+                EffectResult::Resolved
+            } else {
+                handle_on_play_gain_or_exchange_animal(
+                    ctx,
+                    player,
+                    gain_good,
+                    *gain_amount,
+                    pay_good,
+                    *pay_amount,
+                    animal,
+                )?
+            }
+        }
         CardEffect::OnPlayGainEachWithAtLeast {
             goods,
             threshold,
@@ -554,6 +594,7 @@ pub(super) fn resolve_on_play(
             }
         }
         CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayChoiceAndBonusGain { .. }
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }
         | CardEffect::OnPlayBuyAnimalWithFood { .. }
@@ -568,6 +609,9 @@ pub(super) fn resolve_on_play(
         // E167: owned by `dispatch_play`'s dedicated affected-player queue
         // scan; the generic Before scan must never resolve it a second time.
         CardEffect::OnPlayEachPlayerChooseGain { .. } => EffectResult::Resolved,
+        // C146: owned by `dispatch_play`'s dedicated placement scan; the
+        // generic Before scan must never resolve it a second time.
+        CardEffect::OnPlayPlaceResourcePairsOnImprovements => EffectResult::Resolved,
         CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
             let rooms = ctx.player.rooms() as u32;
             let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));
@@ -622,7 +666,10 @@ pub(super) fn resolve_on_play(
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
         CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
-            let major_count = ctx.player.improvements.len() as u32;
+            let major_count = crate::multi_role_card_ops::major_improvement_count(
+                &ctx.card_set.definitions,
+                ctx.player,
+            );
             let grant = tiers
                 .iter()
                 .filter(|(min_majors, _)| major_count >= *min_majors)

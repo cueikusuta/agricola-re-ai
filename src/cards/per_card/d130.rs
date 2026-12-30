@@ -330,7 +330,11 @@ mod tests {
         assert!(card_set_for_game(2, true).definition(ID).is_none());
         for count in [3, 4] {
             let set = card_set_for_game(count, true);
-            assert_eq!(set.definition(ID).unwrap().kind, CardKind::Occupation);
+            let definition = set.definition(ID).unwrap();
+            assert_eq!(definition.kind, CardKind::Occupation);
+            assert!(definition.cost.is_empty());
+            assert_eq!(definition.points, 0);
+            assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         }
         let mut game = scenario();
         game.public.used_by_player[1].insert(Space::MeetingPlace);
