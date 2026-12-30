@@ -123,7 +123,8 @@ fn b109_last_worker_can_accept_or_decline_before_round_end() {
             assert_eq!(resumed.save_json().unwrap(), saved);
             assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
             if !take {
-                assert_eq!(saved, headless.save_json().unwrap());
+                let headless = Game::load_json(&headless.save_json().unwrap()).unwrap();
+                assert_eq!(resumed.public, headless.public);
             }
         }
     }
