@@ -60,12 +60,14 @@ fn reveal_order(game: &Game) -> Vec<RoundCard> {
 }
 
 /// A seed whose stage-1 reveal order places SheepMarket last in the stage
-/// column, with GrainUtilization immediately above it. The tests advance
-/// to round 4, when SheepMarket is revealed, and occupy the space above it.
+/// column (index 3, slot (3,3)), with WesternQuarry immediately above it.
+/// Occupying WesternQuarry needs only Detail::None, unlike sowing on a
+/// plowed field. The tests advance to round 4, when SheepMarket is revealed,
+/// and occupy the space above it.
 fn sheep_market_seed() -> u64 {
     find_round_order_seed(4, |g| {
         let r = reveal_order(g);
-        matches!(r.get(2), Some(RoundCard::GrainUtilization))
+        matches!(r.get(2), Some(RoundCard::WesternQuarry))
             && matches!(r.get(3), Some(RoundCard::SheepMarket))
     })
 }
@@ -142,6 +144,12 @@ fn above_sheep_market(game: &Game) -> Space {
     space_of(revealed[idx - 1])
 }
 
+/// Place a worker on the space above SheepMarket (WesternQuarry) with
+/// the plain legal detail for a quarry accumulation space.
+fn occupy(game: &mut Game, space: Space) {
+    accept(game, space, Detail::None);
+}
+
 /// Use the Sheep Market as `player` with one sheep standing, taken as pet.
 fn use_sheep_market(game: &mut Game, player: usize) {
     game.public.active_player = player;
@@ -175,7 +183,7 @@ fn vertical_neighbour_occupation_grants_one_boar_and_replays() {
     let above = above_sheep_market(&game);
     // Seat 0's worker sits immediately above the Sheep Market this round.
     game.public.active_player = 0;
-    accept(&mut game, above, Detail::None);
+    occupy(&mut game, above);
     let before = boars(&game.public.players[0]);
     use_sheep_market(&mut game, 0);
     assert_eq!(sheep(&game.public.players[0]), 1, "market sheep taken");
@@ -215,7 +223,7 @@ fn other_players_vertical_occupation_grants_no_boar() {
     let above = above_sheep_market(&game);
     // Seat 1's worker sits above the Sheep Market; seat 0 uses it.
     game.public.active_player = 1;
-    accept(&mut game, above, Detail::None);
+    occupy(&mut game, above);
     let before = boars(&game.public.players[0]);
     use_sheep_market(&mut game, 0);
     assert_eq!(
