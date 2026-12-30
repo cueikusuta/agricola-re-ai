@@ -89,7 +89,7 @@ fn b167_actual_game(seed: u64) -> Game {
     for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
         for (seat, hand) in hands.iter_mut().enumerate() {
             let num = if kind == CardKind::Occupation && seat == 0 {
-                6
+                5
             } else {
                 7
             };
