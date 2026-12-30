@@ -555,4 +555,158 @@ pub(crate) mod tests {
             game.validate().expect("state stays valid");
         }
     }
+
+    /// Regression (independent review P1): when the renovating player's
+    /// After clay-construction scan pauses for a trigger-order choice,
+    /// the resumed scan re-offers the C146 claim through
+    /// `commit_second_pause`. That stamp must preserve the card owner
+    /// (another seat) as the decider — not the renovating actor — or
+    /// the claim can never move a pair out of the owner's storage.
+    #[test]
+    fn c146_claim_after_scan_pause_keeps_owner_as_decider() {
+        // A 4-player game (B168 is 4-player only) with C146 in play at
+        // seat 0 holding two pairs, mirroring `c146_claim_game`.
+        let mut game = c146_game(4);
+        assert!(
+            game.card_set.definition("B168").is_some(),
+            "B168 fixture card must be in the 4-player set"
+        );
+        game.cards.hands[0].retain(|id| id != CARD);
+        game.cards.undealt.retain(|id| id != CARD);
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        {
+            let storage = game.public.card_storage_mut(0, CARD);
+            storage.push_pair(Good::Wood, Good::Clay);
+            storage.push_pair(Good::Stone, Good::Reed);
+        }
+        if game.public.revealed[0] != RoundCard::HouseRedevelopment {
+            let index = game
+                .hidden_round_deck
+                .iter()
+                .position(|&card| card == RoundCard::HouseRedevelopment)
+                .expect("House Redevelopment is in the round deck");
+            let original = game.public.revealed[0];
+            game.public.revealed[0] = RoundCard::HouseRedevelopment;
+            game.hidden_round_deck[index] = original;
+        }
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "B168");
+        }
+        game.cards.undealt.retain(|id| id != "B168");
+        // B168 牧畜の達人 carries two simultaneous renovation triggers
+        // (food gain + per-stabled-pasture animal gain), so the actor's
+        // After scan pauses with ChooseTriggerOrder before the claim
+        // can be offered.
+        game.public.players[1]
+            .played_cards
+            .push("B168".to_owned());
+        stock_renovation_supplies(&mut game, 1);
+        let before = game.public.players[0].clone();
+
+        let Transition::Paused(order) = renovate(&mut game, 1) else {
+            panic!("the actor's scan pause must come first");
+        };
+        assert!(
+            matches!(&order.kind, PendingKind::ChooseTriggerOrder { .. }),
+            "expected ChooseTriggerOrder, got {:?}",
+            order.kind
+        );
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: vec![0, 1],
+            })
+            .expect("trigger order resolves");
+        let Transition::Paused(pending) = outcome else {
+            panic!("the resumed scan must offer the C146 claim, got {outcome:?}");
+        };
+        assert_eq!(
+            pending.player, 0,
+            "the claim decider must stay the card owner, not the actor"
+        );
+        assert!(
+            matches!(
+                &pending.kind,
+                PendingKind::ClaimPlacedResourcePair { .. }
+            ),
+            "expected the claim decision, got {:?}",
+            pending.kind
+        );
+
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::ClaimPlacedResourcePair {
+                pair: Some((Good::Wood, Good::Clay)),
+            })
+            .expect("claim resolves");
+        assert_eq!(outcome, Transition::Completed);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, before.supply.wood + 1);
+        assert_eq!(owner.supply.clay, before.supply.clay + 1);
+        assert_eq!(stored_pairs(&game), vec![(Good::Stone, Good::Reed)]);
+        assert!(game.pending().is_none());
+    }
+
+    /// Regression (independent review P1): when B109 紙すき is already
+    /// in play, its optional-pay offer stamps the single pending slot
+    /// during `dispatch_play` before the C146 placement scan can run.
+    /// Resolving that offer must re-derive the placement decision on
+    /// resume instead of losing the printed placement entirely.
+    #[test]
+    fn c146_placement_survives_b109_offer_preempting_dispatch_play() {
+        let mut game = c146_game(3);
+        give_improvement(&mut game, Improvement::Fireplace2);
+        give_improvement(&mut game, Improvement::Fireplace3);
+        assert!(
+            game.card_set.definition("B109").is_some(),
+            "B109 fixture card must be in the set"
+        );
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "B109");
+        }
+        game.cards.undealt.retain(|id| id != "B109");
+        game.public.players[0]
+            .played_cards
+            .push("B109".to_owned());
+        game.public.players[0].supply.wood = 2;
+        game.public.players[0].supply.food = 3;
+
+        let Transition::Paused(first) = play_c146_with_decisions(&mut game) else {
+            panic!("the B109 offer must pause first");
+        };
+        assert!(
+            matches!(&first.kind, PendingKind::Custom { source_card, .. } if source_card == "B109"),
+            "first pause must be the B109 offer, got {:?}",
+            first.kind
+        );
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            })
+            .expect("declining B109 resolves");
+        let Transition::Paused(pending) = outcome else {
+            panic!("C146 placement must be re-offered after the B109 offer, got {outcome:?}");
+        };
+        assert_eq!(pending.player, 0);
+        let PendingKind::PlaceResourcePairsOnCard {
+            source_card, count, ..
+        } = &pending.kind
+        else {
+            panic!("expected the C146 placement decision, got {:?}", pending.kind);
+        };
+        assert_eq!(source_card, CARD);
+        assert_eq!(*count, 2, "one pair per improvement in front");
+
+        let chosen = vec![(Good::Wood, Good::Clay), (Good::Clay, Good::Stone)];
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
+                pairs: chosen.clone(),
+            })
+            .expect("placement resolves");
+        assert_eq!(outcome, Transition::Completed);
+        assert_eq!(stored_pairs(&game), chosen);
+        assert_eq!(
+            game.public.players[0].supply.wood, 2,
+            "declining B109 pays no wood and placement comes from general supply"
+        );
+        assert!(game.pending().is_none());
+    }
 }
