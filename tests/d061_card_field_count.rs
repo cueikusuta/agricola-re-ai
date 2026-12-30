@@ -109,7 +109,7 @@ fn run(plant_card: bool) {
         } else if active == 0 && legal.contains(&Space::MeetingPlace) {
             ["D061", "D025"]
                 .into_iter()
-                .find(|id| !player.played_cards.iter().any(|played| played == id))
+                .find(|id| !player.played_cards.iter().any(|played| played.as_str() == *id))
                 .map_or_else(
                     || plain(Space::MeetingPlace),
                     |id| Action {
@@ -136,6 +136,7 @@ fn run(plant_card: bool) {
             && player.supply.grain >= 3
             && player.played_cards.iter().any(|id| id == "D061")
             && player.card_fields.len() == 1
+            && !(last && harvest)
             && legal.contains(&Space::GrainUtilization)
         {
             let mut plantings: Vec<_> = game
