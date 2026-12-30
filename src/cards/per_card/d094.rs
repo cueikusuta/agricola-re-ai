@@ -499,9 +499,9 @@ mod tests {
     #[test]
     fn d094_returned_worker_is_replaced_once_without_double_cost() {
         let mut game = setup();
+        place_first_on_forest(&mut game);
         let wood_before = game.public.players[0].supply.wood;
         let reed_before = game.public.players[0].supply.reed;
-        place_first_on_forest(&mut game);
         place_second_on_build_room(&mut game);
 
         assert_eq!(
@@ -522,6 +522,8 @@ mod tests {
 
         // The released worker can be placed once more this round; the recall
         // itself must not fire a second time.
+        let wood_after_room = game.public.players[0].supply.wood;
+        let reed_after_room = game.public.players[0].supply.reed;
         game.public.active_player = 0;
         place(&mut game, Space::ReedBank);
         assert_eq!(
@@ -530,9 +532,13 @@ mod tests {
             "the returned worker is re-placed once"
         );
         assert_eq!(
+            game.public.players[0].supply.wood, wood_after_room,
+            "re-placement must not charge a second room cost"
+        );
+        assert_eq!(
             game.public.players[0].supply.reed,
-            reed_before - 2 + 1,
-            "re-placement only settles its own space, with no second room cost"
+            reed_after_room + 1,
+            "re-placement only settles its own Reed Bank pile"
         );
         assert_eq!(game.public.card_uses.get(&cap_key()), Some(&1));
     }
