@@ -69,8 +69,7 @@ fn sheep_market_seed() -> u64 {
         let r = reveal_order(g);
         r.iter().enumerate().any(|(i, rc)| {
             matches!(rc, RoundCard::SheepMarket)
-                && i >= 1
-                && i < 4
+                && (1..4).contains(&i)
                 && matches!(r.get(i - 1), Some(RoundCard::WesternQuarry))
         })
     })
