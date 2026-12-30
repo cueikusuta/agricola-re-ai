@@ -97,6 +97,10 @@ async function openB165WithC029(t) {
     !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] &&
     view.public.players[0].supply.grain === 0 && pred(view);
   let view = ctx.view;
+  while (view.public.players[0].supply.wood < 3) {
+    view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("forest")), safe, 2000);
+    view = await api("/api/play", {space: "forest", detail: "None"});
+  }
 
   view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
   view = await playMinor(ctx, "C029");
@@ -235,12 +239,10 @@ async function openB165WithC029LastGrain(t) {
     !view.harvest && view.public.workers_placed[0] < view.public.work_quota[0] &&
     view.public.players[0].supply.grain === 0 && pred(view);
   let view = ctx.view;
-
-  view = await driveUntil(api, view,
-    v => ready(v, x => ["forest", "copse", "grove"].some(space => x.legal.includes(space))),
-    safe, 2000);
-  const woodSpace = ["forest", "copse", "grove"].find(space => view.legal.includes(space));
-  view = await api("/api/play", {space: woodSpace, detail: "None"});
+  while (view.public.players[0].supply.wood < 3) {
+    view = await driveUntil(api, view, v => ready(v, x => x.legal.includes("forest")), safe, 2000);
+    view = await api("/api/play", {space: "forest", detail: "None"});
+  }
 
   view = await driveUntil(api, view,
     v => ready(v, x => x.legal.includes("meeting_place")), safe, 2000);
