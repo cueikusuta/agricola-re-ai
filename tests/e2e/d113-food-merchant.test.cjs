@@ -1,9 +1,10 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {driveUntil, finishHarvest, playOccupation, saveReload, setupOccupation, start} =
+const {FEED, driveUntil, finishHarvest, playOccupation, saveReload, setupOccupation, start} =
   require("./support/verify-batch7.cjs");
 const {openHarvestEditor, confirmHarvestUi} = require("./support/verify-batch15.cjs");
+const {state} = require("./support/card-batch1.cjs");
 const owner = v => v.public.players[0];
 const ready = (v,s) => v.public.active_player === 0 && v.public.workers_placed[0] === 0 &&
   v.legal.includes(s) && !v.decision && !v.harvest;
@@ -70,9 +71,10 @@ test("D113: actual two grain harvests, regular/last-grain prices, decline and ca
     const owed=preview.family*2;
     assert.ok(preview.supply.food>=owed+cost);
     // The actual validator must reject purchase counts beyond real field receipts.
-    const invalid=await ctx.page.request.post(new URL("/api/harvest",ctx.page.url()).href,{data:{feeding:{d113_vegetables:3}}});
+    const invalid=await ctx.page.request.post(new URL("/api/harvest",ctx.page.url()).href,{data:{feeding:{...FEED,d113_vegetables:3}}});
     assert.equal(invalid.ok(),false);
-    const unchanged=await ctx.api("/api/state",{});
+    assert.match(await invalid.text(),/D113 allows buying at most 2 vegetables, requested 3/);
+    const unchanged=await state(ctx.page);
     assert.deepEqual(unchanged.public,view.public);
     assert.equal(unchanged.harvest.phase,"feeding");
     await ctx.reload();
