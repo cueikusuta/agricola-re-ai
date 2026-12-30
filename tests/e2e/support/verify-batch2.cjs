@@ -7,7 +7,7 @@ const batch = require("./web-card-batch.cjs");
 const {dealWithCards, drive, idleAction, finishHarvestApi, owner, woodAction, BASE} = batch;
 
 async function start(t, {players = 2, cardIds, definitions = {}}) {
-  const {page, errors} = await openBrowser(t);
+  const {page, errors} = await openBrowser(t, {deferLoad: true});
   const ui = client(page);
   const deal = await dealWithCards(ui.api, {players, cardIds, definitions});
   await ui.reload();
@@ -56,7 +56,6 @@ async function loadSaveText(ctx, saveText) {
 async function saveReload(ctx, check) {
   const saved = await ctx.api("/api/save", {});
   assert.equal(typeof saved.save_text, "string");
-  await ctx.reload();
   const loaded = await loadSaveText(ctx, saved.save_text);
   if (check) check(loaded);
   return loaded;
