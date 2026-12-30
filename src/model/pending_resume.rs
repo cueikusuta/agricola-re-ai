@@ -2139,17 +2139,24 @@ impl Game {
         matches!(self.public.round, 3 | 6)
             && parent.last_worker < self.public.players.len()
             && parent.home.stage == crate::returning_home::ReturningHomeStage::ReturningHomeStart
-            && self.public.players.get(player).is_some_and(|owner| {
-                owner.played_cards.iter().any(|id| id == "E010")
-            })
+            && self
+                .public
+                .players
+                .get(player)
+                .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "E010"))
             && self.public.space_occupant_owner.get(&source) == Some(&player)
             && self.public.space_occupancy_ledger.occupant_count(source) == 1
-            && self.public.round_placement_history.records.iter().any(|record| {
-                record.player == player
-                    && record.player_ordinal == ordinal
-                    && record.space == Space::Farmland
-                    && record.currently_occupies(source)
-            })
+            && self
+                .public
+                .round_placement_history
+                .records
+                .iter()
+                .any(|record| {
+                    record.player == player
+                        && record.player_ordinal == ordinal
+                        && record.space == Space::Farmland
+                        && record.currently_occupies(source)
+                })
     }
 
     /// Move a worker already relocated by E010 through a B130/B152 follow-up.
@@ -2394,7 +2401,10 @@ impl Game {
             Transition::Completed => None,
         };
         Ok(child.map(|child| {
-            (child, step.unwrap_or(crate::pending::ChainStep::AfterWorker))
+            (
+                child,
+                step.unwrap_or(crate::pending::ChainStep::AfterWorker),
+            )
         }))
     }
 
@@ -2584,7 +2594,10 @@ impl Game {
             Transition::Completed => None,
         };
         Ok(child.map(|child| {
-            (child, step.unwrap_or(crate::pending::ChainStep::AfterWorker))
+            (
+                child,
+                step.unwrap_or(crate::pending::ChainStep::AfterWorker),
+            )
         }))
     }
 
