@@ -18628,57 +18628,63 @@ fn c041_staged_harvest_offers_after_feeding_and_applies_choice() {
 #[test]
 fn c054_pre_stage_choice_survives_real_c098_offer_and_feeds() {
     for confirmed in [true, false] {
-        let mut session = c_deck_real_harvest_session("C054");
-        assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
-        let decision = session.view()["decision"].clone();
+        let mut accepted = c_deck_real_harvest_session("C054");
+        let mut declined = accepted.clone();
+        assert!(matches!(
+            &accepted.pending,
+            Some(PendingHarvest::Feeding(_))
+        ));
+        let decision = accepted.view()["decision"].clone();
         assert_eq!(decision["type"], "spend_resource");
         assert_eq!(decision["source_card"], "C054");
-        let meals = session.view()["feeding_hints"]["owed_food"]
-            .as_u64()
-            .unwrap_or(0);
-        let before = session.game.public.players[0].supply.clone();
         let decision_id = decision["decision_id"].as_u64().unwrap();
-        session
+        accepted
             .resolve_decision(&json!({"decision_id": decision_id, "option_index": 0}))
             .unwrap();
-        session
-            .harvest(&json!({"feeding": FeedingPlan::default()}))
+        declined
+            .resolve_decision(&json!({"decision_id": decision_id, "option_index": null}))
             .unwrap();
-        confirm_c098_offer(&mut session, confirmed);
-        assert_eq!(session.view()["harvest"]["phase"], "breeding");
-        finish_staged_breeding(&mut session);
-        let after = &session.game.public.players[0].supply;
-        assert_eq!(
-            i64::from(after.food),
-            i64::from(before.food) - i64::from(meals as u32) + 5
-        );
+        for session in [&mut accepted, &mut declined] {
+            session
+                .harvest(&json!({"feeding": FeedingPlan::default()}))
+                .unwrap();
+        }
+        confirm_c098_offer(&mut accepted, confirmed);
+        confirm_c098_offer(&mut declined, confirmed);
+        assert_eq!(accepted.view()["harvest"]["phase"], "breeding");
+        assert_eq!(declined.view()["harvest"]["phase"], "breeding");
+        finish_staged_breeding(&mut accepted);
+        finish_staged_breeding(&mut declined);
+        let paid = &accepted.game.public.players[0].supply;
+        let skipped = &declined.game.public.players[0].supply;
+        assert_eq!(paid.food, skipped.food + 5);
+        assert_eq!(paid.grain, skipped.grain - 1);
     }
 }
-
 #[test]
 fn c063_pre_stage_brew_survives_real_c098_offer_and_scores() {
     for confirmed in [true, false] {
-        let mut session = c_deck_real_harvest_session("C063");
-        assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
-        assert_eq!(session.view()["feeding_hints"]["c063_brew_available"], true);
-        let meals = session.view()["feeding_hints"]["owed_food"]
-            .as_u64()
-            .unwrap_or(0);
-        let before = session.game.public.players[0].supply.clone();
-        let before_points = session.game.public.players[0].bonus_points;
-        session
+        let mut brewed = c_deck_real_harvest_session("C063");
+        let mut declined = brewed.clone();
+        assert!(matches!(&brewed.pending, Some(PendingHarvest::Feeding(_))));
+        assert_eq!(brewed.view()["feeding_hints"]["c063_brew_available"], true);
+        brewed
             .harvest(&json!({
                 "feeding": FeedingPlan { c063_brew: true, ..FeedingPlan::default() }
             }))
             .unwrap();
-        confirm_c098_offer(&mut session, confirmed);
-        assert_eq!(session.view()["harvest"]["phase"], "breeding");
-        finish_staged_breeding(&mut session);
-        let owner = &session.game.public.players[0];
-        assert_eq!(
-            i64::from(owner.supply.food),
-            i64::from(before.food) - i64::from(meals as u32) + 4
-        );
-        assert_eq!(owner.bonus_points, before_points + 2);
+        declined
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        confirm_c098_offer(&mut brewed, confirmed);
+        confirm_c098_offer(&mut declined, confirmed);
+        assert_eq!(brewed.view()["harvest"]["phase"], "breeding");
+        assert_eq!(declined.view()["harvest"]["phase"], "breeding");
+        finish_staged_breeding(&mut brewed);
+        finish_staged_breeding(&mut declined);
+        let paid = &brewed.game.public.players[0];
+        let skipped = &declined.game.public.players[0];
+        assert_eq!(paid.supply.food, skipped.supply.food + 4);
+        assert_eq!(paid.bonus_points, skipped.bonus_points + 2);
     }
 }
