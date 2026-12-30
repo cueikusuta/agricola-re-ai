@@ -2355,6 +2355,21 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": true }),
                 })
             }
+            // A076 わら粘土 (Cob): the work-phase-start exchange is optional,
+            // so the one-shot headless path confirms the printed exchange and
+            // keeps the legacy deterministic default. Interactive callers
+            // receive the accept/decline decision.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A076"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("a076_work_phase_start_exchange") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
             // A082 労働証明書 (Work Certificate): the take also costs nothing,
             // so the one-shot headless path confirms it; the resolver falls
             // back to the deterministic default choice recorded in the
