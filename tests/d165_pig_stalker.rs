@@ -150,10 +150,21 @@ fn above_sheep_market(game: &Game) -> Space {
     space_of(revealed[idx - 1])
 }
 
-/// Place a worker on the space above SheepMarket (WesternQuarry) with
-/// the plain legal detail for a quarry accumulation space.
+/// Place a worker on the space above SheepMarket with a legal detail:
+/// Fencing needs one single-cell pasture (cell 14 follows the a034 recipe),
+/// every other neighbour used here takes Detail::None.
 fn occupy(game: &mut Game, space: Space) {
-    accept(game, space, Detail::None);
+    if space == Space::Fencing {
+        accept(
+            game,
+            space,
+            Detail::Fence {
+                pastures: vec![vec![14]],
+            },
+        );
+    } else {
+        accept(game, space, Detail::None);
+    }
 }
 
 /// Use the Sheep Market as `player` with one sheep standing, taken as pet.
