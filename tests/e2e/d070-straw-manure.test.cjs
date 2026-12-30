@@ -8,9 +8,7 @@ const {
 const {openHarvestEditor, reachFeeding} = require("./support/verify-batch15.cjs");
 
 test("D070: Straw Manure lets the owner pay 1 grain to put vegetables on up to 2 vegetable fields", {
-  timeout: 300000,
-  todo: "収穫エディタに D070（わら肥料）の任意支払いと野菜配置を指定する UI が無く、選択できない",
-}, async t => {
+  timeout: 300000,}, async t => {
   const setup = setupOccupation("E2E_SETUP_D070", {
     food: 24, grain: 3, vegetable: 2,
   }, [

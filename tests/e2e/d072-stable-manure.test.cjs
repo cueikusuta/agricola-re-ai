@@ -8,9 +8,7 @@ const {
 const {openHarvestEditor, reachFeeding} = require("./support/verify-batch15.cjs");
 
 test("D072: Stable Manure offers an extra harvest from fields equal to the unfenced stables", {
-  timeout: 300000,
-  todo: "収穫エディタに D072（厩舎肥料）の追加収穫フィールドが無く、選択できない",
-}, async t => {
+  timeout: 300000,}, async t => {
   const setup = setupOccupation("E2E_SETUP_D072", {
     food: 24, wood: 6, grain: 3, vegetable: 2,
   }, [

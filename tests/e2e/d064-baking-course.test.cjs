@@ -7,9 +7,7 @@ const {
 } = require("./support/verify-batch20.cjs");
 
 test("D064: Baking Course offers a Bake Bread action at the end of a harvest-free round", {
-  timeout: 240000,
-  todo: "Web は収穫のないラウンド終了時の D064 任意パン焼きアクションを提示せず、ラウンドが自動で進む（decision null）",
-}, async t => {
+  timeout: 240000,}, async t => {
   const setup = richSetup("E2E_SETUP_D064", {grain: 3});
   const ctx = await start(t, {
     players: 2,
