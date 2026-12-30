@@ -249,6 +249,11 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             .take(p.supply.wood as usize)
             .filter_map(Plant::wood),
     );
+    result.extend(
+        crate::engine::stone_sow_cells(p)
+            .take(p.supply.stone as usize)
+            .filter_map(Plant::stone),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
