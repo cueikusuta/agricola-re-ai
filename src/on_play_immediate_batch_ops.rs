@@ -338,12 +338,6 @@ pub fn apply_b167_stable_master(player: &mut Player, card_set: &CardSet) -> Resu
     Ok(true)
 }
 
-/// `B167` 厩舎長: whether the optional on-play exchange is payable and all
-/// three animals fit right now.
-pub fn b167_stable_master_available(player: &Player, card_set: &CardSet) -> bool {
-    apply_b167_stable_master(&mut player.clone(), card_set).unwrap_or(false)
-}
-
 /// `C095` カゴ編み: build Basketry from `market` paying 1 stone + 1 reed.
 pub fn apply_c095_basket_weaver(player: &mut Player, market: &mut Vec<Improvement>) -> bool {
     let cost = [(Good::Stone, 1), (Good::Reed, 1)];

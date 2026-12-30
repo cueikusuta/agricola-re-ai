@@ -1256,14 +1256,6 @@ if(decision.type==="sow_one_field"){
   const decline=document.createElement("button");decline.type="button";decline.id="c085Decline";decline.textContent="辞退する";
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
   $("actions").append(pay,decline);
- }else if(decision.type==="b167_three_animals"){
-  $("notice").textContent=cardLabel("B167")+"：食料2を払って羊1・猪1・牛1を得るか、辞退してください。";
-  const accept=document.createElement("button");accept.type="button";accept.id="b167Accept";
-  accept.textContent="食料2を払って羊1・猪1・牛1を得る";
-  accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true});
-  const decline=document.createElement("button");decline.type="button";decline.id="b167Decline";decline.textContent="辞退する";
-  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
-  $("actions").append(accept,decline);
  }else if(decision.type==="b113_purchase"){
   $("notice").textContent="苗床の管理人：食料を払って作物を得るか、辞退してください。";
   for(const option of decision.options){

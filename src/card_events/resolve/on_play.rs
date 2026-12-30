@@ -496,14 +496,6 @@ pub(super) fn resolve_on_play(
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
         CardEffect::OnPlayImmediateAction { kind } => {
-            // B167 厩舎長: the printed payment is optional, so the play
-            // dispatcher offers it as an explicit pending decision instead
-            // of resolving it automatically here.
-            if *kind
-                == crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals
-            {
-                return Ok(EffectResult::Resolved);
-            }
             crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
                 ctx.player,
                 ctx.card_set,

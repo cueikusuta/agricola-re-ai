@@ -886,7 +886,6 @@ impl HarvestWork {
                             || d096_improvement_offer(p, p.id).is_some()
                             || d027_swap_view(p, p.id).is_some()
                             || after_worker_optional_offer(p, p.id).is_some()
-                            || b167_offer(p, p.id).is_some()
                             || c072_improvement_offer(p, p.id).is_some()
                             || c057_crudite_offer(p, p.id).is_some()
                             || b152_junior_artist_offer(p, p.id).is_some()
@@ -1982,7 +1981,6 @@ fn preview_resume_post_work_sequence(
         after_worker_optional_offer(p, p.id).is_some()
             || a137_take_other_accumulation_offer(p, p.id).is_some()
             || p.is_c003_offer()
-            || b167_offer(p, p.id).is_some()
             || c072_improvement_offer(p, p.id).is_some()
             || c057_crudite_offer(p, p.id).is_some()
             || b152_junior_artist_offer(p, p.id).is_some()
@@ -3989,43 +3987,6 @@ fn after_worker_optional_answer(
     })
 }
 
-fn b167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
-    if pending.player != 0 {
-        return None;
-    }
-    let PendingKind::Custom {
-        source_card,
-        payload,
-    } = &pending.kind
-    else {
-        return None;
-    };
-    if source_card != "B167"
-        || payload.get("type").and_then(Value::as_str) != Some("b167_three_animals")
-    {
-        return None;
-    }
-    Some(json!({
-        "type": "b167_three_animals",
-        "decision_id": id,
-        "player": 0,
-        "source_card": "B167",
-        "cost_good": "food",
-        "cost_amount": 2,
-    }))
-}
-
-fn b167_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
-    check_construction_id(input, id)?;
-    let confirmed = input
-        .get("confirmed")
-        .and_then(Value::as_bool)
-        .ok_or("B167 の交換を行うか辞退してください。")?;
-    Ok(PendingResolution::Custom {
-        payload: json!({"confirmed": confirmed}),
-    })
-}
-
 fn c057_crudite_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -4435,9 +4396,6 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
-        return Some(offer);
-    }
-    if let Some(offer) = b167_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = c072_improvement_offer(decision, id) {
@@ -5101,7 +5059,6 @@ impl Session {
                     .ok_or("提示された品物を選んでください。")?;
                 PendingResolution::ChooseGain { chosen }
             }
-            Some("b167_three_animals") => b167_answer(input, *id)?,
             Some("spend_resource") => {
                 let pending = game.pending().ok_or("資源交換の選択がありません。")?;
                 let PendingKind::SpendResource {
@@ -5816,8 +5773,7 @@ pub(crate) fn finish_web_followups(
                         )
                 ))
             || (pending.player == 0
-                && (b167_offer(&pending, pending.id).is_some()
-                    || c072_improvement_offer(&pending, pending.id).is_some()
+                && (c072_improvement_offer(&pending, pending.id).is_some()
                     || c057_crudite_offer(&pending, pending.id).is_some()
                     || matches!(
                         &pending.kind,
@@ -8250,9 +8206,6 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if after_worker_optional_offer(pending, pending.id).is_some() => {
                     after_worker_optional_offer(pending, pending.id).unwrap_or(Value::Null)
-                }
-                PendingKind::Custom { .. } if b167_offer(pending, pending.id).is_some() => {
-                    b167_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if b152_junior_artist_offer(pending, pending.id).is_some() => {
                     b152_junior_artist_offer(pending, pending.id).unwrap_or(Value::Null)
@@ -10737,8 +10690,7 @@ impl Session {
             return Ok(());
         }
         if projection.pending().is_some_and(|p| {
-            b167_offer(p, p.id).is_some()
-                || c072_improvement_offer(p, p.id).is_some()
+            c072_improvement_offer(p, p.id).is_some()
                 || c057_crudite_offer(p, p.id).is_some()
         }) {
             if self.game.will_harvest_after_work() {
@@ -13583,9 +13535,6 @@ impl Session {
                 PendingResolution::Custom {
                     payload: json!({"confirmed": confirmed}),
                 }
-            }
-            PendingKind::Custom { .. } if b167_offer(pending, pending.id).is_some() => {
-                b167_answer(input, pending.id)?
             }
             PendingKind::SpendResource {
                 options, optional, ..

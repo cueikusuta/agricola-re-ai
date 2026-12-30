@@ -604,32 +604,6 @@ pub fn dispatch_play_with_board_spaces<'a>(
             ));
         }
     }
-    // B167 厩舎長 (Stable Sergeant): the printed payment (2 food for
-    // 1 sheep + 1 boar + 1 cattle, only when all three fit) is optional.
-    // The generic Before scan skips it and this scan opens the owner's
-    // accept/decline decision once the card play has settled.
-    if pending.is_none()
-        && card_set.definition(new_card_id).is_some_and(|card| {
-            card.effects.contains(&CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
-            })
-        })
-        && crate::on_play_immediate_batch_ops::b167_stable_master_available(
-            &players[player],
-            card_set,
-        )
-    {
-        *pending = Some(PendingDecision::new(
-            0,
-            player,
-            crate::pending::PendingKind::Custom {
-                source_card: "B167".to_string(),
-                payload: serde_json::json!({"type": "b167_three_animals"}),
-            },
-            String::new(),
-            serde_json::json!({ "card": new_card_id }),
-        ));
-    }
     // E025 Bumper Crop: on play, immediately run the owner-only field phase
     // (no feeding/breeding, no granted improvement action; C072 sibling
     // above runs the same field phase plus the grant). Dedicated scan like

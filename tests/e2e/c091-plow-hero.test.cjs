@@ -18,6 +18,12 @@ test("C091: Plow Hero lets the first worker of a round pay 1 food to plow an ext
   const {api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_C091");
   view = await driveUntil(api, view,
+    v => v.legal.includes("lessons") && v.public.workers_placed[0] === 0 &&
+      v.public.active_player === 0 && !v.decision && !v.harvest && v.hand.includes("C091"),
+    quietPick, 400);
+  view = await playOccupation(ctx, "C091");
+  assert.ok(view.public.players[0].played_cards.includes("C091"), "C091 was played");
+  view = await driveUntil(api, view,
     v => v.legal.includes("farmland") && v.public.workers_placed[0] === 0 &&
       v.public.active_player === 0 && !v.decision && !v.harvest, quietPick, 400);
   const fieldsBefore = fieldCount(view.public.players[0]);

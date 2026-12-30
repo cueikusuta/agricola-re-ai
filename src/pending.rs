@@ -1627,17 +1627,6 @@ impl PendingDecision {
                 payload: serde_json::json!({"confirmed": true}),
             });
         }
-        if matches!(
-            &self.kind,
-            PendingKind::Custom { source_card, payload }
-                if source_card == "B167"
-                    && payload.get("type").and_then(|v| v.as_str())
-                        == Some("b167_three_animals")
-        ) {
-            return Some(PendingResolution::Custom {
-                payload: serde_json::json!({"confirmed": false}),
-            });
-        }
         if self.is_e082_exchange_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"give": null}),
@@ -2346,17 +2335,6 @@ impl PendingKind {
                 let choice = payload["default"].as_str().unwrap_or("pass").to_owned();
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"type":"b003_moonshine", "choice":choice}),
-                })
-            }
-            // B167 厩舎長: the printed 2-food payment is optional, so the
-            // one-shot headless path declines it; interactive callers receive
-            // the accept/decline offer.
-            Self::Custom {
-                source_card,
-                payload,
-            } if source_card == "B167" && payload["type"] == "b167_three_animals" => {
-                Some(PendingResolution::Custom {
-                    payload: serde_json::json!({"confirmed": false}),
                 })
             }
             // B009 むち: the one-shot headless path keeps the previous policy:
