@@ -440,69 +440,98 @@ mod tests {
 
     #[test]
     fn c025_a030_c061_choose_trigger_order_and_trailing_after_worker() {
-        // C076 (+2 wood on Forest) sits strictly after C025 in played_cards.
-        for order in [vec![0, 1], vec![1, 0]] {
-            let mut game = setup_with_cards(
-                2,
-                0,
-                &["C025", "C076", "A030", "C061"],
-                &[Improvement::Fireplace2],
-                3,
-            );
-            take(&mut game, Space::DayLaborer);
-            take(&mut game, Space::Fishing);
-            let wood = game.public.players[0].supply.wood;
-            let food = game.public.players[0].supply.food;
-            let bp = game.public.players[0].bonus_points;
-            let t = game
-                .apply_with_decisions(Action {
-                    space: Space::Forest,
-                    detail: Detail::None,
-                })
-                .unwrap();
-            expect_bake_offer(Space::Forest, true, t);
-            let pause = game
-                .resolve_pending_and_resume(bake_detail(Improvement::Fireplace2, 1))
-                .unwrap();
-            let Transition::Paused(choice) = pause else {
-                panic!("A030 + C061 must pause with ChooseTriggerOrder");
-            };
-            assert!(matches!(
-                choice.kind,
-                PendingKind::ChooseTriggerOrder {
-                    site: EventKind::AfterBakeBread,
+        // C076 (+2 wood on Forest) and C025 both fire in AfterWorker::After,
+        // so the owner picks the outer AfterWorker order AND the inner
+        // AfterBakeBread order (A030 vs C061). All 4 combinations must run
+        // every effect exactly once and round-trip save hashes.
+        for c025_first in [true, false] {
+            for order in [vec![0, 1], vec![1, 0]] {
+                let mut game = setup_with_cards(
+                    2,
+                    0,
+                    &["C025", "C076", "A030", "C061"],
+                    &[Improvement::Fireplace2],
+                    3,
+                );
+                take(&mut game, Space::DayLaborer);
+                take(&mut game, Space::Fishing);
+                let wood = game.public.players[0].supply.wood;
+                let food = game.public.players[0].supply.food;
+                let bp = game.public.players[0].bonus_points;
+                let Transition::Paused(outer_choice) = game
+                    .apply_with_decisions(Action {
+                        space: Space::Forest,
+                        detail: Detail::None,
+                    })
+                    .unwrap()
+                else {
+                    panic!("C025 + C076 must pause with AfterWorker ChooseTriggerOrder");
+                };
+                let PendingKind::ChooseTriggerOrder {
+                    site: EventKind::WorkerPlaced,
                     ref triggers,
                     ..
-                } if triggers.len() == 2
-            ));
-            let first = game
-                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
-                    chosen_order: order,
-                })
-                .unwrap();
-            assert!(matches!(first, Transition::Paused(_)));
-            let second = game
-                .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
-                    confirmed: true,
-                })
-                .unwrap();
-            assert!(matches!(second, Transition::Paused(_)));
-            let done = game
-                .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
-                    confirmed: true,
-                })
-                .unwrap();
-            assert!(matches!(done, Transition::Completed));
-            let p = &game.public.players[0];
-            assert_eq!(p.supply.grain, 0);
-            assert_eq!(p.supply.food, food + 6);
-            assert_eq!(p.bonus_points, bp + 2);
-            // Round 1 Forest yields 3 wood; trailing C076 adds 2 exactly once.
-            assert_eq!(p.supply.wood, wood + 5);
-            let saved = game.save_json().expect("save");
-            let restored = serde_json::from_str::<Game>(&saved).expect("deserialize");
-            assert_eq!(restored.state_hash(), game.state_hash());
-            assert_eq!(restored.integrity_hash(), game.integrity_hash());
+                } = outer_choice.kind
+                else {
+                    panic!("expected outer AfterWorker ChooseTriggerOrder");
+                };
+                assert_eq!(triggers.len(), 2);
+                let c025_idx = triggers.iter().position(|(id, _, _)| id == "C025").unwrap();
+                let c076_idx = 1 - c025_idx;
+                let outer_order = if c025_first {
+                    vec![c025_idx, c076_idx]
+                } else {
+                    vec![c076_idx, c025_idx]
+                };
+                let t = game
+                    .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                        chosen_order: outer_order,
+                    })
+                    .unwrap();
+                expect_bake_offer(Space::Forest, true, t);
+                let pause = game
+                    .resolve_pending_and_resume(bake_detail(Improvement::Fireplace2, 1))
+                    .unwrap();
+                let Transition::Paused(choice) = pause else {
+                    panic!("A030 + C061 must pause with ChooseTriggerOrder");
+                };
+                assert!(matches!(
+                    choice.kind,
+                    PendingKind::ChooseTriggerOrder {
+                        site: EventKind::AfterBakeBread,
+                        ref triggers,
+                        ..
+                    } if triggers.len() == 2
+                ));
+                let first = game
+                    .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                        chosen_order: order,
+                    })
+                    .unwrap();
+                assert!(matches!(first, Transition::Paused(_)));
+                let second = game
+                    .resolve_pending_and_resume(
+                        PendingResolution::AfterBakeBreadOptionalExchange { confirmed: true },
+                    )
+                    .unwrap();
+                assert!(matches!(second, Transition::Paused(_)));
+                let done = game
+                    .resolve_pending_and_resume(
+                        PendingResolution::AfterBakeBreadOptionalExchange { confirmed: true },
+                    )
+                    .unwrap();
+                assert!(matches!(done, Transition::Completed));
+                let p = &game.public.players[0];
+                assert_eq!(p.supply.grain, 0);
+                assert_eq!(p.supply.food, food + 6);
+                assert_eq!(p.bonus_points, bp + 2);
+                // Round 1 Forest yields 3 wood; C076 adds 2 exactly once.
+                assert_eq!(p.supply.wood, wood + 5);
+                let saved = game.save_json().expect("save");
+                let restored = serde_json::from_str::<Game>(&saved).expect("deserialize");
+                assert_eq!(restored.state_hash(), game.state_hash());
+                assert_eq!(restored.integrity_hash(), game.integrity_hash());
+            }
         }
     }
 

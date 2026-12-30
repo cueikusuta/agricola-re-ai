@@ -167,12 +167,20 @@ impl Game {
                     // siblings of the granted purchase. Preserve their
                     // original cursor through all of its decisions.
                     if let Some(child) = self.pending.as_mut() {
-                        if !crate::paper_knife::is_child(child) {
+                        if crate::paper_knife::is_child(child) {
+                            child.context["ordered_effects"] = tail.clone();
+                        } else if child.context.get("c025_parent_resume").is_some()
+                            || child.context.get("c025_before_bake").is_some()
+                            || child.context.get("c025_must_bake").is_some()
+                        {
+                            // Preserve outer AfterWorker suffix separately so an
+                            // inner AfterBakeBread ChooseTriggerOrder cannot clobber it.
+                            child.context["c025_outer_ordered_effects"] = tail.clone();
+                        } else {
                             return Err(
                                 "cannot resume an ordered suffix over another decision".into()
                             );
                         }
-                        child.context["ordered_effects"] = tail.clone();
                     } else {
                         if !matches!(
                             pending.continuation,
@@ -190,15 +198,35 @@ impl Game {
                 if pending.context.get("c025_before_bake").is_some() && self.pending.is_none() {
                     self.advance_c025_before_bake(&pending, &resolution)?;
                 }
-                if let Some(parent) = pending.context.get("c025_parent_resume") {
-                    if let Some(child) = self.pending.as_mut() {
-                        if child.context.get("c025_parent_resume").is_none() {
-                            child.context["c025_parent_resume"] = parent.clone();
+                for key in ["c025_parent_resume", "c025_outer_ordered_effects"] {
+                    if let (Some(val), Some(child)) =
+                        (pending.context.get(key), self.pending.as_mut())
+                    {
+                        if child.context.get(key).is_none() {
+                            child.context[key] = val.clone();
+                        }
+                    }
+                }
+                if self.pending.is_none() && pending.context.get("c025_parent_resume").is_none() {
+                    if let Some(outer_tail) = pending.context.get("c025_outer_ordered_effects") {
+                        if !matches!(
+                            pending.continuation,
+                            crate::pending::Continuation::PostWork { .. }
+                        ) {
+                            return Err(
+                                "C025 outer ordered suffix requires a post-work decision".into(),
+                            );
+                        }
+                        let order: OrderedEffects =
+                            serde_json::from_value(outer_tail.clone()).map_err(|e| e.to_string())?;
+                        if !order.effects.is_empty() {
+                            self.run_ordered_effects(&pending, order)?;
                         }
                     }
                 }
                 let refresh_c025_hash = self.pending.as_ref().is_some_and(|child| {
                     child.context.get("c025_parent_resume").is_some()
+                        || child.context.get("c025_outer_ordered_effects").is_some()
                         || child.context.get("c025_before_bake").is_some()
                         || child.context.get("c025_must_bake").is_some()
                 });
@@ -516,6 +544,7 @@ impl Game {
                         || (decision.context["minor_oven_on_play"] == true
                             && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                         || decision.context.get("c025_parent_resume").is_some()
+                        || decision.context.get("c025_outer_ordered_effects").is_some()
                         || decision.context.get("c025_before_bake").is_some()
                         || decision.context.get("c025_must_bake").is_some()
                 }) {
@@ -583,17 +612,22 @@ impl Game {
                             return Err(error);
                         }
                     }
-                    let c025_parent: Option<crate::pending::PostWorkResume> =
-                        match pending.context.get("c025_parent_resume") {
-                            Some(value) => match serde_json::from_value(value.clone()) {
-                                Ok(parent) => Some(parent),
-                                Err(err) => {
-                                    *self = state_snapshot;
-                                    return Err(format!("invalid C025 parent resume: {err}"));
-                                }
-                            },
-                            None => None,
-                        };
+                    let c025_parent: Option<(
+                        crate::pending::PostWorkResume,
+                        Option<serde_json::Value>,
+                    )> = match pending.context.get("c025_parent_resume") {
+                        Some(value) => match serde_json::from_value(value.clone()) {
+                            Ok(parent) => Some((
+                                parent,
+                                pending.context.get("c025_outer_ordered_effects").cloned(),
+                            )),
+                            Err(err) => {
+                                *self = state_snapshot;
+                                return Err(format!("invalid C025 parent resume: {err}"));
+                            }
+                        },
+                        None => None,
+                    };
                     match self.resume_post_work(
                         player,
                         resume,

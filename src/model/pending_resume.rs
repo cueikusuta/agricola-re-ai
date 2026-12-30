@@ -1039,10 +1039,24 @@ impl Game {
         // child concerns one effect; its card position is NOT the position
         // from which regular post-work scanning should restart.
         order.effects.drain(..consumed);
-        child.context["ordered_effects"] =
-            serde_json::to_value(order).map_err(|e| e.to_string())?;
-        if let Some(parent) = pending.context.get("c025_parent_resume") {
-            child.context["c025_parent_resume"] = parent.clone();
+        let order_val = serde_json::to_value(order).map_err(|e| e.to_string())?;
+        let is_c025_child = child.context.get("c025_before_bake").is_some()
+            || child.context.get("c025_must_bake").is_some()
+            || matches!(
+                &child.kind,
+                PendingKind::GrantedAction { source_card, .. } if source_card == "C025"
+            );
+        if is_c025_child {
+            child.context["c025_outer_ordered_effects"] = order_val;
+        } else {
+            child.context["ordered_effects"] = order_val;
+        }
+        for key in ["c025_parent_resume", "c025_outer_ordered_effects"] {
+            if let Some(val) = pending.context.get(key) {
+                if child.context.get(key).is_none() {
+                    child.context[key] = val.clone();
+                }
+            }
         }
         child.id = self.next_decision_id;
         self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
@@ -2902,6 +2916,9 @@ impl Game {
                 .checked_add(1)
                 .ok_or("decision ID overflow")?;
             next_before.continuation = pending.continuation.clone();
+            if let Some(outer) = pending.context.get("c025_outer_ordered_effects") {
+                next_before.context["c025_outer_ordered_effects"] = outer.clone();
+            }
             next_before.state_hash_before = self.state_hash();
             self.pending = Some(next_before);
             return Ok(());
@@ -2931,6 +2948,9 @@ impl Game {
             );
             self.next_decision_id = grant.id.checked_add(1).ok_or("decision ID overflow")?;
             grant.continuation = pending.continuation.clone();
+            if let Some(outer) = pending.context.get("c025_outer_ordered_effects") {
+                grant.context["c025_outer_ordered_effects"] = outer.clone();
+            }
             grant.state_hash_before = self.state_hash();
             self.pending = Some(grant);
             return Ok(());

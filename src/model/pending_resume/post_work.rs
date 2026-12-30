@@ -21,7 +21,7 @@ impl Game {
         completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
-        c025_parent: Option<crate::pending::PostWorkResume>,
+        c025_parent: Option<(crate::pending::PostWorkResume, Option<serde_json::Value>)>,
     ) -> Result<Transition, String> {
         let orig_space_applied = resume.space_applied;
         self.resume_post_work_with_origin(
@@ -43,7 +43,7 @@ impl Game {
         mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
-        c025_parent: Option<crate::pending::PostWorkResume>,
+        c025_parent: Option<(crate::pending::PostWorkResume, Option<serde_json::Value>)>,
         orig_space_applied: bool,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
@@ -603,11 +603,14 @@ impl Game {
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
                             let mut child = p.as_ref().clone();
-                            if let Some(parent) = c025_parent.as_ref() {
+                            if let Some((parent, outer_tail)) = c025_parent.as_ref() {
                                 let mut saved = *parent;
                                 saved.space_applied = true;
                                 child.context["c025_parent_resume"] =
                                     serde_json::to_value(saved).map_err(|e| e.to_string())?;
+                                if let Some(outer) = outer_tail {
+                                    child.context["c025_outer_ordered_effects"] = outer.clone();
+                                }
                             }
                             return self.commit_second_pause(
                                 next,
@@ -662,11 +665,14 @@ impl Game {
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
                             let mut child = p.as_ref().clone();
-                            if let Some(parent) = c025_parent.as_ref() {
+                            if let Some((parent, outer_tail)) = c025_parent.as_ref() {
                                 let mut saved = *parent;
                                 saved.space_applied = true;
                                 child.context["c025_parent_resume"] =
                                     serde_json::to_value(saved).map_err(|e| e.to_string())?;
+                                if let Some(outer) = outer_tail {
+                                    child.context["c025_outer_ordered_effects"] = outer.clone();
+                                }
                             }
                             return self.commit_second_pause(
                                 next,
@@ -683,7 +689,7 @@ impl Game {
                     // AfterBakeBread without re-running clay construction or
                     // restarting AfterWorker from card 0. Now restore the
                     // parent AfterWorker cursor strictly after C025.
-                    if let Some(mut parent) = c025_parent {
+                    if let Some((mut parent, outer_tail)) = c025_parent {
                         next.public.players = players;
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
@@ -694,6 +700,41 @@ impl Game {
                         next.public.card_uses_game = card_uses_game;
                         next.pending = None;
                         parent.space_applied = true;
+                        if let Some(outer_tail) = outer_tail {
+                            let order: OrderedEffects =
+                                serde_json::from_value(outer_tail).map_err(|e| e.to_string())?;
+                            if !order.effects.is_empty() {
+                                let mut synth = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::ChooseTriggerOrder {
+                                        phase: crate::card_events::TriggerPhase::After,
+                                        site: order.trigger_data.site,
+                                        triggers: Vec::new(),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({}),
+                                );
+                                synth.continuation = crate::pending::Continuation::PostWork {
+                                    player,
+                                    resume: parent,
+                                    completion: Box::new(completion.clone()),
+                                };
+                                next.run_ordered_effects(&synth, order)?;
+                                if let Some(child) = next.pending.clone() {
+                                    use crate::validation;
+                                    if orig_space_applied {
+                                        validation::check_incremental_resume_completion_or_full(
+                                            &next, self,
+                                        )?;
+                                    } else {
+                                        validation::check_incremental_or_full(&next, self)?;
+                                    }
+                                    *self = next;
+                                    return Ok(Transition::Paused(Box::new(child)));
+                                }
+                            }
+                        }
                         let transition = next.resume_post_work_with_origin(
                             player,
                             parent,
