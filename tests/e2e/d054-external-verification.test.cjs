@@ -15,11 +15,13 @@
 // equal the played action's own food effect, plus exactly the D054 gain
 // (1 when the post-refill Fishing pile at the round start is >= 3, else 0).
 // When the owner is the start player the pile in the view is the dispatch
-// pile; when the CPU moved first, a fired gain proves nobody took Fishing
-// after the owner's last placement, so the dispatch pile is inferred as
-// the previous view's pile + 1 refill. Feeding steps are bounded-checked
-// only (their exact food/grain spend is the harvest system's business);
-// breeding steps are asserted strictly. This covers, in one legal game:
+// pile; when the CPU moved first, the dispatch pile is inferred as the
+// previous view's pile + 1 refill (or 1 after the owner's own Fishing
+// take): a fired gain then proves the pile stood at 3+, and a missing
+// gain proves it stood below 3. Harvest feeding/breeding submissions are
+// driven legally but their food economy is not asserted here (other
+// cards' territory); D054 gains are asserted on every play-step round
+// transition. This covers, in one legal game:
 //   - D054-not-triggered: pile 2 (and pile 1 after the owner's take) -> +0
 //   - D054-normal: pile exactly 3 -> +1, and pile >= 4 -> +1 (distinguished)
 //   - no mid-round firing: owner actions inside a round change food only
@@ -144,7 +146,8 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       transitions: [],
     };
     probeState = state;
-    const covered = () => state.transitions.length >= 5; // PROBE
+    const covered = () => state.belowThreshold && state.exactThree &&
+      state.atLeastFour && state.postTakeBelow && state.tookFishing;
 
     // Assert one step's owner-food delta. `actionFood` is the played
     // action's own food effect (+pile for Fishing, +2 for Day Laborer, the
@@ -195,6 +198,12 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
                 `gain fired but inferred dispatch pile ${dispatch} < 3 at round ${next.public.round}`);
               if (dispatch === 3) state.exactThree = true;
               if (dispatch >= 4) state.atLeastFour = true;
+            } else {
+              // No gain at a CPU-first round start proves the dispatch
+              // pile was below 3 (the gain is judged before any new-round
+              // placement), so the not-triggered case is covered too.
+              state.belowThreshold = true;
+              if (state.tookFishing) state.postTakeBelow = true;
             }
           }
           skip = true;
@@ -279,22 +288,19 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     // owner take Fishing once (paying exactly the pile, no card bonus);
     // the following round start must then gain nothing. The CPU taking
     // Fishing in between only resets the pile; the loop keeps leaving it
-    // standing until coverage completes or the game ends.
+    // standing until coverage completes or the game ends. (No start-player
+    // reclaim is needed: CPU-first round starts are judged by inference.)
     for (let guard = 0; guard < 800 && !covered(); guard++) {
       if (view.harvest) { view = await stepHarvest(view); continue; }
       if (view.public.finished) break;
       assert.equal(view.decision, null, `unexpected decision ${view.decision?.type}`);
       if (!state.tookFishing && state.exactThree && state.atLeastFour &&
           view.legal.includes("fishing") && pile(view) >= 3) {
-        // PROBE: plain Fishing submission without delta assertions.
+        const take = pile(view);
         state.tookFishing = true;
-        view = await api("/api/play", {space: "fishing", detail: "None"});
-        continue;
-      }
-      if (view.public.start_player !== 0 && view.legal.includes("meeting_place")) {
-        // Reclaim the start player (bare Meeting Place use) so later
-        // round-start transitions are judged from the owner's first view.
-        view = await stepPlay(view, {space: "meeting_place", detail: "None", food: 0});
+        view = await stepPlay(view, {space: "fishing", detail: "None", food: take});
+        assert.ok(pile(view) <= 1,
+          `taking Fishing empties the pile (now ${pile(view)}: 0, or 1 after a round refill)`);
         continue;
       }
       const action = neutralAction(view);
