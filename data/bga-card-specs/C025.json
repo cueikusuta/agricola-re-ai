@@ -104,9 +104,9 @@
     ],
     "checked_by": "secondary source cross-reference (Compendium v4.1, BGA #87102, BGA wiki)",
     "checked_on": "2026-12-13",
-    "implementation_status": "implemented",
-    "web_test_status": "not_run",
-    "simulator_test_status": "not_run",
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "After using an accumulation space as your last action: one immediate Bake Bread action. 1 point. RESOLVED (Issue #3454): CardEffect::AfterLastAccumulationSpaceBakeBread expresses worker_placement_ordinal(n=last, scope=owner) via the engine worker_is_last quota gate and any_accumulation_space via Space::is_accumulation_space (player-count/cards aware, MeetingPlace excluded, animal markets included). Uses PendingKind::GrantedAction with explicit per-oven grain allocation (registered_bake_grant) and chains canonical before/after Bake Bread effects (B067, D066/BeforeBakeBreadOptionalExchange, C060, E057, C053, B029, A063, A030/C061 with parent continuation). Known external boundary: A097 remains in_progress without card-grant/Web support (tracked in A097.json). Rule reading from the ledger card_text (primary); secondary: BGA wiki p=3064, Unofficial Compendium v4.1, BGA bug #87102. No Lookout ruling specific to C025 located."
   }
 }
