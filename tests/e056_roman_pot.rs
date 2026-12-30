@@ -19,7 +19,6 @@ use agricola_re_ai::card_events::{
 use agricola_re_ai::cards::{card_set_for_game, CardKind, CardSet};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Space};
-use std::collections::BTreeMap;
 
 /// Simple accumulation spaces that accept `Detail::None` and never change the
 /// start player or open a decision. Meeting Place and Major Improvement are
@@ -124,7 +123,7 @@ fn dealt(players: usize, start_player: usize, seed: u64) -> Dealt {
     Dealt {
         game,
         config,
-        set,
+        set: set.into(),
         hands,
         start_player,
     }
@@ -526,8 +525,6 @@ fn e056_fires_at_work_phase_start_dispatch_not_round_start_dispatch() {
     // work phase, so nothing may move here.
     let mut round_start = game.clone();
     let mut budget = 100;
-    let mut card_uses = BTreeMap::new();
-    let mut card_uses_game = BTreeMap::new();
     let mut pending = None;
     let used = std::collections::BTreeSet::new();
     dispatch_start_round_with_accumulations(
@@ -564,8 +561,6 @@ fn e056_fires_at_work_phase_start_dispatch_not_round_start_dispatch() {
     // so exactly one food moves from the card to the owner.
     let mut work_phase_start = game.clone();
     let mut budget = 100;
-    let mut card_uses = BTreeMap::new();
-    let mut card_uses_game = BTreeMap::new();
     let mut pending = None;
     dispatch_work_phase_start_with_accumulations(
         &work_phase_start.card_set,
