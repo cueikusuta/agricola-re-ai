@@ -26,7 +26,7 @@ test("C023: Job Contract uses Day Laborer and Lessons with one person", {
 
   view = await driveQuiet(ctx, view,
     v => v.public.active_player === 0 && !v.decision && !v.harvest &&
-      v.public.workers_placed[0] < v.public.work_quota[0] &&
+      v.public.workers_placed[0] + 1 < v.public.work_quota[0] &&
       v.legal.includes("day_laborer") &&
       (v.public.space_occupants?.lessons ?? 0) === 0 &&
       (v.public.space_occupants?.day_laborer ?? 0) === 0, 400);

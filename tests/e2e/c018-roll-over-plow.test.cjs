@@ -35,7 +35,7 @@ test("C018: Roll-Over Plow discards a cultivated field's goods and plows one fie
 
   view = await driveQuiet(ctx, view,
     v => v.public.active_player === 0 && !v.decision && !v.harvest &&
-      v.public.workers_placed[0] < v.public.work_quota[0] &&
+      v.public.workers_placed[0] + 1 < v.public.work_quota[0] &&
       v.legal.includes("meeting_place") &&
       fields(v.public.players[0]).filter(cell => cell.tile.Field.crop === "grain").length >= 3, 400);
   view = await playMinor(ctx, "C018");
