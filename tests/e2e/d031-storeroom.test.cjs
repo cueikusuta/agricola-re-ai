@@ -190,7 +190,11 @@ async function scenario(t, options) {
     const stack = String(error?.stack ?? error).split("\n").slice(0, 8).join(" | ");
     const escape = text => text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
     t.diagnostic(`D031 scenario failed: ${stack}`);
-    process.stdout.write(`::error title=D031 Storeroom scenario failed::${escape(stack)}\n`);
+    // Plain workflow command (no properties) on both streams: the test
+    // runner may prefix stdout lines, while the Actions runner scans stderr
+    // for commands as well.
+    process.stderr.write(`::error::D031 Storeroom scenario failed: ${escape(stack)}\n`);
+    process.stdout.write(`::error::D031 Storeroom scenario failed: ${escape(stack)}\n`);
     throw error;
   }
 }
