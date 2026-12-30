@@ -602,7 +602,7 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            let mut child = (**p).clone();
+                            let mut child = p.as_ref().clone();
                             if let Some(parent) = c025_parent.as_ref() {
                                 let mut saved = parent.clone();
                                 saved.space_applied = true;
@@ -661,7 +661,7 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            let mut child = (**p).clone();
+                            let mut child = p.as_ref().clone();
                             if let Some(parent) = c025_parent.as_ref() {
                                 let mut saved = parent.clone();
                                 saved.space_applied = true;

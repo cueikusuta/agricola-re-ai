@@ -12284,6 +12284,7 @@ fn c025_finish_manual_r7_and_verify_replay(session: &mut Session) {
 /// stale/empty/over-cap answers, and survive manual harvest plus full replay.
 fn last_human_c025_bakes_before_manual_harvest(registered: bool) {
     use crate::baking_capability::tests::final_c025_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
     let game = final_c025_game(0, registered);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -12374,6 +12375,7 @@ fn last_human_c025_bakes_before_manual_harvest(registered: bool) {
 #[test]
 fn c025_last_human_clay_oven_and_c061_chains_before_manual_harvest() {
     use crate::baking_capability::tests::final_c025_clay_oven_exchange_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation};
     let game = final_c025_clay_oven_exchange_game(0);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -12512,6 +12514,7 @@ fn last_cpu_c025_declines_optional_grant_before_manual_harvest() {
 #[test]
 fn last_human_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harvest() {
     use crate::baking_capability::tests::final_c025_exchange_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation};
     let game = final_c025_exchange_game(0);
     assert!(
         !crate::baking_capability::can_open_typed_bake_grant(
@@ -12619,6 +12622,7 @@ fn last_human_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harv
 #[test]
 fn c025_last_human_minor_oven_and_c061_chains_before_manual_harvest() {
     use crate::baking_capability::tests::final_c025_minor_oven_exchange_game;
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
     let game = final_c025_minor_oven_exchange_game(0);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;

@@ -24,6 +24,9 @@ pub(crate) use construction::{
     dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
     dispatch_room_construction_reactions, dispatch_stable_build_rewards,
 };
+pub(crate) use harvest_and_bake::{
+    c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer,
+};
 pub use harvest_and_bake::{
     dispatch_after_bake_bread, dispatch_after_harvest_bake,
     dispatch_after_harvest_bake_with_accumulations, dispatch_after_harvest_complete,
