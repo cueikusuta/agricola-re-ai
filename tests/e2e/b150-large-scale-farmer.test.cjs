@@ -49,9 +49,10 @@ test("B150: Large-Scale Farmer moves the same worker to Major Improvement and th
   assert.equal(after.supply.food, before.supply.food - 1, "the 1-food move cost is paid");
   assert.equal(accepted.view.public.workers_placed[0], workersBefore + 1,
     "the same worker is committed on the target space");
-  assert.ok(accepted.view.public.used.includes("farm_expansion"),
+  const acceptedUsed = accepted.view.public.used_by_player?.[0] ?? [];
+  assert.ok(acceptedUsed.includes("farm_expansion"),
     "the moved worker finishes on Farm Expansion");
-  assert.ok(!accepted.view.public.used.includes("major_improvement"),
+  assert.ok(!acceptedUsed.includes("major_improvement"),
     "Major Improvement is vacated by the move");
   assert.equal(accepted.view.decision, null, "the B150 follow-up is resolved");
   await saveReload(ctx, loaded => {
@@ -95,8 +96,10 @@ test("B150: declining keeps the worker on Major Improvement without paying the m
   assert.equal(after.farm.filter(cell => cell.tile === "Room").length, roomsBefore);
   assert.equal(after.supply.food, before.supply.food, "declining does not pay the move food");
   assert.equal(declined.view.public.workers_placed[0], workersBefore + 1);
-  assert.ok(declined.view.public.used.includes("major_improvement"),
+  const declinedUsed = declined.view.public.used_by_player?.[0] ?? [];
+  assert.ok(declinedUsed.includes("major_improvement"),
     "declining leaves the worker on Major Improvement");
-  assert.ok(!declined.view.public.used.includes("farm_expansion"));
+  assert.ok(!declinedUsed.includes("farm_expansion"),
+    "declining does not move the worker to Farm Expansion");
   assert.deepEqual(errors, []);
 });

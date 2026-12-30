@@ -50,9 +50,10 @@ test("B152: Junior Artist moves the Day Laborer worker to Lessons for E145 with 
     "Day Laborer adds 2 food, then the 1-food move and 1-food Lessons fee are paid");
   assert.equal(accepted.view.public.workers_placed[0], workersBefore + 1,
     "the same worker is committed on the target space");
-  assert.ok(accepted.view.public.used.includes("lessons"),
+  const acceptedUsed = accepted.view.public.used_by_player?.[0] ?? [];
+  assert.ok(acceptedUsed.includes("lessons"),
     "the moved worker finishes on Lessons");
-  assert.ok(!accepted.view.public.used.includes("day_laborer"),
+  assert.ok(!acceptedUsed.includes("day_laborer"),
     "Day Laborer is vacated by the move");
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("E145"));
@@ -93,8 +94,9 @@ test("B152: declining leaves the Day Laborer worker, food, and hand untouched", 
   assert.equal(after.supply.clay, before.supply.clay);
   assert.ok(!after.played_cards.includes("E145"));
   assert.equal(declined.view.public.workers_placed[0], workersBefore + 1);
-  assert.ok(declined.view.public.used.includes("day_laborer"),
+  const declinedUsed = declined.view.public.used_by_player?.[0] ?? [];
+  assert.ok(declinedUsed.includes("day_laborer"),
     "declining leaves the worker on Day Laborer");
-  assert.ok(!declined.view.public.used.includes("lessons"));
+  assert.ok(!declinedUsed.includes("lessons"));
   assert.deepEqual(errors, []);
 });

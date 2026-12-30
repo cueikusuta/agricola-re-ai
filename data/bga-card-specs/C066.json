@@ -125,7 +125,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "After each harvest, if you have 2 grain in your supply, gain 1 food; with 3 or more, gain 1 additional grain instead (owner may opt back into the food via the FeedingPlan flag). Fires at the harvest tail, not the field phase (PR #385 review fix)."
   }
