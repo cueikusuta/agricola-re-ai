@@ -182,15 +182,47 @@ async function rawPlay(page, data) {
   return {ok: response.ok(), status: response.status(), text: await response.text()};
 }
 
-/** The server's own public state, never the (possibly stale) browser copy. */
-async function serverPublic(page) {
+/** The server's own state, never the (possibly stale) browser copy. */
+async function serverView(page) {
   const response = await page.request.get(new URL("/api/state", h.origin).href);
   assert.ok(response.ok(), await response.text());
-  return JSON.stringify((await response.json()).public);
+  return response.json();
 }
 
-test("C089: the enhanced unfenced stable houses three of one type and refuses a fourth", {
-  timeout: 180000,
+async function serverPublic(page) {
+  return JSON.stringify((await serverView(page)).public);
+}
+
+const WOOD_SPACES = ["copse", "grove", "hollow", "resource_market", "forest", "traveling_players"];
+
+/**
+ * Drive the Web 家畜を配置換え editor (任意の操作 → 家畜を配置換え) and report
+ * the /api/free outcome. `extras` is the stable-extra field added for C089 and
+ * E012; a refused submit leaves the dialog open for the caller to close.
+ */
+async function uiRearrange(page, {pastures = "", stables = "", extras = "", pet = "none"} = {}) {
+  await page.locator("#free").click();
+  await page.locator("#freeKind").selectOption("RearrangeAnimals");
+  await page.locator("#arrPastures").fill(pastures);
+  await page.locator("#arrStables").fill(stables);
+  await page.locator("#arrStableExtras").fill(extras);
+  await page.locator("#arrPet").selectOption(pet);
+  const waiting = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/free" && response.request().method() === "POST");
+  await page.locator("#confirm").click();
+  const response = await waiting;
+  const text = await response.text();
+  const ok = response.ok();
+  if (ok) {
+    await page.waitForFunction(() => typeof state !== "undefined" && !busy);
+    await page.locator("#editor").waitFor({state: "hidden"});
+  }
+  return {ok, status: response.status(), text, view: ok ? JSON.parse(text) : null,
+    payload: response.request().postDataJSON()};
+}
+
+test("C089: three sheep survive the Web rearrange editor and fencing", {
+  timeout: 240000,
 }, async t => {
   const {page, errors, send, view} = await openC089(t);
   assert.ok(view.hand.includes("C089"), "seat 0 holds C089 at the start");
@@ -221,13 +253,46 @@ test("C089: the enhanced unfenced stable houses three of one type and refuses a 
     housed += amount;
   }
   assert.equal(housed, 3, "three sheep reach the enhanced stable");
-  const cell = h.player(current).farm[site];
+  let cell = h.player(current).farm[site];
   assert.equal(cell.stable_animal, "sheep");
   assert.equal(1 + cell.stable_extra, 3, "three sheep of one type");
 
-  // A fourth sheep and a second species are both refused: the Web request
-  // fails and the server state stays byte-identical.
+  // The Web editor must be able to express the same legal layout: the second
+  // and third animals of a stable travel in `stable_extras`, which the editor
+  // used to omit entirely.
+  const twoInStable = await uiRearrange(page, {
+    stables: `${site}:羊`, extras: `${site}:1`, pet: "sheep",
+  });
+  assert.equal(twoInStable.status, 200, twoInStable.text);
+  assert.deepEqual(twoInStable.payload.action.RearrangeAnimals.stable_extras, [[site, 1]],
+    "the editor submits the extra animals of a stable");
+  let moved = h.player(twoInStable.view);
+  assert.equal(moved.farm[site].stable_animal, "sheep");
+  assert.equal(1 + moved.farm[site].stable_extra, 2, "one sheep stays in the stable with the extra");
+  assert.equal(moved.pet, "sheep", "the third sheep moves into the house");
+
+  // …and back to all three in the one stable, so the input is reversible.
+  const threeInStable = await uiRearrange(page, {
+    stables: `${site}:羊`, extras: `${site}:2`, pet: "none",
+  });
+  assert.equal(threeInStable.status, 200, threeInStable.text);
+  assert.deepEqual(threeInStable.payload.action.RearrangeAnimals.stable_extras, [[site, 2]]);
+  moved = h.player(threeInStable.view);
+  assert.equal(1 + moved.farm[site].stable_extra, 3, "three sheep are back in one stable");
+  assert.equal(moved.pet, null);
+  current = threeInStable.view;
+
+  // Without the extra field the same payload keeps only one animal: the server
+  // refuses it and nothing changes.
   const before = await serverPublic(page);
+  const refused = await uiRearrange(page, {stables: `${site}:羊`, pet: "none"});
+  assert.equal(refused.ok, false, "one stable entry alone cannot hold three sheep");
+  assert.equal(refused.status, 400, refused.text);
+  await page.locator("#cancel").click();
+  await page.locator("#editor").waitFor({state: "hidden"});
+  assert.equal(await serverPublic(page), before, "the refused arrangement changes nothing");
+
+  // A fourth sheep and a second species are both refused by the server too.
   if (current.legal.includes("animal_market")) {
     const fourth = await rawPlay(page, {
       space: "animal_market",
@@ -247,15 +312,43 @@ test("C089: the enhanced unfenced stable houses three of one type and refuses a 
     });
     assert.equal(mixed.ok, false, "a second species cannot enter the same stable");
     assert.equal(mixed.status, 400, `a second species is a client error: ${mixed.text}`);
-    const after = await serverPublic(page);
-    assert.equal(after, before, "refused placements change nothing");
+    assert.equal(await serverPublic(page), before, "refused placements change nothing");
   } else {
     t.diagnostic("animal_market was unavailable this round; the negative placement stays engine-tested");
   }
 
+  // Fencing the loaded stable costs four edges: gather the wood, then fence the
+  // cell through the Web and check that every sheep survives with no extra left
+  // behind in the stable cell.
+  current = await serverView(page);
+  for (let step = 0; step < 4 && h.player(current).supply.wood < 4; step++) {
+    const space = WOOD_SPACES.find(id => current.legal.includes(id));
+    assert.ok(space, "a wood space to pay for the fence");
+    current = await h.play(send, space);
+  }
+  assert.ok(h.player(current).supply.wood >= 4, "four wood for the four edges");
+  await h.syncPage(page);
+  const fenced = await h.uiPlay(page, "fencing", async p => {
+    await p.locator("#pastures").fill(String(site));
+  });
+  const fencedPlayer = h.player(fenced.view);
+  assert.equal(fencedPlayer.farm[site].stable, true, "the stable stays inside the pasture");
+  assert.equal(fencedPlayer.farm[site].stable_animal, null, "fencing clears the stable animal");
+  assert.equal(fencedPlayer.farm[site].stable_extra, 0, "fencing clears the extra animals");
+  const pasture = fencedPlayer.pastures.find(p => p.cells.includes(site));
+  assert.ok(pasture, "the fenced cell became a pasture");
+  assert.equal(pasture.animal, "sheep");
+  assert.ok(pasture.quantity >= 3, "all three sheep moved into the pasture");
+
+  current = fenced.view;
+  if (current.harvest) current = await h.resolveHarvest(send, current);
   const saved = await saveText(page);
   const reloaded = await loadSaved(page, saved, "c089-capacity.json");
-  assert.equal(reloaded.public.players[0].farm[site].stable_animal, "sheep");
-  assert.equal(1 + reloaded.public.players[0].farm[site].stable_extra, 3);
+  const reloadedCell = reloaded.public.players[0].farm[site];
+  assert.equal(reloadedCell.stable_animal, null, "the reload keeps the cleared stable");
+  assert.equal(reloadedCell.stable_extra, 0, "the reload keeps the cleared extras");
+  const reloadedPasture = reloaded.public.players[0].pastures.find(p => p.cells.includes(site));
+  assert.ok(reloadedPasture, "the reload keeps the pasture");
+  assert.ok(reloadedPasture.quantity >= 1, "the pasture still holds the animals");
   assert.deepEqual(errors, []);
 });
