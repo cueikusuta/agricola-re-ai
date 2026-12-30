@@ -1501,7 +1501,17 @@ impl Game {
             // Meeting Place"), confirmed by BGA's D094 entry and the Agricola
             // compendium. At most once per round per owner; cap lives in
             // public.card_uses (cleared at round start).
-            let is_build_room = action.space == Space::FarmExpansion;
+            // Printed text ("部屋の建設" = room construction, not merely entering
+            // the Farm Expansion space) requires the 2nd person to actually
+            // build at least one room. The Farm Expansion space provides both
+            // "Build Rooms" and "Build Stables"; the official wording ("use a
+            // 'Build Rooms' action", Playagricola/uwe) means building a room, so
+            // building only stables is the "Build Stables" action and must NOT
+            // trigger the recall. The FarmExpansion guard also excludes a room
+            // built via a card bonus on another space (BGA bug #132797). Matches
+            // card-acceptance-policy.md §0/§2.4 ("厩のみの建築では発動しない").
+            let is_build_room = action.space == Space::FarmExpansion
+                && matches!(&action.detail, Detail::Build { rooms, .. } if !rooms.is_empty());
             let owns_d094 = self.public.players[player]
                 .played_cards
                 .iter()
