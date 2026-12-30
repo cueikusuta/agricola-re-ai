@@ -13457,6 +13457,13 @@ impl Session {
                     .ok_or("食料を置くか辞退するかを選んでください。")?;
                 PendingResolution::A111RoomBuildRoundFood { accept }
             }
+            PendingKind::GrantedAction {
+                source_card,
+                action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                ..
+            } if pending.player == 0 && source_card == "B131" => {
+                b131_minor_answer(&self.game, input, pending.id)?
+            }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())
             }
