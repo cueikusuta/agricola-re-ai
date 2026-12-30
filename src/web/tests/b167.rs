@@ -1,52 +1,5 @@
 use super::*;
 
-fn b167_web_game(seed: u64, players: usize) -> Game {
-    use crate::cards::{
-        verified_band_b_cards, CardDefinition, CardKind, CardSet, PostPlayDestination,
-    };
-
-    let actual = verified_band_b_cards()
-        .into_iter()
-        .find(|card| card.id == "B167")
-        .expect("B167 definition in band B");
-    let mut definitions = vec![actual];
-    let mut hands = vec![Vec::new(); players];
-    hands[0].push("B167".to_owned());
-    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let num = if kind == CardKind::Occupation && seat == 0 {
-                6
-            } else {
-                7
-            };
-            for index in 0..num {
-                let id = format!("B167_WEB_{kind:?}_{seat}_{index}");
-                definitions.push(CardDefinition {
-                    id: id.clone(),
-                    kind,
-                    cost: vec![],
-                    points: 0,
-                    effects: vec![],
-                    use_limit: None,
-                    post_play: PostPlayDestination::PlayedArea,
-                });
-                hand.push(id);
-            }
-        }
-    }
-    Game::with_cards_and_hands_with_start_player(
-        Config {
-            players,
-            seed,
-            additional_action_space_enabled: false,
-        },
-        CardSet { definitions },
-        hands,
-        0,
-    )
-    .unwrap()
-}
-
 /// Four-player game reached through legal actions only: seat 0 plays a setup
 /// occupation for 20 food and 12 wood, builds two one-cell pastures with
 /// Fencing, and both rounds' actions are recorded so save/replay validation
@@ -165,18 +118,6 @@ fn b167_actual_game(seed: u64) -> Game {
     game
 }
 
-fn play_b167(game: &mut Game) -> Result<crate::pending::Transition, String> {
-    use crate::engine::{Action, Detail};
-
-    game.public.active_player = 0;
-    game.apply_with_decisions(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation {
-            card_id: "B167".to_owned(),
-        },
-    })
-}
-
 #[test]
 fn b167_play_offers_optional_pay_two_food_bundle() {
     use super::replay::assert_session_replay;
@@ -260,11 +201,19 @@ fn b167_decline_keeps_food_and_grants_nothing() {
 
 #[test]
 fn b167_is_rejected_below_four_players() {
+    use crate::cards::{verified_band_b_cards, CardSet};
+
+    let set = CardSet {
+        definitions: vec![verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B167")
+            .expect("B167 definition in band B")],
+    };
     for players in [2, 3] {
-        let mut game = b167_web_game(167, players);
-        assert!(
-            play_b167(&mut game).is_err(),
-            "B167 must not be playable with {players} players"
-        );
+        let error = set
+            .projected_for_players(players)
+            .expect_err("B167 must be projected out below four players");
+        assert!(error.contains("B167"), "{error}");
     }
+    assert!(set.projected_for_players(4).is_ok());
 }
