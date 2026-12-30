@@ -92,12 +92,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger (V01): after_take_from_accumulation with pre-take accumulation payload is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented",
-      "effects[0].conditions[0] (V03): accumulation_per_good_threshold for building resources >= 4 is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented",
-      "effects[0].steps[0].params.good (V03): same_good_as_taken dynamic good reference is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D146-take-4-wood-gain-wood-food",
       "D146-take-4-clay-gain-clay-food",
@@ -105,11 +101,11 @@
       "D146-take-mixed-no-gain",
       "D146-take-4-food-no-gain"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "checked_by": "external AI worker (arena/244885e4) verification",
+    "checked_on": "2026-12-30",
+    "implementation_status": "tested",
     "web_test_status": "not_run",
-    "simulator_test_status": "not_run",
-    "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2775), and 2016 Appendix: requires >=4 of the same building resource (wood, clay, reed, or stone) already on the accumulation space pre-take (snapshot=before_event; bonus resources from other cards, mixed goods, and non-building resources like food/animals do not qualify). Kept needs_resolution pending V01 (after_take_from_accumulation) and V03 (accumulation_per_good_threshold, same_good_as_taken) vocabulary/engine implementation."
+    "simulator_test_status": "passed",
+    "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2775), and 2016 Appendix: requires >=4 of the same building resource (wood, clay, reed, or stone) already on the accumulation space pre-take (snapshot=before_event; bonus resources from other cards, mixed goods, and non-building resources like food/animals do not qualify). The three former needs_resolution items (V01 after_take_from_accumulation, V03 accumulation_per_good_threshold, V03 same_good_as_taken) are now implemented via CardEffect::AfterWorkerAccumulationCountGain with matcher=BuildingMaterials, AccumulationCountMode::AtLeast, tier (4 -> food 1) and bonus_same_good=1; the pre-take count is read from the engine's previous_accumulations snapshot (src/card_events/worker.rs accumulation_pre_count / handle_after_worker_accumulation_count_gain). Verified by tests/d146_porter.rs (owner-only, food/mixed/3-wood negatives) and the data/bga-card-tests/D146.json contract. Web path covered by tests/e2e/card-batch1-web.test.cjs (D146 positive); web_test_status kept not_run per the accumulation-count family convention (D140/D143/D164) since there is no filename-specific e2e for D146."
   }
 }
