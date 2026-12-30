@@ -233,6 +233,12 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
         `taking Fishing empties the pile (now ${pile(view)}: 0, or 1 after a round refill)`);
       continue;
     }
+    if (view.public.start_player !== 0 && view.legal.includes("meeting_place")) {
+      // Reclaim the start player (bare Meeting Place use) so the next
+      // round-start transition is judged from the owner's first view.
+      view = await stepPlay(view, {space: "meeting_place", detail: "None", food: 0});
+      continue;
+    }
     const action = neutralAction(view);
     assert.ok(action, `no neutral action at round ${view.public.round}`);
     view = await stepPlay(view, action);
