@@ -176,28 +176,28 @@ fn construction_charge_with_a123_preference(
     // the charge result itself is the committed payment (callers execute on
     // a transaction clone).
     if !prefer_frame_builder {
-    if let (Some(key), Some(registry)) = (keys, stacks) {
-        let mut costs = BTreeMap::new();
-        if amount > 0 {
-            costs.insert(material, amount);
+        if let (Some(key), Some(registry)) = (keys, stacks) {
+            let mut costs = BTreeMap::new();
+            if amount > 0 {
+                costs.insert(material, amount);
+            }
+            if reed_due > 0 {
+                *costs.entry(Good::Reed).or_insert(0) += reed_due;
+            }
+            let mut stack_supply = player.supply.clone();
+            let key = key.clone();
+            if crate::cards::per_card_generated::e123::try_pay_with_e123(
+                registry,
+                player,
+                &mut stack_supply,
+                &costs,
+            )
+            .unwrap_or(false)
+            {
+                let _ = key;
+                return Ok(stack_supply);
+            }
         }
-        if reed_due > 0 {
-            *costs.entry(Good::Reed).or_insert(0) += reed_due;
-        }
-        let mut stack_supply = player.supply.clone();
-        let key = key.clone();
-        if crate::cards::per_card_generated::e123::try_pay_with_e123(
-            registry,
-            player,
-            &mut stack_supply,
-            &costs,
-        )
-        .unwrap_or(false)
-        {
-            let _ = key;
-            return Ok(stack_supply);
-        }
-    }
     }
     let Some(set) = selected else {
         if prefer_frame_builder {
@@ -1021,7 +1021,11 @@ pub(crate) fn work_renovation_quotes(
                 .map(|(_, after)| quote(after))
                 .filter(|cost| cost.wood > 0);
             let wood_frame_builder = a123_wood.is_some();
-            let b145_separate = if wood_frame_builder { b145_wood.clone() } else { None };
+            let b145_separate = if wood_frame_builder {
+                b145_wood.clone()
+            } else {
+                None
+            };
             let with_wood = a123_wood.or(b145_wood);
             let ordinary = plain.map(|(_, after)| ConstructionQuote {
                 material,
