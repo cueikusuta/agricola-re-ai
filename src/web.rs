@@ -9616,7 +9616,8 @@ impl Session {
         // Human and CPU share the engine's transactional validator. The
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
-        if matches!(action.space, Space::Lessons | Space::ExtraLessons)
+        if input.get("b113_purchase_resolved").and_then(Value::as_bool) != Some(true)
+            && matches!(action.space, Space::Lessons | Space::ExtraLessons)
             && matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "B113")
         {
             let prior = self.game.clone();
@@ -11046,6 +11047,7 @@ impl Session {
             let work_input = json!({
                 "space": serde_json::to_value(action.space).map_err(|e| e.to_string())?,
                 "detail": serde_json::to_value(&detail).map_err(|e| e.to_string())?,
+                "b113_purchase_resolved": true,
             });
             let mut next = self.clone();
             next.game = *prior;
