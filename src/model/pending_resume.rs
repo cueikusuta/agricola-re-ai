@@ -1846,6 +1846,7 @@ impl Game {
         let actor = pending.player;
         let num_players = self.public.players.len();
         let mut slot = None;
+        let continuation = pending.continuation.clone();
         let mut ctx = crate::card_events::DispatchContext {
             card_set: &self.card_set,
             player: &mut self.public.players[actor],
@@ -1882,6 +1883,14 @@ impl Game {
             num_players,
             decision,
         )?;
+        if let Some(mut child) = slot {
+            let id = self.next_decision_id;
+            self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+            child.id = id;
+            child.state_hash_before = self.state_hash();
+            child.continuation = continuation;
+            self.pending = Some(child);
+        }
         let mut move_ctx = crate::card_zones::CardMoveCtx {
             cards: &mut self.cards,
             players: &mut self.public.players,
