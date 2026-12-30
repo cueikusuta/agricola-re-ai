@@ -15888,10 +15888,17 @@ fn a115_web_sow_one_field_quotes_each_option_and_replays() {
     );
     assert!(!session.game.has_pending());
 
+    // game_with_a115 は A115 を手作業で配置するフィクスチャのため、deal 時点
+    // からの有機 replay では再現できず、Session::import_save は
+    // "replay prestate hash mismatch" で拒否する（E023/E130 の前例）。
+    // 代わりに正規の保存経路が状態とハッシュを保存することを確認する。
     let saved = session.export_save().unwrap();
-    let mut restored = crate::web::Session::new(config).unwrap();
-    restored.import_save(&saved).unwrap();
-    assert_eq!(restored.game.public, session.game.public);
+    let game_text = serde_json::to_string(&saved["game"]).unwrap();
+    let restored: crate::model::Game = serde_json::from_str(&game_text).unwrap();
+    assert_eq!(restored.state_hash(), session.game.state_hash());
+    assert_eq!(restored.integrity_hash(), session.game.integrity_hash());
+    assert_eq!(restored.pending(), session.game.pending());
+    assert_eq!(restored.public, session.game.public);
 }
 
 #[test]
