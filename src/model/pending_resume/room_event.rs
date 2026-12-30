@@ -521,6 +521,7 @@ impl Game {
                     Transition::Paused(Box::new(child.clone()))
                 } else {
                     let mut completion = *completion;
+                    let mut moved_child = None;
                     if matches!(&resolution,
                         PendingResolution::SiteManagerPurchase { baking, .. } if !baking.is_empty())
                     {
@@ -531,22 +532,34 @@ impl Game {
                     // it (inside the snapshot transaction), so the resume
                     // commits the moved person there exactly once.
                     if pending.is_full_peasant_offer() {
-                        if let Err(error) =
-                            self.apply_b130_full_peasant(player, &mut completion, &resolution, parent.is_some())
-                        {
-                            *self = state_snapshot;
-                            return Err(error);
+                        match self.apply_b130_full_peasant(
+                            player,
+                            &mut completion,
+                            &resolution,
+                            parent.is_some(),
+                        ) {
+                            Ok(child) => moved_child = child,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error);
+                            }
                         }
                     }
                     // B152 駆け出し画家: same commit rewrite onto the chosen
                     // empty target space (Small Theater / Lessons), so Day
                     // Laborer is vacated exactly once.
                     if pending.is_junior_artist_offer() {
-                        if let Err(error) =
-                            self.apply_b152_junior_artist(player, &mut completion, &resolution, parent.is_some())
-                        {
-                            *self = state_snapshot;
-                            return Err(error);
+                        match self.apply_b152_junior_artist(
+                            player,
+                            &mut completion,
+                            &resolution,
+                            parent.is_some(),
+                        ) {
+                            Ok(child) => moved_child = child,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error);
+                            }
                         }
                     }
                     // C022 籠椅子: a confirmed follow-up moves the first
@@ -580,20 +593,51 @@ impl Game {
                             return Err(error);
                         }
                     }
-                    match self.resume_post_work(
-                        player,
-                        resume,
-                        completion,
-                        match room_source {
-                            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
-                            _ => None,
-                        },
-                        pending.is_stock_protector_offer()
-                            && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
-                        parent.is_some(),
-                    )
-                    .and_then(|transition| {
+                    let resumed = if let Some((mut child, step)) = moved_child {
+                        let index = |key: &str| child.context[key].as_u64().unwrap_or(0) as usize;
+                        let phase = if child.context["phase"] == "After" {
+                            crate::card_events::TriggerPhase::After
+                        } else {
+                            crate::card_events::TriggerPhase::Interrupt
+                        };
+                        child.continuation = crate::pending::Continuation::PostWork {
+                            player,
+                            resume: crate::pending::PostWorkResume {
+                                step,
+                                phase,
+                                after: crate::pending::ChainPosition {
+                                    card_index: index("card_index"),
+                                    effect_index: index("effect_index"),
+                                },
+                                space_applied: true,
+                            },
+                            completion: Box::new(completion),
+                        };
+                        child.id = self.next_decision_id;
+                        let Some(next_id) = child.id.checked_add(1) else {
+                            *self = state_snapshot;
+                            return Err("decision ID overflow".into());
+                        };
+                        self.next_decision_id = next_id;
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child.clone());
+                        Ok(Transition::Paused(Box::new(child)))
+                    } else {
+                        self.resume_post_work(
+                            player,
+                            resume,
+                            completion,
+                            match room_source {
+                                RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                                RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+                                _ => None,
+                            },
+                            pending.is_stock_protector_offer()
+                                && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                            parent.is_some(),
+                        )
+                    };
+                    match resumed.and_then(|transition| {
                         let Some(parent) = parent else {
                             return Ok(transition);
                         };

@@ -426,7 +426,7 @@ mod tests {
     #[test]
     fn e010_b152_moves_the_same_committed_person_again_and_replays() {
         let mut set = card_set_for_game(4, true);
-        let named = [CARD, "B152"];
+        let named = [CARD, "B152", "A086"];
         set.definitions
             .sort_by_key(|c| !named.contains(&c.id.as_str()));
         let mut hands = vec![Vec::new(); 4];
@@ -504,6 +504,29 @@ mod tests {
         });
         assert!(bad.is_err());
         assert_eq!(game.save_json().unwrap(), saved);
+        // Lessons on the second relocation can itself offer a choice.
+        let mut nested = game.clone();
+        let nested_step = nested.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed":true,"target_space":Space::Lessons,
+                "detail":Detail::PlayOccupation {card_id:"A086".into()}}),
+        }).unwrap();
+        assert!(matches!(nested_step, Transition::Paused(p) if
+            matches!(&p.kind, PendingKind::ChooseGain {source_card,..} if source_card == "A086")));
+        assert_eq!(nested.public.workers_placed, quota);
+        assert_eq!(nested.public.space_occupancy_ledger.occupant_count(Space::Lessons), 1);
+        assert_eq!(nested.public.space_occupancy_ledger.occupant_count(Space::DayLaborer), 0);
+        let grain = nested.public.players[0].supply.grain;
+        let nested_save = nested.save_json().unwrap();
+        let mut restored_nested = Game::load_json(&nested_save).unwrap();
+        restored_nested.resolve_pending_and_resume(PendingResolution::ChooseGain {
+            chosen: crate::pending::GainOption {good:Good::Grain,amount:1},
+        }).unwrap();
+        assert_eq!(restored_nested.public.round, 4);
+        assert_eq!(restored_nested.public.players[0].supply.grain, grain + 1);
+        let replay_nested = Game::replay_with_setup_and_start_player(
+            config.clone(), set.clone(), Some(hands.clone()), Some(0), &restored_nested.log.events,
+        ).unwrap();
+        assert_eq!(replay_nested.public, restored_nested.public);
         let mut decline = game.clone();
         decline.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"confirmed":false}),

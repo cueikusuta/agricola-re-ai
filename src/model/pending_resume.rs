@@ -2120,6 +2120,38 @@ impl Game {
         Ok(())
     }
 
+    /// Only the actual E010 home queue may resume a committed move.
+    fn valid_straw_hat_followup(
+        &self,
+        pending: &PendingDecision,
+        player: usize,
+        completion: &crate::pending::WorkCompletion,
+    ) -> bool {
+        let Some(parent) = pending.context.get("straw_hat_parent").and_then(|value| {
+            serde_json::from_value::<crate::returning_home::StrawHatParent>(value.clone()).ok()
+        }) else {
+            return false;
+        };
+        let Some(ordinal) = completion.placement.as_ref().map(|p| p.ordinal) else {
+            return false;
+        };
+        let source = completion.action.space;
+        matches!(self.public.round, 3 | 6)
+            && parent.last_worker < self.public.players.len()
+            && parent.home.stage == crate::returning_home::ReturningHomeStage::ReturningHomeStart
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner.played_cards.iter().any(|id| id == "E010")
+            })
+            && self.public.space_occupant_owner.get(&source) == Some(&player)
+            && self.public.space_occupancy_ledger.occupant_count(source) == 1
+            && self.public.round_placement_history.records.iter().any(|record| {
+                record.player == player
+                    && record.player_ordinal == ordinal
+                    && record.space == Space::Farmland
+                    && record.currently_occupies(source)
+            })
+    }
+
     /// Move a worker already relocated by E010 through a B130/B152 follow-up.
     /// The round's original placement ordinal, history and both occupancy
     /// views must agree before and after the move. Never commit another worker.
@@ -2185,7 +2217,7 @@ impl Game {
         completion: &mut crate::pending::WorkCompletion,
         resolution: &PendingResolution,
         relocated: bool,
-    ) -> Result<(), String> {
+    ) -> Result<Option<(PendingDecision, crate::pending::ChainStep)>, String> {
         let PendingResolution::Custom { payload } = resolution else {
             return Err("B130 requires a custom resolution".into());
         };
@@ -2194,7 +2226,7 @@ impl Game {
             .and_then(serde_json::Value::as_bool)
             .ok_or("B130 resolution missing confirmed flag")?;
         if !confirmed {
-            return Ok(());
+            return Ok(None);
         }
         let first_space = completion.action.space;
         let other_space = match first_space {
@@ -2327,17 +2359,24 @@ impl Game {
         } else {
             self.public.animal_accumulations.clone()
         };
-        let (transition, _) = self.apply_post_work_card_effects(
-            player,
-            &second,
-            &before,
-            moved_ordinal.map_or(crate::engine::PostWorkMode::Commit(false), |ordinal| {
-                crate::engine::PostWorkMode::Relocated(ordinal, false)
-            }),
-            &goods,
-            &animals,
-        )?;
-        if !matches!(transition, crate::pending::Transition::Completed) {
+        let (transition, step) = if relocated && self.pending.is_some() {
+            (
+                Transition::Paused(Box::new(self.pending.take().expect("checked pending"))),
+                Some(crate::pending::ChainStep::AfterWorker),
+            )
+        } else {
+            self.apply_post_work_card_effects(
+                player,
+                &second,
+                &before,
+                moved_ordinal.map_or(crate::engine::PostWorkMode::Commit(false), |ordinal| {
+                    crate::engine::PostWorkMode::Relocated(ordinal, true)
+                }),
+                &goods,
+                &animals,
+            )?
+        };
+        if !relocated && !matches!(transition, Transition::Completed) {
             return Err("unresolved B130 follow-up choice".into());
         }
         if let Some(ordinal) = moved_ordinal {
@@ -2349,7 +2388,14 @@ impl Game {
             });
         }
         completion.action = second;
-        Ok(())
+        let child = match transition {
+            Transition::Paused(child) => Some(*child),
+            Transition::Completed if relocated => self.pending.take(),
+            Transition::Completed => None,
+        };
+        Ok(child.map(|child| {
+            (child, step.unwrap_or(crate::pending::ChainStep::AfterWorker))
+        }))
     }
 
     /// E053 ボアスピア (Boar Spear), confirmed conversion: convert `count` of
@@ -2402,7 +2448,7 @@ impl Game {
         completion: &mut crate::pending::WorkCompletion,
         resolution: &PendingResolution,
         relocated: bool,
-    ) -> Result<(), String> {
+    ) -> Result<Option<(PendingDecision, crate::pending::ChainStep)>, String> {
         let PendingResolution::Custom { payload } = resolution else {
             return Err("B152 requires a custom resolution".into());
         };
@@ -2411,7 +2457,7 @@ impl Game {
             .and_then(serde_json::Value::as_bool)
             .ok_or("B152 resolution missing confirmed flag")?;
         if !confirmed {
-            return Ok(());
+            return Ok(None);
         }
         let (trigger_space, target_spaces, cost_good, cost_amount) = self.public.players[player]
             .played_cards
@@ -2503,17 +2549,24 @@ impl Game {
         } else {
             self.public.animal_accumulations.clone()
         };
-        let (transition, _) = self.apply_post_work_card_effects(
-            player,
-            &second,
-            &before,
-            moved_ordinal.map_or(crate::engine::PostWorkMode::Commit(false), |ordinal| {
-                crate::engine::PostWorkMode::Relocated(ordinal, false)
-            }),
-            &goods,
-            &animals,
-        )?;
-        if !matches!(transition, crate::pending::Transition::Completed) {
+        let (transition, step) = if relocated && self.pending.is_some() {
+            (
+                Transition::Paused(Box::new(self.pending.take().expect("checked pending"))),
+                Some(crate::pending::ChainStep::AfterWorker),
+            )
+        } else {
+            self.apply_post_work_card_effects(
+                player,
+                &second,
+                &before,
+                moved_ordinal.map_or(crate::engine::PostWorkMode::Commit(false), |ordinal| {
+                    crate::engine::PostWorkMode::Relocated(ordinal, true)
+                }),
+                &goods,
+                &animals,
+            )?
+        };
+        if !relocated && !matches!(transition, Transition::Completed) {
             return Err("unresolved B152 follow-up choice".into());
         }
         if let Some(ordinal) = moved_ordinal {
@@ -2525,7 +2578,14 @@ impl Game {
             });
         }
         completion.action = second;
-        Ok(())
+        let child = match transition {
+            Transition::Paused(child) => Some(*child),
+            Transition::Completed if relocated => self.pending.take(),
+            Transition::Completed => None,
+        };
+        Ok(child.map(|child| {
+            (child, step.unwrap_or(crate::pending::ChainStep::AfterWorker))
+        }))
     }
 
     /// A131 工芸指南 (Craft Teacher): build the NEXT free-occupation-play
@@ -3322,7 +3382,8 @@ impl Game {
                         return Err("B130 requires a real work action".into());
                     };
                     if *player != pending.player
-                        || resume.space_applied
+                        || (resume.space_applied
+                            && !self.valid_straw_hat_followup(pending, *player, completion))
                         || resume.step != crate::pending::ChainStep::FinishPlacement
                         || !matches!(
                             completion.action.space,
@@ -3351,7 +3412,8 @@ impl Game {
                         return Err("B152 requires a real work action".into());
                     };
                     if *player != pending.player
-                        || resume.space_applied
+                        || (resume.space_applied
+                            && !self.valid_straw_hat_followup(pending, *player, completion))
                         || resume.step != crate::pending::ChainStep::FinishPlacement
                         || completion.action.space != Space::DayLaborer
                         || payload
