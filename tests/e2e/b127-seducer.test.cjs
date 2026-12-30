@@ -11,13 +11,8 @@ function quietPick(v) {
   return space ? [space, "None"] : null;
 }
 
-// Known Web gap: B127's printed exchange is optional (in round 5+, spend
-// 1 stone, 1 grain, 1 vegetable and 1 sheep to grow the family). The engine
-// applies it automatically at play time with decision null, so there is no
-// accept/decline choice in the Web UI.
 test("B127: Seducer offers the optional family growth exchange from round 5", {
   timeout: 240000,
-  todo: "B127 auto-applies the exchange or nothing with decision null and never offers the choice",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B127", {food: 24, wood: 8, stone: 2, grain: 2, vegetable: 2});
   const ctx = await start(t, {

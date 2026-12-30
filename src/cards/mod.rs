@@ -5085,13 +5085,15 @@ pub(crate) fn apply_on_play_with_receipts(
                 )?;
             }
             CardEffect::OnPlayImmediateAction { kind } => {
-                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
-                    player,
-                    set,
-                    None,
-                    round.unwrap_or(1),
-                    *kind,
-                )?;
+                if !crate::on_play_immediate_batch_ops::is_deferred_optional_on_play(*kind) {
+                    crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                        player,
+                        set,
+                        None,
+                        round.unwrap_or(1),
+                        *kind,
+                    )?;
+                }
             }
             CardEffect::OnPlayAddGoodToSingleRemainingFields => {
                 crate::pass_left_special_ops::apply_c008_plant_fertilizer(player);

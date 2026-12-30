@@ -24,7 +24,7 @@ use crate::engine::{
     affordable, buy_major_for_on_play, can_buy_major_item, can_renovate_player_with_cost,
     renovate_player_with_cost, sow, Plant, PurchaseMode,
 };
-use crate::model::{Crop, Game, House, Improvement, Player, Tile, FARM_CELLS};
+use crate::model::{Crop, Game, Good, House, Improvement, Player, Tile, FARM_CELLS};
 use crate::pending::{ChainStep, Continuation, PendingKind, PendingResolution};
 
 /// Filter restricting which Major Improvements may be built by an `on_play`
@@ -478,6 +478,64 @@ pub fn b_deck_post_play_offer(
                 PendingKind::Custom {
                     source_card: "B009".to_owned(),
                     payload: payload.clone(),
+                },
+                String::new(),
+                context,
+            ))
+        }
+        CardEffect::OnPlayImmediateAction {
+            kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
+        } if card.id == "B123" => {
+            let rooms = owner.rooms() as u32;
+            if rooms == 0 || owner.supply.get(Good::Food) < 1 {
+                return None;
+            }
+            let payload = serde_json::json!({
+                "type": "after_worker_optional",
+                "card": "B123",
+                "action": "optional_stone_per_room",
+                "cost_good": "food",
+                "cost_amount": 1,
+                "receive_good": "stone",
+                "receive_amount": rooms,
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B123".to_owned(),
+                    payload,
+                },
+                String::new(),
+                context,
+            ))
+        }
+        CardEffect::OnPlayImmediateAction {
+            kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
+        } if card.id == "B127" => {
+            if round < 5
+                || owner.family >= 5
+                || owner.supply.get(Good::Stone) < 1
+                || owner.supply.get(Good::Grain) < 1
+                || owner.supply.get(Good::Vegetable) < 1
+                || owner.animal_count(crate::model::Animal::Sheep) == 0
+            {
+                return None;
+            }
+            let payload = serde_json::json!({
+                "type": "after_worker_optional",
+                "card": "B127",
+                "action": "optional_family_growth",
+                "cost_good": "stone",
+                "cost_amount": 1,
+                "round": round,
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B127".to_owned(),
+                    payload,
                 },
                 String::new(),
                 context,

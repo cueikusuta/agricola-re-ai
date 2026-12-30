@@ -4831,6 +4831,10 @@ impl Game {
                                 RoundBoundaryOfferKind::OptionalExchange { receive, .. },
                                 RoundBoundaryResolution::AcceptExchange,
                             ) => receive.grain,
+                            (
+                                RoundBoundaryOfferKind::ResourceChoice { options },
+                                RoundBoundaryResolution::AcceptResourceChoice { option_index },
+                            ) => options.get(*option_index).map_or(0, |bundle| bundle.grain),
                             _ => 0,
                         };
                         let beneficiary = pending.player;

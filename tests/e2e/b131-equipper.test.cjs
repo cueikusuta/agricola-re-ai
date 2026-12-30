@@ -12,13 +12,8 @@ function quietPick(v) {
   return space ? [space, "None"] : null;
 }
 
-// Known Web gap: using Forest/Copse/Grove while B131 is in play creates a
-// GrantedAction (PlayMinorImprovement) in the engine, but the Web play
-// response returns decision null: the optional immediate minor improvement is
-// never offered.
 test("B131: Equipper offers to play a minor improvement after using a wood accumulation space", {
   timeout: 180000,
-  todo: "the GrantedAction PlayMinorImprovement offer is not presented by the Web; using Forest returns decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B131", {food: 20});
   const minor = {id: "E2E_MINOR_B131", kind: "minor_improvement", cost: [], points: 0, effects: []};

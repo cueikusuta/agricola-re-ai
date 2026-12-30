@@ -11,13 +11,8 @@ function quietPick(v) {
   return space ? [space, "None"] : null;
 }
 
-// Known Web gap: playing another Occupation while B109 is in play creates an
-// "after_worker_optional" offer in the engine, but after_worker_optional_offer
-// in src/web.rs does not list (B109, optional_food_per_occupation), so the
-// play response returns decision null and the offer is silently declined.
 test("B109: Paper Maker offers to pay 1 wood for 1 food per occupation when another occupation is played", {
   timeout: 180000,
-  todo: "B109 optional offer is not presented by the Web; the second occupation play returns decision null",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B109", {food: 20, wood: 5});
   const ctx = await start(t, {

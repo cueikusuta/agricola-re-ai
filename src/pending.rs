@@ -1695,6 +1695,17 @@ impl PendingDecision {
                     payload: serde_json::json!({ "choice": "build_fences", "wood": wood }),
                 });
             }
+            if matches!(
+                &offer.kind,
+                crate::round_boundary::RoundBoundaryOfferKind::ResourceChoice { .. }
+            ) {
+                return Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "choice": "accept_resource_choice",
+                        "option_index": 0
+                    }),
+                });
+            }
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "choice": "decline" }),
             });
