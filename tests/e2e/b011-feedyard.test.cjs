@@ -20,17 +20,13 @@ async function rearrange(ctx, payload) {
   return {ok: response.ok(), text, view: response.ok() ? JSON.parse(text) : null};
 }
 
-// Known gap: B011's printed effect is "このカードの上を、家畜を飼う場所にでき...
-// 収容数は農場の牧場1つにつき1頭...". The engine and /api/free RearrangeAnimals
-// handle mixed animals, per-pasture capacity, overflow rejection and the
-// unused-slot breading food (verified below through page.request), but the Web
-// UI's free-action editor exposes no field to move animals onto a card holding
-// (farm picker only covers pastures / stables / pet), so the card cannot be
-// operated from the player UI. Enable (or reclassify) once the UI can place
-// animals on the B011 holding.
+// B011's printed effect is "このカードの上を、家畜を飼う場所にでき... 収容数は
+// 農場の牧場1つにつき1頭...". The engine and /api/free RearrangeAnimals handle
+// mixed animals, per-pasture capacity, overflow rejection and the unused-slot
+// breeding food; the Web UI's RearrangeAnimals editor now exposes a control
+// for each card animal holding so the card is operable from the player UI.
 test("B011: Feedyard holds mixed animals up to the pasture count and pays unused-capacity food after breeding", {
   timeout: 180000,
-  todo: "B011 card holding works via API but the Web UI exposes no control to place animals on the card; reproduction in the PR body",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_B011", kind: "occupation", cost: [], points: 0,

@@ -15,16 +15,12 @@ async function rearrange(ctx, payload) {
   return {ok: response.ok(), text, view: response.ok() ? JSON.parse(text) : null};
 }
 
-// Known gap: B012 prints "このカードは同じ種類の家畜を3頭まで飼う場所にできる"
-// (up to 3 animals of the SAME type; it does not count as a pasture). The
-// holding is registered as `same_species` with `{fixed: 3}`, but the
-// RearrangeAnimals free action accepts a mixed sheep+boar list onto B012
-// (`card_animal_holdings[0].animals == ["sheep","boar"]`) instead of rejecting
-// it. Enable once mixed animals are refused while same-species up to 3 is
-// accepted.
+// B012 prints "このカードは同じ種類の家畜を3頭まで飼う場所にできる" (up to 3
+// animals of the SAME type; it does not count as a pasture). The holding is
+// registered as `same_species` with `{fixed: 3}`; RearrangeAnimals must accept
+// same-species animals up to 3 and reject a mixed sheep+boar list.
 test("B012: Stockyard holds up to 3 same-species animals and rejects mixed animals", {
   timeout: 150000,
-  todo: "B012 accepts mixed sheep+boar on the same_species holding via RearrangeAnimals; reproduction in the PR body",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_B012", kind: "occupation", cost: [], points: 0,

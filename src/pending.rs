@@ -2052,6 +2052,29 @@ impl PendingKind {
                     payload: serde_json::json!({ "improvement": first }),
                 })
             }
+            // B003 密造酒: the one-shot headless path keeps the previous
+            // deterministic policy: pay when affordable, otherwise pass the
+            // drawn occupation to the left neighbour.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B003" && payload["type"] == "b003_moonshine" => {
+                let choice = payload["default"].as_str().unwrap_or("pass").to_owned();
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"type":"b003_moonshine", "choice":choice}),
+                })
+            }
+            // B009 むち: the one-shot headless path keeps the previous policy:
+            // exchange when the payment good is in stock, otherwise gain.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B009" && payload["type"] == "b009_choice" => {
+                let choice = payload["default"].as_str().unwrap_or("gain").to_owned();
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"type":"b009_choice", "choice":choice}),
+                })
+            }
             // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
             // is optional, so the one-shot headless path DECLINES it and the
             // bake proceeds with whatever the player already owns. Interactive
@@ -2415,6 +2438,14 @@ impl PendingKind {
             // default to the first legal site.
             Self::PlaceTriggeredReservedStable { .. } => {
                 Some(PendingResolution::PlaceTriggeredReservedStable { site_index: 0 })
+            }
+            // B001 裕福な生活: the printed renovation is optional and the
+            // one-shot headless path declined it before the interactive offer
+            // existed; keep declining it.
+            Self::Renovate { source_card, .. } | Self::RenovationPayment { source_card, .. }
+                if source_card == "B001" =>
+            {
+                Some(PendingResolution::Renovate { confirmed: false })
             }
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
             Self::RenovationPayment { ordinary, .. } => Some(PendingResolution::Renovate {

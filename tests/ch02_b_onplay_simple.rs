@@ -53,6 +53,20 @@ fn dispatch_card(
     hand: &mut [String],
     id: &str,
 ) -> (Vec<String>, Vec<String>) {
+    let (hand, left, _) = dispatch_card_with_pending(set, player, hand, id);
+    (hand, left)
+}
+
+fn dispatch_card_with_pending(
+    set: &CardSet,
+    player: &mut Player,
+    hand: &mut [String],
+    id: &str,
+) -> (
+    Vec<String>,
+    Vec<String>,
+    Option<agricola_re_ai::pending::PendingDecision>,
+) {
     let card = set
         .definition(id)
         .unwrap_or_else(|| panic!("{id} missing from set"));
@@ -96,7 +110,7 @@ fn dispatch_card(
     )
     .unwrap_or_else(|e| panic!("dispatch_play {id}: {e}"));
     *player = players[0].clone();
-    (cards.hands[0].clone(), cards.hands[1].clone())
+    (cards.hands[0].clone(), cards.hands[1].clone(), pending)
 }
 
 // ---------------- Registry reachability ----------------
@@ -220,10 +234,24 @@ fn b003_normal_pay_2_food_play_occupation() {
     let mut player = Player::new(0, 0);
     player.supply.food = 2;
     let mut hand = vec!["B003".to_owned(), "test_occ".to_owned()];
-    let _ = dispatch_card(&set, &mut player, &mut hand, "B003");
-    // Occupation should be played (moved from hand to played_cards)
-    assert!(player.played_cards.contains(&"test_occ".to_string()));
-    assert_eq!(player.supply.food, 0, "2 food paid for occupation");
+    let (shown, left, pending) = dispatch_card_with_pending(&set, &mut player, &mut hand, "B003");
+    let pending = pending.expect("B003 must queue its pay-or-pass choice");
+    let agricola_re_ai::pending::PendingKind::Custom { payload, .. } = pending.kind else {
+        panic!("B003 must queue a Custom choice");
+    };
+    assert_eq!(payload["type"], "b003_moonshine");
+    assert_eq!(payload["occupation"], "test_occ");
+    assert_eq!(payload["can_pay"], true, "2 food covers the printed fee");
+    assert_eq!(
+        payload["default"], "pay",
+        "the one-shot path pays when the fee is affordable"
+    );
+    assert_eq!(
+        player.supply.food, 2,
+        "no food moves before the owner chooses"
+    );
+    assert!(shown.contains(&"test_occ".to_string()));
+    assert!(!left.contains(&"test_occ".to_string()));
 }
 
 #[test]
@@ -243,15 +271,21 @@ fn b003_pass_when_no_food() {
     let mut player = Player::new(0, 0);
     player.supply.food = 0;
     let mut hand = vec!["B003".to_owned(), "test_occ".to_owned()];
-    let (hand, left) = dispatch_card(&set, &mut player, &mut hand, "B003");
-    // Occupation should be passed to left neighbour (not in player's hand or played)
-    assert!(!hand.contains(&"test_occ".to_string()));
-    assert!(!player.played_cards.contains(&"test_occ".to_string()));
-    // Reachability: the drawn occupation must actually reach the left
-    // neighbour's hand (P2-3), not merely vanish from this player.
+    let (shown, left, pending) = dispatch_card_with_pending(&set, &mut player, &mut hand, "B003");
+    let pending = pending.expect("B003 must queue its pay-or-pass choice");
+    let agricola_re_ai::pending::PendingKind::Custom { payload, .. } = pending.kind else {
+        panic!("B003 must queue a Custom choice");
+    };
+    assert_eq!(payload["type"], "b003_moonshine");
+    assert_eq!(payload["can_pay"], false, "no food covers the printed fee");
+    assert_eq!(
+        payload["default"], "pass",
+        "the one-shot path passes the drawn occupation to the left neighbour"
+    );
+    assert!(shown.contains(&"test_occ".to_string()));
     assert!(
-        left.contains(&"test_occ".to_string()),
-        "drawn occupation must reach the left neighbour's hand"
+        !left.contains(&"test_occ".to_string()),
+        "the neighbour receives the occupation only after the choice resolves"
     );
 }
 

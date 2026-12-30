@@ -28,6 +28,7 @@ pub use conditions::{
 mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
+pub(crate) use on_play::{apply_gain_or_exchange_animal, handle_moonshine_chosen};
 mod worker;
 pub use worker::apply_after_worker_optional_decision_with_board;
 pub(crate) use worker::fixed_animal_purchase_options;

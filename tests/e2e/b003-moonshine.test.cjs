@@ -4,14 +4,11 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {playMinor, start} = require("./support/verify-b-batch.cjs");
 
-// Known gap: B003 prints a choice — randomly reveal one occupation from hand,
-// then either pay 2 food to play it or give it to the left neighbour. In the
-// browser the card auto-pays 2 food and plays a random occupation with no
-// decision prompt (`decision: null`), so the decline/give-left path is absent.
-// Enable once the pay-or-pass decision is presented.
+// B003 prints a choice — randomly reveal one occupation from hand, then either
+// pay 2 food to play it or give it to the left neighbour. The browser now
+// presents the pay-or-pass decision before any food or occupation moves.
 test("B003: Moonshine offers paying 2 food to play the random occupation or passing it left", {
   timeout: 150000,
-  todo: "B003 auto-pays 2 food and plays a random occupation with no pay-or-pass choice; reproduction in the PR body",
 }, async t => {
   const ctx = await start(t, {cardIds: ["B003"]});
   const before = ctx.view.public.players[0].supply.food;

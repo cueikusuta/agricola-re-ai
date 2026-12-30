@@ -293,6 +293,13 @@ pub fn accepts_state(
     if animals.len() as u32 > holding.capacity(player, definitions) {
         return false;
     }
+    if matches!(holding.kind, SlotKind::SameSpecies) {
+        if let Some(first) = animals.first() {
+            if animals.iter().any(|animal| animal != first) {
+                return false;
+            }
+        }
+    }
     for animal in animals {
         if let Some(cap) = holding.species_cap(*animal) {
             if animals.iter().filter(|a| *a == animal).count() as u32 > cap {
@@ -309,9 +316,9 @@ pub fn accepts_state(
 fn holding_kind_accepts(holding: &CardAnimalHolding, animal: Animal) -> bool {
     match holding.kind {
         SlotKind::Specific(species) => animal == species,
-        SlotKind::SameSpecies => {
-            holding.animals.is_empty() || holding.animals.iter().all(|a| *a == animal)
-        }
+        // SameSpecies homogeneity is checked against the proposed list in
+        // accepts_state; a single animal always matches its own species.
+        SlotKind::SameSpecies => true,
         SlotKind::Mixed => true,
     }
 }
