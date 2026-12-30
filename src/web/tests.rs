@@ -18688,3 +18688,122 @@ fn c063_pre_stage_brew_survives_real_c098_offer_and_scores() {
         assert_eq!(paid.bonus_points, skipped.bonus_points + 2);
     }
 }
+
+fn c_deck_final_minor_harvest_session(minor_card: &str) -> Session {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::Config;
+
+    let cards = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C098".to_owned(), minor_card.to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|card| card.id != "C098" && card.id != minor_card && card.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let take = if seat == 0 { 6 } else { 7 };
+            hand.extend(pool.by_ref().take(take).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                cards.clone(),
+                hands.clone(),
+                0,
+            )
+            .ok()
+        })
+        .expect("legal two-player card deal");
+    {
+        let owner = &mut game.public.players[0];
+        owner.supply.food = 50;
+        owner.supply.wood = 10;
+        owner.supply.clay = 10;
+        owner.supply.reed = 10;
+        owner.supply.stone = 10;
+    }
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "C098".into() }
+        }))
+        .unwrap();
+    session.advance_cpu().unwrap();
+    for _ in 0..300 {
+        if session.game.public.finished {
+            panic!("the game ended before the final harvest worker");
+        }
+        if session.game.public.active_player == 0
+            && session.game.public.round == 4
+            && session.game.will_harvest_after_work()
+        {
+            session
+                .play(&json!({
+                    "space": Space::MeetingPlace,
+                    "detail": Detail::PlayMinor { card_id: minor_card.into() }
+                }))
+                .unwrap();
+            break;
+        }
+        if session.game.public.active_player == 0 {
+            let legal = session.game.legal_spaces();
+            let space = [
+                Space::DayLaborer,
+                Space::Fishing,
+                Space::Forest,
+                Space::ClayPit,
+                Space::ReedBank,
+                Space::GrainSeeds,
+            ]
+            .into_iter()
+            .find(|space| legal.contains(space))
+            .expect("a quiet work space before the final harvest worker");
+            session
+                .play(&json!({"space": space, "detail": Detail::None}))
+                .unwrap();
+        } else {
+            session.advance_cpu().unwrap();
+        }
+    }
+    assert!(
+        session.pending.is_some(),
+        "final-work harvest must be staged"
+    );
+    session.bind_stage_id();
+    session
+}
+
+#[test]
+fn c041_final_work_play_offers_after_feeding() {
+    let mut session = c_deck_final_minor_harvest_session("C041");
+    confirm_c098_offer(&mut session, true);
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    let feeding_id = session.view()["harvest"]["decision_id"].as_u64().unwrap();
+    session
+        .harvest(&json!({
+            "cube_cutter": true,
+            "decision_id": feeding_id,
+            "feeding": FeedingPlan::default()
+        }))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "spend_resource");
+    assert_eq!(decision["source_card"], "C041");
+}
+
+#[test]
+fn c054_final_work_play_offers_field_exchange() {
+    let session = c_deck_final_minor_harvest_session("C054");
+    assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "spend_resource");
+    assert_eq!(decision["source_card"], "C054");
+}

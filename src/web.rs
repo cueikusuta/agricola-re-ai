@@ -7874,7 +7874,7 @@ impl Session {
             ),
             _ => return None,
         };
-        let owner = self.game.public.players.first()?;
+        let owner = &quote;
         if owner.c108_next_harvest_skip.armed
             || !owner.played_cards.iter().any(|id| id.as_str() == card_id)
         {
