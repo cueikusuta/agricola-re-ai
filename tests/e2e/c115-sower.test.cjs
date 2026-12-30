@@ -8,7 +8,6 @@ const {
 
 test("C115: Sower stacks a reed per major improvement and offers its anytime reed exchange", {
   timeout: 240000,
-  todo: "C115 Sower stacks 1 reed on the card after a major improvement, but the Web offers no anytime action to move that reed to supply or exchange it for a Sow action.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C115",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});

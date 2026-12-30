@@ -8,7 +8,6 @@ const {
 
 test("C110: Home Brewer offers its after-field-phase grain conversion in the Web", {
   timeout: 240000,
-  todo: "C110 Home Brewer's optional conversion of 1 grain after the field phase is not offered by the Web; the harvest view goes straight to feeding with no C110 choice or spend_choices entry.",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C110",
     {food: 20, wood: 10, clay: 10, reed: 10, stone: 10, grain: 5, vegetable: 3});
