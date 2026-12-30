@@ -104,19 +104,27 @@ fn run(plant_card: bool) {
             .iter()
             .filter(|cell| matches!(cell.tile, Tile::Field { .. }))
             .count();
-        let action = if legal.contains(&Space::DayLaborer) && player.supply.food < 6 {
+        let unplayed_minor = ["D061", "D025"]
+            .into_iter()
+            .find(|id| !player.played_cards.iter().any(|played| played.as_str() == *id));
+        // Reserve actual placements for setup until both cards, two fields,
+        // grain, and food are ready. Never keep revisiting Meeting Place
+        // after both cards have been played.
+        let action = if active == 0
+            && harvest
+            && player.supply.food < 4
+            && legal.contains(&Space::DayLaborer)
+        {
             plain(Space::DayLaborer)
-        } else if active == 0 && legal.contains(&Space::MeetingPlace) {
-            ["D061", "D025"]
-                .into_iter()
-                .find(|id| !player.played_cards.iter().any(|played| played.as_str() == *id))
-                .map_or_else(
-                    || plain(Space::MeetingPlace),
-                    |id| Action {
-                        space: Space::MeetingPlace,
-                        detail: Detail::PlayMinor { card_id: id.into() },
-                    },
-                )
+        } else if let Some(id) =
+            unplayed_minor.filter(|_| active == 0 && legal.contains(&Space::MeetingPlace))
+        {
+            Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: id.into(),
+                },
+            }
         } else if active == 0 && farm_fields < 2 && legal.contains(&Space::Farmland) {
             Action {
                 space: Space::Farmland,
@@ -136,6 +144,7 @@ fn run(plant_card: bool) {
             && player.supply.grain >= 3
             && player.played_cards.iter().any(|id| id == "D061")
             && player.card_fields.len() == 1
+            && player.supply.food >= 4
             && !(last && harvest)
             && legal.contains(&Space::GrainUtilization)
         {
@@ -163,6 +172,13 @@ fn run(plant_card: bool) {
                 space: Space::GrainUtilization,
                 detail: Detail::Sow { plantings, bake: 0 },
             }
+        } else if active == 0
+            && player.supply.food < 6
+            && legal.contains(&Space::DayLaborer)
+        {
+            plain(Space::DayLaborer)
+        } else if active == 0 && player.supply.food < 6 && legal.contains(&Space::Fishing) {
+            plain(Space::Fishing)
         } else {
             plain(
                 [
@@ -175,7 +191,13 @@ fn run(plant_card: bool) {
                 ]
                 .into_iter()
                 .find(|space| legal.contains(space))
-                .expect("ordinary legal placement"),
+                .unwrap_or_else(|| {
+                    panic!(
+                        "no ordinary placement: round={} active={} finished={} sown={} fields={} hand={:?} legal={:?}",
+                        game.public.round, active, game.public.finished, sown, farm_fields,
+                        game.cards.hands[active], legal
+                    )
+                }),
             )
         };
         game.apply(action).unwrap();
