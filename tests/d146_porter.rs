@@ -53,7 +53,7 @@ fn run(
         player.played_cards = cards.iter().map(|s| (*s).to_owned()).collect();
     }
     let mut cards = CardState::default();
-    let mut market: Vec<agricola_re_ai::model::Improvement> = Vec::new();
+    let mut market: Vec<Improvement> = Vec::new();
     let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
     let used: BTreeSet<Space> = BTreeSet::new();
     let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
