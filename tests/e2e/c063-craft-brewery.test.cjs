@@ -3,13 +3,12 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  confirmHarvestUi, driveUntil, openHarvestEditor, playMinor, playOccupation, reachFeeding,
-  safe, saveReload, setupOccupation, start,
+  confirmHarvestUi, driveUntil, finishHarvest, openHarvestEditor, playMinor, playOccupation,
+  reachFeeding, safe, saveReload, setupOccupation, start,
 } = require("./support/verify-batch15.cjs");
 
 test("C063: Craft Brewery offers 1 supply grain plus 1 field grain for 4 food and 2 bonus points", {
   timeout: 300000,
-  todo: "the Web feeding form has no control for C063's brew exchange; the harvest plan never sends c063_brew",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C063", {food: 20, wood: 4, clay: 3, grain: 2});
   const ctx = await start(t, {
@@ -46,7 +45,8 @@ test("C063: Craft Brewery offers 1 supply grain plus 1 field grain for 4 food an
   const before = view.public.players[0];
   const confirmed = await confirmHarvestUi(page);
   assert.equal(confirmed.ok, true, confirmed.text);
-  const after = confirmed.view.public.players[0];
+  view = await finishHarvest(api, confirmed.view);
+  const after = view.public.players[0];
   assert.equal((after.bonus_points ?? 0), (before.bonus_points ?? 0) + 2,
     "C063 grants 2 bonus points");
 
