@@ -65,7 +65,7 @@ test("E080: Rock Garden shows stone sow hint, rejects grain, sows stone via UI, 
   assert.equal(afterPlayOwner.card_fields[0].spec.counts_as_fields, 1);
   assert.equal(afterPlayOwner.card_fields[0].spec.plants_as_fields, 3);
   assert.deepEqual(afterPlayOwner.card_fields[0].spec.allowed_crops, ["stone"]);
-  assert.equal(afterPlayOwner.card_fields[0].spec.sow_harvest_like, "vegetable");
+  assert.equal(afterPlayOwner.card_fields[0].spec.sow_harvest_like, "like_vegetable");
   assert.equal(afterPlayOwner.card_fields[0].spec.is_farmyard_tile, false);
   assert.deepEqual(afterPlayOwner.card_fields[0].slots, [null, null, null]);
   assert.equal(

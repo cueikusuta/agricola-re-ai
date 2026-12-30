@@ -893,8 +893,11 @@ mod tests {
             assert_eq!(game.public, before);
         }
 
-        // Sending the reserved internal stone slot directly as a vegetable
-        // is rejected both at action validation and at JSON decoding.
+        // External JSON decoding rejects the reserved internal stone slot
+        // tagged as a vegetable, while internal `engine::sow` rejects a
+        // mismatched carrier crop (non-vegetable) on the stone slot.
+        // (`Plant { cell: stone_raw, crop: Crop::Vegetable, extra: false }`
+        // itself is the internal representation of `Plant::stone`.)
         let stone_raw = card_field_sow_cell(0, 0) + 4;
         assert!(serde_json::from_value::<Plant>(serde_json::json!({
             "cell": stone_raw,
@@ -907,7 +910,7 @@ mod tests {
                 detail: Detail::Sow {
                     plantings: vec![Plant {
                         cell: stone_raw,
-                        crop: Crop::Vegetable,
+                        crop: Crop::Grain,
                         extra: false,
                     }],
                     bake: 0,
