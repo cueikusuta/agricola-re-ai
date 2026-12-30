@@ -17830,7 +17830,10 @@ fn b088_web_lessons_normal_accept_decline_reject_and_replay() {
         assert_eq!(owner.house, crate::model::House::Clay);
         assert_eq!(owner.supply.reed, reed_before);
         assert_eq!(owner.fences.len(), if accepted { 6 } else { 0 });
-        assert_eq!(owner.supply.wood, wood_before - if accepted { 6 } else { 0 });
+        assert_eq!(
+            owner.supply.wood,
+            wood_before - if accepted { 6 } else { 0 }
+        );
         let replay = Game::replay_with_setup_and_start_player(
             session.game.config.clone(),
             session.game.card_set.as_ref().clone(),
@@ -17890,7 +17893,10 @@ fn b088_web_final_worker_cancel_preview_and_harvest() {
         };
         let preview = work.preview(&branch.game, None).unwrap();
         assert_eq!(preview.players[0].house, crate::model::House::Clay);
-        assert_eq!(preview.players[0].fences.len(), if accepted { 6 } else { 0 });
+        assert_eq!(
+            preview.players[0].fences.len(),
+            if accepted { 6 } else { 0 }
+        );
         assert_eq!(
             preview.players[0].supply.wood,
             wood_before - if accepted { 6 } else { 0 }
@@ -17907,7 +17913,10 @@ fn b088_web_final_worker_cancel_preview_and_harvest() {
             .harvest(&json!({ "breeding": BreedingPlan::simple(&fed.players[0]) }))
             .unwrap();
         assert_eq!(branch.game.public.round, before.round + 1);
-        assert_eq!(branch.game.public.players[0].house, crate::model::House::Clay);
+        assert_eq!(
+            branch.game.public.players[0].house,
+            crate::model::House::Clay
+        );
         assert_eq!(
             branch.game.public.players[0].fences.len(),
             if accepted { 6 } else { 0 }
@@ -17981,7 +17990,10 @@ fn b088_web_d097_returning_home_accept_decline_save_and_replay() {
             .unwrap();
         assert_eq!(session.game.public.round, 4);
         assert_eq!(session.view()["harvest"]["phase"], "feeding");
-        assert_eq!(session.game.public.players[0].house, crate::model::House::Clay);
+        assert_eq!(
+            session.game.public.players[0].house,
+            crate::model::House::Clay
+        );
         assert_eq!(
             session.game.public.players[0].fences.len(),
             if accepted { 6 } else { 0 }
@@ -18046,7 +18058,10 @@ fn b088_web_d097_b109_chain_offers_fences_only_after_renovation() {
         }))
         .unwrap();
     assert_eq!(session.view()["harvest"]["phase"], "feeding");
-    assert_eq!(session.game.public.players[0].house, crate::model::House::Clay);
+    assert_eq!(
+        session.game.public.players[0].house,
+        crate::model::House::Clay
+    );
     assert_eq!(session.game.public.players[0].fences.len(), 6);
     assert_eq!(session.game.public.players[0].supply.wood, wood_before - 7);
     session

@@ -722,8 +722,7 @@ impl Game {
                             child.context["night_school_parent"] = serde_json::Value::Bool(true);
                             child.context["night_school_deferred_play"] = serde_json::json!(source);
                             Some(child)
-                        } else if (night_school || paper_maker)
-                            && source.as_deref() == Some("D095")
+                        } else if (night_school || paper_maker) && source.as_deref() == Some("D095")
                         {
                             let options = self.site_manager_options(pending.player)?;
                             (!options.is_empty()).then(|| PendingDecision::new(
@@ -736,8 +735,7 @@ impl Game {
                                 String::new(),
                                 serde_json::json!({"type":"night_school_site_manager","options":options}),
                             ))
-                        } else if (night_school || paper_maker)
-                            && source.as_deref() == Some("A139")
+                        } else if (night_school || paper_maker) && source.as_deref() == Some("A139")
                         {
                             let options = self.payable_fireplace_options(pending.player)?;
                             (!options.is_empty()).then(|| PendingDecision::new(
