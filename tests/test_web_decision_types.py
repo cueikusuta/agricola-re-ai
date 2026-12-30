@@ -280,7 +280,8 @@ class WebDecisionTypesTest(unittest.TestCase):
         with mock.patch.dict(check.PENDING_KIND_ALLOWLIST, check.PARTIAL_PENDING_KINDS):
             with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
                 self.assertEqual(check.main(["--root", str(root)]), 0)
-        self.assertIn("BuildStable: player 0, D016 only; unresolved: A015, D089", out.getvalue())
+        self.assertIn("BuildStable: player 0, C089 on-play offer + D016 pre-space;", out.getvalue())
+        self.assertIn("unresolved: A015, D089", out.getvalue())
         self.assertIn("ChooseAnimalPlacement: player 0, C147 amount=1 only; unresolved: A167", out.getvalue())
         self.assertIn("gameplay reachability not verified", out.getvalue())
         (root / "src/web.rs").write_text("", encoding="utf-8")
