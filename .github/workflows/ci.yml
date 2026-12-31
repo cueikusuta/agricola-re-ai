@@ -159,18 +159,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: python3 scripts/ci_main_batch_gate.py
-      # Fetch only the tiny planner script on non-push events so we can decide
-      # before Rust compilation whether to split --lib vs --tests/--bins across
-      # 2-3 runners (split/split3) or fall back to 1 runner (single; only when
-      # fewer than 2 slots are free, because single compiles lib(test) at
-      # opt-level 1 and takes 430-500s vs ~240s for split).
-      - name: Checkout adaptive planner script
+      # Check out the repository on non-push events so the planner can read its
+      # script and the rustfmt gate below can run. The old sparse checkout of
+      # just the planner script left the workspace without Cargo.toml.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          sparse-checkout: |
-            scripts/ci_adaptive_shards.py
-          sparse-checkout-cone-mode: false
       - name: Plan adaptive test build topology
         id: build_plan
         if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
@@ -206,12 +199,6 @@ jobs:
             fi
           fi
           echo "needed=$want" >> "$GITHUB_OUTPUT"
-      - name: Disable the planner script sparse checkout
-        if: ${{ steps.fmt_gate.outputs.needed == 'true' && github.event_name != 'push' }}
-        shell: bash
-        run: git sparse-checkout disable
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        if: ${{ steps.fmt_gate.outputs.needed == 'true' && github.event_name != 'push' }}
       - name: Check Rust formatting
         if: ${{ steps.fmt_gate.outputs.needed == 'true' }}
         shell: bash
