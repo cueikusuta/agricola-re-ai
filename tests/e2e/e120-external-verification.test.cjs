@@ -4,16 +4,16 @@
 // Spec cases covered through the normal browser Lessons path:
 //   E120-alternating-placement, E120-collect-wood-rounds,
 //   E120-collect-clay-rounds, E120-late-play-fewer-rounds, E120-overflow.
-// The card is dealt into the human hand by the regular new-game deal
-// (support start() -> dealWithCards uses the real registry definition),
-// played from Lessons in the browser UI, and each future round is reached
-// by playing ordinary quiet action spaces (never forest/clay, so wood and
-// clay deltas at round starts are attributable to E120 alone).
+// The card and B007 come from the real registry, while the controlled card
+// set keeps the opposing seat on inert fillers so resource deltas remain
+// attributable to E120.  E120 is played from Lessons in the browser UI, and
+// each future round is reached by ordinary quiet/food actions.  The separate
+// e120-canonical-deal.test.cjs covers the ordinary preset:"implemented" deal.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, finishHarvest, playOccupation, saveReload, setupOccupation, start,
+  driveUntil, finishHarvest, playMinor, playOccupation, saveReload, start,
 } = require("./support/verify-batch12.cjs");
 
 const CARD_ID = "E120";
@@ -24,6 +24,15 @@ const QUIET_SPACES = ["fishing", "day_laborer", "grain_seeds", "reed_bank", "tra
 function quietPick(view) {
   const space = QUIET_SPACES.find(id => view.legal.includes(id));
   return space ? [space, "None"] : null;
+}
+
+// These spaces provide food without providing wood or clay.  With no major
+// improvements, B007 supplies a real two-food grant; these ordinary actions
+// fund the harvest feeding used on the way to the late play.
+const FOOD_SPACES = ["day_laborer", "fishing", "traveling_players"];
+function foodPick(view) {
+  const space = FOOD_SPACES.find(id => view.legal.includes(id));
+  return space ? [space, "None"] : quietPick(view);
 }
 
 const owner = view => view.public.players[0];
@@ -64,13 +73,13 @@ function assertMarkers(view, expected) {
     "the other seat never receives E120 markers");
 }
 
-async function advanceOneRound(api, view) {
+async function advanceOneRound(api, view, choose = quietPick) {
   const round = view.public.round;
   let current = view;
   while (current.public.round === round) {
-    assert.equal(current.decision, null, "no decision interrupts the quiet round");
+    assert.ok(!current.decision, "no decision interrupts the quiet round");
     if (current.harvest) { current = await finishHarvest(api, current); continue; }
-    const action = quietPick(current);
+    const action = choose(current);
     assert.ok(action, `no quiet action at round ${current.public.round}`);
     current = await api("/api/play", {space: action[0], detail: action[1]});
   }
@@ -79,9 +88,9 @@ async function advanceOneRound(api, view) {
 
 // Advance to the start of `due.round` and require exactly the due good (+1),
 // the other good unchanged, and the due E120 marker consumed.
-async function collectDueRound(api, view, due) {
+async function collectDueRound(api, view, due, choose = quietPick) {
   const before = woodClay(view);
-  const next = await advanceOneRound(api, view);
+  const next = await advanceOneRound(api, view, choose);
   assert.equal(next.public.round, due.round, `round ${due.round} starts`);
   const after = woodClay(next);
   assert.equal(after.wood, before.wood + (due.good === "wood" ? 1 : 0),
@@ -162,24 +171,26 @@ test("E120: alternating placement on the next 6 rounds and one collection per ro
 test("E120: a late play discards rounds past 14, still collects round 14, and never double-fires", {
   timeout: 300000,
 }, async t => {
-  // A food-only setup occupation keeps the family fed through the harvests
-  // on the way to a late round without touching wood/clay measurements.
-  // Playing E120 second at Lessons costs 1 food (never wood/clay).
-  const setup = setupOccupation("E2E_SETUP_E120", {food: 30});
+  // B007 is a real minor improvement with no cost or prerequisite.  With no
+  // major improvements its on-play effect grants exactly 2 food and no
+  // wood/clay.  Day Laborer/Fishing then fund the ordinary harvest feeding on
+  // the way to the late round; there is no injected setup resource grant.
   const ctx = await start(t, {
     players: 2,
-    cardIds: [CARD_ID, "E2E_SETUP_E120"],
-    definitions: {E2E_SETUP_E120: setup},
+    cardIds: [CARD_ID, "B007"],
   });
   const {api, errors} = ctx;
-  let view = await driveUntil(api, ctx.view, v => lessonsReady(v, () => true), quietPick);
-  const foodBeforeSetup = owner(view).supply.food;
-  view = await playOccupation(ctx, "E2E_SETUP_E120");
-  assert.equal(owner(view).supply.food, foodBeforeSetup + 30,
-    "the setup occupation grants its food through the Lessons path");
+  let view = await driveUntil(api, ctx.view,
+    v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
+      v.public.workers_placed[0] === 0 && !v.decision && !v.harvest && v.hand.includes("B007"),
+    quietPick);
+  const foodBeforeB007 = owner(view).supply.food;
+  view = await playMinor(ctx, "B007");
+  assert.equal(owner(view).supply.food, foodBeforeB007 + 2,
+    "B007 grants its printed 2 food through the normal minor-improvement path");
 
   view = await driveUntil(api, view,
-    v => lessonsReady(v, current => current.public.round >= 10), quietPick);
+    v => lessonsReady(v, current => current.public.round >= 10), foodPick, 600);
   const playRound = view.public.round;
   assert.ok(playRound >= 10 && playRound <= 13,
     `E120 is played late (round ${playRound}, still able to reach round 14)`);
@@ -198,7 +209,7 @@ test("E120: a late play discards rounds past 14, still collects round 14, and ne
   assertMarkers(view, expected);
 
   for (let index = 0; index < expected.length; index++) {
-    view = await collectDueRound(api, view, expected[index]);
+    view = await collectDueRound(api, view, expected[index], foodPick);
     assertMarkers(view, expected.slice(index + 1));
     if (index === 0) {
       view = await saveReloadChecked(ctx, view, expected.slice(index + 1));
