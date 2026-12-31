@@ -85,7 +85,8 @@ pub const fn space_accum_kind(space: Space) -> Option<SpaceAccumKind> {
         | Space::AlchemistsLab
         | Space::Collector
         | Space::ForestOwner
-        | Space::TreeInspector => None,
+        | Space::TreeInspector
+        | Space::ElderBaker => None,
     }
 }
 
@@ -152,6 +153,7 @@ pub const fn canonical_space_id(space: Space) -> &'static str {
         Space::ForestOwner => "forest_owner",
         Space::Collector => "collector",
         Space::TreeInspector => "tree_inspector",
+        Space::ElderBaker => "elder_baker",
     }
 }
 
@@ -201,6 +203,7 @@ pub fn parse_canonical_space_id(id: &str) -> Option<Space> {
         "forest_owner" => Some(Space::ForestOwner),
         "collector" => Some(Space::Collector),
         "tree_inspector" => Some(Space::TreeInspector),
+        "elder_baker" => Some(Space::ElderBaker),
         _ => None,
     }
 }
@@ -249,6 +252,7 @@ pub const ALL_SPACES: &[Space] = &[
     Space::ForestOwner,
     Space::Collector,
     Space::TreeInspector,
+    Space::ElderBaker,
 ];
 
 /// Current accumulated stock sitting on `space` (transparently handles both
