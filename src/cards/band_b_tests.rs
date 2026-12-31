@@ -4135,7 +4135,6 @@ mod b092_little_stick_knitter_tests {
     }
 
     #[test]
-    #[ignore = "temporary bisect: paired newborn-feeding delta"]
     fn b092_canonical_newborn_is_fed_at_the_round_7_harvest() {
         let mut game = b092_harvest_close_setup(true);
         game.apply(sheep_market_action(&game))
