@@ -160,7 +160,11 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
   - `/api/new` を先頭で呼ばず、共有サーバーの状態に依存して始まるファイル（`draft.test.cjs`・`draft-verified.test.cjs`・`a162-shared-space.test.cjs`・`d130-room-wood-payment.test.cjs`・`returning-home-web.test.cjs`）がテスト冒頭で `resetSession()` を呼ぶようにした。それ以外のファイルは `findSeed` / `prepare()` / `#new` ボタンなど既に先頭でセッションを作り直している。
   - `tests/e2e/session-isolation.test.cjs` を追加。保留中の決定を残したセッションで `/api/draft/new` が 400 になることと、`resetSession()` 後は成功することを固定する。
 - 規約: 新しい E2E テストファイルは、実行順に関係なく独立して動くよう、最初の状態依存操作より前にセッションを初期化する（`/api/new`、`prepare()`、`findSeed`、または `resetSession()`）。worker 内のファイル順に依存するテストを追加しない。
-- 検証（順序を変えた実行）: 下記「計測ログ」の 2026-12-31 エントリを参照。
+- 検証（順序を変えた実行、一時ブランチで実施し、検証後にブランチ削除。PR #4595）:
+  - 共有サーバーで「保留中の決定を残すファイル → draft ファイル」の順に流す一時ワークフローを用意した。`node --test` は引数の順ではなくパス昇順でファイルを実行するため、汚染役のファイル名を `aaa-polluter.test.cjs` にして draft より前に置き、`--test-concurrency=1 --test-isolation=none` で同一サーバー・同一プロセスで実行した。
+  - before（main `94ddfbdc0`、run 52936154873）: `draft-verified.test.cjs` が `the draft/new request succeeded` で失敗し、`draft.test.cjs` も失敗（14 件中 13 件失敗）。
+  - after（本 PR HEAD、run 52936170065）: `session-isolation.test.cjs` を含む 15 件すべて成功。
+  - 通常の `web-e2e.yml`（PR HEAD）も成功。
 
 ## Browser UI E2E の shard 分割（2026-12-30）
 
