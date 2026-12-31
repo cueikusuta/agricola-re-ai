@@ -8326,12 +8326,13 @@ impl Session {
         let pre_field_plan_cards = (human_work
             && (work.plays_minor_card("C054")
                 || work.plays_minor_card("C063")
-                || work.plays_minor_card("E073")))
+                || work.plays_minor_card("E073")
+                || work.plays_minor_card("E058")))
             || work.pre_field_owner(&self.game).is_some_and(|owner| {
                 owner
                     .played_cards
                     .iter()
-                    .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073"))
+                    .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073" | "E058"))
             });
         if might_offer || (field_bonus_offer && !pre_field_plan_cards) {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
@@ -9895,6 +9896,13 @@ impl Session {
                 if !stage.b165_fields.is_empty() {
                     view["b165_fields"] = json!(stage.b165_fields);
                 }
+                if phase == "breeding" && stage.staged.pending().is_some_and(|pending| {
+                    matches!(&pending.continuation,
+                        crate::pending::Continuation::HarvestReplan(replan)
+                        if replan.e058_skips_breeding(0))
+                }) {
+                    view["e058_skipped"] = json!(true);
+                }
                 view
             }),
             Some(PendingHarvest::Feeding(action)) => {
@@ -9923,6 +9931,9 @@ impl Session {
                 } else {
                     Vec::new()
                 };
+                let e058_available = projected.card_set.definition("E058").is_some()
+                    && owner.played_cards.iter().any(|id| id == "E058")
+                    && !owner.c108_next_harvest_skip.armed;
                 let pre_harvest = projected.public.clone();
                 let preview = if action.b165_fields().is_empty() {
                     projected
@@ -9950,6 +9961,9 @@ impl Session {
                 }
                 if !e073_fields.is_empty() {
                     view["e073_fields"] = json!(e073_fields);
+                }
+                if e058_available {
+                    view["e058_skip_available"] = json!(true);
                 }
                 if !action.b165_fields().is_empty() {
                     view["b165_fields"] = json!(action.b165_fields());
@@ -10022,6 +10036,7 @@ impl Session {
             Some(PendingHarvest::Breeding(action, feeding)) => json!({
                 "phase": "breeding",
                 "preview": action.preview(&self.game, Some(feeding)).expect("validated plans"),
+                "e058_skipped": feeding.first().is_some_and(|plan| plan.e058_skip_field_and_breeding),
             }),
             Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => json!({
                 "phase": "breeding",
@@ -10540,6 +10555,7 @@ impl Session {
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
+            _ if harvest["e058_skipped"] == true => Value::Null,
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => {
                 web_breeding_hints(&stage.staged.public.players[0])
             }
@@ -13056,12 +13072,13 @@ impl Session {
                 let pre_field_plan_cards = (human_work
                     && (action.plays_minor_card("C054")
                         || action.plays_minor_card("C063")
-                        || action.plays_minor_card("E073")))
+                        || action.plays_minor_card("E073")
+                        || action.plays_minor_card("E058")))
                     || action.pre_field_owner(&next.game).is_some_and(|owner| {
                         owner
                             .played_cards
                             .iter()
-                            .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073"))
+                            .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073" | "E058"))
                     });
                 if field_bonus_offer && pre_field_plan_cards {
                     if let Some(staged) = next.replay_final_work_to_card_offer_with_feeding(
@@ -13083,7 +13100,10 @@ impl Session {
                     }
                 }
                 let action = action.into_base();
-                next.pending = Some(match breeding_buy_stage_offer(&next.game, &preview) {
+                let buy_offer = (!plans[0].e058_skip_field_and_breeding)
+                    .then(|| breeding_buy_stage_offer(&next.game, &preview))
+                    .flatten();
+                next.pending = Some(match buy_offer {
                     Some((card_id, cost, gain_good, gain_amount)) => PendingHarvest::BreedingBuy {
                         work: action,
                         feeding: plans,
@@ -13273,21 +13293,21 @@ impl Session {
         Ok(())
     }
 
-    /// E073 uses the existing early full-plan path. Once submitted, the
-    /// chosen field (including a decline) and other pre-field choices are
-    /// frozen together; never reopen E112/B165 against that staged receipt.
-    fn e073_field_plan_frozen(stage: &CubeCutterHarvest) -> bool {
+    /// E073/E058 use the existing early full-plan path. Once submitted,
+    /// their pre-field decisions (including declines) are frozen together;
+    /// never reopen E112/B165 against that staged receipt.
+    fn early_field_plan_frozen(stage: &CubeCutterHarvest) -> bool {
         stage.feeding.is_some()
             && stage.staged.public.players[0]
                 .played_cards
                 .iter()
-                .any(|id| id == "E073")
+                .any(|id| matches!(id.as_str(), "E073" | "E058"))
     }
 
     /// A C098 stage has already projected the fields. For ordinary work,
     /// recompute the pre-field board before accepting an E112 selection.
     fn cube_cutter_e112_fields(&self, stage: &CubeCutterHarvest) -> Result<Vec<usize>, String> {
-        if Self::e073_field_plan_frozen(stage)
+        if Self::early_field_plan_frozen(stage)
             || !matches!(stage.work, HarvestWork::Ordinary(_))
             || !CubeCutterHarvest::is_offer(&stage.staged)
             || !self.game.public.players[0]
@@ -13306,7 +13326,7 @@ impl Session {
     }
 
     fn cube_cutter_b165_fields(&self, stage: &CubeCutterHarvest) -> Result<Vec<usize>, String> {
-        if Self::e073_field_plan_frozen(stage)
+        if Self::early_field_plan_frozen(stage)
             || !CubeCutterHarvest::is_offer(&stage.staged)
             || matches!(stage.work, HarvestWork::NightSchool(_))
         {
@@ -13374,8 +13394,9 @@ impl Session {
                     Some(raw) => serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?,
                     None => stage.b165_fields.clone(),
                 };
-                if Self::e073_field_plan_frozen(&stage)
-                    && (input.get("e073_full_harvest_field").is_some()
+                if Self::early_field_plan_frozen(&stage)
+                    && (input.get("e058_skip_field_and_breeding").is_some()
+                        || input.get("e073_full_harvest_field").is_some()
                         || input.get("e112_leave_crop_fields").is_some()
                         || input.get("b165_grain_fields").is_some())
                 {
