@@ -23006,14 +23006,14 @@ fn a132_web_real_owner_choice_before_manual_harvest() {
         );
         assert_eq!(
             projected.players[3].supply.get(Good::Grain),
-            actor_grain + u32::from(accept) - 1,
-            "the actor spends one seed after receiving the optional grain"
+            actor_grain + u32::from(accept),
+            "the actor spends one seed and the projection harvests one grain from the sown field"
         );
         assert_eq!(
             projected.players[3].farm[2].tile,
             Tile::Field {
                 crop: Some(Crop::Grain),
-                remaining: 3
+                remaining: 2
             }
         );
         branch
