@@ -56,7 +56,7 @@ function qualifyingAction(view, qualifying) {
 test("B161: Weakling pays 1 vegetable once per own placement that uses no 5+ accumulation space", {
   timeout: 360000,
 }, async t => {
-  const setup = setupOccupation("E2E_SETUP_B161", {food: 40});
+  const setup = setupOccupation("E2E_SETUP_B161", {food: 24});
   const ctx = await start(t, {
     players: 4,
     cardIds: ["B161", "E2E_SETUP_B161"],
