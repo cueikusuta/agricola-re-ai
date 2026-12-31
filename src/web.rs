@@ -88,6 +88,20 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
             }
         }
     }
+    // E091's geometry is available before feeding; final affordability and
+    // actual use of Joinery are validated by the feeding executor.
+    if player.played_cards.iter().any(|id| id == "E091")
+        && !player.c108_next_harvest_skip.armed
+        && player.improvements.contains(&Improvement::Joinery)
+    {
+        let mut quote = player.clone();
+        quote.supply.food = quote.field_tile_food_cost_per_tile;
+        let sites = crate::sow_hooks::valid_plow_sites_for_player(&quote);
+        if !sites.is_empty() {
+            view["e091_plow_sites"] = json!(sites);
+            view["e091_plow_food_cost"] = json!(1 + player.field_tile_food_cost_per_tile);
+        }
+    }
     // D084 飼料ペレット (Feed Pellets): each feeding phase the owner may
     // turn 1 vegetable into 1 animal of an already-owned type that can be
     // placed. Only the legal animal types are offered.
