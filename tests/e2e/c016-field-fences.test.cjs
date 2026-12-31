@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 // Checked-in saves keep the browser gate free of a Rust test-profile build.
 // Regenerate with AGRICOLA_C016_FIXTURE_DIR=<dir> cargo test --lib c016_web_live_offer_can_decline_or_build_and_replay
@@ -63,9 +63,7 @@ async function harvest(page, view) {
 }
 
 test("C016: choose or decline immediate field-adjacent fencing in Chromium", async t => {
-  const browser = await chromium.launch({
-    ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
 
   for (const final of [false, true]) for (const accepted of [false, true]) {

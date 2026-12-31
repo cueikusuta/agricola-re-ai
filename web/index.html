@@ -556,7 +556,7 @@ footer{font-size:10px;padding:0 4px}
 <button class="primary" type="submit" id="confirm">確定</button><button type="button" id="actionPreview" aria-label="実行可否を確認" hidden>事前確認</button><button type="button" id="cancel">戻る</button></div></div></form></dialog>
 <script>
 "use strict";
-const names={forest_clay_gap:"森の監督者（森林と粘土坑の間）",forest:"森林",clay_pit:"粘土坑",reed_bank:"葦",fishing:"漁",day_laborer:"日雇い",grain_seeds:"穀物",farmland:"畑",farm_expansion:"部屋・厩",meeting_place:"スタート",major_improvement:"改善",fencing:"柵",grain_utilization:"種まき・パン",sheep_market:"羊",family_growth_with_room:"家族を増やす",house_redevelopment:"改築",western_quarry:"採石場",vegetable_seeds:"野菜",pig_market:"猪",cattle_market:"牛",eastern_quarry:"採石場2",family_growth_no_room:"家族増員",cultivation:"耕作",farm_redevelopment:"改築・柵",copse:"林",resource_market:"資材市場",animal_market:"家畜市場",modest_family_growth:"追加家族増員",grove:"林地",hollow:"粘土の採取",traveling_players:"旅芸人",lessons:"職業",extra_lessons:"職業（追加）",pioneering_spirit:"開拓者の魂（D023・自分だけ）",forest_owner:"森林所有者（C162）",hardworking_man:"稼ぎ頭（D127・自分だけ）",tree_inspector:"樹木検査人（D116・自分だけ）"};
+const names={forest_clay_gap:"森の監督者（森林と粘土坑の間）",forest:"森林",clay_pit:"粘土坑",reed_bank:"葦",fishing:"漁",day_laborer:"日雇い",grain_seeds:"穀物",farmland:"畑",farm_expansion:"部屋・厩",meeting_place:"スタート",major_improvement:"改善",fencing:"柵",grain_utilization:"種まき・パン",sheep_market:"羊",family_growth_with_room:"家族を増やす",house_redevelopment:"改築",western_quarry:"採石場",vegetable_seeds:"野菜",pig_market:"猪",cattle_market:"牛",eastern_quarry:"採石場2",family_growth_no_room:"家族増員",cultivation:"耕作",farm_redevelopment:"改築・柵",copse:"林",resource_market:"資材市場",animal_market:"家畜市場",modest_family_growth:"追加家族増員",grove:"林地",hollow:"粘土の採取",traveling_players:"旅芸人",lessons:"職業",extra_lessons:"職業（追加）",pioneering_spirit:"開拓者の魂（D023・自分だけ）",forest_owner:"森林所有者（C162）",hardworking_man:"稼ぎ頭（D127・自分だけ）",tree_inspector:"樹木検査人（D116・自分だけ）",alchemists_lab:"錬金術師の研究室（E081）",elder_baker:"パン職人の長老（E161・自分だけ）"};
 const goods={wood:"木",clay:"粘土",reed:"葦",stone:"石",food:"食料",grain:"麦",vegetable:"野菜"};
 const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
@@ -1659,6 +1659,16 @@ if(decision.type==="sow_one_field"){
   }
  }else if(decision.type==="e106_emergency_seller"){
   renderE106EmergencySeller(decision,$("actions"));
+ }else if(decision.type==="e146_printed_cost_gain"){
+  const improvement=improvements[String(decision.improvement).toLowerCase()]||cardLabel(decision.improvement);
+  const gainText=decision.gains.map(([good,amount])=>(goods[good]||good)+amount).join("・");
+  $("notice").textContent="転売人："+improvement+"の印刷コストを共通のストックから得ますか？("+gainText+")";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.id=confirmed?"e146Accept":"e146Decline";
+   b.textContent=confirmed?gainText+"を得る":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e146_accept:confirmed});
+   $("actions").append(b);
+  }
  }else if(decision.type==="c138_day_laborer_choice"){
   renderC138DayLaborerChoice(decision,$("actions"));
  }else if(decision.type==="a156_buyer"){
@@ -3014,7 +3024,7 @@ if(hints.swagman&&["farm_expansion","grain_seeds"].includes(space)){
  buildWorkFields(hints);
  return;
 }
-const none=["forest_clay_gap","forest","clay_pit","reed_bank","fishing","grain_seeds","vegetable_seeds","western_quarry","eastern_quarry","copse","grove","hollow","traveling_players","family_growth_no_room","forest_owner","tree_inspector"];
+const none=["forest_clay_gap","forest","clay_pit","reed_bank","fishing","grain_seeds","vegetable_seeds","western_quarry","eastern_quarry","copse","grove","hollow","traveling_players","family_growth_no_room","forest_owner","tree_inspector","alchemists_lab","elder_baker"];
 if(none.includes(space)){add("追加の指定はありません","nothing","text","None").disabled=true;return;}
 switch(space){
 case "collector":if(mode==="work")collectorFields();else add("追加の指定はありません","nothing","text","None").disabled=true;break;
@@ -3129,6 +3139,16 @@ case "lessons":case "extra_lessons":{
  const e145Double=select("成金で倍にする資材","e145Double",[["0","粘土（レンガ）"],["1","葦"]],"0");
  const e145Update=()=>{e145Double.parentElement.style.display=(occupation.value==="E145"&&state.public.round<=7)?"":"none";};
  occupation.addEventListener("change",e145Update);e145Update();
+ // E125 requires an explicit building resource from its real definition.
+ const e125Gain=select("遅れてきた旅人：得る建築資材","e125Gain",[["","選んでください"]],"");
+ const e125Update=()=>{
+  const show=occupation.value==="E125";
+  e125Gain.parentElement.style.display=show?"":"none";
+  const options=state.card_definitions.find(c=>c.id==="E125")?.effects?.find(e=>e.OnPlayChoiceGain)?.OnPlayChoiceGain.options??[];
+  e125Gain.replaceChildren(new Option("選んでください",""),...options.map((o,i)=>new Option((goods[o.good]??o.good)+o.amount,String(i))));
+  e125Gain.value="";
+ };
+ occupation.addEventListener("change",e125Update);e125Update();
  const player=state.public.players[0];
  if((player?.played_cards??[]).includes("E060")){
   const fee=occupationFeeFor(space,player);
@@ -3364,6 +3384,8 @@ if(showingA020(space)){
 switch(space){
 case "collector":return mode==="work"?collectorDetail():"None";
 case "forest_owner":return "None";
+case "alchemists_lab":return "None";
+case "elder_baker":return "None";
 case "tree_inspector":return "None";
 case "hardworking_man":{
  const rooms=cells("hwRooms");const improvement=val("hwBuy")||null;
@@ -3420,6 +3442,11 @@ case "lessons":case "extra_lessons":{
   const picker=$("e145Double");
   if(!picker)throw Error("成金で倍にする資材を選んでください。");
   return {PlayOccupationChoice:{card_id,option:Number(picker.value)}};
+ }
+ if(card_id==="E125"){
+  const choice=$("e125Gain")?.value;
+  if(choice===undefined||choice==="")throw Error("遅れてきた旅人で得る建築資材を選んでください。");
+  return {PlayOccupationChoice:{card_id,option:Number(choice)}};
  }
  return {PlayOccupation:{card_id}};
 }
@@ -3773,12 +3800,13 @@ function sourceField(){
 select("動物の場所","sourceType",[["Pet","家"],["Pasture","牧場"],["Stable","厩"]]);add("牧場ID / 厩マス（家なら不要）","sourceIndex","number",0);
 }
 function arrangePlayer(){return ((state.harvest?.preview||state.public)?.players?.[0])||{};}
-function arrangeFields(){add("各牧場の家畜（例：0:猪:2;1:なし:0）","arrPastures","text","","全牧場を列挙する");add("厩の家畜（例：3:羊,6:猪）","arrStables","text");select("家に置く1匹","arrPet",[["none","なし"]].concat(Object.entries(animals)));for(const holding of (arrangePlayer().card_animal_holdings||[])){add(cardLabel(holding.card_id)+" のカード上の家畜（例：羊,猪 / 空欄で全て降ろす）","arrCard_"+holding.card_id,"text",(holding.animals||[]).join(","));}}
+function arrangeFields(){add("各牧場の家畜（例：0:猪:2;1:なし:0）","arrPastures","text","","全牧場を列挙する");add("厩の家畜（例：3:羊,6:猪）","arrStables","text");add("厩の増強分（2頭目以降の頭数。例：3:2 は3番の厩に+2頭）","arrStableExtras","text","","C089 などの増強された柵なし厩は1頭＋この頭数まで入ります。空欄なら各厩1頭");select("家に置く1匹","arrPet",[["none","なし"]].concat(Object.entries(animals)));for(const holding of (arrangePlayer().card_animal_holdings||[])){add(cardLabel(holding.card_id)+" のカード上の家畜（例：羊,猪 / 空欄で全て降ろす）","arrCard_"+holding.card_id,"text",(holding.animals||[]).join(","));}}
 function getArrangement(){
 const pasture=val("arrPastures").split(";").map(x=>x.trim()).filter(Boolean).map(x=>{const [id,animal,quantity]=x.split(":");return [Number(id),animal==="none"||animal==="なし"?null:animalId(animal),Number(quantity)];});
 const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(animal)]);
+const stable_extras=pairs("arrStableExtras").map(([cell,count])=>[Number(cell),Number(count)]).filter(([,count])=>count>0);
 const cards=(arrangePlayer().card_animal_holdings||[]).map(holding=>{const field=$("arrCard_"+holding.card_id);const list=field?String(field.value||"").split(/[,\s、]+/).map(x=>x.trim()).filter(Boolean).map(animalId):(holding.animals||[]);return {card_id:holding.card_id,animals:list};});
-return {pasture,stables,pet:val("arrPet")==="none"?null:val("arrPet"),cards};}
+return {pasture,stables,stable_extras,pet:val("arrPet")==="none"?null:val("arrPet"),cards};}
 function openFree(){
 openEditor("任意の操作","ワーカーを使わない操作です。","free",null);
 const fh=state.free_action_hints;if(fh){const p=document.createElement("p");p.className="minor";const crops=fh.convertible_crops.filter(x=>x[1]>0).map(x=>goods[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));const cook=fh.cookable_animals.map(x=>animals[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));p.textContent="通常のフリーアクションで変換可能: "+(crops.concat(cook).join("、")||"なし")+"（工房加工は収穫時の給餌で指定します）";$("fields").append(p);}

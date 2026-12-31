@@ -5,10 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
-const chromeBin = process.env.AGRICOLA_CHROME_BIN;
 function posted(page, endpoint) {
   return page.waitForResponse(r =>
     new URL(r.url()).pathname === endpoint && r.request().method() === "POST");
@@ -115,25 +114,24 @@ async function checkPrice(select, material, reed, ordinary) {
 }
 
 test("B145: choose how to pay for each room or renovation", async t => {
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
-    headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
+  const page = await browser.newPage({locale: "ja-JP", viewport: {width: 440, height: 780}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  let booted = false;
   const run = async (name, id, fn) => t.test(name, async () => {
-    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 440, height: 780}});
-    page.setDefaultTimeout(8000);
-    const errors = [];
-    page.on("pageerror", e => errors.push(String(e)));
-    try {
+    errors.length = 0;
+    if (!booted) {
       await page.goto(baseUrl);
-      const state = await load(page, fixture(id));
-      assert.ok(state.public.players[0].played_cards.includes("B145"));
-      await fn(page, state, await save(page));
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
+      booted = true;
     }
+    const state = await load(page, fixture(id));
+    assert.ok(state.public.players[0].played_cards.includes("B145"));
+    await fn(page, state, await save(page));
+    assert.deepEqual(errors, []);
   });
 
   for (const [saveId, sites, mode, expected] of [

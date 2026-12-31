@@ -35,10 +35,17 @@ async function openBrowser(t, {deferLoad = false} = {}) {
 }
 
 function client(page) {
+  let dirty = true;
+  const postRequest = page.request.post.bind(page.request);
+  page.request.post = (...args) => {
+    dirty = true;
+    return postRequest(...args);
+  };
   async function api(path, data) {
     const response = await page.request.post(new URL(path, base).href, {data});
     const text = await response.text();
     assert.equal(response.ok(), true, `${path}: ${text}`);
+    dirty = true;
     return JSON.parse(text);
   }
   async function uiPost(path, act) {
@@ -47,6 +54,10 @@ function client(page) {
       act(),
     ]);
     const text = await response.text();
+    if (response.ok()) {
+      await page.waitForFunction(() => typeof busy === "undefined" || !busy).catch(() => {});
+      dirty = false;
+    }
     return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};
   }
   async function openSpace(space) {
@@ -60,9 +71,15 @@ function client(page) {
     await tile.click();
   }
   async function reload() {
-    if (page.url() === "about:blank") await page.goto(base);
-    else await page.reload();
+    if (page.url() === "about:blank") {
+      await page.goto(base);
+    } else if (dirty) {
+      await page.reload();
+    } else {
+      return;
+    }
     await page.waitForFunction(() => !!state && !busy);
+    dirty = false;
   }
   return {api, uiPost, openSpace, reload};
 }

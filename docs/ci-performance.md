@@ -416,3 +416,12 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - `split` の内訳例（[run 52878736583](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52878736583)）: unit ビルド78秒 + 実行111秒 = 206秒、integration ビルド146秒 + 実行66秒 = 226秒、benchmark 193秒、lint 78秒。`#4543` の lint 並列化後は integration が critical path。
 - したがって `choose_build_mode` は空きスロット不足や API エラーで `single` に落とさず、常に `split`（十分な余裕があれば `split3`）を選ぶ。`single` は `CI_ALLOW_SPLIT_BUILD=false` の明示時のみ。
 - 期待効果: 混雑時に `single` を引いた約6割の PR run で critical path が約625秒 → 約330〜430秒、ランナー時間も run あたり約3分減。`split` 選択率が上がるため同時実行ジョブ数は増えるが、`single` の長時間占有が減る。
+
+## 2026-12-31: E2E 上位スローテストの 1 テストあたりコスト削減（#4576）
+
+- 計測: 最新 main の web-e2e 2 run（52892470368 / 52891363388、head `12c23399e` / `dc8dae325`）と、PR #4576 の run 52895061795（head `a4ec54a85`）の node --test 出力から集計。
+- 対象テスト時間合計（4 shard・16 worker の全テスト duration 合算）: 3789.8s / 3734.6s（平均 3762.2s）→ **3122.0s（−640.2s、−17.0%）**。
+- 4 shard の E2E worker wall 合算: 16.9 分 / 16.6 分 → **14.0 分（−2.75 分、約 −16%）**。ランナー時間換算でも約 2.8 分/run の削減。
+- 主な短縮（2 run 平均 → PR run）: A016 39.3→31.5s、A020 34.9→28.8s、C098 29.6→24.1s、C020 18.5→12.0s、A139 21.1→16.6s、D136 16.6→10.1s、D094 15.7→11.0s、D132 12.4→8.0s、E135 11.0→4.7s、A008 9.9→3.1s、D031 13.1→6.5s。
+- B145 は 59.0→58.4s、E018 は 29.2→43.1s だった（ランナー負荷の分散が大きく、両者とも変更による有意な差は確認できない）。
+- 変更: `tests/e2e/optional-choice-helpers.cjs` でサーバー状態の変化を追跡し、変化していない場合の重複 `reload()` を省略（`page.request.post` と `api()` は dirty、`uiPost` は synced として扱う）。`tests/e2e/support/browser.cjs` でワーカー共有 Chromium への接続を共通化し、上位の直接起動テストへ適用。B145/A016/A020/C098/A139/C020 はサブテスト間で 1 ページを再利用。アサーションと保存/再読込検証は不変。

@@ -120,6 +120,58 @@ pub(super) fn c138_answer(
     })
 }
 
+/// E146 転売人: expose the frozen printed-cost components to the Web client.
+/// The engine has already consumed the once-per-game use when this decision
+/// is created, so accepting and declining are both explicit, final answers.
+pub(super) fn e146_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::AfterImprovementPrintedCostGain {
+        source_card,
+        improvement,
+        gains,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "E146"
+        || gains.is_empty()
+        || pending.context.get("type").and_then(Value::as_str)
+            != Some("after_improvement_printed_cost_gain")
+    {
+        return None;
+    }
+    Some(json!({
+        "type": "e146_printed_cost_gain",
+        "decision_id": id,
+        "player": 0,
+        "source_card": source_card,
+        "improvement": improvement,
+        "gains": gains,
+    }))
+}
+
+pub(super) fn e146_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    let wrong_offer = "現在の転売人の選択ではありません。";
+    check_construction_id(input, id).map_err(|_| wrong_offer.to_string())?;
+    if !input
+        .as_object()
+        .is_some_and(|fields| fields.len() == 2 && fields.contains_key("e146_accept"))
+    {
+        return Err(wrong_offer.into());
+    }
+    e146_offer(pending, id).ok_or(wrong_offer)?;
+    let confirmed = input["e146_accept"]
+        .as_bool()
+        .ok_or("印刷コストを得るか辞退してください。")?;
+    Ok(PendingResolution::AfterImprovementPrintedCostGain { confirmed })
+}
+
 pub(super) fn e082_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_e082_exchange_offer() {
         return None;
