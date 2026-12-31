@@ -442,7 +442,10 @@ fn a090_organic_stone_house_offer_replays_through_canonical_load_json() {
         .expect("canonical replay accepts the chosen cell");
     assert_eq!(loaded.public.players[0].supply.food, food_before - 1);
     assert_eq!(loaded.public.players[0].fields(), 1);
-    assert!(matches!(loaded.public.players[0].farm[chosen].tile, Tile::Field { .. }));
+    assert!(matches!(
+        loaded.public.players[0].farm[chosen].tile,
+        Tile::Field { .. }
+    ));
     assert_eq!(loaded.public.players[1].supply, other_before.supply);
     assert_eq!(loaded.public.players[1].fields(), other_before.fields());
     assert!(loaded.pending().is_none());
