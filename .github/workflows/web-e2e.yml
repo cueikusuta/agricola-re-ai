@@ -103,14 +103,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: web-e2e
+          shared-key: web-e2e-release
       - name: Build local web server
-        run: cargo build --locked
+        run: cargo build --locked --release --bin agricola-re-ai
       - name: Share the built server with the E2E shards
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+          path: target/release/agricola-re-ai
+          key: web-e2e-release-server-v1-${{ runner.os }}-${{ github.sha }}
 
   browser-ui:
     needs: [select, build-server]
@@ -142,16 +142,16 @@ jobs:
       - name: Restore the built server
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+          path: target/release/agricola-re-ai
+          key: web-e2e-release-server-v1-${{ runner.os }}-${{ github.sha }}
       - name: Make the downloaded server executable
-        run: chmod +x target/debug/agricola-re-ai
+        run: chmod +x target/release/agricola-re-ai
       - name: Launch server and wait for readiness
         id: server_start
         shell: bash
         run: |
           set -euo pipefail
-          ./target/debug/agricola-re-ai --web > /tmp/agricola-web.log 2>&1 &
+          ./target/release/agricola-re-ai --web > /tmp/agricola-web.log 2>&1 &
           for i in $(seq 1 80); do
             if curl -fsS http://127.0.0.1:8787/ > /dev/null; then
               exit 0
@@ -164,6 +164,7 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/${{ needs.select.outputs.shard_total }}
           E2E_TEST_FILES: ${{ needs.select.outputs.files }}
+          AGRICOLA_WEB_BIN: target/release/agricola-re-ai
         run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
