@@ -164,15 +164,26 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
-        // C011 動物園 (Wildlife Reserve): up to 1 sheep, 1 boar and 1 cattle.
-        holding(
-            "C011",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 2)],
-            1,
-            SlotKind::Mixed,
-            SlotCapacity::OnePerSpecies,
-        ),
+        // C011 動物園 (Wildlife Reserve): prerequisite 2 occupations; up to
+        // 1 sheep, 1 boar and 1 cattle on the card.
+        CardDefinition {
+            use_limit: None,
+            id: "C011".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Mixed,
+                    capacity: SlotCapacity::OnePerSpecies,
+                    unused_food_yield: false,
+                },
+            ],
+        },
         // C012 Cattle Farm: 1 cattle per pasture on the farm.
         holding(
             "C012",
@@ -484,5 +495,60 @@ mod animal_holding_card_tests {
         // Deterministic default: first option (wood).
         assert_eq!(player.supply.wood, 1);
         assert_eq!(player.supply.grain, 0);
+    }
+
+    #[test]
+    fn a086_interactive_play_offers_wood_or_grain_choice() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Good, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let set = card_set_for_game(2, true);
+        assert!(set.definition("A086").is_some());
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 0xA086,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "A086");
+        }
+        game.cards.undealt.retain(|id| id != "A086");
+        game.public.active_player = 0;
+        game.cards.hands[0].push("A086".into());
+        let wood_before = game.public.players[0].supply.wood;
+        let grain_before = game.public.players[0].supply.grain;
+        let result = game
+            .apply_with_decisions(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A086".into(),
+                },
+            })
+            .expect("A086 play starts");
+        let Transition::Paused(offer) = result else {
+            panic!("A086 must offer its choice, got {result:?}");
+        };
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &offer.kind
+        else {
+            panic!("expected ChooseGain, got {:?}", offer.kind);
+        };
+        assert_eq!(source_card, "A086");
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[1].good, Good::Grain);
+        game.resolve_pending_and_resume(PendingResolution::ChooseGain {
+            chosen: options[1].clone(),
+        })
+        .expect("choosing grain resolves");
+        let player = &game.public.players[0];
+        assert_eq!(player.supply.grain, grain_before + 1);
+        assert_eq!(player.supply.wood, wood_before);
     }
 }

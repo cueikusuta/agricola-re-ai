@@ -113,6 +113,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Gain 1 wood; after each work phase with more stone than clay in supply, gain 1 wood. Both halves are implemented: the on-play gain with OnPlayGain and the end-of-work-phase gain with the dedicated AfterWorkPhaseGainIfResourceGreaterThan variant fired for every player once the round's worker quota is filled (EventKind::WorkPhaseEnd); equal counts never fire (tests/b_ch01_remaining_effects.rs)."
   }
 }

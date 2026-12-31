@@ -111,6 +111,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. Printed points: 0. After Grain Seeds -> optional Bake Bread; after Vegetable Seeds -> optional Sow; Grain Utilization does not trigger. Player eligibility stays unknown for deck E (docs/bga-card-eligibility.md). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2638) and the ledger card_text. Implemented on the standalone GrantActionAfterSpace subset (Part of #2153 cut-out); bake-hook dispatch and granted-action pending unification remain open (Issue #714)."
   }
 }

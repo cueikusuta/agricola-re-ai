@@ -106,7 +106,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
+    "web_test_status": "not_run",
+    "simulator_test_status": "not_run",
     "notes": "At end of work phase in rounds 7 and 9, may renovate without placing a person; one building resource cheaper. Stays in played area."
   }
 }

@@ -123,6 +123,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-26",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP, played area. Half 1 is the on-play ChooseGain food placement (src/card_events::e022_food_on_card_decision, queued from engine::card_hooks and model::pending_resume::post_work, resolved in model::pending_resume into public.card_accumulations). Half 2 is the V10 Anytime tail variant AnytimeActionKind::SpendCardCounterForTemporaryWorker executed in engine/anytime.rs (discard 1 stored food -> work_quota + 1 plus a ReturnToSupply temporary worker). Sources: printed text, Revised Edition Compendium v4.1 (unofficial), BGA card wiki https://agricola.cloudfree.jp/?p=2731 (unofficial, updated 2024-10-10), BGA forum https://sl.boardgamearena.com/forum/viewtopic.php?p=256451 (platform-official) and the official BGA game help ban list. Spec-only gap: the BGA help list bans E022 in ranked play; the engine still deals it like other ban:strong cards."
   }
 }

@@ -293,27 +293,26 @@ pub fn accepts_state(
     if animals.len() as u32 > holding.capacity(player, definitions) {
         return false;
     }
+    // Rearrangement submits the complete final population. Check that
+    // population rather than the old contents: an empty SameSpecies slot
+    // must not accept a mixed list, and an atomic full-species swap is legal.
+    match holding.kind {
+        SlotKind::Specific(species) if animals.iter().any(|animal| *animal != species) => {
+            return false;
+        }
+        SlotKind::SameSpecies if animals.windows(2).any(|pair| pair[0] != pair[1]) => {
+            return false;
+        }
+        _ => {}
+    }
     for animal in animals {
         if let Some(cap) = holding.species_cap(*animal) {
             if animals.iter().filter(|a| *a == animal).count() as u32 > cap {
                 return false;
             }
         }
-        if !holding_kind_accepts(holding, *animal) {
-            return false;
-        }
     }
     true
-}
-
-fn holding_kind_accepts(holding: &CardAnimalHolding, animal: Animal) -> bool {
-    match holding.kind {
-        SlotKind::Specific(species) => animal == species,
-        SlotKind::SameSpecies => {
-            holding.animals.is_empty() || holding.animals.iter().all(|a| *a == animal)
-        }
-        SlotKind::Mixed => true,
-    }
 }
 
 /// Remove one animal from a holding space (cooking, discarding, rearrangement).
@@ -640,6 +639,36 @@ mod tests {
             quantity: 0,
         });
         assert_eq!(post_breeding_food(&player, &defs), 1);
+    }
+
+    #[test]
+    fn stockyard_final_population_is_homogeneous_and_accepts_a_complete_swap() {
+        let defs = definitions();
+        let mut player = holding_player("B012", SlotKind::SameSpecies, SlotCapacity::Fixed(3));
+        let empty = holding(&player, "B012").unwrap();
+        assert!(!accepts_state(
+            &player,
+            empty,
+            &[Animal::Sheep, Animal::Boar],
+            &defs,
+        ));
+        assert!(accepts_state(&player, empty, &[Animal::Sheep; 3], &defs,));
+        assert!(!accepts_state(&player, empty, &[Animal::Sheep; 4], &defs,));
+        place(&mut player, "B012", Animal::Sheep, &defs).unwrap();
+        let occupied = holding(&player, "B012").unwrap();
+        assert!(accepts_state(
+            &player,
+            occupied,
+            &[Animal::Boar, Animal::Boar],
+            &defs,
+        ));
+        assert!(!accepts_state(
+            &player,
+            occupied,
+            &[Animal::Boar, Animal::Sheep],
+            &defs,
+        ));
+        assert!(accepts_state(&player, occupied, &[], &defs));
     }
 
     #[test]

@@ -24,12 +24,15 @@ pub struct GardeningKnifeOutcome {
 }
 
 /// Returns the clockwise left neighbor index for `player` in a `player_count`-player game.
+///
+/// The seat comes from the canonical
+/// `post_play_destination::left_neighbor_seat`; this `usize`-returning
+/// wrapper keeps its historical fallbacks for the neighbour-less cases
+/// (an empty table yields seat 0, a solo/out-of-range seat yields the
+/// seat itself) so existing callers observe no change.
 pub fn left_neighbor(player: usize, player_count: usize) -> usize {
-    if player_count == 0 {
-        0
-    } else {
-        (player + 1) % player_count
-    }
+    crate::post_play_destination::left_neighbor_seat(player, player_count)
+        .unwrap_or(if player_count == 0 { 0 } else { player })
 }
 
 /// Resolves `A007` 園芸用ナイフ (Gardening Knife): grants 1 food per grain field and 1 grain per

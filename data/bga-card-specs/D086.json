@@ -115,6 +115,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. Prereq: none. Effect: 1 sheep on this card per occupation card in front of the owner that cannot itself hold animals. Resolved 2026-12-05: the dynamic count is now formally defined as SlotCapacity::PerOccupationWithoutHolding in src/card_animal_hold.rs (own occupations in front without an AnimalHolding effect), recomputed from live state; sheep on the card count as accommodated on the farm, and a shrinking count returns surplus sheep to the general supply immediately (deterministic default removes the most recently placed animal first). post_play 'played_area' confirmed for an occupation with an ongoing effect."
   }
 }
