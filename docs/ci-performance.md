@@ -504,3 +504,19 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
   | 52918017896 | B145+E018 分割 | 110 / 82 / 82 / 112 | 40s（shard 4） | 152s | 1299s |
 
 - 結論: run 間のランナー負荷差が大きく（worker duration 合計が 1171s〜1375s）、分割でファイル占有は下がるが 4 shard の割り当てはファイル数増加でずれるため critical path の改善は保証されない。A020 分割後の run は負荷 +17% の時間帯で、正規化しても最長列は改善しなかった。次のレバーは (1) 実測 duration に基づく shard/worker 割り当て（`scripts/run-web-e2e-workers.cjs` と選択スクリプト）、(2) Full Game を shard と直列にせず専用ジョブで並列実行、の 2 つで、いずれも実測つきの承認が必要。
+
+## 2026-12-31: E2E の shard/worker 割り当てを実測 duration ベースに（AGRI-139 / #4592）
+
+- 変更: `scripts/run-web-e2e-workers.cjs` の round-robin 割り当て（shard は `index % 4`、worker は `index % workers`）を、ファイルごとの実測 duration に基づく貪欲法（LPT: 長いものから最小負荷の bin へ）に置き換えた。shard 分割のあと、各 shard 内を worker へ同様に分割する。
+  - duration テーブルは `scripts/e2e-durations.json` に置き、実行時に読む（CI API 依存なし、決定論的、追加レイテンシなし）。未知ファイルはテーブルの中央値、テーブルが読めない場合は既定値 1500ms。全ファイルが同値なら LPT は従来の round-robin と同じ割り当てに退化する。
+  - full suite（`E2E_TEST_FILES` 未指定）では Full Game が shard 4 で走るため、shard 4 の初期負荷に 38s を加算してテスト量を減らす。selected 実行（1 shard）でも worker 分割には LPT が効く。
+  - `scripts/e2e-duration-reporter.cjs` が各 worker のファイル別テスト duration を `# e2e-file-durations {...}` の 1 行 JSON として出力し、`scripts/update-e2e-durations.cjs --run <run-id>...` が複数 run のログからファイルごとの中央値を `scripts/e2e-durations.json` に書き戻す。テーブルは 2026-12-31 に run 52923295786 / 52924516844 / 52925658097 の 3 run 中央値で生成（764 ファイル）。
+  - worker 内のファイル実行順は従来と同じパス順（アルファベット順）に固定した。実行順を duration 順にすると、`web-view-missing-batch.test.cjs` の todo テストが共有サーバーに pending decision を残し、直後に走る `draft-verified.test.cjs` の `/api/draft/new` が 400 になる既存のファイル間状態依存が顕在化したため（2 run 連続で再現）。テスト間の分離は別課題。
+- モデル予測（3 run 中央値テーブル、4 shard × 4 worker、Full Game 38s on shard 4）: 最長列 164s → 129.7s（−21%）。shard 別テスト合計 361/410/382/427s → 405/404/404/366s、worker 最大負荷 102/137/123/126s → 101/101/101/92s。
+- 実測 before（run 52923295786、テーブルなし＝round-robin 相当 + Full Game 補正）→ after（run 52927391298、テーブルあり、全チェック成功）:
+  - Playwright step 時間（shard 1/2/3/4）: 123 / 104 / 142 / 102s → **95 / 89 / 97 / 87s**。
+  - Full Game: 42s → 36s。shard の最長列（Playwright + Full Game）: 144s（shard 3）→ **123s**（shard 4: 87+36、−15%）。
+  - 16 worker の wall 合計: 1545.8s → **1309.5s**（テスト duration 合計も 1532.4s → 1300.3s とランナー速度差を含む）。
+  - 同一 runner 上の worker 偏り（最遅 worker ÷ 平均 worker、shard ごと）: before 1.12 / 1.12 / 1.31 / 1.20 → after **1.02 / 1.05 / 1.02 / 1.05**。
+- 注意: shard は別々の GitHub-hosted runner で走るため、runner ごとの速度差（同 run 内で ±15% 程度）が shard 合計のばらつきに残る。duration テーブルは定期的に `node scripts/update-e2e-durations.cjs --run <id>` で更新する。ファイル構成が大きく変わったときは新しい full run のログから作り直す。
+- tests: `tests/test_e2e_schedule.py`（割り当ての網羅性、重いファイルの分散、worker バランス、Full Game 補正、テーブル未設定時の round-robin 互換、worker 内パス順、レポーター、更新スクリプト）。
