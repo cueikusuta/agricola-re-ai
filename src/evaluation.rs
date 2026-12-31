@@ -412,7 +412,9 @@ fn fence(
             for &cell in group {
                 if let Some(species) = p.farm[cell].stable_animal {
                     animal = Some(species);
-                    quantity += 1;
+                    quantity = quantity
+                        .checked_add(1)?
+                        .checked_add(p.farm[cell].stable_extra)?;
                 }
             }
             (animal, quantity)
@@ -1533,6 +1535,100 @@ mod projection_tests {
             let next = project_action(&obs, &action).unwrap().player;
             assert_eq!(next.supply.food, initial + expected_food, "{improvement:?}");
             assert_eq!(next.supply.grain, 0);
+        }
+    }
+
+    #[test]
+    fn c089_real_market_fence_projection_conserves_three_stable_animals() {
+        use crate::cards::card_set_for_game;
+
+        let set = card_set_for_game(2, true);
+        let mut game = (1..=2000)
+            .find_map(|seed| {
+                let game = Game::with_cards(
+                    Config {
+                        players: 2,
+                        seed,
+                        additional_action_space_enabled: true,
+                    },
+                    set.clone(),
+                )
+                .unwrap();
+                (game.public.start_player == 0 && game.cards.hands[0].iter().any(|id| id == "C089"))
+                    .then_some(game)
+            })
+            .expect("ordinary seeded deal with C089 at the starting seat");
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C089".into(),
+            },
+        );
+        let cell = game.public.players[0]
+            .farm
+            .iter()
+            .position(|cell| cell.stable)
+            .expect("C089's on-play paid stable");
+        assert!(game.public.players[0].c089_stable_master);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        // Let the ordinary sheep pile grow, without altering the round deck,
+        // player resources, card zones, or farm layout.
+        for round in 2..=5 {
+            assert_eq!(game.public.round, round);
+            work(&mut game, 0, Space::Forest, Detail::None);
+            work(&mut game, 1, Space::Fishing, Detail::None);
+            work(&mut game, 0, Space::DayLaborer, Detail::None);
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+        }
+        assert_eq!(game.public.round, 6);
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(sheep >= 3);
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
+        plan.to_stables = vec![cell, cell, cell];
+        work(&mut game, 0, Space::SheepMarket, Detail::Animals(plan));
+        let before = &game.public.players[0];
+        assert_eq!(before.farm[cell].stable_animal, Some(Animal::Sheep));
+        assert_eq!(before.farm[cell].stable_extra, 2);
+        assert_eq!(before.animal_count(Animal::Sheep), 3);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        let obs = game.observation(0).unwrap();
+        for detail in [
+            Detail::Fence {
+                pastures: vec![vec![cell]],
+            },
+            Detail::FenceDetailed {
+                pastures: vec![vec![cell]],
+                occupancy: vec![PastureOccupancy {
+                    animal: Some(Animal::Sheep),
+                    quantity: 3,
+                }],
+            },
+        ] {
+            let action = Action {
+                space: Space::Fencing,
+                detail,
+            };
+            let projected = project_action(&obs, &action).unwrap().player;
+            let mut actual = game.clone();
+            actual.apply(action).unwrap();
+            let owner = &actual.public.players[0];
+            assert_eq!(owner.animal_count(Animal::Sheep), 3);
+            assert_eq!(projected.animal_count(Animal::Sheep), 3);
+            assert_eq!(projected.pastures, owner.pastures);
+            assert_eq!(projected.farm[cell], owner.farm[cell]);
+            assert_eq!(projected.supply.wood, owner.supply.wood);
+            assert_eq!(owner.farm[cell].stable_animal, None);
+            assert_eq!(owner.farm[cell].stable_extra, 0);
+            let replay = Game::load_json(&actual.save_json().unwrap()).unwrap();
+            assert_eq!(replay.state_hash(), actual.state_hash());
         }
     }
 

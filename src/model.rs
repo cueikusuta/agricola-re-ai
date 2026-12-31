@@ -3347,6 +3347,20 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        // C143 uses the recorded entry round to gate its recurring purchase.
+        // This historical ledger is not part of the v5 player hash, so the
+        // live canonical save must agree with the replayed C143 entry round.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, replay)| {
+                saved.played_card_rounds.get("C143") != replay.played_card_rounds.get("C143")
+            })
+        {
+            return Err("saved C143 play round differs from logged action replay".into());
+        }
         let e097_offer = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(&p.kind, crate::pending::PendingKind::Custom { source_card, .. }

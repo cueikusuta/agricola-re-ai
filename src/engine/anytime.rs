@@ -708,11 +708,23 @@ impl Game {
                                 if crate::action_timing_ops::can_use_anytime_room_build(
                                     self, player,
                                 ) {
-                                    out.push(FreeAction::CardAnytime {
-                                        card_id: card_id.clone(),
-                                        effect_index,
-                                        payload: AnytimePayload::Simple,
-                                    });
+                                    if card_id == "E014" {
+                                        for site in 0..FARM_CELLS {
+                                            if room_build_site_available(p, site) {
+                                                out.push(FreeAction::CardAnytime {
+                                                    card_id: card_id.clone(),
+                                                    effect_index,
+                                                    payload: AnytimePayload::FarmCells(vec![site]),
+                                                });
+                                            }
+                                        }
+                                    } else {
+                                        out.push(FreeAction::CardAnytime {
+                                            card_id: card_id.clone(),
+                                            effect_index,
+                                            payload: AnytimePayload::Simple,
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -940,6 +952,15 @@ impl Game {
         card_id: &str,
         frequency: crate::cards::AnytimeFrequency,
     ) -> bool {
+        // C143's recurring purchase starts in the round after it entered play.
+        if card_id == "C143"
+            && self.public.players[player]
+                .played_card_rounds
+                .get(card_id)
+                .is_none_or(|&round| round >= self.public.round)
+        {
+            return false;
+        }
         match frequency {
             crate::cards::AnytimeFrequency::Unlimited => true,
             crate::cards::AnytimeFrequency::OncePerTurn => {
@@ -2397,12 +2418,20 @@ impl Game {
                 }
             }
             crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
-                if !matches!(payload, AnytimePayload::Simple) {
-                    return Err("expected Simple payload for granted build room".into());
-                }
+                let explicit_site = card_id == "E014";
+                let cell = match payload {
+                    AnytimePayload::Simple => None,
+                    AnytimePayload::FarmCells(cells) if explicit_site && cells.len() == 1 => {
+                        Some(cells[0])
+                    }
+                    _ if explicit_site => {
+                        return Err("expected exactly one site for granted build room".into());
+                    }
+                    _ => return Err("expected Simple payload for granted build room".into()),
+                };
                 match condition {
                     crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
-                        crate::action_timing_ops::apply_anytime_room_build(self, id, None)?;
+                        crate::action_timing_ops::apply_anytime_room_build(self, id, cell)?;
                     }
                 }
             }

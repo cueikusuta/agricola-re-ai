@@ -462,6 +462,16 @@ fn renovation_payment_with_explicit_discount_mode(
     let has_c122 = p.played_cards.iter().any(|id| id == "C122");
     let has_d121 = p.played_cards.iter().any(|id| id == "D121");
     let has_d154 = p.played_cards.iter().any(|id| id == "D154");
+    // D121 overrides only the clay renovation *material* amount (1 clay for
+    // any room count); the printed reed of an ordinary renovation is already
+    // 1, so D121 leaves the reed base alone. Read it through the same helper
+    // as every other renovation so relative reed discounts (D081 屋根梯子:
+    // "each renovation costs 1 less reed") and waivers (C014) apply on top of
+    // the overridden base, exactly like C122's clay discount does (BGA
+    // #51354: base override first, relative discount second). A separate
+    // base of 1 here made the Web quote (`renovation_quote`, which uses
+    // `renovation_reed_cost`) and the settlement disagree whenever a reed
+    // discount was in play.
     let base_material = if new == House::Clay && has_d121 {
         1
     } else {
@@ -476,16 +486,7 @@ fn renovation_payment_with_explicit_discount_mode(
     let material = base_material
         .saturating_sub(card_discount)
         .saturating_sub(extra);
-    let reed = if new == House::Clay && has_d121 {
-        crate::persistent_effects::apply_cost_waivers(
-            p,
-            crate::persistent_effects::CostWaiverScope::Renovation,
-            Good::Reed,
-            1,
-        )
-    } else {
-        renovation_reed_cost(p)
-    };
+    let reed = renovation_reed_cost(p);
     let variants: Vec<(u32, u32)> = if let Some(choice) = e087_choice {
         use crate::work_phase_end_triggers::E087RenovationChoice::*;
         if cost_mode != DiscountOneBuildingResource {

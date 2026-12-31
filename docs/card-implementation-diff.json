@@ -28574,8 +28574,8 @@
       "points_spec": 0,
       "hooks_code": [
         "on_play",
-        "prerequisite",
-        "round_start"
+        "other",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -43945,7 +43945,8 @@
       "points_spec": 0,
       "hooks_code": [
         "on_play",
-        "other"
+        "other",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -43956,7 +43957,9 @@
       ],
       "players_code": null,
       "players_spec": null,
-      "requirements": [],
+      "requirements": [
+        "MinimumSownFields"
+      ],
       "registered_pools": [
         "verified_band_e_counter_cards"
       ],

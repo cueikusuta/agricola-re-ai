@@ -4,6 +4,46 @@
 use super::super::*;
 
 impl Game {
+    fn validate_archway_c080_answers(&self, purchase: &PendingDecision) -> Result<(), String> {
+        let PendingKind::SpendResource {
+            source_card,
+            options,
+            optional: true,
+        } = &purchase.kind
+        else {
+            return Err("invalid Archway C080 quote".into());
+        };
+        if source_card != "C080" {
+            return Err("invalid Archway C080 source".into());
+        }
+        for option_index in std::iter::once(None).chain((0..options.len()).map(Some)) {
+            let answer = PendingResolution::SpendResource { option_index };
+            purchase.validate_resolution(&answer)?;
+            let mut test = self.clone();
+            let before = test.clone();
+            test.apply_pending_with_field_gains(purchase, &answer, &before)?;
+            crate::returning_home::finish_archway_c080_child(&mut test, purchase)?;
+        }
+        Ok(())
+    }
+
+    fn stamp_archway_c080_child(
+        &mut self,
+        mut child: PendingDecision,
+        manual_harvest: bool,
+        cont: Box<crate::returning_home::ReturningHomeContinuation>,
+    ) -> Result<Transition, String> {
+        self.validate_archway_c080_answers(&child)?;
+        child.id = self.next_decision_id;
+        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+        child.state_hash_before = self.state_hash();
+        child.context["archway_c080_child"] = serde_json::Value::Bool(true);
+        child.context["archway_manual"] = serde_json::Value::Bool(manual_harvest);
+        child.continuation = crate::pending::Continuation::ReturningHome(cont);
+        self.pending = Some(child.clone());
+        Ok(Transition::Paused(Box::new(child)))
+    }
+
     pub(super) fn resume_pending_with_room_event(
         &mut self,
         resolution: PendingResolution,
@@ -25,6 +65,17 @@ impl Game {
         }
         // Validate resolution matches pending kind
         pending.validate_resolution(&resolution)?;
+        if pending.context.get("archway_b128_resume").is_some()
+            || (matches!(
+                &pending.continuation,
+                crate::pending::Continuation::ReturningHome(_)
+            ) && matches!(&pending.kind,
+                    PendingKind::Renovate { source_card, .. }
+                    | PendingKind::RenovationPayment { source_card, .. }
+                    if source_card == "B128"))
+        {
+            crate::returning_home::validate_archway_b128_quote(self, pending)?;
+        }
         // Site validation for ChooseTriggerOrder (Dispatcher 2-axis rebuild):
         // Ensure ChooseTriggerOrder.site, PhaseTriggerData.site, and execution
         // context site all match. A mismatch indicates a corrupted/incompatible save.
@@ -923,6 +974,11 @@ impl Game {
                 }
             }
             crate::pending::Continuation::ReturningHome(cont) => {
+                let archway = crate::returning_home::is_archway_offer(&pending);
+                let archway_b091 = crate::returning_home::is_archway_b091_child(&pending);
+                let archway_b128 = crate::returning_home::is_archway_b128_child(&pending);
+                let archway_b063 = crate::returning_home::is_archway_b063_child(&pending);
+                let archway_c080 = crate::returning_home::is_archway_c080_child(&pending);
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 // C092 秋の母: the harvest-start paid family growth needs the
                 // same post-answer harvest tail as the other pre-harvest offers.
@@ -952,6 +1008,7 @@ impl Game {
                     _ => None,
                 };
                 let manual_harvest = pending.context["night_school_manual"] == true
+                    || pending.context["archway_manual"] == true
                     || answer.is_some_and(|payload| payload["manual_harvest"] == true);
                 let source = if night_school {
                     answer
@@ -983,6 +1040,151 @@ impl Game {
                         if let Some(child) = self.pending() {
                             return Ok(Transition::Paused(Box::new(child.clone())));
                         }
+                    }
+                    if archway && self.pending.is_some() {
+                        let mut child = self.pending.take().ok_or("missing Archway child")?;
+                        if crate::returning_home::is_archway_b128_child(&child) {
+                            crate::returning_home::validate_archway_b128_quote(self, &child)?;
+                            let mut answers =
+                                vec![PendingResolution::Renovate { confirmed: false }];
+                            match &child.kind {
+                                PendingKind::Renovate { .. } => {
+                                    answers.push(PendingResolution::Renovate { confirmed: true });
+                                }
+                                PendingKind::RenovationPayment { ordinary, .. } => {
+                                    if *ordinary {
+                                        answers
+                                            .push(PendingResolution::Renovate { confirmed: true });
+                                    }
+                                    answers.push(PendingResolution::RenovateWithWood);
+                                }
+                                _ => return Err("invalid Archway B128 quote".into()),
+                            }
+                            for answer in answers {
+                                child.validate_resolution(&answer)?;
+                                let mut probe = self.clone();
+                                let before = probe.clone();
+                                probe.apply_pending_with_field_gains(&child, &answer, &before)?;
+                                crate::returning_home::finish_archway_b128_child(
+                                    &mut probe, &child,
+                                )?;
+                            }
+                            child.id = self.next_decision_id;
+                            self.next_decision_id =
+                                child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before = self.state_hash();
+                            child.context["archway_manual"] =
+                                serde_json::Value::Bool(manual_harvest);
+                            child.continuation =
+                                crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending = Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
+                        if crate::returning_home::is_archway_c080_child(&child) {
+                            return self.stamp_archway_c080_child(
+                                child,
+                                manual_harvest,
+                                cont.clone(),
+                            );
+                        }
+                        if crate::returning_home::is_archway_b063_child(&child) {
+                            // Advertise the choice only when BOTH optional
+                            // branches reach the actual native Lessons action.
+                            // Credit-only affordability remains a distinct
+                            // unimplemented cancel-or-return-to-parent route.
+                            for take in [false, true] {
+                                let answer = PendingResolution::BeforeWorkerExchange { take };
+                                child.validate_resolution(&answer)?;
+                                let mut probe = self.clone();
+                                let before = probe.clone();
+                                probe.apply_pending_with_field_gains(&child, &answer, &before)?;
+                                crate::returning_home::finish_archway_b063_child(
+                                    &mut probe, &child,
+                                )?;
+                            }
+                            child.id = self.next_decision_id;
+                            self.next_decision_id =
+                                child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before = self.state_hash();
+                            child.context["archway_manual"] =
+                                serde_json::Value::Bool(manual_harvest);
+                            child.continuation =
+                                crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending = Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
+                        if !crate::returning_home::is_archway_b091_child(&child) {
+                            return Err("unsupported Archway child".into());
+                        }
+                        child.id = self.next_decision_id;
+                        self.next_decision_id =
+                            child.id.checked_add(1).ok_or("decision ID overflow")?;
+                        child.state_hash_before = self.state_hash();
+                        child.context["archway_manual"] = serde_json::Value::Bool(manual_harvest);
+                        child.continuation =
+                            crate::pending::Continuation::ReturningHome(cont.clone());
+                        let PendingKind::PlowFields { valid_sites, .. } = &child.kind else {
+                            return Err("invalid Archway B091 quote".into());
+                        };
+                        // Each advertised answer must finish the unchanged native
+                        // worker suffix. Unsupported grandchildren cannot leave a
+                        // live orphan: reject the move in the parent transaction.
+                        let can_finish = |resolution: PendingResolution| -> Result<(), String> {
+                            child.validate_resolution(&resolution)?;
+                            let mut probe = self.clone();
+                            let before = probe.clone();
+                            probe.apply_pending_with_field_gains(&child, &resolution, &before)?;
+                            if let Some(purchase) =
+                                crate::returning_home::finish_archway_b091_child(
+                                    &mut probe, &child,
+                                )?
+                            {
+                                probe.validate_archway_c080_answers(&purchase)?;
+                            }
+                            Ok(())
+                        };
+                        can_finish(PendingResolution::PlowFields {
+                            site_indices: vec![],
+                        })?;
+                        let legal: Vec<usize> = valid_sites
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(index, site)| {
+                                can_finish(PendingResolution::PlowFields {
+                                    site_indices: vec![index],
+                                })
+                                .is_ok()
+                                .then_some(*site)
+                            })
+                            .collect();
+                        // If every acceptance needs another unsupported child,
+                        // the printed voluntary effect can still be declined.
+                        let PendingKind::PlowFields { valid_sites, .. } = &mut child.kind else {
+                            unreachable!()
+                        };
+                        *valid_sites = legal;
+                        self.pending = Some(child.clone());
+                        return Ok(Transition::Paused(Box::new(child)));
+                    }
+                    if archway_b063 {
+                        crate::returning_home::finish_archway_b063_child(self, &pending)?;
+                    }
+                    if archway_b128 {
+                        crate::returning_home::finish_archway_b128_child(self, &pending)?;
+                    }
+                    if archway_b091 {
+                        if let Some(child) =
+                            crate::returning_home::finish_archway_b091_child(self, &pending)?
+                        {
+                            return self.stamp_archway_c080_child(
+                                child,
+                                manual_harvest,
+                                cont.clone(),
+                            );
+                        }
+                    }
+                    if archway_c080 {
+                        crate::returning_home::finish_archway_c080_child(self, &pending)?;
                     }
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {
@@ -1091,10 +1293,13 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    let archway = crate::returning_home::is_archway_offer(&pending);
                     let straw_hat = crate::returning_home::is_straw_hat_offer(&pending);
                     if (copy
                         || archway
+                        || archway_b091
+                        || archway_b128
+                        || archway_b063
+                        || archway_c080
                         || straw_hat
                         || night_school
                         || farmland
@@ -1106,7 +1311,13 @@ impl Game {
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy {
+                        if copy
+                            || archway
+                            || archway_b091
+                            || archway_b128
+                            || archway_c080
+                            || archway_b063
+                        {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }

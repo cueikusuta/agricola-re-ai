@@ -2,9 +2,11 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {connectBrowser} = require("./support/browser.cjs");
+const {resetSession} = require("./support/session.cjs");
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
 test("D130 wood-only room decision requires explicit B145 payment and keeps decline", async t => {
+    await resetSession();
     const bin = process.env.AGRICOLA_CHROME_BIN;
     const browser = await connectBrowser(bin ? {executablePath:bin} : {channel:"chrome"});
     t.after(() => browser.close());
