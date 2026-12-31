@@ -30,10 +30,6 @@ jobs:
   changes:
     name: Detect changed files
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
-    permissions:
-      contents: write
-      pull-requests: read
-      actions: read
     runs-on: ubuntu-24.04
     outputs:
       rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
@@ -45,6 +41,7 @@ jobs:
       unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}
       unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}
       main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}
+      main_batch_ref: ${{ steps.main_batch.outputs.ref }}
     steps:
       # An explicit input is not authorization to skip Rust/runtime checks.
       # Only the status-only ledger bot branch may use this dispatch path.
@@ -142,7 +139,9 @@ jobs:
             data_specs:
               - 'data/bga-card-specs/**'
       # Main push batching: verify at most once per UTC 4-hour bucket and
-      # skip pushes already superseded by a newer main commit. Fail open.
+      # skip pushes already superseded by a newer main commit. The bucket tag
+      # is recorded after lint and unit tests pass, so a cancelled or failed
+      # verification is retried by the next push in the bucket. Fail open.
       - name: Main push batch gate
         id: main_batch
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
@@ -600,3 +599,21 @@ jobs:
           if [[ "$RUNTIME" == true && "$MAIN_PUSH" != true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1
           fi
+
+  # Record the UTC 4-hour bucket tag only after the main push verification
+  # succeeded, so cancelled or failed runs do not consume the bucket slot.
+  record-main-batch:
+    name: Record main batch verification
+    needs: [changes, gate]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.main_verify_due == 'true' && needs.changes.outputs.main_batch_ref != '' && needs.gate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Record main batch verification tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}
+        shell: bash
+        run: python3 scripts/ci_main_batch_gate.py --record
