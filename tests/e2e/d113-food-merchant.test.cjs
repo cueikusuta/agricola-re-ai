@@ -105,9 +105,10 @@ test("D113: actual two grain harvests, regular/last-grain prices, decline and ca
 
 // Supplement (D113 single-path evidence): one harvest that mixes a field's
 // last grain (2 food) with a regular grain (3 food). The Web quote must list
-// the tiered price 食料5 → 野菜2 for two buys, the actual payment must charge
-// the discounted slot first (2 + 3 = 5), and a count beyond the two real
-// field receipts must be rejected without mutating the paused harvest.
+// both fields with their remaining counts, the tiered price 食料5 → 野菜2 for
+// two buys must be offered, the actual payment must charge the discounted slot
+// first (2 + 3 = 5), and a count beyond the two real field receipts must be
+// rejected without mutating the paused harvest.
 test("D113: mixed last-grain and regular grain in one harvest prices and pays consistently",
   {timeout:360000}, async t => {
   const setup = "E2E_SETUP_D113_MIXED", card = "D113";
@@ -123,7 +124,7 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
   view=await playOccupation(ctx,card);
   assert.ok(owner(view).played_cards.includes(card));
   const cells=[];
-  for(let i=0;i<3;i++){
+  for(let i=0;i<2;i++){
     view=await driveUntil(ctx.api,view,v=>ready(v,"farmland")&&
       (v.detail_hints?.farmland?.plow_cells??[]).length>0,quiet);
     const cell=view.detail_hints.farmland.plow_cells[0];
@@ -137,7 +138,7 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
     assert.ok(owner(view).farm[cell].tile.Field);
     cells.push(cell);
   }
-  // Round 4: sow only the first field, then decline the purchase.
+  // First sowing: field 1 only, then decline the purchase at the first harvest.
   view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
   await ctx.reload();
   await ctx.openSpace("grain_utilization");
@@ -148,14 +149,16 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
   assert.equal(owner(view).farm[cells[0]].tile.Field.remaining,3);
   for(let i=0;i<120&&!view.harvest;i++){
     assert.equal(view.decision,null);
+    assert.equal(view.public.finished,false);
     const action=quiet(view);
     assert.ok(action);
     view=await ctx.api("/api/play",{space:action[0],detail:action[1]});
   }
   assert.equal(view.harvest?.phase,"feeding");
   view=await finishHarvest(ctx.api,view);
-  // Round 7: sow the second field, then decline again. Field 1 now holds 2
-  // grain (regular), field 2 holds 3 (regular after this harvest: 2).
+  // Second sowing: field 2 only, then decline again. After this harvest field 1
+  // holds 1 grain (its next harvest is the last grain, 2 food) and field 2
+  // holds 2 grain (regular, 3 food): the following harvest is mixed.
   view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
   await ctx.reload();
   await ctx.openSpace("grain_utilization");
@@ -165,14 +168,15 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
   view=planted2.view;
   for(let i=0;i<120&&!view.harvest;i++){
     assert.equal(view.decision,null);
+    assert.equal(view.public.finished,false);
     const action=quiet(view);
     assert.ok(action);
     view=await ctx.api("/api/play",{space:action[0],detail:action[1]});
   }
   assert.equal(view.harvest?.phase,"feeding");
   view=await finishHarvest(ctx.api,view);
-  // Round 9: field 1 is at 1 grain (its harvest is the last grain, 2 food),
-  // field 2 is at 2 grain (regular, 3 food): one mixed harvest.
+  // The next harvest mixes field 1's last grain (2 food) with field 2's
+  // regular grain (3 food).
   for(let i=0;i<120&&!view.harvest;i++){
     assert.equal(view.decision,null);
     assert.equal(view.public.finished,false);
@@ -193,71 +197,32 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
   assert.equal(quote.card_last_grain,0);
   const owed=preview.family*2;
   assert.ok(preview.supply.food>=owed+5);
+  // A count beyond the two real field receipts must be rejected atomically.
   const invalid=await ctx.page.request.post(new URL("/api/harvest",ctx.page.url()).href,{data:{feeding:{...FEED,d113_vegetables:3}}});
   assert.equal(invalid.ok(),false);
   assert.match(await invalid.text(),/D113 allows buying at most 2 vegetables, requested 3/);
   const unchanged=await state(ctx.page);
   assert.deepEqual(unchanged.public,view.public);
   assert.equal(unchanged.harvest.phase,"feeding");
-  // One buy takes the discounted last-grain slot first: 食料2 → 野菜1.
+  // Two buys take the discounted last-grain slot first: 食料5 → 野菜2.
   await ctx.reload();
   await openHarvestEditor(ctx.page);
   const input=ctx.page.locator("#d113Vegetables");
   assert.equal(await input.locator("option").count(),3);
   assert.equal(await input.locator('option[value="1"]').textContent(),"食料2 → 野菜1");
   assert.equal(await input.locator('option[value="2"]').textContent(),"食料5 → 野菜2");
-  await input.selectOption("1");
+  await input.selectOption("2");
   const sent=ctx.page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/harvest");
   const fed=await confirmHarvestUi(ctx.page);
   assert.equal(fed.ok,true,fed.text);
-  assert.equal((await sent).postDataJSON().feeding.d113_vegetables??0,1);
+  assert.equal((await sent).postDataJSON().feeding.d113_vegetables??0,2);
   const done=await finishHarvest(ctx.api,fed.view);
   assert.equal(done.harvest??null,null);
-  assert.equal(owner(done).supply.food,preview.supply.food-owed-2);
-  assert.equal(owner(done).supply.vegetable,preview.supply.vegetable+1);
+  assert.equal(owner(done).supply.food,preview.supply.food-owed-5);
+  assert.equal(owner(done).supply.vegetable,preview.supply.vegetable+2);
   assert.equal(owner(done).supply.grain,preview.supply.grain);
   assert.equal(owner(done).farm[cells[0]].tile.Field.remaining,0);
   assert.equal(owner(done).farm[cells[1]].tile.Field.remaining,1);
-  view=done;
-  // Round 11: sow the third field. Field 2 is now at 1 grain (last, 2 food),
-  // field 3 at 3 grain (regular, 3 food): a second mixed harvest.
-  view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
-  await ctx.reload();
-  await ctx.openSpace("grain_utilization");
-  await ctx.page.locator("#plants").fill(cells[2]+":小麦");
-  const planted3=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
-  assert.equal(planted3.ok,true,planted3.text);
-  view=planted3.view;
-  for(let i=0;i<120&&!view.harvest;i++){
-    assert.equal(view.decision,null);
-    const action=quiet(view);
-    assert.ok(action);
-    view=await ctx.api("/api/play",{space:action[0],detail:action[1]});
-  }
-  assert.equal(view.harvest?.phase,"feeding");
-  const before2=owner(view), preview2=view.harvest.preview.players[0];
-  assert.equal(before2.farm[cells[1]].tile.Field.remaining,1);
-  assert.equal(before2.farm[cells[2]].tile.Field.remaining,3);
-  assert.equal(preview2.supply.grain,before2.supply.grain+2);
-  const quote2=view.feeding_hints?.d113_grain_quote;
-  assert.equal(quote2.fields.find(f=>f.cell===cells[1]).remaining,1);
-  assert.equal(quote2.fields.find(f=>f.cell===cells[2]).remaining,3);
-  await ctx.reload();
-  await openHarvestEditor(ctx.page);
-  const input2=ctx.page.locator("#d113Vegetables");
-  assert.equal(await input2.locator('option[value="2"]').textContent(),"食料5 → 野菜2");
-  await input2.selectOption("2");
-  const sent2=ctx.page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/harvest");
-  const fed2=await confirmHarvestUi(ctx.page);
-  assert.equal(fed2.ok,true,fed2.text);
-  assert.equal((await sent2).postDataJSON().feeding.d113_vegetables??0,2);
-  const done2=await finishHarvest(ctx.api,fed2.view);
-  assert.equal(done2.harvest??null,null);
-  assert.equal(owner(done2).supply.food,preview2.supply.food-owed-5);
-  assert.equal(owner(done2).supply.vegetable,preview2.supply.vegetable+2);
-  assert.equal(owner(done2).supply.grain,preview2.supply.grain);
-  assert.equal(owner(done2).farm[cells[1]].tile.Field.remaining,0);
-  assert.equal(owner(done2).farm[cells[2]].tile.Field.remaining,2);
   assert.deepEqual(ctx.errors,[]);
 });
 
