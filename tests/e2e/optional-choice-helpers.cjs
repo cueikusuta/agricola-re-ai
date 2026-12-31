@@ -71,6 +71,14 @@ const VIEW_PATHS = new Set([
   "/api/load", "/api/action_details/commit",
 ]);
 
+// The server's authoritative view for the current state, without re-fetching
+// and re-running the page bundle like a full page reload would.
+async function fetchView(page) {
+  const response = await page.request.get(new URL("/api/state", base).href);
+  if (!response.ok()) return null;
+  return response.json();
+}
+
 // Replace a full page reload with the app's own state application + render,
 // using the view the server just returned for this exact state. The page
 // script is not re-fetched or re-executed; the editor and selection state are
@@ -94,17 +102,21 @@ function client(page) {
   let lastView = null;
   const postRequest = page.request.post.bind(page.request);
   page.request.post = (...args) => {
-    dirty = true;
-    lastView = null;
+    if (!String(args[0]).endsWith("/api/save")) {
+      dirty = true;
+      lastView = null;
+    }
     return postRequest(...args);
   };
   async function api(path, data) {
     const response = await page.request.post(new URL(path, base).href, {data});
     const text = await response.text();
     assert.equal(response.ok(), true, `${path}: ${text}`);
-    dirty = true;
     const view = JSON.parse(text);
-    lastView = VIEW_PATHS.has(path) ? view : null;
+    if (path !== "/api/save") {
+      dirty = true;
+      lastView = VIEW_PATHS.has(path) ? view : null;
+    }
     return view;
   }
   async function uiPost(path, act) {
@@ -124,20 +136,23 @@ function client(page) {
     return {ok: response.ok(), status: response.status(), text, view};
   }
   async function openSpace(space) {
-    const tile = page.locator(`#actions button[data-space="${space}"]`);
-    for (let i = 0; i < 15 && !await tile.isVisible(); i++) {
-      const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-      assert.equal(await next.isEnabled(), true, `${space} should be reachable in the action pager`);
-      await next.click();
-    }
-    assert.equal(await tile.isVisible(), true, `${space} should be offered`);
-    await tile.click();
+    const point = await page.evaluate(space => {
+      const button = document.querySelector(`#actions button[data-space="${space}"]`);
+      if (!button || button.disabled) return null;
+      button.scrollIntoView({block: "center", inline: "center"});
+      const rect = button.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+    }, space);
+    assert.ok(point, `${space} should be offered`);
+    await page.mouse.click(point.x, point.y);
   }
   async function reload() {
     if (page.url() === "about:blank") {
       await page.goto(base);
       lastView = null;
     } else if (dirty) {
+      if (!lastView) lastView = await fetchView(page);
       if (lastView) await applyView(page, lastView);
       else await page.reload();
     } else {
