@@ -2,6 +2,8 @@
 
 CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run・PR critical path の計測手順と指標定義は [ci-metrics.md](ci-metrics.md) を参照してください。
 
+2026-12-31 にマージした高速化の before/after、24h 再計測、再計測手順は [ci-after-2026-12-31.md](ci-after-2026-12-31.md) にまとめています。
+
 赤いチェックからの復旧手順は [ci-runbook.md](ci-runbook.md) を参照してください。
 
 
