@@ -1442,6 +1442,49 @@ fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
     Some((pending.id, index, food_cost, cells))
 }
 
+// A090 鋤職人 (Plow Driver): the stone-house round-start paid plow uses the
+// same owner-choice reservation shape as D091. The human owner picks a legal
+// cell or declines; the printed 1 food is paid only on acceptance.
+fn a090_entry(pending: &crate::pending::PendingDecision, current: u8) -> Option<(usize, u32)> {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    if *round != current {
+        return None;
+    }
+    entries
+        .iter()
+        .enumerate()
+        .find_map(|(index, entry)| match entry.action {
+            Some(RoundSpaceAction::Plow { food_cost })
+                if entry.card_id == "A090"
+                    && matches!(entry.payload, RoundSpacePayload::FieldTile) =>
+            {
+                Some((index, food_cost))
+            }
+            _ => None,
+        })
+}
+
+fn a090_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let (index, food_cost) = a090_entry(pending, game.public.round)?;
+    let player = &game.public.players[0];
+    let cells = if player.supply.food < food_cost {
+        Vec::new()
+    } else {
+        (0..crate::model::FARM_CELLS)
+            .filter(|&cell| {
+                let mut preview = player.clone();
+                preview.supply.pay(Good::Food, food_cost).is_ok()
+                    && crate::engine::plow_at(&mut preview, cell, true).is_ok()
+            })
+            .collect()
+    };
+    Some((pending.id, index, food_cost, cells))
+}
+
 // A096 受注生産職人 (Task Artisan): the granted Minor Improvement action
 // from the printed on-play and quarry-reveal effects. The engine queues a
 // round-space reservation; the owner picks a playable Minor Improvement from
@@ -9929,6 +9972,10 @@ impl Session {
                     let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
                     json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells,"stables":d091_stable_offers(&self.game)})
                 },
+                PendingKind::RoundSpace { .. } if a090_offer(&self.game).is_some() => {
+                    let (id, _, cost, cells) = a090_offer(&self.game).unwrap();
+                    json!({"type":"d091_plow","decision_id":id,"source_card":"A090","card_name":"鋤職人","cost":cost,"cells":cells,"stables":[]})
+                },
                 PendingKind::RoundSpace { .. } if !d091_stable_offers(&self.game).is_empty() => {
                     json!({"type":"d091_stable","decision_id":pending.id,"stables":d091_stable_offers(&self.game)})
                 },
@@ -14915,6 +14962,29 @@ impl Session {
                     Some(Detail::Plow { cell })
                 }
                 None => return Err(format!("{name}の耕作か辞退を指定してください。")),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some((id, entry, _, cells)) = a090_offer(&self.game) {
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在の鋤職人の選択ではありません。".into());
+            }
+            let detail = match input.get("d091_cell") {
+                Some(Value::Null) => None,
+                Some(value) => {
+                    let cell = value
+                        .as_u64()
+                        .and_then(|v| usize::try_from(v).ok())
+                        .filter(|cell| cells.contains(cell))
+                        .ok_or("鋤職人で選べる空きマスを指定してください。")?;
+                    Some(Detail::Plow { cell })
+                }
+                None => return Err("鋤職人の耕作か辞退を指定してください。".into()),
             };
             let mut next = self.clone();
             next.game

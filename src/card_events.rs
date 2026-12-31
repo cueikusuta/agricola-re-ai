@@ -1760,6 +1760,11 @@ mod b041_hauberg_scenario_tests;
 mod b097_scholar_scenario_tests;
 #[cfg(test)]
 mod c064_distillery_scenario_tests;
+// A090 鋤職人 (Plow Driver): stone-house round-start optional 1-food plow
+// offer through the round-space owner-choice queue, with wood/clay/food/cell
+// negatives, owner-only charging, headless decline default and Web view.
+#[cfg(test)]
+mod a090_plow_driver_scenario_tests;
 #[cfg(test)]
 mod hand_card_play_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and

@@ -1,0 +1,295 @@
+//! A090 鋤職人 (Plow Driver) scenario tests through the real game engine and
+//! the canonical Web session view.
+//!
+//! Printed rule (ledger `data/bga-card-base-ledger.csv` row A090 and
+//! `data/bga-card-specs/A090.json`): at each round start, while the owner
+//! lives in a stone house, the owner may pay 1 food to plow exactly 1 field.
+//! Wood/clay houses, insufficient food and a farm with no legal empty field
+//! cell produce no offer; declining consumes the round's offer without paying
+//! or plowing; the next round offers again. The offer uses the existing
+//! round-space owner-choice queue (`PendingKind::RoundSpace`, D091 paid-plow
+//! shape), with the human owner choosing a cell or declining and the
+//! headless/CPU default declining.
+
+use crate::cards::{card_set_for_game, verified_round_start_cards};
+use crate::engine::Detail;
+use crate::model::{Config, Game, Good, House, Tile};
+use crate::pending::{PendingKind, PendingResolution};
+
+fn a090_definition() -> crate::cards::CardDefinition {
+    verified_round_start_cards()
+        .into_iter()
+        .find(|card| card.id == "A090")
+        .expect("A090 must be defined in verified_round_start_cards")
+}
+
+/// A 2-player game whose seat `owner` has A090 in the played area with the
+/// requested house and food stock. The card is excluded from the live deal
+/// pool by `has_unwired_gameplay_effect` (kept as-is by this change), so the
+/// definition is injected explicitly, matching the ch06 dormancy suite.
+fn a090_game(owner: usize, house: House, food: u32) -> Game {
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 90,
+            additional_action_space_enabled: false,
+        },
+        card_set_for_game(2, true),
+    )
+    .expect("A090 test game setup");
+    let mut set = game.card_set.card_set().clone();
+    if set.definition("A090").is_none() {
+        set.definitions.push(a090_definition());
+    }
+    game.replace_card_set(set);
+    let player = &mut game.public.players[owner];
+    player.played_cards.push("A090".to_string());
+    player.house = house;
+    player.supply.food = food;
+    game
+}
+
+fn legal_a090_cells(player: &crate::model::Player, food_cost: u32) -> Vec<usize> {
+    (0..crate::model::FARM_CELLS)
+        .filter(|&cell| {
+            let mut preview = player.clone();
+            preview.supply.pay(Good::Food, food_cost).is_ok()
+                && crate::engine::plow_at(&mut preview, cell, true).is_ok()
+        })
+        .collect()
+}
+
+fn resolve_cell(game: &mut Game, entry: usize, detail: Option<Detail>) -> Result<(), String> {
+    game.resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })
+        .map(|_| ())
+}
+
+#[test]
+fn a090_stone_house_round_start_offers_paid_plow_and_accepts_chosen_cell() {
+    let mut game = a090_game(0, House::Stone, 2);
+    game.start_round().expect("advance to round 2");
+    let pending = game.pending().expect("A090 offer queued at round start");
+    assert_eq!(pending.player, 0);
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        panic!("A090 offer must be a round-space owner choice");
+    };
+    assert_eq!(*round, 2);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card_id, "A090");
+    assert_eq!(entries[0].action, Some(crate::model::RoundSpaceAction::Plow { food_cost: 1 }));
+    assert!(matches!(entries[0].payload, crate::model::RoundSpacePayload::FieldTile));
+
+    let cells = legal_a090_cells(&game.public.players[0], 1);
+    assert!(!cells.is_empty(), "stone house + food must expose a legal cell");
+    let chosen = cells[0];
+    let other_before = game.public.players[1].clone();
+    resolve_cell(&mut game, 0, Some(Detail::Plow { cell: chosen }))
+        .expect("chosen legal cell accepted");
+
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.food, 1, "exactly 1 food paid");
+    assert_eq!(owner.fields(), 1, "exactly 1 field added");
+    assert!(matches!(owner.farm[chosen].tile, Tile::Field { .. }));
+    assert_eq!(game.public.players[1].supply, other_before.supply);
+    assert_eq!(game.public.players[1].fields(), other_before.fields());
+    assert!(game.pending().is_none(), "offer consumed once");
+    assert!(
+        !owner.round_space_deliveries.contains_key(&2),
+        "no same-round duplicate offer remains"
+    );
+
+    // Canonical save -> reload keeps the identical state hash.
+    let saved = game.save_json().expect("save");
+    let loaded = Game::load_json(&saved).expect("load");
+    assert_eq!(loaded.state_hash(), game.state_hash());
+    assert_eq!(loaded.save_json().expect("resave"), saved);
+
+    // The next round start offers again (recurring every round).
+    game.start_round().expect("advance to round 3");
+    let pending = game.pending().expect("A090 re-offered at round 3");
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        panic!("round-space offer");
+    };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card_id, "A090");
+
+    // Declining pays nothing and plows nothing, and consumes the offer.
+    resolve_cell(&mut game, 0, None).expect("decline accepted");
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.food, 1, "decline pays no food");
+    assert_eq!(owner.fields(), 1, "decline plows no field");
+    assert!(game.pending().is_none());
+    assert!(!owner.round_space_deliveries.contains_key(&3));
+
+    // The round after a decline also offers again.
+    game.start_round().expect("advance to round 4");
+    let pending = game
+        .pending()
+        .expect("A090 offers again after a declined round");
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        panic!("round-space offer");
+    };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card_id, "A090");
+}
+
+#[test]
+fn a090_wood_and_clay_houses_never_offer() {
+    for house in [House::Wood, House::Clay] {
+        let mut game = a090_game(0, house, 2);
+        for round in 2..=4 {
+            game.start_round()
+                .unwrap_or_else(|e| panic!("advance to round {round}: {e}"));
+            assert!(game.pending().is_none(), "{house:?} house round {round} must not offer A090");
+            assert_eq!(game.public.players[0].supply.food, 2);
+            assert_eq!(game.public.players[0].fields(), 0);
+            assert!(game.public.players[0].round_space_deliveries.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a090_stone_house_without_food_offers_nothing() {
+    let mut game = a090_game(0, House::Stone, 0);
+    game.start_round().expect("advance to round 2");
+    assert!(game.pending().is_none(), "no food, no offer");
+    assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].fields(), 0);
+    assert!(game.public.players[0].round_space_deliveries.is_empty());
+}
+
+#[test]
+fn a090_stone_house_without_legal_empty_field_offers_nothing() {
+    let mut game = a090_game(0, House::Stone, 2);
+    for cell in &mut game.public.players[0].farm {
+        cell.tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        cell.stable = false;
+    }
+    game.start_round().expect("advance to round 2");
+    assert!(game.pending().is_none(), "a full farm with no legal cell must not offer A090");
+    assert_eq!(game.public.players[0].supply.food, 2);
+    assert!(game.public.players[0].round_space_deliveries.is_empty());
+}
+
+#[test]
+fn a090_only_the_owner_is_offered_and_charged() {
+    let mut game = a090_game(1, House::Stone, 2);
+    game.start_round().expect("advance to round 2");
+    let pending = game.pending().expect("owner offer queued");
+    assert_eq!(pending.player, 1);
+    let cells = legal_a090_cells(&game.public.players[1], 1);
+    let chosen = cells[0];
+    let seat0_food = game.public.players[0].supply.food;
+    let seat0_fields = game.public.players[0].fields();
+    resolve_cell(&mut game, 0, Some(Detail::Plow { cell: chosen })).expect("owner accepts");
+    assert_eq!(game.public.players[1].supply.food, 1);
+    assert_eq!(game.public.players[1].fields(), 1);
+    assert_eq!(game.public.players[0].supply.food, seat0_food);
+    assert_eq!(game.public.players[0].fields(), seat0_fields);
+}
+
+#[test]
+fn a090_headless_default_declines_without_paying_or_plowing() {
+    let mut game = a090_game(0, House::Stone, 2);
+    game.start_round().expect("advance to round 2");
+    let pending = game.pending().expect("A090 offer queued");
+    let default = pending
+        .headless_default_resolution()
+        .expect("headless default resolution");
+    let expected = PendingResolution::RoundSpace {
+        entry: 0,
+        detail: None,
+    };
+    assert_eq!(default, expected, "the optional paid plow defaults to decline");
+    game.resolve_pending_and_resume(default)
+        .expect("default declines cleanly");
+    assert_eq!(game.public.players[0].supply.food, 2);
+    assert_eq!(game.public.players[0].fields(), 0);
+    assert!(game.pending().is_none());
+}
+
+#[test]
+fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips() {
+    use crate::web::Session;
+    use serde_json::json;
+
+    let mut game = a090_game(0, House::Stone, 2);
+    game.start_round().expect("advance to round 2");
+    let mut session = Session::new(game.config.clone()).expect("session");
+    let mut wrapper = session.export_save().expect("session save");
+    wrapper["game"] =
+        serde_json::from_str(&game.save_json().expect("game save")).expect("json");
+    session.import_save(&wrapper).expect("import");
+
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d091_plow");
+    assert_eq!(offer["source_card"], "A090");
+    assert_eq!(offer["card_name"], "鋤職人");
+    assert_eq!(offer["cost"], 1);
+    let cells: Vec<usize> = offer["cells"]
+        .as_array()
+        .expect("cells")
+        .iter()
+        .map(|value| value.as_u64().expect("cell") as usize)
+        .collect();
+    let expected_cells = legal_a090_cells(&game.public.players[0], 1);
+    assert_eq!(cells, expected_cells, "view lists exactly the engine-legal cells");
+    assert!(!cells.is_empty());
+    let decision_id = offer["decision_id"].clone();
+    let before = session.export_save().expect("before");
+    let chosen = cells[0];
+    let invalid_cell = (0..crate::model::FARM_CELLS)
+        .find(|cell| !cells.contains(cell))
+        .expect("at least one illegal cell");
+
+    for bad in [
+        json!({"decision_id": decision_id.as_u64().unwrap() + 1, "d091_cell": chosen}),
+        json!({"decision_id": decision_id, "d091_cell": invalid_cell}),
+        json!({"decision_id": decision_id, "d091_cell": 99}),
+        json!({"decision_id": decision_id}),
+        json!({"decision_id": decision_id, "d091_cell": "not-a-cell"}),
+    ] {
+        assert!(session.resolve_decision(&bad).is_err(), "invalid answer must be rejected: {bad}");
+        assert_eq!(
+            session.export_save().expect("unchanged"),
+            before,
+            "rejected answer leaves the session unchanged"
+        );
+    }
+
+    // Saved pending state reloads with the same offer.
+    let mut reloaded = Session::new(game.config.clone()).expect("reloaded session");
+    reloaded.import_save(&before).expect("reload");
+    assert_eq!(reloaded.view()["decision"], offer);
+
+    // Accept the chosen cell.
+    session
+        .resolve_decision(&json!({"decision_id": decision_id, "d091_cell": chosen}))
+        .expect("accept");
+    let saved = session.export_save().expect("saved after accept");
+    let loaded = Game::load_json(&saved["game"].to_string()).expect("loaded game");
+    let owner = &loaded.public.players[0];
+    assert_eq!(owner.supply.food, 1);
+    assert_eq!(owner.fields(), 1);
+    assert!(matches!(owner.farm[chosen].tile, Tile::Field { .. }));
+    assert!(loaded.pending().is_none());
+    // A second answer to the consumed decision is rejected without change.
+    assert!(session
+        .resolve_decision(&json!({"decision_id": decision_id, "d091_cell": chosen}))
+        .is_err());
+    assert_eq!(session.export_save().expect("unchanged"), saved);
+
+    // Decline on the same reloaded offer pays nothing and plows nothing.
+    reloaded
+        .resolve_decision(&json!({"decision_id": decision_id, "d091_cell": null}))
+        .expect("decline");
+    let declined = reloaded.export_save().expect("declined save");
+    let loaded = Game::load_json(&declined["game"].to_string()).expect("declined game");
+    let owner = &loaded.public.players[0];
+    assert_eq!(owner.supply.food, 2);
+    assert_eq!(owner.fields(), 0);
+    assert!(loaded.pending().is_none());
+}
