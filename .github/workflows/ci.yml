@@ -34,7 +34,7 @@ jobs:
     outputs:
       rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ (steps.special.outputs.data_specs == 'true' || steps.verified_data_specs.outputs.verified == 'true') && 'true' || 'false' }}
-      runtime: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
+      benchmark: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.perf.outputs.benchmark == 'true' || contains(github.event.pull_request.labels.*.name, 'perf')) && 'true' || 'false' }}
       build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
@@ -113,20 +113,30 @@ jobs:
               - '!scripts/**'
               - '!.github/ISSUE_TEMPLATE/**'
               - '!.github/pull_request_template.md'
-            runtime:
-              - '**'
-              - '!docs/**'
-              - '!**/*.md'
-              - '!data/**'
-              - '!schemas/**'
-              - '!tests/**'
-              - '!scripts/**'
+      # Seeded performance benchmarks execute only the compiled game binaries.
+      # Restrict them to source/config paths that can change those binaries;
+      # workflow YAML, browser UI and the HTTP/web layer cannot affect the
+      # seeded benchmark timing. A `perf` PR label opts any PR back in.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+        id: perf
+        with:
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
+          predicate-quantifier: some-with-excludes
+          filters: |
+            benchmark:
+              - 'src/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'build.rs'
+              - '.cargo/**'
               - '!src/cards/band_*.rs'
               # Test-only Rust modules are not linked into release binaries.
               - '!src/**/tests.rs'
               - '!src/**/*_tests.rs'
-              - '!.github/ISSUE_TEMPLATE/**'
-              - '!.github/pull_request_template.md'
+              # The web server and browser UI are not exercised by seeded benchmarks.
+              - '!src/web.rs'
+              - '!src/web/**'
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         id: special
@@ -537,7 +547,7 @@ jobs:
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: [changes, format-check]
-    if: ${{ needs.changes.outputs.runtime == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: ${{ needs.changes.outputs.benchmark == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -619,7 +629,7 @@ jobs:
       MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       RUST: ${{ needs.changes.outputs.rust }}
       DATA_SPECS: ${{ needs.changes.outputs.data_specs }}
-      RUNTIME: ${{ needs.changes.outputs.runtime }}
+      BENCHMARK: ${{ needs.changes.outputs.benchmark }}
       BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
       MAIN_VERIFY_DUE: ${{ needs.changes.outputs.main_verify_due }}
       LINT: ${{ needs.lint.result }}
@@ -647,7 +657,7 @@ jobs:
           else
             validation_scope=docs-only
           fi
-          echo "changed-files=$CHANGES main_push=$MAIN_PUSH rust=$RUST main_verify_due=$MAIN_VERIFY_DUE data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE"
+          echo "changed-files=$CHANGES main_push=$MAIN_PUSH rust=$RUST main_verify_due=$MAIN_VERIFY_DUE data_specs=$DATA_SPECS benchmark=$BENCHMARK build_mode=$BUILD_MODE"
           echo "rustfmt_and_clippy=$LINT test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION test_unit_archive=$TEST_UNIT_ARCHIVE benchmark=$PERFORMANCE"
           echo "validation_scope=$validation_scope"
           if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
@@ -679,7 +689,7 @@ jobs:
           elif [[ "$DATA_SPECS" == true ]]; then
             [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1
           fi
-          if [[ "$RUNTIME" == true && "$MAIN_PUSH" != true ]]; then
+          if [[ "$BENCHMARK" == true && "$MAIN_PUSH" != true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1
           fi
 

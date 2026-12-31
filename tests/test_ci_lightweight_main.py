@@ -39,7 +39,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             "MAIN_VERIFY_DUE": "true",
             "RUST": "false",
             "DATA_SPECS": "false",
-            "RUNTIME": "false",
+            "BENCHMARK": "false",
             "BUILD_MODE": "single",
             "LINT": "skipped",
             "TEST": "skipped",
@@ -173,6 +173,32 @@ class LightweightMainCiContractTests(unittest.TestCase):
         )
         self.assertNotEqual(0, failed.returncode)
 
+    def test_benchmark_path_filter_and_label_opt_in(self):
+        changes = self.job_block("changes")
+        self.assertIn("id: perf", changes)
+        self.assertIn("predicate-quantifier: some-with-excludes", changes)
+        self.assertIn("- 'Cargo.toml'", changes)
+        self.assertIn("- 'build.rs'", changes)
+        self.assertIn("'!src/web.rs'", changes)
+        self.assertIn("'!src/web/**'", changes)
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'perf')", changes)
+        benchmark = self.job_block("benchmark")
+        self.assertIn("needs.changes.outputs.benchmark == 'true'", benchmark)
+
+    def test_pr_gate_accepts_skipped_benchmark_when_not_applicable(self):
+        result = self.run_gate(
+            RUST="true",
+            BUILD_MODE="split",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="success",
+            BENCHMARK="false",
+            PERFORMANCE="skipped",
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("benchmark=false", result.stdout)
+
     def test_pr_paths_ignore_main_batch_skip(self):
         result = self.run_gate(
             MAIN_PUSH="false",
@@ -183,7 +209,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertEqual(0, result.returncode, result.stderr)
@@ -219,7 +245,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertEqual(0, full.returncode, full.stderr)
@@ -231,7 +257,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="failure",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertNotEqual(0, missing_integration.returncode)
@@ -242,7 +268,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="failure",
         )
         self.assertNotEqual(0, missing_benchmark.returncode)
@@ -256,7 +282,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST_UNIT="skipped",
             TEST_INTEGRATION="success",
             TEST_UNIT_ARCHIVE="success",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertEqual(0, full.returncode, full.stderr)
@@ -268,7 +294,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST_UNIT="skipped",
             TEST_INTEGRATION="success",
             TEST_UNIT_ARCHIVE="failure",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertNotEqual(0, missing_archive.returncode)
@@ -280,7 +306,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
             TEST_UNIT_ARCHIVE="success",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertNotEqual(0, legacy_unit_ran.returncode)
