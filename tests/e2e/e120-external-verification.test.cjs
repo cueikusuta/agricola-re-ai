@@ -8,7 +8,7 @@
 // set keeps the opposing seat on inert fillers so resource deltas remain
 // attributable to E120.  E120 is played from Lessons in the browser UI, and
 // each future round is reached by ordinary quiet/food actions.  The separate
-// e120-canonical-deal.test.cjs covers the ordinary preset:"implemented" deal.
+// zz-e120-canonical-deal.test.cjs covers the ordinary preset:"implemented" deal.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
