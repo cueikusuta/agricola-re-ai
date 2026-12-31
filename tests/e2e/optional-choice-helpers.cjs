@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {after} = require("node:test");
 const {chromium} = require("playwright-core");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
@@ -12,21 +13,50 @@ const feed = {
   preserve_pairs_first: false,
 };
 
-async function openBrowser(t, {deferLoad = false} = {}) {
-  const browser = sharedBrowserWs
-    ? await chromium.connect(sharedBrowserWs)
-    : await chromium.launch({
-      ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
-    });
-  const context = await browser.newContext({locale: "ja-JP", viewport: {width: 1280, height: 850}});
-  t.after(async () => {
+// Tests run sequentially in one process, so the browser connection, context
+// and page are opened once per process instead of once per test file/test.
+let sharedSession = null;
+let sharedPage = null;
+
+async function getSharedSession() {
+  if (!sharedSession) {
+    sharedSession = (async () => {
+      const browser = sharedBrowserWs
+        ? await chromium.connect(sharedBrowserWs)
+        : await chromium.launch({
+          ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
+        });
+      const context = await browser.newContext({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+      return {browser, context};
+    })();
+    sharedSession.catch(() => { sharedSession = null; });
+  }
+  return sharedSession;
+}
+
+after(async () => {
+  sharedPage = null;
+  if (!sharedSession) return;
+  const pending = sharedSession;
+  sharedSession = null;
+  try {
+    const {browser, context} = await pending;
     await context.close().catch(() => {});
     await browser.close().catch(() => {});
-  });
-  const page = await context.newPage();
+  } catch {
+    // Session setup failed earlier; nothing to close.
+  }
+});
+
+async function openBrowser(t, {deferLoad = false} = {}) {
+  const {browser, context} = await getSharedSession();
+  if (!sharedPage || sharedPage.isClosed()) sharedPage = await context.newPage();
+  const page = sharedPage;
   page.setDefaultTimeout(12000);
   const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
+  const onPageError = error => errors.push(error.message);
+  page.on("pageerror", onPageError);
+  t.after(() => page.off("pageerror", onPageError));
   if (!deferLoad) {
     await page.goto(base);
     await page.waitForFunction(() => !!state && !busy);
