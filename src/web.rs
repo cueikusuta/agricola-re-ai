@@ -10564,7 +10564,7 @@ impl Session {
                     c112_exchange_view(pending, pending.id, false).unwrap_or(Value::Null)
                 }
                 _ if b026_fences(pending, 0) => b026_view(&self.game, pending.id),
-                PendingKind::Custom { .. } if pending.is_c022_offer() && pending.player == 0 => {
+                PendingKind::Custom { .. } if pending.is_c022_offer() => {
                     c022_first_person_offer(pending, pending.id).unwrap_or(Value::Null)
                 },
                 PendingKind::Custom { .. }
