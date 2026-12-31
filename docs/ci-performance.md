@@ -173,11 +173,11 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 | 条件 | `build_mode` | 使うランナー |
 | --- | --- | --- |
-| `CI_ALLOW_SPLIT_BUILD=false`、API エラー、空きスロットが2未満 | `single` | 1本（`cargo test` で全テスト） |
-| `CI_ALLOW_SPLIT3_BUILD=false`、`queued > 0`、空きスロットが2以上9未満 | `split` | 2本（`--lib` と 統合テスト1本） |
+| `CI_ALLOW_SPLIT_BUILD=false` | `single` | 1本（`cargo test` で全テスト） |
+| `CI_ALLOW_SPLIT3_BUILD=false`、API エラー、`queued > 0`、空きスロットが9未満 | `split` | 2本（`--lib` と 統合テスト1本） |
 | `queued == 0` かつ空きスロットが9以上 | `split3` | 3本（`--lib` と 統合テスト2本） |
 
-- 空きスロットは `CI_MAX_CONCURRENT_JOBS` から実行中ジョブ数（自ジョブ分を除く）を引いた値。`queued > 0` は「2本目のランナーまでは出すが3本目は出さない」という意味だけに使う。
+- 空きスロットは `CI_MAX_CONCURRENT_JOBS` から実行中ジョブ数（自ジョブ分を除く）を引いた値。`queued > 0` は「2本目のランナーまでは出すが3本目は出さない」という意味だけに使う。混雑時も `single` には落とさない。2026-12-31 の計測で、直近24件の Rust CI PR run のうち15件が `free_slots < 2` で `single` に落ち 477〜658秒かかっており、同じ期間の `split` はキュー待ちを含めても 226〜348秒だった。混雑時は `split` の2ジョブもキューに並ぶが、`single` は1本でも約10分ランナーを占有し合計ランナー時間でも不利。API エラー時は `split` に倒す。
 
 - `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total` を `changes` の出力に書く。`test`（`cargo test`）ジョブは `single` のときだけ実行し、`split`／`split3` では `test-unit` と `test-integration` が実行される。集約ジョブ `CI required` はこの排他（`cargo test` が `skipped`、分割側が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
 - 統合テストの割り当ては `cargo metadata` から `[[test]]` と `#[test]` を持つ `[[bin]]` を動的に列挙し、`--test`／`--bin` のフラグに変換する。固定のテスト名一覧は持たず、新しい `[[test]]` を追加しても取りこぼさない。`split3` では2シャードが互いに素で全対象の和になる（`--shard K/N`）ことを Python テストで検査する。`Cargo.toml` に `autotests = false` を設定しているため、`tests/*.rs` は [build.rs](../build.rs) の `STANDALONE_TESTS` か `[[test]]` 登録のどちらかで必ず実行対象になる。単独 target にする場合は `STANDALONE_TESTS` と `[[test]]` の両方を同時に更新する。
@@ -405,6 +405,17 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - main の Rust CI: 30 分バッチ（#4175）は #4202（02:38Z マージ）で revert 済み。main push は 240 run / 1,033 分（キャンセル 170）→ 220 run / 975 分（キャンセル 153）でまだ差は小さい。
 - Browser UI E2E の失敗 17→21 件は draft reload のフレーク（#4211 で修正済み）。
 
+### 2026-12-31: 混雑時の single フォールバック廃止（AGRI-122）
+2026-12-31 時点の直近24件の Rust CI pull_request run（Actions API）を集計した。
+
+| トポロジ | run 数 | ジョブ所要（例） | 合計ランナー時間/run（目安） |
+| --- | ---: | --- | ---: |
+| `single`（`free_slots < 2` で選択） | 15 | 477〜658秒（例: 625秒、658秒） | 約10.4分 |
+| `split`（`--lib` + 統合テスト1本） | 9 | unit 206〜319秒 / integration 226〜348秒 | 約7.2〜9.4分 |
+
+- `split` の内訳例（[run 52878736583](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52878736583)）: unit ビルド78秒 + 実行111秒 = 206秒、integration ビルド146秒 + 実行66秒 = 226秒、benchmark 193秒、lint 78秒。`#4543` の lint 並列化後は integration が critical path。
+- したがって `choose_build_mode` は空きスロット不足や API エラーで `single` に落とさず、常に `split`（十分な余裕があれば `split3`）を選ぶ。`single` は `CI_ALLOW_SPLIT_BUILD=false` の明示時のみ。
+- 期待効果: 混雑時に `single` を引いた約6割の PR run で critical path が約625秒 → 約330〜430秒、ランナー時間も run あたり約3分減。`split` 選択率が上がるため同時実行ジョブ数は増えるが、`single` の長時間占有が減る。
 
 ## 2026-12-31: E2E 上位スローテストの 1 テストあたりコスト削減（#4576）
 
