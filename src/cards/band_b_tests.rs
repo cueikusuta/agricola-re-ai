@@ -4137,13 +4137,22 @@ mod b092_little_stick_knitter_tests {
     #[test]
     fn b092_canonical_harvest_control_without_b092() {
         let mut control = b092_harvest_close_setup(false);
-        control
-            .apply(sheep_market_action(&control))
-            .expect("the control Sheep Market use resolves through the harvest");
-        assert_eq!(control.public.round, 8);
-        assert_eq!(control.public.players[0].family, 2);
-        assert_eq!(control.public.players[0].pet, Some(Animal::Sheep));
-        assert_eq!(control.public.players[0].begging, 0);
+        let action = sheep_market_action(&control);
+        let result = control.apply(action);
+        let owner = &control.public.players[0];
+        println!(
+            "::error::B092DIAG apply_ok={} err={:?} round={} family={} newborns={} pet={:?} begging={} food={} quota0={}",
+            result.is_ok(),
+            result.err(),
+            control.public.round,
+            owner.family,
+            owner.newborns,
+            owner.pet,
+            owner.begging,
+            owner.supply.food,
+            control.public.work_quota[0],
+        );
+        panic!("B092DIAG temporary diagnostic");
     }
 
     #[test]
