@@ -12499,11 +12499,12 @@ fn d051_actual_archway_major_improvement_b128_discount_accept_and_decline() {
         work(g, 1, Space::Fishing, Detail::None);
         work(g, 2, Space::ClayPit, Detail::None);
     };
-    round(
-        &mut game,
-        (Space::Hollow, Detail::None),
-        (Space::ClayPit, Detail::None),
-    );
+    work(&mut game, 0, Space::Hollow, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::ClayPit, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::DayLaborer, Detail::None);
     round(
         &mut game,
         (
