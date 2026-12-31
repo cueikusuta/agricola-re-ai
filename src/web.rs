@@ -10162,7 +10162,7 @@ impl Session {
                 PendingKind::Custom { source_card, .. }
                     if matches!(
                         source_card.as_str(),
-                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114"
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162"
                     ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
@@ -10193,6 +10193,13 @@ impl Session {
                         Some(RoundBoundaryOfferKind::StoneHouseStable { cells, wood_cost }) => json!({
                             "type":"b089_stable_build", "player":0, "source_card":source_card,
                             "decision_id":pending.id, "wood_cost":wood_cost, "cells":cells,
+                        }),
+                        Some(RoundBoundaryOfferKind::Entrepreneur) => json!({
+                            "type":"e162_entrepreneur", "player":0, "source_card":"E162",
+                            "decision_id":pending.id,
+                            "can_deposit":self.game.public.players[0].supply.food > 0,
+                            "can_discard":crate::round_boundary::entrepreneur_food(&self.game, 0) > 0,
+                            "goods":crate::round_boundary::entrepreneur_missing_goods(&self.game.public.players[0]),
                         }),
                         Some(RoundBoundaryOfferKind::ResourceChoice { options }) => {
                             let choices: Vec<Value> = options
@@ -16055,7 +16062,20 @@ impl Session {
             {
                 return Err("現在の購入選択ではありません。".into());
             }
-            let choice = if offer.card_id == "C143" {
+            let choice = if offer.card_id == "E162" {
+                let action = input.get("e162_action").and_then(Value::as_str)
+                    .ok_or("食料を預ける、破棄する、または辞退してください。")?;
+                if action == "decline" {
+                    RoundBoundaryResolution::Decline
+                } else if matches!(action, "deposit" | "discard") {
+                    let good = serde_json::from_value::<Option<Good>>(
+                        input.get("good").cloned().ok_or("資材を選んでください。")?
+                    ).map_err(|_| "資材の選択が不正です。")?;
+                    RoundBoundaryResolution::AcceptEntrepreneur { deposit: action == "deposit", good }
+                } else {
+                    return Err("起業家の選択が不正です。".into());
+                }
+            } else if offer.card_id == "C143" {
                 let buy = input
                     .get("c143_buy")
                     .and_then(Value::as_bool)

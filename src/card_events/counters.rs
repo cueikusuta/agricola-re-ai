@@ -1095,6 +1095,11 @@ pub(super) fn handle_start_round_card_choice(
     food_move_amount: u32,
     food_discard_amount: u32,
 ) -> Result<EffectResult, String> {
+    // E162 is resolved by the live round-opening offer after dispatch.
+    // Never automatically consume food or select a resource here.
+    if card_id == "E162" {
+        return Ok(EffectResult::Resolved);
+    }
     let mut acted = false;
     if ctx.player.supply.food >= food_move_amount {
         ctx.player.supply.food -= food_move_amount;
