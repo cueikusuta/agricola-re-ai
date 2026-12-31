@@ -49,7 +49,7 @@ test("E158: real final worker counts occupied quarry piles, not their stone quan
   const ctx = await start(t, {
     players: 2,
     cardIds: [CARD, SETUP],
-    definitions: {[SETUP]: richOccupation(SETUP, [], {food: 30})},
+    definitions: {[SETUP]: richOccupation(SETUP, [], {food: 30, wood: 20, reed: 12})},
   });
   const {api, errors} = ctx;
   const covered = new Set();
@@ -58,19 +58,22 @@ test("E158: real final worker counts occupied quarry piles, not their stone quan
   // two-person rounds, so the pre-action pile observation is independent of
   // any later CPU stone-taking. Try other real seeds if CPU growth prevents
   // an exact last-worker boundary or leaves a quarry empty.
-  for (let seed = 1; seed <= 96 && attempts < 6; seed++) {
+  for (let seed = 1; seed <= 256 && attempts < 18; seed++) {
     if (covered.size === 3 && checkedMultiStone && checkedMidRound) break;
     let view = await api("/api/new", {
       players: 2, seed, budget: 1, card_set: ctx.deal.card_set,
     });
-    if (view.public.start_player !== 1 || ![CARD, SETUP].every(id => view.hand.includes(id))) continue;
+    if (![CARD, SETUP].every(id => view.hand.includes(id))) continue;
+    // Preserve the previously proved seed 3 path; other start orders are useful
+    // once genuine family growth leaves the owner with the final worker.
+    if (!covered.has(0) && view.public.start_player !== 1) continue;
     attempts++;
     ctx.view = view;
     view = await openHand(ctx, SETUP, CARD);
     view = await playOccupation(ctx, CARD);
     assert.ok(owner(view).played_cards.includes(CARD));
 
-    for (let step = 0; step < 100 && !view.public.finished; step++) {
+    for (let step = 0; step < 160 && !view.public.finished; step++) {
       if (covered.size === 3 && checkedMultiStone && checkedMidRound) break;
       if (view.harvest) {
         view = await finishHarvest(api, view);
@@ -84,7 +87,10 @@ test("E158: real final worker counts occupied quarry piles, not their stone quan
         const multiple = standing.some(n => n > 1);
         if (!covered.has(expected) || (multiple && !checkedMultiStone)) {
           const before = owner(view);
-          assert.equal(before.family, 2);
+          const adults = view.public.work_quota[0];
+          // With only E158 and a resource-only occupation, each adult has one
+          // worker and any child born this round costs one food instead of two.
+          const feedingNeed = adults + before.family;
           const round = view.public.round;
           const food = before.supply.food;
           const next = await placeUi(ctx, space);
@@ -94,9 +100,9 @@ test("E158: real final worker counts occupied quarry piles, not their stone quan
           if (next.harvest) {
             assert.equal(next.harvest.phase, "feeding");
             assert.equal(next.harvest.preview.players[0].supply.food, food + expected);
-            assert.ok(food + expected >= 4);
+            assert.ok(food + expected >= feedingNeed);
             view = await finishHarvest(api, next);
-            assert.equal(owner(view).supply.food, food + expected - 4);
+            assert.equal(owner(view).supply.food, food + expected - feedingNeed);
           } else {
             assert.equal(next.public.round, round + 1);
             assert.equal(owner(next).supply.food, food + expected);
@@ -118,7 +124,25 @@ test("E158: real final worker counts occupied quarry piles, not their stone quan
         checkedMidRound = true;
         continue;
       }
-      const idle = safe.find(id => view.legal.includes(id));
+      // To produce a genuine late final-worker opportunity even if CPU
+      // changes the start player, build actual rooms and grow normally.
+      // Neither quarry is ever consumed by the human in this setup.
+      if (view.public.round >= 6 && !covered.has(2)) {
+        const me = owner(view);
+        const roomCount = me.farm.filter(c => c.tile === "Room").length;
+        if (me.family < 4 && view.legal.includes("family_growth_with_room") && roomCount > me.family) {
+          view = await api("/api/play", {space: "family_growth_with_room", detail: "None"});
+          continue;
+        }
+        const cells = view.detail_hints?.farm_expansion?.room_cells ?? [];
+        if (roomCount < 4 && me.supply.wood >= 5 && me.supply.reed >= 2 &&
+            view.legal.includes("farm_expansion") && cells.length) {
+          view = await api("/api/play", {space: "farm_expansion", detail: {Build: {rooms: [cells[0]], stables: []}}});
+          continue;
+        }
+      }
+      const choices = owner(view).supply.food < 12 ? ["day_laborer", "fishing", ...safe] : safe;
+      const idle = choices.find(id => view.legal.includes(id));
       assert.ok(idle, `no idle space at round ${view.public.round}`);
       view = await api("/api/play", {space: idle, detail: "None"});
     }
