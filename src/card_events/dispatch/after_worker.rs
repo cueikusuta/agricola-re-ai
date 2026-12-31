@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::other_player_interrupt_t3_ops::{
-    a142_on_reed_bank_taken, c151_grants_sow_action, A142Choice, OtherPlayerInterruptCardKind,
+    a142_on_reed_bank_taken, a150_performable_options, c151_grants_sow_action, A142Choice,
+    OtherPlayerInterruptCardKind,
 };
 
 // E148 怠け者 (Lazybones) other-player trigger: when a player other than the
@@ -207,6 +208,81 @@ fn dispatch_c152_puppeteer_interrupt(
                 },
                 String::new(),
                 serde_json::json!({ "card": "C152", "actor": actor, "phase": "Interrupt" }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
+}
+
+/// A150 舞台の裏方 (Stagehand): when another player uses `Traveling Players`,
+/// open the owner's branch choice (Build Fences / Build Stables / Build Rooms
+/// / decline). Returns `None` when the trigger does not match, no
+/// other-player owner holds A150, or the owner cannot currently perform any
+/// printed branch (the printed "may" then resolves without a decision).
+/// Owners are scanned clockwise from the acting seat, mirroring the A159
+/// joiner scan; accepting a branch spawns that ordinary action's own pending
+/// decision in `apply_a150_stagehand_offer`.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_a150_stagehand_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    round: u8,
+) -> Result<Option<PendingDecision>, String> {
+    if space != Space::TravelingPlayers {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_stagehand = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::A150Stagehand
+                )
+            });
+            if !is_stagehand {
+                continue;
+            }
+            let options = a150_performable_options(&players[owner], card_set, round);
+            if options.is_empty() {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "a150_stagehand",
+                        "actor": actor,
+                        "space": space,
+                        "options": options,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    // The actor's own After/Interrupt phases already ran, so
+                    // the resume position sits past every actor card (the E148
+                    // sentinel: card_index = the actor's played-card count).
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
             );
             return Ok(Some(decision));
         }
@@ -1542,6 +1618,28 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             card_use_limits,
             round,
             used_spaces,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+
+    // A150 舞台の裏方: when another player uses Traveling Players, the owner
+    // may take one ordinary Build Fences / Build Stables / Build Rooms action.
+    // Open the owner's branch choice here (after the actor's own chain
+    // completed), mirroring the C152 scan above; only branches the owner can
+    // currently perform are offered, so the printed optional never forces a
+    // decision with no legal branch.
+    if matches!(interrupt_result, Transition::Completed) && space == Space::TravelingPlayers {
+        if let Some(decision) = dispatch_a150_stagehand_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            round,
         )? {
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));

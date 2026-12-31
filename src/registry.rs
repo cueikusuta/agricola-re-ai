@@ -188,7 +188,10 @@ impl RegisteredCard {
                 // A142 Cord Maker, A159 Joiner of the Sea and C152 Puppeteer are
                 // called from live worker-placement dispatch
                 // (`cord_maker_offer` / `dispatch_a159_joiner_offer` / the C152
-                // interrupt scan), and D139 Chairman from the pre-placement
+                // interrupt scan), A150 Stagehand from the same tail
+                // (`dispatch_a150_stagehand_offer`, spawning the chosen
+                // ordinary Build Fences / Build Stables / Build Rooms
+                // decision), and D139 Chairman from the pre-placement
                 // income point (`placement_income` /
                 // `grant_placement_income`); every other interrupt card
                 // stays a helper-only catalog entry that is not dealt into
@@ -196,6 +199,7 @@ impl RegisteredCard {
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker
+                        | OtherPlayerInterruptCardKind::A150Stagehand
                         | OtherPlayerInterruptCardKind::A156Buyer
                         | OtherPlayerInterruptCardKind::A159JoinerOfTheSea
                         | OtherPlayerInterruptCardKind::C152Puppeteer

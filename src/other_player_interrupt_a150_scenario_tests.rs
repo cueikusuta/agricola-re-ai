@@ -22,13 +22,16 @@
 //! (placement precedent: A109 `src/card_events/a109_small_trader_scenario_tests.rs`,
 //! A095 `src/card_events/a095_angler_scenario_tests.rs`).
 //!
-//! The registry still classifies `OtherPlayerInterruptCard` as not called
-//! from live event dispatch (`registry::has_unwired_gameplay_effect`), so
-//! A150 stays out of the deal pool and no full-turn engine scenario is
-//! claimed here. These tests pin the implemented definition, the trigger
-//! gates (met and not met), the target-scope boundaries, the 2-wood
-//! payment, and the per-use timing of the handler the definition
-//! dispatches to.
+//! Live wiring (added with the A150 verification pass): `registry` now
+//! classifies A150 as wired, so it is dealt into the 4-player pool;
+//! `card_events::dispatch_after_worker_interrupt` opens the owner's branch
+//! choice decision on another player's Traveling Players use (only branches
+//! the owner can currently perform), `apply_a150_stagehand_offer` spawns
+//! that ordinary action's own pending decision, and the granted fencing
+//! branch resolves through the ordinary fencing builder. The tests below
+//! pin the implemented definition, the trigger gates (met and not met), the
+//! target-scope boundaries, the 2-wood payment, the per-use timing of the
+//! handler, and the full-turn live dispatch/resume flow.
 
 use crate::cards::{
     verified_band_a_cards, CardDefinition, CardEffect, CardKind, PostPlayDestination,
@@ -307,4 +310,405 @@ fn a150_evaluates_the_target_against_the_state_at_each_trigger() {
         .expect("a fresh cell still works on the second use");
     assert_eq!(stable_count(&owner), 2);
     assert_eq!(owner.supply.get(Good::Wood), 0, "only two successes paid");
+}
+
+#[test]
+fn a150_stable_option_accepts_a_pasture_cell_but_not_a_fifth_stable() {
+    // The printed option is the ordinary Build Stables action, so a stable
+    // may stand on a pasture cell (the previous Empty-only check wrongly
+    // rejected it), while the 4-stable personal budget still caps the
+    // builds (the previous check wrongly allowed a fifth).
+    let mut owner = stagehand_owner();
+    owner.supply.set(Good::Wood, 4);
+    owner.farm[2].tile = Tile::Pasture { id: 0 };
+
+    trigger(&mut owner, A150ActionChoice::BuildStable(2))
+        .expect("a stable on a pasture cell is the ordinary Build Stables site");
+    assert!(owner.farm[2].stable, "the pasture cell carries the stable");
+    assert_eq!(owner.supply.get(Good::Wood), 2, "the build paid 2 wood");
+
+    // Exhaust the personal stable budget, then a further build must refuse
+    // before payment even though empty cells remain.
+    owner.supply.set(Good::Wood, 2);
+    for cell in [1usize, 3, 4] {
+        owner.farm[cell].stable = true;
+    }
+    assert_eq!(stable_count(&owner), 4);
+    assert!(
+        trigger(&mut owner, A150ActionChoice::BuildStable(6)).is_err(),
+        "a fifth stable exceeds the 4-stable personal budget"
+    );
+    assert_eq!(owner.supply.get(Good::Wood), 2, "the refusal paid nothing");
+}
+
+// --- Live dispatch / resume flow -------------------------------------------
+//
+// A150 is wired into live after-worker dispatch: another player's use of
+// Traveling Players opens the owner's branch choice, accepting a branch
+// spawns that ordinary action's own pending decision, and declining (or
+// having no performable branch) leaves the actor's chain to finish alone.
+// The harness mirrors the A156 live-dispatch scenario test: a minimal
+// basic set plus the verified A150 definition, the card pushed onto the
+// owner's played cards, and the acting seat made active, then a legal
+// Traveling Players action through `apply_with_decisions`.
+
+fn a150_live_game() -> crate::model::Game {
+    let mut set = crate::cards::verified_basic_card_set(4).expect("4-player basic set");
+    if set.definition("A150").is_none() {
+        set.definitions.push(a150());
+    }
+    let mut game = crate::model::Game::with_cards(
+        crate::model::Config {
+            players: 4,
+            seed: 150,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .expect("A150 live game setup");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "A150");
+    }
+    game.cards.undealt.retain(|id| id != "A150");
+    game.public.players[0].played_cards.push("A150".to_owned());
+    game
+}
+
+/// Seat 1 (the actor) uses Traveling Players; seat 0 owns A150 with the
+/// given wood/reed purse. Returns the game paused at the A150 offer (or
+/// completed when no offer opens).
+fn a150_live_actor_uses_traveling_players(
+    game: &mut crate::model::Game,
+    wood: u32,
+    reed: u32,
+) -> crate::pending::Transition {
+    game.public.players[0].supply.set(Good::Wood, wood);
+    game.public.players[0].supply.set(Good::Reed, reed);
+    game.public.active_player = 1;
+    game.apply_with_decisions(crate::engine::Action {
+        space: Space::TravelingPlayers,
+        detail: crate::engine::Detail::None,
+    })
+    .expect("seat 1 uses Traveling Players")
+}
+
+#[test]
+fn a150_is_dealt_into_the_four_player_pool_only() {
+    use crate::cards::card_set_for_game;
+    assert!(a150().id == "A150", "the printed definition stays registered");
+    for players in 2usize..=4 {
+        assert_eq!(
+            card_set_for_game(players, true).definition("A150").is_some(),
+            players == 4,
+            "A150 deal eligibility at {players} players (small theater is 4-player only)"
+        );
+    }
+}
+
+#[test]
+fn a150_live_decline_changes_nothing_and_resumes_the_actor() {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut game = a150_live_game();
+    let transition = a150_live_actor_uses_traveling_players(&mut game, 10, 5);
+    let Transition::Paused(decision) = transition else {
+        panic!("expected the A150 offer, got {transition:?}");
+    };
+    assert_eq!(decision.player, 0, "the A150 owner decides");
+    assert!(matches!(
+        &decision.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "A150" && payload["type"] == "a150_stagehand"
+    ));
+    let options = decision.a150_stagehand_offer().unwrap()["options"]
+        .as_array()
+        .expect("offered options")
+        .clone();
+    for expected in ["fencing", "build_stables", "build_rooms"] {
+        assert!(
+            options.iter().any(|option| option == expected),
+            "the {expected} branch must be offered with wood 10 / reed 5, got {options:?}"
+        );
+    }
+    let owner_before = (
+        game.public.players[0].supply.get(Good::Wood),
+        game.public.players[0].supply.get(Good::Clay),
+        game.public.players[0].supply.get(Good::Reed),
+        game.public.players[0].supply.get(Good::Stone),
+        game.public.players[0].supply.get(Good::Food),
+    );
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "decline"}),
+        })
+        .expect("declining the A150 grant succeeds");
+    assert!(
+        matches!(transition, Transition::Completed),
+        "the actor's chain completes after the decline, got {transition:?}"
+    );
+    let owner_after = (
+        game.public.players[0].supply.get(Good::Wood),
+        game.public.players[0].supply.get(Good::Clay),
+        game.public.players[0].supply.get(Good::Reed),
+        game.public.players[0].supply.get(Good::Stone),
+        game.public.players[0].supply.get(Good::Food),
+    );
+    assert_eq!(owner_after, owner_before, "decline pays nothing");
+    assert_eq!(stable_count(&game.public.players[0]), 0, "decline builds no stable");
+    assert_eq!(room_count(&game.public.players[0]), 2, "decline builds no room");
+    assert!(game.public.players[0].fences.is_empty(), "decline builds no fences");
+}
+
+#[test]
+fn a150_live_stable_branch_pays_two_wood_through_the_ordinary_decision() {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut game = a150_live_game();
+    let transition = a150_live_actor_uses_traveling_players(&mut game, 10, 0);
+    assert!(matches!(transition, Transition::Paused(_)), "the A150 offer opens");
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "build_stables"}),
+        })
+        .expect("accepting the stable branch succeeds");
+    let Transition::Paused(child) = transition else {
+        panic!("expected the spawned BuildStable decision, got {transition:?}");
+    };
+    assert_eq!(child.player, 0, "the owner answers the stable decision");
+    let PendingKind::BuildStable {
+        source_card,
+        valid_sites,
+        wood_cost,
+        ..
+    } = &child.kind
+    else {
+        panic!("expected a BuildStable decision, got {:?}", child.kind);
+    };
+    assert_eq!(source_card, "A150");
+    assert_eq!(*wood_cost, 2, "the printed option is the normal stable price");
+    let target = valid_sites[0];
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::BuildStable {
+            site_index: Some(0),
+        })
+        .expect("building the stable succeeds");
+    assert!(
+        matches!(transition, Transition::Completed),
+        "the actor's chain completes after the stable, got {transition:?}"
+    );
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Wood),
+        8,
+        "exactly 2 wood was paid"
+    );
+    assert!(game.public.players[0].farm[target].stable, "the stable stands at the chosen cell");
+    assert_eq!(stable_count(&game.public.players[0]), 1);
+}
+
+#[test]
+fn a150_live_room_branch_builds_at_the_ordinary_room_price() {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut game = a150_live_game();
+    let transition = a150_live_actor_uses_traveling_players(&mut game, 10, 5);
+    assert!(matches!(transition, Transition::Paused(_)), "the A150 offer opens");
+    let quote =
+        crate::engine::room_quote(&game.public.players[0], 0, game.card_set.card_set())
+            .expect("the owner can quote a room");
+    let quote = serde_json::to_value(quote).expect("the room quote serializes");
+    assert_eq!(
+        quote["ordinary"], true,
+        "the ordinary room payment is affordable"
+    );
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "build_rooms"}),
+        })
+        .expect("accepting the room branch succeeds");
+    let Transition::Paused(child) = transition else {
+        panic!("expected the spawned BuildRooms decision, got {transition:?}");
+    };
+    assert_eq!(child.player, 0, "the owner answers the room decision");
+    let PendingKind::BuildRooms {
+        source_card,
+        valid_sites,
+        reed_discount_per_room,
+        ..
+    } = &child.kind
+    else {
+        panic!("expected a BuildRooms decision, got {:?}", child.kind);
+    };
+    assert_eq!(source_card, "A150");
+    assert_eq!(*reed_discount_per_room, 0, "no reed discount on the printed option");
+    let target = valid_sites[0];
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::BuildRooms {
+            sites: vec![target],
+        })
+        .expect("building the room succeeds");
+    assert!(
+        matches!(transition, Transition::Completed),
+        "the actor's chain completes after the room, got {transition:?}"
+    );
+    assert_eq!(room_count(&game.public.players[0]), 3, "exactly one room was built");
+    assert_eq!(
+        game.public.players[0].farm[target].tile,
+        Tile::Room,
+        "the room stands at the chosen cell"
+    );
+    let owner = &game.public.players[0];
+    let amount = quote["amount"].as_u64().expect("quote amount") as u32;
+    assert_eq!(
+        owner.supply.get(Good::Wood),
+        10 - if quote["material"] == serde_json::to_value(Good::Wood).unwrap() {
+            amount
+        } else {
+            0
+        },
+        "the room material was charged at the ordinary quote"
+    );
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        5 - quote["reed"].as_u64().expect("quote reed") as u32,
+        "the room reed was charged at the ordinary quote"
+    );
+}
+
+#[test]
+fn a150_live_fencing_branch_builds_through_the_ordinary_builder() {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut game = a150_live_game();
+    let transition = a150_live_actor_uses_traveling_players(&mut game, 10, 0);
+    assert!(matches!(transition, Transition::Paused(_)), "the A150 offer opens");
+    let hints = crate::model::Game::fence_hints_for_payer(&game.public.players[0]);
+    assert!(!hints.proposals.is_empty(), "a fence proposal exists with 10 wood");
+    let proposal = hints
+        .proposals
+        .iter()
+        .find(|proposal| proposal.occupancy.is_none())
+        .expect("a plain new-pasture proposal exists")
+        .clone();
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "fencing"}),
+        })
+        .expect("accepting the fencing branch succeeds");
+    let Transition::Paused(child) = transition else {
+        panic!("expected the spawned granted Build Fences decision, got {transition:?}");
+    };
+    assert_eq!(child.player, 0, "the owner answers the fencing decision");
+    assert!(
+        matches!(&child.kind, PendingKind::GrantedAction { source_card, action, optional }
+            if source_card == "A150"
+                && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences
+                && *optional),
+        "the fencing branch is the optional granted Build Fences action, got {:?}",
+        child.kind
+    );
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(crate::engine::Detail::Fence {
+                pastures: proposal.pastures.clone(),
+            }),
+        })
+        .expect("building the fences succeeds");
+    assert!(
+        matches!(transition, Transition::Completed),
+        "the actor's chain completes after the fences, got {transition:?}"
+    );
+    let owner = &game.public.players[0];
+    assert!(!owner.fences.is_empty(), "the pasture fences were built");
+    assert!(
+        owner.farm.iter().any(|cell| matches!(cell.tile, Tile::Pasture { .. })),
+        "a pasture tile appeared"
+    );
+    assert_eq!(
+        owner.supply.get(Good::Wood),
+        10 - proposal.cost_wood,
+        "the fences were charged at the hinted ordinary price"
+    );
+}
+
+#[test]
+fn a150_live_does_not_fire_when_the_owner_uses_traveling_players() {
+    use crate::pending::Transition;
+
+    let mut game = a150_live_game();
+    game.public.players[0].supply.set(Good::Wood, 10);
+    game.public.active_player = 0;
+    let transition = game
+        .apply_with_decisions(crate::engine::Action {
+            space: Space::TravelingPlayers,
+            detail: crate::engine::Detail::None,
+        })
+        .expect("the owner uses Traveling Players");
+    assert!(
+        !matches!(&transition, Transition::Paused(decision)
+            if decision.a150_stagehand_offer().is_some()),
+        "the owner's own use must not open the A150 offer, got {transition:?}"
+    );
+}
+
+#[test]
+fn a150_live_opens_no_offer_without_a_performable_branch() {
+    use crate::pending::Transition;
+
+    let mut game = a150_live_game();
+    // No wood and no reed: no fence proposal, no affordable stable, and no
+    // affordable room, so the printed "may" resolves without a decision.
+    let transition = a150_live_actor_uses_traveling_players(&mut game, 0, 0);
+    assert!(
+        matches!(transition, Transition::Completed),
+        "no performable branch means no offer, got {transition:?}"
+    );
+    assert!(game.pending().is_none(), "nothing is left pending");
+}
+
+#[test]
+fn a150_live_rejects_an_unoffered_branch_and_keeps_the_offer() {
+    use crate::pending::{PendingResolution, Transition};
+
+    let mut game = a150_live_game();
+    // Wood 2 affords fences and a stable, but no room (5 wood + 2 reed), so
+    // the room branch is not offered and must be refused atomically.
+    let transition = a150_live_actor_uses_traveling_players(&mut game, 2, 0);
+    let Transition::Paused(decision) = transition else {
+        panic!("expected the A150 offer, got {transition:?}");
+    };
+    let options: Vec<String> = serde_json::from_value(
+        decision.a150_stagehand_offer().unwrap()["options"].clone(),
+    )
+    .expect("offered options");
+    assert!(
+        !options.iter().any(|option| option == "build_rooms"),
+        "the room branch is not performable with wood 2 / reed 0, got {options:?}"
+    );
+
+    let refused = game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"choice": "build_rooms"}),
+    });
+    assert!(refused.is_err(), "an unoffered branch must be refused");
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Wood),
+        2,
+        "the refusal charged nothing"
+    );
+    assert!(
+        game.pending()
+            .is_some_and(|pending| pending.a150_stagehand_offer().is_some()),
+        "the offer survives the refused answer"
+    );
+
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"choice": "decline"}),
+    })
+    .expect("declining after the refusal still succeeds");
 }

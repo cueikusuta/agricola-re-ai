@@ -214,9 +214,11 @@ pub fn a142_on_reed_bank_taken(
 /// A150 舞台の裏方 (Stagehand): when another player uses the accumulation space
 /// 小劇場 (`TravelingPlayers`, a 4-player-only space), the owner may choose one
 /// of the printed actions — Build Fences, Build Stables, or Build Rooms. The
-/// stable option is resolved here at the normal 2-Wood price on a valid empty
-/// cell; the fencing and room options are granted as action choices without a
-/// state change (sub-action resolution awaits interrupt decision wiring).
+/// stable option is resolved here at the normal 2-Wood price; the fencing and
+/// room options are granted as action choices by this helper and resolved by
+/// the owner's follow-up pending decisions in live dispatch (the after-worker
+/// dispatch tail opens the choice, `apply_a150_stagehand_offer` in
+/// `model::pending_resume` spawns the chosen sub-action decision).
 pub fn a150_on_other_traveling_players(
     owner: &mut Player,
     acting_player: usize,
@@ -228,16 +230,97 @@ pub fn a150_on_other_traveling_players(
         return Err("A150 triggers only when another player uses Traveling Players".to_string());
     }
     if let A150ActionChoice::BuildStable(cell) = choice {
-        if cell >= owner.farm.len()
-            || owner.farm[cell].tile != Tile::Empty
-            || owner.farm[cell].stable
-        {
+        // The printed option is the ordinary Build Stables action, so its
+        // site legality is the ordinary one (`stable_site_available`): an
+        // empty farmyard cell OR a pasture cell, no stable already there,
+        // the 4-stable personal budget not exhausted, and no future-building
+        // site lock. The previous Empty-only check wrongly rejected pasture
+        // stables and wrongly allowed a fifth stable.
+        if !crate::engine::stable_site_available(owner, cell) {
             return Err("A150 stable target cell is invalid or already occupied".to_string());
         }
         owner.supply.pay(Good::Wood, 2)?;
         owner.farm[cell].stable = true;
     }
     Ok(choice)
+}
+
+/// Legal Build Stables sites for A150's owner under the ordinary action
+/// rules (empty or pasture cells within the 4-stable budget).
+pub fn a150_stable_sites(owner: &Player) -> Vec<usize> {
+    crate::engine::free_stable_site_candidates(
+        owner,
+        crate::cards::StablePlacementScope::AnySite,
+    )
+}
+
+/// The printed A150 branches the owner can actually perform right now, in
+/// printed order (`fencing`, `build_stables`, `build_rooms`). Live dispatch
+/// opens no decision when this list is empty (the printed "may" then simply
+/// does not happen), and the answer handler re-checks the chosen branch
+/// against this list before spawning its sub-action decision. Fencing uses
+/// the canonical fence hints for the owner (which already account for wood,
+/// substitutions and the 15-piece supply); rooms use the same candidate /
+/// default-site computation as the A149 Build Rooms offer.
+pub fn a150_performable_options(
+    owner: &Player,
+    card_set: &crate::cards::CardSet,
+    round: u8,
+) -> Vec<&'static str> {
+    let mut options = Vec::new();
+    if !crate::model::Game::fence_hints_for_payer(owner).proposals.is_empty() {
+        options.push("fencing");
+    }
+    if owner.supply.get(Good::Wood) >= 2 && !a150_stable_sites(owner).is_empty() {
+        options.push("build_stables");
+    }
+    let room_performable = !crate::engine::room_build_candidates(owner).is_empty()
+        && (!crate::engine::default_room_build_sites(owner, 0, Some(round)).is_empty()
+            || crate::engine::can_pay_room_with_wood(owner, 0, card_set));
+    if room_performable {
+        options.push("build_rooms");
+    }
+    options
+}
+
+/// Resolve A150's granted Build Fences action (`GrantedActionKind::BuildFences`
+/// with source card A150) through the ordinary fencing builder at the printed
+/// action price. `None` is the owner's decline of the granted action.
+pub fn a150_resolve_fences(
+    owner: &mut Player,
+    detail: Option<&crate::engine::Detail>,
+) -> Result<(), String> {
+    use crate::engine::Detail;
+    let Some(detail) = detail else {
+        return Ok(());
+    };
+    let (regions, occupancy, substitution) = match detail {
+        Detail::Fence { pastures } => (pastures, None, None),
+        Detail::FenceDetailed {
+            pastures,
+            occupancy,
+        } => (pastures, Some(occupancy.as_slice()), None),
+        Detail::WithCostSubstitution { detail, plan } => match detail.as_ref() {
+            Detail::Fence { pastures } => (pastures, None, Some(plan)),
+            Detail::FenceDetailed {
+                pastures,
+                occupancy,
+            } => (
+                pastures,
+                Some(occupancy.as_slice()),
+                Some(plan),
+            ),
+            _ => return Err("A150 resolution must be a Build Fences detail".into()),
+        },
+        _ => return Err("A150 resolution must be a Build Fences detail".into()),
+    };
+    crate::engine::build_pastures_with_plan_on_space(
+        owner,
+        regions,
+        occupancy,
+        substitution,
+        Some(Space::Fencing),
+    )
 }
 
 /// A154 主計官 (Paymaster): when another player uses a food accumulation space

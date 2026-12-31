@@ -49,7 +49,6 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
     for (id, min) in [
         ("A128", 3),
         ("A132", 3),
-        ("A150", 4),
         ("A154", 4),
         ("A158", 4),
         ("A160", 4),
@@ -70,6 +69,30 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
                 })
             );
             assert!(card_set_for_game(players, true).definition(id).is_none());
+        }
+    }
+    // A150 joined the deal pool once its Traveling Players offer was wired
+    // into live dispatch; it stays 4-player only because the small-theater
+    // space exists only on the 4-player board.
+    {
+        use agricola_re_ai::card_pool::Eligibility;
+        let a150 = registry
+            .get_by_external("A150")
+            .expect("keep the upstream definition");
+        for players in 2..=4 {
+            assert_eq!(
+                a150.review.eligibility_at(players),
+                Some(if players >= 4 {
+                    Eligibility::Yes
+                } else {
+                    Eligibility::No
+                })
+            );
+            assert_eq!(
+                card_set_for_game(players, true).definition("A150").is_some(),
+                players == 4,
+                "A150 deal eligibility at {players} players"
+            );
         }
     }
 }

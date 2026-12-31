@@ -1534,6 +1534,31 @@ impl PendingDecision {
         None
     }
 
+    /// A150 舞台の裏方: `Some(payload)` when this decision is the owner's
+    /// choice offer (fencing / build_stables / build_rooms / decline) opened
+    /// by another player's use of Traveling Players.
+    pub(crate) fn a150_stagehand_offer(&self) -> Option<&serde_json::Value> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A150" && payload["type"] == "a150_stagehand" {
+            return Some(payload);
+        }
+        None
+    }
+
+    /// True for the sub-action decision (BuildStable / BuildRooms / granted
+    /// Build Fences) spawned by an accepted A150 choice. The marker lets the
+    /// post-work resume suspend the acting player's chain until the owner's
+    /// sub-action is answered, exactly like the other named child groups.
+    pub(crate) fn is_a150_stagehand_child(&self) -> bool {
+        self.context.get("a150_stagehand_child").is_some()
+    }
+
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
@@ -2462,6 +2487,20 @@ impl PendingKind {
             } if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A150 舞台の裏方: the printed grant is optional, so the one-shot
+            // headless path DECLINES it (the A156/A159 precedent) and
+            // simulations never spend wood/building materials without the
+            // owner's decision. Interactive callers still receive the owner's
+            // branch choice, and the decline travels as a real
+            // `pending_resolution` event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A150" && payload["type"] == "a150_stagehand" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"choice": "decline"}),
                 })
             }
             // D016 木製ホエイ桶: the printed 「〜できる」 is optional, so the
