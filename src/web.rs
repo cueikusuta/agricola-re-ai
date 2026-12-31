@@ -8377,12 +8377,13 @@ impl Session {
         let pre_field_plan_cards = (human_work
             && (work.plays_minor_card("C054")
                 || work.plays_minor_card("C063")
-                || work.plays_minor_card("E073")))
+                || work.plays_minor_card("E073")
+                || work.plays_minor_card("E058")))
             || work.pre_field_owner(&self.game).is_some_and(|owner| {
                 owner
                     .played_cards
                     .iter()
-                    .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073" | "E110"))
+                    .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073" | "E110" | "E058"))
             });
         if might_offer || (field_bonus_offer && !pre_field_plan_cards) {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
@@ -9946,6 +9947,15 @@ impl Session {
                 if !stage.b165_fields.is_empty() {
                     view["b165_fields"] = json!(stage.b165_fields);
                 }
+                if phase == "breeding"
+                    && stage.staged.pending().is_some_and(|pending| {
+                        matches!(&pending.continuation,
+                        crate::pending::Continuation::HarvestReplan(replan)
+                        if replan.e058_skips_breeding(0))
+                    })
+                {
+                    view["e058_skipped"] = json!(true);
+                }
                 view
             }),
             Some(PendingHarvest::Feeding(action)) => {
@@ -9974,6 +9984,9 @@ impl Session {
                 } else {
                     Vec::new()
                 };
+                let e058_available = projected.card_set.definition("E058").is_some()
+                    && owner.played_cards.iter().any(|id| id == "E058")
+                    && !owner.c108_next_harvest_skip.armed;
                 let e110_deposit_available = projected.card_set.definition("E110").is_some()
                     && owner.played_cards.iter().any(|id| id == "E110")
                     && !owner.c108_next_harvest_skip.armed
@@ -10005,6 +10018,9 @@ impl Session {
                 }
                 if !e073_fields.is_empty() {
                     view["e073_fields"] = json!(e073_fields);
+                }
+                if e058_available {
+                    view["e058_skip_available"] = json!(true);
                 }
                 if e110_deposit_available {
                     view["e110_deposit_available"] = json!(true);
@@ -10080,6 +10096,7 @@ impl Session {
             Some(PendingHarvest::Breeding(action, feeding)) => json!({
                 "phase": "breeding",
                 "preview": action.preview(&self.game, Some(feeding)).expect("validated plans"),
+                "e058_skipped": feeding.first().is_some_and(|plan| plan.e058_skip_field_and_breeding),
             }),
             Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => json!({
                 "phase": "breeding",
@@ -10598,6 +10615,7 @@ impl Session {
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
+            _ if harvest["e058_skipped"] == true => Value::Null,
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => {
                 web_breeding_hints(&stage.staged.public.players[0])
             }
@@ -13039,6 +13057,11 @@ impl Session {
                                 .ok_or("breeding is required")?,
                         )
                         .map_err(|e| e.to_string())?;
+                        let e058_skipped = stage.staged.pending().is_some_and(|pending| {
+                            matches!(&pending.continuation,
+                                crate::pending::Continuation::HarvestReplan(replan)
+                                if replan.e058_skips_breeding(0))
+                        });
                         let mut plans: Vec<_> = stage
                             .staged
                             .public
@@ -13046,7 +13069,11 @@ impl Session {
                             .iter()
                             .map(BreedingPlan::simple)
                             .collect();
-                        plans[0] = choice;
+                        // The engine retains its canonical nominal plan for a skipped
+                        // owner; no births from that plan are actually applied.
+                        if !e058_skipped {
+                            plans[0] = choice;
+                        }
                         if let Some(pending) = stage.staged.pending_mut() {
                             if let crate::pending::Continuation::HarvestReplan(replan) =
                                 &mut pending.continuation
@@ -13114,12 +13141,12 @@ impl Session {
                 let pre_field_plan_cards = (human_work
                     && (action.plays_minor_card("C054")
                         || action.plays_minor_card("C063")
-                        || action.plays_minor_card("E073")))
+                        || action.plays_minor_card("E073")
+                        || action.plays_minor_card("E058")))
                     || action.pre_field_owner(&next.game).is_some_and(|owner| {
-                        owner
-                            .played_cards
-                            .iter()
-                            .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073" | "E110"))
+                        owner.played_cards.iter().any(|id| {
+                            matches!(id.as_str(), "C054" | "C063" | "E073" | "E110" | "E058")
+                        })
                     });
                 if field_bonus_offer && pre_field_plan_cards {
                     if let Some(staged) = next.replay_final_work_to_card_offer_with_feeding(
@@ -13141,7 +13168,10 @@ impl Session {
                     }
                 }
                 let action = action.into_base();
-                next.pending = Some(match breeding_buy_stage_offer(&next.game, &preview) {
+                let buy_offer = (!plans[0].e058_skip_field_and_breeding)
+                    .then(|| breeding_buy_stage_offer(&next.game, &preview))
+                    .flatten();
+                next.pending = Some(match buy_offer {
                     Some((card_id, cost, gain_good, gain_amount)) => PendingHarvest::BreedingBuy {
                         work: action,
                         feeding: plans,
@@ -13164,13 +13194,21 @@ impl Session {
                 )
                 .map_err(|e| e.to_string())?;
                 let preview = action.preview(&next.game, Some(&feeding))?;
-                choice.apply(&mut preview.players[0].clone())?;
+                let e058_skipped = feeding
+                    .first()
+                    .is_some_and(|plan| plan.e058_skip_field_and_breeding);
+                if !e058_skipped {
+                    choice.apply(&mut preview.players[0].clone())?;
+                }
+                // A skipped phase still has a canonical nominal breeding plan in
+                // the engine's policy/replay contract. The harvest executor
+                // ignores it for this owner; it must not contain UI choices.
                 let breeding: Vec<BreedingPlan> = preview
                     .players
                     .iter()
                     .enumerate()
                     .map(|(i, player)| {
-                        if i == 0 {
+                        if i == 0 && !e058_skipped {
                             choice.clone()
                         } else {
                             BreedingPlan::simple(player)
@@ -13331,7 +13369,7 @@ impl Session {
         Ok(())
     }
 
-    /// E073/E110 use the existing early full-plan path. Once submitted,
+    /// E073/E110/E058 use the existing early full-plan path. Once submitted,
     /// their pre-field decisions (including declines) are frozen together;
     /// never reopen E112/B165 against that staged receipt.
     fn early_field_plan_frozen(stage: &CubeCutterHarvest) -> bool {
@@ -13339,7 +13377,7 @@ impl Session {
             && stage.staged.public.players[0]
                 .played_cards
                 .iter()
-                .any(|id| matches!(id.as_str(), "E073" | "E110"))
+                .any(|id| matches!(id.as_str(), "E073" | "E110" | "E058"))
     }
 
     /// A C098 stage has already projected the fields. For ordinary work,
@@ -13433,7 +13471,8 @@ impl Session {
                     None => stage.b165_fields.clone(),
                 };
                 if Self::early_field_plan_frozen(&stage)
-                    && (input.get("e110_deposit_wood").is_some()
+                    && (input.get("e058_skip_field_and_breeding").is_some()
+                        || input.get("e110_deposit_wood").is_some()
                         || input.get("e073_full_harvest_field").is_some()
                         || input.get("e112_leave_crop_fields").is_some()
                         || input.get("b165_grain_fields").is_some())
