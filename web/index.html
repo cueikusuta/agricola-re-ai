@@ -1721,9 +1721,9 @@ if(decision.type==="sow_one_field"){
    $("actions").append(b);
   }
  }else if(decision.type==="night_school_paper_maker"){
-  $("notice").textContent="紙すき：木材1を払って食料を得るか、辞退してください。";
+  $("notice").textContent=decision.decline_cancels_play?"紙すき：木材1を払って食料を得て職業を出すか、職業を出さずに辞退してください。":"紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
-   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"支払う":"辞退する";
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"支払う":decision.decline_cancels_play?"職業を出さない":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }

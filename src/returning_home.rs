@@ -1426,7 +1426,7 @@ fn night_school_occupation_choices(
     choices.retain(|choice| {
         let mut trial = game.search_clone();
         trial
-            .play_occupation_with_fee(owner, &choice.card_id, choice.option, food_cost, None, None)
+            .play_night_school_occupation_with_fee(owner, &choice.card_id, choice.option, food_cost)
             .is_ok()
             && trial
                 .pending
@@ -3370,13 +3370,11 @@ pub fn apply_returning_home_resolution(
             let card = choices
                 .get(index)
                 .ok_or("invalid Night-School Student occupation")?;
-            game.play_occupation_with_fee(
+            game.play_night_school_occupation_with_fee(
                 effect.owner,
                 &card.card_id,
                 card.option,
                 *food_cost,
-                None,
-                None,
             )?;
             if game
                 .pending

@@ -4179,7 +4179,12 @@ impl Game {
                     player.supply.gain(Good::Food, food_gain);
                 }
                 if let Some(deferred) = offer.get("b109_deferred").cloned() {
-                    self.resume_occupation_after_b109(&deferred)?;
+                    // Only the optional A152 occupation that required B109
+                    // funding cancels on decline; ordinary deferred plays
+                    // keep their previous answer-and-resume contract.
+                    if confirmed || offer["a152_decline_cancels_play"] != true {
+                        self.resume_occupation_after_b109(&deferred)?;
+                    }
                 }
                 Ok(())
             }

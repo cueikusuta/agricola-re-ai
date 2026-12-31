@@ -967,6 +967,12 @@ impl Game {
                 } else if paper_maker {
                     pending.context["night_school_deferred_play"]
                         .as_str()
+                        .filter(|card| {
+                            self.public.players[pending.player]
+                                .played_cards
+                                .iter()
+                                .any(|played| played == *card)
+                        })
                         .map(str::to_owned)
                 } else {
                     None
