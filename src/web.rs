@@ -9950,6 +9950,10 @@ impl Session {
                     cost,
                     ..
                 } if pending.player == 0
+                    // The Archway returning-home B091 child keeps its native
+                    // archway_b091_plow view below; this arm serves the
+                    // ordinary (non-Archway) optional-plow choices.
+                    && !crate::returning_home::is_archway_b091_child(pending)
                     && matches!(source_card.as_str(), "A091" | "B091" | "D020" | "D090" | "E019") =>
                 {
                     json!({
