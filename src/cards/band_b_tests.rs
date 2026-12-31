@@ -4094,7 +4094,7 @@ mod b092_little_stick_knitter_tests {
 
     #[test]
     fn b092_canonical_harvest_preview_sees_the_newborn() {
-        let mut game = b092_harvest_close_setup(true);
+        let game = b092_harvest_close_setup(true);
         let action = sheep_market_action(&game);
 
         // The harvest preview resolves the same automatic growth on its
