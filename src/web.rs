@@ -2265,6 +2265,11 @@ fn preview_resume_post_work_sequence(
         after_worker_optional_offer(p, p.id).is_some()
             || a137_take_other_accumulation_offer(p, p.id).is_some()
             || p.is_c003_offer()
+            // C022 籠椅子: the confirmed first-person move resolves through the
+            // same pre-harvest room-event resume as the other optional
+            // post-work offers, so the last placement of a harvest round
+            // still feeds afterwards.
+            || p.is_c022_offer()
             || c072_improvement_offer(p, p.id).is_some()
             || c057_crudite_offer(p, p.id).is_some()
             || e053_final_work_offer(p, space)
@@ -5148,6 +5153,28 @@ fn c142_bundle_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
+/// C022 籠椅子 (Basket Chair): the one Web view for the owner's optional
+/// move of the first person placed this work phase. Shared by the
+/// post-work-sequence route (`post_work_sequence_offer`) and the
+/// live-game-pending route (`view`), so both routes always present the same
+/// answer shape (the same id/type the answer paths validate).
+fn c022_first_person_offer(pending: &crate::pending::PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_c022_offer() {
+        return None;
+    }
+    let from_space = match &pending.kind {
+        PendingKind::Custom { payload, .. } => payload.get("from_space").cloned(),
+        _ => None,
+    };
+    Some(json!({
+        "type": "c022_first_person",
+        "decision_id": id,
+        "source_card": "C022",
+        "player": 0,
+        "from_space": from_space,
+    }))
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(entry) = a096_entry(decision) {
@@ -5408,6 +5435,12 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = d092_growth_offer(decision, id) {
+        return Some(offer);
+    }
+    // C022 籠椅子: the optional first-person move must stay answerable on the
+    // post-work-sequence route too (the last placement of a harvest round),
+    // not only on the live-game-pending route.
+    if let Some(offer) = c022_first_person_offer(decision, id) {
         return Some(offer);
     }
     if decision.is_c003_offer() {
@@ -10167,7 +10200,7 @@ impl Session {
                 PendingKind::Custom { source_card, .. }
                     if matches!(
                         source_card.as_str(),
-                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114"
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162"
                     ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
@@ -10198,6 +10231,13 @@ impl Session {
                         Some(RoundBoundaryOfferKind::StoneHouseStable { cells, wood_cost }) => json!({
                             "type":"b089_stable_build", "player":0, "source_card":source_card,
                             "decision_id":pending.id, "wood_cost":wood_cost, "cells":cells,
+                        }),
+                        Some(RoundBoundaryOfferKind::Entrepreneur) => json!({
+                            "type":"e162_entrepreneur", "player":0, "source_card":"E162",
+                            "decision_id":pending.id,
+                            "can_deposit":self.game.public.players[0].supply.food > 0,
+                            "can_discard":crate::round_boundary::entrepreneur_food(&self.game, 0) > 0,
+                            "goods":crate::round_boundary::entrepreneur_missing_goods(&self.game.public.players[0]),
                         }),
                         Some(RoundBoundaryOfferKind::ResourceChoice { options }) => {
                             let choices: Vec<Value> = options
@@ -10531,20 +10571,8 @@ impl Session {
                     c112_exchange_view(pending, pending.id, false).unwrap_or(Value::Null)
                 }
                 _ if b026_fences(pending, 0) => b026_view(&self.game, pending.id),
-                PendingKind::Custom { .. }
-                    if pending.player == 0 && pending.is_c022_offer() =>
-                {
-                    let from_space = match &pending.kind {
-                        PendingKind::Custom { payload, .. } => payload.get("from_space").cloned(),
-                        _ => None,
-                    };
-                    json!({
-                        "type": "c022_first_person",
-                        "decision_id": pending.id,
-                        "source_card": "C022",
-                        "player": 0,
-                        "from_space": from_space,
-                    })
+                PendingKind::Custom { .. } if pending.is_c022_offer() => {
+                    c022_first_person_offer(pending, pending.id).unwrap_or(Value::Null)
                 },
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_c003_offer() =>
@@ -13021,6 +13049,7 @@ impl Session {
                 || a137_take_other_accumulation_offer(p, p.id).is_some()
                 || a147_animal_purchase_offer(&projection, p.id).is_some()
                 || p.is_c003_offer()
+                || p.is_c022_offer()
         }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -16060,7 +16089,26 @@ impl Session {
             {
                 return Err("現在の購入選択ではありません。".into());
             }
-            let choice = if offer.card_id == "C143" {
+            let choice = if offer.card_id == "E162" {
+                let action = input
+                    .get("e162_action")
+                    .and_then(Value::as_str)
+                    .ok_or("食料を預ける、破棄する、または辞退してください。")?;
+                if action == "decline" {
+                    RoundBoundaryResolution::Decline
+                } else if matches!(action, "deposit" | "discard") {
+                    let good = serde_json::from_value::<Option<Good>>(
+                        input.get("good").cloned().ok_or("資材を選んでください。")?,
+                    )
+                    .map_err(|_| "資材の選択が不正です。")?;
+                    RoundBoundaryResolution::AcceptEntrepreneur {
+                        deposit: action == "deposit",
+                        good,
+                    }
+                } else {
+                    return Err("起業家の選択が不正です。".into());
+                }
+            } else if offer.card_id == "C143" {
                 let buy = input
                     .get("c143_buy")
                     .and_then(Value::as_bool)
@@ -16613,6 +16661,21 @@ impl Session {
                     .get("confirmed")
                     .and_then(Value::as_bool)
                     .ok_or("馬車旅行の追加配置を受諾するか辞退します。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
+                }
+            }
+            // C022 籠椅子 (Basket Chair): the live work-phase offer of the
+            // first-person move. `apply_c022_basket_chair` (inside the resume
+            // transaction) re-validates the owner, the played card and the
+            // offered origin space, so this arm only parses the answer for
+            // the human owner's own offer.
+            PendingKind::Custom { .. } if pending.is_c022_offer() && pending.player == 0 => {
+                check_construction_id(input, pending.id)?;
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("籠椅子の移動を受諾するか辞退してください。")?;
                 PendingResolution::Custom {
                     payload: json!({"confirmed": confirmed}),
                 }
