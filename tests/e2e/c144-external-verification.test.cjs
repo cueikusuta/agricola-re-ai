@@ -158,7 +158,9 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
   // Leak evidence on a clean bundle: same round, no harvest crossed, the
   // renovating seat placed exactly one worker, and its house upgrade is an
   // unambiguous one-step renovation. Its payment is then identifiable from
-  // its own supply deltas (2 clay + 1 reed, or 2 clay + 1 wood tender);
+  // its own ordinary supply deltas (one material per existing room + 1 reed).
+  // Wood-substitution bundles are not used as the decisive proof: a
+  // leaked reed could otherwise mask an ordinary reed payment.
   // a C144 reed leaking to the renovator would break that identity.
   if (!sawHarvest && after.round === before.round && renovators.length === 1 &&
       renovators[0].min === 1 && renovators[0].max === 1) {
@@ -167,14 +169,19 @@ async function advance(send, view, space, detail, ownReedEffect, tracker, label)
     if (placedDelta === 1) {
       const b = before.players[seat].supply;
       const a = after.players[seat].supply;
-      const reedPaid = a.reed === b.reed - 1 && a.clay === b.clay - 2 && a.wood === b.wood;
-      const woodPaid = a.reed === b.reed && a.clay === b.clay - 2 && a.wood === b.wood - 1;
-      if ((reedPaid || woodPaid) && before.players[seat].house === "wood" &&
-          after.players[seat].house === "clay" && roomsOf(before.players[seat]) === 2 &&
-          cpuMin === 1 && cpuMax === 1) {
+      const oldHouse = before.players[seat].house;
+      const newHouse = after.players[seat].house;
+      const rooms = roomsOf(before.players[seat]);
+      const material = oldHouse === "wood" && newHouse === "clay" ? "clay" :
+        oldHouse === "clay" && newHouse === "stone" ? "stone" : null;
+      const paidMaterial = material && roomsOf(after.players[seat]) === rooms &&
+        a[material] === b[material] - rooms;
+      const reedPaid = a.reed === b.reed - 1 && a.wood === b.wood;
+      if (paidMaterial && reedPaid && cpuMin === 1 && cpuMax === 1) {
         assert.equal(delta - ownReedEffect, 1,
           "one independently paid other-seat renovation transfers exactly one reed to owner");
         tracker.leakChecked = true;
+        console.log(`C144 clean renovation: seat=${seat} ${oldHouse}->${newHouse} rooms=${rooms} nativeReed=${ownReedEffect} ownerDelta=${delta}`);
       }
     }
   }
@@ -331,7 +338,12 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
         }
         const current = view.public.players[0];
         const legal = legalSpaces(view);
-        assert.equal(view.public.finished, false, "game finished during drive");
+        // A seed that finished normally without a clean, independently paid
+        // renovation is not a success. Try another real deal; the final
+        // completed assertion still requires a proof.
+        if (view.public.finished) {
+          throw new SeedAbort("game finished without an independently paid other-seat renovation");
+        }
         if (view.public.round > 13 && tracker.totalCpuRenovations === 0) {
           throw new SeedAbort(`round ${view.public.round} with no other-seat renovation`);
         }
