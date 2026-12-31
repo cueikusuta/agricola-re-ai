@@ -8,12 +8,12 @@ const url=route=>new URL(route,BASE).href;
 const actor=v=>(v.harvest?.preview??v.public).players[0];
 const neighbours=cell=>[cell%5>0?cell-1:null,cell%5<4?cell+1:null,cell>=5?cell-5:null,cell<10?cell+5:null]
   .filter(cell=>cell!==null);
-// Two legal room cells that touch, so one Farm Expansion direction can build
-// both rooms in a single action (the second site borders the first).
-function adjacentPair(cells){
+// Two room cells in build order for one Farm Expansion action: the first is
+// already legal, the second borders it and becomes legal once it is built.
+function roomPair(cells,farm){
   for(const first of cells){
-    for(const second of cells){
-      if(first!==second&&neighbours(first).includes(second))return[first,second];
+    for(const second of neighbours(first)){
+      if(farm[second].tile==="Empty"&&!farm[second].stable)return[first,second];
     }
   }
   return [];
@@ -95,7 +95,9 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
     const before=owner(view);
     const prior={...before.supply};
     const roomCells=view.detail_hints.farm_expansion.room_cells;
-    const rooms=counts.rooms===2?adjacentPair(roomCells):roomCells.slice(0,counts.rooms);
+    const rooms=counts.rooms===2
+      ?roomPair(roomCells,view.public.players[0].farm)
+      :roomCells.slice(0,counts.rooms);
     const stableCells=view.detail_hints.farm_expansion.stable_cells
       .filter(cell=>!rooms.includes(cell)).slice(0,counts.stables);
     assert.equal(rooms.length,counts.rooms,"enough legal room cells: "+roomCells.join(","));
