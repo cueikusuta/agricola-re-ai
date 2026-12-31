@@ -3975,7 +3975,10 @@ mod b092_little_stick_knitter_tests {
         assert_eq!(owner.pet, Some(Animal::Sheep), "the market sheep is kept");
         assert_eq!(owner.animal_count(Animal::Sheep), 1);
         assert!(
-            !game.public.animal_accumulations.contains_key(&Space::SheepMarket),
+            !game
+                .public
+                .animal_accumulations
+                .contains_key(&Space::SheepMarket),
             "the market pile is consumed"
         );
         let other = &game.public.players[1];
@@ -4014,7 +4017,10 @@ mod b092_little_stick_knitter_tests {
         );
         assert_eq!(owner.pet, Some(Animal::Sheep), "the sheep still arrive");
         assert!(
-            !game.public.animal_accumulations.contains_key(&Space::SheepMarket),
+            !game
+                .public
+                .animal_accumulations
+                .contains_key(&Space::SheepMarket),
             "the market pile is consumed"
         );
         assert!(game.pending.is_none());
