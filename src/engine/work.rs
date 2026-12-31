@@ -1133,6 +1133,31 @@ impl Game {
             None,
             None,
             false,
+            false,
+        )
+    }
+
+    /// A152 is optional; if B109 alone makes the fee affordable, declining
+    /// Paper Maker must cancel the selected occupation rather than strand it.
+    pub(crate) fn play_night_school_occupation_with_fee(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        fee: u32,
+    ) -> Result<()> {
+        self.play_occupation_with_fee_impl(
+            id,
+            card_id,
+            chosen_option,
+            fee,
+            None,
+            None,
+            false,
+            None,
+            None,
+            false,
+            fee > 0,
         )
     }
 
@@ -1163,6 +1188,7 @@ impl Game {
             in_flight_space,
             Some(owner_spaces),
             false,
+            false,
         )
     }
 
@@ -1189,6 +1215,7 @@ impl Game {
             true,
             None,
             None,
+            false,
             false,
         )
     }
@@ -1236,6 +1263,7 @@ impl Game {
             in_flight_space,
             owner_spaces,
             true,
+            false,
         )
     }
 
@@ -1252,6 +1280,7 @@ impl Game {
         in_flight_space: Option<Space>,
         owner_spaces: Option<std::collections::BTreeSet<Space>>,
         suppress_b109_pre_offer: bool,
+        allow_a152_b109_funded_play: bool,
     ) -> Result<()> {
         if let Some(card) = self.card_set.definition(card_id) {
             let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
@@ -1333,8 +1362,14 @@ impl Game {
             if let Some((b109_id, give, give_amount, food_per_occupation)) = b109_terms {
                 let food_gain = occ_before.saturating_mul(food_per_occupation);
                 if food_gain > 0 && self.public.players[id].supply.get(give) >= give_amount {
-                    let legal = {
-                        let mut probe = self.clone();
+                    let legal = |mut probe: Game, funded: bool| {
+                        if funded {
+                            let supply = &mut probe.public.players[id].supply;
+                            if supply.pay(give, give_amount).is_err() {
+                                return false;
+                            }
+                            supply.gain(Good::Food, food_gain);
+                        }
                         probe
                             .play_occupation_with_fee_impl(
                                 id,
@@ -1347,10 +1382,14 @@ impl Game {
                                 in_flight_space,
                                 owner_spaces.clone(),
                                 true,
+                                false,
                             )
                             .is_ok()
                     };
-                    if !legal {
+                    let legal_without = legal(self.clone(), false);
+                    let funded_only =
+                        !legal_without && allow_a152_b109_funded_play && legal(self.clone(), true);
+                    if !legal_without && !funded_only {
                         return Err("illegal occupation play cannot offer B109".into());
                     }
                     let deferred = serde_json::json!({
@@ -1364,7 +1403,7 @@ impl Game {
                         "in_flight_space": in_flight_space,
                         "owner_spaces": owner_spaces,
                     });
-                    let payload = serde_json::json!({
+                    let mut payload = serde_json::json!({
                         "type": "after_worker_optional",
                         "card": "B109",
                         "action": "optional_food_per_occupation",
@@ -1374,6 +1413,9 @@ impl Game {
                         "b109_pre_play": true,
                         "b109_deferred": deferred,
                     });
+                    if funded_only {
+                        payload["a152_decline_cancels_play"] = serde_json::Value::Bool(true);
+                    }
                     self.pending = Some(crate::pending::PendingDecision::new(
                         0,
                         id,

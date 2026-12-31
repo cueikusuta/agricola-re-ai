@@ -774,6 +774,125 @@ fn a152_can_resume_paper_maker_then_site_manager() {
 }
 
 #[test]
+fn a152_uses_paper_maker_to_fund_occupation_and_can_decline_without_stalling() {
+    let mut game = night_school_game_with(&[(1, "B109"), (2, "A116")]);
+    for space in [
+        Space::Lessons,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::ExtraLessons,
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+    ] {
+        let detail = match space {
+            Space::Lessons => Detail::PlayOccupation {
+                card_id: "A152".into(),
+            },
+            Space::ExtraLessons => Detail::PlayOccupation {
+                card_id: "B109".into(),
+            },
+            _ => Detail::None,
+        };
+        assert!(matches!(
+            night_school_work(&mut game, space, detail),
+            Transition::Completed
+        ));
+    }
+    assert_eq!(game.public.round, 2);
+    // Forest supplies three wood, then an actual two-wood stable leaves
+    // exactly one. No mutation of supply, round, public state or log.
+    for space in [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::FarmExpansion,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+    ] {
+        let detail = if space == Space::FarmExpansion {
+            Detail::Build {
+                rooms: vec![],
+                stables: vec![4],
+            }
+        } else {
+            Detail::None
+        };
+        night_school_work(&mut game, space, detail);
+    }
+    if game.pending().is_some() {
+        answer_night_school(&mut game, serde_json::json!({"action":"decline"}));
+    }
+    assert_eq!(game.public.round, 3);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    // Owner works clay/reed only; the real R4 harvest consumes the remaining
+    // starting food. Other seats use the wood/grain/food spaces.
+    for round in 3..=5 {
+        assert_eq!(game.public.round, round);
+        for space in [
+            Space::ClayPit,
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::Fishing,
+            Space::ReedBank,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+        ] {
+            night_school_work(&mut game, space, Detail::None);
+        }
+        if round < 5 && game.pending().is_some() {
+            answer_night_school(&mut game, serde_json::json!({"action":"decline"}));
+        }
+    }
+    assert_eq!(game.public.round, 5);
+    assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    let offer = game.pending().expect("fundable A152 offer");
+    assert!(crate::returning_home::is_night_school_offer(offer));
+    let index = crate::returning_home::night_school_choices(offer)
+        .expect("occupation options")
+        .iter()
+        .position(|choice| choice.card_id == "A116")
+        .expect("Paper Maker can fund the one-food occupation");
+    let parent_save = game.save_json().unwrap();
+    let mut restored = Game::load_json(&parent_save).unwrap();
+    let choose = serde_json::json!({"action":"choose_option","index":index});
+    answer_night_school(&mut game, choose.clone());
+    answer_night_school(&mut restored, choose);
+    assert_eq!(restored.state_hash(), game.state_hash());
+    let child = game.pending().expect("Paper Maker before occupation play");
+    assert!(crate::returning_home::is_night_school_paper_maker(child));
+    assert!(!game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A116"));
+    let child_save = game.save_json().unwrap();
+    for confirmed in [true, false] {
+        let mut branch = Game::load_json(&child_save).unwrap();
+        answer_night_school(&mut branch, serde_json::json!({"confirmed":confirmed}));
+        assert_eq!(branch.public.round, 6);
+        assert!(branch.pending().is_none());
+        let owner = &branch.public.players[0];
+        assert_eq!(owner.supply.wood, u32::from(!confirmed));
+        assert_eq!(owner.supply.food, u32::from(confirmed));
+        assert_eq!(owner.played_cards.iter().any(|id| id == "A116"), confirmed);
+        assert_eq!(
+            branch.cards.hands[0].iter().any(|id| id == "A116"),
+            !confirmed
+        );
+        let saved = branch.save_json().unwrap();
+        assert_eq!(
+            Game::load_json(&saved).unwrap().state_hash(),
+            branch.state_hash()
+        );
+    }
+}
+
+#[test]
 fn a152_can_play_cube_cutter_before_the_same_harvest_feeding() {
     use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
     use crate::pending::{PendingKind, PendingResolution};

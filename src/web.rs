@@ -9322,7 +9322,12 @@ impl Session {
                 PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_night_school_paper_maker(pending) =>
                 {
-                    json!({"type":"night_school_paper_maker", "decision_id":pending.id})
+                    let cancel_play = matches!(
+                        &pending.kind,
+                        PendingKind::Custom { payload, .. } if payload["a152_decline_cancels_play"] == true
+                    );
+                    json!({"type":"night_school_paper_maker", "decision_id":pending.id,
+                        "decline_cancels_play":cancel_play})
                 },
                 PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_night_school_offer(pending) =>
