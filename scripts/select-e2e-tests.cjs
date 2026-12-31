@@ -114,8 +114,20 @@ function buildDependents(rootDir, allFiles) {
   return dependents;
 }
 
+// The CI selector checks out a shallow single commit, so the merge base of
+// base and head may be unavailable. Three-dot needs it; two-dot compares the
+// two trees directly and is exact for the pull request merge commit the
+// workflow selects against.
+function diffWithFallback(rootDir, args, base, head, paths) {
+  try {
+    return git(rootDir, ["diff", ...args, `${base}...${head}`, ...paths]);
+  } catch (error) {
+    return git(rootDir, ["diff", ...args, `${base}..${head}`, ...paths]);
+  }
+}
+
 function changedPaths(rootDir, base, head) {
-  return git(rootDir, ["diff", "--name-only", "--no-renames", `${base}...${head}`])
+  return diffWithFallback(rootDir, ["--name-only", "--no-renames"], base, head, [])
     .split(/\r?\n/)
     .map(line => line.trim())
     .filter(Boolean)
@@ -123,7 +135,7 @@ function changedPaths(rootDir, base, head) {
 }
 
 function ledgerCardIds(rootDir, base, head) {
-  const diff = git(rootDir, ["diff", "--unified=0", `${base}...${head}`, "--", LEDGER_PATH]);
+  const diff = diffWithFallback(rootDir, ["--unified=0"], base, head, ["--", LEDGER_PATH]);
   const ids = new Set();
   for (const line of diff.split(/\r?\n/)) {
     const match = /^[+-]([A-Ea-e]\d{3}),/.exec(line);
