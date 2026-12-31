@@ -186,6 +186,57 @@ mod renovation_engine_unit_tests {
         assert!(can_renovate(&discounted), "the 1-reed discount waives the reed");
     }
 
+    /// D121 左官（clay renovation = exactly 1 clay + 1 reed）and D081
+    /// 屋根梯子（each renovation costs 1 less reed）are a base override plus a
+    /// relative discount: the discount applies on top of the override, the
+    /// same order BGA #51354 pins for the C122 clay discount. The Web quote
+    /// (`renovation_quote`) and the settlement must charge the same amount.
+    #[test]
+    fn d121_clay_renovation_keeps_the_reed_discount_in_step_with_the_quote() {
+        use crate::cards::RenovateCost::Normal;
+        use crate::engine::{renovation_payment_with_e123_stack, renovation_quote};
+
+        let set = CardSet {
+            definitions: Vec::new(),
+        };
+        // Four-room wooden house holding exactly 1 clay and no reed.
+        let mut p = player_for_renovation(House::Wood, 4, 0, 1);
+        p.played_cards.push("D121".to_string());
+        assert!(
+            !can_renovate(&p),
+            "D121 still needs the printed 1 reed when no discount is in play"
+        );
+        assert!(
+            renovation_quote(&p, &set).is_none(),
+            "an unaffordable renovation has no quote"
+        );
+
+        p.renovation_reed_discount = 1; // D081 屋根梯子
+        assert!(
+            can_renovate(&p),
+            "the relative reed discount applies on top of D121's base"
+        );
+        let quote = serde_json::to_value(renovation_quote(&p, &set).expect("quote"))
+            .expect("serialize quote");
+        assert_eq!(quote["material"], serde_json::json!("clay"));
+        assert_eq!(quote["amount"], serde_json::json!(1));
+        assert_eq!(
+            quote["reed"],
+            serde_json::json!(0),
+            "the quote must show the discounted reed, not a fixed 1"
+        );
+
+        let (house, after) =
+            renovation_payment_with_e123_stack(&p, Normal, None, Some(&set), None)
+                .expect("settlement");
+        assert_eq!(house, House::Clay);
+        assert_eq!(after.clay, 0, "D121 charges exactly 1 clay for a 4-room house");
+        assert_eq!(
+            after.reed, 0,
+            "the settlement charges the 0 reed the quote shows"
+        );
+    }
+
     #[test]
     fn build_stable_with_wood_charges_the_given_amount() {
         let mut p = Player::new(0, 0);
