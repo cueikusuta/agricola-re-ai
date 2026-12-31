@@ -10352,7 +10352,7 @@ impl Session {
                 && owner
                     .played_cards
                     .iter()
-                    .any(|id| matches!(id.as_str(), "D133" | "D155" | "C110"))
+                    .any(|id| matches!(id.as_str(), "D133" | "D155" | "C110" | "E109"))
             {
                 crate::harvest::apply_automatic_feeding_gains(
                     &mut quote,
@@ -10362,7 +10362,7 @@ impl Session {
                 // These options have fixed costs/goods only, so the quote from
                 // the automatic gains above is enough to price each one.
                 for definition in &self.game.card_set.definitions {
-                    if !matches!(definition.id.as_str(), "D133" | "D155" | "C110")
+                    if !matches!(definition.id.as_str(), "D133" | "D155" | "C110" | "E109")
                         || !owner.played_cards.contains(&definition.id)
                     {
                         continue;

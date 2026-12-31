@@ -36,8 +36,6 @@ UNHANDLED_ALLOWLIST = {
 }
 UNHANDLED_PENDING_ALLOWLIST = {
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
-    "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
-    "after_worker_optional_take_other_accumulation": "existing custom pending without a Web view",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
     "before_work_phase_placement": "existing pending context without a Web view",
     "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
@@ -60,15 +58,6 @@ PENDING_KIND_ALLOWLIST = {
     "RenovationPayment": "existing pending kind without a Web view",
     "ChooseAnimalDouble": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
-    "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
-    "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
-    "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
-    "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
-    "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
-    "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
-    "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
-    "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
-    "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
     "PlayOneHandCard": "#2697: generic hand-card play vocabulary without a Web view (backend vocabulary only; dormant handlers wire the presentation)",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}
