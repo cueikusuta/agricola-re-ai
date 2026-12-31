@@ -1227,12 +1227,7 @@ fn d084_real_feeding_exchange_uses_c089_same_species_residual_capacity() {
         assert!(pile >= market_sheep);
         let mut plan = AnimalPlan::discard_all(Animal::Sheep, pile - market_sheep);
         plan.to_stables = vec![stable; market_sheep as usize];
-        work(
-            &mut branch,
-            0,
-            Space::SheepMarket,
-            Detail::Animals(plan),
-        );
+        work(&mut branch, 0, Space::SheepMarket, Detail::Animals(plan));
         work(&mut branch, 1, Space::Fishing, Detail::None);
         work(&mut branch, 0, Space::DayLaborer, Detail::None);
         work(&mut branch, 1, Space::ClayPit, Detail::None);
