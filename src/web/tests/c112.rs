@@ -64,15 +64,15 @@ fn c112_game(seed: u64, owner: usize) -> Game {
     let players = 2;
     let set = c112_card_set(players);
     let mut hands = vec![Vec::new(); players];
-    for seat in 0..players {
+    for (seat, hand) in hands.iter_mut().enumerate() {
         for index in 0..7 {
-            hands[seat].push(format!("C112_TEST_OCC_{seat}_{index}"));
-            hands[seat].push(format!("C112_TEST_MIN_{seat}_{index}"));
+            hand.push(format!("C112_TEST_OCC_{seat}_{index}"));
+            hand.push(format!("C112_TEST_MIN_{seat}_{index}"));
         }
         if seat == owner {
             // The owner's occupation hand holds the printed card.
-            hands[seat].pop();
-            hands[seat].push(CARD.to_owned());
+            hand.pop();
+            hand.push(CARD.to_owned());
         }
     }
     Game::with_cards_and_hands_with_start_player(
@@ -92,13 +92,18 @@ fn c112_session(seed: u64, owner: usize) -> Session {
     let game = c112_game(seed, owner);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
+    // The deterministic default evaluation CPU always takes Grain Utilization
+    // in round 1, so use the existing MCTS CPU option (ai="mcts", budget=1)
+    // to obtain a legal deal where the opponent leaves that space free.
+    session.mcts = true;
+    session.budget = 1;
     session
 }
 
 /// Find a seed whose round 1 reveals `card` and whose CPU opponent leaves
 /// `Space::GrainUtilization` free after the owner plays C112 on Lessons.
 fn c112_seed_with_revealed(card: RoundCard) -> u64 {
-    for seed in 1..200 {
+    for seed in 1..400 {
         let mut session = c112_session(seed, 0);
         if !session.game.public.revealed.contains(&card) {
             continue;

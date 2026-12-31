@@ -78,24 +78,34 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   const cardSet = await h.cardSetFor(send, 2, [CARD]);
   // Round 1 must reveal GrainUtilization and the CPU seat must leave it free
   // after C112 is played, so the purchased grain can be sown in the same
-  // action without direct resource injection.
+  // action without direct resource injection. The deterministic default CPU
+  // takes GrainUtilization first, so use the existing /api/new ai="mcts"
+  // option (budget 1) to find a legal opponent play that leaves it free.
+  const startMcts = seed => send("/api/new", {
+    players: 2, seed, budget: 1, ai: "mcts", extra: false, card_set: cardSet,
+  });
   let found = null;
-  for (let seed = 1; seed <= 120; seed++) {
-    const view = await h.startGame(send, 2, cardSet, seed);
+  const samples = [];
+  for (let seed = 1; seed <= 200; seed++) {
+    const view = await startMcts(seed);
     if (!view.hand.includes(CARD)
       || !view.legal.includes("lessons")
       || !view.legal.includes("grain_utilization")) continue;
     const afterPlay = await h.play(send, "lessons", {PlayOccupation: {card_id: CARD}});
+    if (samples.length < 8) {
+      samples.push({seed, legal: afterPlay.legal, decision: afterPlay.decision?.type ?? null});
+    }
     if (afterPlay.legal.includes("grain_utilization")) {
       found = {seed};
       break;
     }
   }
-  assert.ok(found, "a legal deal gives C112 and leaves GrainUtilization available");
+  assert.ok(found,
+    `a legal deal gives C112 and leaves GrainUtilization available: ${JSON.stringify(samples)}`);
   const {seed} = found;
 
   // --- Phase 1: GrainUtilization purchase -> sow, negatives, zero food ---
-  let view = await h.startGame(send, 2, cardSet, seed);
+  let view = await startMcts(seed);
   await h.syncPage(page);
   view = (await uiPlayChecked(page, "lessons",
     p => p.locator("#occupation").selectOption(CARD))).view;
