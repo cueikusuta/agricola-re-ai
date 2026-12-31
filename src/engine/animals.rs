@@ -39,10 +39,21 @@ pub(super) fn take_animals(
             p.pet = None;
         }
         AnimalLocation::Stable(i) => {
-            if count != 1 || *i >= FARM_CELLS || p.farm[*i].stable_animal != Some(animal) {
+            if *i >= FARM_CELLS || p.farm[*i].stable_animal != Some(animal) {
                 return Err("stable animal mismatch".into());
             }
-            p.farm[*i].stable_animal = None;
+            // An unfenced stable can hold several animals of one species
+            // (`stable_extra` counts those beyond the first), so a take removes
+            // from the extra count first and only then empties the cell.
+            let held = 1 + p.farm[*i].stable_extra;
+            if count == 0 || count > held {
+                return Err("stable animal mismatch".into());
+            }
+            let left = held - count;
+            p.farm[*i].stable_extra = left.saturating_sub(1);
+            if left == 0 {
+                p.farm[*i].stable_animal = None;
+            }
         }
         AnimalLocation::Pasture(id) => {
             let pasture = p
@@ -247,6 +258,9 @@ pub(crate) fn rearrange_animals(
         c.stable_animal = None;
         c.stable_extra = 0;
     }
+    // One cell legitimately appears in both lists: `stables` names the species
+    // and `stable_extras` the animals beyond the first, so each list only has to
+    // be free of repeated cells.
     let mut used = BTreeSet::new();
     for (i, kind) in stables {
         if *i >= FARM_CELLS
@@ -258,6 +272,7 @@ pub(crate) fn rearrange_animals(
         }
         p.farm[*i].stable_animal = Some(*kind);
     }
+    used.clear();
     for (i, extra) in stable_extras {
         if *i >= FARM_CELLS
             || !used.insert(*i)
@@ -265,11 +280,27 @@ pub(crate) fn rearrange_animals(
             || !p.farm[*i].stable
             || !matches!(p.farm[*i].tile, Tile::Empty)
             || p.farm[*i].stable_animal.is_none()
-            || *extra > p.unfenced_stable_cell_capacity(*i)
+            // `stable_extra` counts the animals beyond the first, so the head
+            // in the cell is `1 + extra`; compare that against the capacity.
+            || 1 + *extra > p.unfenced_stable_cell_capacity(*i)
         {
             return Err("bad extra stable animal".into());
         }
         p.farm[*i].stable_extra = *extra;
+    }
+    // C089 厩の親方: at most one unfenced stable may hold more than the base
+    // capacity. The per-cell checks above ran before every extra landed, so
+    // the "exactly one enhanced stable" rule is enforced on the final layout.
+    if p.c089_stable_master {
+        let base = p.unfenced_stable_capacity();
+        let enhanced = p
+            .farm
+            .iter()
+            .filter(|c| c.stable && matches!(c.tile, Tile::Empty) && 1 + c.stable_extra > base)
+            .count();
+        if enhanced > 1 {
+            return Err("C089: only one unfenced stable may hold extra animals".into());
+        }
     }
     // Card holdings are rewritten from the submitted final state; every
     // species rule and dynamic capacity is re-checked here.

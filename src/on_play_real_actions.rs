@@ -318,6 +318,74 @@ pub(crate) fn shelter_work_offer(card: &CardDefinition, player: &Player) -> Opti
     (!sites.is_empty()).then_some(sites)
 }
 
+/// C089 厩の親方 (Stable Master): the printed "when you play this card, you may
+/// immediately build exactly 1 stable for 1 wood" is the owner's choice — the
+/// card says 「〜できる」 and the printed card text is the primary source. The
+/// play executor cannot pause (Issue #268 R2-P0-2), so the play dispatch
+/// leaves the paid build unresolved and the post-work `AfterCardPlay` scan
+/// offers it as a `PendingKind::BuildStable` decision the owner accepts
+/// (choosing the site) or declines. Returns the printed wood cost of a
+/// single paid on-play stable build, or `None` for the free on-play builds
+/// (A001/C002/E001, wood_cost 0) that resolve deterministically inside the
+/// play dispatch.
+pub(crate) fn paid_on_play_stable_build_cost(card: &CardDefinition) -> Option<u32> {
+    card.effects.iter().find_map(|effect| match effect {
+        CardEffect::OnPlayBuildStable {
+            amount: 1,
+            wood_cost,
+            ..
+        } if *wood_cost > 0 => Some(*wood_cost),
+        _ => None,
+    })
+}
+
+/// The optional paid on-play stable offer (C089). Only raised when the owner
+/// can pay the printed cost and at least one legal stable site remains, so a
+/// declined-by-impossibility build never pauses the play.
+pub(crate) fn paid_on_play_stable_offer(
+    card: &CardDefinition,
+    owner: &Player,
+    space: crate::model::Space,
+    card_index: usize,
+    effect_index: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let wood_cost = paid_on_play_stable_build_cost(card)?;
+    if !matches!(
+        card.effects.get(effect_index)?,
+        CardEffect::OnPlayBuildStable { amount: 1, wood_cost: cost, .. } if *cost == wood_cost
+    ) {
+        return None;
+    }
+    if owner.supply.get(crate::model::Good::Wood) < wood_cost {
+        return None;
+    }
+    // `stable_site_available` carries the ordinary placement rules: the farm
+    // holds at most 4 stables, the cell is an empty farmyard or pasture cell,
+    // and no stable stands there yet.
+    let valid_sites: Vec<usize> = (0..crate::model::FARM_CELLS)
+        .filter(|&cell| crate::engine::stable_site_available(owner, cell))
+        .collect();
+    if valid_sites.is_empty() {
+        return None;
+    }
+    Some(crate::pending::PendingDecision::new(
+        0,
+        owner.id,
+        PendingKind::BuildStable {
+            source_card: card.id.clone(),
+            valid_sites,
+            wood_cost,
+            trigger_space: space,
+        },
+        String::new(),
+        serde_json::json!({
+            "card_index": card_index,
+            "effect_index": effect_index,
+            "phase": "After",
+        }),
+    ))
+}
+
 pub(crate) fn post_play_offer(
     card: &CardDefinition,
     owner: &mut Player,
@@ -333,6 +401,14 @@ pub(crate) fn post_play_offer(
             card_index,
             effect_index,
         );
+    }
+    // C089 厩の親方: the printed optional paid stable build is offered here
+    // (accept with a chosen site, or decline). The play dispatcher leaves it
+    // unresolved for exactly this card family, so the first post-play scan and
+    // the continuation after another decision both re-derive the same offer.
+    if let Some(decision) = paid_on_play_stable_offer(card, owner, space, card_index, effect_index)
+    {
+        return Some(decision);
     }
     // C057 Crudite: the printed on-play purchase (3 food -> 1 vegetable) is
     // optional, so the play dispatcher leaves it unresolved and this scan

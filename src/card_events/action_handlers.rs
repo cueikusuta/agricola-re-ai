@@ -91,6 +91,7 @@ pub(super) fn handle_open_air_farmer(
         if cell.stable && removed < 3 {
             cell.stable = false;
             cell.stable_animal = None;
+            cell.stable_extra = 0;
             removed += 1;
         }
     }

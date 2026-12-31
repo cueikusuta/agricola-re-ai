@@ -426,6 +426,7 @@ fn fence(
         for &cell in group {
             p.farm[cell].tile = Tile::Pasture { id };
             p.farm[cell].stable_animal = None;
+            p.farm[cell].stable_extra = 0;
         }
     }
     p.pastures.retain(|old| !affected.contains(&old.id));
