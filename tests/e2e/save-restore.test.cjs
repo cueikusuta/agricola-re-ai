@@ -15,11 +15,11 @@ const http = require("node:http");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const {connectBrowser} = require("./support/browser.cjs");
+const {serverBinary} = require("./support/server-binary.cjs");
 
 const PORT = Number(process.env.AGRICOLA_SAVE_TEST_PORT || 8799);
 const baseUrl = "http://127.0.0.1:" + PORT + "/";
-const binary = process.env.AGRICOLA_WEB_BINARY
-  || path.join("target", "debug", process.platform === "win32" ? "agricola-re-ai.exe" : "agricola-re-ai");
+const binary = serverBinary();
 const simpleActions = [
   "森林", "粘土坑", "葦", "漁", "日雇い", "穀物", "野菜",
   "採石場", "採石場2", "林", "林地", "粘土の採取", "旅芸人"

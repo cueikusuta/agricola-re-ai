@@ -8,8 +8,9 @@ const os = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
 const {connectBrowser} = require("./support/browser.cjs");
+const {serverBinary} = require("./support/server-binary.cjs");
 
-const binary = process.env.AGRICOLA_WEB_BINARY || "./target/debug/agricola-re-ai";
+const binary = serverBinary();
 const route = "/api/draft/checkpoint/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
 
