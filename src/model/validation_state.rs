@@ -401,8 +401,13 @@ pub fn validate_player_state_with_granted_persons(
         }
         // C089 厩の親方: exactly one unfenced stable may hold up to 3
         // same-species animals (base E012 capacity 1, raised to 3).
+        // E012 家畜の寝床: any unfenced stable may hold up to 2 same-species animals
+        // (base 1, raised by 1).
+        let has_e012 = player.played_cards.iter().any(|c| c == "E012");
         let stable_capacity = if player.c089_stable_master {
             player.unfenced_stable_capacity().max(3)
+        } else if has_e012 {
+            player.unfenced_stable_capacity().max(2)
         } else {
             player.unfenced_stable_capacity()
         };

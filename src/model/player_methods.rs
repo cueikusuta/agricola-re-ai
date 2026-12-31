@@ -1316,12 +1316,13 @@ impl Player {
         let occupied =
             u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
         // C089 厩の親方: exactly one unfenced stable may hold up to 3 same-species
-        // animals (base E012 capacity 1, raised to 3). The enhanced cell is the one
-        // already holding animals (`stable_animal.is_some()`); an empty cell reports
-        // base capacity 1 so the first animal can go there, and only one cell may be
-        // enhanced (enforced by `validate_player_state`).
+        // animals (base E012 capacity 1, raised to 3). E012 家畜の寝床: any unfenced
+        // stable may hold up to 2 same-species animals (base 1, raised by 1).
+        let has_e012 = self.played_cards.iter().any(|c| c == "E012");
         let capacity = if self.c089_stable_master && stable.stable_animal.is_some() {
             self.unfenced_stable_capacity().max(3)
+        } else if has_e012 {
+            self.unfenced_stable_capacity().max(2)
         } else {
             self.unfenced_stable_capacity()
         };
