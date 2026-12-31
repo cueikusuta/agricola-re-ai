@@ -106,12 +106,11 @@ fn plain_turn(game: &mut Game) {
         Space::Hollow,
         Space::ResourceMarket,
     ];
-    candidates.extend(
-        available
-            .iter()
-            .copied()
-            .filter(|space| !candidates.contains(space)),
-    );
+    for space in available.iter().copied() {
+        if !candidates.contains(&space) {
+            candidates.push(space);
+        }
+    }
     for space in candidates {
         if RESERVED_SPACES.contains(&space) {
             continue;
