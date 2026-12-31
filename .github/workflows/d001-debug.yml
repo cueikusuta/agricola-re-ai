@@ -1,7 +1,8 @@
 name: D001 Debug (temporary)
 
 on:
-  workflow_dispatch:
+  pull_request:
+    types: [synchronize]
 
 permissions:
   contents: read
@@ -10,6 +11,7 @@ permissions:
 jobs:
   d001-test:
     name: Run D001 integration test
+    if: github.event.pull_request.number == 4623
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
