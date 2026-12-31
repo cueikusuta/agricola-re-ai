@@ -1074,6 +1074,7 @@ impl HarvestWork {
                             || after_worker_optional_offer(p, p.id).is_some()
                             || c072_improvement_offer(p, p.id).is_some()
                             || c057_crudite_offer(p, p.id).is_some()
+                            || e053_final_work_offer(p, action.space)
                             || b152_junior_artist_offer(p, p.id).is_some()
                             || b150_move_offer_view(p, p.id).is_some()
                             || a096_entry(p).is_some()
@@ -2229,6 +2230,7 @@ fn preview_resume_post_work_sequence(
             || p.is_c003_offer()
             || c072_improvement_offer(p, p.id).is_some()
             || c057_crudite_offer(p, p.id).is_some()
+            || e053_final_work_offer(p, space)
             || b152_junior_artist_offer(p, p.id).is_some()
             || b150_move_offer_view(p, p.id).is_some()
     }) || game
@@ -4647,6 +4649,18 @@ fn e053_boar_spear_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         "player": 0,
         "max_boars": payload.get("max_boars").cloned().unwrap_or(json!(0)),
     }))
+}
+
+// The final-worker Web preview must resume the same real FinishPlacement
+// offer without running the harvest before its feeding form is committed.
+fn e053_final_work_offer(pending: &PendingDecision, space: Space) -> bool {
+    pending.player == 0
+        && pending.is_e053_boar_spear_offer()
+        && matches!(
+            &pending.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if completion.action.space == space
+        )
 }
 
 fn e053_boar_spear_answer(

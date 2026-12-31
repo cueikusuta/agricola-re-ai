@@ -151,21 +151,8 @@ async function run() {
   const artifactsDir = path.join(root, "artifacts");
   fs.mkdirSync(artifactsDir, {recursive: true});
 
-  // Tests that shell out to `cargo test` share one target directory; running
-  // two of them at once makes each rebuild under the other's lock, so keep
-  // them in a single worker and run everything else in parallel around them.
-  const cargoHeavy = new Set([
-    "c015-trellis.test.cjs",
-    "c016-field-fences.test.cjs",
-    "c019-swing-plow.test.cjs",
-    "e144-wares-salesman.test.cjs",
-  ]);
   const buckets = Array.from({length: workerCount}, () => []);
-  const regular = files.filter(file => !cargoHeavy.has(path.basename(file)));
-  regular.forEach((file, i) => buckets[i % workerCount].push(file));
-  for (const file of files) {
-    if (cargoHeavy.has(path.basename(file))) buckets[0].push(file);
-  }
+  files.forEach((file, i) => buckets[i % workerCount].push(file));
 
   const workers = buckets.map((bucket, index) => ({index, bucket}));
 
