@@ -69,7 +69,7 @@ def choose_build_mode(
         integration shards): `queued == 0`, `allow_split3`, and
         `free_slots >= 9`. The unit suite is the long pole once the
         integration tests are sharded (240s vs 193s), so the extra slot
-        splits `--lib` with `nextest --partition hash:M/2` (~160s per shard).
+        splits `--lib` with `nextest --partition slice:M/2` (~160s per shard).
       - `split` (2 test runners): everything else, including congestion.
     """
     if not allow_split:

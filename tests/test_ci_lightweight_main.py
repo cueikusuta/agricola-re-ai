@@ -65,7 +65,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
         unit = self.job_block("test-unit")
         self.assertIn("shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}", unit)
         self.assertIn(
-            '--partition "hash:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"',
+            '--partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"',
             unit,
         )
         changes = self.job_block("changes")

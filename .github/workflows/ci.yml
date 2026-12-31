@@ -341,13 +341,13 @@ jobs:
         run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
-      # `split3` hashes the 4,966 unit tests across 2 runners (partition
-      # `hash:M/N` keeps membership stable across test additions); `split`
-      # and main push run the whole suite in one job (partition `hash:1/1`).
+      # `split3` distributes the ~4,966 unit tests round-robin across 2
+      # runners with nextest `--partition slice:M/N`; `split` and main push
+      # run the whole suite in one job (`slice:1/1`).
       - name: Run Rust unit tests (--lib)
         run: |
           cargo nextest run --cargo-profile ci-test-unit --locked --lib \
-            --partition "hash:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"
+            --partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
