@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from functools import lru_cache
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -303,6 +304,7 @@ def _skip_attributed_item(code: str, pos: int) -> int:
 _STRIP_TOKEN = re.compile(r'//|/\*|"|\'|#\[cfg\(test\)\]|r["#]')
 
 
+@lru_cache(maxsize=None)
 def strip_cfg_test_and_comments(code: str) -> str:
     """Return Rust source with ``#[cfg(test)]`` items/blocks and comments removed."""
     out: list[str] = []
@@ -477,6 +479,7 @@ def _read_balanced(code: str, i: int, open_ch: str, close_ch: str) -> int:
     return i
 
 
+@lru_cache(maxsize=None)
 def _parse_rust_module_file(code: str) -> tuple[bool, list[tuple[list[tuple[str, str | None]], str, str | None, bool]], list[tuple[str, bool]]]:
     """Parse one Rust file for:
     - ``has_inner_cfg_test``: whether the file itself has ``#![cfg(test)]`` (top-level)
