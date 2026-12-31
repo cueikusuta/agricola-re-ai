@@ -640,3 +640,21 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - 最初の PR run（[52949439017](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52949439017)、依存キャッシュが新キーで cold）: integration 1/2 build 150s（lib 107.5s + bundle 2 本 32.8s + 依存 55.1s）/ run 38s、2/2 build 164s（lib 116.6s + bundle 36.2s + 依存 62.8s）/ run 47s。依存 49 クレートの再コンパイル分を含む値で、冷キャッシュでも旧構成の 164〜215s と同程度以下だった。
 - マージ後（#4608、11:28:46Z 以降）の integration 1/2 `[build-timings]`（units=31、warm）: 139.2s / 139.7s / 140.4s / 156.1s / 179.7s / 182.1s（run 52961359483 / 52958988175 / 52960029173 / 52969996310 / 52968589244 / 52965753147）。変更前の同時刻帯（cgu=32、units=31）は 119.7s と 190.5s で、runner 間の速度差が大きく、この非 paired の比較では −5〜8% を独立に確認できない。根拠は上記の paired 比較とする。
 - 依存キャッシュの `shared-key` v2 化により、マージ後最初の PR run（[52956814078](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52956814078)、11:31Z）は units=80（依存の再コンパイル込み）で integration 1/2 build 195.1s。11:47Z 以降の run は units=31 に戻った。
+
+## Browser UI E2E shard の固定費（フォント取得）削減（2027-01-01）
+
+`browser-ui` の各 shard は `apt-get update -qq` と `apt-get install fonts-noto-cjk fonts-noto-color-emoji` で日本語フォントを入れていた。run [53051936178](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53051936178) のジョブ別ログでは、フォントステップ 11〜28 秒のうち約 16 秒が `apt-get update`、約 6 秒が dpkg のステータスデータベース読み込みで、パッケージ取得自体（61.2MB）は 1.6 秒、`fonts-noto-color-emoji` はランナーイメージに導入済みだった。
+
+変更: ランナーイメージ同梱の apt パッケージリストから `apt-get download fonts-noto-cjk` で .deb を取得し、`dpkg-deb -x` で展開して `NotoSansCJK-*.ttc` だけを `~/.local/share/fonts` に置く。パッケージリストが参照できず取得に失敗した場合だけ `apt-get update` と再取得へフォールバックする。絵文字フォントが欠けている場合も同様に apt で入れる。ワークフローの job 構成・shard 数・テスト対象は変えていない。
+
+計測（full dispatch。shard 1〜4 の「テスト以外のステップ合計」とフォントステップ）:
+
+| run | shard 1 | shard 2 | shard 3 | shard 4 |
+| --- | --- | --- | --- | --- |
+| 変更前 [53051860240](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53051860240) | 22s（フォント 15s） | 21s（14s） | 19s（13s） | 18s（11s） |
+| 変更前 [53051936178](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53051936178) | 45s（28s） | 29s（15s） | 34s（19s） | 23s（13s） |
+| 変更後 [53053043093](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53053043093) | 15s（6s） | 16s（6s） | 13s（6s） | 17s（7s） |
+
+- フォントステップは 6〜7 秒で固定（apt-get download 約 2s、dpkg-deb 展開 約 4s）。既存の apt 依存は 1 秒未満で済む。
+- shard あたり固定費は中央値 20 秒前後から 13〜17 秒へ。4 shard 合計で約 25〜35 ランナー秒/run の削減、critical path も最も重い shard で 5〜10 秒短くなる。テスト本体の壁（85〜140 秒）は run ごとのランナー速度差が大きく、固定費を除いた比較で確認した。
+- ログ確認: フォントステップは `apt-get update` を一度も実行せず、`fc-match 'Noto Sans CJK JP'` が `Noto Sans CJK JP` を返し、全 4 shard のテストと Full Game が成功した。

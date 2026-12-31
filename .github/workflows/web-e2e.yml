@@ -133,9 +133,29 @@ jobs:
         with:
           node-version: '24'
       - name: Install Japanese UI fonts for screenshot evidence
+        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-color-emoji
+          set -euo pipefail
+          # The runner image ships apt package lists and fonts-noto-color-emoji,
+          # so install only the missing CJK faces from the cached package lists:
+          # apt-get update cost about 16s per shard and the dpkg status database
+          # read about 6s. Fall back to the update plus apt-get install when the
+          # cached lists cannot serve the package.
+          font_dir="$HOME/.local/share/fonts"
+          if ! fc-list : family | grep -q 'Noto Sans CJK JP'; then
+            deb_dir="$HOME/.cache/noto-cjk-deb"
+            mkdir -p "$font_dir" "$deb_dir"
+            if ! (cd "$deb_dir" && apt-get download fonts-noto-cjk); then
+              sudo apt-get update -qq
+              (cd "$deb_dir" && apt-get download fonts-noto-cjk)
+            fi
+            dpkg-deb -x "$deb_dir"/fonts-noto-cjk_*.deb "$deb_dir/extract"
+            cp "$deb_dir"/extract/usr/share/fonts/opentype/noto/NotoSansCJK-*.ttc "$font_dir"/
+            fc-cache -f "$font_dir"
+          fi
+          if ! fc-list : family | grep -q 'Noto Color Emoji'; then
+            sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+          fi
           fc-match 'Noto Sans CJK JP' -f '%{family}\n'
       - name: Install pinned browser driver (use runner's Chrome)
         run: npm install --ignore-scripts --no-audit --no-fund
