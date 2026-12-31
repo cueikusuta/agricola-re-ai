@@ -169,8 +169,9 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("contents: write", changes)
 
     def test_heavy_main_jobs_wait_for_batch_gate(self):
-        for job in ("format-check", "lint", "test-unit"):
+        for job in ("lint", "test-unit"):
             self.assertIn("main_verify_due == 'true'", self.job_block(job))
+        self.assertIn("steps.main_batch.outputs.due", self.job_block("changes"))
         gate_block = self.job_block("gate")
         self.assertIn("MAIN_VERIFY_DUE: ${{ needs.changes.outputs.main_verify_due }}", gate_block)
 

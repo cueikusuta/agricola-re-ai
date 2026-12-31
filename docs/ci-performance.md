@@ -79,10 +79,10 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
-`format-check` ジョブ（チェック名 `rustfmt fast check`）は `changes` が走るすべてのイベントで起動し、`rust=true` のときだけ `cargo fmt --all -- --check` を実行する。docs-only PR でもジョブ自体は success で並ぶが、Rust の整形・ビルドは行わない。
+整形チェック（旧 `format-check` ジョブ、チェック名 `rustfmt fast check`）は `changes` ジョブ内の `Check Rust formatting` ステップで実行する。`changes` が走るイベントで Rust に関係する変更（`rust` / `embedded`）のときだけ checkout と `cargo fmt --all -- --check` を行い、docs-only PR ではどちらも行わない（2027-01-01 に別ジョブから統合。詳細は「整形ゲートの `changes` 統合（2027-01-01）」）。
 
 ## fmt/clippy ゲート（2026-12-31 に並列化）
-`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, format-check]` を持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
+`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes]` を持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
 
 `format-check`（チェック名 `rustfmt fast check`）は整形チェックだけを行う約 10〜20 秒の軽量ジョブ（マージ後の実測は 6〜21 秒・中央値 12 秒）。2026-12-31 の 06:14〜12:14 JST（6 時間）の Rust CI では失敗 26 件のうち 11 件が lint 起因で、そのうち 9 件が整形違反だった。整形は `rustfmt & clippy` の最初のステップで 14〜23 秒で検出できたが、並列化（#4543）以降は重いテスト job が完了するまで走り続け、1 件あたり平均 14.5 job-min（9 件で 159 job-min）を無駄にしていた。`format-check` を重い job の `needs` に挟むと、整形違反の run は重い job を起動せずに落ちる。代償は正常 run の critical path +10〜20 秒（`changes` 8 秒の後に直列。マージ後の実測は 10〜20 秒）と、`rustfmt` の二重実行（`lint` 側は autofix のトリガーとして現状維持）。clippy 違反（6 時間で 2 件、約 85 秒で検出）は従来どおり重い job と並走する。
 

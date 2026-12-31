@@ -75,11 +75,12 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}", changes)
 
     def test_format_check_gates_heavy_jobs(self):
-        fmt = self.job_block("format-check")
-        self.assertIn("if: ${{ needs.changes.outputs.rust == 'true' }}", fmt)
-        self.assertIn("cargo fmt --all -- --check", fmt)
+        changes = self.job_block("changes")
+        self.assertIn("cargo fmt --all -- --check", changes)
+        self.assertIn("if: ${{ steps.fmt_gate.outputs.needed == 'true' }}", changes)
+        self.assertNotIn("\n  format-check:\n", self.workflow)
         for name in ("test", "test-unit", "test-integration", "benchmark"):
-            self.assertIn("needs: [changes, format-check]", self.job_block(name))
+            self.assertIn("needs: [changes]", self.job_block(name))
 
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
