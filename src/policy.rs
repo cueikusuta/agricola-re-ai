@@ -285,7 +285,9 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
             break;
         }
         if matches!(cell.tile, Tile::Empty) && cell.stable {
-            let take = p.unfenced_stable_free_for(cell_index, animal).min(remaining);
+            let take = p
+                .unfenced_stable_free_for(cell_index, animal)
+                .min(remaining);
             for _ in 0..take {
                 plan.to_stables.push(cell_index);
             }
