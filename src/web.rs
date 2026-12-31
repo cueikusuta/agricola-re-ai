@@ -4507,6 +4507,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C114", "space_return_or_place_exchange")
             | ("C036", "space_return_or_place_exchange")
             | ("C102", "space_return_or_place_exchange")
+            | ("D068", "space_return_or_place_exchange")
+            | ("D101", "space_return_or_place_exchange")
             | ("D019", "space_return_or_place_exchange")
             | ("C082", "optional_multi_exchange")
             | ("C168", "c168_day_laborer_animals")
