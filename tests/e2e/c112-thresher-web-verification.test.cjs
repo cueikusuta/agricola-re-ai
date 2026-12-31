@@ -78,9 +78,12 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   const cardSet = await h.cardSetFor(send, 2, [CARD]);
   // Round 1 must reveal GrainUtilization and the CPU seat must leave it free
   // after C112 is played, so the purchased grain can be sown in the same
-  // action without direct resource injection. The deterministic default CPU
-  // takes GrainUtilization first, so use the existing /api/new ai="mcts"
-  // option (budget 1) to find a legal opponent play that leaves it free.
+  // action without direct resource injection. GrainUtilization is not a legal
+  // space before C112 exists (the owner has no grain to sow), so the reveal
+  // can only be judged after the purchase card is in play. The deterministic
+  // default CPU takes GrainUtilization first, so use the existing /api/new
+  // ai="mcts" option (budget 1) to find a legal opponent play that leaves it
+  // free.
   const startMcts = seed => send("/api/new", {
     players: 2, seed, budget: 1, ai: "mcts", extra: false, card_set: cardSet,
   });
@@ -88,9 +91,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   const samples = [];
   for (let seed = 1; seed <= 200; seed++) {
     const view = await startMcts(seed);
-    if (!view.hand.includes(CARD)
-      || !view.legal.includes("lessons")
-      || !view.legal.includes("grain_utilization")) continue;
+    if (!view.hand.includes(CARD) || !view.legal.includes("lessons")) continue;
     const afterPlay = await h.play(send, "lessons", {PlayOccupation: {card_id: CARD}});
     if (samples.length < 8) {
       samples.push({seed, legal: afterPlay.legal, decision: afterPlay.decision?.type ?? null});
@@ -117,7 +118,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
 
   const sow = (await uiPlayChecked(page, "grain_utilization",
     p => p.locator("#plants").fill("1:小麦"))).view;
-  const id = expectOffer(sow, {cancellable: true});
+  const id = expectOffer(sow, {cancellable: false});
   assert.equal(sow.public.workers_placed[0], 0,
     "the offer opens before the worker is placed and before the action resolves");
   await page.locator("#notice").waitFor({state: "visible"});

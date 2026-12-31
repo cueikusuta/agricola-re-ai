@@ -70,9 +70,8 @@ fn c112_game(seed: u64, owner: usize) -> Game {
             hand.push(format!("C112_TEST_MIN_{seat}_{index}"));
         }
         if seat == owner {
-            // The owner's occupation hand holds the printed card.
-            hand.pop();
-            hand.push(CARD.to_owned());
+            // Replace one occupation slot (not a minor) with the printed card.
+            hand[0] = CARD.to_owned();
         }
     }
     Game::with_cards_and_hands_with_start_player(
