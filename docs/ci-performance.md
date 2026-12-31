@@ -190,16 +190,16 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 ### Rust CI テスト job のビルド共有（build-once 試作・2026-12-31）
 
-- 背景: 直近 100 run（2026-12-31 07:45〜12:12Z）は split 70 / split3 30。split3 では unit 2 シャードが同じ `ci-test-unit` の `--lib` バイナリを二重にビルドし、integration 2 シャードも同じ依存ビルドを抱えていた。
-- 計測（同区間の Actions steps API）: unit ビルド 平均 84 秒/回（n=122）、integration ビルド 平均 167 秒/回（n=113）、unit 実行 112 秒、integration 実行 60 秒。
+- 背景: 直近 100 run（2026-12-31 07:45〜12:12Z）は split 70 / split3 30。split3 では unit 2 シャードが同じ \`ci-test-unit --lib\` バイナリをそれぞれビルドしていた（unit ビルド平均 84 秒/回 n=122、integration ビルド 167 秒/回 n=113、unit 実行 112 秒、integration 実行 60 秒）。
 - probe 実測（run 52963248660 / 52964996733）:
-  - `cargo nextest archive` のサイズ: unit（`--lib`）23 MB、integration 全 target 180 MB。
-  - Actions キャッシュ保存 2〜4 秒、復元 1〜2 秒（実測 156 MB/s）。
-  - テストは `CARGO_BIN_EXE_*` でヘルパーバイナリをビルド時の絶対パス（`target/ci-test/...`）で呼ぶため、restore 側で archive を workspace ルートへ展開する（`tar --use-compress-program unzstd -xf ... -C .`）。unit は不要。
-  - `--archive-file` では `--test`/`--bin` が効かないため、シャードの対象は nextest の `-E` フィルタ（`binary(a) | binary(b)`）で選ぶ。`ci_adaptive_shards.py integration-targets --nextest-filter` が生成する。
-  - archive 実行: unit 2 スライス計 186 秒（5,011 テスト成功）、integration 2 シャード 55/57 秒で成功。
-- 実装: `build_mode == split3` のときだけ `build-unit-archive` / `build-integration-archive` が 1 回ビルドして archive を Actions キャッシュへ保存し、`test-unit-archive` / `test-integration-archive` が復元して実行する。split・single・main push は従来経路のまま。
-- PR での before/after は下記に追記する。
+  - \`cargo nextest archive\` のサイズ: unit 23 MB、integration 全 target 180 MB。Actions キャッシュ保存 2〜4 秒、復元 1〜2 秒（156 MB/s）。PR ワークフローは artifact アップロード禁止（\`tests/test_pre_pr_gate.py\`）なので転送はキャッシュのみ。
+  - restore 側は \`cargo nextest run --archive-file ... --workspace-remap .\` で実行。unit は追加の展開不要（2 スライス計 186 秒、5,011 テスト成功）。integration はテストが \`CARGO_BIN_EXE_*\` のビルド時絶対パスを呼ぶため archive を workspace ルートへ展開する必要がある。
+- 実装（unit のみ共有）: \`build_mode == split3\` のとき \`build-unit-archive\` が 1 回ビルドして archive を保存し、\`test-unit-archive\`（2 シャード）が復元して \`--archive-file\` で実行する。split / single / main push は従来経路のまま。
+- 計測（split3 before/after、Actions jobs/steps API）:
+  - before（run 52961359483）: unit 1/2 140 秒（build 74 + run 55）、unit 2/2 261 秒（build 100 + run 143）、integration 1/2 188 秒、2/2 204 秒。テスト系 4 job 合計 793 秒。
+  - after: 下記「計測結果」を参照。
+- integration 共有を試した結果: 1 job で全 target をビルドすると 227 秒かかり、テスト系は 673 秒（−120 秒）でも critical path が +40 秒伸びた。180 MB/run のキャッシュ増も重いので採用しない。
+- 見込み: split3 1 run あたり unit 共有で約 −88 秒（−22%）の runner 分。split には影響なし（run の約 70%）。Rust CI 455 run/日・split3 約 30% とすると −約 330 分/日。キャッシュ増は 23 MB/run（split3 のみ）。
 
 ### shard 内 worker 並列化とハーネス固定費の計測（2026-12-30）
 

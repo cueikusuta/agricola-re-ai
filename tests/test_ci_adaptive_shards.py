@@ -336,13 +336,6 @@ class IntegrationTargetsTests(unittest.TestCase):
             ["--test", "card_scenarios", "--test", "tests_bundle_0", "--test", "tests_bundle_1"],
         )
 
-    def test_nextest_binary_filter_wraps_test_and_bin_flags(self) -> None:
-        self.assertEqual(
-            mod.nextest_binary_filter_from_flags(["--test", "tests_bundle_0", "--bin", "paired_eval"]),
-            "binary(tests_bundle_0) | binary(paired_eval)",
-        )
-        self.assertEqual(mod.nextest_binary_filter_from_flags([]), "")
-
     def test_two_shards_form_disjoint_complete_partition_with_tested_bins(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tested_bin = Path(tmp) / "eval_harness.rs"

@@ -45,7 +45,6 @@ class LightweightMainCiContractTests(unittest.TestCase):
             "TEST_UNIT": "skipped",
             "TEST_INTEGRATION": "skipped",
             "TEST_UNIT_ARCHIVE": "skipped",
-            "TEST_INTEGRATION_ARCHIVE": "skipped",
             "PERFORMANCE": "skipped",
         }
         env.update(overrides)
@@ -188,16 +187,15 @@ class LightweightMainCiContractTests(unittest.TestCase):
         )
         self.assertNotEqual(0, missing_benchmark.returncode)
 
-    def test_split3_gate_requires_the_archived_test_jobs(self):
+    def test_split3_gate_requires_the_archived_unit_job(self):
         full = self.run_gate(
             RUST="true",
             BUILD_MODE="split3",
             LINT="success",
             TEST="skipped",
             TEST_UNIT="skipped",
-            TEST_INTEGRATION="skipped",
+            TEST_INTEGRATION="success",
             TEST_UNIT_ARCHIVE="success",
-            TEST_INTEGRATION_ARCHIVE="success",
             RUNTIME="true",
             PERFORMANCE="success",
         )
@@ -208,14 +206,13 @@ class LightweightMainCiContractTests(unittest.TestCase):
             LINT="success",
             TEST="skipped",
             TEST_UNIT="skipped",
-            TEST_INTEGRATION="skipped",
-            TEST_UNIT_ARCHIVE="success",
-            TEST_INTEGRATION_ARCHIVE="failure",
+            TEST_INTEGRATION="success",
+            TEST_UNIT_ARCHIVE="failure",
             RUNTIME="true",
             PERFORMANCE="success",
         )
         self.assertNotEqual(0, missing_archive.returncode)
-        legacy_ran = self.run_gate(
+        legacy_unit_ran = self.run_gate(
             RUST="true",
             BUILD_MODE="split3",
             LINT="success",
@@ -223,23 +220,19 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
             TEST_UNIT_ARCHIVE="success",
-            TEST_INTEGRATION_ARCHIVE="success",
             RUNTIME="true",
             PERFORMANCE="success",
         )
-        self.assertNotEqual(0, legacy_ran.returncode)
+        self.assertNotEqual(0, legacy_unit_ran.returncode)
 
-    def test_split3_archived_jobs_follow_the_shard_matrices(self):
+    def test_split3_archived_unit_job_follows_the_shard_matrix(self):
         unit = self.job_block("test-unit-archive")
-        integration = self.job_block("test-integration-archive")
         self.assertIn("shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}", unit)
         self.assertIn(
             '--partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"',
             unit,
         )
-        self.assertIn("shard: ${{ fromJson(needs.changes.outputs.integration_shards) }}", integration)
-        self.assertIn("--archive-file ci-archive/integration.tar.zst --workspace-remap .", integration)
-        self.assertIn("--nextest-filter", integration)
+        self.assertIn("--archive-file ci-archive/unit.tar.zst --workspace-remap .", unit)
 
     def test_main_data_specs_only_remains_supported(self):
         result = self.run_gate(
