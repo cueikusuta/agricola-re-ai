@@ -4121,8 +4121,7 @@ mod b092_little_stick_knitter_tests {
     }
 
     #[test]
-    #[ignore = "temporary bisect: commit-half harvest canonical test"]
-    fn b092_canonical_last_worker_grows_before_harvest_and_newborn_is_fed() {
+    fn b092_canonical_last_worker_grows_before_harvest() {
         let mut game = b092_harvest_close_setup(true);
         game.apply(sheep_market_action(&game))
             .expect("the closing Sheep Market use resolves through the harvest");
@@ -4133,7 +4132,15 @@ mod b092_little_stick_knitter_tests {
         assert_eq!(game.public.work_quota[0], 3);
         assert_eq!(owner.pet, Some(Animal::Sheep));
         assert_eq!(owner.begging, 0);
-        let food_with_b092 = owner.supply.food;
+    }
+
+    #[test]
+    #[ignore = "temporary bisect: paired newborn-feeding delta"]
+    fn b092_canonical_newborn_is_fed_at_the_round_7_harvest() {
+        let mut game = b092_harvest_close_setup(true);
+        game.apply(sheep_market_action(&game))
+            .expect("the closing Sheep Market use resolves through the harvest");
+        let food_with_b092 = game.public.players[0].supply.food;
 
         // Paired control without B092 on the table: identical sheep
         // receipt, exactly one food less spent (the newborn eats 1).
