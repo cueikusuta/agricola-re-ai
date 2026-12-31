@@ -639,9 +639,9 @@ pub(super) fn handle_after_harvest_place_on_card(
     amount: u32,
     optional: bool,
 ) -> Result<EffectResult, String> {
-    // E027's optional deposit is offered explicitly at the end of the
-    // harvest window, so the card hook must not also place it automatically.
-    if optional && card_id == "E027" {
+    // E027 and E110 use explicit harvest plans, so the field dispatcher
+    // must not automatically create an additional counter.
+    if optional && matches!(card_id, "E027" | "E110") {
         return Ok(EffectResult::Resolved);
     }
     let _ = optional;
@@ -931,6 +931,11 @@ pub(super) fn handle_feeding_phase_gain_per_card_counter(
     from: &Good,
     to: &Good,
 ) -> Result<EffectResult, String> {
+    // E110's income belongs to the real feeding phase, not the earlier
+    // generic Harvest/field dispatcher (which can also be skipped by E058).
+    if card_id == "E110" {
+        return Ok(EffectResult::Resolved);
+    }
     let per = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *from);
     if per > 0 {
         let p = &mut ctx.player;

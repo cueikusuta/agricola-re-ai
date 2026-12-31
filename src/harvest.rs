@@ -270,6 +270,10 @@ pub struct FeedingPlan {
     /// E134: store 1 newborn animal this harvest (never both with crop).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e134_store_newborn: Option<crate::model::Animal>,
+    /// E110 Dentist: deposit one wood from the owner's supply at harvest start.
+    /// The deposit is irreversible and frozen before field-phase replans.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e110_deposit_wood: bool,
     /// E091 畑作り (Plow Builder): when Joinery was used at harvest, the
     /// owner may pay 1 food to plow the chosen legal farm cell.
     /// None declines; the choice settles in feeding, after actual workshop use.
@@ -346,6 +350,7 @@ impl Default for FeedingPlan {
             e132_exchange: false,
             e134_store_crop: None,
             e134_store_newborn: None,
+            e110_deposit_wood: false,
             e091_plow: None,
             spend_choices: BTreeMap::new(),
             d113_vegetables: 0,
@@ -1092,6 +1097,75 @@ impl Game {
         self.harvest_fields_for_plans(&[]).map(|_| ())
     }
 
+    fn apply_e110_harvest_deposits(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        for (seat, plan) in plans.iter().enumerate() {
+            if !plan.e110_deposit_wood {
+                continue;
+            }
+            let owner = self.public.players.get_mut(seat).ok_or("E110 invalid owner")?;
+            if owner.c108_next_harvest_skip.armed
+                || !owner.played_cards.iter().any(|id| id == "E110")
+                || !self.card_set.definition("E110").is_some_and(|card| {
+                    card.effects.contains(&CardEffect::AfterHarvestPlaceOnCard {
+                        good: Good::Wood,
+                        amount: 1,
+                        optional: true,
+                    })
+                })
+            {
+                return Err("E110 wood deposit requires a real owner harvest".into());
+            }
+            let bank = self
+                .public
+                .card_accumulations
+                .entry(seat)
+                .or_default()
+                .entry("E110".to_owned())
+                .or_default();
+            let next = bank
+                .get(&Good::Wood)
+                .copied()
+                .unwrap_or(0)
+                .checked_add(1)
+                .ok_or("E110 wood reserve overflow")?;
+            owner.supply.pay(Good::Wood, 1)?;
+            bank.insert(Good::Wood, next);
+        }
+        Ok(())
+    }
+
+    fn apply_e110_feeding_income(&mut self) -> Result<()> {
+        if !self.card_set.definition("E110").is_some_and(|card| {
+            card.effects.contains(&CardEffect::FeedingPhaseGainPerCardCounter {
+                from: Good::Wood,
+                to: Good::Food,
+            })
+        }) {
+            return Ok(());
+        }
+        for (seat, owner) in self.public.players.iter_mut().enumerate() {
+            if owner.c108_next_harvest_skip.armed
+                || !owner.played_cards.iter().any(|id| id == "E110")
+            {
+                continue;
+            }
+            let wood = self
+                .public
+                .card_accumulations
+                .get(&seat)
+                .and_then(|cards| cards.get("E110"))
+                .and_then(|goods| goods.get(&Good::Wood))
+                .copied()
+                .unwrap_or(0);
+            owner.supply.food = owner
+                .supply
+                .food
+                .checked_add(wood)
+                .ok_or("E110 feeding income overflow")?;
+        }
+        Ok(())
+    }
+
     /// Field phase threaded with the submitted feeding plans: E112 穀物泥棒
     /// (Grain Thief) retention choices are per player, so plans are indexed by
     /// seat. Callers without a plan pass `&[]`, which keeps the default
@@ -1100,6 +1174,7 @@ impl Game {
         &mut self,
         plans: &[FeedingPlan],
     ) -> Result<Vec<BTreeMap<Good, u32>>> {
+        self.apply_e110_harvest_deposits(plans)?;
         let track_crop_receipts = plans.iter().any(|plan| plan.e134_store_crop.is_some());
         let mut crop_receipts = vec![BTreeMap::<Good, u32>::new(); self.public.players.len()];
         // Cardless games have no harvest effects at all, so skip the dispatch
@@ -1451,6 +1526,7 @@ impl Game {
         feeding: &[FeedingPlan],
         c063_field_cell: &[Option<usize>],
     ) -> Result<()> {
+        self.apply_e110_feeding_income()?;
         // A061 箕 (Winnowing Fan): the printed window is after the field
         // phase of each harvest (「各収穫の畑フェイズの後に」), so the
         // plan-driven single-grain bake runs in this pre-feeding pass —
@@ -1486,6 +1562,7 @@ impl Game {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
+        self.apply_e110_feeding_income()?;
         apply_a061_winnowing_fan(&mut self.public.players, plans, &self.card_set)?;
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
             // C108 居候: the owner's harvest has no feeding phase, so the
@@ -2858,6 +2935,7 @@ impl Game {
                         || frozen.c105_basket_carrier_purchase != plan.c105_basket_carrier_purchase
                         || frozen.e149_midnight_fence_building != plan.e149_midnight_fence_building
                         || frozen.b165_grain_fields != plan.b165_grain_fields
+                        || frozen.e110_deposit_wood != plan.e110_deposit_wood
                         || frozen.e134_store_crop != plan.e134_store_crop
                         || frozen.e134_store_newborn != plan.e134_store_newborn
                         || frozen.e058_skip_field_and_breeding != plan.e058_skip_field_and_breeding
