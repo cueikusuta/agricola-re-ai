@@ -25,6 +25,12 @@ const {finishHarvestApi, owner} = require("./support/web-card-batch.cjs");
 //   * The grant is pushed into `granted_actions` only while the owner can sow
 //     (src/card_events/dispatch/after_worker.rs C151SowInstructor), so the human
 //     is brought to two empty fields plus one grain before a grant is accepted.
+//   * The trigger lands on a turn that often closes the round (measured: every
+//     grant of run 53045199779 arrived in round 11, a harvest round, and
+//     answering that harvest resets `workers_placed` and `used`). So the probe
+//     keeps three states apart — before the trigger, the raw response of the
+//     trigger, and the settled view — and the replay compares each of them
+//     against its own counterpart instead of across a round boundary.
 
 const PLAYERS = 4;
 const PROBE_BUDGET_MS = 180000;
@@ -135,7 +141,6 @@ function chooseableReasons(view) {
   const fields = emptyFieldCells(view).length;
   if (fields < 2) reasons.push(`fields=${fields}`);
   if (!view.legal.length) reasons.push("legal=0");
-  if (!view.public.workers_placed.slice(1).every(count => count > 0)) reasons.push("quota");
   return reasons;
 }
 
@@ -211,9 +216,12 @@ async function settle(api, view, stats) {
 }
 
 // Play ordinary turns on one seed until a seat's Grain Utilization use hands the
-// human a Sow. The strongest fixture needs the grant from an ordinary space the
-// UI can replay with one click; a weaker but still canonical fixture accepts a
-// grant whose producing turn is replayed as an ordinary /api/play request.
+// human a Sow. The use has to be new in that very response — `used` is
+// round-scoped, so a space already marked used before the human acted means the
+// grant came from an earlier turn and cannot be attributed to this one. The
+// strongest fixture needs the grant from an ordinary space the UI can replay with
+// one click; a weaker but still canonical fixture accepts a grant whose
+// producing turn is replayed as an ordinary /api/play request.
 async function probeSeed(api, seed, deal, stats, deadline) {
   const actions = [];
   let view = deal.view;
@@ -260,12 +268,17 @@ async function probeSeed(api, seed, deal, stats, deadline) {
       if (stats.grantRounds.length < 4) {
         stats.grantRounds.push(`${next.public.round}:${space}/${detail === "None" ? "simple" : "detail"}`);
       }
-      const settled = await settle(api, next, stats);
-      if (!settled) return null;
       if (!usedThisRound) {
         if (stats.rejections.length < 4) stats.rejections.push(`crossround@${space}`);
         return null;
       }
+      if (view.public.used.includes("grain_utilization")) {
+        if (stats.rejections.length < 4) stats.rejections.push(`prioruse@${space}`);
+        return null;
+      }
+      const preTrigger = view;
+      const settled = await settle(api, next, stats);
+      if (!settled) return null;
       const reasons = chooseableReasons(settled);
       if (reasons.length) {
         if (stats.rejections.length < 4) {
@@ -276,15 +289,16 @@ async function probeSeed(api, seed, deal, stats, deadline) {
       const found = {
         seed,
         definitions: deal.definitions,
-        actions,
+        actions: actions.slice(),
         trigger: {space, detail},
+        preTrigger,
         grantView: next,
         view: settled,
-        strict: detail === "None" && UI_SIMPLE_SPACES.includes(space) && settled === next,
+        strict: detail === "None" && UI_SIMPLE_SPACES.includes(space),
       };
+      stats.foundRound = settled.public.round;
       if (found.strict) {
         stats.strictHits++;
-        stats.foundRound = settled.public.round;
         return found;
       }
       stats.fallbacks++;
@@ -365,7 +379,7 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
   const stats = {
     seeds: 0, harvestErrors: [], deals: 0, plays: 0, dealMiss: 0, decisions: 0,
     noAction: 0, grantsArrived: 0, rejections: [], lateReveal: 0, exhausted: 0,
-    sowUses: 0, useRounds: [], grantRounds: [], highestRound: 0,
+    sowUses: 0, useRounds: [], grantRounds: [], highestRound: 0, timedOut: false,
     boundaries: 0, strictHits: 0, fallbacks: 0, foundRound: 0,
     dealErrors: [], playErrors: [],
   };
@@ -376,9 +390,9 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
     step = "probeSeed";
     const found = await probe(ui.api, stats);
     assert.ok(found, `an ordinary 4-player seed must hand the human a usable Sow after a seat's Grain Utilization (stats=${JSON.stringify(stats)})`);
-    const {seed, definitions, actions, trigger, grantView} = found;
+    const {seed, definitions, actions, trigger, grantView, preTrigger} = found;
     const prefix = actions.slice(0, -1);
-    report("notice", `fixture seed=${seed} round=${found.view.public.round}`
+    report("notice", `fixture seed=${seed} grantRound=${grantView.public.round}`
       + ` mode=${found.strict ? "ui-trigger" : "api-trigger"} trigger=${trigger.space}`
       + ` prefixActions=${prefix.length} probePlays=${stats.plays} seeds=${stats.seeds}`
       + ` sowUses=${stats.sowUses} grants=${stats.grantsArrived}`);
@@ -405,28 +419,31 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
       view = await ui.api("/api/play", action);
     }
     while (view.harvest) view = await finishHarvestApi(ui.api, view);
+    assert.deepEqual(view.public, preTrigger.public,
+      "the replayed ordinary turns match the probe state before the triggering turn");
     assert.equal(c151Grants(view), 0,
       "no Sow was granted before a seat used Grain Utilization");
     assert.equal(view.public.active_player, 0, "the replay is at the human's turn");
-    assert.equal(view.public.round, grantView.public.round,
-      "the replay is still in the round in which the grant arrived");
 
     step = "triggerReplay";
-    let atTrigger;
+    let rawTrigger;
     if (found.strict) {
       await ui.reload();
       await ui.openSpace(trigger.space);
       const played = await ui.uiPost("/api/play", () => page.locator("#confirm").click());
       assert.equal(played.ok, true, played.text);
-      atTrigger = played.view;
-      assert.deepEqual(atTrigger.public, found.view.public,
+      rawTrigger = played.view;
+      assert.deepEqual(rawTrigger.public, found.grantView.public,
         "the UI-replayed triggering turn reproduces the canonical probe state exactly");
     } else {
-      atTrigger = await ui.api("/api/play",
-        {space: trigger.space, detail: trigger.detail});
-      assert.deepEqual(atTrigger.public, found.view.public,
+      rawTrigger = await ui.api("/api/play", {space: trigger.space, detail: trigger.detail});
+      assert.deepEqual(rawTrigger.public, found.grantView.public,
         "the canonical replayed triggering turn matches the probe state exactly");
     }
+    let atTrigger = rawTrigger;
+    while (atTrigger.harvest) atTrigger = await finishHarvestApi(ui.api, atTrigger);
+    assert.deepEqual(atTrigger.public, found.view.public,
+      "settling the triggering turn converges on the probe state");
     assert.equal(atTrigger.decision, null,
       "C151's Sow is a human free action, not a pending decision the engine answers");
     assert.equal(atTrigger.public.active_player, 0,
@@ -436,8 +453,13 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
       "the earned Sow counter is recorded on the owner");
     assert.equal(atTrigger.free_action_hints.granted_sow, true,
       "the canonical Web view offers the granted Sow to the human");
-    assert.ok(atTrigger.public.workers_placed.slice(1).every(count => count > 0),
-      "the other seats took their ordinary turns");
+    assert.equal(rawTrigger.public.used.includes("grain_utilization"), true,
+      "the round of the grant shows Grain Utilization as used");
+    assert.equal(preTrigger.public.used.includes("grain_utilization"), false,
+      "that use had not happened before the triggering turn");
+    assert.equal(rawTrigger.public.workers_placed[0],
+      preTrigger.public.workers_placed[0] + 1,
+      "the triggering turn placed exactly the human's own worker");
     for (let seat = 1; seat < PLAYERS; seat++) {
       assert.equal((atTrigger.public.players[seat].granted_actions || []).length, 0,
         `seat ${seat} receives no Sow grant from C151`);
