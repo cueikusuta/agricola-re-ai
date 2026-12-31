@@ -104,26 +104,22 @@ class E2eScheduleTest(unittest.TestCase):
         self.assertEqual(plan["defaultMs"], 3000)
 
     def test_reporter_emits_per_file_durations(self):
-        e2e = self.dir / "tests" / "e2e"
-        e2e.mkdir(parents=True)
-        (e2e / "one.test.cjs").write_text(
-            'const test = require("node:test");\n'
-            'test("first", () => {});\n',
-            encoding="utf-8",
+        one = (self.dir / "tests" / "e2e" / "one.test.cjs").as_posix()
+        two = (self.dir / "tests" / "e2e" / "two.test.cjs").as_posix()
+        script = (
+            "const reporter = require(process.argv[1]);"
+            "const stream = reporter();"
+            "stream.on('data', chunk => process.stdout.write(String(chunk)));"
+            "const one = process.argv[2];"
+            "const two = process.argv[3];"
+            "stream.write({type: 'test:pass', data: {name: 'a', file: one, nesting: 0, details: {duration_ms: 12.5}}});"
+            "stream.write({type: 'test:pass', data: {name: 'b', file: one, nesting: 0, details: {duration_ms: 7.5}}});"
+            "stream.write({type: 'test:pass', data: {name: 'c', file: two, nesting: 1, details: {duration_ms: 99}}});"
+            "stream.write({type: 'test:pass', data: {name: 'd', file: two, nesting: 0, details: {duration_ms: 30}}});"
+            "stream.end();"
         )
-        (e2e / "two.test.cjs").write_text(
-            'const test = require("node:test");\n'
-            'test("second", async () => { await new Promise(r => setTimeout(r, 20)); });\n',
-            encoding="utf-8",
-        )
-        (self.dir / "reporter.cjs").write_text(REPORTER.read_text(encoding="utf-8"), encoding="utf-8")
         result = subprocess.run(
-            [
-                "node", "--test", "--test-isolation=none",
-                "--test-reporter=spec", "--test-reporter-destination=stdout",
-                "--test-reporter=./reporter.cjs", "--test-reporter-destination=stdout",
-                "tests/e2e/one.test.cjs", "tests/e2e/two.test.cjs",
-            ],
+            ["node", "-e", script, str(REPORTER), one, two],
             cwd=self.dir,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -133,8 +129,10 @@ class E2eScheduleTest(unittest.TestCase):
         )
         line = next(l for l in result.stdout.splitlines() if "# e2e-file-durations " in l)
         measured = json.loads(line.split("# e2e-file-durations ", 1)[1])
-        self.assertEqual(sorted(measured), ["tests/e2e/one.test.cjs", "tests/e2e/two.test.cjs"])
-        self.assertGreaterEqual(measured["tests/e2e/two.test.cjs"], 10)
+        self.assertEqual(measured, {
+            "tests/e2e/one.test.cjs": 20,
+            "tests/e2e/two.test.cjs": 30,
+        })
 
     def test_update_script_parses_worker_lines(self):
         log = (
