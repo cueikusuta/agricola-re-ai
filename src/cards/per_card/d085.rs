@@ -105,7 +105,7 @@ mod tests {
     use crate::draft::{cpu_pick, DraftMode};
     use crate::draft_game::{draft_setup_from_card_set, start_game_from_draft};
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, RoundCard, Space};
+    use crate::model::{Config, Game, Good, House, RoundCard, Space};
 
     const ID: &str = "D085";
 
@@ -177,12 +177,94 @@ mod tests {
         }
     }
 
+    /// The residence slot is person capacity only: with every other
+    /// player field identical, the renovation quote (clay amount and
+    /// reed for a two-room wooden house) and the room / unused-space
+    /// scoring categories must be exactly what the same player scores
+    /// and pays without D085 in the played area (spec case
+    /// `D085-does-not-count-as-house-room`). The with/without clones are
+    /// a counterfactual comparison for these read-only quotes only; the
+    /// live game above reached its state through legal plays.
+    fn assert_d085_slot_is_not_a_room(game: &Game) {
+        let with_d085 = game.public.players[0].clone();
+        assert_eq!(with_d085.rooms(), 2, "two physical rooms");
+        let mut without_d085 = with_d085.clone();
+        without_d085.played_cards.retain(|id| id != ID);
+
+        let mut with_quote_player = with_d085.clone();
+        with_quote_player.supply.set(
+            Good::Clay,
+            with_quote_player.supply.get(Good::Clay) + 10,
+        );
+        with_quote_player.supply.set(
+            Good::Reed,
+            with_quote_player.supply.get(Good::Reed) + 10,
+        );
+        let mut without_quote_player = without_d085.clone();
+        without_quote_player.supply.set(
+            Good::Clay,
+            without_quote_player.supply.get(Good::Clay) + 10,
+        );
+        without_quote_player.supply.set(
+            Good::Reed,
+            without_quote_player.supply.get(Good::Reed) + 10,
+        );
+        let with_quote = serde_json::to_value(
+            crate::engine::renovation_quote(&with_quote_player, &game.card_set)
+                .expect("two-room wooden house quotes a clay renovation"),
+        )
+        .expect("renovation quote serializes");
+        let without_quote = serde_json::to_value(
+            crate::engine::renovation_quote(&without_quote_player, &game.card_set)
+                .expect("two-room wooden house quotes a clay renovation without D085"),
+        )
+        .expect("renovation quote serializes");
+        assert_eq!(with_quote, without_quote, "D085 slot is not a renovation room");
+        assert_eq!(with_quote["material"], serde_json::json!("clay"));
+        assert_eq!(with_quote["amount"], serde_json::json!(2), "2 rooms of clay");
+        assert_eq!(with_quote["reed"], serde_json::json!(1));
+
+        // Room points only become visible on a clay house; compare the
+        // same clone pair there, including the unused-space category.
+        let mut with_clay = with_d085.clone();
+        with_clay.house = House::Clay;
+        let mut without_clay = without_d085.clone();
+        without_clay.house = House::Clay;
+        let with_score = crate::score::score(&with_clay);
+        let without_score = crate::score::score(&without_clay);
+        assert_eq!(with_score.categories.get("rooms"), Some(&2));
+        assert_eq!(without_score.categories.get("rooms"), Some(&2));
+        assert_eq!(
+            with_score.categories.get("unused"),
+            without_score.categories.get("unused"),
+            "the slot changes no farm tile, so unused-space scoring is unchanged"
+        );
+    }
+
     /// Two-player fixture: seat 0 holds D085 plus six plain occupations
     /// (effects/cost stripped in the fixture set only, so the Lessons
     /// plays are unconditional), seat 1 holds seven other occupations;
     /// seven minors each. Returns the game and seat 0's occupation ids in
-    /// play order (D085 first).
+    /// play order (D085 first). The default fixture rigs the draft flag
+    /// and food after construction (see `game_with_d085_hand_inner`).
     fn game_with_d085_hand(draft_variant: bool) -> (Game, Vec<String>) {
+        let (game, play_order, _, _) = game_with_d085_hand_inner(draft_variant, true);
+        (game, play_order)
+    }
+
+    /// Fixture builder behind `game_with_d085_hand`, also returning the
+    /// card set and explicit hands so a test can replay the recorded
+    /// events from the same setup. With `rig_fixture` the draft flag and
+    /// food are edited after construction (the pre-existing tests'
+    /// shape); without it the game is left exactly as the explicit-hands
+    /// constructor stamps it — a drafted-hand game, so
+    /// `draft_variant_enabled` is already `true` — which keeps the
+    /// initial snapshot honest and lets the canonical
+    /// `Game::load_json` / replay path verify the reached state.
+    fn game_with_d085_hand_inner(
+        draft_variant: bool,
+        rig_fixture: bool,
+    ) -> (Game, Vec<String>, CardSet, Vec<Vec<String>>) {
         let full = card_set_for_game(2, true);
         let mut occupation_ids: Vec<String> = full
             .definitions
@@ -231,27 +313,37 @@ mod tests {
         let mut seat1_hand = seat1_occupations;
         seat1_hand.extend(spare_minors[7..].iter().cloned());
 
+        let hands = vec![seat0_hand.clone(), seat1_hand];
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 seed: 3531,
                 ..Config::default()
             },
-            set,
-            vec![seat0_hand.clone(), seat1_hand],
+            set.clone(),
+            hands.clone(),
             0,
         )
         .unwrap();
-        game.public.draft_variant_enabled = draft_variant;
-        // Stock food so Lessons fees and harvest feeding never gate the
-        // fixture on supply.
-        for player in game.public.players.iter_mut() {
-            player.supply.food = 99;
+        if rig_fixture {
+            game.public.draft_variant_enabled = draft_variant;
+            // Stock food so Lessons fees and harvest feeding never gate the
+            // fixture on supply.
+            for player in game.public.players.iter_mut() {
+                player.supply.food = 99;
+            }
+        } else {
+            // Explicit drafted hands are draft-variant games by
+            // construction; the organic test must not rewrite the flag
+            // or supply after construction, or the canonical save/replay
+            // prestate checks can no longer verify the reached state.
+            assert!(draft_variant, "organic fixture is the draft reading");
+            assert!(game.public.draft_variant_enabled);
         }
 
         let mut play_order = vec![ID.to_owned()];
         play_order.extend(seat0_occupations);
         assert_eq!(seat0_hand.len(), 14);
-        (game, play_order)
+        (game, play_order, set, hands)
     }
 
     /// Definition parity with the printed card, the spec and the test
@@ -376,6 +468,18 @@ mod tests {
         assert_eq!(without_d085.d085_residence_slots(&without_d085.public.players[0]), 0);
         assert_eq!(without_d085.effective_housing_capacity(0), 2);
 
+        // A seventh occupation does not stack a second slot: capacity
+        // stays at rooms + 1, not rooms + 2.
+        play_occupation(&mut game, &play_order[6]);
+        let player = &game.public.players[0];
+        assert_eq!(player.played_cards.len(), 7);
+        assert_eq!(game.d085_residence_slots(player), 1, "exactly one slot, never stacked");
+        assert_eq!(game.effective_housing_capacity(0), 3);
+        assert_eq!(player.rooms(), 2);
+        assert!(game.public.players[1].played_cards.is_empty());
+        assert_eq!(game.effective_housing_capacity(1), 2, "the other seat never triggers");
+        assert_d085_slot_is_not_a_room(&game);
+
         // Spend the slot on Family Growth with Room: family 3, rooms 2.
         game.apply(work(Space::FamilyGrowthWithRoom)).unwrap();
         let player = &game.public.players[0];
@@ -495,5 +599,210 @@ mod tests {
         let drafted_loaded = Game::load_json(&drafted.save_json().unwrap()).unwrap();
         assert_eq!(drafted_loaded.public, drafted.public);
         assert!(drafted_loaded.public.draft_variant_enabled);
+    }
+
+    /// The slot requires D085 itself in the played area, and opens the
+    /// moment D085 is played as the reaching occupation — not only when
+    /// D085 was played first. Six played occupations without D085 grant
+    /// nothing (legal plays only, no clone edit), the seventh seat is
+    /// unaffected, and the slot still is not a room tile.
+    #[test]
+    fn d085_slot_requires_d085_itself_and_opens_when_it_is_played_last() {
+        let (mut game, play_order) = game_with_d085_hand(false);
+
+        // Five plain occupations; D085 stays in hand.
+        for card_id in &play_order[1..6] {
+            play_occupation(&mut game, card_id);
+        }
+        assert_eq!(game.public.players[0].played_cards.len(), 5);
+        assert_eq!(game.d085_residence_slots(&game.public.players[0]), 0);
+
+        // The sixth plain occupation reaches the count without the
+        // carrier card in play: still no slot, growth still illegal.
+        play_occupation(&mut game, &play_order[6]);
+        let player = &game.public.players[0];
+        assert_eq!(player.played_cards.len(), 6);
+        assert!(!player.played_cards.iter().any(|id| id == ID));
+        assert_eq!(game.d085_residence_slots(player), 0);
+        assert_eq!(game.effective_housing_capacity(0), 2);
+
+        reveal_family_growth_with_room(&mut game);
+        assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+        let mut rejected = game.clone();
+        assert!(rejected.apply(work(Space::FamilyGrowthWithRoom)).is_err());
+        assert_eq!(rejected.public, game.public);
+
+        // D085 itself, played last through Lessons, opens the slot.
+        play_occupation(&mut game, ID);
+        let player = &game.public.players[0];
+        assert_eq!(player.played_cards.len(), 7);
+        assert!(player.played_cards.iter().any(|id| id == ID));
+        assert_eq!(player.rooms(), 2, "the slot never adds a room tile");
+        assert_eq!(game.d085_residence_slots(player), 1);
+        assert_eq!(game.effective_housing_capacity(0), 3);
+        assert_eq!(game.d085_residence_slots(&game.public.players[1]), 0);
+        assert_eq!(game.effective_housing_capacity(1), 2, "the other seat never triggers");
+        assert_d085_slot_is_not_a_room(&game);
+        assert!(game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+
+        game.apply(work(Space::FamilyGrowthWithRoom)).unwrap();
+        assert_eq!(game.public.players[0].family, 3);
+        assert_eq!(game.public.players[0].rooms(), 2);
+        game.validate().expect("valid game state after D085-last growth");
+
+        // Rigged-fixture save round-trip (same shape as the non-draft
+        // test above); the organic canonical path is the next test.
+        let saved = game.save_json().expect("save");
+        let loaded = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
+        assert_eq!(loaded.public, game.public);
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+    }
+
+    /// One organic round for the canonical-replay test: seat 0 plays
+    /// `seat0_first` (a Lessons occupation or the growth space) as its
+    /// first placement and a food-yielding neutral space as its second;
+    /// the other seat only takes non-food accumulation spaces via
+    /// `Detail::None` placements, so no card effect other than the
+    /// played occupations themselves can intervene.
+    fn play_organic_round(game: &mut Game, seat0_first: Option<Action>) {
+        let round = game.public.round;
+        let mut seat0_first = seat0_first;
+        while game.public.round == round {
+            if game.public.active_player == 0 {
+                if let Some(action) = seat0_first.take() {
+                    game.apply(action).unwrap();
+                    continue;
+                }
+            }
+            let available = game.available_spaces();
+            let space = if game.public.active_player == 0 {
+                [
+                    Space::DayLaborer,
+                    Space::Fishing,
+                    Space::GrainSeeds,
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                ]
+                .into_iter()
+                .find(|space| available.contains(space))
+                .expect("seat 0 neutral placement remains")
+            } else {
+                [
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                    Space::GrainSeeds,
+                    Space::Copse,
+                    Space::Grove,
+                    Space::Hollow,
+                    Space::WesternQuarry,
+                ]
+                .into_iter()
+                .find(|space| available.contains(space))
+                .expect("other seat neutral placement remains")
+            };
+            game.apply(work(space)).unwrap();
+        }
+    }
+
+    /// Canonical save -> reload -> event replay for a game that reached
+    /// the D085 slot and spent it, built with the existing explicit-hands
+    /// test deal and left completely unedited after construction: no
+    /// flag rewrite (explicit drafted hands are draft-variant by
+    /// construction), no supply stocking — Lessons fees and harvest
+    /// feeding are paid from food earned through legal neutral
+    /// placements. Threshold in this mode is seven: at six played
+    /// occupations growth is rejected with the state unchanged, the
+    /// seventh occupation (played through Lessons) opens exactly one
+    /// slot, and growth then nets family 2 -> 3 with rooms still 2.
+    #[test]
+    fn d085_organic_draft_game_canonical_save_replay_and_growth() {
+        let (mut game, play_order, set, hands) = game_with_d085_hand_inner(true, false);
+        assert!(game.public.draft_variant_enabled);
+        assert_eq!(
+            game.public.players[0].supply.food, 2,
+            "start-player food only: nothing was stocked after construction"
+        );
+
+        let mut next_occupation = 0usize;
+        let mut asserted_below_threshold = false;
+        let mut guard = 0;
+        while game.public.players[0].family < 3 {
+            guard += 1;
+            assert!(guard < 16, "organic D085 growth happens within the game length");
+            let played = game.public.players[0].played_cards.len();
+            let revealed = game.public.revealed.contains(&RoundCard::FamilyGrowthWithRoom);
+            if played == 6 && revealed && !asserted_below_threshold {
+                assert_eq!(game.d085_residence_slots(&game.public.players[0]), 0);
+                assert_eq!(game.effective_housing_capacity(0), 2);
+                assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+                let mut rejected = game.clone();
+                assert!(rejected.apply(work(Space::FamilyGrowthWithRoom)).is_err());
+                assert_eq!(rejected.public, game.public);
+                asserted_below_threshold = true;
+            }
+            let seat0_first = if played == 7 && revealed {
+                assert!(
+                    game.legal_spaces().contains(&Space::FamilyGrowthWithRoom),
+                    "slot must make growth legal at the draft threshold"
+                );
+                Some(work(Space::FamilyGrowthWithRoom))
+            } else if played < 6 || (played == 6 && asserted_below_threshold) {
+                let action = Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: play_order[next_occupation].clone(),
+                    },
+                };
+                next_occupation += 1;
+                Some(action)
+            } else {
+                // Six occupations played but growth not yet asserted
+                // below threshold, or the threshold occupation is in
+                // and the growth space is not revealed yet: bank food
+                // with neutral placements this round.
+                None
+            };
+            play_organic_round(&mut game, seat0_first);
+        }
+        assert!(asserted_below_threshold, "the six-occupation rejection was checked");
+        assert_eq!(next_occupation, 7, "all seven occupations reached through Lessons");
+
+        let player = &game.public.players[0];
+        assert_eq!(player.played_cards.len(), 7);
+        assert!(player.played_cards.iter().any(|id| id == ID));
+        assert_eq!(player.family, 3, "net family growth through the slot");
+        assert_eq!(player.rooms(), 2);
+        assert_eq!(game.d085_residence_slots(player), 1);
+        assert_eq!(game.effective_housing_capacity(0), 3);
+        assert_eq!(game.d085_residence_slots(&game.public.players[1]), 0);
+        assert_eq!(game.effective_housing_capacity(1), 2);
+        assert!(game.public.draft_variant_enabled);
+        game.validate().expect("valid organic state after D085 growth");
+        assert_d085_slot_is_not_a_room(&game);
+
+        // Canonical path: save -> load (which replays and verifies every
+        // event) and an independent replay from the recorded setup must
+        // both reproduce the reached public state and hashes exactly.
+        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, game.public);
+        assert!(loaded.public.draft_variant_enabled);
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+
+        let replayed = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            set,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replayed.public, game.public);
+        assert!(replayed.public.draft_variant_enabled);
+        assert_eq!(replayed.state_hash(), game.state_hash());
+        assert_eq!(replayed.integrity_hash(), game.integrity_hash());
     }
 }
