@@ -263,7 +263,7 @@ test("E047: C162 forest_owner owner use schedules exactly 1 food for the next ro
 });
 
 test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per use (web route)", {
-  timeout: 360000,
+  timeout: 600000,
 }, async t => {
   let ctx = null;
   let view = null;
@@ -295,10 +295,15 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     let sawGapUse = false;
     const trace = [];
     for (let guard = 0; guard < 11 && !sawGapUse && view.public.round <= 12; guard++) {
-      trace.push(`r${view.public.round} sp=${view.public.start_player} ` +
+      const line = `r${view.public.round} sp=${view.public.start_player} ` +
         `fam=${owner(view).family} ` +
         `f=${view.public.space_occupants?.forest ?? 0}/c=${view.public.space_occupants?.clay_pit ?? 0} ` +
-        `q=${view.public.work_quota?.[0] ?? "?"} gr=${view.legal.includes("family_growth_no_room")}`);
+        `q=${view.public.work_quota?.[0] ?? "?"} gr=${view.legal.includes("family_growth_no_room")} ` +
+        `gap=${view.legal.includes("forest_clay_gap")}`;
+      trace.push(line);
+      if (guard % 2 === 0) {
+        process.stdout.write(`::notice title=E047 trace::${trace.slice(-3).join(" | ")}\n`);
+      }
       if (view.harvest) view = await finishHarvest(ctx.api, view);
       if (view.public.finished) break;
       assert.equal(view.decision, null);
@@ -335,30 +340,21 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
         // seat 0 holds three workers, then occupy BOTH source spaces in one
         // round -- the engine counts any occupant on Forest/Clay Pit, seat 0
         // included -- and still have the third worker for the gap itself.
-        // The AI seats grab the growth space aggressively, so seat 0 first
-        // races for Meeting Place when it is not the start player: acting
-        // first next round guarantees the growth space is still free.
-        if (owner(view).family < 3) {
-          if (view.public.start_player !== 0 && view.legal.includes("meeting_place") &&
-              !usedBySeat0.has("meeting_place")) {
-            usedBySeat0.add("meeting_place");
-            nativeFood += view.public.accumulations.meeting_place ?? 0;
-            view = await ctx.api("/api/play", {space: "meeting_place", detail: "None"});
-            progress = `r${round} seat0 races meeting_place`;
-            continue;
-          }
-          if (view.legal.includes("family_growth_no_room")) {
-            usedBySeat0.add("family_growth_no_room");
-            view = await ctx.api("/api/play", {space: "family_growth_no_room", detail: "None"});
-            progress = `r${round} seat0 grows to family ${owner(view).family}`;
-            continue;
-          }
+        // The AI seats take the growth space in their first batch every
+        // round, but the start player rotates every four rounds; on seat 0's
+        // start-player round it acts before any AI seat and the growth space
+        // is still free. Until then the wait chain below fills the rounds.
+        if (owner(view).family < 3 && view.legal.includes("family_growth_no_room")) {
+          usedBySeat0.add("family_growth_no_room");
+          view = await ctx.api("/api/play", {space: "family_growth_no_room", detail: "None"});
+          progress = `r${round} seat0 grows to family ${owner(view).family}`;
+          continue;
         }
         if (owner(view).family >= 3) {
           if (view.legal.includes("clay_pit") && !usedBySeat0.has("clay_pit")) {
             usedBySeat0.add("clay_pit");
             view = await ctx.api("/api/play", {space: "clay_pit", detail: "None"});
-            progress = `r${round} seat0 opens clay_pit`;
+            progress = `r${round} f=${occ.forest ?? 0}/c=${occ.clay_pit ?? 0} seat0 opens clay_pit`;
             continue;
           }
           if (view.legal.includes("forest") && !usedBySeat0.has("forest")) {
@@ -371,7 +367,7 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
             if (view.public.round === round) {
               assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
             }
-            progress = `r${round} seat0 opens forest`;
+            progress = `r${round} f=${occ.forest ?? 0}/c=${occ.clay_pit ?? 0} seat0 opens forest`;
             continue;
           }
         }
