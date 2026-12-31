@@ -10292,7 +10292,8 @@ impl Session {
                 && human_player.played_cards.iter().any(|id| id == "E086")
                 && human_player.card_animal_holdings.iter().any(|holding| {
                     holding.card_id == "E086"
-                        && holding.capacity == crate::card_animal_hold::SlotCapacity::TwoPerWoodOnCard
+                        && holding.capacity
+                            == crate::card_animal_hold::SlotCapacity::TwoPerWoodOnCard
                 })
             {
                 hints["e086_place_wood"] = json!(FreeAction::PlaceWoodOnCard {
