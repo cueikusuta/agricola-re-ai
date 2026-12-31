@@ -6266,9 +6266,14 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         // src/cards/per_card/D036.rs since Issue #2799.
         (
             "E016",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::FreeOuterEdgeFences,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AllAnimalTypes,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::FreeOuterEdgeFences,
+                },
+            ],
         ),
         (
             "E033",

@@ -32,6 +32,19 @@
         "wood_delta": -2,
         "fences_built": 2
       }
+    },
+    {
+      "id": "E016-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "animal_types": 2
+      },
+      "action": {
+        "play": "E016"
+      },
+      "expected": {
+        "play_rejected": true
+      }
     }
   ]
 }
