@@ -1102,7 +1102,11 @@ impl Game {
             if !plan.e110_deposit_wood {
                 continue;
             }
-            let owner = self.public.players.get_mut(seat).ok_or("E110 invalid owner")?;
+            let owner = self
+                .public
+                .players
+                .get_mut(seat)
+                .ok_or("E110 invalid owner")?;
             if owner.c108_next_harvest_skip.armed
                 || !owner.played_cards.iter().any(|id| id == "E110")
                 || !self.card_set.definition("E110").is_some_and(|card| {
@@ -1136,10 +1140,11 @@ impl Game {
 
     fn apply_e110_feeding_income(&mut self) -> Result<()> {
         if !self.card_set.definition("E110").is_some_and(|card| {
-            card.effects.contains(&CardEffect::FeedingPhaseGainPerCardCounter {
-                from: Good::Wood,
-                to: Good::Food,
-            })
+            card.effects
+                .contains(&CardEffect::FeedingPhaseGainPerCardCounter {
+                    from: Good::Wood,
+                    to: Good::Food,
+                })
         }) {
             return Ok(());
         }

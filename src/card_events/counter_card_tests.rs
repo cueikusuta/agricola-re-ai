@@ -1030,7 +1030,11 @@ fn e110_field_dispatch_does_not_deposit_or_grant_feeding_income() {
     // Field dispatch cannot deposit owner wood or grant feeding income.
     // The real harvest plan exercises both effects in their printed phases.
     assert_eq!(c.players[0].supply.food, 0, "no income in the field phase");
-    assert_eq!(counter_of(&c, "E110", Good::Wood), 3, "no automatic deposit");
+    assert_eq!(
+        counter_of(&c, "E110", Good::Wood),
+        3,
+        "no automatic deposit"
+    );
 }
 
 /// E162 起業家: with food in the supply the round start moves one onto the
@@ -3277,11 +3281,11 @@ fn e162_real_saved_food_reserve_must_match_logged_replay() {
 
 #[test]
 fn e110_real_saved_wood_reserve_must_match_logged_replay() {
+    use crate::breeding::BreedingPlan;
     use crate::cards::card_set_for_game;
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Space};
     use crate::harvest::{FeedingPlan, SimpleHarvestDetails};
-    use crate::breeding::BreedingPlan;
+    use crate::model::{Config, Game, Space};
 
     let set = card_set_for_game(2, true);
     assert!(set.definition("E110").is_some());
@@ -3340,7 +3344,12 @@ fn e110_real_saved_wood_reserve_must_match_logged_replay() {
         space: Space::ClayPit,
         detail: Detail::None,
     };
-    let breeding: Vec<_> = game.public.players.iter().map(BreedingPlan::simple).collect();
+    let breeding: Vec<_> = game
+        .public
+        .players
+        .iter()
+        .map(BreedingPlan::simple)
+        .collect();
     let mut declined = game.clone();
     declined
         .apply_with_plans(
