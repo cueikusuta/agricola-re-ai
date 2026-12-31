@@ -33,40 +33,16 @@ pub(crate) fn auto_animal_plan(
             remaining -= take;
         }
     }
-    // 2. Unfenced stables, by cell index. A stable already holding this
-    // species may take more up to its cell capacity (E012); the C089-chosen
-    // stable holds up to 3 of one type. Empty stables take the first animal.
-    // C089 厩の親方: the raise applies to one unfenced stable only, so the
-    // automatic plan spends it on a single cell and keeps every other cell at
-    // the base capacity (`place_animals` rejects two enhanced stables).
-    let mut boosted = p.c089_enhanced_stable_cell();
-    for (i, cell) in p.farm.iter().enumerate() {
+    // 2. Same-species or empty unfenced stable slots, by cell index.
+    for i in 0..p.farm.len() {
         if remaining == 0 {
             break;
         }
-        if !cell.stable || !matches!(cell.tile, Tile::Empty) {
-            continue;
-        }
-        if p.c089_stable_master && cell.stable_animal == Some(animal) {
-            let capacity = match boosted {
-                Some(used) if used != i => p.unfenced_stable_capacity(),
-                _ => p.unfenced_stable_cell_capacity(i),
-            };
-            let free = capacity.saturating_sub(1 + cell.stable_extra);
-            let take = free.min(remaining);
-            if take > 0 {
-                boosted = Some(i);
-                // Repeat entries for the same cell are merged by
-                // `place_animals` (each entry is one extra animal).
-                for _ in 0..take {
-                    plan.to_stables.push(i);
-                }
-                remaining -= take;
-            }
-        } else if cell.stable_animal.is_none() {
+        let take = p.unfenced_stable_free_for(i, animal).min(remaining);
+        for _ in 0..take {
             plan.to_stables.push(i);
-            remaining -= 1;
         }
+        remaining -= take;
     }
     // 3. The pet slot keeps one animal that would otherwise be lost.
     if remaining > 0 && p.pet.is_none() && !p.forbids_house_animals() {
@@ -252,7 +228,7 @@ pub fn breeding_phase_start_grants(
 /// Applies the grants returned by [`breeding_phase_start_grants`] by placing
 /// each gained animal following normal animal-acquisition priority (the same
 /// order as a breeding birth: a pasture of the species with spare capacity,
-/// then an empty pasture with spare capacity, then an empty unfenced stable,
+/// then an empty pasture with spare capacity, then a legal unfenced stable slot,
 /// then the pet slot, then discard). Called by the engine's harvest step
 /// AFTER the breeding plan applies its births and BEFORE
 /// `award_animal_acquisition_bonuses`, so A153/B154 threshold bonuses see the
@@ -300,10 +276,11 @@ pub(super) fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
             return true;
         }
     }
-    // 3. An empty unfenced stable (a stable on an Empty cell with no animal).
-    for cell in player.farm.iter_mut() {
-        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
-            cell.stable_animal = Some(animal);
+    // 3. A legal unfenced stable slot, including E012's same-species extra.
+    // E083's genuine empty-stable trigger is judged before normal births;
+    // the gained animal is placed here against the actual post-birth farm.
+    for i in 0..player.farm.len() {
+        if player.try_place_unfenced_stable(i, animal) {
             return true;
         }
     }

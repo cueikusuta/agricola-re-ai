@@ -177,7 +177,9 @@ fn find_round_end_housing_destination(
         let available = if a165_c089 {
             crate::breeding::normal_birth_stable_free_space(player, index, species) > 0
         } else {
-            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+            cell.stable
+                && matches!(cell.tile, Tile::Empty)
+                && player.unfenced_stable_free_for(index, species) > 0
         };
         available.then_some(index)
     }) {
@@ -222,14 +224,9 @@ fn place_newborn_in_destination(
                 player.farm[*index].stable_extra += 1;
                 return Ok(());
             }
-            let cell = player
-                .farm
-                .get_mut(*index)
-                .ok_or_else(|| "invalid stable index for extra breed".to_string())?;
-            if !cell.stable || !matches!(cell.tile, Tile::Empty) || cell.stable_animal.is_some() {
-                return Err("unfenced stable is not empty".into());
+            if !player.try_place_unfenced_stable(*index, species) {
+                return Err("unfenced stable has no compatible capacity".into());
             }
-            cell.stable_animal = Some(species);
             Ok(())
         }
         BirthDestination::Pet => {

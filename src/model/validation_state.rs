@@ -399,11 +399,31 @@ pub fn validate_player_state_with_granted_persons(
         if cell.stable_animal.is_some() && (!cell.stable || !matches!(cell.tile, Tile::Empty)) {
             return Err("invalid unfenced stable animal".into());
         }
+        // C089 厩の親方: exactly one unfenced stable may hold up to 3
+        // same-species animals (base E012 capacity 1, raised to 3).
+        // E012 家畜の寝床: any unfenced stable may hold up to 2 same-species animals
+        // (base 1, raised by 1).
+        let has_e012 = player.played_cards.iter().any(|c| c == "E012");
+        let stable_capacity = if player.c089_stable_master {
+            player.unfenced_stable_capacity().max(3)
+        } else if has_e012 {
+            player.unfenced_stable_capacity().max(2)
+        } else {
+            player.unfenced_stable_capacity()
+        };
         if cell.stable_extra > 0
-            && (cell.stable_animal.is_none()
-                || 1 + cell.stable_extra > player.unfenced_stable_cell_capacity(cell_index))
+            && (cell.stable_animal.is_none() || cell.stable_extra >= stable_capacity)
         {
             return Err("unfenced stable over capacity".into());
+        }
+    }
+    // C089 厩の親方: at most one unfenced stable may hold extra animals
+    // (stable_extra > 0). Two or more enhanced cells is invalid even if each
+    // is individually within capacity.
+    if player.c089_stable_master {
+        let enhanced_count = player.farm.iter().filter(|c| c.stable_extra > 0).count();
+        if enhanced_count > 1 {
+            return Err("C089: only one unfenced stable may hold extra animals".into());
         }
     }
     Ok(())

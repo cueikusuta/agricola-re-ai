@@ -1303,6 +1303,42 @@ impl Player {
     pub fn unfenced_stable_capacity(&self) -> u32 {
         1 + self.unfenced_stable_bonus
     }
+    pub(crate) fn unfenced_stable_free_for(&self, cell: usize, animal: Animal) -> u32 {
+        let Some(stable) = self.farm.get(cell) else {
+            return 0;
+        };
+        if !stable.stable || !matches!(stable.tile, Tile::Empty) {
+            return 0;
+        }
+        if stable.stable_animal.is_some_and(|held| held != animal) {
+            return 0;
+        }
+        let occupied =
+            u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
+        // C089 厩の親方: exactly one unfenced stable (the enhanced one) may hold up to
+        // 3 same-species animals; every other unfenced stable keeps the normal capacity.
+        // E012 家畜の寝床: any unfenced stable may hold up to 2 same-species animals
+        // (base 1, raised by 1). `unfenced_stable_cell_capacity` already encodes this
+        // single-enhanced-stable contract, so reuse it instead of re-deriving capacity
+        // here (the previous `c089_stable_master && stable_animal.is_some()` branch
+        // wrongly raised every occupied stable to capacity 3 under C089).
+        let capacity = self.unfenced_stable_cell_capacity(cell);
+        capacity.saturating_sub(occupied)
+    }
+    /// House one animal without treating the placement as an acquisition.
+    /// Initial stock gains and newborns share physical capacity, not receipts.
+    pub(crate) fn try_place_unfenced_stable(&mut self, cell: usize, animal: Animal) -> bool {
+        if self.unfenced_stable_free_for(cell, animal) == 0 {
+            return false;
+        }
+        let stable = &mut self.farm[cell];
+        if stable.stable_animal.is_some() {
+            stable.stable_extra += 1;
+        } else {
+            stable.stable_animal = Some(animal);
+        }
+        true
+    }
     /// The farm cell of the single unfenced stable enhanced by C089, before
     /// the owner has used the enhancement: the first unfenced stable (farm
     /// order) that already holds animals of one type, else the first empty

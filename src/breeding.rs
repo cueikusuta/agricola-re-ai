@@ -124,7 +124,7 @@ impl BreedingPlan {
                 .map(|pasture| BirthDestination::Pasture(pasture.id))
                 .or_else(|| {
                     (0..preview.farm.len())
-                        .find(|&index| normal_birth_stable_free_space(&preview, index, species) > 0)
+                        .find(|index| preview.unfenced_stable_free_for(*index, species) > 0)
                         .map(BirthDestination::Stable)
                 })
                 .unwrap_or_else(|| {
@@ -246,7 +246,7 @@ fn apply_normal_birth(player: &mut Player, birth: &BirthChoice) -> Result<(), St
             .farm
             .get(index)
             .is_some_and(|cell| cell.stable_animal.is_some())
-            && normal_birth_stable_free_space(player, index, birth.species) > 0
+            && player.unfenced_stable_free_for(index, birth.species) > 0
         {
             player.farm[index].stable_extra += 1;
             return Ok(());
@@ -275,11 +275,12 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
             target.animal = Some(birth.species);
         }
         BirthDestination::Stable(index) => {
-            let cell = player.farm.get_mut(index).ok_or("invalid stable index")?;
-            if !cell.stable || !matches!(cell.tile, Tile::Empty) || cell.stable_animal.is_some() {
-                return Err("unfenced stable is not empty".into());
+            if index >= player.farm.len() {
+                return Err("invalid stable index".into());
             }
-            cell.stable_animal = Some(birth.species);
+            if !player.try_place_unfenced_stable(index, birth.species) {
+                return Err("unfenced stable has no compatible capacity".into());
+            }
         }
         BirthDestination::Pet => {
             if player.forbids_house_animals() {
@@ -747,8 +748,11 @@ fn special_breed_destination(player: &Player, species: Animal) -> Option<BirthDe
     {
         return Some(BirthDestination::Pasture(pasture.id));
     }
-    if let Some(index) = player.farm.iter().position(|cell| {
-        cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+    if let Some(index) = player.farm.iter().enumerate().find_map(|(index, cell)| {
+        (cell.stable
+            && matches!(cell.tile, Tile::Empty)
+            && player.unfenced_stable_free_for(index, species) > 0)
+            .then_some(index)
     }) {
         return Some(BirthDestination::Stable(index));
     }

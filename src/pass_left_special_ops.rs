@@ -524,22 +524,12 @@ pub fn apply_c001_overhaul_with_regions(
         });
     }
     player.rebind_b072_fields(&mut working)?;
+    // Every rebuilt region has the same physical capacity as normal play,
+    // including E012's stable bonus and the already rebound B072 field.
     let capacities: Vec<_> = working
         .pastures
         .iter()
-        .map(|pasture| {
-            if working.b072_field(pasture).is_some() {
-                // Apply the same capacity and modifiers as normal play.
-                // Preserve the pre-existing capacity calculation elsewhere.
-                return working.pasture_capacity(pasture);
-            }
-            let stables = pasture
-                .cells
-                .iter()
-                .filter(|&&cell| working.farm[cell].stable)
-                .count();
-            (pasture.cells.len() as u32) * 2 * (1u32 << stables)
-        })
+        .map(|pasture| working.pasture_capacity(pasture))
         .collect();
 
     let mut species_counts: Vec<(Animal, u32)> = animal_totals

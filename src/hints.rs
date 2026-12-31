@@ -188,7 +188,7 @@ pub fn breeding_hints(p: &Player) -> BreedingHints {
             }
         }
         for index in 0..p.farm.len() {
-            let free_space = crate::breeding::normal_birth_stable_free_space(p, index, species);
+            let free_space = p.unfenced_stable_free_for(index, species);
             if free_space > 0 {
                 destinations.push(BirthDestinationHint {
                     destination: BirthDestination::Stable(index),
@@ -320,7 +320,7 @@ pub fn animal_locations(p: &Player, animal: Animal) -> Vec<(AnimalLocation, u32)
     }
     for (index, cell) in p.farm.iter().enumerate() {
         if cell.stable_animal == Some(animal) {
-            out.push((AnimalLocation::Stable(index), 1));
+            out.push((AnimalLocation::Stable(index), 1 + cell.stable_extra));
         }
     }
     out

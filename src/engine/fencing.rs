@@ -665,6 +665,8 @@ fn build_pastures_inner(
                     // species (E012 / C089); fencing takes all of them into the
                     // new pasture, not just the first.
                     animal = Some(species);
+                    // E012 permits multiple same-species animals in one
+                    // unfenced stable. Transfer the entire physical holding.
                     quantity += 1 + p.farm[i].stable_extra;
                 }
             }
