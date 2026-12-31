@@ -12532,13 +12532,12 @@ fn d051_actual_archway_major_improvement_b128_discount_accept_and_decline() {
     // 粘土は 2 になる。B128 は round3 の Lessons で通常プレイし、Archway 使用後は ClayPit を
     // 取らずに try_cpu_candidate で ClayPit の可用性を確認するため、粘土はそのまま 2 を
     // 維持し Fireplace2 購入 (粘土2) にちょうど足りる。購入後は粘土 0 に戻る。
-    // reed は B128 改築承認 (木→粘土、割引後粘土0+ reed1) に必要なため 1 を設定。
+    // reed は ReedBank で得て B128 改築承認 (木→粘土、割引後粘土0+ reed1) に充てる。
     assert_eq!(game.public.players[0].supply.clay, 2);
-    game.public.players[0].supply.reed = 1;
     work(&mut game, 0, Space::Archway, Detail::None);
     work(&mut game, 1, Space::Forest, Detail::None);
     work(&mut game, 2, Space::Grove, Detail::None);
-    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 0, Space::ReedBank, Detail::None);
     work(&mut game, 1, Space::Fishing, Detail::None);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
