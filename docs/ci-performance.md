@@ -17,11 +17,11 @@ CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run�
 
 このファイルは「現在の仕様（この節）」→「詳細な仕様」→「時系列の計測ログ（末尾）」の順に並べ直しています。過去の実験結果や計測値は仕様ではありません。
 
-PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / test / benchmark の結果を集約）です。以下の workflow は PR の変更パスやイベントに応じて追加で走ります。
+PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint / test / benchmark の結果を集約）と `Ledger pre-merge gate` です。以下の workflow は PR の変更パスやイベントに応じて追加で走ります。
 
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
-| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。main push は UTC 4 時間バケットに 1 回だけ changes → lint → unit を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
+| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略。draft PR は `changes` が skip され全ジョブ skip） | `CI required` を出す必須ゲート。PR は changes → format-check →（lint・unit・integration・benchmark 並列）→ gate。main push は UTC 4 時間バケットに 1 回だけ changes → format-check →（lint・unit 並列）→ gate → record-main-batch を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
 | Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
 | Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`schemas/bga-card-*.schema.json`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド。`test_bga_card_specs_builder.py` もここで実行する |
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
@@ -31,10 +31,12 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
 | Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
 | Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の **成功した** Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide / Ledger Daily Check / Browser UI E2E の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
-| Ledger Daily Check（`ledger-daily-check.yml`） | schedule は現在不発。main の成功した Rust CI 完了を受ける nightly-gates-fallback から24時間ガードで `workflow_dispatch`、失敗時は T3 統合担当/Captain が手動 dispatch | 実行しない | 同期 PR は作らない。read-only の drift チェックのみ |
+| Ledger Daily Check（`ledger-daily-check.yml`） | `schedule`（`0 15 * * *`）と `workflow_dispatch`。schedule は現在不発。main の成功した Rust CI 完了を受ける nightly-gates-fallback から24時間ガードで `workflow_dispatch`、失敗時は T3 統合担当/Captain が手動 dispatch | 実行しない | 同期 PR は作らない。read-only の drift チェックのみ。job 名は `ledger-check` |
+| Ledger pre-merge gate（`ledger-premerge-gate.yml`） | `pull_request`（`opened` / `synchronize` / `reopened`。paths フィルタなし） | 全 PR で実行 | 必須チェック（branch protection の required checks は `CI required` と `Ledger pre-merge gate`）。`vars.LEDGER_PRE_MERGE_REQUIRED=true` のとき required モード、未設定時は report モード。`edited` やラベル操作では起動しない |
+| Ledger gate override（`ledger-gate-override.yml`） | `pull_request`（`labeled` / `unlabeled` / `edited` の base 変更）、`issue_comment`（override ラベル付き PR） | `vars.LEDGER_PRE_MERGE_REQUIRED=true` かつ override ラベル関連のイベントのみ | report モードでは job が skip される。Checks API で required 名 `Ledger pre-merge gate` の check run を書き換える |
 | Rustfmt autofix（`rustfmt-autofix.yml`） | `ci.yml` の `lint` 失敗時（`workflow_call`）、`workflow_dispatch` | PR の lint 失敗時のみ（同一リポジトリ PR） | lint 失敗時、同じ HEAD のときだけ整形コミットを作る。`workflow_run` 起動は廃止（成功・キャンセル完了でも run が作られていたため） |
 | Card implementation report（`card-implementation-report.yml`） | main push（カード関連パス）、`workflow_dispatch` | 実行しない | |
-| paired-eval / perf-baseline / mass-batch-smoke / episode-data / m13 | 専用パスの PR、または `workflow_dispatch` のみ | パス一致時のみ / 既定なし | 長時間の評価は自動では走らない |
+| paired-eval / perf-baseline / mass-batch-smoke / episode-data / m13 / m8-evidence | 専用パスの PR、または `workflow_dispatch` のみ（`m8-evidence` は `g0-gate` からの `workflow_call` が主経路） | パス一致時のみ / 既定なし | 長時間の評価は自動では走らない |
 
 ワークフロー定義の正本は `.github/workflows/*.yml` です。この表と定義が食い違う場合は workflow 定義を優先し、この表を更新してください。
 
@@ -72,6 +74,8 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
+`format-check` ジョブ（チェック名 `rustfmt fast check`）は `changes` が走るすべてのイベントで起動し、`rust=true` のときだけ `cargo fmt --all -- --check` を実行する。docs-only PR でもジョブ自体は success で並ぶが、Rust の整形・ビルドは行わない。
+
 ## fmt/clippy ゲート（2026-12-31 に並列化）
 `lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, format-check]` を持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
 
@@ -88,7 +92,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - 成功した実行では `cargo test`（unit/integration）の開始が `lint` の完了（60〜85秒）だけ後ろにずれ、実行全体の壁時計は約60〜75秒伸びる（例: 214秒→283秒）。ジョブの総実行時間は変わらない。
 - `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` のまま `scripts/run_spec_tests.py` が仕様統合テストと `--lib` ユニットテストを実行する。per-card のユニットテストは仕様JSONの `implementation_status` などを直接検証するため、台帳同期だけの変更でも実行しないと、PRのCIは通るのに main の `cargo test (unit)` が落ちる（2026-12-26 の #3681 → #3690: C060 の `implementation_status` 変更で、ユニットテストを実行しないPR 6実行と main push 1実行が失敗し、21分後に修正）。
 - 2026-12-27: `needs` に `lint` が入ったことで、`lint` がスキップされる data-only PR では `needs.lint.result == 'skipped'` の分岐に入らず `test` 全体がスキップされ、`CI required` が失敗していた（#3696）。スキップされた依存ジョブは自動的に後続もスキップするため、`test` の `if` に `always()` を付けて data-specs-only 経路を実行させる（`always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ...`）。
-- 2026-12-27: `GITHUB_TOKEN` の push では `pull_request` の CI が起動せず、`workflow_dispatch` で回しても PR の必須チェックには数えられない。`ledger-sync.yml` はリポジトリ専用 GitHub App（`vars.LEDGER_SYNC_APP_CLIENT_ID` / `secrets.LEDGER_SYNC_APP_PRIVATE_KEY`）のトークンで checkout・commit・PR 作成を行い、通常の `pull_request` CI が自動で走るようにする（未設定時は `GITHUB_TOKEN` にフォールバック）。`ci.yml` の `workflow_dispatch` 入力 `data_specs_only=true` は手動のデータ限定 CI 用に残す。
+- 2026-12-27: `GITHUB_TOKEN` の push では `pull_request` の CI が起動せず、`workflow_dispatch` で回しても PR の必須チェックには数えられない。`ledger-sync.yml` はリポジトリ専用 GitHub App（`vars.LEDGER_SYNC_APP_CLIENT_ID` / `secrets.LEDGER_SYNC_APP_PRIVATE_KEY`）のトークンで checkout・commit・PR 作成を行い、通常の `pull_request` CI が自動で走るようにする（未設定時は `GITHUB_TOKEN` にフォールバック）。`ci.yml` の `workflow_dispatch` 入力 `data_specs_only=true` は手動のデータ限定 CI 用に残す。（2026-12-30 以降 `ledger-sync.yml` は廃止され、台帳同期は PR の `Ledger pre-merge gate`、日次の read-only チェックは `ledger-daily-check.yml` に移った。手順は [ai-tasks.md](agents/ai-tasks.md) を参照）
 - `CI required` の判定は変えていない。`lint` が失敗すると、並走するジョブの結果にかかわらず `CI required` が「rustfmt & clippy did not pass」を出して失敗する（並列化前は後続がスキップされていた）。
 
 ## lint 自動修正（PR ブランチへの bot コミット）
@@ -144,7 +148,7 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 ## Browser UI E2E の選択実行（2026-12-31）
 
-`web-e2e.yml` は `select` ジョブで `scripts/select-e2e-tests.cjs` を実行し、PR の差分から実行する `tests/e2e/*.test.cjs` を決める。選択結果は `E2E_TEST_FILES` として `scripts/run-web-e2e-workers.cjs` に渡し、選択時は 1 shard だけ起動して Full Game は省略する。全件時は従来どおり 4 shard + shard 1 の Full Game。
+`web-e2e.yml` は `select` ジョブで `scripts/select-e2e-tests.cjs` を実行し、PR の差分から実行する `tests/e2e/*.test.cjs` を決める。選択結果は `E2E_TEST_FILES` として `scripts/run-web-e2e-workers.cjs` に渡し、選択時は 1 shard だけ起動して Full Game は省略する。全件時は従来どおり 4 shard で、Full Game は shard 4 で実行する（#4587 以降）。
 
 - 全件（安全側）になる条件: `web/**`・`src/web.rs`・`src/web/**`・`package.json`・`.github/workflows/web-e2e.yml` など共有パス、本番に効く `src/**`・`scripts/**`・`data/` の一部などカード・テストに紐づかないパス、`tests/e2e/` の静的 `require()` 依存に現れないヘルパー・fixture・`full-game.cjs`、台帳の変更行からカード ID を読めない場合、git 差分の取得失敗・スクリプト例外。PR 以外のイベント（nightly、`workflow_dispatch`）は常に全件。
 - 選択になる条件: 変更された `tests/e2e/*.test.cjs` 本体、台帳（`data/bga-card-base-ledger.csv`）の `+/-` 行のカード ID に対応するテストファイル（ファイル名の `-` 区切りトークンがカード ID と一致）、`data/bga-card-specs/<ID>.json` 変更に対応するテストファイル、静的 `require()` の推移依存でそのヘルパーを使うテストファイル。`docs/**` と `*.md` は選択を広げない。
