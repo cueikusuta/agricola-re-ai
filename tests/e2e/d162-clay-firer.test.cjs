@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, advanceUntil, apiFor, dealWithCards, finishHarvestApi, idleAction,
   owner, playOccupationWithUi, reload, setupOccupation, state, uiPost,
@@ -18,7 +18,7 @@ test("D162 Clay Firer: true on-play clay, both voluntary rates, exhaustion and r
   timeout: 240000,
 }, async t => {
   const chrome = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath:chrome}:{channel:"chrome"}),headless:true,
   });
   t.after(()=>browser.close());

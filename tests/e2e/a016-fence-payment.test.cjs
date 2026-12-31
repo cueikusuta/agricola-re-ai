@@ -4,10 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
-const chromeBin = process.env.AGRICOLA_CHROME_BIN;
 // Canonical seed-2 four-player games from the B145 Rust setup. The R6/R14
 // human has B145 and A016, the R3 human has 0 wood, and at R2 only seat 1
 // has played A016. Share the catalog; preserve the 64-bit numbers verbatim.
@@ -81,24 +80,25 @@ async function commit(page, before, payment, costs, fences = 4) {
 }
 
 test("A016: the owner can choose clay for fences", async t => {
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}), headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
+  const page = await browser.newPage({locale: "ja-JP", viewport: {width: 410, height: 760}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  let booted = false;
   const run = (name, fixture, fn) => t.test(name, async () => {
-    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 410, height: 760}});
-    page.setDefaultTimeout(8000);
-    const errors = [];
-    page.on("pageerror", e => errors.push(String(e)));
-    try {
+    errors.length = 0;
+    if (!booted) {
       await page.goto(baseUrl);
       await page.waitForFunction(() => state !== null && !busy);
-      const initial = await load(page, games[fixture].replaceAll('"@catalog@"', () => catalog));
-      await fn(page, await save(page), page.locator("#fenceTender"), initial);
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
+      booted = true;
     }
+    if (await page.locator("#editor").isVisible()) await page.keyboard.press("Escape");
+    const initial = await load(page, games[fixture].replaceAll('"@catalog@"', () => catalog));
+    await fn(page, await save(page), page.locator("#fenceTender"), initial);
+    assert.deepEqual(errors, []);
   });
   for (const [tender, wood, clay] of [["auto", 4, 0], ["wood", 4, 0], [2, 2, 2], [4, 0, 4]]) {
     await run("fencing: " + tender, "fence", async (page, before, field) => {

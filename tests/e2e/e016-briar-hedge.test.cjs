@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, apiFor, buildFenceWithUi, dealWithCards, drive, idleAction,
   owner, playMinorWithUi, reload, woodAction,
@@ -10,7 +10,7 @@ const {
 
 test("E016: free outer-edge fences through the browser fence editor", {timeout: 180000}, async t => {
   const chrome = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
   });
   t.after(() => browser.close());

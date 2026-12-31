@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
@@ -98,16 +98,15 @@ async function choose(page, id, price) {
 }
 
 test("A139: explicit payment, cancellation, and harvest use the same offer", async t => {
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath:chromeBin} : {channel:"chrome"}),
-    headless:true,args:["--no-sandbox"],
-  });
+  const browser = await connectBrowser();
+  const page = await browser.newPage({locale:"ja-JP"});
+  let booted = false;
+  const boot = async () => { if (!booted) { await page.goto(baseUrl); booted = true; } };
   try {
     for (const [key, price] of [["both",2],["both",3],["final",3],["sold",3],["unaffordable",0]]) {
       await t.test(key+" / "+price, async () => {
-        const page = await browser.newPage({locale:"ja-JP"});
-        try {
-          await page.goto(baseUrl);
+        await boot();
+        {
           const before = await load(page, fixtures[key]);
           const beforeSave = await save(page);
           let stage = await begin(page,before);
@@ -168,13 +167,12 @@ test("A139: explicit payment, cancellation, and harvest use the same offer", asy
           assert.equal((await post(page,"/api/decision",{decision_id:stage.decision.decision_id,improvement_id:"Fireplace2"})).ok(),false);
           assert.equal(await save(page),finalSave);
           assert.deepEqual(committed(await load(page,finalSave)),committed(done));
-        } finally { await page.close(); }
+        }
       });
     }
     await t.test("simultaneous confirmation buys exactly one offered fireplace", async () => {
-      const page=await browser.newPage();
-      try {
-        await page.goto(baseUrl);
+      await boot();
+      {
         const before=await load(page,fixtures.both);
         const stage=await begin(page,before);
         const id=stage.decision.decision_id;
@@ -187,7 +185,7 @@ test("A139: explicit payment, cancellation, and harvest use the same offer", asy
         assert.equal(done.public.players[0].supply.clay,before.public.players[0].supply.clay-(2+index));
         const final=await save(page);
         assert.deepEqual(committed(await load(page,final)),committed(done));
-      } finally { await page.close(); }
+      }
     });
-  } finally { await browser.close(); }
+  } finally { await page.close(); await browser.close(); }
 });

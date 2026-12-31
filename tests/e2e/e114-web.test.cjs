@@ -8,7 +8,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE,
   advanceUntil,
@@ -29,7 +29,7 @@ const chrome = process.env.AGRICOLA_CHROME_BIN;
 const endpoint = route => new URL(route, base).href;
 
 test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });

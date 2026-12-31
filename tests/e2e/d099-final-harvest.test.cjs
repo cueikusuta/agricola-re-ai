@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
@@ -109,9 +109,7 @@ async function cpuLastSave(browser) {
 }
 
 test("D099 offers the owner a final harvest clay payment", async t => {
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath:chromeBin} : {channel:"chrome"}), headless:true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
   let currentCpuLast;
   for (const [tag, count] of [["human_last", 2], ["cpu_last_pending", 0], ["cpu_last_pending", 1]]) {

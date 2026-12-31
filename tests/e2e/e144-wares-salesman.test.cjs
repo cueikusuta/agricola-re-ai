@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 // Checked-in save keeps the browser gate free of a Rust test-profile build.
 // Regenerate with AGRICOLA_E144_FIXTURE=<file> cargo test --test e144_wares_salesman_choice generate_e144_browser_fixture -- --ignored --exact
@@ -35,7 +35,7 @@ function load(page, save) {
 }
 
 test("E144: choose a resource in Chromium and restore the recorded reward", async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });

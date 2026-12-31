@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const endpoint = route => new URL(route, origin).href;
@@ -88,7 +88,7 @@ const baseDefinitionsByPlayers = new Map();
 
 function launchBrowser(t) {
   const chrome = process.env.AGRICOLA_CHROME_BIN;
-  return chromium.launch({
+  return connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });

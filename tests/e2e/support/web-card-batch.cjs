@@ -17,8 +17,27 @@ const FEEDING_PRIORITIES = [
 const owner = view => view.public.players[0];
 const url = route => new URL(route, BASE).href;
 
+const pageState = new WeakMap();
+
+function trackPage(page) {
+  if (pageState.has(page)) return;
+  pageState.set(page, {dirty: true});
+  const post = page.request.post.bind(page.request);
+  page.request.post = (...args) => {
+    pageState.get(page).dirty = true;
+    return post(...args);
+  };
+}
+
+function markClean(page) {
+  trackPage(page);
+  pageState.get(page).dirty = false;
+}
+
 function apiFor(page) {
+  trackPage(page);
   return async function api(route, data) {
+    pageState.get(page).dirty = true;
     const response = await page.request.post(url(route), {data});
     const text = await response.text();
     assert.equal(response.ok(), true, `${route}: ${text.slice(0, 400)}`);
@@ -34,8 +53,16 @@ async function state(page) {
 }
 
 async function reload(page) {
-  await page.reload();
+  trackPage(page);
+  if (page.url() === "about:blank") {
+    await page.goto(BASE);
+  } else if (pageState.get(page).dirty) {
+    await page.reload();
+  } else {
+    return;
+  }
   await page.waitForFunction(() => state !== null && !busy);
+  markClean(page);
 }
 
 async function uiPost(page, route, action) {
@@ -47,6 +74,7 @@ async function uiPost(page, route, action) {
   const text = await response.text();
   assert.equal(response.ok(), true, `${route}: ${text.slice(0, 400)}`);
   await page.waitForFunction(() => !busy);
+  markClean(page);
   return JSON.parse(text);
 }
 
