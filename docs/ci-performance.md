@@ -471,3 +471,19 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - 結果: テスト duration 合計（node --test spec 出力、1098 件）2299.7s → **2082.4s（−217.3s、−9.5%）**。16 worker の wall 合算 1888.3s → **1667.8s（−220.5s、−11.7%）**。最も遅い shard の wall 158.5s → **132.9s（−25.6s、−16.1%）**。
 - 主な短縮（before → after、run 間の負荷差を含む）: E018 36.6→26.0s、A016 26.4→18.8s、A020 24.4→18.2s、A139 14.6→10.3s、card-batch1-web 24.7→21.9s、D047 6.3→3.7s、D147 7.2→4.5s、B080 7.7→5.1s。B145 47.2→65.3s・C015 8.8→13.5s は同ファイルへの変更の影響が小さくランナー負荷の分散とみられる。
 - CI: head `05f4a8364` の web-e2e run 52907150497 は 4 shard すべて成功（failed_workers=0）。
+
+## 2026-12-31: Full Game を最短 shard に移して critical path から外す（#4587）
+
+- 計測: 最新 main `9a155bd27` の workflow_dispatch run 52912673869（静穏時）と直前の main push run 52904018254。
+  - Playwright step 時間（shard 1/2/3/4）: 150s / 90s / 151s / 82s（run 52912673869）、276s / 262s / 228s / 202s（run 52904018254）。Full Game は 4 run とも 37〜45s（この 2 run では 43s）。
+  - テスト duration 合計: 851 tests / 1478s（52912673869）、887 tests / 2999s（52904018254）。run 間のランナー負荷差が大きく絶対値は同一条件で比較できないが、ファイル順位は安定。
+  - ホットスポット（52912673869）: E018 42s（shard 1/w3）、B145 41s（shard 2/w1）、A016 32s（shard 1/w4）、C098 31s・card-batch1 28s（shard 3/w1）、A020 27s（shard 1/w1）、Issue #109 D002 22s（shard 3/w2）。E018/B145 等は 1 ファイル内の組合せケースを逐次実行しており 1 worker を占有する。ファイル分割は今回の範囲外。
+  - 構造: Full Game は shard 1 の Playwright 完了後に直列で走るため、shard 1 が最長 shard と並ぶ run では Full Game の 37〜45s がそのまま critical path に乗る。shard 4 は 4 run 中 3 run で最短。
+- 変更: `.github/workflows/web-e2e.yml` の Full Game 実行条件を `matrix.shard == 1` から `matrix.shard == 4` に変更。Full Game の検証内容、shard のファイル選択、4 shard 構成、テスト総数は不変。ランナー消費は増えない。
+- 結果（before = run 52912673869、after = PR #4587 head `5cecd415e` の run 52913875138）:
+  - Playwright step 時間（shard 1/2/3/4）: 150 / 90 / 151 / 82s → 151 / 87 / 111 / 80s（run 間の負荷差を含む）。
+  - Full Game: shard 1 の 43s → shard 4 の 36s（shard 4 完了 06:15:43、shard 1 完了 06:15:56 で critical path から外れた）。
+  - shard の最長 step 列（Playwright + Full Game）: 193s（150+43）→ **151s**（−42s、−22%）。
+  - web-e2e ワークフロー全体の wall: 313s（06:01:31–06:06:44）→ **286s**（06:11:12–06:15:58、−27s、−8.6%）。
+  - テスト合計 duration は 851 tests のまま（1478s → 1282s はランナー負荷差で、テスト内容は不変）。
+  - 過去 4 run の比較（Playwright step + Full Game）: 52891363388 は 343s→298s、52904018254 は 319s→276s、52892470368 は 298s→298s（変化なし。shard 3 が元々 critical）。
