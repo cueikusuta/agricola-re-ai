@@ -611,10 +611,6 @@ impl Game {
         let first = action.swagman_step(action.space);
         let action = first.as_ref().unwrap_or(action);
         let committed = !matches!(mode, PostWorkMode::HarvestPreview { .. });
-        let worker_ordinal = match mode {
-            PostWorkMode::Relocated(ordinal, _) => ordinal,
-            _ => self.public.workers_placed[player] + 1,
-        };
         let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
         {
             PostWorkMode::Relocated(_, allow_pause) => (allow_pause, None, None, None),
@@ -1207,6 +1203,11 @@ impl Game {
         resume_after: Option<crate::pending::ChainPosition>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
         let allow_pause = matches!(mode, PostWorkMode::Commit(true));
+        let committed = !matches!(mode, PostWorkMode::HarvestPreview { .. });
+        let worker_ordinal = match mode {
+            PostWorkMode::Relocated(ordinal, _) => ordinal,
+            _ => self.public.workers_placed[player] + 1,
+        };
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let worker_detail = if matches!(
@@ -1738,13 +1739,18 @@ impl Game {
                 }
             }
         }
-        self.apply_post_worker_space_reactions(player, action);
+        self.apply_post_worker_space_reactions(player, action, previous);
         Ok((Transition::Completed, None))
     }
 
     /// Native post-worker reaction tail. A returning-home relocation that
     /// paused at the final C080 offer resumes here once that choice is settled.
-    pub(crate) fn apply_post_worker_space_reactions(&mut self, player: usize, action: &Action) {
+    pub(crate) fn apply_post_worker_space_reactions(
+        &mut self,
+        player: usize,
+        action: &Action,
+        previous: &Player,
+    ) {
         // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions
         // from other players' cards that respond to this action space use.

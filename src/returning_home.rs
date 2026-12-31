@@ -2259,6 +2259,8 @@ pub(crate) fn finish_archway_b091_child(
             // or pay twice. Preserve the native tail's actual action.
             offer.context["archway_c080_action"] =
                 serde_json::to_value(&resume.action).map_err(|err| err.to_string())?;
+            offer.context["archway_c080_previous"] =
+                serde_json::to_value(&resume.previous_player).map_err(|err| err.to_string())?;
             offer.context["archway_c080_child"] = serde_json::Value::Bool(true);
             offer.continuation = pending.continuation.clone();
             Some(*offer)
@@ -2287,6 +2289,9 @@ pub(crate) fn finish_archway_c080_child(
     let action: crate::engine::Action =
         serde_json::from_value(pending.context["archway_c080_action"].clone())
             .map_err(|e| format!("invalid Archway C080 action: {e}"))?;
+    let previous_player: Player =
+        serde_json::from_value(pending.context["archway_c080_previous"].clone())
+            .map_err(|e| format!("invalid Archway C080 previous snapshot: {e}"))?;
     if !matches!(
         (&action.space, &action.detail),
         (Space::DayLaborer, _)
@@ -2307,7 +2312,7 @@ pub(crate) fn finish_archway_c080_child(
     {
         return Err("invalid Archway C080 field receipt".into());
     }
-    game.apply_post_worker_space_reactions(pending.player, &action);
+    game.apply_post_worker_space_reactions(pending.player, &action, &previous_player);
     Ok(())
 }
 
@@ -3686,6 +3691,7 @@ pub fn apply_returning_home_resolution(
                     crate::pending::BeforeWorkStage::Actor,
                     0,
                     0,
+                    game.public.workers_placed[occupant] + 1,
                 )? {
                     child.context["archway_b063_resume"] =
                         serde_json::to_value(ArchwayB063Resume {
@@ -3724,6 +3730,7 @@ pub fn apply_returning_home_resolution(
                 crate::pending::BeforeWorkStage::Actor,
                 0,
                 0,
+                game.public.workers_placed[occupant] + 1,
             )?
             .is_some()
             {
@@ -3821,6 +3828,8 @@ pub fn apply_returning_home_resolution(
                 {
                     child.context["archway_c080_action"] =
                         serde_json::to_value(&second).map_err(|err| err.to_string())?;
+                    child.context["archway_c080_previous"] =
+                        serde_json::to_value(&before).map_err(|err| err.to_string())?;
                     child.context["archway_c080_child"] = serde_json::Value::Bool(true);
                     child.continuation = pending.continuation.clone();
                     let newborn_delta = game.public.players[occupant]
