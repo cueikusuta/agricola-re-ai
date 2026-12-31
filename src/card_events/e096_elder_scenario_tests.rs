@@ -174,12 +174,6 @@ fn e096_round2_plays_as_ordinary_occupation_with_no_refire() {
     assert_eq!(owner.supply.food, before.food, "no food changes in round 2");
     assert_eq!(owner.supply.wood, before.wood);
     assert_eq!(owner.supply.grain, before.grain);
-    assert_eq!(
-        owner.card_points, 0,
-        "E096 grants no points in round 2"
-    );
-    assert!(
-        game.pending.is_none(),
-        "E096 opens no decision in round 2"
-    );
+    assert_eq!(owner.card_points, 0, "E096 grants no points in round 2");
+    assert!(game.pending.is_none(), "E096 opens no decision in round 2");
 }
