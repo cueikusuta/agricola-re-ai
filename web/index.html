@@ -2245,6 +2245,17 @@ if(decision.type==="sow_one_field"){
   }
   }
 
+}else if(decision.type==="boar_spear_convert"){
+  $("notice").textContent="E053 ボアスピア：新たに得た猪を1頭につき食料4に変換できます。";
+  for(let n=1;n<=(decision.max_boars??1);n++){
+   const b=document.createElement("button");b.type="button";b.id="e053Convert_"+n;
+   b.textContent="猪"+n+"頭を食料"+(n*4)+"に変換する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,count:n});
+   $("actions").append(b);
+  }
+  const d=document.createElement("button");d.type="button";d.id="e053Decline";d.textContent="変換しない";
+  d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,count:0});
+  $("actions").append(d);
 }else if(decision.type==="b152_junior_artist"){
   const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って同じ人物を空いている小劇場または授業へ移して使えます。";

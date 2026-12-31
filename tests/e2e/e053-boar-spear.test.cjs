@@ -11,7 +11,6 @@ const {
 // phase, may immediately convert it into 4 food.
 test("E053: gaining a boar outside breeding offers a browser conversion button", {
   timeout: 300000,
-  todo: "Web が E053 の boar_spear_convert 決定（猪1頭→食料4）を描画できず、変換操作ができない",
 }, async t => {
   const ctx = await start(t, {
     players: 2,

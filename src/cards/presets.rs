@@ -3069,10 +3069,8 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                     scope: StablePlacementScope::AnySite,
                 },
             ],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed 「左隣に渡す」: passes to the left neighbor's hand.
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }
