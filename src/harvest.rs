@@ -312,6 +312,11 @@ pub struct FeedingPlan {
     /// byte-identical pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e058_skip_field_and_breeding: bool,
+    /// C139 Basketmaker's Wife: during feeding, optionally convert this many
+    /// reed into twice as much food. Zero declines; the actual reed on hand
+    /// after the other selected exchanges limits the repeated conversion.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub c139_reed_units: u32,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -355,6 +360,7 @@ impl Default for FeedingPlan {
             spend_choices: BTreeMap::new(),
             d113_vegetables: 0,
             e058_skip_field_and_breeding: false,
+            c139_reed_units: 0,
         }
     }
 }
@@ -1563,6 +1569,7 @@ impl Game {
         }
         self.apply_e142_feeding_choices(feeding)?;
         self.apply_e132_feeding_choices(feeding)?;
+        apply_c139_feeding_conversions(&mut self.public.players, feeding, &self.card_set)?;
         self.pay_feeding_costs(feeding)
     }
 
@@ -1600,6 +1607,7 @@ impl Game {
         }
         self.apply_e142_feeding_choices(plans)?;
         self.apply_e132_feeding_choices(plans)?;
+        apply_c139_feeding_conversions(&mut self.public.players, plans, &self.card_set)?;
         self.pay_feeding_costs(plans)?;
         // C041 農産店: the same post-feeding window as the live path above.
         if self.card_set.enabled() {
@@ -2185,6 +2193,7 @@ impl Game {
         if plans.iter().any(|plan| {
             !plan.e142_exchanges.is_empty()
                 || plan.c049_buys > 0
+                || plan.c139_reed_units > 0
                 || plan.d084_animal.is_some()
                 || plan.e039_paintbrush != crate::threshold_and_cache_ops::PaintbrushChoice::Skip
         }) {
@@ -3909,6 +3918,126 @@ fn execute_harvest_feeding_exchanges(
         }
     }
     Ok(())
+}
+
+/// C139's feeding choice is present only for its actual played exchange and
+/// an active feeding phase. Zero available reed is still a valid quote (the
+/// player may obtain reed from an earlier selected harvest-start exchange).
+pub(crate) fn c139_feeding_units_available(player: &Player, card_set: &CardSet) -> Option<u32> {
+    let has_card = player.played_cards.iter().any(|id| id == "C139");
+    if player.c108_next_harvest_skip.armed || !has_card {
+        return None;
+    }
+    let card = card_set.definition("C139")?;
+    card.effects
+        .iter()
+        .any(|effect| match effect {
+            CardEffect::HarvestFeedingOptionalExchange { options } => {
+                options.iter().any(|option| {
+                    option.give.as_slice() == [(Good::Reed, 1)]
+                        && !option.take_field_grain
+                        && option.receive_food == 2
+                        && option.receive_points == 0
+                        && !option.receive_animal
+                })
+            }
+            _ => false,
+        })
+        .then_some(player.supply.reed)
+}
+
+/// The repeated voluntary C139 exchange is the last explicit conversion
+/// before paying for meals, so earlier actual C105 gains and E109 purchases
+/// are reflected in its available reed. No partial payment or silent clamp.
+fn apply_c139_feeding_conversions(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &CardSet,
+) -> Result<()> {
+    for (player, plan) in players.iter().zip(plans) {
+        let units = plan.c139_reed_units;
+        if units == 0 {
+            continue;
+        }
+        let available = c139_feeding_units_available(player, card_set)
+            .ok_or("C139 conversion requires the owner's played card and a feeding phase")?;
+        if units > available {
+            return Err("C139 conversion exceeds available reed".into());
+        }
+        let food = units.checked_mul(2).ok_or("C139 food overflow")?;
+        player
+            .supply
+            .food
+            .checked_add(food)
+            .ok_or("C139 food overflow")?;
+    }
+    for (player, plan) in players.iter_mut().zip(plans) {
+        if plan.c139_reed_units > 0 {
+            crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(
+                &mut player.supply,
+                plan.c139_reed_units,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod c139_feeding_tests {
+    use super::*;
+
+    #[test]
+    fn c139_feeding_choice_checks_ownership_skip_amount_and_exact_payment() {
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("C139".into());
+        owner.supply.reed = 3;
+        owner.supply.food = 2;
+        let mut other = Player::new(1, 0);
+        other.supply.reed = 3;
+        let mut players = vec![owner, other];
+        let plan = FeedingPlan {
+            c139_reed_units: 2,
+            ..FeedingPlan::default()
+        };
+        assert_eq!(c139_feeding_units_available(&players[0], &set), Some(3));
+        assert_eq!(c139_feeding_units_available(&players[1], &set), None);
+        let before = players.clone();
+        assert!(
+            apply_c139_feeding_conversions(&mut players, &[plan.clone(), plan.clone()], &set)
+                .is_err()
+        );
+        assert_eq!(players, before);
+        apply_c139_feeding_conversions(&mut players, &[plan.clone(), FeedingPlan::default()], &set)
+            .unwrap();
+        assert_eq!(players[0].supply.reed, 1);
+        assert_eq!(players[0].supply.food, 6);
+        assert_eq!(players[1], before[1]);
+        let after = players.clone();
+        assert!(apply_c139_feeding_conversions(
+            &mut players,
+            &[plan.clone(), FeedingPlan::default()],
+            &set,
+        )
+        .is_err());
+        assert_eq!(players, after);
+        players[0].c108_next_harvest_skip.armed = true;
+        let skipped = players.clone();
+        assert!(apply_c139_feeding_conversions(
+            &mut players,
+            &[plan, FeedingPlan::default()],
+            &set
+        )
+        .is_err());
+        assert_eq!(players, skipped);
+        apply_c139_feeding_conversions(
+            &mut players,
+            &[FeedingPlan::default(), FeedingPlan::default()],
+            &set,
+        )
+        .unwrap();
+        assert_eq!(players, skipped);
+    }
 }
 
 /// C049 ビール屋台 (Beer Stall): the number of stables that satisfy the
