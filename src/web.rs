@@ -5305,7 +5305,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019") {
+        if matches!(
+            source_card.as_str(),
+            "A091" | "B091" | "D001" | "D090" | "E019"
+        ) {
             return Some(json!({
                 "type": "farmland_plow",
                 "player": 0,
@@ -5548,7 +5551,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019") {
+        if matches!(
+            source_card.as_str(),
+            "A091" | "B091" | "D001" | "D090" | "E019"
+        ) {
             return Some(json!({
                 "type": "farmland_plow",
                 "decision_id": id,

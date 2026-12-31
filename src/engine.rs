@@ -6281,11 +6281,10 @@ impl Game {
                 crate::on_play_real_actions::can_defer_d001(card, &next.public.players[id])
             });
         if grants_d001 {
-            let site = crate::pass_left_special_ops::zigzag_plow_candidates(
-                &next.public.players[id],
-            )
-            .into_iter()
-            .next();
+            let site =
+                crate::pass_left_special_ops::zigzag_plow_candidates(&next.public.players[id])
+                    .into_iter()
+                    .next();
             crate::on_play_real_actions::finish_d001(&mut next, id, site)?;
         }
         let fireplace_choice = match construction {
