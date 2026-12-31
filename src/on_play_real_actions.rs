@@ -402,6 +402,38 @@ pub(crate) fn post_play_offer(
             effect_index,
         );
     }
+    if card.id == "E127"
+        && matches!(
+            card.effects.get(effect_index)?,
+            CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E127DiligentFarmerFreeRoom,
+            }
+        )
+    {
+        let sites = crate::on_play_immediate_batch_ops::e127_room_sites(owner);
+        if sites.is_empty() {
+            return None;
+        }
+        return Some(crate::pending::PendingDecision::new(
+            0,
+            owner.id,
+            PendingKind::Custom {
+                source_card: card.id.clone(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "E127",
+                    "action": "optional_free_room",
+                    "room_sites": sites,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "card_index": card_index,
+                "effect_index": effect_index,
+                "phase": "After",
+            }),
+        ));
+    }
     // C089 厩の親方: the printed optional paid stable build is offered here
     // (accept with a chosen site, or decline). The play dispatcher leaves it
     // unresolved for exactly this card family, so the first post-play scan and

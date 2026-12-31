@@ -32,8 +32,6 @@ use serde::{Deserialize, Serialize};
 use crate::cards::{CardDefinition, CardEffect, CardKind, CardSet};
 use crate::model::{Animal, Crop, Good, House, Improvement, Player, Tile};
 
-const FARM_ROWS: usize = 3;
-const FARM_COLS: usize = 5;
 const HARVEST_ROUNDS: [u8; 6] = [4, 7, 9, 11, 13, 14];
 pub(crate) const C127_NOT_EXECUTABLE: &str =
     "C127 needs one food per unstarted round and fewer than five family members";
@@ -175,34 +173,26 @@ pub fn max_four_point_categories(player: &Player) -> usize {
     checks.into_iter().filter(|&ok| ok).count()
 }
 
-fn find_adjacent_room_site(player: &Player) -> Option<usize> {
-    for idx in 0..player.farm.len() {
-        if player.farm[idx].tile != Tile::Empty
-            || player.farm[idx].stable
-            || crate::cards::future_site_locked(player, idx)
-        {
-            continue;
-        }
-        let r = idx / FARM_COLS;
-        let c = idx % FARM_COLS;
-        let mut adj_room = false;
-        if r > 0 && player.farm[(r - 1) * FARM_COLS + c].tile == Tile::Room {
-            adj_room = true;
-        }
-        if r + 1 < FARM_ROWS && player.farm[(r + 1) * FARM_COLS + c].tile == Tile::Room {
-            adj_room = true;
-        }
-        if c > 0 && player.farm[r * FARM_COLS + (c - 1)].tile == Tile::Room {
-            adj_room = true;
-        }
-        if c + 1 < FARM_COLS && player.farm[r * FARM_COLS + (c + 1)].tile == Tile::Room {
-            adj_room = true;
-        }
-        if adj_room {
-            return Some(idx);
-        }
+/// Legal sites for E127's free room. The scoring threshold is the existing
+/// printed-category check; placement reuses ordinary adjacency/unused-cell
+/// legality without imposing the ordinary room payment.
+pub(crate) fn e127_room_sites(player: &Player) -> Vec<usize> {
+    if max_four_point_categories(player) < 3 {
+        return Vec::new();
     }
-    None
+    (0..crate::model::FARM_CELLS)
+        .filter(|&cell| crate::engine::room_build_site_available(player, cell))
+        .collect()
+}
+
+pub(crate) fn apply_e127_room_at(player: &mut Player, site: usize) -> Result<(), String> {
+    if !e127_room_sites(player).contains(&site) {
+        return Err(
+            "E127 free room requires three maxed categories and a legal adjacent room site".into(),
+        );
+    }
+    player.farm[site].tile = Tile::Room;
+    Ok(())
 }
 
 fn grant_animals_best_effort(
@@ -641,11 +631,8 @@ pub fn apply_e106_hasty_seller(player: &mut Player, goods: &[Good]) -> Result<u3
 
 /// `E127` 勤勉な農夫: if at least 3 scoring categories are at maximum 4 points, build 1 free room.
 pub fn apply_e127_diligent_farmer(player: &mut Player) -> Option<usize> {
-    if max_four_point_categories(player) < 3 {
-        return None;
-    }
-    let site = find_adjacent_room_site(player)?;
-    player.farm[site].tile = Tile::Room;
+    let site = e127_room_sites(player).first().copied()?;
+    apply_e127_room_at(player, site).ok()?;
     Some(site)
 }
 
@@ -676,7 +663,9 @@ pub fn apply_e138_livestock_expert(
 pub fn is_deferred_optional_on_play(kind: ImmediateOnPlayKind) -> bool {
     matches!(
         kind,
-        ImmediateOnPlayKind::B123RooferStonePerRoom | ImmediateOnPlayKind::B127LotharioFamilyGrowth
+        ImmediateOnPlayKind::B123RooferStonePerRoom
+            | ImmediateOnPlayKind::B127LotharioFamilyGrowth
+            | ImmediateOnPlayKind::E127DiligentFarmerFreeRoom
     )
 }
 
