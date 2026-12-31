@@ -4105,7 +4105,10 @@ mod b092_little_stick_knitter_tests {
             "preview sees the B092 newborn before feeding"
         );
         assert_eq!(
-            (game.public.players[0].family, game.public.players[0].newborns),
+            (
+                game.public.players[0].family,
+                game.public.players[0].newborns
+            ),
             (2, 0),
             "the preview leaves the live game untouched"
         );
