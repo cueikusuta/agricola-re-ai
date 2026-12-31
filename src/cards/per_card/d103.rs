@@ -212,6 +212,93 @@ mod tests {
     }
 
     #[test]
+    fn d103_real_grain_reward_notifies_both_counter_cards_once() {
+        use crate::cards::card_set_for_game;
+        use crate::model::Good;
+
+        let set = card_set_for_game(2, true);
+        let featured = ["C120", "D103", "B021"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 {
+                    if kind == CardKind::Occupation {
+                        2
+                    } else {
+                        1
+                    }
+                } else {
+                    0
+                };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 103,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+        work(&mut game, 0, Space::Lessons, occupation("C120"));
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        work(&mut game, 0, Space::Lessons, occupation("D103"));
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "B021".into(),
+            },
+        );
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
+        assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+        let Transition::Paused(offer) = game.apply_with_decisions(take(Space::Fishing)).unwrap()
+        else {
+            panic!("D103 must offer its real reward");
+        };
+        assert_eq!(custom(&offer.kind).0, CARD);
+        let before = game.public.players[0].supply.clone();
+        let mut stone = game.clone();
+        stone.resolve_pending_and_resume(confirm("stone_3")).unwrap();
+        assert_eq!(stone.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
+        assert_eq!(stone.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+        assert_eq!(stone.public.players[0].supply.food, before.food - 1);
+        assert_eq!(stone.public.players[0].supply.stone, before.stone + 3);
+        game.resolve_pending_and_resume(confirm("grain_1_vegetable_1")).unwrap();
+        assert_eq!(game.public.players[0].supply.grain, before.grain + 1);
+        assert_eq!(game.public.players[0].supply.vegetable, before.vegetable + 1);
+        assert_eq!(game.public.players[0].supply.clay, before.clay + 1);
+        assert_eq!(game.public.players[0].supply.food, before.food);
+        assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+        assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+    }
+
+
+    #[test]
     fn d103_decline_changes_nothing() {
         let (mut game, p0) = fishing_ready_game();
         let tr = game

@@ -6,11 +6,9 @@ pub(super) fn room_count_in_detail(detail: Option<&Detail>) -> u32 {
     match detail {
         Some(Detail::Build { rooms, .. }) => rooms.len() as u32,
         Some(Detail::WithCostSubstitution { detail, .. })
-            if matches!(detail.as_ref(), Detail::WithConstructionPayment { .. }) =>
-        {
+        | Some(Detail::WithConstructionPayment { detail, .. }) => {
             room_count_in_detail(Some(detail))
         }
-        Some(Detail::WithConstructionPayment { detail, .. }) => room_count_in_detail(Some(detail)),
         _ => 0,
     }
 }
@@ -43,15 +41,42 @@ pub(crate) fn react_to_stock_receipt(
     event: crate::trigger_phase::PhaseEvent,
 ) -> Result<bool, String> {
     use crate::trigger_phase::PhaseEvent;
-    if !matches!(
-        event,
-        PhaseEvent::AfterGoodGain {
-            good: Good::Grain,
-            amount: 1..,
-            ..
+    let PhaseEvent::AfterGoodGain {
+        good: Good::Grain,
+        amount,
+        ..
+    } = event
+    else {
+        return Ok(false);
+    };
+    if amount == 0 {
+        return Ok(false);
+    }
+
+    // C120 pays one clay for EACH grain credited into the owner's supply,
+    // not each receipt event or each sow action. Keep B021's per-receipt
+    // semantics independent.
+    if amount > 0 && player.played_cards.iter().any(|card| card == "C120") {
+        let seat = player.id;
+        let current = get_card_counter(card_accumulations, seat, "C120", Good::Clay);
+        let received = current.min(amount);
+        if received > 0 {
+            let clay = player
+                .supply
+                .clay
+                .checked_add(received)
+                .ok_or("resource overflow")?;
+            set_card_counter(
+                card_accumulations,
+                seat,
+                "C120",
+                Good::Clay,
+                current - received,
+            );
+            player.supply.set(Good::Clay, clay);
         }
-    ) || !player.played_cards.iter().any(|card| card == "B021")
-    {
+    }
+    if !player.played_cards.iter().any(|card| card == "B021") {
         return Ok(false);
     }
     let seat = player.id;
@@ -140,21 +165,23 @@ fn get_card_counter(
         .unwrap_or(0)
 }
 
-pub(crate) fn b019_field_tiles(
+pub(crate) fn card_field_tiles(
     counters: &BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
     player: usize,
+    card_id: &str,
 ) -> u32 {
-    get_card_counter(counters, player, "B019", Good::Food)
+    get_card_counter(counters, player, card_id, Good::Food)
 }
 
-pub(crate) fn consume_b019_field_tile(
+pub(crate) fn consume_card_field_tile(
     counters: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
     player: usize,
+    card_id: &str,
 ) -> Result<(), String> {
-    if b019_field_tiles(counters, player) == 0 {
-        return Err("B019 has no field tiles left".into());
+    if card_field_tiles(counters, player, card_id) == 0 {
+        return Err(format!("{card_id} has no field tiles left"));
     }
-    remove_card_counter(counters, player, "B019", Good::Food, 1);
+    remove_card_counter(counters, player, card_id, Good::Food, 1);
     Ok(())
 }
 
@@ -293,6 +320,16 @@ pub(super) fn handle_after_worker_gain_from_card(
             .checked_add(removed)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
+        if *good == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                removed,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -536,9 +573,12 @@ pub(super) fn handle_start_round_gain_from_card(
     let should_trigger = match condition {
         crate::cards::RoundStartCardCondition::None => true,
         crate::cards::RoundStartCardCondition::LastInTurnOrder => {
-            // V07 §3.2 F9: support 2/3/4 players using actual seat count
-            // (fallback to 2 when unit fixtures leave `cards.hands` empty).
-            let n = if ctx.cards.hands.len() >= 2 {
+            // V07 §3.2 F9 / V02: support 2/3/4 players using the dispatch's
+            // real seat count first, then `cards.hands`, then 2 for legacy
+            // unit fixtures that leave both unset.
+            let n = if ctx.player_count >= 2 {
+                ctx.player_count
+            } else if ctx.cards.hands.len() >= 2 {
                 ctx.cards.hands.len()
             } else {
                 2
@@ -599,6 +639,11 @@ pub(super) fn handle_after_harvest_place_on_card(
     amount: u32,
     optional: bool,
 ) -> Result<EffectResult, String> {
+    // E027's optional deposit is offered explicitly at the end of the
+    // harvest window, so the card hook must not also place it automatically.
+    if optional && card_id == "E027" {
+        return Ok(EffectResult::Resolved);
+    }
     let _ = optional;
     add_card_counter(
         ctx.card_accumulations,
@@ -783,6 +828,24 @@ pub(crate) fn apply_room_build_counter(
     Ok(())
 }
 
+/// C075 薪 (Firewood): at each returning-home phase, place the printed wood
+/// on the card from the general supply.
+pub(super) fn handle_returning_home_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
 /// C075 薪 (Firewood): before a cooking improvement is built, move up to `max`
 /// wood from this card to the owner's supply.
 pub(super) fn handle_before_cooking_improvement_move_from_card(
@@ -818,13 +881,16 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
     Ok(EffectResult::Resolved)
 }
 
-/// E031 室内装飾品 (Upholstery): place one reed on this card per improvement.
+/// E031 室内装飾品 (Upholstery): place one reed on this card per improvement
+/// and gain `points_per` bonus points per placed reed, capped at the owner's
+/// current number of rooms.
 pub(super) fn handle_after_any_improvement_place_on_card(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
     card_id: &str,
     good: &Good,
     amount: u32,
+    points_per: u32,
     trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     let improvement_event = (trigger_data.site == EventKind::ClayConstruction
@@ -833,13 +899,26 @@ pub(super) fn handle_after_any_improvement_place_on_card(
     if !improvement_event {
         return Ok(EffectResult::Resolved);
     }
+    let room_cap = u32::try_from(ctx.player.rooms()).unwrap_or(u32::MAX);
+    let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
+    let place = amount.min(room_cap.saturating_sub(current));
+    if place == 0 {
+        return Ok(EffectResult::Resolved);
+    }
     add_card_counter(
         ctx.card_accumulations,
         ctx.card_owner,
         card_id,
         *good,
-        amount,
+        place,
     );
+    let delta = i32::try_from(place.saturating_mul(points_per))
+        .map_err(|_| "bonus points overflow".to_string())?;
+    let p = &mut ctx.player;
+    p.bonus_points = p
+        .bonus_points
+        .checked_add(delta)
+        .ok_or("bonus points overflow")?;
     Ok(EffectResult::Resolved)
 }
 
@@ -904,9 +983,25 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     }
     let tiles_on_card =
         get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
-    if card_id == "B019" {
-        let valid_sites = crate::sow_hooks::valid_plow_sites_for_player(ctx.player);
-        if tiles_on_card == 0 || max != 1 || valid_sites.is_empty() {
+    if card_id == "B019" || card_id == "C019" || card_id == "D020" {
+        let mut valid_sites = crate::sow_hooks::valid_plow_sites_for_player(ctx.player);
+        if card_id == "D020" && max > 1 {
+            let base = valid_sites.clone();
+            for site in base {
+                for neighbor in crate::model::neighbors(site) {
+                    if matches!(ctx.player.farm[neighbor].tile, crate::model::Tile::Empty)
+                        && !ctx.player.farm[neighbor].stable
+                        && !valid_sites.contains(&neighbor)
+                    {
+                        valid_sites.push(neighbor);
+                    }
+                }
+            }
+            valid_sites.sort_unstable();
+        }
+        let cap = if card_id == "B019" { 1 } else { max };
+        let amount = tiles_on_card.min(cap).min(valid_sites.len() as u32);
+        if tiles_on_card == 0 || amount == 0 || valid_sites.is_empty() {
             return Ok(EffectResult::Resolved);
         }
         return Ok(EffectResult::Pending(Box::new(PendingDecision::new(
@@ -915,26 +1010,27 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
             crate::pending::PendingKind::PlowFields {
                 source_card: card_id.to_owned(),
                 valid_sites,
-                amount: 1,
+                amount,
                 trigger_space: space,
                 once_per_game: false,
                 cost: None,
             },
             String::new(),
-            serde_json::json!({"card": card_id, "space": space, "amount": 1}),
+            serde_json::json!({"card": card_id, "space": space, "amount": amount}),
         ))));
     }
     let to_plow = tiles_on_card.min(max);
     if to_plow > 0 {
         // Actually plow the fields on the farmyard (up to available tiles, permissive).
-        let _ = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
-        // Consume the field tiles from the card.
+        let placed = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
+        // Consume only the real field placements. If the farm has fewer legal
+        // sites than the allowance, unplaced tiles stay on the card.
         remove_card_counter(
             ctx.card_accumulations,
             ctx.card_owner,
             card_id,
             Good::Food,
-            to_plow,
+            placed,
         );
     }
     Ok(EffectResult::Resolved)

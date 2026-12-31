@@ -39,16 +39,9 @@ fn config(players: usize, seed: u64) -> Config {
     }
 }
 
-/// The standard 2-player card set extended with D025 (pool-excluded by design,
-/// so `card_set_for_game` alone never carries it).
+/// The standard 2-player card set; D025 is now dealt as a minor improvement.
 fn set_with_d025() -> CardSet {
-    let mut set = card_set_for_game(2, true);
-    set.definitions.extend(
-        verified_band_d_cards()
-            .into_iter()
-            .filter(|c| c.id == "D025"),
-    );
-    set
+    card_set_for_game(2, true)
 }
 
 /// A 2-player card game whose active player holds D025. `CardState::deal`
@@ -264,7 +257,7 @@ fn multi_type_stays_fail_closed_in_improvement_counting() {
 /// unified_deal_pool.rs): D025 keeps its registry entry but the multi-role
 /// foundation is not live, so no deal pool may hand it out yet.
 #[test]
-fn d025_is_catalogued_but_not_dealt_until_the_multi_role_foundation_is_live() {
+fn d025_is_dealt_as_a_minor_improvement_in_every_pool() {
     let registry =
         agricola_re_ai::registry::build_default_registry().expect("default registry builds");
     let card = registry
@@ -272,11 +265,14 @@ fn d025_is_catalogued_but_not_dealt_until_the_multi_role_foundation_is_live() {
         .expect("keep the upstream D025 definition");
     assert_eq!(card.kind, CardKind::MultiType);
     for players in 2..=4 {
-        assert!(
-            card_set_for_game(players, true)
-                .definition("D025")
-                .is_none(),
-            "do not deal D025 at {players}p until the multi-role foundation is live"
+        let dealt = card_set_for_game(players, true)
+            .definition("D025")
+            .cloned()
+            .expect("D025 is now in every deal pool");
+        assert_eq!(
+            dealt.kind,
+            CardKind::MinorImprovement,
+            "D025 must take one {players}p minor-improvement slot"
         );
     }
 }

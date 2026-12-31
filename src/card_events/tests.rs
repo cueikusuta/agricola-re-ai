@@ -220,7 +220,7 @@ fn resolution_routes_preserve_special_cases() {
         )
         .unwrap();
     }
-    assert_eq!(ctx.player.card_points, 1);
+    assert_eq!(ctx.player.bonus_points, 1);
     assert!(ctx.player.farm.iter().any(|cell| cell.clay_tokens == 1));
     assert!(resolve_effect(
         &mut ctx,
@@ -7439,7 +7439,7 @@ fn c066_grain_five_capped() {
 }
 
 #[test]
-fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
+fn d064_round_end_scan_does_not_auto_bake() {
     let (set, mut players, mut cards) = setup_game();
     let mut set = set;
     set.definitions.push(
@@ -7448,19 +7448,14 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
             .expect("D064 is available in two-player games")
             .clone(),
     );
-    let cases = [
-        (1, None, 3, 3, 0, 0),
-        (1, Some(Improvement::ClayOven), 0, 0, 0, 0),
-        (1, Some(Improvement::ClayOven), 3, 2, 5, 1),
-        (1, Some(Improvement::StoneOven), 3, 1, 8, 1),
-        (1, Some(Improvement::Hearth4), 3, 0, 9, 1),
-        (4, Some(Improvement::ClayOven), 3, 3, 0, 0),
-    ];
-    for (round, oven, grain, grain_left, food_gained, uses) in cases {
+    // D064 is optional: the owner's Bake Bread choice is offered by the
+    // resumable round-end queue, so the non-pausing scan leaves the supplies
+    // untouched for both a non-harvest and a harvest round.
+    for round in [1u8, 4u8] {
         let mut player = Player::new(0, 0);
         player.played_cards.push("D064".into());
-        player.improvements.extend(oven);
-        player.supply.grain = grain;
+        player.improvements.push(Improvement::ClayOven);
+        player.supply.grain = 3;
         let initial_food = player.supply.food;
         players[0] = player;
 
@@ -7476,8 +7471,6 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
                 &mut BTreeMap::new(),
                 round,
                 &BTreeSet::new(),
-                // D064's bake effect reads no board condition; the empty
-                // ledger is only the required shape here.
                 &mut BTreeMap::new(),
                 &mut budget,
                 &mut card_uses,
@@ -7488,9 +7481,9 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
             .unwrap(),
             Transition::Completed
         );
-        assert_eq!(players[0].supply.grain, grain_left);
-        assert_eq!(players[0].supply.food, initial_food + food_gained);
-        assert_eq!(card_uses.values().sum::<u32>(), uses);
+        assert_eq!(players[0].supply.grain, 3);
+        assert_eq!(players[0].supply.food, initial_food);
+        assert_eq!(card_uses.values().sum::<u32>(), 0);
     }
 }
 
@@ -7850,6 +7843,11 @@ fn dispatch_c151_for_test(actor: usize, space: Space) -> Vec<Player> {
     };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("C151".into());
+    players[0].farm[1].tile = crate::model::Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    players[0].supply.set(Good::Grain, 1);
 
     let mut cards = crate::cards::CardState::default();
     let mut market = vec![];
@@ -7970,10 +7968,73 @@ fn dispatch_a160_for_test(actor: usize, space: Space, owner_food: u32) -> Vec<Pl
 #[test]
 fn c151_grants_sow_to_owner_when_another_player_uses_grain_utilization() {
     // Contract: after another player uses GrainUtilization, the owner earns a
-    // Sow action once per such use.
+    // Sow action once per such use, and it becomes spendable as a free Sow.
     let players = dispatch_c151_for_test(1, Space::GrainUtilization);
     assert_eq!(players[0].granted_sow_actions, 1);
     assert_eq!(players[1].granted_sow_actions, 0);
+    assert!(players[0]
+        .granted_actions
+        .iter()
+        .any(|action| action.kind == "sow" && action.source_card == "C151"));
+}
+
+#[test]
+fn c151_granted_sow_action_is_spent_by_the_free_sow_and_decrements_the_earned_count() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::FreeAction;
+    use crate::engine::Plant;
+    use crate::model::{Config, Crop, Game};
+
+    let mut set = card_set_for_game(4, true);
+    if set.definition("C151").is_none() {
+        let c151 = crate::cards::verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C151")
+            .expect("C151 definition");
+        set.definitions.push(c151);
+    }
+    let mut game = Game::with_cards(
+        Config {
+            players: 4,
+            seed: 151,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    game.public.players[0].played_cards.push("C151".into());
+    game.public.players[0].farm[1].tile = crate::model::Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[0].supply.set(Good::Grain, 1);
+    game.public.players[0].granted_sow_actions = 1;
+    game.public.players[0]
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".into(),
+            source_card: "C151".into(),
+        });
+    game.apply_free(
+        0,
+        FreeAction::Sow {
+            plantings: vec![Plant {
+                cell: 1,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        },
+    )
+    .unwrap();
+    assert_eq!(game.public.players[0].granted_sow_actions, 0);
+    assert!(game.public.players[0].granted_actions.is_empty());
+    assert!(matches!(
+        game.public.players[0].farm[1].tile,
+        crate::model::Tile::Field {
+            crop: Some(Crop::Grain),
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -8609,4 +8670,135 @@ fn d153_harvest_scoring() {
     )
     .unwrap();
     assert_eq!(c.players[0].bonus_points, 3);
+}
+
+// ---------------- C068 書棚 (Bookcase) ----------------
+
+fn c068_test_set() -> CardSet {
+    use crate::cards::{verified_band_c_cards, CardDefinition, PostPlayDestination};
+
+    let mut definitions = verified_band_c_cards();
+    for id in ["c068_occ_a", "c068_occ_b"] {
+        definitions.push(CardDefinition {
+            use_limit: None,
+            id: id.into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+    definitions.push(CardDefinition {
+        use_limit: None,
+        id: "c068_minor_a".into(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+    });
+    CardSet { definitions }
+}
+
+fn c068_dispatch_play(c: &mut Ctx, set: &CardSet, actor: usize, card_id: &str, round: u8) {
+    let mut market = vec![];
+    let mut well = BTreeMap::new();
+    let mut pending = None;
+    dispatch_play(
+        set,
+        actor,
+        card_id,
+        0,
+        &mut c.cards,
+        &mut c.players,
+        &mut market,
+        &mut well,
+        round,
+        &BTreeSet::new(),
+        &mut c.budget,
+        &mut c.uses,
+        &c.limits,
+        &mut pending,
+        false,
+    )
+    .unwrap();
+    assert!(pending.is_none(), "C068 never asks for a decision");
+}
+
+#[test]
+fn c068_definition_matches_the_printed_card_and_contract() {
+    use crate::cards::{verified_band_c_cards, CardRequirement};
+
+    let definition = verified_band_c_cards()
+        .into_iter()
+        .find(|card| card.id == "C068")
+        .expect("C068 must be in the band-c card pool");
+    assert_eq!(definition.kind, CardKind::MinorImprovement);
+    assert_eq!(definition.cost, vec![(Good::Wood, 2)]);
+    assert_eq!(definition.points, 0);
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumOccupations(1)
+        }
+    )));
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::AfterOccupationGain {
+            good: Good::Vegetable,
+            amount: 1
+        }
+    )));
+}
+
+#[test]
+fn c068_each_later_occupation_grants_one_vegetable() {
+    let set = c068_test_set();
+    let mut c = Ctx::new();
+    c.players[0].played_cards.push("C068".into());
+
+    c.players[0].played_cards.push("c068_occ_a".into());
+    c068_dispatch_play(&mut c, &set, 0, "c068_occ_a", 1);
+    assert_eq!(
+        c.players[0].supply.vegetable, 1,
+        "the first occupation after C068 gains 1 vegetable"
+    );
+
+    c.players[0].played_cards.push("c068_occ_b".into());
+    c068_dispatch_play(&mut c, &set, 0, "c068_occ_b", 2);
+    assert_eq!(
+        c.players[0].supply.vegetable, 2,
+        "the second occupation after C068 gains another vegetable"
+    );
+}
+
+#[test]
+fn c068_playing_a_minor_improvement_does_not_grant_a_vegetable() {
+    let set = c068_test_set();
+    let mut c = Ctx::new();
+    c.players[0].played_cards = vec!["C068".into(), "c068_minor_a".into()];
+    c068_dispatch_play(&mut c, &set, 0, "c068_minor_a", 1);
+    assert_eq!(
+        c.players[0].supply.vegetable, 0,
+        "C068 triggers on occupation plays only"
+    );
+}
+
+#[test]
+fn c068_only_the_owner_gains_when_another_seat_plays_an_occupation() {
+    let set = c068_test_set();
+    let mut c = Ctx::new();
+    c.players.push(Player::new(1, 0));
+    c.players[0].played_cards.push("C068".into());
+    c.players[1].played_cards.push("c068_occ_a".into());
+    c068_dispatch_play(&mut c, &set, 1, "c068_occ_a", 1);
+    assert_eq!(
+        c.players[0].supply.vegetable, 0,
+        "the owner does not gain from another seat's occupation"
+    );
+    assert_eq!(
+        c.players[1].supply.vegetable, 0,
+        "the acting seat does not own C068"
+    );
 }

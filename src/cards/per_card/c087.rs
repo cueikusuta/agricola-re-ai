@@ -199,6 +199,9 @@ mod tests {
         for players in ["2", "3", "4"] {
             assert_eq!(spec["bga"]["eligibility"][players], "yes");
         }
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         let test_case_ids: Vec<&str> = spec["review"]["test_case_ids"]
             .as_array()
             .expect("spec test case ids")
@@ -385,8 +388,9 @@ mod tests {
         assert_eq!(cols[0], CARD);
         assert_eq!(cols[3], "左官屋");
         assert_eq!(cols[4], "Mason");
-        // card_text is the final column (no embedded commas on this row).
-        let card_text = *cols.last().expect("C087 card_text column");
+        // card_text is column 32 (no embedded commas on this row); the later
+        // columns are per-card test execution statuses.
+        let card_text = cols[32];
         assert!(
             card_text.contains("石の家4部屋以上"),
             "ledger card_text must state the activation condition 石の家4部屋以上, got: {card_text}"

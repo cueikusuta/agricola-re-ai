@@ -1485,3 +1485,74 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
         "an unaffordable play never reaches the played area"
     );
 }
+
+#[test]
+fn e045_fruit_ladder_definition_and_remaining_even_round_schedule() {
+    let set = combined_set();
+    let definition = set
+        .definition("E045")
+        .expect("E045 must be defined in the band-e card pool");
+    assert_eq!(definition.kind, CardKind::MinorImprovement);
+    assert_eq!(definition.cost, vec![(Good::Wood, 2)]);
+    assert_eq!(definition.points, 1);
+    assert!(
+        !definition
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::Prerequisite { .. })),
+        "E045 has no printed prerequisite"
+    );
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: crate::cards::RoundSpaceTargets::RemainingEven,
+            ..
+        }
+    )));
+    assert!(definition
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, CardEffect::StartRoundCollectOwnRoundSpace)));
+
+    let mut cannot_afford = Player::new(0, 0);
+    assert!(play_card_in_round(&set, &mut cannot_afford, "E045", 5).is_err());
+
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 2;
+    let food_before = p.supply.food;
+    play_card_in_round(&set, &mut p, "E045", 5).unwrap();
+    assert_eq!(p.supply.wood, 0, "the 2-wood cost is paid");
+    assert_eq!(p.supply.food, food_before, "no food is gained immediately");
+    let rounds: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
+    assert_eq!(rounds, vec![6, 8, 10, 12, 14]);
+    for round in [6, 8, 10, 12, 14] {
+        assert_eq!(
+            p.round_space_deliveries[&round][0].payload,
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1
+            },
+            "round {round} must hold 1 food"
+        );
+    }
+
+    collect_round(&set, &mut p, 6);
+    assert_eq!(p.supply.food, food_before + 1);
+    assert!(!p.round_space_deliveries.contains_key(&6));
+    collect_round(&set, &mut p, 7);
+    assert_eq!(p.supply.food, food_before + 1, "odd rounds give nothing");
+    collect_round(&set, &mut p, 8);
+    assert_eq!(p.supply.food, food_before + 2);
+
+    let mut late = Player::new(0, 0);
+    late.supply.wood = 2;
+    play_card_in_round(&set, &mut late, "E045", 13).unwrap();
+    assert_eq!(
+        late.round_space_deliveries
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![14],
+        "played in round 13, only the remaining even round 14 is marked"
+    );
+}

@@ -99,6 +99,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Confirmed per Compendium v4.1 and BGA developer reply (#98231): removed fabricated on_play effect; space is 'Urgent Wish for Children' (urgent_wish_for_children); passive sharing limited to rounds 12-13, another player's first person placed that round, and owner not already present on the space."
   }
 }

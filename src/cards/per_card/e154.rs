@@ -13,16 +13,15 @@
 //   any completed renovation (the owner's own included, once the card is in
 //   play) gives the owner 2 food when the owner lives in a stone house after
 //   the renovation. Renovations made before the owner reaches stone give
-//   nothing (non-retroactive). Evidence for the "owner's own renovation
-//   counts" reading is the card text's「あなたを含むプレイヤー」; the
-//   BGA live-log confirmation is still open (see the spec's review notes).
+//   nothing (non-retroactive). Ruled on 2026-12-28 (docs/rule-decisions.md):
+//   the owner's own renovation into the stone house counts too (after_event),
+//   matching the card text's「あなたを含むプレイヤー」.
 // - Scoring half: `CardEffect::EndGameBonus { ScoreBonusRule::StoneHouseWoodClayOpponents }`.
 //   At end scoring, while the holder lives in a stone house, 1 bonus point per
 //   player (any seat) living in a wood or clay house. Computed cross-player in
 //   `scoring::compute_cross_player_end_game_bonuses`, like D157.
 //
-// Spec: data/bga-card-specs/E154.json (review.status needs_resolution, kept as
-// is), test contract: data/bga-card-tests/E154.json.
+// Spec: data/bga-card-specs/E154.json, test contract: data/bga-card-tests/E154.json.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination, ScoreBonusRule};
 use crate::model::Good;

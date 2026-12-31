@@ -48,15 +48,59 @@ pub(super) fn handle_on_play_gain_begging(
 // ledger card_text: 「このときの建設コストはどちらを建設してもレンガ1と石材1だけ」).
 pub(super) fn handle_on_play_build_major_improvement(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     options: &[crate::model::Improvement],
     cost: &[(Good, u32)],
+    played_on_space: Option<crate::model::Space>,
 ) -> Result<EffectResult, String> {
-    let chosen = options.iter().copied().find(|item| {
-        ctx.improvement_market.contains(item)
-            && cost
-                .iter()
-                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
-    });
+    let payable: Vec<_> = options
+        .iter()
+        .copied()
+        .filter(|item| {
+            ctx.improvement_market.contains(item)
+                && cost
+                    .iter()
+                    .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+        })
+        .collect();
+    // A027 窯置き場: the printed 「建設できる」 is optional, so an interactive
+    // dispatch pauses with the payable oven choices (or a decline). Pin the
+    // offered market entries and fixed cost in the payload so a stale answer
+    // can never build a different improvement.
+    if card_id == "A027" && ctx.pause_permitted && played_on_space.is_some() && !payable.is_empty()
+    {
+        let mut cost_map = serde_json::Map::new();
+        for (good, amount) in cost {
+            let name = serde_json::to_value(good)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_string))
+                .ok_or("unknown cost good")?;
+            cost_map.insert(name, serde_json::json!(amount));
+        }
+        let offered: Vec<serde_json::Value> = payable
+            .iter()
+            .map(|item| {
+                let improvement_id = serde_json::to_value(item)
+                    .map_err(|error| format!("invalid improvement id: {error}"))?;
+                Ok(serde_json::json!({
+                    "improvement_id": improvement_id,
+                    "cost": cost_map.clone(),
+                }))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let context = serde_json::json!({
+            "type": "a027_oven_build",
+            "card": "A027",
+            "options": offered,
+        });
+        let kind = crate::pending::PendingKind::Custom {
+            source_card: "A027".to_string(),
+            payload: context.clone(),
+        };
+        let decision = PendingDecision::new(0, ctx.actor, kind, String::new(), context);
+        return Ok(EffectResult::Pending(Box::new(decision)));
+    }
+    let chosen = payable.first().copied();
     if let Some(item) = chosen {
         for &(good, amount) in cost {
             ctx.player.supply.pay(good, amount)?;
@@ -322,10 +366,10 @@ pub(super) fn handle_on_play_exchange(
             }
             crate::cards::ExchangeResource::Points => {
                 let next = p
-                    .card_points
+                    .bonus_points
                     .checked_add(total_receive as i32)
-                    .ok_or("card points overflow")?;
-                p.card_points = next;
+                    .ok_or("bonus points overflow")?;
+                p.bonus_points = next;
             }
         }
     }
@@ -500,7 +544,12 @@ pub(super) fn handle_on_play_gain_per_count(
         crate::cards::CountKind::Improvements => {
             crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
         }
-        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
+        crate::cards::CountKind::MajorImprovements => {
+            crate::multi_role_card_ops::major_improvement_count(
+                &ctx.card_set.definitions,
+                ctx.player,
+            )
+        }
         crate::cards::CountKind::FamilyMembers => ctx.player.family as u32,
         crate::cards::CountKind::MajorImprovementsBottomRow => {
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
@@ -622,8 +671,12 @@ pub(super) fn handle_on_play_build_stable(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     for _ in 0..amount {
-        // Optional paid builds (C089: 1 wood) resolve as a no-op when the
-        // owner cannot pay; the play itself still succeeds.
+        // Free on-play builds (A001/C002/E001) land here deterministically;
+        // the optional paid build (C089: 1 wood) is the owner's own choice and
+        // is offered by the post-work `AfterCardPlay` scan instead
+        // (`on_play_real_actions::paid_on_play_stable_offer`). Anything that
+        // still reaches this handler without the wood resolves as a no-op and
+        // the play itself still succeeds.
         if p.supply.get(crate::model::Good::Wood) < wood_cost {
             break;
         }
@@ -773,13 +826,48 @@ pub fn handle_moonshine(
     }
     occupations.sort();
     let chosen = occupations.remove(0);
+    resolve_moonshine_occupation(ctx, &chosen, food_cost, num_players, decision)
+}
+
+/// B003 Web choice: resolve the Moonshine decision for the occupation the
+/// pending decision revealed. The card must still be an occupation in the
+/// owner's hand.
+pub fn handle_moonshine_chosen(
+    ctx: &mut DispatchContext<'_>,
+    chosen: &str,
+    food_cost: u32,
+    num_players: usize,
+    decision: MoonshineDecision,
+) -> Result<EffectResult, String> {
+    let actor = ctx.actor;
+    let held = ctx.cards.hands[actor].iter().any(|id| {
+        id == chosen
+            && ctx
+                .card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+    });
+    if !held {
+        return Err("the drawn Moonshine occupation is no longer in hand".into());
+    }
+    resolve_moonshine_occupation(ctx, chosen, food_cost, num_players, decision)
+}
+
+fn resolve_moonshine_occupation(
+    ctx: &mut DispatchContext<'_>,
+    chosen: &str,
+    food_cost: u32,
+    num_players: usize,
+    decision: MoonshineDecision,
+) -> Result<EffectResult, String> {
+    let actor = ctx.actor;
     // 2. Price only the chosen occupation. Passing it is not a play.
     let payment = if matches!(decision, MoonshineDecision::Pass) {
         None
     } else {
         let card = ctx
             .card_set
-            .definition(&chosen)
+            .definition(chosen)
             .ok_or("unknown occupation")?;
         match crate::cards::payer_before_card_cost(
             &ctx.card_set.definitions,
@@ -809,7 +897,7 @@ pub fn handle_moonshine(
     if let Some(supply) = payment {
         // Zone move: hand -> played (2016 Lookout p.6), then apply the played
         // card's own Before-phase effects and points.
-        crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
+        crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, chosen)
             .map_err(|e| e.to_string())?;
         ctx.player.supply = supply;
         let accumulations = &mut *ctx.card_accumulations;
@@ -818,7 +906,7 @@ pub fn handle_moonshine(
         crate::cards::apply_on_play_with_receipts(
             ctx.card_set,
             ctx.player,
-            &chosen,
+            chosen,
             Some(round),
             |recipient, good, amount| {
                 if good == Good::Grain {
@@ -835,12 +923,7 @@ pub fn handle_moonshine(
             },
         )?;
         let prior_grain = ctx.player.supply.grain;
-        crate::cards::apply_player_count_play_gains(
-            ctx.card_set,
-            ctx.player,
-            &chosen,
-            num_players,
-        )?;
+        crate::cards::apply_player_count_play_gains(ctx.card_set, ctx.player, chosen, num_players)?;
         let grain = ctx.player.supply.grain.saturating_sub(prior_grain);
         settle_grain_receipt(
             ctx.player,
@@ -850,19 +933,31 @@ pub fn handle_moonshine(
             grain,
             crate::trigger_phase::GainSource::CardEffect,
         )?;
-        if let Some(card) = ctx.card_set.definition(&chosen) {
+        if let Some(card) = ctx.card_set.definition(chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
         }
     } else {
         // Pass the drawn occupation to the left neighbour's hand.
         // In a 1-player game, there is no left neighbour; the card stays in hand.
-        if num_players >= 2 {
-            let left = (actor + 1) % num_players;
-            // Canonical zone move: hand -> left neighbour's hand (Issue #266).
-            // Fail-closed: a card that vanished from the hand errors instead of
-            // being silently dropped.
-            crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, &chosen)
-                .map_err(|e| e.to_string())?;
+        // The recipient seat comes from the canonical
+        // `post_play_destination::left_neighbor_seat` (the same helper the
+        // post-play destination uses); a seat with no neighbour in a
+        // 2+-player game is an invariant violation, so it fails closed
+        // instead of wrapping onto an unrelated seat.
+        match crate::post_play_destination::left_neighbor_seat(actor, num_players) {
+            Some(left) => {
+                // Canonical zone move: hand -> left neighbour's hand (Issue #266).
+                // Fail-closed: a card that vanished from the hand errors instead of
+                // being silently dropped.
+                crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, chosen)
+                    .map_err(|e| e.to_string())?;
+            }
+            None if num_players < 2 => {}
+            None => {
+                return Err(format!(
+                    "B003 pass-left: actor seat {actor} has no left neighbour in {num_players} seats"
+                ));
+            }
         }
     }
     Ok(EffectResult::Resolved)
@@ -991,21 +1086,50 @@ pub(super) fn handle_on_play_gain_or_exchange_animal(
     pay_amount: u32,
     animal: &Animal,
 ) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    if p.supply.get(*pay_good) >= pay_amount {
-        p.supply.pay(*pay_good, pay_amount)?;
-        let plan = auto_animal_plan(p, *animal, 1);
-        crate::engine::place_animals(p, &plan, 1, &ctx.card_set.definitions)
+    let exchange = ctx.player.supply.get(*pay_good) >= pay_amount;
+    apply_gain_or_exchange_animal(
+        ctx.player,
+        *gain_good,
+        gain_amount,
+        *pay_good,
+        pay_amount,
+        *animal,
+        &ctx.card_set.definitions,
+        exchange,
+    )?;
+    Ok(EffectResult::Resolved)
+}
+
+/// B009 むち Web choice: apply the owner's explicit gain-or-exchange answer.
+/// Exchange is refused when the payment stock is short.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_gain_or_exchange_animal(
+    player: &mut Player,
+    gain_good: Good,
+    gain_amount: u32,
+    pay_good: Good,
+    pay_amount: u32,
+    animal: Animal,
+    definitions: &[crate::cards::CardDefinition],
+    exchange: bool,
+) -> Result<(), String> {
+    if exchange {
+        if player.supply.get(pay_good) < pay_amount {
+            return Err("not enough to exchange for the animal".into());
+        }
+        player.supply.pay(pay_good, pay_amount)?;
+        let plan = auto_animal_plan(player, animal, 1);
+        crate::engine::place_animals(player, &plan, 1, definitions)
             .map_err(|e| format!("on-play animal placement failed: {e}"))?;
     } else {
-        let next = p
+        let next = player
             .supply
-            .get(*gain_good)
+            .get(gain_good)
             .checked_add(gain_amount)
             .ok_or("on-play gain overflow")?;
-        p.supply.set(*gain_good, next);
+        player.supply.set(gain_good, next);
     }
-    Ok(EffectResult::Resolved)
+    Ok(())
 }
 
 /// Reusable `on_play` + `predicate: round_in` handler.

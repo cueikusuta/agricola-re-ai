@@ -231,15 +231,14 @@ pub fn apply_after_worker_optional_decision_with_board(
             Ok(())
         }
         (_, "place_on_other_and_extra_worker") => {
-            let (cost_good, cost_amount) = get_cost()?;
+            let (give_good, give_amount) = get_cost()?;
             let other_space: Space = payload
                 .get("other_space")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .ok_or("after-worker optional decision missing other_space")?;
-            player.supply.pay(cost_good, cost_amount)?;
             let extra = space_extra_goods.ok_or("space_extra_goods required")?;
             let space_map = extra.entry(other_space).or_default();
-            *space_map.entry(cost_good).or_insert(0) += cost_amount;
+            *space_map.entry(give_good).or_insert(0) += give_amount;
             if let Some(slot) = immediate_extra_worker {
                 *slot = Some(beneficiary);
             }
@@ -289,6 +288,41 @@ pub fn apply_after_worker_optional_decision_with_board(
             player.supply.pay(cost_good, cost_amount)?;
             let accums = accumulations.ok_or("accumulations required")?;
             *accums.entry(space).or_insert(0) += cost_amount;
+            crate::cards::play(
+                set,
+                &mut cards_state.hands[beneficiary],
+                player,
+                &occ_id,
+                crate::cards::CardKind::Occupation,
+                round,
+                0,
+            )?;
+            Ok(())
+        }
+        (_, "play_occupation_for_food") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            if cost_good != Good::Food {
+                return Err("play_occupation_for_food requires food cost".into());
+            }
+            let cards_state = cards.ok_or("cards state required")?;
+            let set = card_set.ok_or("card set required")?;
+            let occ_id: String =
+                if let Some(cid) = res_payload.get("card_id").and_then(|v| v.as_str()) {
+                    cid.to_string()
+                } else {
+                    cards_state.hands[beneficiary]
+                        .iter()
+                        .find(|cid| {
+                            set.definition(cid)
+                                .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+                        })
+                        .cloned()
+                        .ok_or("no occupation in hand")?
+                };
+            if !cards_state.hands[beneficiary].iter().any(|c| c == &occ_id) {
+                return Err("chosen occupation is not in hand".into());
+            }
+            player.supply.pay(Good::Food, cost_amount)?;
             crate::cards::play(
                 set,
                 &mut cards_state.hands[beneficiary],
@@ -457,6 +491,48 @@ pub fn apply_after_worker_optional_decision_with_board(
             crate::action_timing_ops::place_received_animals_default(player, animal, 1)?;
             player.supply.gain(Good::Food, gain_food);
             player.supply.gain(Good::Grain, gain_grain);
+            Ok(())
+        }
+        (_, "discard_for_building_resource") => {
+            let good: Good = payload
+                .get("good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing good")?;
+            let amount = payload
+                .get("amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing amount")?
+                as u32;
+            let cards = cards.ok_or("B146 requires the card state")?;
+            let hand = cards
+                .hands
+                .get_mut(beneficiary)
+                .ok_or("B146 hand is missing")?;
+            if hand.is_empty() {
+                return Err("B146 requires at least 1 card in hand to discard".into());
+            }
+            let chosen = payload
+                .get("card_id")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| hand[0].clone());
+            let position = hand
+                .iter()
+                .position(|card| *card == chosen)
+                .ok_or("B146 chosen card is not in hand")?;
+            let removed = hand.remove(position);
+            cards
+                .discarded
+                .entry(beneficiary)
+                .or_default()
+                .push(removed);
+            player.has_discarded_from_hand = true;
+            let next = player
+                .supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(good, next);
             Ok(())
         }
         (_, "pair_move_food_gain_cattle") => {
@@ -645,6 +721,33 @@ pub fn apply_after_worker_optional_decision_with_board(
             player.pay_fence_materials(fence_amount)?;
             player.supply = supply;
             player.bonus_points = bonus;
+            Ok(())
+        }
+        ("B123", "optional_stone_per_room") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let rooms = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("B123 optional decision missing receive_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .supply
+                .get(Good::Stone)
+                .checked_add(rooms)
+                .ok_or("resource overflow")?;
+            player.supply.set(Good::Stone, next);
+            Ok(())
+        }
+        ("B127", "optional_family_growth") => {
+            let round = payload
+                .get("round")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u8::try_from(v).ok())
+                .ok_or("B127 optional decision missing round")?;
+            if !crate::on_play_immediate_batch_ops::apply_b127_lothario(player, round) {
+                return Err("B127 family growth exchange cannot be applied".into());
+            }
             Ok(())
         }
         ("B109", "optional_food_per_occupation") => {

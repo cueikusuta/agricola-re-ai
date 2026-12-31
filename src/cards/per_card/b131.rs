@@ -31,10 +31,10 @@
 // through the existing optional-grant resolution.
 // Spec: data/bga-card-specs/B131.json; contract cases:
 // data/bga-card-tests/B131.json (`B131-forest`, `B131-declined`,
-// `B131-other-space`, `B131-not-minor-improvement-action`). The ledger
-// keeps `implementation_status: not_started` for this issue and the spec
-// JSON must match the ledger (`scripts/validate_bga_card_specs.py`), so
-// the status flip is left to the batch step that owns the ledger CSV.
+// `B131-other-space`, `B131-not-minor-improvement-action`). The implementation
+// and its tests are accepted: the spec is bga_checked / tested and the
+// ledger row carries the same status with engine feature
+// grant_action_after_space;non_action_minor_play.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 use crate::model::Space;
@@ -311,6 +311,9 @@ mod tests {
         assert_eq!(effect["optional"], true);
         assert_eq!(effect["frequency"], "every_use");
         assert_eq!(effect["decision_owner"], "owner");
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("B131 contract");
         let contract_ids: Vec<&str> = contract["cases"]
@@ -665,5 +668,105 @@ mod tests {
             .any(|id| id == COST_MINOR));
         game.validate()
             .expect("the declined grant keeps the game valid");
+    }
+
+    fn new_game_with_minor(def: CardDefinition) -> Game {
+        let mut set = game_set();
+        let id = def.id.clone();
+        set.definitions.push(def);
+        let mut hands = game_hands();
+        let last = hands[0].last_mut().expect("seat 0 has a hand");
+        *last = id;
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("the B131 scenario game with the extra minor must set up")
+    }
+
+    #[test]
+    fn b131_grant_accepts_e076_stable_return_choice() {
+        let e076 = crate::cards::verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E076")
+            .expect("E076 registered");
+        let mut game = new_game_with_minor(e076);
+        play_b131_then_seat1_filler(&mut game);
+        {
+            let player = &mut game.public.players[0];
+            player.farm[2].stable = true;
+            player.farm[3].stable = true;
+            player.farm[4].stable = true;
+        }
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("Forest placement must offer the B131 grant");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let wood_at_pause = game.public.players[0].supply.wood;
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::PlayMinorChoice {
+                    card_id: "E076".to_string(),
+                    option: 2,
+                }),
+            })
+            .expect("B131 must accept E076's stable return choice");
+        assert!(matches!(transition, Transition::Completed));
+        let player = &game.public.players[0];
+        assert!(player.played_cards.iter().any(|id| id == "E076"));
+        assert_eq!(player.occupied_stables(), 1);
+        assert_eq!(player.supply.wood, wood_at_pause + 6);
+        game.validate()
+            .expect("the granted E076 play keeps the game valid");
+    }
+
+    #[test]
+    fn b131_grant_accepts_b041_round_space_order() {
+        let b041 = crate::cards::verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B041")
+            .expect("B041 registered");
+        let mut game = new_game_with_minor(b041);
+        move_to_played(&mut game, 0, &occ_filler(0));
+        move_to_played(&mut game, 0, &occ_filler(1));
+        play_b131_then_seat1_filler(&mut game);
+        game.public.players[0].supply.set(Good::Food, 5);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("Forest placement must offer the B131 grant");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::PlayMinorRoundSpaceOrder {
+                    card_id: "B041".to_string(),
+                    first_payload: crate::model::RoundSpacePayload::Good {
+                        good: Good::Wood,
+                        amount: 2,
+                    },
+                }),
+            })
+            .expect("B131 must accept B041's round-space order choice");
+        assert!(matches!(transition, Transition::Completed));
+        assert_eq!(game.public.players[0].supply.food, 2);
+        assert!(game
+            .public
+            .players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B041"));
+        game.validate()
+            .expect("the granted B041 play keeps the game valid");
     }
 }

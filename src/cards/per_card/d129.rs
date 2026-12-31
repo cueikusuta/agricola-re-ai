@@ -33,15 +33,11 @@
 //     harvest with exactly 5 wood"); being off-turn during the harvest,
 //     on-turn-only stable triggers (e.g. A074 Stable Tree) do not fire
 //     (BGA forum t=51060).
-//   - Whether Build Wood Rooms also opens in a clay/stone house is not
-//     confirmed by any official or BGA ruling found (spec
-//     `review.unresolved_fields`), so fail-closed: the room follow-up is
-//     offered only while the owner lives in a wooden house, where the
-//     ordinary room cost is the printed wood-room cost. The exact
-//     sub-phase inside the field phase likewise stays unresolved in the
-//     spec (the card stays `needs_resolution` there); this file records
-//     the harvest-entry reading actually implemented, it does not settle
-//     the open spec question.
+//   - Ruled on 2026-12-28 (docs/rule-decisions.md): the trigger is
+//     `harvest_start` and Build Wood Rooms needs the owner to live in a
+//     wooden house (the ordinary room-material rule), so the room
+//     follow-up is offered only while the owner lives in a wooden house,
+//     where the ordinary room cost is the printed wood-room cost.
 //
 // Vocabulary: the effect is judged at harvest entry, so - exactly like
 // C071/E090/E133 in this directory - the definition carries no harvest
@@ -341,10 +337,10 @@ mod tests {
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 8);
     }
 
-    /// Fail-closed house-material reading (spec unresolved field): in a
+    /// House-material ruling (docs/rule-decisions.md 2026-12-28): in a
     /// clay house the Build Wood Rooms follow-up is not offered, because
-    /// no ruling confirms that the granted room action builds a wood
-    /// room outside a wooden house. Build Stables stays offered.
+    /// the granted room action builds a wood room and needs the owner to
+    /// live in a wooden house. Build Stables stays offered.
     #[test]
     fn d129_in_a_clay_house_offers_stables_only() {
         let mut game = game_with_d129();

@@ -76,6 +76,14 @@ pub(super) fn resolve_build_and_card_hooks(
             }
             EffectResult::Resolved
         }
+        CardEffect::AfterRoomBuildDiscountedImprovementAction { discount } => {
+            handle_after_room_build_discounted_improvement_action(
+                ctx,
+                card_id,
+                *discount,
+                trigger_data,
+            )?
+        }
         // D081 屋根梯子 (Roof Ladder): fixed 1-stone gain after each
         // renovation; unconditional once the condition holds.
         CardEffect::AfterRenovationGain { good, amount } => {
@@ -131,8 +139,42 @@ pub(super) fn resolve_build_and_card_hooks(
             good,
             amount,
             rounds,
+        } => {
+            // A111 壁装飾人: the printed room-building reward is optional
+            // (`optional: true`, decision owner). Present the owner's choice
+            // when the dispatcher can pause; headless callers keep the
+            // deterministic default (accept) through PendingKind's default.
+            if card_id == "A111" {
+                let kind = crate::pending::PendingKind::A111RoomBuildRoundFood {
+                    source_card: card_id.to_owned(),
+                    trigger_round: ctx.round,
+                    good: *good,
+                    amount: *amount,
+                    rounds: *rounds,
+                };
+                EffectResult::Pending(Box::new(PendingDecision::new(
+                    0,
+                    ctx.card_owner,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                )))
+            } else {
+                let current = ctx.round;
+                for offset in 1..=*rounds {
+                    ctx.player.schedule_round_space_delivery(
+                        current + offset,
+                        card_id,
+                        crate::model::RoundSpacePayload::Good {
+                            good: *good,
+                            amount: *amount,
+                        },
+                    );
+                }
+                EffectResult::Resolved
+            }
         }
-        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
             good,
             amount,
             rounds,
@@ -229,6 +271,7 @@ pub(super) fn resolve_build_and_card_hooks(
         | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
@@ -441,7 +484,11 @@ pub(super) fn resolve_build_and_card_hooks(
             EffectResult::Resolved
         }
         CardEffect::AfterFenceNewPastureGain { good, amount } => {
-            grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+            let key = format!("{card_id}:once_per_work_phase:{player}");
+            if !ctx.card_uses.contains_key(&key) {
+                grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+                *ctx.card_uses.entry(key).or_insert(0) += 1;
+            }
             EffectResult::Resolved
         }
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
@@ -526,6 +573,52 @@ fn handle_after_craft_major_improvement_play_occupations(
         serde_json::json!({
             "card": card_id,
             "improvement": built.id(),
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+fn handle_after_room_build_discounted_improvement_action(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    discount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(previous) = &trigger_data.previous_player else {
+        return Ok(EffectResult::Resolved);
+    };
+    let rooms_built = ctx.player.rooms().saturating_sub(previous.rooms());
+    if rooms_built == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let options = crate::improvement_discount_ops::d096_improvement_options(
+        ctx.card_set,
+        ctx.player,
+        ctx.cards
+            .hands
+            .get(ctx.card_owner)
+            .map_or(&[][..], Vec::as_slice),
+        ctx.improvement_market,
+        ctx.round,
+        discount,
+    );
+    if options.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = crate::pending::PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::MajorOrMinorImprovementAction {
+            source_card: card_id.to_owned(),
+            options,
+            trigger_space: Space::FarmExpansion,
+            declinable: true,
+        },
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "d096_discount": discount,
+            "d096_remaining_offers": rooms_built.saturating_sub(1),
         }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))

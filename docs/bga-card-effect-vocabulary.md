@@ -20,7 +20,7 @@
 | `after_room_construction` | 部屋が建設された後（他プレイヤーを含む場合は `any_player`） | 所有者 |
 | `after_worker_space` | いずれかのプレイヤーが特定のアクションスペースを使った後 | `conditions` の `any_player` / `other_player_only` で限定 |
 | `after_stable_built` | 自分の手番で厩を建設した直後（`stables_built_on_own_turn` と併用可） | 所有者 |
-| `anytime` | 手番内の任意の合法時点で発動できるフリーアクション（V10。受付窓・連続実行・取消境界の定義が必須） | 所有者 |
+| `anytime` | 解決中のアクションを除く任意の合法時点で発動できるフリーアクション（自手番・他者手番・収穫中・ラウンド間を含む。V10 の受付窓・連続実行・取消境界の定義が必須。現行エンジンの ActionWindow は自手番前後のみで、他者手番・収穫・ラウンド間の窓は未配線） | 所有者 |
 | `after_improvement` | 大小進歩を建設した後（このカード自身を含む場合は `include_this_card`） | 所有者 |
 | `after_improvement_declined` | 進歩アクションを得たが使わないことを選んだとき | 所有者 |
 | `after_renovation` | 改築後 | 所有者 |
@@ -90,6 +90,7 @@
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
+| `play_occupation_from_hand` | `count`, `occupation_food_cost`, `trigger_played_occ_on_current_space`。手札から職業を `count` 枚（C131 は1枚）プレイし、`occupation_food_cost`（C131 は食料1）を職業の通常コストに追加で払う。`trigger_played_occ_on_current_space: true` は、プレイした職業自身の現在スペースのトリガー（C131 は「小麦の種」）を同じ行動で発動させること。C131 個人教師で使用。|
 | `pick_random_from_hand` | `pool`, `sample_size`, `then`。手札から `pool` のカードを `sample_size` 枚無作為に引く。`then` は後続指示（`play_free`＝無料でプレイ / `play_for_2_food_or_pass_left`＝飯2でプレイ、払えなければ左隣の手札へ渡す）。A003/B003 で使用。決定主体は `decision_owner: "random"`。|
 
 #### 支払いを伴う `choice`（E102）
@@ -121,6 +122,7 @@
 `vegetable_taken_from_field` `sheep` `boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
 `column_with_room` `wood_on_card` `unused_spaces_adjacent_to_house`
+ `farm_spaces_with_cattle`
 
 - `unused_spaces_adjacent_to_house`（D033）は、縦横いずれかで部屋に接する未使用区画の数。複数の部屋に接する区画も1つとし、斜めのみの隣接、厩、畑、牧場は数えない。通常の未使用区画の減点は別に計算する。
 
@@ -137,6 +139,7 @@
 |---|---|---|
 | `improvement_matches` | `cost_includes_good`, `cost_min_amount`（既定1） | 大小進歩の印刷コストで指定資源が下限以上かを判定する。固定分に選択肢ごとの合計の最大値を加え、実際の支払いや割引には依存しない。D080 はレンガ2以上（#2596）。 |
 | `worker_space_used` | `space` または `spaces` | 対象スペースが使われた |
+| `action_space_occupied` | `space`（`lessons_any`） | 指定のアクションスペースがラウンド中に誰か（自分・他者を問わない）が使用済みかを判定する。`lessons_any` は基本の「授業」と3人以上で加わる「授業」の両方を指す。C131 個人教師で使用（実装は `card_events::resolve::on_play::handle_after_worker_space_play_occupation_if_lessons_occupied` が `space_use_extra_action_ops::is_lessons_space` で確認）。 |
 | `is_space_revealed_before_latest_completed_harvest` | なし | 使用マスが、直近に完了した収穫のラウンドで公開されたカードかを判定する。最初の収穫前は偽（B112）。 |
 | `any_player` | — | 発動主体を全プレイヤーに広げる |
 | `other_player_only` | — | 所有者以外のプレイヤーに限定 |
@@ -145,6 +148,7 @@
 | `room_count_in` | `values` | 部屋数がいずれか |
 | `rooms_exceed_people` | — | 部屋数 > 人物数 |
 | `occupation_count` | `n` / `max` | 出している職業数 |
+| `building_materials_count` | `n` | ストックの建設資材（木材・レンガ・石・葦の合計）が `n` 以上（D022 労働許可証の前提。B018 草地鍬と同じ読み） |
 | `improvement_count` | `n` | 出している進歩数 |
 | `cards_in_front` | `n` | 自分の前に出している職業・進歩カードの合計枚数が `n` 枚以上（D047 教会墓地の「あなたの前のカード*10枚」＝職業と進歩の合計、E041 泥水の「あなたの前にカードが5枚ある」に対応） |
 | `grain_field_count` | `n` | 小麦畑の数 |
@@ -294,7 +298,7 @@
 
 ## 2026-11-09追補：Issue #226 A091〜A114の追加語彙
 
-この節はカード仕様JSONの新規語彙を定義する。**本節の存在はRustエンジンでの実装完了を意味しない**。各カードの `review.status=needs_resolution` は、他の記述に優先する実装停止ゲートである。
+この節はカード仕様JSONの新規語彙を定義する。**本節の存在はRustエンジンでの実装完了を意味しない**。各カードの `review.status=needs_resolution` は仕様の未解決を示す記録であり、確定済み範囲の実装を止める理由にはしない（AGENTS.md 第3項）。未確定部分は `unresolved_fields` に残す。
 
 ### 発動イベント
 | trigger | 意味・参照時点 |
@@ -323,7 +327,7 @@
 | `add_good_to_matching_fields` | `field_match,placement`で対象畑と既存品物の下位置を指定 |
 | `take_all_goods_from_round_space` | `good,source=this_card_round_markers,consume_markers=true,amount=all`。同一ラウンドに重なったマーカーを**カード所有者ごと**に数えて全量取得・原子的に除去（A111） |
 | `custom(["count",source])` | source: `pastures_at_least_3_spaces`, `cooking_improvements`, `wood_accumulation_spaces_with_exactly_2`, `wood_accumulation_spaces_with_at_least_3`, `fields_gained_this_event`, `fields_harvested_last_grain`, `fields_harvested_last_vegetable` |
-| `grant_action` | action: `minor_improvement` / `major_or_minor_improvement`。手札/市場を合法なものに限定 |
+| `grant_action` | action: `minor_improvement` / `major_or_minor_improvement`。手札/市場を合法なものに限定。`counts_as_minor_improvement_action: false` は「小進歩アクション」扱いを外す（B131） |
 
 ### 時点・保存の契約
 - `A095` および `A107`: `trigger=after_worker_space` の効果でも `snapshot=before_event` とし、**通常アクションで取り除く前の累積数**を判定。発動時の資源/食料は通常アクション完了後に増減。未公開・未来情報を参照しない。
@@ -556,7 +560,7 @@
 | `ignore_occupation` 拡張 (`operation: other`) | `occupied_by_scope`（`"all"` / `"neighbors_only"` / `"right_neighbor_last"`）, `space_selector`（`round_slot_space(13)` 等） | `B129` 隣り合わせた人（左右隣人占有のみ無視）、`C150` オウムブリーダー（右隣直前スペース）、`D151` スピンドクター |
 | `return_placed_person_home` (`operation: other`) | `person_selector`（`any_own` / `on_space(meeting_place)` / `just_placed`）, `usable_again_this_round` (bool) | `D093` 羊調査員、`D094` 恐妻家、`D150` 信仰深い配偶者 |
 | `skip_next_person_placement` (`operation: other`) | `defer_to`（`"later_in_round"` / `"lost"`） | `D053` 茶屋、`D134` 牡蠣食べ |
-| `grant_action` 拡張 (`operation`) | `without_person` (bool: 人物未配置で実行), `timing` (`immediate` / `deferred_token`), `free_cost` (bool), `source` (`hand_only` / `market_only` / `any`) | `C094` 厩掃除人、`D018` 蒸気鋤、`D087` 建築士、`D097` 無心する学生、`D130` 日曜大工、`E115` 種の下僕 |
+| `grant_action` 拡張 (`operation`) | `without_person` (bool: 人物未配置で実行), `timing` (`immediate` / `deferred_token`), `free_cost` (bool), `source` (`hand_only` / `market_only` / `any`), `counts_as_minor_improvement_action` (bool: false で小進歩アクション扱いを外す) | `C094` 厩掃除人、`D018` 蒸気鋤、`D087` 建築士、`D097` 無心する学生、`D130` 日曜大工、`E115` 種の下僕、`B131` 装備品揃え |
 | `skip_phase` (`operation: other`) | `scope` (`entire_next_harvest` / `field_and_breeding_this_harvest`), `waive_feeding` (bool) | `C108` 居候（次の収穫スキップ・給餌不要）、`E058` 昼どきのビール（畑・繁殖フェイズスキップ） |
 | `forbid_action` (`operation: other`) | `action` (`play_occupation` / `family_growth` / `discard_goods`), `goods`, `until_round`, `escape_condition` | `D050` 対外援助（R12〜14制限）、`E101` はみだし者（職業禁止）、`E124` 市長候補者（木・石廃棄禁止）、`E155` 空想家（家族増員禁止＋解除条件） |
 
@@ -621,7 +625,7 @@
 
 | パラメータ / 新操作 | 構造・意味・エッジケース規則 | 根拠カードと記述 |
 |---|---|---|
-| `schedule`（`rounds` の統一拡張） | `{"mode": "offsets", "offsets": [3, 6, 9], "overflow": "discard"}`（現在ラウンド+k、**14を超えるラウンドは生成せず破棄**） / `{"mode": "next_n", "n": 6, "overflow": "discard"}` / `{"mode": "fixed_remaining", "rounds": [8, 10, 12]}` / `{"mode": "alternating_next_n", "sequence": ["wood","clay","wood","clay","wood","clay"]}` / `{"mode": "offset_expr", "expr": {"op":"add","args":["current_round","building_materials_count"]}}` | `A089` 厩設計士（+3/+6/+9）、`C065` 穀物倉庫（8/10/12の残り）、`C078` ヒキガエル（+5/7/9/11/13）、`C166` 牛使い（+5/+8）、`D022` 労働許可証（現在R+資材数）、`D091` 鋤手（+4/+7/+10）、`D111` 内装業者（次6R、複数改築時は重複積載）、`D147` 罠づくり、`E120` くず回収者（木/レンガ交互6R） |
+| `schedule`（`rounds` の統一拡張） | `{"mode": "offsets", "offsets": [3, 6, 9], "overflow": "discard"}`（現在ラウンド+k、**14を超えるラウンドは生成せず破棄**） / `{"mode": "next_n", "n": 6, "overflow": "discard"}` / `{"mode": "next_n_from_set", "rounds": [4,7,9,11,13,14], "n": 3, "overflow": "discard"}`（指定集合のうち現在ラウンドより後の近い n ラウンド、D067 刈り取りフック） / `{"mode": "fixed_remaining", "rounds": [8, 10, 12]}` / `{"mode": "alternating_next_n", "sequence": ["wood","clay","wood","clay","wood","clay"]}` / `{"mode": "offset_expr", "expr": {"op":"add","args":["current_round","building_materials_count"]}}` | `A089` 厩設計士（+3/+6/+9）、`C065` 穀物倉庫（8/10/12の残り）、`C078` ヒキガエル（+5/7/9/11/13）、`C166` 牛使い（+5/+8）、`D022` 労働許可証（現在R+資材数）、`D091` 鋤手（+4/+7/+10）、`D111` 内装業者（次6R、複数改築時は重複積載）、`D147` 罠づくり、`E120` くず回収者（木/レンガ交互6R） |
 | `selection`（任意配置の部分集合選択） | `"any_subset"`（`offsets` のうち 14 以下の候補から 0〜`offsets.len()` 個を所有者が個別に選択。供給上限がある場合は残り個数まで。`optional: true` / `decision_owner: "owner"` と併用。エンジン側は `RoundSpaceTargets::ChooseOffsets { offsets, min: 0, max }` に対応） | `A089` 厩設計士（+3/+6/+9 の部分集合選択。現行 `A089.json` は `offsets` / `relative_to` / `max_round: 14` / `overflow: "ignore"` と併用し、`ignore` と `discard` の表記統一は `docs/vocab-design/future-round-deliveries.md` の U1 に残す） |
 | `marker_kind` 拡張 | 既存品物に加え `stone_room_conditional`（R12開始時に石の家なら無料建設・そうでなければ破棄）、`field_tile`（無料耕作マーカー）、`person_from_supply`（指定ラウンドのみ使用可能な人物） | `B014` 鷹の塔、`D022` 労働許可証、`D091` 鋤手 |
 | `reveal_round_space_early` (`operation: other`) | `round: 14`。ラウンド14のアクションスペースカードを早期公開する | `B023` 最終章 |
@@ -698,7 +702,7 @@
 | `reed_bed_cumulative_space_receives_reed` | 累積スペース「葦原」が空の状態から葦を受け取ったとき（準備フェイズの1個補充がこれにあたる）。`B116` 岸辺の林業者で使用。 | 所有者 |
 
 - 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
-- **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
+- **未解決（一次出典で確定できず）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。一次出典で参照時点を確定できるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
 
 ## 2026-12-08追補：C帯職業12枚（C109/C124/C125/C126/C127/C129/C137/C153/C154/C158/C160/C163）の仕様確定に伴う追加語彙
@@ -784,7 +788,7 @@ C125 夜間労働者 (Nightworker) の「各作業フェイズ開始時」の任
 
 ## 2026-12-11追補：B5 V05/V10（いつでも・フリーアクション窓 / 手番フロー）の仕様語彙
 
-PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（`src/turn_flow.rs` ほか）は PR #681 では未統合であり、Issue #714 で管理する。
+PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（当時のターンフロー基盤。現在は再編済み）は PR #681 では未統合であり、Issue #714 で管理する。
 
 ### `effects[].trigger` の語彙整理
 
@@ -932,3 +936,187 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 [Rust 標準ライブラリの Iterator](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.max)
 の最大値集約を資源ごとに採用した。選択肢のどれかが下限に達するかを判定できるためである。
 排他的な選択肢を横断して sum を取ると実在しないコストになるため、合算は各選択肢の中に限る。
+
+## 2026-12-27追補：C156 装蹄師 — 累積スペースへの家畜追加と「そのスペースに立つ家畜」カウント源
+
+### 新しい `operation: other` の kind
+- `add_animal_to_accumulation`: `space`（累積スペース。C156 は `cattle_market`）、`animal`、`add_amount`。共通ストックから指定した累積スペースへ家畜を加える。仕様JSON の `effects` には on_play の step として記入し（`kind: add_animal_to_accumulation`、`space: cattle_market`、`animal: cattle`、`add_amount: 1`）、Rust 実装は `CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal`（`src/card_events/on_play.rs` の `handle_on_play_add_animal_to_space_and_gain_per_space_animal`）で同じ操作を実行する。
+
+### 新しいカウント源（`count` / `per` の `source`）
+- `animals_on_accumulation_space`: 指定した累積スペースに立っている家畜の数（`space` と家畜種で限定）。C156 は `cattle_market` に立つ牛を数え、プレイ直前に追加した1頭も既存の牛も同じように数える。
+
+### 実装と受け入れ
+- C156 の定義は `src/cards/per_card/c156.rs`、実行テストは同ファイルの `c156_adds_one_cattle_and_grants_one_grain_and_one_food_on_empty_market` と `c156_counts_pre_existing_and_newly_added_cattle_for_both_grain_and_food`。
+- 一次出典: `data/bga-card-specs/C156.json` の `bga.references`（非公式 Compendium v4.1 の照合）と台帳 `card_text`。公式裁定ではなく二次資料の照合であることは spec の `review.checked_by` に記録済み。
+
+
+## 2026-12-27追補：C131 個人教師 — 授業スペース占有の述語と1食料の職業プレイ
+
+### 追加した predicate
+- `action_space_occupied`（`space: "lessons_any"`）: ラウンド中に誰かが「授業」スペース（基本の `Lessons` と3人以上で加わる `ExtraLessons`）を使ったかを判定する。C131 は「いずれかの授業スペースが使われているとき」に発動する。
+
+### 追加した `operation: other` の kind
+- `play_occupation_from_hand`（`count: 1`, `occupation_food_cost: 1`, `trigger_played_occ_on_current_space: true`）: 手札から職業1を、印刷コストに追加して食料1を払って出す。プレイした職業自身が「小麦の種」にトリガーを持つ場合は同じ行動で発動する。
+
+### 実装と受け入れ
+- 実装: `CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { card_id, space, food_cost }` を C131 の定義に追加（`src/cards/per_card/c131.rs`）。`card_events::resolve::on_play::handle_after_worker_space_play_occupation_if_lessons_occupied` が「ラウンド共有の使用済みスペースに授業スペースがあるとき」だけ任意の食料1払いの職業プレイを提示し、ただし #4018 の実装は `cards::play` を呼ぶだけで、プレイした職業自身の小麦の種トリガーを同じ行動で再発動しない（#4018 のレビューで P2 指摘済み・未実装）。`trigger_played_occ_on_current_space: true` はその未実装の効果を仕様側で表したもの。
+- 出典: `data/bga-card-specs/C131.json` の `bga.references`（非公式 Compendium v4.1、BGA wiki ?p=2958、BGA フォーラム p=119236、BGA bug #136771）。一次出典（公式裁定）は確認されておらず、取得順の細部（BGA bug #136771）は二次資料の記載に従う。
+
+
+## 2026-12-27追補：C165 獲物捕り — 残り収穫数だけ食料を払って牛1と猪1を得る任意でない on_play 効果
+
+### 追加した `operation: other` の kind
+- `pay_food_per_remaining_harvest_and_gain_animals`（`food_per_remaining_harvest`、`count_source: "remaining_harvests"`、`animals`）: 印刷された通常の職業コストに追加して、残り収穫数（収穫ラウンド R4/7/9/11/13/14 のうち現在ラウンド以降の数）だけ食料を必ず支払い、指定の家畜をすぐに得る。C168 の置換食料とは別に、C165 は追加支払い。仕様JSON では支払いを `spend_resource`、家畜取得を `gain_resource` の step に分けて表す。
+
+### 実装と受け入れ
+- 実装: `CardEffect::OnPlayImmediateAction`（`ImmediateOnPlayKind::C165GameCatcher`）を `src/cards/per_card/c165.rs` に定義。支払いと家畜取得は `on_play_immediate_batch_ops::apply_c165_game_catcher`、プレイ可否のゲートは `cards/play_cost.rs` の `projected_card_supply` が `remaining_harvests` 食料を確認する（食料不足なら `cannot pay C165 remaining-harvest food`）。
+- 残る未解決: 強制プレイ経路（A003 ペーパーナイフ等の `handle_moonshine` 自動プレイ）で食料が足りない場合、エンジンはカードを場に出さず隣へ渡す（`moonshine_play_affordable` が偽）。非公式 Compendium v4.1 は「出せず、ゲームから取り除く」としており、除去ゾーンの扱いが未実装なので `unresolved_fields` に残す。通常のプレイ経路（職業アクション）では食料不足のとき提示されない。
+
+
+
+## 2026-12-27追補：D103 運河の船頭 — 漁・葦原の使用後に食料1でカード上へ人物配置
+
+### 語彙の確定と実装
+- `worker_space_used` の `spaces: ["fishing", "reed_bank"]` は正規スペースIDとして登録済み（2026-12-12 追補の正規スペースID表）。
+- 実装: `CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { card_id, spaces, food_cost: 1 }` を `src/cards/per_card/d103.rs` に定義し、`card_events::worker` の after-worker ハンドラが任意提示、解決は `model::pending_resume` の `Game::apply_d103_place_person_on_card` が食料1を払って人物を1人置き、石材3か小麦1＋野菜1を得る。
+- 人物は手元の未配置人物から出し、作業割当に数え、帰宅フェイズで手元へ戻す実装（`worker_relocation::place_worker_on_card`）。
+- ルール未確定: 印刷文からはカード上人物の供給源・上限・持続性が確定できない（`docs/vocab-design/card-storage-and-stacks.md` U8）。この点は spec の `unresolved_fields` に残し、`review.status` は `needs_resolution` のまま、`implementation_status` は `tested`。
+
+
+## 2026-12-27追補：D113 食料商人 — 選択プラン経由の小麦収穫ごと野菜購入と最終粒の2食料
+
+### 実装ゲートの解消
+- 2026-12-12 の `multi_rate_exchange` 追補で「実装ゲート未通過のため `needs_resolution` 維持」とした D113 について、選択された購入数を `FeedingPlan::d113_vegetables` に載せ、収穫の畑フェイズで同じプランを検証してから支払う経路が実装された（`src/harvest.rs`、`crate::post_action_purchase_ops::apply_d113_food_merchant_on_grain_harvest`）。
+- 価格は通常 1 小麦あたり食料 3、その畑の最終粒は食料 2。割引枠を先に支払う。回帰テストは `src/cards/per_card/d113.rs`（`D113-buy-veg-per-grain` / `D113-last-grain-discount` / `D113-no-grain-harvested`）。
+- 仕様JSONの `frequency` は `every_harvest`（収穫ごとに繰り返す）へ修正した。
+
+
+
+## 2026-12-27追補：E160 海藻集め — 他プレイヤーの漁に対し行動者へ食料1・所有者へ野菜1
+
+### 受入同期
+- `target: acting_player` は 2026-12-17 追補の受領者表に登録済み（D139 / E160）。E160 の実装は `CardEffect::OtherPlayerReactionCard { kind: E160KelpGatherer }`（`src/cards/band_e.rs`）で、反応規則は `other_player_reactions::e160_kelp_gatherer_rules` が持つ。他プレイヤーが `fishing` を使うたび、その行動者に食料1、所有者に野菜1を付与する。
+- テスト: `other_player_reactions` の `e160_kelp_gatherer_grants_food_to_actor_and_vegetable_to_owner` と `e160_grants_reward_to_acting_player_not_card_owner`。
+- 出典は非公式 BGA wiki（?p=2593）の照合のみで、公式 Lookout の検証はしていない（spec の `review.checked_by` に記録済み）。
+
+
+## 2026-12-27追補：C134 牛の王子 — 牛が置かれた農場スペース数
+
+### 追加したカウント源
+- `farm_spaces_with_cattle`: 牛を1頭以上置いている農場スペース（15区画、部屋を含む）の数。スペースごとに最大1点で、`gain_points` の `points_per_space: 1` と対になる。C134 牛の王子で使用。
+- 実装: `ScoreBonusRule::CattleOnFarmSpaceWithCattle`（`src/cards/scoring.rs`）が `stable_animal == Some(Animal::Cattle)` の区画を数え、`crate::scoring_and_pair_ops::score_c134_cattle_prince` が区画ごとの頭数から上限1点で合計する。ルール解釈は `docs/rule-decisions.md` に記録済み。
+
+
+## 2026-12-28追補：D160 助産師 — 他プレイヤーのラウンド1人目の家族成長で小麦1
+
+### 述語の適用範囲の明確化
+- `own_placement_index_this_round`（`index: 1`）は、`after_worker_space` で所有者自身の配置順を表す用途（A107）に加え、`after_family_growth` + `other_player_only` と併用するときは**そのイベントの行為者（家族成長を行った他プレイヤー）の当該ラウンド内配置順**を指す。D160 は他プレイヤーがそのラウンドの1人目の人物で行う家族成長だけに反応し、行為者の2人目以降や所有者自身の家族成長では発火しない。
+- `after_family_growth` は Basic Wish for Children の家族成長と Urgent Wish for Children の両方、および1人目配置で行うカード付与の家族成長（C127 の「授業」など）を含む。Basic Wish で小進歩のみを行い家族を増やさなかった場合は発火しない。
+
+### 実装と受け入れ
+- `CardEffect::OtherPlayerReactionCard { kind: D160Midwife }`（`src/cards/band_d.rs`）を `d160_midwife_rule`（`src/other_player_reactions.rs`）が `ReactionCondition::FamilyGrowthPerformed` と `FirstTurnOfRound` で評価し、`src/engine/card_hooks.rs` が `turn_index_in_round` と配置前後の `family` 比較から `performed_family_growth` を渡す。
+- テスト: `src/other_player_reactions.rs` の `d160_midwife_grants_grain_only_on_other_player_first_turn_family_growth`、`src/cards/band_c_c127_tests.rs` の C127 経由の家族成長テスト。
+- 出典: spec の `bga.references`（BGA wiki ?p=2761、非公式 Compendium v4.1、公式 Appendix §6）。
+
+## 2026-12-28追補：D159 葦売り — 他者買い取り付き anytime 変換（受入同期、語彙は保留）
+
+- `anytime`（V10）の `AnytimeActionKind::Exchange`（葦1→食料3、`Unlimited`、`OwnTurnBeforeWork` / `OwnTurnAfterWork`）として実装が先行する（`src/cards/per_card/d159.rs`、Issue #3729）。
+- 他プレイヤーが食料2を所有者へ払ってその葦1を買い取り、複数名乗り出たときは所有者が1人を選ぶ V12 割り込み購入プロトコルは語彙に登録されていない。このため D159 の spec は `effects: null`・`review.status: needs_resolution` を維持し、`review.unresolved_fields` に語彙未定義として記録する。
+- 実装は Custom 決定キュー（`src/engine/anytime.rs` の `declare_d159`、`src/model/pending_resume.rs` の `apply_d159_reed_seller`）でこのプロトコルを扱い、実行テストがあるため `implementation_status` は `tested` とする。
+
+## 2026-12-28追補：E106 急ぎの売り手 — 家族人数の共有上限で建築資材を食料に替える on_play 交換
+
+### 追加した `operation: other` の kind
+- `sell_building_resources_for_food`（`shared_cap: {"source": "family_size"}`, `rates`, `optional: true`, `decision_owner: owner`）: 出したとき任意で、家族人数までの建築資材（木・レンガ・葦・石の種類合計で1つの共有上限）を食料へ替える。`rates` は木・レンガ各2食料、葦・石各3食料。選択はプレイの決定キュー（Custom `e106_emergency_seller`）で受ける。
+
+### 実装と受け入れ
+- 実装: `src/card_events/dispatch/play.rs` が E106 のプレイ時に上限と手持ちを添えた Custom 決定を立て、`src/model/pending_resume.rs` の `apply_e106_emergency_seller` が `on_play_immediate_ops::apply_emergency_seller_exchange` で支払いを検証・適用する。空の販売は辞退として扱い、headless の既定解も空の販売である。
+- テスト: `src/cards/e106_emergency_seller_tests.rs`（共有上限内の混在販売、上限超過の拒否、建築資材なしでは不提示、空の販売＝辞退）。
+- 出典: spec の `bga.references`（BGA wiki ?p=2647、cardlist_en）。2/3/4人用の適格性は未確認のまま（既存カードの扱いに合わせて `bga.eligibility` は unknown を維持）。
+
+## 2026-12-28追補：D051 アーチ道 — 帰宅直前の人物移動と D130 の作業フェイズ終了トリガー順序
+
+- 実装は `src/cards/per_card/d051.rs`（Issue #3724）: `CardSpaceEffect::FixedResources` の全員用スペース `Space::Archway`（使用で食料1）と、`ReturningHomeStart` の `ReturningHomeOp::RelocateArchwayWorker`（未占有スペースへの移動とその1回実行、辞退可、headless は辞退）で構成する。
+- 順序の裁定（`docs/rule-decisions.md` 2026-12-28）: 移動先の実行は作業フェイズ終了処理の後なので、アーチ道経由で出した D130 の作業フェイズ終了トリガーはそのラウンドに発火しない。現行の「作業フェイズ終了 → 帰宅開始」の順序をそのまま正とする。
+- テスト: `d051_archway_use_grants_food_and_occupies_until_round_reset`、`d051_relocation_offers_only_unoccupied_spaces_and_moves_the_worker` ほか9件。
+
+## 2026-12-28追補：C003 馬車旅行 — 任意の即時追加配置（裁定の反映、エンジン接続は保留）
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 効果の人物配置は英語 Revised の can を採って任意とする（日本語 BGA wiki の必須読みとは相違）。spec の `effects[0].optional` を true に更新した。
+- 現状: `CardEffect::OnPlayCarriageTrip` は dispatch で no-op、レジストリの dormant 一覧に載っており対戦では配られない。実装は `anytime_free_action_ops::apply_carriage_trip_on_play` のヘルプと `band_c_tests` の1テストのみで、前提 `has_unplaced_person` の登録と即時追加配置のフック（`immediate_extra_worker_player` か A094 型のフォローアップ段階）は未接続のため `needs_resolution`・`implementation_status: in_progress` を維持する。
+
+## 2026-12-28追補：D124 密使 — 供給品物だけを置く anytime の石材1獲得
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: カード上に置けるのは供給の品物（木・レンガ・葦・石・小麦・野菜・食料）のみで、石材も品物として置ける。農場の家畜（羊・猪・牛）は置けない（公式 2016 Rules p.4 / Appendix §5 で家畜は農場ボード）。
+- 表現: `anytime` トリガー + `add_to_card_storage`（`item_kind: good`, `amount: 1`, `source: supply`, `unique_types: true`, `irretrievable: true`, `allowed_goods` に上記7品目）+ `gain_resource` 石材1。
+- 実装: `src/cards/per_card/d124.rs` の `AnytimeActionKind::PlaceUniqueGoodOnCardForGain`（Issue #3517、`OwnTurnBeforeWork` / `OwnTurnAfterWork`、Unlimited、HardCommitImmediate）と実行テスト群。自手番外の anytime ウィンドウは V10 の共有境界として未解決のまま。
+
+## 2026-12-28追補：D129 材木の名手 — 収穫開始時の木材5まで捨てて建てる二択
+
+### 追加した `operation: other` の kind
+- `discard_down_to_then_build_choice`（`discard: {good, down_to}`, `options`, `exclusive: true`, `normal_cost: true`, `rooms_require_house`）: 収穫開始時に木材5以上で発動し、木材を5まで捨てて（ちょうど5なら0枚）`build_stables` か `build_wood_rooms` の一方だけを通常コストで行える。`rooms_require_house: "wood"` は木の家に住んでいるときだけ部屋の選択肢を出す。
+
+### 実装と受け入れ
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 発火は `harvest_start`（畑フェイズ前の収穫開始時）、木の部屋建設には木の家条件が必要。
+- 実装: `src/cards/per_card/d129.rs` の定義（3人以上前提）と harvest エンジンの収穫窓（`maybe_pause_harvest_window` / `apply_harvest_window_resolution`）。実行テスト9件。
+- 出典: BGA wiki ?p=2792、Unofficial Compendium v4.1、BGA bug #162615、BGA forum t=51060（いずれも非公式）。
+
+## 2026-12-28追補：E154 辺境伯 — 改築ごとの食料2と木・レンガの家の人数だけ得点
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 所有者自身が石の家へ改築したその改築でも after_event として食料2を得る（日本語 BGA の「あなたを含む」に整合）。
+- 実装: `CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse`（`src/card_events/dispatch/construction.rs` の改築ディスパッチ、`src/renovation_reaction_ops.rs`）と `ScoreBonusRule::StoneHouseWoodClayOpponents`（`src/cards/scoring.rs` のプレイヤー横断カウント）。`src/cards/per_card/e154.rs` に実行テスト9件（他者改築・石到達前・自己改築・カード不在時・家変なし・得点2種）。
+- 出典: BGA wiki ?p=2599、Unofficial Compendium v4.1（いずれも非公式）。
+
+## 2026-12-28追補：A060 東洋かまど・E054 密輸品・E097 受益者 — status を bga_checked へ昇格
+
+- `E054` と `E097` は `review.unresolved_fields` が空で実装と実行テストが main に揃っていたため、`review.status` のみ `needs_resolution` から `bga_checked` へ変更した（`implementation_status` は `tested`、台帳も `tested` のまま）。
+- `A060` は `effects: null` のままではバリデータが `bga_checked` を許さないため見送り（effects の記入が別途必要）。
+- 見送り: `C060` は card_tags（「かまど」タグ）を表す語彙フィールドが無く、`D151` は pending resume が入れ子の対話決定を持てない実装差が残るため `needs_resolution` を維持。
+
+## 2026-12-28追補：A060 東洋かまど — effects 記入と bga_checked 昇格
+
+### 追加した `operation: other` の kind
+- `minor_baking_slot`（`name`, `grain_to_food`, `batch`）: 小進歩のパン焼き設備。パン焼きアクションで小麦をいくつでも 2 食料ずつに替えられる（`MinorBakingSlot::OrientalFireplace`）。
+- `card_roles`（`roles`, `one_role_per_check`）: multi_type カードの役割。1回の判定につき小進歩1枚または大進歩1枚のどちらかだけとして数え、2枚分には数えない。
+
+### 実装と受け入れ
+- effect は anytime の `exchange` 3本（野菜1→食料4、羊1→食料3、牛1→食料5。猪は対象外）、`passive` の `minor_baking_slot` と `card_roles`。
+- `play.cost` は資源費用なしの `[]`、返還コストは `play.cost_expr` の `return_improvement`（fireplace_2 / fireplace_3 / hearth_4 / hearth_5）で表す。
+- 実装: `src/cards/per_card/a060.rs`（Issue #3125）。実行テスト4件（A060-conversion / A060-bread / A060-boar-excluded / A060-play-via-major-or-minor）。
+
+## 2026-12-28追補：C060 陶工の小窯 — card_tags（カード属性タグ）の追加
+
+### 追加した spec フィールド `card_tags`
+- 位置: spec の最上位 `card_tags`（オブジェクト、省略可）。
+- `tags`: 文字列配列。カード自体が持つ属性（例: `oven` は「かまど」扱い）。
+- `upgrade`: bool。改良進歩（upgrade）として扱うかどうか。
+- `can_bake`: bool。パン焼き設備として使えるかどうか。
+- `notes`: 任意の補足。
+- 例: `C060` は `{"tags": ["oven"], "upgrade": false, "can_bake": false}`（C075 薪でかまど扱い、改良進歩ではない、パン焼き不可）。
+
+### 受け入れ
+- 実装: `src/cards/per_card/c060.rs`（Issue #3512）。実行テスト4件（C060-normal ほか）。
+- 出典: Compendium v4.1 脚注25 と BGA wiki ?p=3029（いずれも非公式）。
+
+## 2026-12-28追補：A130 ママっ子 — 2人目スペース再使用の語彙
+
+### 追加した `passive` 語彙
+- `PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound`（`CardEffect::Passive`）: ラウンドに1回、自分の3番目以降の人物を配置するとき、同じラウンドに自分の2番目の人物を置いたアクションスペース（使用済み・自占有）をもう一度使える。
+- spec の `operation: other` / `reuse_second_person_space`（`once_per_round: true`）がこの語彙に対応する。
+- 状態は `RoundPlacementHistory` から導出する（2番目の配置スペース＝対象、それ以降の自分の同スペース配置＝使用済み）。専用の Player フラグは持たない。
+- ゲート: `engine::a130_shared_space` が対象を返し、`available_spaces_with_sharing`・配置の apply ゲート・`passive_shared_space_allowed` が同じ判定を使う。Meeting Place と仮想スペースは対象外（C150 と同じ読み）。
+- 実装: `src/cards/per_card/a130.rs`（Issue #3532 の blocked を解消）。実行テスト4件（3番目の再使用／1番目スペース不可／2人未満では不可／カード無しでは不可）。
+
+## 2026-12-28追補：D059 掘り土窯 — MinorBakingSlot::EarthOven の追加
+
+### 追加した語彙
+- `BakingSource::Minor(MinorBakingSlot::EarthOven)`（external id `D059`）を追加（`src/baking_capability.rs`）。プロファイルは小麦無制限・1 小麦→食料 2・cooking symbol あり（いつでも野菜・家畜を食料に替える施設である点を A060 `OrientalFireplace` と同じ読みで揃えた）。
+- `spec` の `operation: other` / `minor_baking_slot`（`name: earth_oven`, `grain_to_food: 2`, `unlimited_grain: true`, `counts_as_baking_improvement: true`）が対応する。
+- D059 の定義（`src/cards/per_card/d059.rs`）に `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven) }` を追加し、`quote_baking` の `BakingSource::Minor` 経路に載せた。
+- E063/E064 は MinorBakingSlot の登録・quote・on-play grant が main に揃っているが、registry の通常配布 hold と保護 fixture の整理は別スコープとして維持。
+
+## 2026-12-28追補：E063 鉄窯・E064 簡易窯 — 配布 hold の解除
+
+- `MinorBakingSlot::IronOven`（E063）と `MinorBakingSlot::SimpleOven`（E064）は、通常の「パンを焼く」アクションとプレイ時の即時「パンを焼く」で `BakingSource::Minor` として引用される live 経路が揃ったため、registry の `has_unwired_gameplay_effect` による配布 hold を解除した（`src/registry.rs`、Issue #4134）。
+- 保護 fixture（`src/baking_capability.rs`・`src/web/tests.rs`）が E063/E064 を手動で追加していた箇所は、通常セットに含まれる前提へ更新した。
+- spec / 台帳: E063・E064 は `bga_checked`・`unresolved_fields: []`・`implementation_status: tested`、台帳は `tested`。

@@ -13,12 +13,16 @@
 // 2/3/4 players.
 //
 // Rule reading:
-// - On play, the owner may build exactly 1 stable paying 1 wood. The play
-//   executor cannot pause for a play-time choice (Issue #268 R2-P0-2), so the
-//   site is picked deterministically (first legal site in farm order) and
-//   the build is skipped when the owner cannot pay 1 wood or no legal site
-//   remains — the play itself always succeeds. This mirrors the existing
-//   `OnPlayBuildStable` deterministic policy (A001/C002/E001).
+// - On play, the owner may build exactly 1 stable paying 1 wood. The build is
+//   the owner's own choice, so the ordinary Web turn raises
+//   `PendingKind::BuildStable` (`source_card = C089`, `wood_cost = 1`, the
+//   legal sites) and the owner accepts one site or declines. The offer is
+//   skipped when the owner cannot pay 1 wood or no legal site remains — the
+//   play itself always succeeds. The one-shot path (`Game::apply`, used by the
+//   CPU, the simulator and replay) resolves the same offer with the legal
+//   default (accept the first offered site), which is what keeps
+//   `simulator_test_status` valid; see `src/on_play_real_actions.rs`
+//   (`paid_on_play_stable_offer`) and `src/card_events/resolve/on_play.rs`.
 // - Passive: exactly one unfenced stable may hold up to 3 animals of one
 //   type. Modelled by `PassiveRule::OneUnfencedStableCapacity3`, latched on
 //   play into `Player::c089_stable_master` (the E012 pattern). The capacity
@@ -34,7 +38,7 @@
 // recorded in data/bga-card-specs/C089.json; the Unofficial Agricola
 // Compendium entry for C089 agrees verbatim). No official ruling resolving
 // the E208/E029 interaction or the "chosen stable moves" question was found;
-// see data/bga-card-specs/C089.json `review.unresolved_fields`.
+// see data/bga-card-specs/C089.json `review.notes`.
 //
 // Registration: build.rs auto-collects this file into
 // `all_per_card_definitions()`, which `verified_band_c_cards()` chains, so
@@ -75,7 +79,7 @@ mod tests {
         PassiveRule, PostPlayDestination, StablePlacementScope,
     };
     use crate::engine::{Action, AnimalPlan, Detail};
-    use crate::model::{Animal, Config, Game, Good, Player, Space, Tile};
+    use crate::model::{Animal, Config, Game, Good, Player, RoundCard, Space, Tile};
 
     const CARD: &str = "C089";
     const SPEC: &str = include_str!(concat!(
@@ -367,5 +371,144 @@ mod tests {
         assert_eq!(p.farm[second].stable_animal, Some(Animal::Boar));
         assert_eq!(p.farm[second].stable_extra, 0);
         game.validate().expect("state remains valid");
+    }
+
+    #[test]
+    fn c089_capacity_three_does_not_apply_before_the_card_is_played() {
+        // Before C089 is played (not latched), every unfenced stable keeps
+        // the normal capacity of 1: a second animal in the same stable is
+        // rejected through the normal AnimalMarket path.
+        let mut game = prepare_game(93);
+        let cell = empty_farmyard_cells(&game)[0];
+        game.public.players[0].farm[cell].stable = true;
+        // game_with_c089_in_hand leaves C089 unplayed in hand.
+        assert!(!game.public.players[0].c089_stable_master);
+        acquire_into_stable(&mut game, Animal::Sheep, cell);
+        reopen_space(&mut game, Space::AnimalMarket);
+        assert!(
+            try_acquire_into_stable(&mut game, Animal::Sheep, cell).is_err(),
+            "capacity 3 must not apply before C089 is played"
+        );
+        let stable = &game.public.players[0].farm[cell];
+        assert_eq!(stable.stable_animal, Some(Animal::Sheep));
+        assert_eq!(stable.stable_extra, 0, "still holds exactly one");
+        game.validate().expect("state remains valid");
+    }
+
+    #[test]
+    fn c089_fencing_the_enhanced_stable_moves_capacity_three_to_another_stable() {
+        // Fence the enhanced stable into a pasture through the normal
+        // Fencing space: the enhancement ends for that cell (its animals
+        // move into the pasture) and capacity 3 shifts to the next
+        // unfenced stable.
+        let mut game = prepare_game(94);
+        play_c089(&mut game);
+        // play_c089 auto-builds one stable (wood is 0 in prepare_game, so
+        // the build is skipped; assert that to keep the fixture minimal).
+        assert_eq!(unfenced_stables(&game, 0).len(), 0, "no auto-built stable interferes");
+        let cells = empty_farmyard_cells(&game);
+        // Cell 0 borders the house rooms, so a one-cell pasture there is
+        // rejected ("pasture may not touch house"); pick the first
+        // empty-farmyard pair whose cells do not touch the house.
+        let touches_house = |game: &Game, cell: usize| {
+            crate::model::neighbors(cell).iter().any(|&n| {
+                matches!(game.public.players[0].farm[n].tile, Tile::Room)
+                    || matches!(game.public.players[0].farm[cell].tile, Tile::Room)
+            })
+        };
+        let pair = (0..cells.len() - 1)
+            .map(|i| (cells[i], cells[i + 1]))
+            .find(|&(a, b)| !touches_house(&game, a) && !touches_house(&game, b))
+            .expect("a non-house-touching empty-farmyard pair exists");
+        let (first, second) = pair;
+        game.public.players[0].farm[first].stable = true;
+        game.public.players[0].farm[second].stable = true;
+        // Put three sheep in the enhanced (first) stable through the normal
+        // AnimalMarket path. Fencing must move all of them into the new
+        // pasture and clear the extra head count.
+        acquire_into_stable(&mut game, Animal::Sheep, first);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Sheep, first);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Sheep, first);
+        assert_eq!(1 + game.public.players[0].farm[first].stable_extra, 3);
+        assert_eq!(game.public.players[0].c089_chosen_stable_cell(), Some(first));
+        // Reveal the Fencing round card and fence the first stable through
+        // the normal Fencing space (same fixture as tests/farm_animals.rs).
+        if !game.public.revealed.contains(&RoundCard::Fencing) {
+            let at = game
+                .hidden_round_deck
+                .iter()
+                .position(|&x| x == RoundCard::Fencing)
+                .unwrap();
+            let old = game.public.revealed[0];
+            game.public.revealed[0] = RoundCard::Fencing;
+            game.hidden_round_deck[at] = old;
+        }
+        game.public.players[0].supply.wood = 15;
+        seat0_action(
+            &mut game,
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![first]],
+            },
+        );
+        let p = &game.public.players[0];
+        // The enhanced stable became a pasture cell: its sheep moved to
+        // the pasture, the cell no longer carries direct stable animals,
+        // and the enhancement no longer targets it.
+        assert!(
+            p.pastures.iter().any(|past| past.quantity == 3),
+            "all three sheep move into the new pasture"
+        );
+        assert_eq!(p.animal_count(Animal::Sheep), 3, "fencing conserves every sheep");
+        assert_eq!(p.farm[first].stable_animal, None);
+        assert_eq!(p.farm[first].stable_extra, 0);
+        assert_eq!(
+            p.c089_chosen_stable_cell(),
+            Some(second),
+            "capacity 3 shifts to the remaining unfenced stable"
+        );
+        assert_eq!(p.unfenced_stable_cell_capacity(first), 1);
+        assert_eq!(p.unfenced_stable_cell_capacity(second), 3);
+        game.validate().expect("state remains valid after fencing");
+        // The shifted enhancement is live through the normal path: the
+        // second stable now holds 3 boars, and a fourth is rejected.
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Boar, second);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Boar, second);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Boar, second);
+        reopen_space(&mut game, Space::AnimalMarket);
+        assert!(try_acquire_into_stable(&mut game, Animal::Boar, second).is_err(), "fourth boar exceeds shifted capacity 3");
+        assert_eq!(1 + game.public.players[0].farm[second].stable_extra, 3);
+        game.validate().expect("state remains valid");
+    }
+
+    #[test]
+    fn c089_validate_rejects_a_fourth_animal_in_the_enhanced_stable() {
+        // validate() must count total head (1 + stable_extra) against the
+        // per-cell capacity: an enhanced stable (capacity 3) holding a
+        // fourth animal (stable_extra 3) is over capacity even though
+        // stable_extra alone (3) does not exceed the capacity.
+        let mut game = prepare_game(95);
+        play_c089(&mut game);
+        let cell = empty_farmyard_cells(&game)[0];
+        game.public.players[0].farm[cell].stable = true;
+        acquire_into_stable(&mut game, Animal::Sheep, cell);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Sheep, cell);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Sheep, cell);
+        game.validate().expect("three animals in the enhanced stable is valid");
+        // Forge the over-capacity state directly (the apply path would
+        // reject the fourth animal, so the illegal state can only be
+        // constructed by hand) and require validate() to reject it.
+        game.public.players[0].farm[cell].stable_extra = 3;
+        assert!(
+            game.validate().is_err(),
+            "validate must reject 1 + stable_extra = 4 > capacity 3"
+        );
     }
 }
