@@ -1,0 +1,37 @@
+name: D001 Debug (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  d001-test:
+    name: Run D001 integration test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Run d001_zigzag_harrow tests
+        shell: bash
+        run: |
+          set +e
+          cargo test --locked --test d001_zigzag_harrow -- --nocapture 2>&1 | tee "$RUNNER_TEMP/d001.log"
+          echo "cargo_exit=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
+      - name: Post result comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          {
+            echo "## D001 debug run (temporary workflow)"
+            echo "exit=${cargo_exit:-unknown} sha=$(git rev-parse --short HEAD)"
+            echo '```'
+            grep -E "^test .* \.\.\.|panicked|failures:|test result:|FAILED|assertion|left:|right:" "$RUNNER_TEMP/d001.log" | tail -120
+            echo '```'
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment 4623 --body-file "$RUNNER_TEMP/comment.md" || true
