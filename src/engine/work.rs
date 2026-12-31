@@ -854,6 +854,28 @@ impl Game {
         self.next_worker_or_round(None, None)
     }
 
+    /// Explicit E062 bake allocation, using the existing canonical granted
+    /// Bake Bread pipeline rather than spending all of the owner's grain.
+    /// The legacy Simple action remains a deterministic headless choice.
+    pub(super) fn declare_e062_with_baking(
+        &mut self,
+        player: usize,
+        baking: &[crate::baking_capability::BakingSourceAllocation],
+    ) -> Result<()> {
+        if !self.can_declare_e062(player) || baking.is_empty() {
+            return Err("E062 skip or bake allocation unavailable".into());
+        }
+        self.execute_granted_action(
+            player,
+            crate::turn_flow_ops::GrantedActionKind::BakeBread,
+            Some(&Detail::BakeWithSources {
+                baking: baking.to_vec(),
+            }),
+        )?;
+        self.public.card_uses.insert("E062".to_owned(), 1);
+        self.next_worker_or_round(None, None)
+    }
+
     /// E093 牽引役 (Motivator): on the owner's first work turn of each round,
     /// when every farmyard space is used and a person token is still in the
     /// general supply, the owner may place one person from supply that round
