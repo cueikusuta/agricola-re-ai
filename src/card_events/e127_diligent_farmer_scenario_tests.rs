@@ -9,13 +9,13 @@
 //! `ImmediateOnPlayKind::E127DiligentFarmerFreeRoom`: on play, when at least
 //! three scoring categories sit at their 4-point maximum (fields >= 5,
 //! grain >= 8, vegetable >= 4, sheep >= 8, boar >= 7, cattle >= 6, pastures
-//! >= 4, fenced stables >= 4), one free room is built on the farm.
+//! >= 4, fenced stables >= 4), the owner may choose a legal free room site or decline.
 
 use crate::cards::{verified_basic_card_set, CardKind, CardSet};
 use crate::engine::{Action, Detail};
 use crate::harvest::SimpleHarvestDetails;
 use crate::model::{Config, Game, Good, Space, Tile};
-use crate::pending::Transition;
+use crate::pending::{PendingKind, PendingResolution, Transition};
 
 const CARD: &str = "E127";
 
@@ -105,10 +105,10 @@ fn room_count(game: &Game, player: usize) -> usize {
         .count()
 }
 
-fn play_e127(game: &mut Game) {
+fn play_e127(game: &mut Game) -> Transition {
     game.public.active_player = 0;
-    assert_eq!(
-        game.apply_with_plans(
+    let transition = game
+        .apply_with_plans(
             Action {
                 space: Space::Lessons,
                 detail: Detail::PlayOccupation {
@@ -117,15 +117,14 @@ fn play_e127(game: &mut Game) {
             },
             None,
             None,
-            &SimpleHarvestDetails
-        ),
-        Ok(Transition::Completed),
-        "E127 must be playable as an occupation at Lessons"
-    );
+            &SimpleHarvestDetails,
+        )
+        .expect("E127 must be playable as an occupation at Lessons");
     assert!(game.public.players[0]
         .played_cards
         .iter()
         .any(|id| id == CARD));
+    transition
 }
 
 #[test]
@@ -154,19 +153,69 @@ fn e127_builds_one_free_room_when_three_categories_are_maxed() {
             "five field tiles reach the 4-point maximum"
         );
     }
-    play_e127(&mut game);
+    let Transition::Paused(offer) = play_e127(&mut game) else {
+        panic!("three maxed categories must expose a choice before building");
+    };
+    assert_eq!(room_count(&game, 0), before, "no automatic construction");
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &offer.kind
+    else {
+        panic!("expected an E127 room offer");
+    };
+    assert_eq!(source_card, CARD);
+    assert_eq!(payload["action"], "optional_free_room");
+    assert_eq!(payload["room_sites"], serde_json::json!([10]));
+    let default = offer.kind.default_resolution().expect("legal default room");
+    assert_eq!(
+        default,
+        PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "room_site": 10}),
+        },
+    );
+
+    let mut declined = game.clone();
+    assert_eq!(
+        declined.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        }),
+        Ok(Transition::Completed),
+    );
+    assert_eq!(room_count(&declined, 0), before, "a decline builds nothing");
+
+    let initial = game.public.clone();
+    assert!(game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "room_site": 99}),
+        })
+        .is_err());
+    assert_eq!(game.public, initial, "invalid site is atomic");
+    assert!(game.has_pending());
+    assert_eq!(
+        game.resolve_pending_and_resume(default),
+        Ok(Transition::Completed),
+    );
     assert_eq!(
         room_count(&game, 0),
         before + 1,
         "three maxed scoring categories grant one free room"
     );
+    assert_eq!(game.public.players[0].farm[10].tile, Tile::Room);
+    for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+        assert_eq!(
+            game.public.players[0].supply.get(good),
+            initial.players[0].supply.get(good),
+            "no construction resource is paid"
+        );
+    }
 }
 
 #[test]
 fn e127_builds_no_room_when_categories_are_below_the_maximum() {
     let mut game = game_with_e127_in_seat0_hand();
     let before = room_count(&game, 0);
-    play_e127(&mut game);
+    assert_eq!(play_e127(&mut game), Transition::Completed);
     assert_eq!(
         room_count(&game, 0),
         before,
