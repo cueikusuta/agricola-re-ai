@@ -63,12 +63,13 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   // Web work actions.
   let view = null;
   let setupSeed = null;
-  for (let seed = 1; seed <= 60 && !view; seed++) {
+  let lastTrace = "";
+  for (let seed = 1; seed <= 300 && !view; seed++) {
     let candidate = await ui.api("/api/new", {
       players: 2, seed, budget: 1, extra: false, card_set,
     });
-    if (!candidate.hand.includes("A094") || candidate.public.players[0].family !== 3) continue;
-    for (let step = 0; step < 80; step++) {
+    if (!candidate.hand.includes("A094")) continue;
+    for (let step = 0; step < 30; step++) {
       if (candidate.harvest) {
         candidate = await ui.api("/api/harvest",
           candidate.harvest.phase === "feeding" ? {feeding: feed} : {breeding: {births: []}});
@@ -80,9 +81,12 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
       const grain = me.supply.grain ?? 0;
       const hasOven = me.improvements.includes("fireplace2");
       const played = me.played_cards.includes("A094");
+      lastTrace = `seed=${seed} step=${step} round=${candidate.public.round} revealed=${candidate.public.revealed.join(",")} ` +
+        `played=${played} oven=${hasOven} clay=${clay} grain=${grain} ` +
+        `quota=${candidate.public.work_quota[0]} placed=${candidate.public.workers_placed[0]} legal=${candidate.legal.join(",")}`;
       if (played && hasOven && grain >= 1
         && candidate.legal.includes("grain_utilization")
-        && (candidate.public.workers_placed[0] ?? 3) <= 1) {
+        && candidate.public.work_quota[0] - (candidate.public.workers_placed[0] ?? 0) >= 2) {
         view = candidate;
         setupSeed = seed;
         break;
@@ -107,7 +111,7 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
       candidate = await ui.api("/api/play", action);
     }
   }
-  assert.ok(view, "a legal seed reaches A094 + oven + grain with Grain Utilization available");
+  assert.ok(view, `a legal seed reaches A094 + oven + grain with Grain Utilization available (${lastTrace})`);
   assert.ok(view.public.players[0].played_cards.includes("A094"));
   assert.ok(view.public.players[0].improvements.includes("fireplace2"));
 
