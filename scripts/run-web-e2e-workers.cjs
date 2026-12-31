@@ -25,11 +25,26 @@ function parseShard(raw) {
   return {index, total};
 }
 
+function selectedFiles() {
+  const raw = process.env.E2E_TEST_FILES;
+  if (!raw || !raw.trim()) return null;
+  const files = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  for (const file of files) {
+    if (!/^tests\/e2e\/[^/]+\.test\.cjs$/.test(file)) {
+      throw new Error(`E2E_TEST_FILES contains an unsupported path: ${file}`);
+    }
+  }
+  return files;
+}
+
 function shardFiles(mode, testShard) {
-  const files = fs.readdirSync(e2eDir)
-    .filter(name => name.endsWith(".test.cjs"))
-    .sort()
-    .map(name => path.posix.join("tests", "e2e", name));
+  const selected = selectedFiles();
+  const files = selected
+    ? [...new Set(selected)].sort()
+    : fs.readdirSync(e2eDir)
+      .filter(name => name.endsWith(".test.cjs"))
+      .sort()
+      .map(name => path.posix.join("tests", "e2e", name));
   if (mode === "shard") {
     return files.filter((_, i) => i % testShard.total === testShard.index - 1);
   }
@@ -127,9 +142,16 @@ async function startBrowserServer(playwright) {
 async function run() {
   const mode = process.env.E2E_MODE === "all" ? "all" : "shard";
   const testShard = parseShard(process.env.TEST_SHARD);
+  const allFiles = shardFiles("all", testShard);
+  if (!allFiles.length) {
+    throw new Error("no test files selected");
+  }
   const files = shardFiles(mode, testShard);
   if (!files.length) {
-    throw new Error("no test files selected");
+    process.stdout.write(
+      `e2e shard ${testShard.index}/${testShard.total} has no selected test files; skipping\n`,
+    );
+    return;
   }
 
   const requestedWorkers = Number(process.env.E2E_WORKERS)
