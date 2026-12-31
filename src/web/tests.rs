@@ -23887,7 +23887,10 @@ fn e162_real_other_seat_owner_cannot_be_answered_by_human() {
     assert_eq!(session.game.public.active_player, 0);
     assert_eq!(session.game.public.players[1].supply.food, food);
     assert_eq!(session.game.public.players[1].supply.get(good), 0);
-    assert_eq!(crate::round_boundary::entrepreneur_food(&session.game, 1), 0);
+    assert_eq!(
+        crate::round_boundary::entrepreneur_food(&session.game, 1),
+        0
+    );
     let saved = session.export_save().unwrap();
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&saved).unwrap();
