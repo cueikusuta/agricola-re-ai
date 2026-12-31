@@ -75,11 +75,12 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 ## fmt/clippy ゲート（2026-12-31 に並列化）
 `lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, format-check]` を持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
 
-`format-check`（チェック名 `rustfmt fast check`）は整形チェックだけを行う約 15〜25 秒の軽量ジョブ。2026-12-31 の 06:14〜12:14 JST（6 時間）の Rust CI では失敗 26 件のうち 11 件が lint 起因で、そのうち 9 件が整形違反だった。整形は `rustfmt & clippy` の最初のステップで 14〜23 秒で検出できたが、並列化（#4543）以降は重いテスト job が完了するまで走り続け、1 件あたり平均 14.5 job-min（9 件で 159 job-min）を無駄にしていた。`format-check` を重い job の `needs` に挟むと、整形違反の run は重い job を起動せずに落ちる。代償は正常 run の critical path +15〜25 秒（`changes` 8 秒の後に直列）と、`rustfmt` の二重実行（`lint` 側は autofix のトリガーとして現状維持）。clippy 違反（6 時間で 2 件、約 85 秒で検出）は従来どおり重い job と並走する。
+`format-check`（チェック名 `rustfmt fast check`）は整形チェックだけを行う約 10〜20 秒の軽量ジョブ（マージ後の実測は 6〜21 秒・中央値 12 秒）。2026-12-31 の 06:14〜12:14 JST（6 時間）の Rust CI では失敗 26 件のうち 11 件が lint 起因で、そのうち 9 件が整形違反だった。整形は `rustfmt & clippy` の最初のステップで 14〜23 秒で検出できたが、並列化（#4543）以降は重いテスト job が完了するまで走り続け、1 件あたり平均 14.5 job-min（9 件で 159 job-min）を無駄にしていた。`format-check` を重い job の `needs` に挟むと、整形違反の run は重い job を起動せずに落ちる。代償は正常 run の critical path +10〜20 秒（`changes` 8 秒の後に直列。マージ後の実測は 10〜20 秒）と、`rustfmt` の二重実行（`lint` 側は autofix のトリガーとして現状維持）。clippy 違反（6 時間で 2 件、約 85 秒で検出）は従来どおり重い job と並走する。
 
 - 2026-12-31 の変更前（緑の PR run 14件、2026-12-31 00:00〜00:15 UTC）: `rustfmt & clippy` の所要は中央値 87秒（clippy 単体 62〜72秒）で、`lint` 完了後に重いジョブが始まっていた。実働 critical path（changes + lint + 最長の重いジョブ + gate）は中央値 402.5秒（316〜555秒）、ジョブ合計は中央値 845.5 job-second。
 - 変更後（PR #4543、run 52869426566 attempt 2、runner queue 待ちなし）: changes 5秒の直後 7〜9秒で `lint` 84秒・unit 222秒（build 81 + run 119）・integration 1/2 259秒・2/2 176秒・benchmark 204秒が一斉に開始し、critical path は 267秒（中央値 402.5秒から約 135秒短縮）。ジョブ合計は 953 job-second で同規模（split3 構成）。
 - トレードオフ: `lint` が失敗した run は、従来は重いジョブを起動せず 40〜90秒で終わっていたが、今後は並走するテストの完了を待ってからゲートが落ちる。直近 37 PR run（2026-12-30〜31）では lint 失敗は 5件（15%）。
+- マージ後（#4612、2026-12-31 13:13:20Z〜15:35Z の PR Rust CI run 46 件）の実測: `rustfmt fast check` が失敗した 3 件（run 52973015295 / 52973604256 / 52975778905）はいずれも unit / integration / benchmark を skipped にし、同ブランチの直後の run の実測から合計 約 31.5 job-min の重いジョブが起動しなかった。成功 36 件の fast check 所要は 6〜21 秒（中央値 12 秒）で、重いジョブは完了の 2〜4 秒後に開始しており、critical path への追加は 10〜20 秒。clippy 起因の lint 失敗 2 件（52976102943 / 52976941249）は従来どおり重いジョブを並走させた。計測の詳細は [ci-after-2026-12-31.md](ci-after-2026-12-31.md)「終盤マージ分のマージ後観測」。
 - 以下は 2026-12-26〜27 時点の「先行ゲート（早期失敗）」設計の記録。
 
 - 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
@@ -554,6 +555,13 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - 注意: shard は別々の GitHub-hosted runner で走るため、runner ごとの速度差（同 run 内で ±15% 程度）が shard 合計のばらつきに残る。duration テーブルは定期的に `node scripts/update-e2e-durations.cjs --run <id>` で更新する。ファイル構成が大きく変わったときは新しい full run のログから作り直す。
 - tests: `tests/test_e2e_schedule.py`（割り当ての網羅性、重いファイルの分散、worker バランス、Full Game 補正、テーブル未設定時の round-robin 互換、worker 内パス順、レポーター、更新スクリプト）。
 
+## 2026-12-31: D002 / D003 のページ共有（#4620）
+
+- `tests/e2e/d002-dwelling-plan.test.cjs`（7 サブテスト）と `tests/e2e/d003-furrows.test.cjs`（5 サブテスト）がサブテストごとに `browser.newPage()` + `page.goto()` していたのを、ファイル内で 1 ページを共有する形にした。状態は従来どおり `load()` で読み込み、アサーション・操作・フィクスチャは不変。
+- PR の before/after（full dispatch 4 shard、run 52949241512 → 52966353845）: D002 14,960ms → **14,299ms（−4.4%）**、D003 17,558ms → **12,012ms（−31.6%）**。全テスト duration 合計 1561.3s → 1498.7s、最長 shard 189s → 153s（他ファイルのランナー速度差を含む）。
+- マージ後の実測（run 52972828555、13:26:08Z、4 shard すべて success）: D002 **13,444.98ms**、D003 **11,390.57ms**。変更前の `scripts/e2e-durations.json` 中央値は D002 14,960ms、D003 16,627ms で、D003 の約 −31%、D002 の −10% が再現した。
+- 教訓: 同一ファイル内で複数サブテストがページを作り直す E2E は、ページ共有と `load()` による状態適用だけで数割短くなる。残りのページ生成も `tests/e2e` 内で同じ形に直せる。
+
 ## 2026-12-31: duration テーブル更新と card-batch1-web のページ再利用（#4609）
 
 - 計測: 最新 main（6b9c84d10）のフル web-e2e dispatch run 52946081872 / 52947747827 / 52949241512（いずれも success）の worker ログから `node scripts/update-e2e-durations.cjs` 相当でファイル別 duration の中央値を再生成（764 → 767 ファイル、合計 1576.7s → 1475.6s）。テーブル更新のモデル予測（4 shard × 4 worker、Full Game 38s on shard 4）: 最長列 129.8s → **122.8s（−5.4%）**、worker 最大負荷 101.4s → **94.2s**、shard 別テスト合計 405/405/404/366s → 377/377/376/339s。
@@ -587,3 +595,5 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - `ci-test-unit` は cgu=16 が最も良い。cgu=4 は build が伸び run も悪化、cgu=64 は build・run とも悪い。
 - 変更: `[profile.ci-test] codegen-units = 4`、`[profile.ci-test-unit] codegen-units = 16`。opt-level と debug は不変。依存キャッシュの `shared-key` は `ci-test-deps-v2` / `ci-test-fast-deps-v2` に更新した（プロファイル変更で依存のコード生成設定が変わり、旧キャッシュとフィンガープリントが一致しないため）。
 - 最初の PR run（[52949439017](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52949439017)、依存キャッシュが新キーで cold）: integration 1/2 build 150s（lib 107.5s + bundle 2 本 32.8s + 依存 55.1s）/ run 38s、2/2 build 164s（lib 116.6s + bundle 36.2s + 依存 62.8s）/ run 47s。依存 49 クレートの再コンパイル分を含む値で、冷キャッシュでも旧構成の 164〜215s と同程度以下だった。
+- マージ後（#4608、11:28:46Z 以降）の integration 1/2 `[build-timings]`（units=31、warm）: 139.2s / 139.7s / 140.4s / 156.1s / 179.7s / 182.1s（run 52961359483 / 52958988175 / 52960029173 / 52969996310 / 52968589244 / 52965753147）。変更前の同時刻帯（cgu=32、units=31）は 119.7s と 190.5s で、runner 間の速度差が大きく、この非 paired の比較では −5〜8% を独立に確認できない。根拠は上記の paired 比較とする。
+- 依存キャッシュの `shared-key` v2 化により、マージ後最初の PR run（[52956814078](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52956814078)、11:31Z）は units=80（依存の再コンパイル込み）で integration 1/2 build 195.1s。11:47Z 以降の run は units=31 に戻った。
