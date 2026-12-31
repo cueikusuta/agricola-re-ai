@@ -99,11 +99,17 @@ fn plain_turn(game: &mut Game) {
             return;
         }
     }
-    panic!("no ordinary legal space for seat {seat} in round {}", game.public.round);
+    panic!(
+        "no ordinary legal space for seat {seat} in round {}",
+        game.public.round
+    );
 }
 
 fn work(game: &mut Game, seat: usize, space: Space, detail: Detail) {
-    assert_eq!(game.public.active_player, seat, "seat {seat} must be to move");
+    assert_eq!(
+        game.public.active_player, seat,
+        "seat {seat} must be to move"
+    );
     assert!(
         game.available_spaces().contains(&space),
         "{space:?} must be available to seat {seat} in round {}",
@@ -207,11 +213,7 @@ fn a158_vegetable_ready() -> Game {
     let seed = (1..=500)
         .find(|&seed| {
             let game = a158_dealt_game(0, seed);
-            game.hidden_round_deck
-                .iter()
-                .rev()
-                .nth(6)
-                == Some(&RoundCard::VegetableSeeds)
+            game.hidden_round_deck.iter().rev().nth(6) == Some(&RoundCard::VegetableSeeds)
         })
         .expect("a seed with an eighth-round VegetableSeeds reveal");
     let mut game = a158_dealt_game(0, seed);
@@ -309,7 +311,10 @@ fn a158_web_sheep_exchange_consumes_farm_animal() {
     session
         .resolve_decision(&json!({"decision_id": id, "a158_choice": "sheep"}))
         .expect("the sheep exchange is legal");
-    assert_eq!(session.game.public.players[0].animal_count(Animal::Sheep), 0);
+    assert_eq!(
+        session.game.public.players[0].animal_count(Animal::Sheep),
+        0
+    );
     assert_eq!(
         session.game.public.players[0].supply.get(Good::Food),
         owner_food_before + 5
@@ -367,16 +372,20 @@ fn a158_web_decline_keeps_good_and_advances_turn() {
     let transition = other_traveling_players(&mut game);
     assert!(matches!(transition, crate::pending::Transition::Paused(_)));
     let mut session = session_from_game(game);
-    let id = session.view()["decision"]["decision_id"]
-        .as_u64()
-        .unwrap();
+    let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
     let owner_food_before = session.game.public.players[0].supply.get(Good::Food);
     let grain_before = session.game.public.players[0].supply.get(Good::Grain);
     session
         .resolve_decision(&json!({"decision_id": id, "a158_choice": null}))
         .expect("declining is legal");
-    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), grain_before);
-    assert_eq!(session.game.public.players[0].supply.get(Good::Food), owner_food_before);
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before
+    );
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Food),
+        owner_food_before
+    );
     assert!(
         session.game.public.players[1].supply.get(Good::Food) > actor_food_before,
         "declining does not deny the actor's Traveling Players food"
@@ -447,15 +456,27 @@ fn a158_web_unaffordable_and_invalid_answers_are_refused() {
             .is_err(),
         "a numeric choice must be refused"
     );
-    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), grain_before);
-    assert_eq!(session.game.public.players[0].supply.get(Good::Food), food_before);
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before
+    );
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Food),
+        food_before
+    );
     assert!(session.game.has_pending(), "the real offer stays live");
 
     session
         .resolve_decision(&json!({"decision_id": id, "a158_choice": "wheat"}))
         .expect("the live offer still settles");
-    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), grain_before - 1);
-    assert_eq!(session.game.public.players[0].supply.get(Good::Food), food_before + 4);
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before - 1
+    );
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Food),
+        food_before + 4
+    );
 }
 
 /// A158-not-triggered / A158-other-space: the owner's own Traveling Players
@@ -542,7 +563,10 @@ fn a158_web_cpu_owner_default_is_separate_from_human_choice() {
         1,
         "the CPU owner declined rather than spending its grain"
     );
-    assert_eq!(session.game.public.active_player, 0, "the human's next turn opens");
+    assert_eq!(
+        session.game.public.active_player, 0,
+        "the human's next turn opens"
+    );
     assert_session_replay(&mut session);
 }
 
@@ -585,7 +609,13 @@ fn a158_web_last_worker_offer_precedes_harvest_feeding() {
     let mut game = a158_wheat_ready(166);
     // Rotate ordinary turns until a harvest round has exactly seat 1 left to
     // place, so Traveling Players is the last worker before feeding.
-    while !(game.public.workers_placed.iter().filter(|&&count| count == 0).count() == 1
+    while !(game
+        .public
+        .workers_placed
+        .iter()
+        .filter(|&&count| count == 0)
+        .count()
+        == 1
         && game.public.active_player == 1)
     {
         plain_turn(&mut game);
@@ -605,7 +635,10 @@ fn a158_web_last_worker_offer_precedes_harvest_feeding() {
     session
         .resolve_decision(&json!({"decision_id": id, "a158_choice": "wheat"}))
         .expect("the staged last-worker exchange settles");
-    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), grain_before - 1);
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before - 1
+    );
     assert_eq!(
         session.game.public.players[0].supply.get(Good::Food),
         owner_food_before + 4,

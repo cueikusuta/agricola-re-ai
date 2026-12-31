@@ -3405,7 +3405,10 @@ impl Game {
             .get("options")
             .and_then(serde_json::Value::as_array)
             .ok_or("A158 offer is missing its affordable options")?;
-        if !offered.iter().any(|option| option.as_str() == Some(choice_key)) {
+        if !offered
+            .iter()
+            .any(|option| option.as_str() == Some(choice_key))
+        {
             return Err("A158 choice was not offered".into());
         }
         let exchange =
