@@ -12518,22 +12518,23 @@ fn d051_actual_archway_major_improvement_b128_discount_accept_and_decline() {
                 card_id: "D051".into(),
             },
         ),
-        (Space::ReedBank, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "B128".into(),
+            },
+        ),
     );
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.players[0].house, House::Wood);
     // Hollow は 3人プレイで 1 粘土/回 (accumulation_for) を round1・round2 で 2 粘土供給する。
     // ClayPit を round1・round2 でさらに 2 粘土供給し、D051 の粘土2コストを支払った後の
-    // 粘土は 2 になる。B128 は Lessons アクションを使わず直接 played_cards に配置する
-    // (下の手動移動処理を参照)。Archway 使用後は ClayPit を取らずに try_cpu_candidate で
-    // ClayPit の可用性を確認するため、粘土はそのまま 2 を維持し Fireplace2 購入 (粘土2)
-    // にちょうど足りる。購入後は粘土 0 に戻る。
+    // 粘土は 2 になる。B128 は round3 の Lessons で通常プレイし、Archway 使用後は ClayPit を
+    // 取らずに try_cpu_candidate で ClayPit の可用性を確認するため、粘土はそのまま 2 を
+    // 維持し Fireplace2 購入 (粘土2) にちょうど足りる。購入後は粘土 0 に戻る。
+    // reed は B128 改築承認 (木→粘土、割引後粘土0+ reed1) に必要なため 1 を設定。
     assert_eq!(game.public.players[0].supply.clay, 2);
-    assert!(game.public.players[0].supply.reed >= 1);
-    // B128 は Lessons アクションを消費せず直接 played_cards に配置し、
-    // アクション枠を粘土確保用に温存する (round1・round2 で Hollow+ClayPit のみ)。
-    game.cards.hands[0].retain(|id| id != "B128");
-    game.public.players[0].played_cards.push("B128".to_owned());
+    game.public.players[0].supply.reed = 1;
     work(&mut game, 0, Space::Archway, Detail::None);
     work(&mut game, 1, Space::Forest, Detail::None);
     work(&mut game, 2, Space::Grove, Detail::None);
