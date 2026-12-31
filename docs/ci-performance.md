@@ -231,8 +231,8 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 - `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total`、`unit_shards`、`unit_shard_total` を `changes` の出力に書く。`unit_shards` は `split3` のとき `[1, 2]`、それ以外は `[1]` で、`test-unit` は matrix で `--partition slice:M/N` を渡す。`test`（`cargo test`）ジョブは `single` のときだけ実行し、`split`／`split3` では `test-unit` と `test-integration` が実行される。集約ジョブ `CI required` はこの排他（`cargo test` が `skipped`、分割側が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
 - 統合テストの割り当ては `cargo metadata` から `[[test]]` と `#[test]` を持つ `[[bin]]` を動的に列挙し、`--test`／`--bin` のフラグに変換する。固定のテスト名一覧は持たず、新しい `[[test]]` を追加しても取りこぼさない。`split3` では2シャードが互いに素で全対象の和になる（`--shard K/N`）ことを Python テストで検査する。`Cargo.toml` に `autotests = false` を設定しているため、`tests/*.rs` は [build.rs](../build.rs) の `STANDALONE_TESTS` か `[[test]]` 登録のどちらかで必ず実行対象になる。単独 target にする場合は `STANDALONE_TESTS` と `[[test]]` の両方を同時に更新する。
-- キャッシュは依存クレートだけを保存する（`cache-workspace-crates: false`）。単一実行と統合シャードは `ci-test-deps-v1`、`--lib` は `ci-test-fast-deps-v1` を使う。ワークスペース成果物を保存しないため、PR ごとのキャッシュ容量は依存分だけになる。
-- プロファイルは用途で分ける。`--lib`（テスト本体が小さく、ビルド時間が支配的）だけ `ci-test-unit`（`opt-level=0` / `codegen-units=64`）を使い、統合テストは `ci-test`（`opt-level=1`）のままにする。統合テストを `opt-level=0` にすると PUCT・リプレイ系の実行が5〜9倍遅くなった計測があり（ci.yml の該当コメント）、ビルド短縮を打ち消すため。
+- キャッシュは依存クレートだけを保存する（`cache-workspace-crates: false`）。単一実行と統合シャードは `ci-test-deps-v2`、`--lib` は `ci-test-fast-deps-v2` を使う。ワークスペース成果物を保存しないため、PR ごとのキャッシュ容量は依存分だけになる。
+- プロファイルは用途で分ける。`--lib`（テスト本体が小さく、ビルド時間が支配的）だけ `ci-test-unit`（`opt-level=0` / `codegen-units=16`）を使い、統合テストは `ci-test`（`opt-level=1` / `codegen-units=4`）のままにする。統合テストを `opt-level=0` にすると PUCT・リプレイ系の実行が5〜9倍遅くなった計測があり（ci.yml の該当コメント）、ビルド短縮を打ち消すため。codegen-units は 2026-12-31 の sweep で決めた（下記）。
 - 実行時間の実測値とジョブ別の所要時間は PR と Actions のログで確認する。この表は判定条件の説明であり、目標時間の達成を意味しない。
 
 ## 実行時間
@@ -557,3 +557,30 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - 変更（`tests/e2e` と duration データのみ）: `card-batch1-web.test.cjs` は 16 サブテストがそれぞれ `browser.newPage()` + `page.goto()` でページを作っていたため、1 ファイル内で 1 ページを共有し、サブテスト開始時の `reload()` で状態を適用する形に変更した。アサーション・API/UI 操作・検証内容は不変。
 - 結果: before run 52946081872 → after run 52950665819（fe34039e2、4 shard すべて success）で、card-batch1-web の test duration は 20205ms → **9825ms（−51%、−10.4s）**。全テスト duration 合計は 1502.4s → 1502.3s で、他ファイルの run 間変動（B145 48s → 59s など）に埋もれた。同一 runner 上の worker 偏り（最遅 ÷ 平均）は before 1.05 / 1.06 / 1.03 / 1.04、after 1.07 / 1.04 / 1.06 / 1.02。shard 間の wall 差（after 97 / 124 / 104 / 90s）は runner 速度差が支配的。
 - 教訓: shard 間の偏りは個別シードの固定割り当てでは制御できず、実測 duration テーブルが効くのは worker 内の偏りとファイル単体の占有。duration テーブルはファイル構成の変更やページ再利用の最適化後、3 run の中央値で再生成する。card-batch1-web のように `newPage()` + `goto()` をサブテストごとに繰り返すテストはページ再利用だけで約半分になる。
+
+## 2026-12-31: ci-test / ci-test-unit の codegen-units を 4 / 16 に見直し（AGRI-136 以降の続き）
+
+Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレート + テストバンドル 4 本）。2026-12-31 の PR run（例: [52943976896](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52943976896)）の `[build-timings]` は wall 215.1s で、lib 139.7s、tests_bundle 4 本の合計 199.3s（lib 完了後の tail 約 55s、4 並列）、standalone 39.9s、bins 27.0s。依存キャッシュはヒット（48MB、`cache-workspace-crates: false`）で、ワークスペースクレート 1 つと各テストクレートだけが毎回コンパイルされる。
+
+4 vCPU ランナーに対して codegen-units 32/64 は分割過多と見込み、codegen-units だけを振る sweep を 2 回実施した（workflow_dispatch、[52946439890](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52946439890) / [52947832038](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52947832038)、各バリアントを別ランナーで並列実行、`CARGO_PROFILE_CI_TEST_CODEGEN_UNITS` 等で上書き、フルセットを build → run）。
+
+| profile | codegen-units | build | test run |
+| --- | ---: | ---: | ---: |
+| ci-test（integration フルセット） | 2 | 147s | 49s |
+| ci-test | 4 | 148〜158s | 57〜59s |
+| ci-test | 6 | 183s | 77s |
+| ci-test | 8 | 181〜200s | 62〜92s |
+| ci-test | 16 | 168s | 71s |
+| ci-test | 32（変更前） | 220s | 92s |
+| ci-test-unit（`--lib`） | 4 | 99s | 157s |
+| ci-test-unit | 8 | 74〜78s | 115s |
+| ci-test-unit | 16 | 68〜82s | 112〜119s |
+| ci-test-unit | 32 | 80〜81s | 119s |
+| ci-test-unit | 64（変更前） | 99s | 204s |
+
+- `ci-test` は cgu=4 で lib 112.5s / bundles 合計 116.2s（cgu=32 は lib 149.8s / bundles 207.5s）。ライブラリとテストクレートの両方が速くなり、テスト実行も短縮した。cgu=2 は build は最速だが run がさらに伸びる余裕を見て 4 を採用（同一 run 内で cgu=4 と差がない範囲）。
+- 同一ランナーでの paired 比較（run [52952070640](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52952070640)、各バリアントで target ディレクトリを分け依存も含めて build、順序を入れ替えた 2 ジョブ）: 32→4 の順で cgu=32 build 223s / run 79s → cgu=4 build 205s / run 79s（−18s）、4→32 の順で cgu=4 build 234s / run 101s → cgu=32 build 247s / run 102s（−13s）。run 時間はほぼ同等で、同じランナー内では build が 13〜18s 短縮した。
+- runner 間の速度差（±15〜30%）が大きいため、並列 sweep の差は大きめに出る。同一ランナーの paired 比較で確認できた確実な改善幅は build −13〜−18s（−5〜8%）で、critical path への寄与も同程度と見積もる。
+- `ci-test-unit` は cgu=16 が最も良い。cgu=4 は build が伸び run も悪化、cgu=64 は build・run とも悪い。
+- 変更: `[profile.ci-test] codegen-units = 4`、`[profile.ci-test-unit] codegen-units = 16`。opt-level と debug は不変。依存キャッシュの `shared-key` は `ci-test-deps-v2` / `ci-test-fast-deps-v2` に更新した（プロファイル変更で依存のコード生成設定が変わり、旧キャッシュとフィンガープリントが一致しないため）。
+- 最初の PR run（[52949439017](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52949439017)、依存キャッシュが新キーで cold）: integration 1/2 build 150s（lib 107.5s + bundle 2 本 32.8s + 依存 55.1s）/ run 38s、2/2 build 164s（lib 116.6s + bundle 36.2s + 依存 62.8s）/ run 47s。依存 49 クレートの再コンパイル分を含む値で、冷キャッシュでも旧構成の 164〜215s と同程度以下だった。
