@@ -154,15 +154,19 @@ async function loadSave(page, saveText) {
 test("C151: 4-player Web grants Sow after another seat's Grain Utilization, human sows via UI, save/replay", {
   timeout: 300000,
 }, async t => {
+  let step = "openBrowser";
+  try {
   const {page, errors} = await openBrowser(t, {deferLoad: true});
   const ui = client(page);
   const cardSet = c151CardSet();
+  step = "probeSeed";
   let found = null;
   for (let seed = 1; seed <= 80 && !found; seed++) {
     found = await probeSeed(ui.api, seed, cardSet);
   }
   assert.ok(found, "a deterministic 4-player seed must produce a CPU Grain Utilization use after C151 is played");
 
+  step = "replayPrefix";
   const {seed, actions} = found;
   const trigger = actions[actions.length - 1];
   const prefix = actions.slice(0, -1);
@@ -182,6 +186,7 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
   assert.equal(c151Grants(view), 0,
     "no C151 Sow was granted before another seat's Grain Utilization");
 
+  step = "uiTrigger";
   await ui.reload();
   await ui.openSpace(trigger.space);
   const played = await ui.uiPost("/api/play", () => page.locator("#confirm").click());
@@ -206,6 +211,7 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
 
   // Preview and commit must agree on illegal Sow input (no planting, room
   // cell, crop not in supply, out-of-range cell).
+  step = "negativePreviewAndCommit";
   const badPlantings = [
     [],
     [{cell: 0, crop: "grain", extra: false}],
@@ -224,6 +230,7 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
   assert.equal(badDecision.ok, false, "no foreign decision can answer C151's grant");
 
   // Canonical save -> reload -> replay preserves the granted Sow and state.
+  step = "saveReloadBefore";
   const savedBefore = await ui.api("/api/save", {});
   assert.equal(typeof savedBefore.save_text, "string");
   const parsedBefore = JSON.parse(savedBefore.save_text);
@@ -234,6 +241,7 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
   assert.equal(c151Grants(loadedBefore), 1);
 
   // Human uses the canonical Web UI to choose the field and crop.
+  step = "uiGrantedSow";
   await ui.reload();
   await page.locator("#free").click();
   await page.locator("#grantedSowSubmit").waitFor({state: "visible"});
@@ -274,6 +282,7 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
 
   // Save -> reload -> fresh event replay from the same seed must converge to
   // the exact same public state (including the canonical integrity hash).
+  step = "saveReloadAndReplayAfter";
   const savedAfter = await ui.api("/api/save", {});
   const parsedAfter = JSON.parse(savedAfter.save_text);
   assert.ok(parsedAfter.game.log.integrity_hash);
@@ -294,6 +303,7 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
     "fresh canonical replay from the seed matches the saved/reloaded state");
 
   // Restore the authoritative saved state and continue the ordinary turn.
+  step = "continuedTurn";
   await loadSave(page, savedAfter.save_text);
   const nextSpace = ["day_laborer", "fishing", "forest", "clay_pit"]
     .find(id => afterSow.legal.includes(id));
@@ -302,4 +312,9 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
   while (continued.harvest) continued = await finishHarvestApi(ui.api, continued);
   assert.equal(continued.public.finished, false, "the 4-player match continues normally");
   assert.deepEqual(errors, []);
+  } catch (error) {
+    console.log("::error::C151 E2E failed at step=" + step
+      + " :: " + String(error && error.message || error).slice(0, 600));
+    throw error;
+  }
 });
