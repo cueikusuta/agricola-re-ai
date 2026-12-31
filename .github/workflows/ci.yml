@@ -158,6 +158,33 @@ jobs:
           CI_ALLOW_SPLIT3_BUILD: ${{ vars.CI_ALLOW_SPLIT3_BUILD || 'true' }}
         run: python3 scripts/ci_adaptive_shards.py plan-build
 
+  # Cheap formatting gate ahead of the heavy test jobs. A formatting violation
+  # stops the run after a ~15 s check instead of letting the unit/integration/
+  # benchmark jobs (12-18 runner minutes) run to completion alongside `lint`.
+  # That waste reappeared when the heavy jobs were decoupled from `lint`
+  # (2026-12-31, PR #4543): 9 of 11 lint failures in the six hours to 11:14Z
+  # were formatting-only and burned 159 heavy-minutes. Clippy stays in `lint`
+  # in parallel with the tests, and `rustfmt-autofix` still triggers from the
+  # `lint` failure exactly as before.
+  format-check:
+    name: rustfmt fast check
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Check Rust formatting
+        if: ${{ needs.changes.outputs.rust == 'true' }}
+        shell: bash
+        run: |
+          set +e
+          cargo fmt --all -- --check 2>&1 | tee "$RUNNER_TEMP/rustfmt.log"
+          fmt_status=${PIPESTATUS[0]}
+          if (( fmt_status != 0 )); then
+            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); truncated=len(text)>20000; text=(text[:20000] + (' ... truncated' if truncated else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=rustfmt diff::' + text)" "$RUNNER_TEMP/rustfmt.log"
+          fi
+          exit "$fmt_status"
+
   lint:
     name: rustfmt & clippy
     needs: changes
@@ -226,13 +253,13 @@ jobs:
     secrets: inherit
 
   # Heavy jobs (test, test-unit, test-integration, benchmark) start as soon as
-  # `changes` finishes and run in parallel with `lint` (rustfmt & clippy), so
-  # the lint job's ~80s is no longer added to the critical path of every run.
-  # `CI required` still requires lint success, so a formatting or clippy
-  # failure keeps failing the run exactly as before.
+  # `changes` and the short `format-check` gate finish and run in parallel with
+  # `lint` (rustfmt & clippy), so the lint job's ~80s clippy is not added to
+  # the critical path of every run. `CI required` still requires lint success,
+  # so a formatting or clippy failure keeps failing the run exactly as before.
   test:
     name: cargo test
-    needs: [changes]
+    needs: [changes, format-check]
     if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
@@ -296,7 +323,7 @@ jobs:
 
   test-unit:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
-    needs: [changes]
+    needs: [changes, format-check]
     if: ${{ needs.changes.outputs.rust == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
@@ -351,7 +378,7 @@ jobs:
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
-    needs: [changes]
+    needs: [changes, format-check]
     if: ${{ needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
@@ -416,7 +443,7 @@ jobs:
 
   benchmark:
     name: M1/M2/M7 seeded performance
-    needs: [changes]
+    needs: [changes, format-check]
     if: ${{ needs.changes.outputs.runtime == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
