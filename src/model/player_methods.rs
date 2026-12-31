@@ -1315,7 +1315,7 @@ impl Player {
         }
         let occupied =
             u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
-        self.unfenced_stable_capacity().saturating_sub(occupied)
+        self.unfenced_stable_cell_capacity(cell).saturating_sub(occupied)
     }
     /// House one animal without treating the placement as an acquisition.
     /// Initial stock gains and newborns share physical capacity, not receipts.
