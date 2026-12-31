@@ -550,3 +550,10 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
   - 同一 runner 上の worker 偏り（最遅 worker ÷ 平均 worker、shard ごと）: before 1.12 / 1.12 / 1.31 / 1.20 → after **1.02 / 1.05 / 1.02 / 1.05**。
 - 注意: shard は別々の GitHub-hosted runner で走るため、runner ごとの速度差（同 run 内で ±15% 程度）が shard 合計のばらつきに残る。duration テーブルは定期的に `node scripts/update-e2e-durations.cjs --run <id>` で更新する。ファイル構成が大きく変わったときは新しい full run のログから作り直す。
 - tests: `tests/test_e2e_schedule.py`（割り当ての網羅性、重いファイルの分散、worker バランス、Full Game 補正、テーブル未設定時の round-robin 互換、worker 内パス順、レポーター、更新スクリプト）。
+
+## 2026-12-31: duration テーブル更新と card-batch1-web のページ再利用（#4609）
+
+- 計測: 最新 main（6b9c84d10）のフル web-e2e dispatch run 52946081872 / 52947747827 / 52949241512（いずれも success）の worker ログから `node scripts/update-e2e-durations.cjs` 相当でファイル別 duration の中央値を再生成（764 → 767 ファイル、合計 1576.7s → 1475.6s）。テーブル更新のモデル予測（4 shard × 4 worker、Full Game 38s on shard 4）: 最長列 129.8s → **122.8s（−5.4%）**、worker 最大負荷 101.4s → **94.2s**、shard 別テスト合計 405/405/404/366s → 377/377/376/339s。
+- 変更（`tests/e2e` と duration データのみ）: `card-batch1-web.test.cjs` は 16 サブテストがそれぞれ `browser.newPage()` + `page.goto()` でページを作っていたため、1 ファイル内で 1 ページを共有し、サブテスト開始時の `reload()` で状態を適用する形に変更した。アサーション・API/UI 操作・検証内容は不変。
+- 結果: before run 52946081872 → after run 52950665819（fe34039e2、4 shard すべて success）で、card-batch1-web の test duration は 20205ms → **9825ms（−51%、−10.4s）**。全テスト duration 合計は 1502.4s → 1502.3s で、他ファイルの run 間変動（B145 48s → 59s など）に埋もれた。同一 runner 上の worker 偏り（最遅 ÷ 平均）は before 1.05 / 1.06 / 1.03 / 1.04、after 1.07 / 1.04 / 1.06 / 1.02。shard 間の wall 差（after 97 / 124 / 104 / 90s）は runner 速度差が支配的。
+- 教訓: shard 間の偏りは個別シードの固定割り当てでは制御できず、実測 duration テーブルが効くのは worker 内の偏りとファイル単体の占有。duration テーブルはファイル構成の変更やページ再利用の最適化後、3 run の中央値で再生成する。card-batch1-web のように `newPage()` + `goto()` をサブテストごとに繰り返すテストはページ再利用だけで約半分になる。
