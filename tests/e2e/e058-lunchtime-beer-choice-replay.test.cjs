@@ -1,7 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {FEED, playMinor, playOccupation, richOccupation, start} =
+const {FEED} = require("./support/verify-batch7.cjs");
+const {playMinor, playOccupation, richOccupation, start} =
   require("./support/verify-batch25.cjs");
 const {BASE, loadSaveText} = require("./support/verify-batch2.cjs");
 const CARD="E058", SETUP="E2E_SETUP_E058_TRUE";
@@ -43,11 +44,14 @@ async function ready(ctx){
     }
     const occ=[SETUP,"C098"].find(id=>v.hand.includes(id)&&!p.played_cards.includes(id));
     if(occ&&v.legal.includes("lessons")){v=await playOccupation(ctx,occ);continue;}
-    if(v.hand.includes(CARD)&&v.legal.includes("meeting_place")){v=await playMinor(ctx,CARD,"meeting_place");continue;}
+    if(v.hand.includes(CARD)){
+      const space=["meeting_place","major_improvement"].find(id=>v.legal.includes(id));
+      if(space){v=await playMinor(ctx,CARD,space);continue;}
+    }
     if(!field(p)&&v.legal.includes("farmland")){
       v=await ctx.api("/api/play",{space:"farmland",detail:{Plow:{cell:14}}});continue;
     }
-    if(field(p)?.remaining===0&&p.supply.grain>0&&v.legal.includes("grain_utilization")&&
+    if(field(p)&&(!field(p).crop||field(p).remaining===0)&&p.supply.grain>0&&v.legal.includes("grain_utilization")&&
         v.public.workers_placed[0]+1<v.public.work_quota[0]){
       v=await ctx.api("/api/play",{space:"grain_utilization",detail:{Sow:{plantings:[{cell:14,crop:"grain",extra:false}],bake:0}}});continue;
     }
