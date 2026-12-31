@@ -9947,11 +9947,13 @@ impl Session {
                 if !stage.b165_fields.is_empty() {
                     view["b165_fields"] = json!(stage.b165_fields);
                 }
-                if phase == "breeding" && stage.staged.pending().is_some_and(|pending| {
-                    matches!(&pending.continuation,
+                if phase == "breeding"
+                    && stage.staged.pending().is_some_and(|pending| {
+                        matches!(&pending.continuation,
                         crate::pending::Continuation::HarvestReplan(replan)
                         if replan.e058_skips_breeding(0))
-                }) {
+                    })
+                {
                     view["e058_skipped"] = json!(true);
                 }
                 view
@@ -13133,10 +13135,9 @@ impl Session {
                         || action.plays_minor_card("E073")
                         || action.plays_minor_card("E058")))
                     || action.pre_field_owner(&next.game).is_some_and(|owner| {
-                        owner
-                            .played_cards
-                            .iter()
-                            .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073" | "E110" | "E058"))
+                        owner.played_cards.iter().any(|id| {
+                            matches!(id.as_str(), "C054" | "C063" | "E073" | "E110" | "E058")
+                        })
                     });
                 if field_bonus_offer && pre_field_plan_cards {
                     if let Some(staged) = next.replay_final_work_to_card_offer_with_feeding(
