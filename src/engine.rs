@@ -1634,6 +1634,7 @@ impl Game {
         &mut self,
         player: usize,
         card_id: &str,
+        play_space: Option<Space>,
     ) -> Result<()> {
         let Some(card) = self.card_set.definition(card_id).cloned() else {
             return Ok(());
@@ -1709,6 +1710,7 @@ impl Game {
                         .map(Some)
                 }
                 Some(_) => None,
+                None if play_space == Some(Space::MeetingPlace) => None,
                 None => Some(None),
             };
             if let Some(from_space) = offer_from_space {
