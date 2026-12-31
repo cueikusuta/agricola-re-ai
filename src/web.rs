@@ -1342,7 +1342,11 @@ fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
                 )
             } else if count.is_some() {
                 (
-                    format!("{id}（選択肢{}）", option + 1),
+                    match (id.as_str(), option) {
+                        ("E052", 0) => "E052（葦1＋木1）".to_owned(),
+                        ("E052", 1) => "E052（葦1＋粘土1）".to_owned(),
+                        _ => format!("{id}（選択肢{}）", option + 1),
+                    },
                     Detail::PlayMinorChoice {
                         card_id: id.clone(),
                         option,

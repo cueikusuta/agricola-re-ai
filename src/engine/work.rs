@@ -3321,7 +3321,7 @@ impl Game {
                     Detail::GrowWithMinor { card_id }
                         if matches!(
                             card_id.as_str(),
-                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006"
+                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006" | "E052"
                         ) =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
@@ -3330,7 +3330,7 @@ impl Game {
                     Detail::PlayMinorChoice { card_id, option }
                         if matches!(
                             card_id.as_str(),
-                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006"
+                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006" | "E052"
                         ) =>
                     {
                         Some((card_id, Some(*option), None))
