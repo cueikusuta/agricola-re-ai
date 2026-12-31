@@ -2185,10 +2185,7 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_a150_stagehand(choice, space);
     }
-    if game
-        .pending()
-        .is_some_and(|p| a150_fences_pending(p, 0))
-    {
+    if game.pending().is_some_and(|p| a150_fences_pending(p, 0)) {
         return game.preview_resume_a150_fences(choice, space);
     }
     if game.pending().is_some_and(|p| {
@@ -5179,7 +5176,10 @@ fn a150_answer(
     let choice = input["choice"]
         .as_str()
         .ok_or("柵建設・厩建設・部屋建設のいずれか1つか、辞退を選んでください。")?;
-    if !matches!(choice, "fencing" | "build_stables" | "build_rooms" | "decline") {
+    if !matches!(
+        choice,
+        "fencing" | "build_stables" | "build_rooms" | "decline"
+    ) {
         return Err("柵建設・厩建設・部屋建設のいずれか1つか、辞退を選んでください。".into());
     }
     Ok(PendingResolution::Custom {
@@ -5914,7 +5914,8 @@ impl Session {
             )?,
             Some("a150_stagehand") => a150_answer(
                 input,
-                game.pending().ok_or("舞台の裏方（A150）の選択がありません。")?,
+                game.pending()
+                    .ok_or("舞台の裏方（A150）の選択がありません。")?,
                 *id,
             )?,
             Some("a150_fences") => a150_fences_answer(input, *id)?,
@@ -7563,8 +7564,7 @@ fn finish_web_followups_with_breeding_choice(
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
             || (pending.player == 0
-                && (pending.a150_stagehand_offer().is_some()
-                    || pending.is_a150_stagehand_child()))
+                && (pending.a150_stagehand_offer().is_some() || pending.is_a150_stagehand_child()))
             || (pending.player == 0
                 && matches!(
                     &pending.kind,
@@ -16545,12 +16545,8 @@ impl Session {
             // gate below, exactly like the branch choice above.
             let answer = match &pending.kind {
                 PendingKind::BuildStable { .. } => build_stable_answer(input, pending)?,
-                PendingKind::BuildRooms { .. } => {
-                    a150_rooms_answer(input, pending, pending.id)?
-                }
-                PendingKind::GrantedAction { .. } => {
-                    a150_fences_answer(input, pending.id)?
-                }
+                PendingKind::BuildRooms { .. } => a150_rooms_answer(input, pending, pending.id)?,
+                PendingKind::GrantedAction { .. } => a150_fences_answer(input, pending.id)?,
                 _ => return Err("現在の舞台の裏方（A150）の選択ではありません。".into()),
             };
             let mut next = self.clone();

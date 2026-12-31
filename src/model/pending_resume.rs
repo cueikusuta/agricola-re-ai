@@ -3526,14 +3526,11 @@ impl Game {
         let round = self.public.round;
         let (kind, context) = {
             let owner = &self.public.players[owner_seat];
-            let performable_now: Vec<String> = a150_performable_options(
-                owner,
-                self.card_set.card_set(),
-                round,
-            )
-            .iter()
-            .map(|option| (*option).to_owned())
-            .collect();
+            let performable_now: Vec<String> =
+                a150_performable_options(owner, self.card_set.card_set(), round)
+                    .iter()
+                    .map(|option| (*option).to_owned())
+                    .collect();
             if !performable_now.iter().any(|option| option == choice) {
                 return Err("A150 chosen branch is not currently performable".into());
             }
@@ -3585,9 +3582,7 @@ impl Game {
             (kind, context)
         };
         let id = self.next_decision_id;
-        self.next_decision_id = id
-            .checked_add(1)
-            .ok_or("decision ID overflow")?;
+        self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
         let mut child = PendingDecision::new(id, owner_seat, kind, String::new(), context);
         child.continuation = pending.continuation.clone();
         child.state_hash_before = self.state_hash();

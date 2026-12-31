@@ -248,10 +248,7 @@ pub fn a150_on_other_traveling_players(
 /// Legal Build Stables sites for A150's owner under the ordinary action
 /// rules (empty or pasture cells within the 4-stable budget).
 pub fn a150_stable_sites(owner: &Player) -> Vec<usize> {
-    crate::engine::free_stable_site_candidates(
-        owner,
-        crate::cards::StablePlacementScope::AnySite,
-    )
+    crate::engine::free_stable_site_candidates(owner, crate::cards::StablePlacementScope::AnySite)
 }
 
 /// The printed A150 branches the owner can actually perform right now, in
@@ -268,7 +265,10 @@ pub fn a150_performable_options(
     round: u8,
 ) -> Vec<&'static str> {
     let mut options = Vec::new();
-    if !crate::model::Game::fence_hints_for_payer(owner).proposals.is_empty() {
+    if !crate::model::Game::fence_hints_for_payer(owner)
+        .proposals
+        .is_empty()
+    {
         options.push("fencing");
     }
     if owner.supply.get(Good::Wood) >= 2 && !a150_stable_sites(owner).is_empty() {
@@ -305,11 +305,7 @@ pub fn a150_resolve_fences(
             Detail::FenceDetailed {
                 pastures,
                 occupancy,
-            } => (
-                pastures,
-                Some(occupancy.as_slice()),
-                Some(plan),
-            ),
+            } => (pastures, Some(occupancy.as_slice()), Some(plan)),
             _ => return Err("A150 resolution must be a Build Fences detail".into()),
         },
         _ => return Err("A150 resolution must be a Build Fences detail".into()),

@@ -22800,8 +22800,12 @@ fn a150_web_first_five(game: &mut Game) {
         .played_cards
         .iter()
         .any(|id| id == "A150"));
-    game.public.players[0].supply.set(crate::model::Good::Wood, 10);
-    game.public.players[0].supply.set(crate::model::Good::Reed, 5);
+    game.public.players[0]
+        .supply
+        .set(crate::model::Good::Wood, 10);
+    game.public.players[0]
+        .supply
+        .set(crate::model::Good::Reed, 5);
 }
 
 #[test]
@@ -22822,11 +22826,14 @@ fn a150_web_real_rival_owner_choice_and_native_save() {
     assert_eq!(view["type"], "a150_stagehand");
     assert_eq!(view["actor"], 1);
     for branch in ["fencing", "build_stables", "build_rooms"] {
-        assert!(view["options"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|option| option == branch), "the {branch} branch is offered");
+        assert!(
+            view["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|option| option == branch),
+            "the {branch} branch is offered"
+        );
     }
     let saved = session.export_save().unwrap();
     let mut restored = Session::new(session.game.config.clone()).unwrap();
@@ -22943,7 +22950,9 @@ fn a150_web_real_rival_owner_choice_and_native_save() {
     assert_eq!(view["source_card"], "A150");
     let child_id = view["decision_id"].as_u64().unwrap();
     branch
-        .resolve_decision(&json!({"decision_id":child_id,"detail":{"Fence":{"pastures":proposal.pastures}}}))
+        .resolve_decision(
+            &json!({"decision_id":child_id,"detail":{"Fence":{"pastures":proposal.pastures}}}),
+        )
         .unwrap();
     assert!(!branch.game.public.players[0].fences.is_empty());
     assert_eq!(

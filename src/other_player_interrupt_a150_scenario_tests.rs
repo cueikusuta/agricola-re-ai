@@ -395,10 +395,15 @@ fn a150_live_actor_uses_traveling_players(
 #[test]
 fn a150_is_dealt_into_the_four_player_pool_only() {
     use crate::cards::card_set_for_game;
-    assert!(a150().id == "A150", "the printed definition stays registered");
+    assert!(
+        a150().id == "A150",
+        "the printed definition stays registered"
+    );
     for players in 2usize..=4 {
         assert_eq!(
-            card_set_for_game(players, true).definition("A150").is_some(),
+            card_set_for_game(players, true)
+                .definition("A150")
+                .is_some(),
             players == 4,
             "A150 deal eligibility at {players} players (small theater is 4-player only)"
         );
@@ -455,9 +460,20 @@ fn a150_live_decline_changes_nothing_and_resumes_the_actor() {
         game.public.players[0].supply.get(Good::Food),
     );
     assert_eq!(owner_after, owner_before, "decline pays nothing");
-    assert_eq!(stable_count(&game.public.players[0]), 0, "decline builds no stable");
-    assert_eq!(room_count(&game.public.players[0]), 2, "decline builds no room");
-    assert!(game.public.players[0].fences.is_empty(), "decline builds no fences");
+    assert_eq!(
+        stable_count(&game.public.players[0]),
+        0,
+        "decline builds no stable"
+    );
+    assert_eq!(
+        room_count(&game.public.players[0]),
+        2,
+        "decline builds no room"
+    );
+    assert!(
+        game.public.players[0].fences.is_empty(),
+        "decline builds no fences"
+    );
 }
 
 #[test]
@@ -466,7 +482,10 @@ fn a150_live_stable_branch_pays_two_wood_through_the_ordinary_decision() {
 
     let mut game = a150_live_game();
     let transition = a150_live_actor_uses_traveling_players(&mut game, 10, 0);
-    assert!(matches!(transition, Transition::Paused(_)), "the A150 offer opens");
+    assert!(
+        matches!(transition, Transition::Paused(_)),
+        "the A150 offer opens"
+    );
 
     let transition = game
         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -487,7 +506,10 @@ fn a150_live_stable_branch_pays_two_wood_through_the_ordinary_decision() {
         panic!("expected a BuildStable decision, got {:?}", child.kind);
     };
     assert_eq!(source_card, "A150");
-    assert_eq!(*wood_cost, 2, "the printed option is the normal stable price");
+    assert_eq!(
+        *wood_cost, 2,
+        "the printed option is the normal stable price"
+    );
     let target = valid_sites[0];
 
     let transition = game
@@ -504,7 +526,10 @@ fn a150_live_stable_branch_pays_two_wood_through_the_ordinary_decision() {
         8,
         "exactly 2 wood was paid"
     );
-    assert!(game.public.players[0].farm[target].stable, "the stable stands at the chosen cell");
+    assert!(
+        game.public.players[0].farm[target].stable,
+        "the stable stands at the chosen cell"
+    );
     assert_eq!(stable_count(&game.public.players[0]), 1);
 }
 
@@ -514,10 +539,12 @@ fn a150_live_room_branch_builds_at_the_ordinary_room_price() {
 
     let mut game = a150_live_game();
     let transition = a150_live_actor_uses_traveling_players(&mut game, 10, 5);
-    assert!(matches!(transition, Transition::Paused(_)), "the A150 offer opens");
-    let quote =
-        crate::engine::room_quote(&game.public.players[0], 0, game.card_set.card_set())
-            .expect("the owner can quote a room");
+    assert!(
+        matches!(transition, Transition::Paused(_)),
+        "the A150 offer opens"
+    );
+    let quote = crate::engine::room_quote(&game.public.players[0], 0, game.card_set.card_set())
+        .expect("the owner can quote a room");
     let quote = serde_json::to_value(quote).expect("the room quote serializes");
     assert_eq!(
         quote["ordinary"], true,
@@ -543,7 +570,10 @@ fn a150_live_room_branch_builds_at_the_ordinary_room_price() {
         panic!("expected a BuildRooms decision, got {:?}", child.kind);
     };
     assert_eq!(source_card, "A150");
-    assert_eq!(*reed_discount_per_room, 0, "no reed discount on the printed option");
+    assert_eq!(
+        *reed_discount_per_room, 0,
+        "no reed discount on the printed option"
+    );
     let target = valid_sites[0];
 
     let transition = game
@@ -555,7 +585,11 @@ fn a150_live_room_branch_builds_at_the_ordinary_room_price() {
         matches!(transition, Transition::Completed),
         "the actor's chain completes after the room, got {transition:?}"
     );
-    assert_eq!(room_count(&game.public.players[0]), 3, "exactly one room was built");
+    assert_eq!(
+        room_count(&game.public.players[0]),
+        3,
+        "exactly one room was built"
+    );
     assert_eq!(
         game.public.players[0].farm[target].tile,
         Tile::Room,
@@ -585,9 +619,15 @@ fn a150_live_fencing_branch_builds_through_the_ordinary_builder() {
 
     let mut game = a150_live_game();
     let transition = a150_live_actor_uses_traveling_players(&mut game, 10, 0);
-    assert!(matches!(transition, Transition::Paused(_)), "the A150 offer opens");
+    assert!(
+        matches!(transition, Transition::Paused(_)),
+        "the A150 offer opens"
+    );
     let hints = crate::model::Game::fence_hints_for_payer(&game.public.players[0]);
-    assert!(!hints.proposals.is_empty(), "a fence proposal exists with 10 wood");
+    assert!(
+        !hints.proposals.is_empty(),
+        "a fence proposal exists with 10 wood"
+    );
     let proposal = hints
         .proposals
         .iter()
@@ -627,7 +667,10 @@ fn a150_live_fencing_branch_builds_through_the_ordinary_builder() {
     let owner = &game.public.players[0];
     assert!(!owner.fences.is_empty(), "the pasture fences were built");
     assert!(
-        owner.farm.iter().any(|cell| matches!(cell.tile, Tile::Pasture { .. })),
+        owner
+            .farm
+            .iter()
+            .any(|cell| matches!(cell.tile, Tile::Pasture { .. })),
         "a pasture tile appeared"
     );
     assert_eq!(
@@ -683,10 +726,9 @@ fn a150_live_rejects_an_unoffered_branch_and_keeps_the_offer() {
     let Transition::Paused(decision) = transition else {
         panic!("expected the A150 offer, got {transition:?}");
     };
-    let options: Vec<String> = serde_json::from_value(
-        decision.a150_stagehand_offer().unwrap()["options"].clone(),
-    )
-    .expect("offered options");
+    let options: Vec<String> =
+        serde_json::from_value(decision.a150_stagehand_offer().unwrap()["options"].clone())
+            .expect("offered options");
     assert!(
         !options.iter().any(|option| option == "build_rooms"),
         "the room branch is not performable with wood 2 / reed 0, got {options:?}"
