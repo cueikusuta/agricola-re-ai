@@ -97,9 +97,12 @@ test("E091: food shortage and double Joinery use reject the plow", {timeout: 360
     definitions: {[poor]: setupOccupation(poor, {wood: 10, stone: 10})},
   });
   // Keep the setup to food-free spaces so the exact food shortage is controlled.
-  const foodFree = x => ["clay_pit", "reed_bank", "resource_market", "western_quarry",
-    "eastern_quarry", "hollow", "copse", "grove", "forest"]
-    .find(space => x.legal.includes(space));
+  const foodFree = x => {
+    const space = ["clay_pit", "reed_bank", "resource_market", "western_quarry",
+      "eastern_quarry", "hollow", "copse", "grove", "forest"]
+      .find(id => x.legal.includes(id));
+    return space ? [space, "None"] : null;
+  };
   let v = await openHand(ctx, poor, "E091");
   v = await playOccupation(ctx, "E091");
   v = await driveQuiet(ctx.api, v, x => x.legal.includes("meeting_place") &&

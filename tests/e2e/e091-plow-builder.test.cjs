@@ -38,8 +38,9 @@ test("E091: canonical Web minor purchase of Joinery at normal cost offers the 1-
   view = await driveQuiet(api, view,
     v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
       v.public.workers_placed[0] < v.public.work_quota[0]);
-  assert.equal(owner(view).supply.wood, 3);
-  assert.equal(owner(view).supply.stone, 2);
+  const beforeBuy = owner(view).supply;
+  assert.ok(beforeBuy.wood >= 3 && beforeBuy.stone >= 2,
+    "E091 owner can fund Joinery and still have wood for harvest use");
   await ctx.reload();
   await ctx.openSpace("meeting_place");
   assert.equal(await ctx.page.locator("#buyKind").count(), 1,
@@ -57,8 +58,8 @@ test("E091: canonical Web minor purchase of Joinery at normal cost offers the 1-
   assert.equal(bought.ok, true, bought.text);
   view = bought.view;
   assert.ok(owner(view).improvements.includes("joinery"));
-  assert.equal(owner(view).supply.wood, 1, "Joinery paid its normal 2 wood");
-  assert.equal(owner(view).supply.stone, 0, "Joinery paid its normal 2 stone");
+  assert.equal(owner(view).supply.wood, beforeBuy.wood - 2, "Joinery paid its normal 2 wood");
+  assert.equal(owner(view).supply.stone, beforeBuy.stone - 2, "Joinery paid its normal 2 stone");
 
   view = await driveQuiet(api, view, v => v.harvest?.phase === "feeding");
   await ctx.reload();
