@@ -117,6 +117,14 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
 
+## Browser UI E2E の draft skip と ready 実行（2026-12-31）
+
+`web-e2e.yml` の PR トリガーに `ready_for_review` を加え、job-level `if` で draft PR の shard job を skip する（`ci.yml` の draft 扱いと同じ）。同一 PR の連続 push を止める workflow-level concurrency（`group: web-e2e-<PR番号>`、`cancel-in-progress: true`）は変更前から有効で、今回も維持する。必須チェックの契約は変えていない。E2E は `CI required` に含まれず、draft のまま検証が必要な場合は `workflow_dispatch` が job を skip せずに動く。ready にすれば `ready_for_review` の HEAD で実行される。
+
+- before（2026-12-30T01:20:22Z〜2026-12-31T01:20:22Z、`python scripts/ci_metrics.py --hours 24 --json`）: E2E は 546 run（完了 543、実行中 3）、成功 209（38.5%）、失敗 143、キャンセル 191（35.2%）、合計 7,634.6 分（平均 14.1 分）。イベント別は pull_request 438、push 85、workflow_dispatch 22、schedule 1。キャンセル分の壁時計は 1,754.8 分で、これは変更前から concurrency が回収していた分。
+- draft skip の効果見込み: 期間内の pull_request E2E run 438 件のうち、PR の draft 期間中に始まった run は 106 ブランチのタイムライン照合で 4 件（0.9%）。残り 2 件は PR 未紐付けブランチ。単純比例では約 4 run / 約 56 分（壁時計）の削減で、E2E 全体の 0.7% 程度。事前に想定した数千分規模の削減は、キャンセルが既に効いていたため発生しない。
+- 追跡手順: マージ後 24 時間で同じ `ci_metrics.py --hours 24` を回し、E2E の run 数・キャンセル率・合計分と、draft skip による追加削減（4 run 前後）を確認する。`ready_for_review` で走る run が 0 になっていないこと、`workflow_dispatch` が draft でも実行できることもあわせて確認する。
+
 ## Browser UI E2E の shard 分割（2026-12-30）
 
 - `web-e2e.yml` の `Browser UI E2E + Full Game` は 4 ジョブの matrix shard（`Browser UI E2E + Full Game (1/4)` 〜 `(4/4)`）で実行する。`package.json` の `test:e2e:shard` は `scripts/run-web-e2e-workers.cjs` を呼び、各 shard の `tests/e2e/*.test.cjs`（round-robin に 1/4）をさらに複数 worker に分割して並列実行する。各 worker は専用ポートのゲームサーバー・専用 Playwright ブラウザサーバー・別プロセスの `node --test` を持ち、テストファイルは worker ごとに重複なく割り当てられる。
