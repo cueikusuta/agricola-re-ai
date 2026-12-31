@@ -109,9 +109,10 @@ fn c112_seed_with_revealed(card: RoundCard) -> u64 {
                 "detail": Detail::PlayOccupation { card_id: CARD },
             }))
             .unwrap();
-        if session.view()["legal"].as_array().is_some_and(|legal| {
-            legal.contains(&json!(Space::GrainUtilization))
-        }) {
+        if session.view()["legal"]
+            .as_array()
+            .is_some_and(|legal| legal.contains(&json!(Space::GrainUtilization)))
+        {
             return seed;
         }
     }
@@ -141,7 +142,9 @@ fn expect_c112_offer(session: &Session, cancellable: bool) -> u64 {
     assert_eq!(decision["receive"], "grain");
     assert_eq!(decision["receive_amount"], 1);
     assert_eq!(decision["cancellable"], cancellable);
-    decision["decision_id"].as_u64().expect("numeric decision id")
+    decision["decision_id"]
+        .as_u64()
+        .expect("numeric decision id")
 }
 
 fn reject_bad_answers(session: &mut Session, id: u64) {
@@ -152,7 +155,11 @@ fn reject_bad_answers(session: &mut Session, id: u64) {
         json!({"decision_id": id, "confirmed": true, "extra": 1}),
     ] {
         assert!(session.resolve_decision(&bad).is_err(), "must reject {bad}");
-        assert_eq!(session.export_save().unwrap(), before, "rejected answer is atomic");
+        assert_eq!(
+            session.export_save().unwrap(),
+            before,
+            "rejected answer is atomic"
+        );
     }
 }
 
@@ -205,7 +212,11 @@ fn advance_quietly(session: &mut Session, target_round: u8, final_worker: bool) 
         let legal = session.view()["legal"].clone();
         let space = QUIET_NO_GRAIN
             .into_iter()
-            .find(|candidate| legal.as_array().is_some_and(|list| list.contains(&json!(candidate))))
+            .find(|candidate| {
+                legal
+                    .as_array()
+                    .is_some_and(|list| list.contains(&json!(candidate)))
+            })
             .expect("a quiet legal space exists");
         session
             .play(&json!({"space": space, "detail": Detail::None}))
@@ -239,8 +250,10 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
         }))
         .expect("GrainUtilization sow is legal with C112 and 1 food");
     let id = expect_c112_offer(&session, false);
-    assert_eq!(session.game.public.workers_placed[0], 0,
-        "the offer precedes the worker and the action");
+    assert_eq!(
+        session.game.public.workers_placed[0], 0,
+        "the offer precedes the worker and the action"
+    );
     reject_bad_answers(&mut session, id);
     // A decline cannot complete a sow that needs the purchased grain.
     assert!(session
@@ -252,7 +265,13 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     let owner = &session.game.public.players[0];
     assert_eq!(owner.supply.food, 1, "1 food paid");
     assert_eq!(owner.supply.grain, 0, "purchased grain sown by this action");
-    assert_eq!(owner.farm[1].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 3 });
+    assert_eq!(
+        owner.farm[1].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3
+        }
+    );
     assert_eq!(session.game.public.workers_placed[0], 1);
     assert_session_replay(&mut session);
 
@@ -267,7 +286,13 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     let owner = &session.game.public.players[0];
     assert_eq!(owner.supply.food, 0);
     assert_eq!(owner.supply.grain, 1);
-    assert_eq!(owner.farm[2].tile, Tile::Field { crop: None, remaining: 0 });
+    assert_eq!(
+        owner.farm[2].tile,
+        Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    );
     assert_eq!(session.game.public.round, 2);
     assert_session_replay(&mut session);
 
@@ -278,8 +303,13 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     assert!(session.view()["decision"].is_null(), "food 0 never offers");
     assert_eq!(session.game.public.players[0].supply.food, 0);
     assert_eq!(session.game.public.players[0].supply.grain, 1);
-    assert_eq!(session.game.public.players[0].farm[3].tile,
-        Tile::Field { crop: None, remaining: 0 });
+    assert_eq!(
+        session.game.public.players[0].farm[3].tile,
+        Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    );
     assert_session_replay(&mut session);
 
     // Similar grain space is outside the printed three.
@@ -288,7 +318,10 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     similar
         .play(&json!({"space": Space::GrainSeeds, "detail": Detail::None}))
         .expect("Grain Seeds is legal");
-    assert!(similar.view()["decision"].is_null(), "Grain Seeds must not offer C112");
+    assert!(
+        similar.view()["decision"].is_null(),
+        "Grain Seeds must not offer C112"
+    );
     assert_eq!(similar.game.public.players[0].supply.food, 2);
     assert_eq!(similar.game.public.players[0].supply.grain, 1);
     assert_session_replay(&mut similar);
@@ -298,7 +331,11 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     let mut cultivation = c112_session(seed, 0);
     play_c112_from_hand(&mut cultivation);
     advance_quietly(&mut cultivation, 9, false);
-    assert!(cultivation.game.public.revealed.contains(&RoundCard::Cultivation));
+    assert!(cultivation
+        .game
+        .public
+        .revealed
+        .contains(&RoundCard::Cultivation));
     assert_eq!(cultivation.game.public.players[0].supply.grain, 0);
     cultivation
         .play(&json!({
@@ -313,8 +350,13 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
         .expect("declining an action that does not need the grain is legal");
     assert_eq!(cultivation.game.public.players[0].supply.food, food_before);
     assert_eq!(cultivation.game.public.players[0].supply.grain, 0);
-    assert_eq!(cultivation.game.public.players[0].farm[1].tile,
-        Tile::Field { crop: None, remaining: 0 });
+    assert_eq!(
+        cultivation.game.public.players[0].farm[1].tile,
+        Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    );
     assert_session_replay(&mut cultivation);
 
     cultivation
@@ -334,8 +376,13 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     let owner = &cultivation.game.public.players[0];
     assert_eq!(owner.supply.food, food_before - 1);
     assert_eq!(owner.supply.grain, 0, "purchased grain sown by Cultivation");
-    assert_eq!(owner.farm[4].tile,
-        Tile::Field { crop: Some(Crop::Grain), remaining: 3 });
+    assert_eq!(
+        owner.farm[4].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3
+        }
+    );
     assert_session_replay(&mut cultivation);
 }
 
@@ -344,15 +391,23 @@ fn c112_web_other_seat_effect_is_owner_only_and_cpu_default_never_becomes_human_
     let seed = c112_seed_with_revealed(RoundCard::GrainUtilization);
     let mut game = c112_game(seed, 1);
     // Seat 0 takes Meeting Place first, then seat 1 legally plays C112 from hand.
-    game.apply(Action { space: Space::MeetingPlace, detail: Detail::None })
-        .expect("seat 0 Meeting Place");
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::None,
+    })
+    .expect("seat 0 Meeting Place");
     assert_eq!(game.public.active_player, 1);
     game.apply(Action {
         space: Space::Lessons,
-        detail: Detail::PlayOccupation { card_id: CARD.to_owned() },
+        detail: Detail::PlayOccupation {
+            card_id: CARD.to_owned(),
+        },
     })
     .expect("seat 1 plays C112");
-    assert!(game.public.players[1].played_cards.iter().any(|id| id == CARD));
+    assert!(game.public.players[1]
+        .played_cards
+        .iter()
+        .any(|id| id == CARD));
     assert_eq!(game.public.active_player, 0);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -362,8 +417,10 @@ fn c112_web_other_seat_effect_is_owner_only_and_cpu_default_never_becomes_human_
     session
         .play(&json!({"space": Space::Farmland, "detail": Detail::Plow { cell: 1 }}))
         .expect("seat 0 Farmland");
-    assert!(session.view()["decision"].is_null(),
-        "seat 1's C112 must never offer a choice on seat 0's action");
+    assert!(
+        session.view()["decision"].is_null(),
+        "seat 1's C112 must never offer a choice on seat 0's action"
+    );
     assert_eq!(session.game.public.players[0].supply.food, before_food);
     assert_eq!(session.game.public.players[0].supply.grain, before_grain);
     assert_session_replay(&mut session);
@@ -372,17 +429,21 @@ fn c112_web_other_seat_effect_is_owner_only_and_cpu_default_never_becomes_human_
     // offer is resolved by its own headless default, never shown to seat 0.
     for _ in 0..6 {
         let legal = session.view()["legal"].clone();
-        let Some(space) = QUIET_NO_GRAIN.into_iter().find(|candidate|
-            legal.as_array().is_some_and(|list| list.contains(&json!(candidate))))
-        else {
+        let Some(space) = QUIET_NO_GRAIN.into_iter().find(|candidate| {
+            legal
+                .as_array()
+                .is_some_and(|list| list.contains(&json!(candidate)))
+        }) else {
             break;
         };
         session
             .play(&json!({"space": space, "detail": Detail::None}))
             .expect("quiet human action");
         let decision = session.view()["decision"].clone();
-        assert!(decision.is_null() || decision["player"] == 0,
-            "a seat-1 C112 offer must not surface as a human decision");
+        assert!(
+            decision.is_null() || decision["player"] == 0,
+            "a seat-1 C112 offer must not surface as a human decision"
+        );
         finish_harvest(&mut session);
     }
     assert_session_replay(&mut session);
@@ -405,15 +466,23 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
         .play(&json!({"space": Space::Farmland, "detail": Detail::Plow { cell: 1 }}))
         .expect("final-worker Farmland");
     let id = expect_c112_offer(&session, true);
-    assert!(session.view()["harvest"].is_object(),
-        "the final-worker C112 offer is staged before feeding");
+    assert!(
+        session.view()["harvest"].is_object(),
+        "the final-worker C112 offer is staged before feeding"
+    );
     reject_bad_answers(&mut session, id);
     session
         .resolve_decision(&json!({"decision_id": id, "confirmed": true}))
         .expect("accept must settle before harvest");
-    assert_eq!(session.game.public.players[0].supply.food, food_at_offer - 1);
+    assert_eq!(
+        session.game.public.players[0].supply.food,
+        food_at_offer - 1
+    );
     assert_eq!(session.game.public.players[0].supply.grain, 1);
-    assert!(session.view()["harvest"].is_object(), "harvest follows the exchange");
+    assert!(
+        session.view()["harvest"].is_object(),
+        "harvest follows the exchange"
+    );
     finish_harvest(&mut session);
     assert_eq!(session.game.public.round, round_before + 1);
     assert!(session.view()["decision"].is_null());
@@ -422,5 +491,8 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&saved).unwrap();
     assert_eq!(restored.game.state_hash(), session.game.state_hash());
-    assert_eq!(restored.game.integrity_hash(), session.game.integrity_hash());
+    assert_eq!(
+        restored.game.integrity_hash(),
+        session.game.integrity_hash()
+    );
 }
