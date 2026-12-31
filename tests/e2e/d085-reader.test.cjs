@@ -82,10 +82,17 @@ test("D085: test-only deal plays D085 as the 6th occupation and grows into its s
     v => v.legal.includes("family_growth_with_room") && !v.decision,
     v => idleAction(v));
   assert.equal(view.public.players[0].family, 2, "slot open, growth not yet taken");
+  // The CPU seat may legitimately have grown its own family through
+  // its normal policy play by now; D085 must not trigger for it (it
+  // never held the card), and our growth placement must not change it.
+  const otherFamilyBefore = view.public.players[1].family;
+  assert.ok(!view.public.players[1].played_cards.includes("D085"),
+    "the other seat never held D085");
   view = await api("/api/play", {space: "family_growth_with_room", detail: "None"});
   assert.equal(view.public.players[0].family, 3, "D085 slot houses the newborn");
   assert.equal(roomsOf(view.public.players[0]), 2, "physical rooms unchanged by the slot");
-  assert.equal(view.public.players[1].family, 2, "the other seat is unchanged");
+  assert.equal(view.public.players[1].family, otherFamilyBefore,
+    "our D085 growth does not change the other seat");
 
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].family, 3);

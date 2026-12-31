@@ -209,20 +209,29 @@ mod tests {
             Good::Reed,
             without_quote_player.supply.get(Good::Reed) + 10,
         );
-        let with_quote = serde_json::to_value(
-            crate::engine::renovation_quote(&with_quote_player, &game.card_set)
-                .expect("two-room wooden house quotes a clay renovation"),
-        )
-        .expect("renovation quote serializes");
-        let without_quote = serde_json::to_value(
-            crate::engine::renovation_quote(&without_quote_player, &game.card_set)
-                .expect("two-room wooden house quotes a clay renovation without D085"),
-        )
-        .expect("renovation quote serializes");
-        assert_eq!(with_quote, without_quote, "D085 slot is not a renovation room");
-        assert_eq!(with_quote["material"], serde_json::json!("clay"));
-        assert_eq!(with_quote["amount"], serde_json::json!(2), "2 rooms of clay");
-        assert_eq!(with_quote["reed"], serde_json::json!(1));
+        // `work_renovation_quotes` is the ordinary-payment quote the Web
+        // tender prints (`renovation_quote` alone is the B145 variant).
+        let with_quotes = serde_json::to_value(crate::engine::work_renovation_quotes(
+            &with_quote_player,
+            &game.card_set,
+        ))
+        .expect("renovation quotes serialize");
+        let without_quotes = serde_json::to_value(crate::engine::work_renovation_quotes(
+            &without_quote_player,
+            &game.card_set,
+        ))
+        .expect("renovation quotes serialize");
+        assert_eq!(with_quotes, without_quotes, "D085 slot is not a renovation room");
+        let clay_quote = with_quotes
+            .as_array()
+            .expect("renovation quotes are a list")
+            .iter()
+            .find(|quote| quote["target"] == serde_json::json!("clay"))
+            .expect("two-room wooden house quotes a clay renovation");
+        let ordinary = &clay_quote["ordinary"];
+        assert_eq!(ordinary["material"], serde_json::json!("clay"));
+        assert_eq!(ordinary["amount"], serde_json::json!(2), "2 rooms of clay");
+        assert_eq!(ordinary["reed"], serde_json::json!(1));
 
         // Room points only become visible on a clay house; compare the
         // same clone pair there, including the unused-space category.
