@@ -661,6 +661,35 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - ログ確認: フォントステップは `apt-get update` を一度も実行せず、`fc-match 'Noto Sans CJK JP'` が `Noto Sans CJK JP` を返し、全 4 shard のテストと Full Game が成功した。
 
 
+## Browser UI E2E の select 直列区間と debug ビルド短縮（2027-01-01）
+
+full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分）のジョブ／ステップ時間を集計した:
+
+| 区間 | 変更前の実測 |
+| --- | --- |
+| `select` ジョブ | 12〜29s（中央値 19s）。内訳は `actions/checkout` の `fetch-depth: 0` が大半（11〜13s、全ブランチとタグを取得） |
+| `build-server` ジョブ | 64〜102s（中央値 80s）。`cargo build --locked` が 53〜87s（中央値 68s）、`Swatinem/rust-cache` restore 1〜8s、checkout 3〜6s |
+| `build-server` の待ち | `select` の完了を待つため、run 開始から `build-server` の開始まで直列に 18〜30s |
+| shard のサーバー取得 | Actions キャッシュ `web-e2e-server-v1-<os>-<sha>` は同一 run の `build-server` が保存したものを 4 shard が復元（命中率は実質 100%、1〜3s） |
+
+変更（job 構成・shard 数・トリガーは不変）:
+
+- `select` の checkout を `fetch-depth: 1` にし、pull request イベントのときだけ `git fetch --no-tags --depth=1 origin "$BASE_SHA"` でベースコミットを1つ取得する。`scripts/select-e2e-tests.cjs` は shallow クローンで merge base が引けない場合に `git diff base..head`（ツリー比較）へフォールバックする（PR の merge commit に対しては three-dot と同一の差分になることを直近 12 merge commit で確認）。
+- `build-server` の `cargo build --locked` に `CARGO_PROFILE_DEV_DEBUG=0` を渡し、E2E 用サーバーバイナリから debuginfo を落とす。生成物は 37.0MB → 11.0MB になり、Actions キャッシュの転送量も約 1/3 になる。
+
+計測（full `workflow_dispatch`、いずれも全ジョブ success）:
+
+| run | select ジョブ | select の checkout | build ステップ | build-server ジョブ |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前（26 run 中央値） | 19s | 12s | 68s | 80s |
+| 変更後 [53054941720](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53054941720) | 6s | 3s | 57s | 76s |
+| 変更後 [53055529748](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53055529748) | 6s | 2s | 52s | 75s |
+
+- `select` は 19s → 6s（−13s）。`build-server` のビルドステップは 68s → 52〜57s（−11〜16s）。合わせて critical path の直列区間が約 24〜29s 短くなり、1 run あたり約 0.5 ランナー分の削減。
+- 参考: 同じ時間帯の release ビルド（`capy/e2e-release-server`、run [53054449775](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53054449775)）は 161s で、debug ビルドの 2.4 倍。debuginfo を落とした debug ビルドは release より大幅に速い。
+- 残る直列区間は `select`（6s）→ `build-server`（75s、うちビルド 52〜57s）。`build-server` が `select` を待つ待ち時間とランナー待ち（実測 0〜41s）は残る。`select` と `build-server` を1ジョブに統合する案は job 構成の変更になるため、これらの計測を添えて別途承認を仰ぐ。
+
+
 ## 2027-01-01: 整形ゲートの `changes` 統合（#4670）
 
 `format-check`（`rustfmt fast check`）ジョブを廃止し、同じ `cargo fmt --all -- --check` を `.github/workflows/ci.yml` の `changes` ジョブ内（`Decide whether the rustfmt check applies` → `Check Rust formatting`）で実行する。重いジョブ（`test` / `test-unit` / `test-integration` / `build-unit-archive` / `benchmark`）は `needs: [changes]` だけを持つ。planner 用の sparse checkout は通常の checkout に置き換えた（sparse のままだと `Cargo.toml` が無く整形チェックが動かない）。
