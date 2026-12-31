@@ -4524,7 +4524,6 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C154", "buy_bonus_point")
             | ("B123", "optional_stone_per_room")
             | ("B127", "optional_family_growth")
-
             | ("B146", "discard_for_building_resource")
             | ("B147", "optional_pay_good_gain_animal")
             | ("C114", "space_return_or_place_exchange")
@@ -4631,10 +4630,11 @@ fn after_worker_optional_answer(
             .and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok())
             .ok_or("建設する部屋の位置を選択してください。")?;
-        if !offer["room_sites"]
-            .as_array()
-            .is_some_and(|sites| sites.iter().any(|site| site.as_u64() == Some(room_site as u64)))
-        {
+        if !offer["room_sites"].as_array().is_some_and(|sites| {
+            sites
+                .iter()
+                .any(|site| site.as_u64() == Some(room_site as u64))
+        }) {
             return Err("提示された部屋の位置を選択してください。".into());
         }
         return Ok(PendingResolution::Custom {

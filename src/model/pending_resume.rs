@@ -4254,7 +4254,9 @@ impl Game {
                     .and_then(|n| usize::try_from(n).ok())
                     .ok_or("E127 requires one chosen room site")?;
                 if !offer["room_sites"].as_array().is_some_and(|sites| {
-                    sites.iter().any(|offered| offered.as_u64() == Some(site as u64))
+                    sites
+                        .iter()
+                        .any(|offered| offered.as_u64() == Some(site as u64))
                 }) {
                     return Err("E127 room site was not offered".into());
                 }
