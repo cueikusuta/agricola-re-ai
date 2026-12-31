@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
@@ -79,7 +79,7 @@ async function cancelDwellingPlan(page, original, originalSave) {
   const sent = posted(page, "/api/decision");
   await page.locator("#cancelDwellingPlan").click();
   assert.equal((await sent).ok(), true);
-  await page.waitForFunction(() => state.decision === null && !busy);
+  await page.waitForFunction(() => state?.decision === null && !busy);
   assert.deepEqual(await view(page), original);
   assert.equal(await save(page), originalSave);
 }
@@ -150,7 +150,7 @@ function assertPassed(text, confirmed) {
 }
 
 test("Issue #109: D002 Web renovation is explicit, transactional and replayable", async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
     headless: true,
   });

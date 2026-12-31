@@ -10,6 +10,8 @@ use std::time::Instant;
 mod budget;
 mod card_choice;
 #[cfg(test)]
+mod d085_diagnostic;
+#[cfg(test)]
 mod tests;
 
 pub use budget::*;
@@ -151,11 +153,15 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
         Space::PioneeringSpirit => 30,
-        Space::Chapel | Space::ForestInn | Space::Archway | Space::AlchemistsLab => 24,
+        Space::Chapel
+        | Space::ForestInn
+        | Space::Archway
+        | Space::AlchemistsLab
+        | Space::ElderBaker => 24,
         // C162 森林所有者: the owner collects 4 wood, a visitor 3 wood plus
         // 1 wood for the owner, so it ranks with the other card-hosted
         // wood sites.
-        Space::Collector | Space::ForestOwner => 26,
+        Space::Collector | Space::ForestOwner | Space::TreeInspector => 26,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -247,12 +253,17 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             .take(p.supply.wood as usize)
             .filter_map(Plant::wood),
     );
+    result.extend(
+        crate::engine::stone_sow_cells(p)
+            .take(p.supply.stone as usize)
+            .filter_map(Plant::stone),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
     let mut plan = AnimalPlan::discard_all(animal, 0);
     let mut remaining = quantity;
-    if remaining > 0 && p.pet.is_none() {
+    if remaining > 0 && p.pet.is_none() && !p.forbids_house_animals() {
         plan.pet = true;
         remaining -= 1;
     }
@@ -269,13 +280,35 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
             }
         }
     }
+    // C089 厩の親方: exactly one unfenced stable may exceed the base
+    // capacity, so the plan may spend the raise on a single cell. `boosted`
+    // is the cell that already uses it (committed state) or the first cell
+    // this plan puts extra animals into; every other cell keeps the base
+    // capacity, which keeps the generated plan legal.
+    let mut boosted = p.c089_enhanced_stable_cell();
     for (cell_index, cell) in p.farm.iter().enumerate() {
         if remaining == 0 {
             break;
         }
-        if matches!(cell.tile, Tile::Empty) && cell.stable && cell.stable_animal.is_none() {
-            plan.to_stables.push(cell_index);
-            remaining -= 1
+        if matches!(cell.tile, Tile::Empty) && cell.stable {
+            if cell.stable_animal.is_none() {
+                plan.to_stables.push(cell_index);
+                remaining -= 1
+            } else if p.c089_stable_master && cell.stable_animal == Some(animal) {
+                let capacity = match boosted {
+                    Some(used) if used != cell_index => p.unfenced_stable_capacity(),
+                    _ => p.unfenced_stable_cell_capacity(cell_index),
+                };
+                let free = capacity.saturating_sub(1 + cell.stable_extra);
+                let take = free.min(remaining);
+                if take > 0 {
+                    boosted = Some(cell_index);
+                }
+                for _ in 0..take {
+                    plan.to_stables.push(cell_index);
+                }
+                remaining -= take;
+            }
         }
     }
     // If none of the animals can be kept, a fire lets the player convert rather than lose them.
@@ -399,6 +432,7 @@ pub(super) fn card_play_detail(
         for effect in &card.effects {
             let option = match effect {
                 CardEffect::OnPlayChoiceGain { options } => choice_index(&projected, options),
+                CardEffect::OnPlayChoiceAndBonusGain { .. } => 0,
                 CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => projected
                     .farm
                     .iter()
@@ -633,17 +667,47 @@ impl SimpleDetails {
             });
         }
         let player = &obs.public.players[obs.player_id];
-        let payer = if space == Space::Fencing {
-            crate::engine::checked_placement_payer(
+        let payers = if space == Space::Fencing
+            && crate::engine::pre_worker_most_recent_round_choice(
+                &obs.card_definitions,
+                player,
+                &obs.public,
+                space,
+            )
+            .is_none()
+        {
+            vec![crate::engine::checked_placement_payer(
                 &obs.card_definitions,
                 player,
                 &obs.public,
                 Some(space),
-            )?
+            )?]
         } else {
-            crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
+            crate::engine::candidate_placement_payers(
+                &obs.card_definitions,
+                player,
+                &obs.public,
+                space,
+            )
         };
-        let p = payer.as_ref();
+        for payer in payers {
+            if let Some(action) =
+                Self::produce_with_payer(obs, space, payer.as_ref(), shared_card_set)
+            {
+                return Some(action);
+            }
+        }
+        None
+    }
+}
+
+impl SimpleDetails {
+    fn produce_with_payer(
+        obs: &Observation,
+        space: Space,
+        p: &Player,
+        shared_card_set: Option<&crate::cards::CardSet>,
+    ) -> Option<Action> {
         let play_context = crate::cards::CardPlayContext::for_seat(
             &obs.card_definitions,
             &obs.public,
@@ -728,7 +792,9 @@ impl SimpleDetails {
             | Space::Archway
             | Space::AlchemistsLab
             | Space::Collector
-            | Space::ForestOwner => Detail::None,
+            | Space::ForestOwner
+            | Space::TreeInspector
+            | Space::ElderBaker => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
                 match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
@@ -847,6 +913,39 @@ impl SimpleDetails {
             }
             Space::GrainUtilization => {
                 let plant = plantings(p, None);
+                // Held minor ovens use the same public typed source profiles.
+                // Keep ordinary sowing precedence and legacy major-only policy.
+                if plant.is_empty() && p.supply.grain > 0 {
+                    use crate::baking_capability::{
+                        owned_baking_sources, BakingSource, BakingSourceAllocation,
+                    };
+                    let mut sources = owned_baking_sources(&obs.card_definitions, p);
+                    if sources
+                        .iter()
+                        .any(|source| matches!(source, BakingSource::Minor(_)))
+                    {
+                        sources.sort_by_key(|source| {
+                            std::cmp::Reverse(
+                                source.profile().map_or(0, |profile| profile.food_per_grain),
+                            )
+                        });
+                        let mut left = p.supply.grain;
+                        let mut baking = Vec::new();
+                        for source in sources {
+                            let grain = left.min(source.profile()?.max_grain);
+                            if grain > 0 {
+                                left -= grain;
+                                baking.push(BakingSourceAllocation { source, grain });
+                            }
+                        }
+                        if !baking.is_empty() {
+                            return Some(Action {
+                                space,
+                                detail: Detail::BakeWithSources { baking },
+                            });
+                        }
+                    }
+                }
                 // Baking is allocated by the replaceable detail policy, not
                 // chosen by rule application. A default policy may still use
                 // the oven(s) and then one cooking card.

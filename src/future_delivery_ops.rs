@@ -304,7 +304,7 @@ pub fn build_livestock_delivery_plan(
         }
     }
 
-    if remaining > 0 && player.pet.is_none() {
+    if remaining > 0 && player.pet.is_none() && !player.forbids_house_animals() {
         plan.pet = true;
         remaining -= 1;
     }
@@ -371,6 +371,10 @@ fn validate_grant_action_compatibility(
         (&payload, action),
         (RoundSpacePayload::Room, RoundSpaceAction::BuildRoom { .. })
             | (RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { .. })
+            | (
+                RoundSpacePayload::Good { .. },
+                RoundSpaceAction::BuyPayload { .. }
+            )
             | (
                 RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
                 RoundSpaceAction::ChooseAction { .. }

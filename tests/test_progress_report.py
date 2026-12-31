@@ -73,6 +73,47 @@ class ClassificationTests(unittest.TestCase):
             failed=1, hold=1, external=1, unlabeled=1, other=1))
 
 
+class MergeStateTests(unittest.TestCase):
+    def test_unknown_merge_state_is_counted_separately_from_dirty(self):
+        rows = [pr(1, mergeStateStatus="UNKNOWN"), pr(2, mergeStateStatus="DIRTY"),
+                pr(3, mergeStateStatus="")]
+        result = report.classify_pull_requests(rows)
+        self.assertEqual(result["dirty_total"], 1)
+        self.assertEqual(result["merge_state_unknown"], 2)
+
+    def test_refresh_merge_states_requeries_unknown_via_graphql(self):
+        rows = [pr(1, mergeStateStatus="UNKNOWN"), pr(2, mergeStateStatus="DIRTY"),
+                pr(3, mergeStateStatus="")]
+        calls = []
+
+        def fake(*args):
+            calls.append(args)
+            if args[:2] == ("repo", "view"):
+                return {"nameWithOwner": "cueikusuta/agricola-re-ai"}
+            if args[:2] == ("api", "graphql"):
+                return {"data": {"repository": {
+                    "p1": {"number": 1, "mergeStateStatus": "CLEAN"},
+                    "p3": {"number": 3, "mergeStateStatus": "UNKNOWN"}}}}
+            raise AssertionError(args)
+
+        with patch.object(report, "gh_json", side_effect=fake):
+            resolved = report.refresh_merge_states(rows)
+        self.assertEqual(resolved, 1)
+        self.assertEqual(rows[0]["mergeStateStatus"], "CLEAN")
+        self.assertEqual(rows[1]["mergeStateStatus"], "DIRTY")
+        self.assertEqual(rows[2]["mergeStateStatus"], "")
+        query_arg = calls[-1][calls[-1].index("-f") + 1]
+        self.assertIn("pullRequest(number: 1)", query_arg)
+        self.assertIn("pullRequest(number: 3)", query_arg)
+        self.assertNotIn("pullRequest(number: 2)", query_arg)
+
+    def test_refresh_merge_states_skips_query_when_all_known(self):
+        rows = [pr(1, mergeStateStatus="CLEAN"), pr(2, mergeStateStatus="DIRTY")]
+        with patch.object(report, "gh_json") as gh:
+            self.assertEqual(report.refresh_merge_states(rows), 0)
+        gh.assert_not_called()
+
+
 class FlowAndCiTests(unittest.TestCase):
     def test_flow_per_day_and_latency(self):
         merged = [
@@ -191,6 +232,20 @@ class MainTests(unittest.TestCase):
             self.assertEqual(data["window"], {"since": "2026-12-25", "until": "2026-12-26"})
             self.assertEqual(data["flow"]["total"], 1)
             self.assertEqual(data["ci"]["median_seconds"], 240)
+
+    def test_markdown_flags_unmeasurable_merge_state(self):
+        raw = self.raw()
+        raw["open_pull_requests"] = [pr(1, mergeStateStatus="UNKNOWN")]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "raw.json"
+            path.write_text(json.dumps(raw), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                report.main(["--input", str(path), "--since", "2026-12-20",
+                             "--until", "2026-12-26"])
+        text = out.getvalue()
+        self.assertIn("計測不能", text)
+        self.assertIn("UNKNOWN の PR が 1 件", text)
 
     def test_resolve_window(self):
         now = report.parse_time("2026-12-26T02:00:00Z")

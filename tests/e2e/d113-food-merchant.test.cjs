@@ -1,0 +1,104 @@
+"use strict";
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {FEED, driveUntil, finishHarvest, playOccupation, saveReload, setupOccupation, start} =
+  require("./support/verify-batch7.cjs");
+const {openHarvestEditor, confirmHarvestUi} = require("./support/verify-batch15.cjs");
+const {state} = require("./support/card-batch1.cjs");
+const owner = v => v.public.players[0];
+const ready = (v,s) => v.public.active_player === 0 && v.public.workers_placed[0] === 0 &&
+  v.legal.includes(s) && !v.decision && !v.harvest;
+const QUIET = ["reed_bank", "clay_pit", "forest", "western_quarry", "eastern_quarry", "fishing", "day_laborer"];
+
+test("D113: actual two grain harvests, regular/last-grain prices, decline and canonical replay",
+  {timeout:360000}, async t => {
+  const setup = "E2E_SETUP_D113", card = "D113";
+  const ctx = await start(t,{players:2,cardIds:[card,setup],
+    definitions:{[setup]:setupOccupation(setup,{food:30,grain:3})}});
+  const quiet = v => {
+    const id = QUIET.find(s=>v.legal.includes(s));
+    return id ? [id,"None"] : null;
+  };
+  let view=await driveUntil(ctx.api,ctx.view,v=>ready(v,"lessons"),quiet);
+  view=await playOccupation(ctx,setup);
+  view=await driveUntil(ctx.api,view,v=>ready(v,"lessons"),quiet);
+  view=await playOccupation(ctx,card);
+  assert.ok(owner(view).played_cards.includes(card));
+  const cells=[];
+  for(let i=0;i<2;i++){
+    view=await driveUntil(ctx.api,view,v=>ready(v,"farmland")&&
+      (v.detail_hints?.farmland?.plow_cells??[]).length>0,quiet);
+    const cell=view.detail_hints.farmland.plow_cells[0];
+    assert.ok(Number.isInteger(cell)&&!cells.includes(cell));
+    await ctx.reload();
+    await ctx.openSpace("farmland");
+    await ctx.page.locator("#cell").fill(String(cell));
+    const plow=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+    assert.equal(plow.ok,true,plow.text);
+    view=plow.view;
+    assert.ok(owner(view).farm[cell].tile.Field);
+    cells.push(cell);
+  }
+  view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
+  await ctx.reload();
+  await ctx.openSpace("grain_utilization");
+  await ctx.page.locator("#plants").fill(cells.map(cell=>cell+":小麦").join(","));
+  const planted=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+  assert.equal(planted.ok,true,planted.text);
+  view=planted.view;
+  for(const cell of cells)assert.equal(owner(view).farm[cell].tile.Field.remaining,3);
+
+  for(const [remaining,buy,cost] of [[3,2,6],[2,0,0],[1,2,4]]){
+    for(let i=0;i<120&&!view.harvest;i++){
+      assert.equal(view.decision,null);
+      assert.equal(view.public.finished,false);
+      const action=quiet(view);
+      assert.ok(action);
+      view=await ctx.api("/api/play",{space:action[0],detail:action[1]});
+    }
+    assert.equal(view.harvest?.phase,"feeding");
+    const before=owner(view), preview=view.harvest.preview.players[0];
+    for(const cell of cells){
+      assert.equal(before.farm[cell].tile.Field.remaining,remaining);
+      assert.equal(preview.farm[cell].tile.Field?.remaining??0,remaining-1);
+    }
+    assert.equal(preview.supply.grain,before.supply.grain+2);
+    const quote=view.feeding_hints?.d113_grain_quote;
+    assert.deepEqual(quote.fields.map(f=>f.cell).sort((a,b)=>a-b),[...cells].sort((a,b)=>a-b));
+    assert.ok(quote.fields.every(f=>f.remaining===remaining));
+    assert.equal(quote.card_grain,0);
+    assert.equal(quote.card_last_grain,0);
+    const owed=preview.family*2;
+    assert.ok(preview.supply.food>=owed+cost);
+    // The actual validator must reject purchase counts beyond real field receipts.
+    const invalid=await ctx.page.request.post(new URL("/api/harvest",ctx.page.url()).href,{data:{feeding:{...FEED,d113_vegetables:3}}});
+    assert.equal(invalid.ok(),false);
+    assert.match(await invalid.text(),/D113 allows buying at most 2 vegetables, requested 3/);
+    const unchanged=await state(ctx.page);
+    assert.deepEqual(unchanged.public,view.public);
+    assert.equal(unchanged.harvest.phase,"feeding");
+    await ctx.reload();
+    await openHarvestEditor(ctx.page);
+    const input=ctx.page.locator("#d113Vegetables");
+    assert.equal(await input.locator("option").count(),3);
+    assert.equal(await input.locator('option[value="2"]').textContent(),
+      "食料"+(remaining===1?4:6)+" → 野菜2");
+    await input.selectOption(String(buy));
+    const sent=ctx.page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/harvest");
+    const fed=await confirmHarvestUi(ctx.page);
+    assert.equal(fed.ok,true,fed.text);
+    assert.equal((await sent).postDataJSON().feeding.d113_vegetables??0,buy);
+    const done=await finishHarvest(ctx.api,fed.view);
+    assert.equal(done.harvest??null,null);
+    assert.equal(owner(done).supply.food,preview.supply.food-owed-cost);
+    assert.equal(owner(done).supply.vegetable,preview.supply.vegetable+buy);
+    assert.equal(owner(done).supply.grain,preview.supply.grain);
+    const raw=JSON.parse((await ctx.api("/api/save",{})).save_text);
+    assert.ok(raw.game.log.integrity_hash);
+    await saveReload(ctx,loaded=>assert.deepEqual(loaded.public,done.public));
+    const after=JSON.parse((await ctx.api("/api/save",{})).save_text);
+    assert.equal(after.game.log.integrity_hash,raw.game.log.integrity_hash);
+    view=done;
+  }
+  assert.deepEqual(ctx.errors,[]);
+});

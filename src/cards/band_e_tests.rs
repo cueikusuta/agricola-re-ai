@@ -314,13 +314,15 @@ mod verified_band_e_tests {
             good,
             thresholds,
             fence_spaces,
+            build_fences_action,
         } = effect
         else {
             unreachable!("matched above");
         };
         assert_eq!(*good, Good::Wood);
         assert_eq!(*thresholds, vec![(3, 2), (6, 3), (9, 4)]);
-        assert_eq!(*fence_spaces, 1);
+        assert_eq!(*fence_spaces, 0);
+        assert!(*build_fences_action, "E136 grants the normal-cost action");
         // End-game effect: all players tied for the most pastures get 2 points.
         assert!(card.effects.iter().any(|effect| matches!(
             effect,
@@ -370,17 +372,18 @@ mod verified_band_e_tests {
     }
 
     #[test]
-    fn e136_unstarted_rounds_grant_highest_wood_tier_and_one_free_pasture() {
+    fn e136_unstarted_rounds_grant_highest_tier_then_build_at_normal_cost() {
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
-        // Round 1 also proves non-cumulative behavior: 13 unstarted rounds
-        // grant only the 9+ tier (4 wood), not 2+3+4 wood and three pastures.
+        // Round 1 proves both the non-cumulative tier and the normal fence
+        // cost: the 9+ tier grants 4 wood, then one legal single-cell pasture
+        // consumes those 4 wood. The 6- and 3-round tiers cannot pay that cost.
         for (round, expected_wood, expected_pastures) in [
-            (1, 4, 1),
-            (5, 4, 1),
-            (8, 3, 1),
-            (11, 2, 1),
+            (1, 0, 1),
+            (5, 0, 1),
+            (8, 3, 0),
+            (11, 2, 0),
             (12, 0, 0),
             (14, 0, 0),
         ] {
@@ -3641,6 +3644,142 @@ mod verified_band_e_tests {
             .is_err());
         assert_eq!(game.public.players[0].supply.clay, 0);
         assert_eq!(game.public.players[0].supply.wood, 1);
+    }
+
+    fn e082_c138_three_player_game() -> crate::model::Game {
+        let mut definitions: Vec<_> = verified_band_e_cards()
+            .into_iter()
+            .filter(|c| c.id == "E082")
+            .collect();
+        for id in ["C138", "E053"] {
+            if let Some(definition) = crate::cards::all_per_card_definitions()
+                .into_iter()
+                .find(|c| c.id == id)
+            {
+                definitions.push(definition);
+            }
+        }
+        let mut hands = vec![vec!["E082".to_owned()], Vec::new(), Vec::new()];
+        let mut minor_seats = [1usize, 0, 0];
+        for i in 0..20 {
+            let seat = if minor_seats[0] < 7 {
+                0
+            } else if minor_seats[1] < 7 {
+                1
+            } else {
+                2
+            };
+            minor_seats[seat] += 1;
+            let id = format!("M_E082_3P_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            hands[seat].push(id);
+        }
+        let mut occupation_seats = [0usize, 0, 0];
+        for i in 0..21 {
+            let seat = if occupation_seats[0] < 7 {
+                0
+            } else if occupation_seats[1] < 7 {
+                1
+            } else {
+                2
+            };
+            occupation_seats[seat] += 1;
+            let id = format!("O_E082_3P_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            hands[seat].push(id);
+        }
+        crate::model::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                players: 3,
+                seed: 7,
+                ..crate::model::Config::default()
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
+    /// E082 and C138 both trigger after Day Laborer: the C138 choice pauses
+    /// first, then the E082 exchange is offered once on resume without
+    /// duplicating the earlier choice.
+    #[test]
+    fn e082_exchange_is_offered_after_a_prior_after_worker_choice() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingResolution, Transition};
+        let mut game = e082_c138_three_player_game();
+        game.public.players[0].played_cards.push("E082".into());
+        game.public.players[0].played_cards.push("C138".into());
+        game.public.players[0].played_cards.push("E053".into());
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut game.public.players[0],
+            "E082",
+        );
+        game.public.players[0].supply.wood = 1;
+        game.public.players[0].supply.food = 1;
+        game.public.players[0].farm[2].stable = true;
+        let food_before = game.public.players[0].supply.food;
+        let Transition::Paused(first) = game
+            .apply_with_decisions(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap()
+        else {
+            panic!("C138 must pause first");
+        };
+        assert!(first.is_c138_day_laborer_offer());
+        let Transition::Paused(second) = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "buy_boar"}),
+            })
+            .unwrap()
+        else {
+            panic!("E082 must be offered after C138 resolves");
+        };
+        assert!(second.is_e082_exchange_offer());
+        let Transition::Paused(third) = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"give": "wood", "receive": "clay"}),
+            })
+            .unwrap()
+        else {
+            panic!("E053 must be offered after E082 resolves");
+        };
+        assert!(matches!(
+            &third.kind,
+            crate::pending::PendingKind::Custom { source_card, .. } if source_card == "E053"
+        ));
+        let Transition::Completed = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"count": 0}),
+            })
+            .unwrap()
+        else {
+            panic!("declining E053 must complete the Day Laborer action");
+        };
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, food_before + 1);
+        assert_eq!(owner.supply.wood, 0);
+        assert_eq!(owner.supply.clay, 1);
+        assert_eq!(owner.animal_count(crate::model::Animal::Boar), 1);
     }
 
     // E094 預言者 (Prophet): the definition matches the printed spec —

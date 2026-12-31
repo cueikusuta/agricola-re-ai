@@ -91,7 +91,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Each renovation: may pay 1 wood for 1 point and 1 grain."
   }
 }

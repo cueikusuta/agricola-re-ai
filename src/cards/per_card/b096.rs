@@ -536,8 +536,8 @@ mod tests {
         game.start_round().expect("round 5 opens");
         assert_eq!(
             owner_wood(&game),
-            stock + 1,
-            "the wood is credited when its reservation resolves"
+            stock + 2,
+            "the second reservation pays out as the round opens"
         );
         let second = PendingResolution::RoundSpace {
             entry: 0,

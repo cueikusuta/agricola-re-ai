@@ -39,10 +39,10 @@
   },
   "effects": [
     {
-      "trigger": "round_start",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
-          "predicate": "lessons_occupants_at_least",
+          "predicate": "lessons_unoccupied_at_least",
           "params": {
             "n": 1
           }
@@ -79,6 +79,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "At the start of each round: 1 food if Lessons holds at least 1 person."
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "At the start of each returning-home phase: 1 food if at least one Lessons space is unoccupied."
   }
 }

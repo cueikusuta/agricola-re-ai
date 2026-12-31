@@ -1,12 +1,25 @@
-name: Browser UI E2E
+name: Browser UI E2E + Full Game
 
-# This is deliberately separate from the mandatory Rust CI until the runtime
-# is measured and the 60-second target can be preserved.
+# Tiered heavy browser gate: automatically on ready-for-review PRs that touch
+# web paths, nightly on main (via nightly-gates-fallback or the schedule), and
+# explicit workflow_dispatch. Merges to main do not re-run the gate: the PR
+# already ran it against the merge commit, so a main push trigger duplicated
+# the same work once per merge (2026-12-31). Draft PRs skip the jobs (push
+# while drafting creates no runner work) and marking the PR ready fires
+# `ready_for_review`, which runs the browser gate for the current head. PRs
+# that do not touch web paths create no run. To run a draft or non-matching
+# branch manually:
+#   gh workflow run web-e2e.yml --ref <branch>
+# The full-game 14-round check shares the built server and browser setup with
+# the E2E smoke check. Its inputs are covered by the web-e2e PR paths below.
 on:
-  workflow_dispatch:
+  # Path-filtered: GitHub creates no run at all for PRs that do not touch these
+  # paths, and this job has no label guard, so matching PRs always run once
+  # they are not drafts. Consecutive pushes to the same PR cancel the previous
+  # run through the workflow-level concurrency group below.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      # Exercise the actual browser when either UI markup or its Web API changes.
       - 'web/**'
       - 'src/web.rs'
       - 'src/web/**'
@@ -14,22 +27,110 @@ on:
       - 'tests/e2e/**'
       - 'package.json'
       - '.github/workflows/web-e2e.yml'
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: web-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  browser-smoke:
+  # Picks the affected e2e files for pull requests. Anything shared (web code,
+  # helpers, fixtures, unknown paths) selects the full 4-shard suite; PR events
+  # only changing card data or specific e2e tests run just the affected files.
+  # Non-PR events (schedule, workflow_dispatch) always run the full suite. The
+  # selector fails open: errors select everything.
+  select:
+    name: Select E2E tests
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.pick.outputs.mode }}
+      files: ${{ steps.pick.outputs.files }}
+      shards: ${{ steps.pick.outputs.shards }}
+      shard_total: ${{ steps.pick.outputs.shard_total }}
+      reason: ${{ steps.pick.outputs.reason }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - uses: Swatinem/rust-cache@v2
+      - name: Select e2e files from the diff
+        id: pick
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
+            node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
+              || node scripts/select-e2e-tests.cjs --full "selector failed"
+          else
+            node scripts/select-e2e-tests.cjs --full "${EVENT_NAME} runs the complete suite"
+          fi
+      - name: Summarize selection
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### E2E test selection"
+            echo ""
+            echo "- mode: \`${{ steps.pick.outputs.mode }}\`"
+            echo "- tests: ${{ steps.pick.outputs.selected_count || 'all' }}"
+            echo "- shards: ${{ steps.pick.outputs.shard_total }}"
+            echo "- reason: ${{ steps.pick.outputs.reason }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-server:
+    # One Rust build feeds every shard; the debug binary is handed to the test
+    # jobs through the Actions cache (PR workflows upload no artifacts) so the
+    # test jobs do not each restore the Rust cache and compile.
+    needs: select
+    if: ${{ needs.select.outputs.mode != 'none' }}
+    name: Build web server for E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: web-e2e
+      - name: Build local web server
+        run: cargo build --locked
+      - name: Share the built server with the E2E shards
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+
+  browser-ui:
+    needs: [select, build-server]
+    if: ${{ needs.select.outputs.mode != 'none' }}
+    # Each shard runs a disjoint slice of tests/e2e/*.test.cjs split across
+    # parallel workers (scripts/run-web-e2e-workers.cjs); every worker gets its
+    # own server and shared browser because the server serves one session
+    # serially. The server below serves Full Game, which stays on shard 1.
+    name: Browser UI E2E + Full Game (${{ matrix.shard }}/${{ needs.select.outputs.shard_total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
       - name: Install Japanese UI fonts for screenshot evidence
         run: |
           sudo apt-get update -qq
@@ -37,14 +138,19 @@ jobs:
           fc-match 'Noto Sans CJK JP' -f '%{family}\n'
       - name: Install pinned browser driver (use runner's Chrome)
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Build local web server
-        run: cargo build --locked
+      - name: Restore the built server
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+      - name: Make the downloaded server executable
+        run: chmod +x target/debug/agricola-re-ai
       - name: Launch server and wait for readiness
         id: server_start
         shell: bash
         run: |
           set -euo pipefail
-          ./target/debug/agricola-re-ai --web > /tmp/agricola-web-e2e.log 2>&1 &
+          ./target/debug/agricola-re-ai --web > /tmp/agricola-web.log 2>&1 &
           for i in $(seq 1 80); do
             if curl -fsS http://127.0.0.1:8787/ > /dev/null; then
               exit 0
@@ -52,15 +158,26 @@ jobs:
             sleep 0.25
           done
           exit 1
-      - name: Playwright browser scenarios
+      - name: Playwright browser scenarios (E2E shard ${{ matrix.shard }}/${{ needs.select.outputs.shard_total }})
         id: chromium_tests
-        run: npm run test:e2e
-      - name: Show web server diagnostics on failure
-        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure') }}
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/${{ needs.select.outputs.shard_total }}
+          E2E_TEST_FILES: ${{ needs.select.outputs.files }}
+        run: npm run test:e2e:shard
+      - name: Run actual Chromium 14-round tests (Full Game)
+        id: full_game_tests
+        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 1 && steps.server_start.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          log=/tmp/agricola-web-e2e.log
+          mkdir -p artifacts
+          node --test tests/e2e/full-game.cjs 2>&1 | tee artifacts/full-game-run.log
+      - name: Show web server diagnostics on failure
+        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure' || steps.full_game_tests.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=/tmp/agricola-web.log
           if [[ ! -r "$log" || ! -s "$log" ]]; then
             echo "Web server log is missing, empty, or unreadable."
             exit 0

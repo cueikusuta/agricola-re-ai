@@ -79,7 +79,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Immediate Build Fences action; fences adjacent to a field tile are free."
   }
 }

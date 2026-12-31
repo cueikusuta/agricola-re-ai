@@ -2,7 +2,7 @@
 
 - 起点: main（本 branch は `docs/same-shape-remainder-ledger`。受付作成時 HEAD=d267be8、本台帳の実測は rebase 後の `7e6057a`＝当時 origin/main で実施）
 - 目的: 読み取り専用静的レビュー（2026-11-20）の指摘3件を、`data/bga-card-specs/` の実測で裏付けた一覧として台帳化する。**本 PR は docs 追加のみ。仕様 JSON・src/ は一切修正しない。**
-- 前提の出典: Muse 側静的レビューの要点は依頼本文経由のみ（正本ファイルは受付環境に不在）。B069 の解決先は PR #386 の `docs/spec-data-fixes.md`（未マージ、読み取り専用）。
+- 前提の出典: Muse 側静的レビューの要点は依頼本文経由のみ（正本ファイルは受付環境に不在）。B069 の解決先は PR #386 の spec-data-fixes 文書（未マージ、読み取り専用）。
 - 本 PR 後の修正は、各カードの通常フロー（境界ケースの再現テスト → 指摘の再現確認 → 修正 → PR）に委ねる。
 
 ## 1. Effect details pending（静的レビュー「17枚（例 C037・C043）」）
@@ -33,7 +33,7 @@
 | C046 | マンドリン（Mandoline） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 | C047 | 園芸用熊手（Garden Claw） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 | C048 | 農園（Farmstead） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
-| C049 | ビール屋台（Beer Stall） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
+| C049 | ビール屋台（Beer Stall） | minor_improvement | inventory_only / implemented | 実装完了（src/cards/per_card/c049.rs） |
 | C050 | 厩の庭（Stable Yard） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 
 - 修正担当の提案: C帯小進歩バッチ（C031-050）の仕様確認担当。未修正。
@@ -43,7 +43,7 @@
 ### 2.1 B069 実在確認
 
 - B069（陶工市 / Potters Market）の仕様 JSON に `post_play.destination: "left_neighbor_hand"` が**実在する**（受付は未 grep。worker が本台帳で確認）。
-- **正しい値: `played_area`**（根拠: PR #386 `docs/spec-data-fixes.md` 第6章「B069 destination 修正 | left_neighbor_hand → played_area | 修正済み」＝静的レビュー指摘「left_neighbor_hand を残さない」への対応）。ただし **PR #386 は未マージ**のため main には未反映。→ B069 自体は別 PR で修正先行中。本 PR は台帳にとどめ、データは触らない。
+- **正しい値: `played_area`**（根拠: PR #386 の spec-data-fixes 文書 第6章「B069 destination 修正 | left_neighbor_hand → played_area | 修正済み」＝静的レビュー指摘「left_neighbor_hand を残さない」への対応）。ただし **PR #386 は未マージ**のため main には未反映。→ B069 自体は別 PR で修正先行中。本 PR は台帳にとどめ、データは触らない。
 - 参考: PR #386 では B069 の destination 修正のほかに `on_play` → `any_time` のトリガー修正も行われている（第2章）。
 
 ### 2.2 静的レビュー指名の同型候補（B068/B070/D039/D040）

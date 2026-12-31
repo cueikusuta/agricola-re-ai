@@ -34,6 +34,10 @@ fn declined_plan_flags_stay_out_of_the_serialization() {
         !object.contains_key("a059_exchange"),
         "a declined A059 exchange must not appear in save JSON"
     );
+    assert!(
+        !object.contains_key("e039_paintbrush"),
+        "a declined E039 paintbrush choice must not appear in save JSON"
+    );
 }
 
 #[test]
@@ -41,6 +45,11 @@ fn pre_a061_fixture_plan_round_trips_field_identically() {
     let plan: FeedingPlan = serde_json::from_str(PRE_A061_PLAN_JSON).unwrap();
     assert!(!plan.a061_bake);
     assert!(!plan.a059_exchange);
+    assert_eq!(
+        plan.e039_paintbrush,
+        crate::threshold_and_cache_ops::PaintbrushChoice::Skip,
+        "a plan stamped before E039 existed declines by default"
+    );
     let resaved = serde_json::to_value(&plan).unwrap();
     let original: serde_json::Value = serde_json::from_str(PRE_A061_PLAN_JSON).unwrap();
     assert_eq!(

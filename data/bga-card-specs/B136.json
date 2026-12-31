@@ -109,6 +109,8 @@
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-12-23",
   "implementation_status": "tested",
+  "web_test_status": "passed",
+  "simulator_test_status": "passed",
   "notes": "Part 1 (wood) uses the A135 exact-table encoding (OnPlayGainIfRemainingRounds; remaining rounds count the play round, 15 - current_round, per the merged A135 engine convention). Part 2 uses the established all-player most-comparison encoding (gain_points, target other, applies_to all_players, tie_policy all_tied_winners, metric most_rooms), implemented as AllPlayerEndGameBonus MostRooms(3); the all-tied tie policy follows the bureaucrat family decision (docs/rule-decisions.md, Official Rules p.11, BGA #111957). Third-party BGA wiki check only; not official Lookout verification."
  }
 }

@@ -14,8 +14,9 @@
 // the same reading is recorded in docs/rule-decisions.md 2026-12-13).
 //
 // Cost: 2 clay, 0 prerequisites, 1 printed point, stays in the played area.
-// Spec data/bga-card-specs/C053.json (needs_resolution; see the held-open
-// batching edges there) and contract data/bga-card-tests/C053.json.
+// Spec data/bga-card-specs/C053.json (bga_checked; implementation_status
+// stays in_progress while same-turn aggregation is still per cooking-improvement use)
+// and contract data/bga-card-tests/C053.json.
 //
 // Mechanism: the printed grant is engine-level, so this definition carries
 // `effects: vec![]` on purpose (the D056 屠畜場 / B029 料理教室 pattern;
@@ -38,11 +39,11 @@
 // - the harvest feeding phase (src/harvest.rs `feed`: fireplace-rate
 //   vegetables and slaughtered animals form one batch, and the bonus joins
 //   the feeding yield before begging markers, like the D056 bonus).
-// Batching is per single use of one cooking improvement (candidate A in
-// docs/rule-decisions.md). Whether conversions spread over two improvements
-// or two engine actions in the same turn count as one simultaneous batch
-// (candidate B) has no confirmed primary ruling and stays held open in the
-// spec's unresolved_fields; behaviour is pinned by
+// The 2026-12-27 user-approved ruling counts cooking-improvement conversions
+// in the same turn as one batch and all feeding-phase conversions as one
+// batch. Since 2026-12-28 the engine accumulates same-turn conversions in
+// Player.special_ops and grants only the incremental pair bonus; behavior is
+// pinned by
 // tests/c053_gypsy_crock.rs (contract C053-normal / C053-one-good /
 // C053-bake-plus-cook) and the helper tests below.
 //
@@ -133,10 +134,10 @@ mod tests {
             spec["effects"][0]["conditions"][0]["predicate"],
             "cooking_conversion_goods"
         );
-        // Wired at the engine conversion sites, with the cross-improvement
-        // batching edges held open in the spec (needs_resolution stays).
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        // The 2026-12-27 batching ruling is implemented and tested.
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("C053 contract");
         let contract: Vec<&str> = tests["cases"]
@@ -156,6 +157,7 @@ mod tests {
             "C053-normal",
             "C053-one-good",
             "C053-bake-plus-cook",
+            "C053-same-turn-batch",
             "C053-timing-pending",
         ] {
             assert!(contract.contains(&required), "{required} must stay in contract");
@@ -244,22 +246,27 @@ mod tests {
         );
         owner.played_cards.push(CARD.to_owned());
 
-        assert_eq!(apply_gypsy_crock_bonus(&mut owner, 0), 0);
+        for (goods, expected) in [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (5, 2)] {
+            owner.special_ops.c053_cooking_goods_this_turn = 0;
+            assert_eq!(
+                apply_gypsy_crock_bonus(&mut owner, goods),
+                expected,
+                "one batch of {goods} goods grants floor({goods}/2)"
+            );
+        }
+        assert_eq!(owner.supply.food, 6);
+
+        // Separate calls inside one turn accumulate into one batch. Reset the
+        // per-turn total to zero first, then convert 1 + 1 goods via two uses.
+        owner.special_ops.c053_cooking_goods_this_turn = 0;
+        assert_eq!(apply_gypsy_crock_bonus(&mut owner, 1), 0);
         assert_eq!(
             apply_gypsy_crock_bonus(&mut owner, 1),
-            0,
-            "a single good never triggers (contract C053-one-good)"
-        );
-        assert_eq!(owner.supply.food, 0);
-        assert_eq!(
-            apply_gypsy_crock_bonus(&mut owner, 2),
             1,
-            "2 goods converted at the same time grant 1 (contract C053-normal)"
+            "two separate single-good uses in the same turn form one pair"
         );
-        assert_eq!(apply_gypsy_crock_bonus(&mut owner, 3), 1);
-        assert_eq!(apply_gypsy_crock_bonus(&mut owner, 4), 2);
-        assert_eq!(apply_gypsy_crock_bonus(&mut owner, 5), 2);
-        assert_eq!(owner.supply.food, 6);
+        assert_eq!(owner.supply.food, 7);
+        assert_eq!(owner.special_ops.c053_cooking_goods_this_turn, 2);
 
         let mut stranger = Player::new(1, 0);
         assert_eq!(

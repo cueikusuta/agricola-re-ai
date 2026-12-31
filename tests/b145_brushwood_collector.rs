@@ -20,6 +20,11 @@ fn base(n: usize, starter: usize, owner: usize) -> Game {
 }
 fn setup(n: usize, starter: usize, owner: usize, extra: Option<CardEffect>) -> Game {
     let mut set = card_set_for_game(n, true);
+    if let Some(def) = set.definitions.iter_mut().find(|c| c.id == "E052") {
+        def.cost.clear();
+        def.effects
+            .retain(|e| !matches!(e, CardEffect::OnPlayPayAlternativeCost { .. }));
+    }
     // Only the free grant and the prohibition use a synthetic companion.
     // B145 itself is always taken from the real registry.
     let last = if let Some(effect) = extra {
@@ -856,4 +861,65 @@ fn clay_and_stone_room_and_second_upgrade() {
             replay(&g);
         }
     }
+}
+
+#[test]
+fn e052_counts_a_real_room_inside_the_ordinary_cost_envelope() {
+    let mut base = owner_game(4, 0);
+    for a in [
+        no(Forest),
+        occupation("B126"),
+        no(Forest),
+        minor("E052"),
+        no(Forest),
+        no(ReedBank),
+    ] {
+        play(&mut base, a);
+    }
+    assert!(materials(&base).1 >= 2);
+    let sites = room_list(&base);
+    let plain = rooms(&sites[..1]);
+    let wrapped = Action {
+        space: FarmExpansion,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(plain.detail.clone()),
+            plan: CostSubstitutionPlan::default(),
+        },
+    };
+    let mut stable_only = base.clone();
+    let stable_site = stable_only.detail_hints(FarmExpansion).stable_cells[0];
+    let stable_action = Action {
+        space: FarmExpansion,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(Detail::Build {
+                rooms: vec![],
+                stables: vec![stable_site],
+            }),
+            plan: CostSubstitutionPlan::default(),
+        },
+    };
+    stable_only.validate_action(&stable_action).unwrap();
+    stable_only.apply(stable_action).unwrap();
+    assert_eq!(stable_only.public.players[0].rooms(), 2);
+    assert!(stable_only.public.players[0].farm[stable_site].stable);
+    assert_eq!(stable_only.public.players[0].occupied_stables(), 1);
+    assert!(stable_only
+        .public
+        .card_accumulations
+        .get(&0)
+        .is_none_or(|cards| !cards.contains_key("E052")));
+    replay(&stable_only);
+
+    let mut ordinary = base.clone();
+    let mut quoted = base;
+    ordinary.apply(plain).unwrap();
+    quoted.validate_action(&wrapped).unwrap();
+    quoted.apply(wrapped).unwrap();
+    assert_eq!(ordinary.public.players[0].rooms(), 3);
+    assert_eq!(quoted.public.players[0].rooms(), 3);
+    assert_eq!(materials(&ordinary), materials(&quoted));
+    assert_eq!(ordinary.public.card_accumulations[&0]["E052"][&Good::Food], 1);
+    assert_eq!(quoted.public.card_accumulations[&0]["E052"][&Good::Food], 1);
+    replay(&ordinary);
+    replay(&quoted);
 }

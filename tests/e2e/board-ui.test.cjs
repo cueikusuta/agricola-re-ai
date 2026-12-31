@@ -1,11 +1,11 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
 test("Issue #239: public action board is grouped and opens a real work editor", async t => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   for (const players of [2, 3, 4]) {
     for (const extra of [false, true]) {

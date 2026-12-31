@@ -319,6 +319,12 @@ pub fn validate_player_state_with_granted_persons(
             }
         }
     }
+    if crate::farm_geometry::connected_components(&covered.iter().copied().collect::<Vec<_>>())
+        .len()
+        > 1
+    {
+        return Err("pastures are not edge-connected".into());
+    }
     if crate::farm_geometry::room_components(player).len() > 1 {
         return Err("rooms are not connected".into());
     }
@@ -366,16 +372,19 @@ pub fn validate_player_state_with_granted_persons(
             return Err("herbal garden: a pasture must stay empty".into());
         }
     }
+    // B115 板金工の親方 adds one extra matching crop to each sown field, so
+    // its owner's field stacks may reach one token above the printed cap.
+    let b115_extra = u8::from(player.played_cards.iter().any(|id| id == "B115"));
     for (cell_index, cell) in player.farm.iter().enumerate() {
         if let Tile::Field { crop, remaining } = cell.tile {
             match crop {
                 None if remaining != 0 => {
                     return Err("empty field carries crops".into());
                 }
-                Some(Crop::Grain) if remaining == 0 || remaining > 3 => {
+                Some(Crop::Grain) if remaining == 0 || remaining > 3 + b115_extra => {
                     return Err("invalid grain stack".into());
                 }
-                Some(Crop::Vegetable) if remaining == 0 || remaining > 2 => {
+                Some(Crop::Vegetable) if remaining == 0 || remaining > 2 + b115_extra => {
                     return Err("invalid vegetable stack".into());
                 }
                 _ => (),
@@ -392,7 +401,7 @@ pub fn validate_player_state_with_granted_persons(
         }
         if cell.stable_extra > 0
             && (cell.stable_animal.is_none()
-                || cell.stable_extra > player.unfenced_stable_capacity())
+                || 1 + cell.stable_extra > player.unfenced_stable_cell_capacity(cell_index))
         {
             return Err("unfenced stable over capacity".into());
         }

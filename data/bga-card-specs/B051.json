@@ -118,6 +118,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost 1 wood; playable only from round 7 onward. Each use of a brick (clay) accumulation space (clay_pit and hollow) grants food equal to the wild boar count. The ledger card_text names the brick accumulation spaces in the plural, so Hollow is included (spaces selector, cf. B122/B144 on current main). bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

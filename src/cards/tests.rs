@@ -632,10 +632,13 @@ mod p1_2_repro_tests {
             "D035" => match players {
                 2 => Some(vec![
                     CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(2),
+                    },
+                    CardEffect::Prerequisite {
                         rule: CardRequirement::MaximumPlayers(2),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(7),
+                        rule: ScoreBonusRule::LivestockThresholds(5),
                     },
                 ]),
                 3 => Some(vec![
@@ -646,7 +649,7 @@ mod p1_2_repro_tests {
                         rule: CardRequirement::MaximumPlayers(3),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(5),
+                        rule: ScoreBonusRule::LivestockThresholds(4),
                     },
                 ]),
                 4 => Some(vec![
@@ -654,7 +657,7 @@ mod p1_2_repro_tests {
                         rule: CardRequirement::MinimumPlayers(4),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(4),
+                        rule: ScoreBonusRule::LivestockThresholds(3),
                     },
                 ]),
                 _ => None,
@@ -752,6 +755,8 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            // C154: the 4+ player C-deck occupation (empty below 4).
+            insert_cards(players, &verified_band_c_high_count_cards(players));
             insert_cards(players, &verified_band_e_high_count_cards(players));
         }
         let count_independent: [Vec<CardDefinition>; 21] = [
@@ -910,7 +915,7 @@ mod p1_2_repro_tests {
         // #2161 removes the 3+ C141 from this preset only (59 -> 58).
         assert_eq!(
             preset.content_hash(),
-            "5f5a55fdbf59aba768d25018a80bf96ee1540f20f663c405f82a7fa4e68c55ac",
+            "e13f4721358f5cdeba929f37cc96da23ab892ba27573b533d406bae364d36142",
             "2-player preset content hash"
         );
 

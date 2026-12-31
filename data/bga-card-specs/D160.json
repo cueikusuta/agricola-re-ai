@@ -49,15 +49,46 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_family_growth",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        },
+        {
+          "predicate": "own_placement_index_this_round",
+          "params": {
+            "index": 1
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_occurrence",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Whenever another player performs a Family Growth action with their first worker placement of the round (Basic or Urgent Wish for Children, including a family growth granted by a card on that first placement), the owner gains 1 Grain from the general supply. The owner's own growth and the acting player's second or later placement do not fire."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足（V01 / V02） — 他プレイヤーの当該ラウンド1人目の人物配置による「家族を増やす」アクション実行を検知するイベントペイロード（after_family_growth + other_player_only + 行動者配置順 ordinal=1）が語彙・エンジンに未確定"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D160-other-player-family-growth",
       "D160-other-player-urgent-wish-first-person",
@@ -66,7 +97,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "ルール意味論確定（公式付録§6 / Compendium v4.1 / BGA wiki ?p=2761）: 他のプレイヤーがそのラウンドで自分の1人目に配置した人物で「家族を増やす」アクション（Basic Wish for Children の家族成長および Urgent Wish for Children の両方、さらに1人目の配置で行うカード付与の家族成長を含む。Basic Wish で小進歩のみ行い家族を増やさない場合は不発）を行うたび、所有者は共通ストックから小麦1を強制獲得する。所有者の家族成長や他プレイヤーの2人目以降の人物では不発。残課題は V01/V02 語彙・基盤不足のみのため fail-closed で needs_resolution 維持。"
+    "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "ルール意味論確定（公式付録§6 / Compendium v4.1 / BGA wiki ?p=2761）: 他のプレイヤーがそのラウンドで自分の1人目に配置した人物で「家族を増やす」アクション（Basic Wish for Children の家族成長および Urgent Wish for Children の両方、さらに1人目の配置で行うカード付与の家族成長を含む。Basic Wish で小進歩のみ行い家族を増やさない場合は不発）を行うたび、所有者は共通ストックから小麦1を強制獲得する。所有者の家族成長や他プレイヤーの2人目以降の人物では不発。残課題は V01/V02 語彙・基盤不足のみのため fail-closed で needs_resolution 維持。 2026-12-28 (Issue #3984): effects filled with the registered after_family_growth trigger plus other_player_only and own_placement_index_this_round: 1. Implemented as CardEffect::OtherPlayerReactionCard { kind: D160Midwife } in src/cards/band_d.rs (rule d160_midwife_rule in src/other_player_reactions.rs, evaluated from src/engine/card_hooks.rs with turn_index_in_round and performed_family_growth, including card-granted growth such as C127 on Lessons). Tests: other_player_reactions d160_midwife_grants_grain_only_on_other_player_first_turn_family_growth and band_c_c127_tests midwife reactions. unresolved_fields cleared and implementation_status set to tested."
   }
 }

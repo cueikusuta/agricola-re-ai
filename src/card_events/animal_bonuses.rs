@@ -33,18 +33,43 @@ pub(crate) fn auto_animal_plan(
             remaining -= take;
         }
     }
-    // 2. Empty unfenced stables (one animal each), by cell index.
+    // 2. Unfenced stables, by cell index. A stable already holding this
+    // species may take more up to its cell capacity (E012); the C089-chosen
+    // stable holds up to 3 of one type. Empty stables take the first animal.
+    // C089 厩の親方: the raise applies to one unfenced stable only, so the
+    // automatic plan spends it on a single cell and keeps every other cell at
+    // the base capacity (`place_animals` rejects two enhanced stables).
+    let mut boosted = p.c089_enhanced_stable_cell();
     for (i, cell) in p.farm.iter().enumerate() {
         if remaining == 0 {
             break;
         }
-        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+        if !cell.stable || !matches!(cell.tile, Tile::Empty) {
+            continue;
+        }
+        if p.c089_stable_master && cell.stable_animal == Some(animal) {
+            let capacity = match boosted {
+                Some(used) if used != i => p.unfenced_stable_capacity(),
+                _ => p.unfenced_stable_cell_capacity(i),
+            };
+            let free = capacity.saturating_sub(1 + cell.stable_extra);
+            let take = free.min(remaining);
+            if take > 0 {
+                boosted = Some(i);
+                // Repeat entries for the same cell are merged by
+                // `place_animals` (each entry is one extra animal).
+                for _ in 0..take {
+                    plan.to_stables.push(i);
+                }
+                remaining -= take;
+            }
+        } else if cell.stable_animal.is_none() {
             plan.to_stables.push(i);
             remaining -= 1;
         }
     }
     // 3. The pet slot keeps one animal that would otherwise be lost.
-    if remaining > 0 && p.pet.is_none() {
+    if remaining > 0 && p.pet.is_none() && !p.forbids_house_animals() {
         plan.pet = true;
         remaining -= 1;
     }
