@@ -3129,6 +3129,16 @@ case "lessons":case "extra_lessons":{
  const e145Double=select("成金で倍にする資材","e145Double",[["0","粘土（レンガ）"],["1","葦"]],"0");
  const e145Update=()=>{e145Double.parentElement.style.display=(occupation.value==="E145"&&state.public.round<=7)?"":"none";};
  occupation.addEventListener("change",e145Update);e145Update();
+ // E125 requires an explicit building resource from its real definition.
+ const e125Gain=select("遅れてきた旅人：得る建築資材","e125Gain",[["","選んでください"]],"");
+ const e125Update=()=>{
+  const show=occupation.value==="E125";
+  e125Gain.parentElement.style.display=show?"":"none";
+  const options=state.card_definitions.find(c=>c.id==="E125")?.effects?.find(e=>e.OnPlayChoiceGain)?.OnPlayChoiceGain.options??[];
+  e125Gain.replaceChildren(new Option("選んでください",""),...options.map((o,i)=>new Option((goods[o.good]??o.good)+o.amount,String(i))));
+  e125Gain.value="";
+ };
+ occupation.addEventListener("change",e125Update);e125Update();
  const player=state.public.players[0];
  if((player?.played_cards??[]).includes("E060")){
   const fee=occupationFeeFor(space,player);
@@ -3420,6 +3430,11 @@ case "lessons":case "extra_lessons":{
   const picker=$("e145Double");
   if(!picker)throw Error("成金で倍にする資材を選んでください。");
   return {PlayOccupationChoice:{card_id,option:Number(picker.value)}};
+ }
+ if(card_id==="E125"){
+  const choice=$("e125Gain")?.value;
+  if(choice===undefined||choice==="")throw Error("遅れてきた旅人で得る建築資材を選んでください。");
+  return {PlayOccupationChoice:{card_id,option:Number(choice)}};
  }
  return {PlayOccupation:{card_id}};
 }
