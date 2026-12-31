@@ -3974,7 +3974,10 @@ mod b092_little_stick_knitter_tests {
         assert_eq!((owner.family, owner.newborns), (3, 1));
         assert_eq!(owner.pet, Some(Animal::Sheep), "the market sheep is kept");
         assert_eq!(owner.animal_count(Animal::Sheep), 1);
-        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 0);
+        assert!(
+            !game.public.animal_accumulations.contains_key(&Space::SheepMarket),
+            "the market pile is consumed"
+        );
         let other = &game.public.players[1];
         assert_eq!((other.family, other.newborns), (2, 0));
         assert_eq!(other.pet, None);
@@ -4010,7 +4013,10 @@ mod b092_little_stick_knitter_tests {
             "no growth before round 5 even with a spare room"
         );
         assert_eq!(owner.pet, Some(Animal::Sheep), "the sheep still arrive");
-        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 0);
+        assert!(
+            !game.public.animal_accumulations.contains_key(&Space::SheepMarket),
+            "the market pile is consumed"
+        );
         assert!(game.pending.is_none());
         assert_eq!(game.public.active_player, 1);
     }
