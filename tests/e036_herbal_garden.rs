@@ -126,8 +126,8 @@ fn ends_round(g: &Game, seat: usize) -> bool {
     g.public
         .workers_placed
         .iter()
+        .zip(g.public.work_quota.iter())
         .enumerate()
-        .zip(&g.public.work_quota)
         .all(|(i, (placed, quota))| {
             *placed as usize + usize::from(i == seat) >= *quota as usize
         })
