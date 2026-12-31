@@ -136,6 +136,38 @@ class SelectE2eTestsTest(unittest.TestCase):
         outputs, _ = self.run_selector([".github/workflows/web-e2e.yml"])
         self.assert_full(outputs)
 
+    def test_unrelated_workflow_change_does_not_widen_selection(self):
+        outputs, _ = self.run_selector([
+            "tests/e2e/smoke.test.cjs",
+            ".github/workflows/ci.yml",
+        ])
+        self.assert_selected(outputs, ["tests/e2e/smoke.test.cjs"])
+
+    def test_rust_test_only_sources_do_not_widen_selection(self):
+        outputs, _ = self.run_selector([
+            "src/web/tests.rs",
+            "src/web/tests/a037.rs",
+            "src/card_events/counter_card_tests.rs",
+            "src/cards/band_a_tests.rs",
+            "tests/e036_herbal_garden.rs",
+        ])
+        self.assertEqual(outputs["mode"], "none")
+
+    def test_rust_integration_test_change_keeps_narrow_selection(self):
+        outputs, _ = self.run_selector([
+            "tests/e2e/smoke.test.cjs",
+            "tests/e036_herbal_garden.rs",
+        ])
+        self.assert_selected(outputs, ["tests/e2e/smoke.test.cjs"])
+
+    def test_non_e2e_metadata_changes_do_not_widen_selection(self):
+        outputs, _ = self.run_selector([
+            "tests/e2e/smoke.test.cjs",
+            "data/bga-card-tests/E036.json",
+            "scripts/e2e-durations.json",
+        ])
+        self.assert_selected(outputs, ["tests/e2e/smoke.test.cjs"])
+
     def test_fixture_change_forces_full_suite(self):
         outputs, _ = self.run_selector(["tests/e2e/fixtures/save.json.gz"])
         self.assert_full(outputs)

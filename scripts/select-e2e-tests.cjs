@@ -136,6 +136,25 @@ function isDocumentation(file) {
   return file.startsWith("docs/") || file.endsWith(".md");
 }
 
+// Paths that cannot change the web server binary or the browser scenarios a
+// test exercises, so they must not widen an otherwise narrow selection.
+function isE2eIrrelevant(file) {
+  if (file.startsWith(".github/") && file !== ".github/workflows/web-e2e.yml") return true;
+  if (file.startsWith("data/bga-card-tests/")) return true;
+  if (file === "scripts/e2e-durations.json") return true;
+  if (file.startsWith("tests/") && !file.startsWith("tests/e2e/")) return true;
+  return isRustTestOnly(file);
+}
+
+// Rust test-only sources follow the repo convention of `*_tests.rs`, `tests.rs`
+// or a `tests/` subdirectory and are compiled under `#[cfg(test)]` only.
+function isRustTestOnly(file) {
+  if (!file.startsWith("src/")) return false;
+  const parts = file.split("/");
+  const base = parts[parts.length - 1];
+  return base.endsWith("_tests.rs") || base === "tests.rs" || parts.slice(0, -1).includes("tests");
+}
+
 function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
   const tests = listTests(rootDir);
   if (full !== null) {
@@ -193,6 +212,7 @@ function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
       break;
     }
     if (isDocumentation(file)) continue;
+    if (isE2eIrrelevant(file)) continue;
     fullReason = `shared path changed: ${file}`;
     break;
   }
