@@ -1935,7 +1935,7 @@ impl Game {
             &mut self.public.card_stacks,
             &mut self.public.card_uses_game,
         )?;
-        self.apply_post_play_engine_effects(id, card_id)?;
+        self.apply_post_play_engine_effects(id, card_id, space)?;
         Ok(())
     }
 
@@ -2761,7 +2761,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
-                        self.apply_post_play_engine_effects(id, card_id)?;
+                        self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -3507,7 +3507,7 @@ impl Game {
                         &mut self.public.card_stacks,
                         &mut self.public.card_uses_game,
                     )?;
-                    self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -3786,7 +3786,7 @@ impl Game {
                         &mut self.public.card_stacks,
                         &mut self.public.card_uses_game,
                     )?;
-                    self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
@@ -3926,7 +3926,7 @@ impl Game {
                             *option,
                         )?;
                     }
-                    self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                 }
                 Detail::Buy {
                     improvement,
