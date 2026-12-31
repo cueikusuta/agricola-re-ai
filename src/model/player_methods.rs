@@ -1315,17 +1315,14 @@ impl Player {
         }
         let occupied =
             u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
-        // C089 厩の親方: exactly one unfenced stable may hold up to 3 same-species
-        // animals (base E012 capacity 1, raised to 3). E012 家畜の寝床: any unfenced
-        // stable may hold up to 2 same-species animals (base 1, raised by 1).
-        let has_e012 = self.played_cards.iter().any(|c| c == "E012");
-        let capacity = if self.c089_stable_master && stable.stable_animal.is_some() {
-            self.unfenced_stable_capacity().max(3)
-        } else if has_e012 {
-            self.unfenced_stable_capacity().max(2)
-        } else {
-            self.unfenced_stable_capacity()
-        };
+        // C089 厩の親方: exactly one unfenced stable (the enhanced one) may hold up to
+        // 3 same-species animals; every other unfenced stable keeps the normal capacity.
+        // E012 家畜の寝床: any unfenced stable may hold up to 2 same-species animals
+        // (base 1, raised by 1). `unfenced_stable_cell_capacity` already encodes this
+        // single-enhanced-stable contract, so reuse it instead of re-deriving capacity
+        // here (the previous `c089_stable_master && stable_animal.is_some()` branch
+        // wrongly raised every occupied stable to capacity 3 under C089).
+        let capacity = self.unfenced_stable_cell_capacity(cell);
         capacity.saturating_sub(occupied)
     }
     /// House one animal without treating the placement as an acquisition.

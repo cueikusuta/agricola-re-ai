@@ -256,9 +256,12 @@ pub(crate) fn rearrange_animals(
     }
     // C089 厩の親方: exactly one unfenced stable may hold up to 3 same-species
     // animals (base E012 capacity 1, raised to 3). `stable_extras` counts animals
-    // beyond the first, so the allowed extra is `capacity - 1`.
+    // beyond the first, so the allowed extra is `capacity - 1`. E012 家畜の寝床
+    // raises any unfenced stable to 2 same-species animals when C089 is not master.
     let extra_capacity = if p.c089_stable_master {
         p.unfenced_stable_capacity().max(3)
+    } else if p.played_cards.iter().any(|c| c == "E012") {
+        p.unfenced_stable_capacity().max(2)
     } else {
         p.unfenced_stable_capacity()
     };
