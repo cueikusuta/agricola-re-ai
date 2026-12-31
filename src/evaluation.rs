@@ -1554,9 +1554,8 @@ mod projection_tests {
                     set.clone(),
                 )
                 .unwrap();
-                (game.public.start_player == 0
-                    && game.cards.hands[0].iter().any(|id| id == "C089"))
-                .then_some(game)
+                (game.public.start_player == 0 && game.cards.hands[0].iter().any(|id| id == "C089"))
+                    .then_some(game)
             })
             .expect("ordinary seeded deal with C089 at the starting seat");
         let work = |game: &mut Game, seat, space, detail| {
