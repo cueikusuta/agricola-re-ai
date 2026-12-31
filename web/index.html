@@ -4263,6 +4263,29 @@ for(const choice of spend){
  box.onchange=()=>{if(box.checked)for(const other of spend)if(other!==choice&&other.card_id===choice.card_id)$(spendId(other)).checked=false;refreshHarvestSpend();};
 }
 refreshHarvestSpend();
+if(state.feeding_hints?.c139_reed_units_available!==undefined){
+ const count=select("籠造りの妻（C139）：葦を食料に交換する数（1葦→2食料）","c139ReedUnits",[["0","辞退"]],"0");
+ const refresh=()=>{
+  let max=state.feeding_hints.c139_reed_units_available;
+  // A C105 purchase is before the fields. A staged replan already includes
+  // that actual receipt, so only add a selected purchase on the initial form.
+  if(typeof state.harvest?.decision_id!=="number"&&$("c105Buy")?.checked)max+=1;
+  for(const choice of spend){
+   if(!$(spendId(choice))?.checked)continue;
+   for(const [good,n] of choice.option.costs??[])if(good==="reed")max-=n;
+   for(const [good,n] of choice.option.gain_goods??[])if(good==="reed")max+=n;
+  }
+  max=Math.max(0,max);
+  const previous=Number(count.value);
+  count.replaceChildren(...Array.from({length:max+1},(_,i)=>{
+   const option=document.createElement("option");option.value=String(i);
+   option.textContent=i===0?"辞退":"葦"+i+" → 食料"+(i*2);return option;
+  }));
+  count.value=String(previous<=max?previous:0);count.disabled=max===0;
+ };
+ for(const box of [$("c105Buy"),...spend.map(choice=>$(spendId(choice)))].filter(Boolean))box.addEventListener("change",refresh);
+ refresh();
+}
 if(d072Candidates.length){
  const boxes=d072Candidates.map(cell=>$("d072f_"+cell)).filter(Boolean);
  const limit=state.harvest.d072_max??boxes.length;
@@ -4332,6 +4355,7 @@ const d070=(state.harvest?.d070_fields??[]).filter(cell=>checked("d070f_"+cell))
 const d071=(state.harvest?.d071_fields??[]).map(cell=>[cell,val("d071_"+cell)]).filter(([,crop])=>crop);
 const d072=(state.harvest?.d072_fields??[]).filter(cell=>checked("d072f_"+cell));
 const request={...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...($("e110Deposit")?.checked?{e110_deposit_wood:true}:{}),...($("e091Plow")?.value?{e091_plow:Number($("e091Plow").value)}:{}),...(()=>{const all=state.feeding_hints?.spend_choices??[];const chosen=all.filter(c=>checked("harvestSpend_"+c.card_id+(all.filter(x=>x.card_id===c.card_id).length>1?"_"+c.index:"")));return chosen.length?{spend_choices:Object.fromEntries(chosen.map(c=>[c.card_id,c.index]))}:{};})(),...($("a061Bake")?.checked?{a061_bake:true}:{}),...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("d084Animal")?.value?{d084_animal:$("d084Animal").value}:{}),...($("c070Cook")&&num("c070Cook")>0?{c070_cook:num("c070Cook")}:{}),...($("d113Vegetables")&&num("d113Vegetables")>0?{d113_vegetables:num("d113Vegetables")}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("a062Grain")&&num("a062Grain")>0?{a062_grain:num("a062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("c105Buy")?.checked?{c105_basket_carrier_purchase:true}:{}),...($("c034ReedExchange")?.checked?{c034_reed_exchange:true}:{}),...($("c055Convert")&&val("c055Convert")?{c055_convert:val("c055Convert")}:{}),...($("c063Brew")?.checked?{c063_brew:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...($("e039Paintbrush")&&$("e039Paintbrush").value!=="skip"?{e039_paintbrush:$("e039Paintbrush").value}:{}),...($("c049Buys")&&num("c049Buys")>0?{c049_buys:num("c049Buys")}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{}),...($("e073Field")?.value?{e073_full_harvest_field:Number($("e073Field").value)}:{}),...($("a118WoodBuys")&&num("a118WoodBuys")>0?{a118_wood_buys:num("a118WoodBuys")}:{}),...(a166Buy&&state.feeding_hints?.a166_cattle_buy_options?.[Number(a166Buy)]?{a166_cattle_buy:state.feeding_hints.a166_cattle_buy_options[Number(a166Buy)].plan}:{}),...(b165Selected.length?{b165_grain_fields:b165Selected}:{}),...(d070.length?{d070_fields:d070}:{}),...(d071.length?{d071_replants:d071}:{}),...(d072.length?{d072_extra_harvest_fields:d072}:{})}};
+if($("c139ReedUnits")&&num("c139ReedUnits")>0)request.feeding.c139_reed_units=num("c139ReedUnits");
 if($("e058Skip")?.checked){
  request.feeding.e058_skip_field_and_breeding=true;
  for(const key of ["e073_full_harvest_field","e112_leave_crop_fields","d070_fields","d071_replants","d072_extra_harvest_fields","a118_wood_buys","d113_vegetables","c063_brew","a059_exchange","a061_bake","c070_cook"])delete request.feeding[key];
