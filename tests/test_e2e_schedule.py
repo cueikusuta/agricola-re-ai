@@ -116,11 +116,12 @@ class E2eScheduleTest(unittest.TestCase):
             'test("second", async () => { await new Promise(r => setTimeout(r, 20)); });\n',
             encoding="utf-8",
         )
+        (self.dir / "reporter.cjs").write_text(REPORTER.read_text(encoding="utf-8"), encoding="utf-8")
         result = subprocess.run(
             [
                 "node", "--test", "--test-isolation=none",
                 "--test-reporter=spec", "--test-reporter-destination=stdout",
-                f"--test-reporter={REPORTER.as_uri()}", "--test-reporter-destination=stdout",
+                "--test-reporter=./reporter.cjs", "--test-reporter-destination=stdout",
                 "tests/e2e/one.test.cjs", "tests/e2e/two.test.cjs",
             ],
             cwd=self.dir,
