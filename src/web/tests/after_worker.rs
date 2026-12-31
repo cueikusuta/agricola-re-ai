@@ -529,7 +529,7 @@ fn c022_web_offers_the_first_person_move_and_the_immediate_placement() {
         1
     );
 
-    let played_at = c022_web_play(&mut session);
+    let _played_at = c022_web_play(&mut session);
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "c022_first_person");
     assert_eq!(decision["source_card"], "C022");
@@ -587,7 +587,10 @@ fn c022_web_offers_the_first_person_move_and_the_immediate_placement() {
         !session.game.public.used.contains(&Space::Forest),
         "the origin space is vacated"
     );
-    assert_eq!(session.game.public.space_occupants.get(&Space::Forest), None);
+    assert_eq!(
+        session.game.public.space_occupants.get(&Space::Forest),
+        None
+    );
     assert!(!session.game.public.used_by_player[0].contains(&Space::Forest));
     assert!(session.game.public.used.contains(&Space::MeetingPlace));
     assert_eq!(session.game.public.workers_placed[0], 2);
@@ -749,7 +752,8 @@ fn c022_web_last_placement_of_a_harvest_round_moves_the_person_and_feeds() {
         "the last placement still counts and grants no extra turn"
     );
     assert_eq!(
-        session.view()["harvest"]["phase"], "feeding",
+        session.view()["harvest"]["phase"],
+        "feeding",
         "the last placement of a harvest round feeds right after the offer"
     );
 
