@@ -95,6 +95,7 @@ test("A016: the owner can choose clay for fences", async t => {
       await page.waitForFunction(() => state !== null && !busy);
       booted = true;
     }
+    if (await page.locator("#editor").isVisible()) await page.keyboard.press("Escape");
     const initial = await load(page, games[fixture].replaceAll('"@catalog@"', () => catalog));
     await fn(page, await save(page), page.locator("#fenceTender"), initial);
     assert.deepEqual(errors, []);
