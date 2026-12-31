@@ -462,3 +462,12 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - 横展開内容: 31〜60 位のうち直接 `chromium.launch` していた 12 ファイルを含む残り 77 ファイルを `tests/e2e/support/browser.cjs` の `connectBrowser()` に置換し、ワーカー共有 Chromium に接続。`tests/e2e/support/card-batch1.cjs` と `tests/e2e/support/web-card-batch.cjs` の `reload(page)` に UI/サーバー状態の同期追跡を追加し、状態が変わっていない reload を省略（`api()` と `page.request.post` は dirty、成功した `uiPost` は synced）。アサーションは不変。
 - 主な短縮: card-batch1-web 38.0→29.3s、D099 22.3→14.5s、D080 20.9→15.8s、E039 20.1→16.0s、A017 19.5→15.2s、B165 18.3→12.5s、C020 17.4→14.1s、D006 15.6→11.3s、C015 15.5→9.4s、D094 14.2→9.1s、D125 13.9→10.2s、D136 13.1→9.7s、C016 12.6→9.9s、A040 8.7→4.1s、D031 8.4→5.9s、A019 9.0→6.0s、D132 9.7→6.7s。B145 83.7→54.7s は同ファイルへの変更はなく、ランナー負荷の分散を含む。
 - CI: head `d45a5eb47` の web-e2e run 52898089627 と全チェックが成功。
+
+## 2026-12-31: E2E の reload をページ再読込からアプリ内 state 適用へ（#4584）
+
+- 計測: main 相当のコードに一時的な計測（api/uiPost/openSpace/reload の所要時間）を入れた web-e2e run 52905953398（workflow_dispatch）と、変更後 head `05f4a8364` の run 52907150497。どちらも 4 shard × 4 worker・全 760 ファイル。
+- 計測で分かったこと（1 worker あたりの合計、例: 157.5s の worker）: `reload()` は 185 回・27.3s（1 回あたり約 148ms）、`api()` は 736 回・18.4s、`openSpace` 132 回・14.1s、`uiPost` 142 回・10.4s。`findSeed` は 7〜204 回で 0.1〜5.1s、`definitionMap` は 0〜10 回で 0.04〜1.2s と小さい。0.5% 未満の要素ではなく、`page.reload()` の再読込（344KB の `web/index.html` の再パースとアプリ初期化）が最大の固定費だった。
+- 変更: `tests/e2e/optional-choice-helpers.cjs` の `client(page)` が、`/api/new`・`/api/play`・`/api/free`・`/api/harvest`・`/api/decision`・`/api/load`・`/api/action_details/commit` の応答ビューを保持し、状態が変わったときの `reload()` はそのビューを `state` に適用して `render()` する（エディタ・選択状態・ページ位置は初期化し、再読込後と同じ UI 状態にする）。ビューを持たない変更（`/api/save` 応答、生の `page.request.post`）は従来どおり `page.reload()`。`tests/e2e/support/card-batch1.cjs` と `web-card-batch.cjs` の `reload(page)` も同じ方式。`definitionMap` と `dealWithCards` の implemented プール取得はワーカープロセス内で 1 回にキャッシュ。アサーション・保存/再読込の検証・UI 操作は不変。
+- 結果: テスト duration 合計（node --test spec 出力、1098 件）2299.7s → **2082.4s（−217.3s、−9.5%）**。16 worker の wall 合算 1888.3s → **1667.8s（−220.5s、−11.7%）**。最も遅い shard の wall 158.5s → **132.9s（−25.6s、−16.1%）**。
+- 主な短縮（before → after、run 間の負荷差を含む）: E018 36.6→26.0s、A016 26.4→18.8s、A020 24.4→18.2s、A139 14.6→10.3s、card-batch1-web 24.7→21.9s、D047 6.3→3.7s、D147 7.2→4.5s、B080 7.7→5.1s。B145 47.2→65.3s・C015 8.8→13.5s は同ファイルへの変更の影響が小さくランナー負荷の分散とみられる。
+- CI: head `05f4a8364` の web-e2e run 52907150497 は 4 shard すべて成功（failed_workers=0）。

@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {applyView, VIEW_PATHS} = require("../optional-choice-helpers.cjs");
 
 const BASE = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const WOOD_SPACES = ["forest", "copse", "grove"];
@@ -18,13 +19,17 @@ const owner = view => view.public.players[0];
 const url = route => new URL(route, BASE).href;
 
 const pageState = new WeakMap();
+// The implemented pool for a player count is identical all run; reuse its
+// definitions instead of asking the server for them in every test.
+const implementedPools = new Map();
 
 function trackPage(page) {
   if (pageState.has(page)) return;
-  pageState.set(page, {dirty: true});
+  pageState.set(page, {dirty: true, view: null});
   const post = page.request.post.bind(page.request);
   page.request.post = (...args) => {
     pageState.get(page).dirty = true;
+    pageState.get(page).view = null;
     return post(...args);
   };
 }
@@ -41,7 +46,9 @@ function apiFor(page) {
     const response = await page.request.post(url(route), {data});
     const text = await response.text();
     assert.equal(response.ok(), true, `${route}: ${text.slice(0, 400)}`);
-    return JSON.parse(text);
+    const view = JSON.parse(text);
+    pageState.get(page).view = VIEW_PATHS.has(route) ? view : null;
+    return view;
   };
 }
 
@@ -49,15 +56,21 @@ async function state(page) {
   const response = await page.request.get(url("/api/state"));
   const text = await response.text();
   assert.equal(response.ok(), true, `/api/state: ${text.slice(0, 400)}`);
-  return JSON.parse(text);
+  const view = JSON.parse(text);
+  trackPage(page);
+  pageState.get(page).view = view;
+  return view;
 }
 
 async function reload(page) {
   trackPage(page);
   if (page.url() === "about:blank") {
     await page.goto(BASE);
+    pageState.get(page).view = null;
   } else if (pageState.get(page).dirty) {
-    await page.reload();
+    const view = pageState.get(page).view;
+    if (view) await applyView(page, view);
+    else await page.reload();
   } else {
     return;
   }
@@ -74,8 +87,10 @@ async function uiPost(page, route, action) {
   const text = await response.text();
   assert.equal(response.ok(), true, `${route}: ${text.slice(0, 400)}`);
   await page.waitForFunction(() => !busy);
+  const view = JSON.parse(text);
+  pageState.get(page).view = VIEW_PATHS.has(route) ? view : null;
   markClean(page);
-  return JSON.parse(text);
+  return view;
 }
 
 async function openSpace(page, space) {
@@ -165,7 +180,11 @@ function woodAction(view) {
 }
 
 async function dealWithCards(api, {players = 2, cardIds, definitions: overrides = {}}) {
-  const baseline = await api("/api/new", {players, seed: 1, budget: 1, preset: "implemented"});
+  let baseline = implementedPools.get(players);
+  if (!baseline) {
+    baseline = await api("/api/new", {players, seed: 1, budget: 1, preset: "implemented"});
+    implementedPools.set(players, baseline);
+  }
   const real = cardIds.map(id => {
     const definition = baseline.card_definitions.find(card => card.id === id) ?? overrides[id];
     assert.ok(definition, `${id} must come from the real card registry or be supplied`);
