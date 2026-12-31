@@ -4651,8 +4651,8 @@ fn e053_boar_spear_answer(
     id: u64,
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
-    let offer = e053_boar_spear_offer(pending, id)
-        .ok_or("現在のボアスピアの選択ではありません。")?;
+    let offer =
+        e053_boar_spear_offer(pending, id).ok_or("現在のボアスピアの選択ではありません。")?;
     let max_boars = offer["max_boars"].as_u64().unwrap_or(0);
     let count = input
         .get("count")
