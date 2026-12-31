@@ -89,6 +89,7 @@ pub use dispatch::{
 };
 pub(crate) use dispatch::{
     c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer, cord_maker_offer,
+    dispatch_after_worker_with_board_spaces_and_accumulations_from,
     dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
     dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions,
@@ -625,10 +626,25 @@ pub(crate) fn grant_placement_income(
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
+    grant_placement_income_with_origin(set, public, actor, space, budget, limits, true)
+}
+
+/// Movement of an existing person is still an action-space use, but not a
+/// new physical placement. C158 alone is the proven physical-placement
+/// trigger in this shared income lane; preserve the other current rules.
+pub(crate) fn grant_placement_income_with_origin(
+    set: &CardSet,
+    public: &mut crate::model::PublicState,
+    actor: usize,
+    space: Option<Space>,
+    budget: &mut u32,
+    limits: &BTreeMap<String, u32>,
+    physical_placement: bool,
+) -> Result<(), String> {
     let gains =
         crate::engine::placement_income(&set.definitions, &public.players[actor], public, space);
     for (id, good, amount) in gains {
-        if amount == 0 {
+        if amount == 0 || (!physical_placement && id == "C158") {
             continue;
         }
         let total = public.players[actor]
