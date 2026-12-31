@@ -386,15 +386,29 @@ mod stable_rearrangement_tests {
                     0,
                 )
                 .unwrap();
-                [RoundCard::GrainUtilization, RoundCard::SheepMarket]
-                    .into_iter()
-                    .all(|card| {
-                        g.public.revealed.contains(&card)
-                            || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == card)
-                    })
+                // 本テストはラウンド7で `VegetableSeeds` を使うため、各アクションを
+                // 使うラウンドまでに必要なラウンドカードが露出する種子のみ採用する。
+                // GrainUtilization はラウンド3の種まき、SheepMarket はラウンド5の市場、
+                // VegetableSeeds はラウンド7のアクションで使う（`revealed.len()==round`
+                // よりラウンドNのカードはラウンドNのアクション前に露出済み）。
+                let soon: Vec<RoundCard> = g
+                    .hidden_round_deck
+                    .iter()
+                    .rev()
+                    .take(7)
+                    .copied()
+                    .collect();
+                let by_round = |card: RoundCard, limit: u8| {
+                    soon.iter()
+                        .position(|&c| c == card)
+                        .is_some_and(|pos| (pos as u8) + 1 <= limit)
+                };
+                by_round(RoundCard::GrainUtilization, 3)
+                    && by_round(RoundCard::SheepMarket, 5)
+                    && by_round(RoundCard::VegetableSeeds, 7)
                     .then_some(g)
             })
-            .expect("legal revealed sow and sheep market");
+            .expect("legal revealed sow and sheep market with vegetable seeds by round seven");
         let work = |g: &mut Game, seat, space, detail| {
             assert_eq!(g.public.active_player, seat);
             g.apply(Action { space, detail }).unwrap();
@@ -787,8 +801,13 @@ mod stable_rearrangement_tests {
             assert_eq!(branch.public.players[0].animal_count(Animal::Boar), 1);
             let boars = branch.public.animal_accumulations[&Space::PigMarket];
             assert!(boars >= 1);
-            let mut plan = AnimalPlan::discard_all(Animal::Boar, boars - 1);
-            plan.to_stables = vec![3];
+            // E012 家畜の寝床は1つの unfenced 厩を2頭まで保持できる。bedding 時は厩3に
+            // 2頭（stable_extra=1）、未bedding 時は1頭（stable_extra=0）を入れる。市場に
+            // 豚が1頭しか無い場合は2頭目を確保できず stable_extra は0のまま（E012の
+            // 2頭目枠は他のテストで網羅済み）。
+            let keep = (1 + u32::from(bedding)).min(boars);
+            let mut plan = AnimalPlan::discard_all(Animal::Boar, boars - keep);
+            plan.to_stables = vec![3; keep as usize];
             round(
                 &mut branch,
                 (Space::PigMarket, Detail::Animals(plan)),
@@ -798,8 +817,8 @@ mod stable_rearrangement_tests {
             let owner = &branch.public.players[0];
             assert_eq!(owner.pet, Some(Animal::Boar));
             assert_eq!(owner.farm[3].stable_animal, Some(Animal::Boar));
-            assert_eq!(owner.farm[3].stable_extra, u32::from(bedding));
-            assert_eq!(owner.animal_count(Animal::Boar), 2 + u32::from(bedding));
+            assert_eq!(owner.farm[3].stable_extra, keep - 1);
+            assert_eq!(owner.animal_count(Animal::Boar), 1 + keep);
             let rule = owner
                 .special_ops
                 .round_end_extra_breeds
