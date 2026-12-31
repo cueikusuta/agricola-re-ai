@@ -261,6 +261,8 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split\n", text)
             self.assertIn("integration_shards=[1]\n", text)
             self.assertIn("integration_shard_total=1\n", text)
+            self.assertIn("unit_shards=[1]\n", text)
+            self.assertIn("unit_shard_total=1\n", text)
             self.assertIn("api_error", text)
 
     def test_cmd_plan_build_emits_split3_shard_matrix_when_idle(self) -> None:
@@ -281,6 +283,8 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split3\n", text)
             self.assertIn("integration_shards=[1, 2]\n", text)
             self.assertIn("integration_shard_total=2\n", text)
+            self.assertIn("unit_shards=[1, 2]\n", text)
+            self.assertIn("unit_shard_total=2\n", text)
 
     def test_cmd_plan_build_keeps_split_when_congested_with_queued_jobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -300,6 +304,8 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split\n", text)
             self.assertIn("integration_shards=[1]\n", text)
             self.assertIn("integration_shard_total=1\n", text)
+            self.assertIn("unit_shards=[1]\n", text)
+            self.assertIn("unit_shard_total=1\n", text)
             self.assertIn("queued=3 free=4/20 -> split", text)
 
 

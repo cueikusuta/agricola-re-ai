@@ -10,8 +10,9 @@ Usage:
 Design goals:
   - Split `--lib` (fast-compile `ci-test-unit` profile) from the integration
     tests so PR CI finishes in ~240s instead of ~430-500s.
-  - Fan out further to `split3` (2 balanced integration shards) only when no
-    jobs are queued and there is comfortable runner headroom.
+  - Fan out further to `split3` (2 balanced integration shards plus 2 hashed
+    `--lib` shards) only when no jobs are queued and there is comfortable
+    runner headroom.
   - `single` is never chosen for load reasons: it compiles `lib (test)`
     at opt-level 1 (~293s) and took 477-658s end to end, so it is used only
     when `CI_ALLOW_SPLIT_BUILD=false`.
@@ -54,7 +55,8 @@ def choose_build_mode(
         432-508s end to end.
       - `split` (2 runners: `--lib` on `ci-test-unit` + 1 integration runner)
         took ~240s and uses *less* total runner time than `single`.
-      - `split3` (3 runners) took ~208s but costs an extra runner slot.
+      - `split3` (4 runners: 2 `--lib` shards + 2 integration shards) took
+        ~208s but costs two extra runner slots.
 
     Live runner load never selects `single`. On 2026-12-31, 15 of 24 recent
     PR runs fell back to `single` because `free_slots < 2` (active=20,
@@ -63,8 +65,11 @@ def choose_build_mode(
     full, then holds one slot for ~10 minutes:
 
       - `single` (1 test runner): only when `allow_split=False`.
-      - `split3` (3 test runners: `--lib` + 2 balanced integration shards):
-        `queued == 0`, `allow_split3`, and `free_slots >= 9`.
+      - `split3` (4 test runners: 2 hashed `--lib` shards + 2 balanced
+        integration shards): `queued == 0`, `allow_split3`, and
+        `free_slots >= 9`. The unit suite is the long pole once the
+        integration tests are sharded (240s vs 193s), so the extra slot
+        splits `--lib` with `nextest --partition hash:M/2` (~160s per shard).
       - `split` (2 test runners): everything else, including congestion.
     """
     if not allow_split:
@@ -256,12 +261,16 @@ def cmd_plan_build() -> int:
             reason = f"api_error({type(exc).__name__}: {exc}) -> split"
 
     shard_total = 2 if build_mode == "split3" else 1
+    unit_shard_total = 2 if build_mode == "split3" else 1
     integration_shards = json.dumps(list(range(1, shard_total + 1)))
+    unit_shards = json.dumps(list(range(1, unit_shard_total + 1)))
     _write_github_outputs(
         {
             "build_mode": build_mode,
             "integration_shards": integration_shards,
             "integration_shard_total": str(shard_total),
+            "unit_shards": unit_shards,
+            "unit_shard_total": str(unit_shard_total),
             "reason": reason,
         }
     )
