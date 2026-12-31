@@ -1001,10 +1001,9 @@ fn e052_places_food_per_room_and_feeding_moves_it_all() {
     assert_eq!(c.players[0].supply.food, 2, "an equal amount was gained");
 }
 
-/// E110 歯医者: the feeding phase grants one food per wood standing on the
-/// card, and the wood itself stays.
+/// E110: the generic field dispatch must leave its wood and food unchanged.
 #[test]
-fn e110_grants_food_per_wood_and_keeps_the_wood() {
+fn e110_field_dispatch_does_not_deposit_or_grant_feeding_income() {
     let mut c = counter_ctx(&["E110"]);
     seed_counter(&mut c, "E110", Good::Wood, 3);
     let set = counter_set();
@@ -1028,10 +1027,10 @@ fn e110_grants_food_per_wood_and_keeps_the_wood() {
         &mut pending,
     )
     .unwrap();
-    // The optional harvest placement adds one wood first, so the feeding
-    // gain reads 3 seeded + 1 placed = 4 wood -> 4 food.
-    assert_eq!(c.players[0].supply.food, 4, "one food per wood on the card");
-    assert_eq!(counter_of(&c, "E110", Good::Wood), 4, "the wood stays put");
+    // Field dispatch cannot deposit owner wood or grant feeding income.
+    // The real harvest plan exercises both effects in their printed phases.
+    assert_eq!(c.players[0].supply.food, 0, "no income in the field phase");
+    assert_eq!(counter_of(&c, "E110", Good::Wood), 3, "no automatic deposit");
 }
 
 /// E162 起業家: with food in the supply the round start moves one onto the
@@ -3281,6 +3280,8 @@ fn e110_real_saved_wood_reserve_must_match_logged_replay() {
     use crate::cards::card_set_for_game;
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Space};
+    use crate::harvest::{FeedingPlan, SimpleHarvestDetails};
+    use crate::breeding::BreedingPlan;
 
     let set = card_set_for_game(2, true);
     assert!(set.definition("E110").is_some());
@@ -3330,12 +3331,51 @@ fn e110_real_saved_wood_reserve_must_match_logged_replay() {
         work(&mut game, 0, Space::Fishing, Detail::None);
         work(&mut game, 1, Space::Forest, Detail::None);
         work(&mut game, 0, Space::DayLaborer, Detail::None);
-        work(&mut game, 1, Space::ClayPit, Detail::None);
+        if round != 4 {
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+        }
     }
+    let before_wood = game.public.players[0].supply.wood;
+    let action = Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    };
+    let breeding: Vec<_> = game.public.players.iter().map(BreedingPlan::simple).collect();
+    let mut declined = game.clone();
+    declined
+        .apply_with_plans(
+            action.clone(),
+            Some(vec![FeedingPlan::default(); 2]),
+            Some(breeding.clone()),
+            &SimpleHarvestDetails,
+        )
+        .unwrap();
+    assert_eq!(declined.public.players[0].supply.wood, before_wood);
+    assert_eq!(
+        declined
+            .public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("E110"))
+            .and_then(|goods| goods.get(&Good::Wood)),
+        None
+    );
+    let feeding = vec![
+        FeedingPlan {
+            e110_deposit_wood: true,
+            ..FeedingPlan::default()
+        },
+        FeedingPlan::default(),
+    ];
+    game.apply_with_plans(action, Some(feeding), Some(breeding), &SimpleHarvestDetails)
+        .unwrap();
     assert_eq!(game.public.round, 5);
-    // The existing headless harvest path creates the wood reserve. This
-    // regression does not settle its separate optional-payment semantics.
+    assert_eq!(game.public.players[0].supply.wood, before_wood - 1);
     assert_eq!(game.public.card_accumulations[&0]["E110"][&Good::Wood], 1);
+    assert_eq!(
+        game.public.players[0].supply.food + declined.public.players[0].begging,
+        declined.public.players[0].supply.food + game.public.players[0].begging + 1
+    );
     assert_eq!(
         Game::load_json(&game.save_json().unwrap()).unwrap().public,
         game.public
