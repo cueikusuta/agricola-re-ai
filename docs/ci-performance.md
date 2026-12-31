@@ -622,3 +622,15 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - 最初の PR run（[52949439017](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52949439017)、依存キャッシュが新キーで cold）: integration 1/2 build 150s（lib 107.5s + bundle 2 本 32.8s + 依存 55.1s）/ run 38s、2/2 build 164s（lib 116.6s + bundle 36.2s + 依存 62.8s）/ run 47s。依存 49 クレートの再コンパイル分を含む値で、冷キャッシュでも旧構成の 164〜215s と同程度以下だった。
 - マージ後（#4608、11:28:46Z 以降）の integration 1/2 `[build-timings]`（units=31、warm）: 139.2s / 139.7s / 140.4s / 156.1s / 179.7s / 182.1s（run 52961359483 / 52958988175 / 52960029173 / 52969996310 / 52968589244 / 52965753147）。変更前の同時刻帯（cgu=32、units=31）は 119.7s と 190.5s で、runner 間の速度差が大きく、この非 paired の比較では −5〜8% を独立に確認できない。根拠は上記の paired 比較とする。
 - 依存キャッシュの `shared-key` v2 化により、マージ後最初の PR run（[52956814078](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52956814078)、11:31Z）は units=80（依存の再コンパイル込み）で integration 1/2 build 195.1s。11:47Z 以降の run は units=31 に戻った。
+
+
+## 2027-01-01: 整形ゲートの `changes` 統合（#4670）
+
+`format-check`（`rustfmt fast check`）ジョブを廃止し、同じ `cargo fmt --all -- --check` を `.github/workflows/ci.yml` の `changes` ジョブ内（`Decide whether the rustfmt check applies` → `Check Rust formatting`）で実行する。重いジョブ（`test` / `test-unit` / `test-integration` / `build-unit-archive` / `benchmark`）は `needs: [changes]` だけを持つ。planner 用の sparse checkout は通常の checkout に置き換えた（sparse のままだと `Cargo.toml` が無く整形チェックが動かない）。
+
+- 2026-12-31 22:04〜22:54Z の緑の PR run 22 件（split 19・split3 2・single 1）の split モードの内訳中央値（run 作成→`CI required` の壁時計は 515 秒）: run 作成→`Detect changed files` 開始 55 秒（GitHub のスケジューリング待ち）／`changes` 9 秒／`changes` 完了→`rustfmt fast check` 開始 **54 秒**（3〜106 秒）／fast check 13 秒／fast check 完了→テスト job 開始 38 秒／最長のテスト job 255 秒（unit 246 = build 80 + run 144、integration 255 = build 164 + run 76、benchmark 173）／テスト完了→`CI required` 開始 24 秒／gate 4 秒。
+- 変更後（PR #4670 の run [53052675381](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53052675381) attempt 2、head `469fb778`、23:15:30Z〜23:20:35Z）: `changes` 18 秒（paths-filter 3 + checkout 2 + planner 1 + 判定 1 + rustfmt 7）、`changes` 完了→unit 開始 3 秒・integration 開始 4 秒、unit 208 秒、integration 255 秒、ゲート待ち 26 秒、`CI required` 2 秒。`changes` 完了→`CI required` 完了は 287 秒（変更前の中央値 397 秒、差はほぼ fast check の runner 待ち 54 秒と fast check の直列 13 秒の除去）。attempt 1 は `changes` 13 秒、`changes` 完了→テスト開始 31〜66 秒（run 中に runner 待ちが重なった回）、integration 352 秒。
+- 早期失敗の確認: 未整形の `src/lib.rs` を含む検証ブランチの run [53053849160](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53053849160)（`workflow_dispatch`）は `changes` の `Check Rust formatting` で失敗し、unit / integration / benchmark / archive は skipped、`lint` は `!cancelled()` で実行され同じ整形違反で失敗、`CI required` も失敗した。
+- 運用上の注意: 整形違反は今後 `changes` ジョブ（`Detect changed files`）の失敗として現れ、`rustfmt fast check` というチェック名は無くなる。`rustfmt-autofix` は `lint` 失敗時に従来どおり起動する（`lint` の `if` に `!cancelled()` を追加）。docs-only PR では checkout も rustfmt も走らない。main push では 4 時間バケットが due のときだけ整形チェックを実行する。
+- ジョブ数は 1 run あたり 7 → 6 に減る。
+
