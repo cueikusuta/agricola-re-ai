@@ -174,14 +174,14 @@ class WorkflowContractTests(unittest.TestCase):
         gate_block = self.job_block("gate")
         self.assertIn("MAIN_VERIFY_DUE: ${{ needs.changes.outputs.main_verify_due }}", gate_block)
 
-    def test_bucket_tag_is_recorded_only_after_success(self):
-        record = self.job_block("record-main-batch")
-        self.assertIn("needs: [changes, gate]", record)
-        self.assertIn("needs.changes.outputs.rust == 'true'", record)
-        self.assertIn("needs.changes.outputs.main_verify_due == 'true'", record)
-        self.assertIn("contents: write", record)
-        self.assertIn("python3 scripts/ci_main_batch_gate.py --record", record)
-        self.assertIn("MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}", record)
+    def test_gate_records_bucket_tag_only_on_successful_main_verification(self):
+        self.assertNotIn("\n  record-main-batch:\n", self.workflow)
+        gate = self.job_block("gate")
+        self.assertIn("permissions:\n      contents: write", gate)
+        self.assertIn("name: Record main batch verification", gate)
+        self.assertIn('if [[ "${MAIN_PUSH:-}" != true || "${RUST:-}" != true || "${MAIN_VERIFY_DUE:-}" != true ]]; then', gate)
+        self.assertIn("gh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\"", gate)
+        self.assertIn("MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}", gate)
 
 
 if __name__ == "__main__":

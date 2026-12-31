@@ -638,6 +638,8 @@ jobs:
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     needs: [changes, lint, test, test-unit, test-integration, test-unit-archive, benchmark]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       CHANGES: ${{ needs.changes.result }}
       MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -646,6 +648,7 @@ jobs:
       BENCHMARK: ${{ needs.changes.outputs.benchmark }}
       BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
       MAIN_VERIFY_DUE: ${{ needs.changes.outputs.main_verify_due }}
+      MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
       TEST_UNIT: ${{ needs.test-unit.result }}
@@ -706,23 +709,26 @@ jobs:
           if [[ "$BENCHMARK" == true && "$MAIN_PUSH" != true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1
           fi
-
-  # Record the UTC 4-hour bucket tag only after the main push verification
-  # succeeded, so cancelled or failed runs do not consume the bucket slot.
-  record-main-batch:
-    name: Record main batch verification
-    needs: [changes, gate]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Record main batch verification tag
+      # Record the UTC 4-hour bucket tag only after the main push verification
+      # succeeded, so cancelled or failed runs do not consume the bucket slot.
+      - name: Record main batch verification
         env:
           GH_TOKEN: ${{ github.token }}
           MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}
+          MAIN_SHA: ${{ github.sha }}
         shell: bash
         run: |
-          echo "main batch record ref=$MAIN_BATCH_REF"
-          python3 scripts/ci_main_batch_gate.py --record
+          if [[ "${MAIN_PUSH:-}" != true || "${RUST:-}" != true || "${MAIN_VERIFY_DUE:-}" != true ]]; then
+            echo "main batch record: skipped"
+            exit 0
+          fi
+          if [[ -z "${MAIN_BATCH_REF:-}" ]]; then
+            echo "main batch record: no ref; skipping"
+            exit 0
+          fi
+          echo "main batch record: ref=$MAIN_BATCH_REF sha=$MAIN_SHA"
+          if gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=$MAIN_BATCH_REF" -f "sha=$MAIN_SHA" >/dev/null 2>&1; then
+            echo "main batch record: created $MAIN_BATCH_REF"
+          else
+            echo "main batch record: create failed (already recorded or API error); continuing"
+          fi
