@@ -84,7 +84,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
     const view = await h.startGame(send, 2, cardSet, seed);
     if (!view.hand.includes(CARD)
       || !view.legal.includes("lessons")
-      || !view.public.revealed.includes("grain_utilization")) continue;
+      || !view.legal.includes("grain_utilization")) continue;
     const afterPlay = await h.play(send, "lessons", {PlayOccupation: {card_id: CARD}});
     if (afterPlay.legal.includes("grain_utilization")) {
       found = {seed};
