@@ -115,6 +115,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Reduce the total payment before building at least two rooms together: two reed and, according to the house material, two wood, three clay, or four stone. Once per action, not a rebate."
   }
 }

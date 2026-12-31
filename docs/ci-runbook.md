@@ -7,7 +7,7 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 1. PR の必須ゲートは `ci.yml` の集約チェック `CI required` です。まず `CI required` のログで `did not pass` と出ている失敗 job 名を特定し、下の表の該当行へ進みます。
 2. 失敗 job のログで最初のエラー行を読みます。**再実行（Rerun）はフレークと確認できたときだけ**にし、修正は新しいコミットを push して新しい HEAD で緑を待ちます。
 3. ワーカー・レビュー担当はローカルで `cargo` / `rustc` を実行しません（[AGENTS.md](../AGENTS.md) 第18項）。ローカルで実行してよいのは Python と node の軽量テストです。
-4. `skipped` は失敗ではありません（トポロジで省略された job、docs のみの PR、PR では起動しないブラウザ検証など）。`cancelled` は concurrency で新しい push に置き換えられた結果なので、最新 HEAD の run が走っていれば対応不要です。
+4. `skipped` は失敗ではありません（トポロジで省略された job、docs のみの PR、Web 関連パスを触らない PR のブラウザ検証など）。`cancelled` は concurrency で新しい push に置き換えられた結果なので、最新 HEAD の run が走っていれば対応不要です。
 
 ## 赤いチェック → やること
 
@@ -26,7 +26,7 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 | `Player fields and card reachability audits` | Card and player audits | ステップ名で判別: `Player fields must match the allowlist` / `Card reachability has no new duplicate definitions` / `Card status drift unit tests` | 該当スクリプト（`python scripts/check_player_model_growth.py --strict` / `python scripts/audit_card_reachability.py --check` / `python scripts/card_status_drift.py`）と unittest をローカルで再現。`Report ledger vs code-evidence drift` と `Report sync_card_ledger status` は report-only（`continue-on-error`）なので赤くならない |
 | `bga-spec-contract` | BGA Card Spec Contract | main push 側で spec validator、PR では builder 再現テスト（`test_bga_card_specs_builder.py`） | `python -m unittest discover -s tests -p test_bga_card_specs_builder.py -v` を再現。PR の spec 検証本体は Pipeline Gates が担当 |
 | `check`（表示名 `Card Japanese Effect Labels`） | Card Japanese Effect Labels | `node tests/test_card_effect_labels.cjs` の失敗 | `node tests/test_card_effect_labels.cjs` をローカルで実行し、`web/index.html` のラベル定義を直す |
-| `Browser UI E2E + Full Game` | Browser UI E2E + Full Game | 赤い場合と skipped の場合を分ける | 赤いとき: Playwright / `node --test` の失敗シナリオをログで確認。既知の reload 直後フレーク（#4211 で修正済み）なら 1 回だけ `gh run rerun <run-id> --failed`。PR トリガーはないため、PR で先に回したいときは **main を取り込んでから** `gh workflow run web-e2e.yml --ref <branch>` を dispatch する（階層化前に作られたブランチは旧 workflow も起動するため）。dispatch 後は run の `head_sha` が対象ブランチ HEAD と一致し、E2E スモークと Full Game が全成功した記録を最新 HEAD で確認する。push 後は同じコマンドで再実行する。古い SHA の成功を流用しない |
+| `Browser UI E2E + Full Game` | Browser UI E2E + Full Game | 赤い場合と skipped の場合を分ける | 赤いとき: Playwright / `node --test` の失敗シナリオをログで確認。既知の reload 直後フレーク（#4211 で修正済み）なら 1 回だけ `gh run rerun <run-id> --failed`。PR が Web 関連パス（`web/**`・`src/web.rs`・`src/web/**` のうち `!src/web/tests.rs` を除く・`tests/e2e/**`・`package.json`・workflow）を変更すると自動で実行され、paths に一致しない PR では起動しない。`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など共有経路のみの変更は自動対象外だが、Web の本人選択や実ブラウザ受入が明示された PR は **main を取り込んでから** `gh workflow run web-e2e.yml --ref <branch>` を dispatch する（階層化前に作られたブランチは旧 workflow も起動するため）。ブラウザ試験は 4 shard に分かれて実行されるため、失敗時は該当 shard のジョブ（`Browser UI E2E + Full Game (N/4)`）のログを確認し、4 ジョブすべての成功を確認する。いずれも run の `head_sha` が対象ブランチ HEAD と一致し、E2E スモークと Full Game が全成功した記録を最新 HEAD で確認する。push 後は再実行する。古い SHA の成功を流用しない |
 | `resolve autofix target` / `rustfmt autofix` / `clippy autofix (opt-in)` | Rustfmt autofix | `ci.yml` の lint 失敗後に呼ばれる autofix が失敗 | 必須チェックではない。同じ HEAD で失敗が続く、または autofix が何もせず終わる場合はログの `resolve` 判定（head 不一致・デフォルトブランチ）を確認し、必要なら手元で fmt / clippy を直して push |
 | `wake` / `sync` | Ledger Sync | main push・6 時間ごと・`workflow_run` の同期失敗 | PR の必須チェックではない。同期 PR が作られない／更新されないときは `wake` のスキップ理由と `sync` のログ、GitHub App トークンの設定を確認 |
 | `report` | Card implementation report | main push 後のレポート生成失敗 | PR の必須チェックではない。ログの `--check-reports --check` の差分を確認し、`python3 scripts/card_impl_diff.py --check` を再現 |
@@ -36,5 +36,5 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 
 - **`action_required` / 承認待ち**: bot や fork からの push で `pull_request` の run が承認待ちになった状態。PR のプルダウンから承認するか、次の push を待つ（`RUSTFMT_AUTOFIX_TOKEN` 設定時は通常イベントで走る）。
 - **`cancelled`**: `concurrency`（`cancel-in-progress: true`）で同じ PR / ref の新しい run に置き換えられた状態。最新 HEAD の run が走っていれば対応不要。
-- **`skipped`**: docs のみで Rust ジョブが省略、`split` / `split3` で `cargo test` が省略、PR ではブラウザ検証のトリガーがなく省略、など設計どおりのスキップ。再実行しない。
+- **`skipped`**: docs のみで Rust ジョブが省略、`split` / `split3` で `cargo test` が省略、PR が Web 関連パスを触らずブラウザ検証が起動しない、など設計どおりのスキップ。再実行しない。
 - **flaky の判定**: 同じ SHA の再実行で同じ失敗が再現するか、ログに既知のフレーク（Playwright の reload 直後など）が出ているかを確認。再実行は 1 回までとし、直らなければコードかテストを直す。

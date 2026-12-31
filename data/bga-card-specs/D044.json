@@ -102,6 +102,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/d044.rs` が `OnPlayPlaceOnRoundSpaces { targets: DynamicNextN { source: WoodInSupply }, payloads: [Food 1] }` と `StartRoundCollectOwnRoundSpace` を宣言し、プレイ時に所持木材数分の連続次ラウンドへ食料1を置き、各ラウンド開始時に回収する。木材は消費しない。ルール解釈は Compendium v4.1、BGA wiki (?p=2877)。"
   }
 }

@@ -76,6 +76,7 @@ pub(super) fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) ->
         // A136 監督官: the highest reached tier (1/2/3+ of each building
         // resource -> 1/3/5 points) bounds the effect sanity check.
         AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
+        AllPlayerScoreBonusRule::AllAnimalThresholds => 5,
     }
 }
 
@@ -272,6 +273,22 @@ pub fn all_player_end_game_bonuses_for_definitions(
                                 &p.supply,
                                 soldier_rules,
                             ))
+                        })
+                        .collect(),
+                    AllPlayerScoreBonusRule::AllAnimalThresholds => players
+                        .iter()
+                        .map(|p| {
+                            let min_count = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                                .iter()
+                                .map(|animal| p.animal_count(*animal))
+                                .min()
+                                .unwrap_or(0);
+                            match min_count {
+                                0..=1 => 0,
+                                2 => 1,
+                                3 => 3,
+                                _ => 5,
+                            }
                         })
                         .collect(),
                 };
@@ -745,13 +762,26 @@ pub fn end_game_bonus_for_definitions(
                 ScoreBonusRule::CattleOnFarmSpaceWithCattle => {
                     // C134 牛の王子 (Prince of the Ox): at scoring, 1 bonus
                     // point per farm space (including rooms) that has at least
-                    // 1 cattle in its stable. A "space with cattle" is a farm
-                    // cell where stable_animal == Some(Animal::Cattle).
-                    player
+                    // 1 cattle. Cattle live in fenced pastures (one pasture
+                    // counts once regardless of its size) or in a stable.
+                    let mut pastured_cells = std::collections::BTreeSet::new();
+                    let mut pastured = 0i32;
+                    for pasture in &player.pastures {
+                        if pasture.animal == Some(Animal::Cattle) && pasture.quantity > 0 {
+                            pastured += 1;
+                            pastured_cells.extend(pasture.cells.iter().copied());
+                        }
+                    }
+                    let stabled = player
                         .farm
                         .iter()
-                        .filter(|cell| cell.stable_animal == Some(Animal::Cattle))
-                        .count() as i32
+                        .enumerate()
+                        .filter(|(index, cell)| {
+                            cell.stable_animal == Some(Animal::Cattle)
+                                && !pastured_cells.contains(index)
+                        })
+                        .count() as i32;
+                    pastured + stabled
                 }
             },
             CardEffect::EndGameScoreFromCard {

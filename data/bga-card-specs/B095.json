@@ -73,6 +73,8 @@
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Verified against BGA wiki (?p=3162) and Rust implementation (Passive MajorStoneDiscountByRooms => rooms.len().saturating_sub(2))."
   }
 }

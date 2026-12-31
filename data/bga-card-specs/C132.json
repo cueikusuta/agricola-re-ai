@@ -100,6 +100,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "When renovating to stone house, may place up to 1 wood from personal supply on each room. At scoring, gain 1 bonus point per stone house room with wood. Not available in 2-player games. Wood comes from personal supply (not common supply). 2026-12-27 (Issue #3984): behaviour tests added in src/card_events/c132_timber_shingle_maker_scenario_tests.rs (renovating to a stone house places 1 wood from the personal supply on each room, and each such room scores 1 bonus point); implementation_status set to tested."
   }
 }

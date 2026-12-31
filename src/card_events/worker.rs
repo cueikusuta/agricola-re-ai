@@ -1297,7 +1297,13 @@ pub(super) fn handle_after_worker_gain_if_owns_animal(
 ) -> Result<EffectResult, String> {
     if trigger.space == Some(*space) {
         let p = &mut ctx.player;
-        if p.animal_count(*animal) > 0 {
+        // A066 judges "already owns" against the pre-action snapshot so
+        // animals taken by this same market use do not count.
+        let already_owns = trigger
+            .previous_player
+            .as_ref()
+            .is_some_and(|previous| previous.animal_count(*animal) > 0);
+        if already_owns {
             let next = p
                 .supply
                 .get(*good)
@@ -2097,10 +2103,12 @@ pub(super) fn handle_after_worker_space_optional_plow(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// D112 若い農夫 (PR #809): grant a "sow" action (stored in the player's
-/// granted-action store and later executed as `FreeAction::Sow`, exactly
-/// like A073's grant in the original PR branch) when the owner uses the
-/// Major Improvement space. Only granted when `can_sow` holds.
+/// D112 若い農夫 (PR #809): after using the Major Improvement space, the
+/// owner may take a Sow action. The optional grant pauses as the shared
+/// granted-action decision (A073/E115 shape) so the interactive Web can
+/// offer it; a dispatch that cannot pause (`pause_permitted == false`)
+/// resolves without the optional action, matching the other optional
+/// granted actions.
 pub(super) fn handle_after_worker_space_grant_sow_on_space(
     ctx: &mut DispatchContext<'_>,
     space: Space,
@@ -2112,13 +2120,29 @@ pub(super) fn handle_after_worker_space_grant_sow_on_space(
     if !crate::engine::can_sow(ctx.player) {
         return Ok(EffectResult::Resolved);
     }
-    ctx.player
-        .granted_actions
-        .push(crate::model::GrantedAction {
-            kind: "sow".to_string(),
-            source_card: "D112".to_string(),
-        });
-    Ok(EffectResult::Resolved)
+    if !ctx.pause_permitted {
+        ctx.player
+            .granted_actions
+            .push(crate::model::GrantedAction {
+                kind: "sow".to_string(),
+                source_card: "D112".to_string(),
+            });
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: "D112".to_string(),
+        action: crate::turn_flow_ops::GrantedActionKind::Sow,
+        trigger_space: space,
+        optional: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "D112", "space": space, "action": "sow" }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // B128 配管工 (Plumber): each time the owner uses the printed action space
@@ -3021,6 +3045,18 @@ pub(super) fn handle_grant_action_after_space(
             options
                 .iter()
                 .any(|option| matches!(option, crate::pending::MajorOrMinorOption::Minor { .. }))
+                || ctx.cards.hands[ctx.card_owner].iter().any(|id| {
+                    let Some(card) = ctx.card_set.definition(id) else {
+                        return false;
+                    };
+                    card.kind == crate::cards::CardKind::MinorImprovement
+                        && (crate::cards::has_minor_choice(card)
+                            || card.effects.iter().any(|effect| {
+                                matches!(effect, CardEffect::OnPlayChoiceGain { .. })
+                            }))
+                        && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+                        && crate::cards::card_costs(card, ctx.player, 0, None).is_some()
+                })
         }
         _ => false,
     };
@@ -3883,6 +3919,33 @@ pub(super) fn handle_after_wood_deposit_threshold_exchange(
         }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// D074 settles only when the turn closes, after any repeat placements.
+pub(super) fn handle_after_turn_wood_paid_refund(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+    spaces: &[Space],
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(prev) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !prev.played_cards.iter().any(|id| id == card_id) {
+        return Ok(EffectResult::Resolved);
+    }
+    let _spaces = spaces;
+    if !trigger.d074_qualifying {
+        return Ok(EffectResult::Resolved);
+    }
+    // Settlement happens once in next_worker_or_round; no-op here.
+    Ok(EffectResult::Resolved)
 }
 
 // A050 (others half): each time ANY player uses the specified space,
@@ -4939,6 +5002,8 @@ mod tests {
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
             worker_is_last: false,
+            d074_wood_paid: 0,
+            d074_qualifying: false,
         };
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));

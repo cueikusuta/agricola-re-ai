@@ -2911,22 +2911,20 @@ mod verified_b_afterworker_simple_tests {
             .expect("decline B109 through the real engine");
         assert_eq!(declined.state_hash(), headless.state_hash());
         assert!(game.pending.is_some());
-        let pending = game.pending.clone().unwrap();
-        crate::card_events::apply_after_worker_optional_decision(
-            &pending,
-            &mut game.public.players[0],
-            &mut game.delayed_well,
-            &mut game.public.well_food_schedule,
-            None,
-            game.public.round,
-            true,
-        )
-        .expect("confirming B109 succeeds");
+        let mut confirmed = game.clone();
+        confirmed
+            .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": true }),
+            })
+            .expect("confirming B109 succeeds");
         assert_eq!(
-            game.public.players[0].supply.get(Good::Wood),
+            confirmed.public.players[0].supply.get(Good::Wood),
             wood_before - 1
         );
-        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before);
+        assert_eq!(
+            confirmed.public.players[0].supply.get(Good::Food),
+            food_before
+        );
     }
 
     fn b056_after_worker_dispatch(
@@ -3509,9 +3507,7 @@ mod b103_field_merchant_tests {
     use crate::model::{Config, Game, Good, Player, Space};
 
     fn b103_set() -> CardSet {
-        CardSet {
-            definitions: verified_band_b_cards(),
-        }
+        crate::cards::card_set_for_game(2, true)
     }
 
     #[test]

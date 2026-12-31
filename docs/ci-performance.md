@@ -25,11 +25,11 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
 | BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |
 | Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
-| Browser UI E2E + Full Game（`web-e2e.yml`） | PR トリガーなし（`pull_request` を外した）。main は Web 関連パス push、毎日 04:00 JST（cron `0 19 * * *`）、`workflow_dispatch` | PR ブランチは `gh workflow run web-e2e.yml --ref <branch>` の明示 dispatch のみ | ラベル付与（`labeled`）でもスキップ run が立つため PR トリガーを廃止。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
+| Browser UI E2E + Full Game（`web-e2e.yml`） | PR は Web 関連パス変更時のみ自動実行（`paths` フィルタ、`!src/web/tests.rs` を除く）。main は Web 関連パス push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron `0 19 * * *` は現在不発） | PR が paths に一致したとき（ラベル条件なし）。一致しないが Web 実挙動を受入確認に含む PR は手動 dispatch 必須 | `pull_request` に paths フィルタを付け、非該当 PR は run 自体を作らない。`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など共有経路は paths に含めず、Web 受入が明示された非該当 PR は `gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を実行・全成功確認する。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
 | G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
 | Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
-| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
-| Ledger Sync（`ledger-sync.yml`） | main push（限定パス）、6 時間ごと（cron `0 */6 * * *`）、`workflow_run`（Rust CI `ledger-sync/auto`）、`workflow_dispatch` | 実行しない | GitHub App トークンで同期 PR を更新 |
+| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の **成功した** Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide / Ledger Daily Check / Browser UI E2E の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
+| Ledger Daily Check（`ledger-daily-check.yml`） | schedule は現在不発。main の成功した Rust CI 完了を受ける nightly-gates-fallback から24時間ガードで `workflow_dispatch`、失敗時は T3 統合担当/Captain が手動 dispatch | 実行しない | 同期 PR は作らない。read-only の drift チェックのみ |
 | Rustfmt autofix（`rustfmt-autofix.yml`） | `ci.yml` の `lint` 失敗時（`workflow_call`）、`workflow_dispatch` | PR の lint 失敗時のみ（同一リポジトリ PR） | lint 失敗時、同じ HEAD のときだけ整形コミットを作る。`workflow_run` 起動は廃止（成功・キャンセル完了でも run が作られていたため） |
 | Card implementation report（`card-implementation-report.yml`） | main push（カード関連パス）、`workflow_dispatch` | 実行しない | |
 | paired-eval / perf-baseline / mass-batch-smoke / episode-data / m13 | 専用パスの PR、または `workflow_dispatch` のみ | パス一致時のみ / 既定なし | 長時間の評価は自動では走らない |
@@ -101,15 +101,43 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | --- | --- | --- |
 | `g0-gate.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
 | `mode-verification.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
-| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRブランチでは`gh workflow run web-e2e.yml --ref <branch>`で明示実行したとき。実行後は run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功したことを確認する |
+| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron は現在不発） | PRが`web/**`・`src/web.rs`・`src/web/**`（`!src/web/tests.rs`を除く）・`tests/e2e/**`・`package.json`・workflowを変更したとき（pathsフィルタで自動）。paths非該当だがWeb受入が明示されたPRも`gh workflow run web-e2e.yml --ref <branch>`で手動実行し最新HEAD全成功を確認 |
 
-- PRで重いUI検証を先に回したい場合だけ、`gh workflow run web-e2e.yml --ref <branch>` で明示的に dispatch する。E2E スモークと Full Game が同じビルド済みサーバーで起動し、追加 push 後の再実行も同じコマンドで行う。既定PRには`CI required`と軽量な検査だけが走る。
-- `web-e2e.yml`から`pull_request`トリガー自体を外した（2026-12-28）。`labeled`だけに絞った後も、PRにラベルを付けるたびに skipped run が1本立っていたため。PRブランチでの実行は `gh workflow run web-e2e.yml --ref <branch>` の明示 dispatch のみ。重い検証は一般的な必須チェックではないが、PR で個別にブラウザ検証を要求した場合は、dispatch した run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功した記録を最新 HEAD で確認する。push 後は再実行する。古い SHA の成功を流用しない。
+- PR が Web 関連パス（`web/**`、`src/web.rs`、`src/web/**` のうち `!src/web/tests.rs` を除く、`tests/e2e/**`、`package.json`、`.github/workflows/web-e2e.yml`）を触ると自動で E2E スモークと Full Game が同じビルド済みサーバーで起動する。paths に一致しない PR は run 自体が作られず、`CI required`と軽量な検査だけが走る。
+- 共有経路（`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など）は paths に含めず、全エンジン変更へ重い検証を拡大しない。paths 非該当でも Web の本人選択や実ブラウザ受入が明示された PR は、`gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を手動実行し、E2E スモーク + Full Game の全成功記録を確認する（例: #4229 のような Web テスト・engine 経路のみの修正）。
+- `web-e2e.yml` は `labeled` 起点での skipped run を避けるため一時的に `pull_request` を外していたが、Web 関連 PR で必ず自動実行される担保を入れるため `paths` フィルタ付きの `pull_request` トリガーを戻した（2026-12-28）。paths に該当しない PR は run が作られず、該当 PR はラベル条件なしで毎 push 実行される。手動実行は `gh workflow run web-e2e.yml --ref <branch>`。重い検証は一般的な必須チェックではないが、PR で個別にブラウザ検証を要求した場合は、dispatch した run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功した記録を最新 HEAD で確認する。push 後は再実行する。古い SHA の成功を流用しない。
 - 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。重いブラウザ検証をdispatchする前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
-- main側の保証: G0とMode-wideは、main の Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
+- main側の保証: G0とMode-wideは、main の**成功した** Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。cancelled/failure 起点では dispatcher は起動しない。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Game は main マージ後の Web 関連 push に加え、`nightly-gates-fallback.yml` から `workflow_dispatch` される。判定は `gh run list --event` で `workflow_dispatch` と `schedule` をそれぞれ取得した最新 main run の `createdAt` が24時間以上前であること、かつ main で実行中の run が無いこと（`cancel-in-progress` で進行中の試験を打ち切らないため）。日次 cron は現在発火しないが、復旧時に備えて定義は保険として残す。ただし UTC 日付の claim tag は fallback の dispatch にしか効かないため、schedule が同時刻に起動した場合は二重実行になり得る（schedule を再開するときは fallback 側の停止または観測を先に行う）。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
 - G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
+
+## Browser UI E2E の shard 分割（2026-12-30）
+
+- `web-e2e.yml` の `Browser UI E2E + Full Game` は 4 ジョブの matrix shard（`Browser UI E2E + Full Game (1/4)` 〜 `(4/4)`）で実行する。`package.json` の `test:e2e:shard` は `scripts/run-web-e2e-workers.cjs` を呼び、各 shard の `tests/e2e/*.test.cjs`（round-robin に 1/4）をさらに複数 worker に分割して並列実行する。各 worker は専用ポートのゲームサーバー・専用 Playwright ブラウザサーバー・別プロセスの `node --test` を持ち、テストファイルは worker ごとに重複なく割り当てられる。
+- ブラウザを使う共通ハーネス（`tests/e2e/optional-choice-helpers.cjs`）は `AGRICOLA_BROWSER_WS` があれば worker 共有の Playwright ブラウザに `chromium.connect` し、なければ従来どおり `chromium.launch` する。worker は `E2E_WORKERS`（既定は 4 と CPU 数の小さい方）、`E2E_SHARED_BROWSER=0` でブラウザ共有を無効化、`E2E_TEST_ISOLATION=none|process` で `node --test` の隔離方式を上書きできる（既定は Node 24+ で `none`、Node 22 では `process`）。`AGRICOLA_WEB_BIN` でサーバーバイナリを指定でき、既定は `target/debug/agricola-re-ai`。
+- サーバー（`src/web.rs` の `serve_on`）は 1 プロセスが単一のゲームセッションをシリアル処理するため、同じサーバーに対するテストの並列実行はできない。worker ごとに別サーバーを持たせることで状態競合を避けている。Full Game（`tests/e2e/full-game.cjs`）は shard 1 に残し、workflow が起動する 8787 のサーバーを再利用する。
+- 計測（2026-12-30、両方とも PR の成功 run）:
+  - before（run 52678879181、04:26Z 開始）: ジョブ 18m48s、セットアップ 1m43s（cargo build 74s）、E2E 16m42s、Full Game 0m39s。テスト 365 ファイル / 369 トップレベルテスト、合計テスト時間 861s。
+  - after（run 52682762464、04:56Z 開始）: run の壁時計 8m15s。shard 別ジョブ時間は 8m13s / 7m30s / 6m35s / 5m43s、E2E ステップは 6m02s / 5m47s / 4m53s / 4m04s、Full Game 0m38s。セットアップは各 shard 約 1m40s。
+  - 結果: 壁時計 18m48s → 8m15s（約 2.3 倍）。ただし shard ごとにセットアップを払うため、ランナー時間の合計は約 18.8 分 → 約 28 分（+49%、公開リポジトリ）。
+- 残る偏り: `c015-trellis`・`c016-field-fences`・`c019-swing-plow` はブラウザテストの中で `cargo test` を呼んでフィクスチャを生成する。4 並列ではそれぞれの shard がテストバイナリを個別にビルドするため、3 shard が約 96〜127 秒を追加で払っている。フィクスチャ生成をブラウザテストの外へ出す、または shard 分割数を増やす前にこの 3 件を軽くすると、最長 shard をさらに 2 分短縮できる見込み。
+
+### shard 内 worker 並列化とハーネス固定費の計測（2026-12-30）
+
+- ローカル（Windows、成功/失敗の既知集合は同一のキャッシュ済みバイナリ）で shard 1/4（145 ファイル・219 テスト）を計測:
+  - 変更前（単一サーバー・単一プロセス直列 `node --test --test-shard=1/4`）: 318.6s
+  - 変更後（4 worker・worker ごとの専用サーバー、ブラウザは worker 共有）: 93.4s
+  - 変更後（上記 + `--test-isolation=none`）: 85.2s（既定設定）
+- 固定費の内訳（同端末、warm）: サーバー起動 123ms、`node --test` 起動 + `playwright-core` 読込 367ms/ファイル、ブラウザ起動 130〜143ms + newPage 95〜112ms + goto/ready 180〜196ms + close 80ms、`/api/new`（preset implemented、150KB）24〜33ms、`/api/save` 125ms + UI load 203ms。アプリ側に wasm はなく、ネイティブ Rust サーバーが 236KB の inline HTML/JS を配信する。
+- 共有ブラウザに接続したテストはコンテキストを閉じてから切断するだけで、worker のブラウザプロセスはテストファイルをまたいで再利用される。
+
+### 共通ハーネスの重複排除（2026-12-30）
+
+- `verify-batch2.cjs` の `saveReload` は保存後に不要な `ctx.reload()` を挟んでから `/api/load` 後にもう一度 reload していた（2 reload）。先頭の reload を削除し、保存→load→reload の 1 回にした。assert は従来どおり load 後の復元状態で行う。
+- `verify-batch2.cjs` の `start` と `verify.cjs` の `prepare` は、seed 用 API 呼び出しの前に `openBrowser` でページを開いてから直後に reload していた。`openBrowser(t, {deferLoad: true})` で初回ロードを遅らせ、`client.reload()` が未ロード（`about:blank`）なら `goto`、それ以外は `reload` するようにした。ページロードは 1 回だけになる。
+- ローカル shard 1/4（145 ファイル・219 テスト、失敗集合は前後で同一）: 壁時計 85.2s → 74.8s（−12.2%）、テスト時間合計 357.0s → 312.5s（−12.5%）。1 ファイルあたりの固定費から初回ロード約 180ms と追加 reload 約 75ms を削減。
+- 直近 CI の上位ファイルは `c015-trellis` / `c016-field-fences`（各 100 秒超）で、内訳は e2e 内の `cargo test` によるテストバイナリのビルド。ハーネスではなくフィクスチャ生成側のコストで、別途 `cargo test` を分離または先にビルドする必要がある。並列 runner は `c015` / `c016` / `c019` / `e144` を同じ worker にまとめ、同一ジョブ内での二重ビルドを避ける。
 
 ## Script test suites のカード専用プロファイル（2026-12-28）
 

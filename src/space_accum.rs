@@ -84,7 +84,8 @@ pub const fn space_accum_kind(space: Space) -> Option<SpaceAccumKind> {
         | Space::PioneeringSpirit
         | Space::AlchemistsLab
         | Space::Collector
-        | Space::ForestOwner => None,
+        | Space::ForestOwner
+        | Space::TreeInspector => None,
     }
 }
 
@@ -150,6 +151,7 @@ pub const fn canonical_space_id(space: Space) -> &'static str {
         Space::AlchemistsLab => "alchemists_lab",
         Space::ForestOwner => "forest_owner",
         Space::Collector => "collector",
+        Space::TreeInspector => "tree_inspector",
     }
 }
 
@@ -198,6 +200,7 @@ pub fn parse_canonical_space_id(id: &str) -> Option<Space> {
         "alchemists_lab" => Some(Space::AlchemistsLab),
         "forest_owner" => Some(Space::ForestOwner),
         "collector" => Some(Space::Collector),
+        "tree_inspector" => Some(Space::TreeInspector),
         _ => None,
     }
 }
@@ -245,6 +248,7 @@ pub const ALL_SPACES: &[Space] = &[
     Space::AlchemistsLab,
     Space::ForestOwner,
     Space::Collector,
+    Space::TreeInspector,
 ];
 
 /// Current accumulated stock sitting on `space` (transparently handles both
@@ -637,6 +641,44 @@ pub fn move_between_accumulations(
 /// highest resource priority (stone > reed > clay > wood), then the highest
 /// stock, then canonical [`ALL_SPACES`] order. Returns `(space, good, take)`
 /// or `None` when no space qualifies.
+/// All building-resource accumulation spaces whose own stock meets the
+/// card's printed threshold, in canonical [`ALL_SPACES`] order. Each entry
+/// carries the space, its native good and the `take_amount` to take.
+pub fn threshold_building_resource_candidates(
+    accumulations: &BTreeMap<Space, u32>,
+    space_extra_goods: &BTreeMap<Space, BTreeMap<Good, u32>>,
+    players: usize,
+    thresholds: &[(Good, u32)],
+    take_amount: u32,
+) -> Vec<(Space, Good, u32)> {
+    if take_amount == 0 {
+        return Vec::new();
+    }
+    let mut candidates = Vec::new();
+    for &space in ALL_SPACES {
+        let Some(SpaceAccumKind::Good(good)) = space_accum_kind(space) else {
+            continue;
+        };
+        if !SpaceAccumKind::Good(good).is_building_resource() {
+            continue;
+        }
+        let Some(&(_, threshold)) = thresholds.iter().find(|(g, _)| *g == good) else {
+            continue;
+        };
+        let count = crate::accum_hetero_ops::good_on_space_maps(
+            accumulations,
+            space_extra_goods,
+            players,
+            space,
+            good,
+        );
+        if count >= threshold && count >= take_amount {
+            candidates.push((space, good, take_amount));
+        }
+    }
+    candidates
+}
+
 pub fn select_threshold_building_resource_space(
     accumulations: &BTreeMap<Space, u32>,
     space_extra_goods: &BTreeMap<Space, BTreeMap<Good, u32>>,

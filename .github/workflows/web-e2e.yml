@@ -1,14 +1,23 @@
 name: Browser UI E2E + Full Game
 
-# Tiered heavy browser gate: post-merge on main (web paths), nightly on main,
-# and explicit workflow_dispatch. PRs keep the lightweight required CI gate only;
-# to run this on a PR branch, dispatch it explicitly:
+# Tiered heavy browser gate: automatically on PRs that touch web paths, post-merge
+# on main (web paths), nightly on main, and explicit workflow_dispatch. PRs that
+# do not touch web paths create no run. To re-run a PR branch manually:
 #   gh workflow run web-e2e.yml --ref <branch>
 # The full-game 14-round check shares the built server and browser setup with
 # the E2E smoke check. Its inputs are covered by the web-e2e push paths below.
 on:
-  # No pull_request trigger: `labeled` still created one skipped run for every
-  # label added to any PR. PR branches opt in explicitly with workflow_dispatch.
+  # Path-filtered: GitHub creates no run at all for PRs that do not touch these
+  # paths, and this job has no label guard, so matching PRs always run.
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'src/web.rs'
+      - 'src/web/**'
+      - '!src/web/tests.rs'
+      - 'tests/e2e/**'
+      - 'package.json'
+      - '.github/workflows/web-e2e.yml'
   push:
     branches: [main]
     paths:
@@ -27,20 +36,28 @@ permissions:
   contents: read
 
 concurrency:
-  group: web-e2e-${{ github.ref }}
+  group: web-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   browser-ui:
-    name: Browser UI E2E + Full Game
+    # Each shard runs a disjoint slice of tests/e2e/*.test.cjs split across
+    # parallel workers (scripts/run-web-e2e-workers.cjs); every worker gets its
+    # own server and shared browser because the server serves one session
+    # serially. The server below serves Full Game, which stays on shard 1.
+    name: Browser UI E2E + Full Game (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: web-e2e
       - name: Install Japanese UI fonts for screenshot evidence
@@ -65,12 +82,14 @@ jobs:
             sleep 0.25
           done
           exit 1
-      - name: Playwright browser scenarios (E2E)
+      - name: Playwright browser scenarios (E2E shard ${{ matrix.shard }}/4)
         id: chromium_tests
-        run: npm run test:e2e
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
+        run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
-        if: ${{ !cancelled() && steps.server_start.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.shard == 1 && steps.server_start.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail

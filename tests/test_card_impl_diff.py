@@ -173,6 +173,14 @@ class RealTreeTests(unittest.TestCase):
                 self.assertTrue(card["implemented"])
                 self.assertEqual(card["definitions"], 1)
 
+    def test_direct_per_card_pull_keeps_chapter_registration(self):
+        rows = {row["card_id"]: row for row in self.report["cards"]}
+        card = rows["A001"]
+        self.assertEqual(card["files"], ["src/cards/per_card/a001.rs"])
+        self.assertEqual(card["registered_pools"], ["verified_build_stable_cards"])
+        self.assertTrue(card["implemented"])
+        self.assertNotIn("not-in-default-registry", card["findings"])
+
     def test_discarded_per_card_chain_is_not_default_registration(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -301,7 +309,7 @@ class ReportHonestyTests(unittest.TestCase):
                 # aligned with the printed card (free cost, two occupations).
                 # B048 left this list when its printed points, prerequisite and
                 # OR cost (PlayCost 2 wood / 1 stone) matched the spec.
-                "B023", "B072", "C071", "C075", "C117", "C120",
+                "B023", "B072", "C071", "C117", "C120",
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because
                 # the reaction cannot be expressed in the CardEffect
@@ -327,7 +335,7 @@ class ReportHonestyTests(unittest.TestCase):
                 # is wired by played-card id through src/cards/per_card/d130.rs
                 # and the work-phase-end dispatch rather than as a CardEffect.
                 "D130",
-                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
+                "E021", "E053", "E056", "E062", "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
@@ -341,14 +349,13 @@ class ReportHonestyTests(unittest.TestCase):
         # Counter cards B048 and B055 no longer differ from the spec.
         self.assertNotIn("B048", hard)
         self.assertNotIn("B055", hard)
-        self.assertIn("cost-differs-from-spec", hard["C075"])
+        self.assertNotIn("C075", hard)  # Printed food cost fixed.
         self.assertIn("cost-differs-from-spec", hard["C120"])
         self.assertIn("cost-differs-from-spec", hard["E021"])
-        self.assertIn("cost-differs-from-spec", hard["E031"])
-        self.assertIn("points-differ-from-spec", hard["E038"])
+        self.assertNotIn("E031", hard)  # Free card, matches spec.
+        self.assertNotIn("E038", hard)  # Printed point and prerequisite fixed.
         self.assertNotIn("E051", hard)  # Printed wood cost now matches the compiled card.
-        self.assertIn("cost-differs-from-spec", hard["E052"])
-        self.assertIn("points-differ-from-spec", hard["E052"])
+        self.assertNotIn("E052", hard)  # Cost, printed point and choice fixed.
         self.assertIn("cost-differs-from-spec", hard["E056"])
         self.assertIn("points-differ-from-spec", hard["E056"])
         # E062's prerequisite-only hooks are the reviewed V01/V02/V05 gap, not a

@@ -1,4 +1,4 @@
-"""Fallback dispatcher for the schedule-dependent heavy gates.
+"""Fallback dispatcher for the schedule-dependent gates (including ledger check).
 
 GitHub Actions `schedule` is not firing for this repository. This script is
 called from a `workflow_run`-triggered workflow and dispatches each heavy gate
@@ -16,7 +16,14 @@ import sys
 import time
 
 
-WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml")
+WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml", "web-e2e.yml")
+# The daily ledger check file was introduced after the auto-PR stop. Count all
+# its read-only triggers (schedule and workflow_dispatch) so a future schedule
+# recovery does not cause a duplicate dispatch within the same 24h window.
+EVENT_FILTERS = {
+    "ledger-daily-check.yml": ("workflow_dispatch", "schedule"),
+    "web-e2e.yml": ("workflow_dispatch", "schedule"),
+}
 TAG_PREFIX = "ci-nightly-gates"
 DEFAULT_MIN_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_VERIFY_TIMEOUT_SECONDS = 45
@@ -57,7 +64,7 @@ def is_due(last_run, now, min_interval_seconds):
     return (now - created_at) >= timedelta(seconds=min_interval_seconds)
 
 
-def latest_runs(repo, workflow, limit=20):
+def list_runs(repo, workflow, limit=20, event=None):
     command = [
         "gh", "run", "list",
         "--repo", repo,
@@ -66,12 +73,34 @@ def latest_runs(repo, workflow, limit=20):
         "--limit", str(limit),
         "--json", "databaseId,createdAt,status,conclusion,event",
     ]
+    if event:
+        command.extend(["--event", event])
     result = subprocess.run(command, capture_output=True, text=True, check=True)
-    runs = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+def latest_runs(repo, workflow, limit=20):
+    allowed_events = EVENT_FILTERS.get(workflow)
+    if allowed_events:
+        if isinstance(allowed_events, str):
+            allowed_events = (allowed_events,)
+        runs = []
+        for event in allowed_events:
+            runs.extend(list_runs(repo, workflow, limit, event=event))
+    else:
+        runs = list_runs(repo, workflow, limit)
     return sorted(
         runs,
         key=lambda run: parse_timestamp(run.get("createdAt")),
         reverse=True,
+    )
+
+
+def has_active_run(repo, workflow, limit=20):
+    """A push-triggered main run with cancel-in-progress would be cancelled."""
+    return any(
+        run.get("status") != "completed"
+        for run in list_runs(repo, workflow, limit)
     )
 
 
@@ -145,6 +174,9 @@ def main():
             if not is_due(latest, now, min_interval):
                 state = latest.get("status") if latest else "missing"
                 print(f"skip {workflow}: latest main run is {state} and within {min_interval}s")
+                continue
+            if has_active_run(repo, workflow):
+                print(f"skip {workflow}: a main run is already in progress")
                 continue
             claim = claim_tag(repo, workflow, now, target_sha)
             if claim is None:

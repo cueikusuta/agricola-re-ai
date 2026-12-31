@@ -62,6 +62,9 @@ pub fn card_definition() -> CardDefinition {
                 allowed_windows: vec![
                     AnytimeWindowKind::OwnTurnBeforeWork,
                     AnytimeWindowKind::OwnTurnAfterWork,
+                    AnytimeWindowKind::HarvestFeeding,
+                    AnytimeWindowKind::HarvestBeforeBreeding,
+                    AnytimeWindowKind::OtherPlayerTurn,
                 ],
                 frequency: AnytimeFrequency::OncePerRound,
                 commit_boundary: CommitBoundary::ReversibleUntilBarrier,
@@ -177,6 +180,9 @@ mod tests {
                     vec![
                         AnytimeWindowKind::OwnTurnBeforeWork,
                         AnytimeWindowKind::OwnTurnAfterWork,
+                        AnytimeWindowKind::HarvestFeeding,
+                        AnytimeWindowKind::HarvestBeforeBreeding,
+                        AnytimeWindowKind::OtherPlayerTurn,
                     ]
                 );
                 assert_eq!(spec.frequency, AnytimeFrequency::OncePerRound);

@@ -110,6 +110,8 @@ impl Game {
         detail: Option<&Detail>,
     ) -> Result<()> {
         use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+        let prepaid_payload =
+            delivery.action.is_some() && matches!(delivery.card_id.as_str(), "B093" | "B096");
         let action = delivery.action.ok_or("reservation has no action")?;
         if let RoundSpaceAction::BuildRoom {
             required_house: Some(house),
@@ -123,7 +125,7 @@ impl Game {
                 };
             }
         }
-        if !matches!(&action, RoundSpaceAction::BuyPayload { .. }) {
+        if !matches!(&action, RoundSpaceAction::BuyPayload { .. }) && !prepaid_payload {
             match delivery.payload {
                 RoundSpacePayload::Good { good, amount } => {
                     let supply = &mut self.public.players[player].supply;
@@ -255,6 +257,7 @@ impl Game {
                         if delivery.card_id != "E152"
                             && options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
+                        self.check_night_loot_prereqs(card_id)?;
                         self.pay_for_card_play(
                             player,
                             card_id,
@@ -297,6 +300,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
+                        self.apply_night_loot_effects(player, card_id)?;
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
@@ -465,6 +469,12 @@ impl Game {
                         )?;
                         return Ok(());
                     }
+                    Detail::BakeWithSources { baking }
+                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                    {
+                        self.apply_c140_typed_substitute_bake_bread(player, baking)?;
+                        return Ok(());
+                    }
                     Detail::SubstituteBakeBread
                         if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
@@ -607,6 +617,10 @@ impl Game {
             // (the decline required two unplaced persons), but a stale stage
             // must never leak into the next round's turns.
             self.set_a094_stage(current, A094_STAGE_IDLE);
+        }
+        // A094 starts a new turn even though the same seat acts again.
+        if !repeat && !simultaneous_repeat {
+            crate::cards::per_card_generated::d074::close_turn(&mut self.public);
         }
         if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;
@@ -1118,6 +1132,7 @@ impl Game {
             false,
             None,
             None,
+            false,
         )
     }
 
@@ -1147,6 +1162,7 @@ impl Game {
             false,
             in_flight_space,
             Some(owner_spaces),
+            false,
         )
     }
 
@@ -1173,6 +1189,53 @@ impl Game {
             true,
             None,
             None,
+            false,
+        )
+    }
+
+    pub(crate) fn resume_occupation_after_b109(
+        &mut self,
+        deferred: &serde_json::Value,
+    ) -> Result<()> {
+        let player = deferred["player"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or("missing deferred occupation player")?;
+        let card_id = deferred["card_id"]
+            .as_str()
+            .ok_or("missing deferred occupation card")?
+            .to_owned();
+        let chosen_option = deferred["chosen_option"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok());
+        let fee = deferred["fee"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or("missing deferred occupation fee")?;
+        let substitution_plan: Option<crate::model::CostSubstitutionPlan> =
+            serde_json::from_value(deferred["substitution_plan"].clone())
+                .map_err(|e| format!("invalid deferred substitution plan: {e}"))?;
+        let played_on_space: Option<Space> =
+            serde_json::from_value(deferred["played_on_space"].clone())
+                .map_err(|e| format!("invalid deferred played space: {e}"))?;
+        let replace_printed_cost = deferred["replace_printed_cost"].as_bool().unwrap_or(false);
+        let in_flight_space: Option<Space> =
+            serde_json::from_value(deferred["in_flight_space"].clone())
+                .map_err(|e| format!("invalid deferred in-flight space: {e}"))?;
+        let owner_spaces: Option<std::collections::BTreeSet<Space>> =
+            serde_json::from_value(deferred["owner_spaces"].clone())
+                .map_err(|e| format!("invalid deferred owner spaces: {e}"))?;
+        self.play_occupation_with_fee_impl(
+            player,
+            &card_id,
+            chosen_option,
+            fee,
+            substitution_plan.as_ref(),
+            played_on_space,
+            replace_printed_cost,
+            in_flight_space,
+            owner_spaces,
+            true,
         )
     }
 
@@ -1188,6 +1251,7 @@ impl Game {
         replace_printed_cost: bool,
         in_flight_space: Option<Space>,
         owner_spaces: Option<std::collections::BTreeSet<Space>>,
+        suppress_b109_pre_offer: bool,
     ) -> Result<()> {
         if let Some(card) = self.card_set.definition(card_id) {
             let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
@@ -1239,6 +1303,88 @@ impl Game {
                             return Err("occupation choice index out of range".into());
                         }
                     }
+                }
+            }
+        }
+        if !suppress_b109_pre_offer && self.pending.is_none() && played_on_space.is_none() {
+            let b109_terms = self.public.players[id]
+                .played_cards
+                .iter()
+                .find_map(|played| {
+                    let def = self.card_set.definition(played)?;
+                    def.effects.iter().find_map(|effect| match effect {
+                        crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                            give,
+                            give_amount,
+                            food_per_occupation,
+                        } => Some((played.clone(), *give, *give_amount, *food_per_occupation)),
+                        _ => None,
+                    })
+                });
+            let occ_before = self.public.players[id]
+                .played_cards
+                .iter()
+                .filter(|played| {
+                    self.card_set
+                        .definition(played)
+                        .is_some_and(|def| def.kind == crate::cards::CardKind::Occupation)
+                })
+                .count() as u32;
+            if let Some((b109_id, give, give_amount, food_per_occupation)) = b109_terms {
+                let food_gain = occ_before.saturating_mul(food_per_occupation);
+                if food_gain > 0 && self.public.players[id].supply.get(give) >= give_amount {
+                    let legal = {
+                        let mut probe = self.clone();
+                        probe
+                            .play_occupation_with_fee_impl(
+                                id,
+                                card_id,
+                                chosen_option,
+                                fee,
+                                substitution_plan,
+                                played_on_space,
+                                replace_printed_cost,
+                                in_flight_space,
+                                owner_spaces.clone(),
+                                true,
+                            )
+                            .is_ok()
+                    };
+                    if !legal {
+                        return Err("illegal occupation play cannot offer B109".into());
+                    }
+                    let deferred = serde_json::json!({
+                        "player": id,
+                        "card_id": card_id,
+                        "chosen_option": chosen_option,
+                        "fee": fee,
+                        "substitution_plan": substitution_plan,
+                        "played_on_space": played_on_space,
+                        "replace_printed_cost": replace_printed_cost,
+                        "in_flight_space": in_flight_space,
+                        "owner_spaces": owner_spaces,
+                    });
+                    let payload = serde_json::json!({
+                        "type": "after_worker_optional",
+                        "card": "B109",
+                        "action": "optional_food_per_occupation",
+                        "cost_good": give,
+                        "cost_amount": give_amount,
+                        "food_gain": food_gain,
+                        "b109_pre_play": true,
+                        "b109_deferred": deferred,
+                    });
+                    self.pending = Some(crate::pending::PendingDecision::new(
+                        0,
+                        id,
+                        crate::pending::PendingKind::Custom {
+                            source_card: b109_id,
+                            payload: payload.clone(),
+                        },
+                        String::new(),
+                        payload,
+                    ));
+                    return Ok(());
                 }
             }
         }
@@ -1581,6 +1727,27 @@ impl Game {
         }
     }
 
+    fn apply_c140_typed_substitute_bake_bread(
+        &mut self,
+        player: usize,
+        baking: &[crate::baking_capability::BakingSourceAllocation],
+    ) -> Result<()> {
+        if baking.is_empty()
+            || !crate::alt_action_access::c140_registered_substitute_available(
+                self.card_set.card_set(),
+                &self.public.players[player],
+            )
+        {
+            return Err("C140 substitute Bake Bread is not available".into());
+        }
+        self.apply_before_bake_gains_for(player)?;
+        baking::bake_registered_sources(
+            self.card_set.card_set(),
+            &mut self.public.players[player],
+            baking,
+        )
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -1635,6 +1802,9 @@ impl Game {
                         matches!(
                         e,
                         crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                            | crate::cards::CardEffect::OnPlayChoiceAndBonusGain {
+                                ..
+                            }
                             | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
                             | crate::cards::CardEffect::OnPlayReturnStablesForGood { .. }
                             | crate::cards::CardEffect::OnPlayPayAlternativeCost { .. }
@@ -1901,7 +2071,15 @@ impl Game {
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
-        let (detail, wood_sites, wood_renovation, renovation_target) = match detail {
+        let (
+            detail,
+            wood_sites,
+            wood_renovation,
+            renovation_target,
+            c056_choice,
+            clay_supports_sites,
+            frame_builder_renovation,
+        ) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
                 match (space, detail.as_ref(), payment) {
                     (
@@ -1910,7 +2088,71 @@ impl Game {
                         ConstructionPayment::Rooms { wood_sites },
                     ) => {
                         check_wood_sites(rooms, wood_sites)?;
-                        (detail.as_ref(), wood_sites.as_slice(), false, None)
+                        (
+                            detail.as_ref(),
+                            wood_sites.as_slice(),
+                            false,
+                            None,
+                            None,
+                            &[][..],
+                            false,
+                        )
+                    }
+                    (
+                        Space::FarmExpansion,
+                        Detail::Build { rooms, .. },
+                        ConstructionPayment::RoomsWithTenders {
+                            wood_sites,
+                            clay_supports_sites,
+                        },
+                    ) => {
+                        if wood_sites.is_empty() && clay_supports_sites.is_empty() {
+                            return Err("room payment requires a chosen tender".into());
+                        }
+                        if !wood_sites.is_empty() {
+                            check_wood_sites(rooms, wood_sites)?;
+                        }
+                        if !clay_supports_sites.is_empty() {
+                            check_clay_supports_sites(
+                                &self.public.players[id],
+                                rooms,
+                                clay_supports_sites,
+                            )?;
+                        }
+                        (
+                            detail.as_ref(),
+                            wood_sites.as_slice(),
+                            false,
+                            None,
+                            None,
+                            clay_supports_sites.as_slice(),
+                            false,
+                        )
+                    }
+                    (
+                        Space::FarmExpansion,
+                        Detail::Build { stables, .. },
+                        ConstructionPayment::C056StablePayment { use_clay },
+                    ) if !stables.is_empty() => {
+                        if !self.public.players[id]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "C056")
+                        {
+                            return Err("C056 requires the played Feed Fence".into());
+                        }
+                        if *use_clay && self.public.players[id].supply.clay < 1 {
+                            return Err("C056 clay payment requires 1 clay".into());
+                        }
+                        (
+                            detail.as_ref(),
+                            &[][..],
+                            false,
+                            None,
+                            Some(*use_clay),
+                            &[][..],
+                            false,
+                        )
                     }
                     (
                         Space::HouseRedevelopment
@@ -1921,9 +2163,9 @@ impl Game {
                     )
                     | (
                         Space::HouseRedevelopment,
-                        Detail::SubstituteBakeBread,
+                        Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::Renovation,
-                    ) => (detail.as_ref(), &[][..], true, None),
+                    ) => (detail.as_ref(), &[][..], true, None, None, &[][..], false),
                     (
                         Space::HouseRedevelopment
                         | Space::FarmRedevelopment
@@ -1933,13 +2175,39 @@ impl Game {
                     )
                     | (
                         Space::HouseRedevelopment,
-                        Detail::SubstituteBakeBread,
+                        Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::RenovationTo { target, with_wood },
-                    ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
+                    ) => (
+                        detail.as_ref(),
+                        &[][..],
+                        *with_wood,
+                        Some(*target),
+                        None,
+                        &[][..],
+                        false,
+                    ),
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationFrameBuilder,
+                    ) => (detail.as_ref(), &[][..], false, None, None, &[][..], true),
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationToFrameBuilder { target },
+                    ) => (
+                        detail.as_ref(),
+                        &[][..],
+                        false,
+                        Some(*target),
+                        None,
+                        &[][..],
+                        true,
+                    ),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
-            _ => (detail, &[][..], false, None),
+            _ => (detail, &[][..], false, None, None, &[][..], false),
         };
         if detail.card_space_choice().is_some() && !space.is_card_action_space() {
             return Err("exchange requires a card space".into());
@@ -2129,7 +2397,9 @@ impl Game {
                 ) | (Space::GrainUtilization, Detail::AgrarianFences { .. })
                     | (
                         Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-                        Detail::GrowWithMinor { .. } | Detail::PlayMinorCostOption { .. }
+                        Detail::GrowWithMinor { .. }
+                            | Detail::PlayMinorChoice { .. }
+                            | Detail::PlayMinorCostOption { .. }
                     )
                     | (
                         Space::MajorImprovement,
@@ -2139,6 +2409,7 @@ impl Game {
                             | Detail::Buy { .. }
                             | Detail::BuyDetailed { .. }
                             | Detail::BuyWithMode { .. }
+                            | Detail::BuyPair { .. }
                     )
                     | (
                         Space::HouseRedevelopment,
@@ -2187,7 +2458,8 @@ impl Game {
             | Space::Archway
             | Space::AlchemistsLab
             | Space::Collector
-            | Space::ForestOwner => {
+            | Space::ForestOwner
+            | Space::TreeInspector => {
                 unreachable!("typed card spaces returned before board-space execution")
             }
             Space::PioneeringSpirit => {
@@ -2287,6 +2559,9 @@ impl Game {
                     Detail::SubstituteBakeBread => {
                         self.apply_c140_substitute_bake_bread(id)?;
                     }
+                    Detail::BakeWithSources { baking } => {
+                        self.apply_c140_typed_substitute_bake_bread(id, baking)?;
+                    }
                     Detail::None => {
                         // B103: declining the Meeting Place (Minor-only) action.
                         self.apply_b103_decline(
@@ -2342,6 +2617,9 @@ impl Game {
                                     matches!(
                                         e,
                                         crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                            | crate::cards::CardEffect::OnPlayChoiceAndBonusGain {
+                                                ..
+                                            }
                                             | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                                 ..
                                             }
@@ -2948,12 +3226,18 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    let reserved_wood = (stables.len() as u32).saturating_mul(2);
+                    use crate::cards::per_card_generated::d074;
+                    let wood_before = d074::expansion_wood(p, &self.public.card_stacks);
+                    let clay_stable_planned = c056_choice == Some(true);
+                    let wood_stable_count =
+                        (stables.len() as u32).saturating_sub(u32::from(clay_stable_planned));
+                    let reserved_wood = wood_stable_count.saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
-                        build_room_bundle(
+                        build_room_bundle_with_clay_supports(
                             p,
                             rooms,
                             wood_sites,
+                            clay_supports_sites,
                             0,
                             Some(&self.card_set),
                             Some(self.public.round),
@@ -2961,7 +3245,9 @@ impl Game {
                         )?;
                     } else {
                         for (idx, &i) in rooms.iter().enumerate() {
-                            if wood_sites.contains(&i) {
+                            if clay_supports_sites.contains(&i) {
+                                build_room_clay_supports_at_round(p, i, Some(self.public.round))?;
+                            } else if wood_sites.contains(&i) {
                                 build_room_paid_at_round(
                                     p,
                                     i,
@@ -2984,17 +3270,24 @@ impl Game {
                     let mut clay_stable_used = false;
                     for (idx, &i) in stables.iter().enumerate() {
                         let remaining_stables = (stables.len() - idx) as u32;
-                        if has_c056
-                            && !clay_stable_used
-                            && p.supply.clay >= 1
-                            && p.supply.wood < 2 * remaining_stables
-                        {
+                        let use_clay = match c056_choice {
+                            Some(use_clay) => use_clay && !clay_stable_used,
+                            None => {
+                                has_c056
+                                    && !clay_stable_used
+                                    && p.supply.clay >= 1
+                                    && p.supply.wood < 2 * remaining_stables
+                            }
+                        };
+                        if use_clay && has_c056 && p.supply.clay >= 1 {
                             build_stable_with_clay(p, i, 1)?;
                             clay_stable_used = true;
                         } else {
                             build_stable(p, i)?;
                         }
                     }
+                    let remaining = d074::expansion_wood(p, &self.public.card_stacks);
+                    d074::record_payment(p, wood_before.saturating_sub(remaining));
                 } else {
                     return Err("build details required".into());
                 }
@@ -3026,25 +3319,51 @@ impl Game {
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
-                        if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
+                        if matches!(
+                            card_id.as_str(),
+                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006" | "E052"
+                        ) =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None, None)),
                     Detail::PlayMinorChoice { card_id, option }
-                        if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
+                        if matches!(
+                            card_id.as_str(),
+                            "A064" | "B044" | "B046" | "C044" | "C040" | "C065" | "D006" | "E052"
+                        ) =>
                     {
                         Some((card_id, Some(*option), None))
                     }
                     Detail::PlayMinorCostOption {
                         card_id,
                         cost_option,
-                    } if card_id == "B048" => Some((card_id, None, Some(*cost_option))),
+                    } if matches!(card_id.as_str(), "B048" | "D080") => {
+                        Some((card_id, None, Some(*cost_option)))
+                    }
                     _ => None,
                 };
                 if let Some((card_id, payment, cost_option)) = growth_minor {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
+                    }
+                    // D006's explicit 0..=3 exchange uses the same validation
+                    // as an ordinary minor purchase, before the growth commits.
+                    if card_id == "D006" {
+                        let option = payment.ok_or("D006 requires a selected payment")?;
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        crate::cards::validate_minor_choice_in_context(
+                            &self.card_set.definitions,
+                            card,
+                            &self.public.players[id],
+                            crate::cards::CardPlayContext::with_worker_spaces(
+                                self.public.round,
+                                self.public.used_by_player.get(id),
+                            )
+                            .with_card_counters(self.public.card_accumulations.get(&id)),
+                            substitution_plan,
+                            option,
+                        )?;
                     }
                     // Validate and pay costs
                     self.pay_for_card_play_with_cost_option(
@@ -3063,6 +3382,26 @@ impl Game {
                             &mut self.public.players[id],
                             option,
                         )?;
+                        let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                            card.effects.iter().find_map(|effect| match effect {
+                                crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                                    Some(options.clone())
+                                }
+                                _ => None,
+                            });
+                        if let Some(options) = choice_options {
+                            if options.is_empty() {
+                                return Err("card does not offer an on-play choice".into());
+                            }
+                            if option >= options.len() {
+                                return Err("on-play choice index out of range".into());
+                            }
+                            crate::cards::apply_choice_gain(
+                                &mut self.public.players[id],
+                                &options,
+                                option,
+                            )?;
+                        }
                     }
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -3282,6 +3621,9 @@ impl Game {
                 Detail::SubstituteBakeBread => {
                     self.apply_c140_substitute_bake_bread(id)?;
                 }
+                Detail::BakeWithSources { baking } => {
+                    self.apply_c140_typed_substitute_bake_bread(id, baking)?;
+                }
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                     if self.card_set.enabled() =>
@@ -3301,6 +3643,9 @@ impl Game {
                                     matches!(
                                     e,
                                     crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayChoiceAndBonusGain {
+                                            ..
+                                        }
                                         | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                             ..
                                         }
@@ -3662,6 +4007,49 @@ impl Game {
                         *improvement,
                     )?;
                 }
+                Detail::BuyPair { improvements } => {
+                    if !crate::cards::major_pair_build_allowed(
+                        &self.card_set,
+                        &self.public.players[id].played_cards,
+                        *improvements,
+                    ) {
+                        return Err(
+                            "building Joinery and Well together requires a played D026 大工の敷地"
+                                .into(),
+                        );
+                    }
+                    let p = &mut self.public.players[id];
+                    buy_major_pair(
+                        p,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
+                        self.public.round,
+                        *improvements,
+                        substitution_plan,
+                        &self.card_set.definitions,
+                        &mut self.public.card_stacks,
+                    )?;
+                    for &improvement in improvements.iter() {
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                improvement,
+                            ),
+                            None,
+                        );
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            improvement,
+                        )?;
+                    }
+                }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
                 Detail::None if self.b103_owner(id) => {
                     self.apply_b103_decline(
@@ -3672,14 +4060,44 @@ impl Game {
                 _ => return Err("improvement required".into()),
             },
             Space::HouseRedevelopment => match detail {
+                Detail::BakeWithSources { baking } => {
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
+                    self.apply_c140_typed_substitute_bake_bread(id, baking)?;
+                }
                 Detail::SubstituteBakeBread => {
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     self.apply_c140_substitute_bake_bread(id)?;
                 }
                 Detail::Renovate {
@@ -3690,13 +4108,23 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if let Some(i) = bonus_improvement {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
@@ -3749,13 +4177,23 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     // Playing a hand minor after the renovation is a "Major or
                     // Minor Improvement" action, so A109 fires (Issue #390).
                     self.play_minor_after_renovation(
@@ -3775,13 +4213,23 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if let Some(improvement) = bonus_improvement {
                         if !instant_baking.is_empty() {
                             self.apply_before_bake_gains_for(id)?;
@@ -3843,13 +4291,23 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
@@ -3874,13 +4332,23 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(
-                        p,
-                        &self.card_set,
-                        wood_renovation,
-                        renovation_target,
-                        &mut self.public.card_stacks,
-                    )?;
+                    if frame_builder_renovation {
+                        renovate_for_action_with_frame_builder(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    } else {
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            wood_renovation,
+                            renovation_target,
+                            &mut self.public.card_stacks,
+                        )?;
+                    }
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
