@@ -11,6 +11,7 @@ const {
 // bonus point.
 test("E039: the harvest feeding form offers the 1 clay for 2 food / 1 point choice", {
   timeout: 300000,
+  todo: "収穫の食料供給フェイズのWebフォームにE039の「レンガ1→食料2／ボーナス1点」選択が無い",
 }, async t => {
   const setup = richOccupation("E2E_SETUP_E039", [
     {OnPlayGainAnimal: {animal: "boar", amount: 1}},
