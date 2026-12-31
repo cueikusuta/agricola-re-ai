@@ -12502,7 +12502,7 @@ fn d051_actual_archway_major_improvement_b128_discount_accept_and_decline() {
     round(
         &mut game,
         (Space::Hollow, Detail::None),
-        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
     );
     round(
         &mut game,
@@ -12526,17 +12526,17 @@ fn d051_actual_archway_major_improvement_b128_discount_accept_and_decline() {
     );
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.players[0].house, House::Wood);
-    // Hollow は 3人プレイで 1 粘土/回 (accumulation_for) を round1・round2 で 2 粘土供給するが、
-    // round3 の MeetingPlace(D051) で D051 Archway (MinorImprovement, cost [(Clay, 2)]) をプレイし
-    // 粘土 2 を支払うため、セットアップ完了時点での粘土は 0 になる。
-    // D051 の粘土2コストは test 導入前日 (707d2e577, 12/26) に既に導入済みであり、
-    // clay==2 は 4人プレイ時 (Hollow=2粘土/回) の期待値。本テストは 3人プレイなので clay==0 が正しい。
-    assert_eq!(game.public.players[0].supply.clay, 0);
+    // Hollow は 3人プレイで 1 粘土/回 (accumulation_for) を round1・round2 で 2 粘土供給する。
+    // 追加で ClayPit を2回 (round1第2アクションとArchway後のDayLaborer枠) 使用し、
+    // D051 の粘土2コストを支払った後の粘土は 1 になる。
+    // Archway 使用後の ClayPit でさらに +1 粘土を得て、Fireplace2 購入 (粘土2) に
+    // ちょうど足りる粘土2 を確保する。購入後は粘土 0 に戻る。
+    assert_eq!(game.public.players[0].supply.clay, 1);
     assert!(game.public.players[0].supply.reed >= 1);
     work(&mut game, 0, Space::Archway, Detail::None);
     work(&mut game, 1, Space::Forest, Detail::None);
     work(&mut game, 2, Space::Grove, Detail::None);
-    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 0, Space::ClayPit, Detail::None);
     work(&mut game, 1, Space::Fishing, Detail::None);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
