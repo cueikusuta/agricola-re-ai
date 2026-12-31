@@ -45,9 +45,12 @@ test("D024: declare the third and fourth persons in Web and use the same space t
   let view = await playOccupationWhenReady(ctx, ctx.view, setup, quiet);
   view = await driveUntil(ctx.api, view, v => ready(v) && v.legal.includes("meeting_place"), quiet);
   const beforePlayFood = owner(view).supply.food;
+  // Meeting Place awards the actual food pile, which can be empty in 2p.
+  const meetingFood = view.public.accumulations?.meeting_place ?? 0;
   view = await playMinor(ctx, card);
   assert.ok(owner(view).played_cards.includes(card));
-  assert.equal(owner(view).supply.food, beforePlayFood);
+  assert.equal(owner(view).supply.food, beforePlayFood + meetingFood - 1,
+    "actual Meeting Place food minus printed D024 cost");
   assert.equal(view.free_action_hints?.d024_simultaneous, undefined, "two-person owner cannot declare");
 
   // Build two additional real rooms using the independently offered farm
