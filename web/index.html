@@ -3986,6 +3986,7 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
   return ["exchange:"+i,cardLabel(card.id)+" "+cardLabel(discard.card_id)+" 野菜1 → 食料4"];
  }
  if(choice.payload.farm_cells){
+  if(choice.card_id==="E014")return ["exchange:"+i,cardLabel(card.id)+" 通常費用で部屋を建設（マス "+choice.payload.farm_cells[0]+"）"];
   return ["exchange:"+i,cardLabel(card.id)+" 石の部屋を建設（畑"+choice.payload.farm_cells[0]+"）"];
  }
  const takeTop=action.take_top_from_card_stack;

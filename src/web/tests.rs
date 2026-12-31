@@ -13,6 +13,57 @@ mod c154;
 mod e106;
 mod replay;
 
+#[test]
+fn e014_web_ordinary_deal_explicit_nonfirst_paid_room_replays() {
+    let (initial, game) =
+        crate::cards::per_card_generated::e014::tests::room_build_ready_from_draft();
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert_eq!(session.game.public.active_player, 0);
+    assert!(session.game.public.players[1].family > session.game.public.players[0].family);
+    let before = session.game.public.clone();
+    let view = session.view();
+    let choices: Vec<_> = view["free_action_hints"]["exchanges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["CardAnytime"]["card_id"] == "E014")
+        .collect();
+    assert!(choices.len() >= 2);
+    let selected = choices.last().unwrap();
+    let site = selected["CardAnytime"]["payload"]["farm_cells"][0]
+        .as_u64()
+        .unwrap() as usize;
+    assert_ne!(
+        selected["CardAnytime"]["payload"],
+        choices.first().unwrap()["CardAnytime"]["payload"]
+    );
+    let saved_before = session.export_save().unwrap();
+    for bad in [json!([]), json!([site, site]), json!([99])] {
+        let mut action = (**selected).clone();
+        action["CardAnytime"]["payload"]["farm_cells"] = bad;
+        assert!(session.free(&json!({"action": action})).is_err());
+        assert_eq!(session.export_save().unwrap(), saved_before);
+    }
+    session.free(&json!({"action": selected})).unwrap();
+    let after = &session.game.public;
+    let owner = &after.players[0];
+    assert_eq!(owner.farm[site].tile, crate::model::Tile::Room);
+    assert_eq!(owner.rooms(), before.players[0].rooms() + 1);
+    assert_eq!(owner.supply.wood, before.players[0].supply.wood - 5);
+    assert_eq!(owner.supply.reed, before.players[0].supply.reed - 2);
+    assert_eq!(after.workers_placed, before.workers_placed);
+    assert_eq!(after.work_quota, before.work_quota);
+    assert_eq!(after.active_player, before.active_player);
+    assert_eq!(after.round, before.round);
+    let saved = session.export_save().unwrap();
+    let mut restored = session.clone();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.state_hash(), session.game.state_hash());
+    assert_eq!(restored.export_save().unwrap(), saved);
+    crate::engine::action_grant_tests::replay(initial, &session.game);
+}
+
 fn a129_use_space(game: &mut Game, seat: usize, space: Space, detail: Detail) {
     assert_eq!(game.public.active_player, seat);
     game.apply(Action { space, detail }).unwrap();

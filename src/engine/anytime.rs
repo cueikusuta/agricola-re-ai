@@ -708,11 +708,15 @@ impl Game {
                                 if crate::action_timing_ops::can_use_anytime_room_build(
                                     self, player,
                                 ) {
-                                    out.push(FreeAction::CardAnytime {
-                                        card_id: card_id.clone(),
-                                        effect_index,
-                                        payload: AnytimePayload::Simple,
-                                    });
+                                    for site in 0..FARM_CELLS {
+                                        if room_build_site_available(p, site) {
+                                            out.push(FreeAction::CardAnytime {
+                                                card_id: card_id.clone(),
+                                                effect_index,
+                                                payload: AnytimePayload::FarmCells(vec![site]),
+                                            });
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2397,12 +2401,14 @@ impl Game {
                 }
             }
             crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
-                if !matches!(payload, AnytimePayload::Simple) {
-                    return Err("expected Simple payload for granted build room".into());
-                }
+                let cell = match payload {
+                    AnytimePayload::Simple => None,
+                    AnytimePayload::FarmCells(cells) if cells.len() == 1 => Some(cells[0]),
+                    _ => return Err("expected exactly one site for granted build room".into()),
+                };
                 match condition {
                     crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
-                        crate::action_timing_ops::apply_anytime_room_build(self, id, None)?;
+                        crate::action_timing_ops::apply_anytime_room_build(self, id, cell)?;
                     }
                 }
             }

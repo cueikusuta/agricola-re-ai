@@ -27,7 +27,7 @@ pub fn card_definition() -> CardDefinition {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::cards::card_set_for_game;
     use crate::engine::{
@@ -42,6 +42,23 @@ mod tests {
             effect_index: 0,
             payload: AnytimePayload::Simple,
         }
+    }
+
+    fn build_at(cell: usize) -> FreeAction {
+        FreeAction::CardAnytime {
+            card_id: "E014".into(),
+            effect_index: 0,
+            payload: AnytimePayload::FarmCells(vec![cell]),
+        }
+    }
+
+    fn choices(game: &Game) -> Vec<FreeAction> {
+        game.legal_anytime_actions(0)
+            .into_iter()
+            .filter(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "E014")
+            })
+            .collect()
     }
 
     #[test]
@@ -100,7 +117,8 @@ mod tests {
             let initial = game.clone();
             play(&mut game);
             return_to_owner(&mut game);
-            assert!(game.legal_anytime_actions(0).contains(&build()));
+            let choices = choices(&game);
+            assert!(choices.len() >= 2);
             let workers = game.public.workers_placed[0];
             let rooms = |g: &Game| {
                 g.public.players[0]
@@ -128,13 +146,13 @@ mod tests {
             let mut game = setup(3, wood, tied);
             play(&mut game);
             return_to_owner(&mut game);
-            assert!(!game.legal_anytime_actions(0).contains(&build()));
+            assert!(choices(&game).is_empty());
             assert!(game.apply_free(0, build()).is_err());
+            assert!(game.apply_free(0, build_at(1)).is_err());
         }
     }
 
-    #[test]
-    fn room_build_roundtrips_from_draft() {
+    pub(crate) fn room_build_ready_from_draft() -> (Game, Game) {
         let mut game = draft("E014", 2);
         let initial = game.clone();
         take(&mut game, Space::Forest);
@@ -186,7 +204,15 @@ mod tests {
         }
         take(&mut game, Space::DayLaborer);
         take(&mut game, Space::FamilyGrowthWithRoom);
-        game.apply_free(0, build()).unwrap();
+        (initial, game)
+    }
+
+    #[test]
+    fn room_build_roundtrips_from_draft() {
+        let (initial, mut game) = room_build_ready_from_draft();
+        let choices = choices(&game);
+        assert!(choices.len() >= 2);
+        game.apply_free(0, choices.last().unwrap().clone()).unwrap();
         roundtrip(initial, &game);
     }
 }
