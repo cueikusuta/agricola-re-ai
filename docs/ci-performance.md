@@ -123,6 +123,12 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
   - 結果: 壁時計 18m48s → 8m15s（約 2.3 倍）。ただし shard ごとにセットアップを払うため、ランナー時間の合計は約 18.8 分 → 約 28 分（+49%、公開リポジトリ）。
 - 残る偏り: `c015-trellis`・`c016-field-fences`・`c019-swing-plow` はブラウザテストの中で `cargo test` を呼んでフィクスチャを生成する。4 並列ではそれぞれの shard がテストバイナリを個別にビルドするため、3 shard が約 96〜127 秒を追加で払っている。フィクスチャ生成をブラウザテストの外へ出す、または shard 分割数を増やす前にこの 3 件を軽くすると、最長 shard をさらに 2 分短縮できる見込み。
 
+### ビルド 1 回化と shard 配分の修正（2026-12-31）
+
+- `web-e2e.yml` に `Build web server for E2E` ジョブを追加し、`cargo build --locked` の成果物（`target/debug/agricola-re-ai`）を artifact として 4 shard へ配る。shard 側からは `Swatinem/rust-cache` とビルドステップを外した（従来は 4 shard がそれぞれ約 65〜80 秒のビルドとキャッシュ復元を払っていた）。
+- `scripts/run-web-e2e-workers.cjs` の `cargoHeavy` 例外を削除した。対象 4 ファイル（`c015`・`c016`・`c019`・`e144`）はいずれもチェックイン済みフィクスチャを使うようになり `cargo test` を呼ばないため、1 worker に直列で積む理由がなくなっていた。これが shard 2 の E2E ステップを他より約 100 秒遅くしていた。
+- 計測値は下記の「計測（2026-12-31）」を参照。
+
 ### shard 内 worker 並列化とハーネス固定費の計測（2026-12-30）
 
 - ローカル（Windows、成功/失敗の既知集合は同一のキャッシュ済みバイナリ）で shard 1/4（145 ファイル・219 テスト）を計測:
