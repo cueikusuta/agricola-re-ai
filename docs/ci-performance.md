@@ -161,6 +161,13 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - ローカル shard 1/4（145 ファイル・219 テスト、失敗集合は前後で同一）: 壁時計 85.2s → 74.8s（−12.2%）、テスト時間合計 357.0s → 312.5s（−12.5%）。1 ファイルあたりの固定費から初回ロード約 180ms と追加 reload 約 75ms を削減。
 - 直近 CI の上位ファイルは `c015-trellis` / `c016-field-fences`（各 100 秒超）で、内訳は e2e 内の `cargo test` によるテストバイナリのビルド。ハーネスではなくフィクスチャ生成側のコストで、別途 `cargo test` を分離または先にビルドする必要がある。並列 runner は `c015` / `c016` / `c019` / `e144` を同じ worker にまとめ、同一ジョブ内での二重ビルドを避ける。
 
+## E2E のファイル単位固定費の削減（2026-12-31）
+
+- `web-e2e.yml` の `setup-node` を Node 22 から Node 24 に上げ、`scripts/run-web-e2e-workers.cjs` が既定で付ける `--test-isolation=none` が実際に有効になるようにした。変更前は Node 22 にこのオプションが無く、1 テストファイルごとに `node --test` 子プロセスが起動して `playwright-core` を読み込んでいた（実測 287ms/ファイル）。
+- `tests/e2e/optional-choice-helpers.cjs` の `openBrowser` は、プロセス内で最初のテストだけブラウザ接続・コンテキスト・ページを作り、以降のテストは同じ接続とページを再利用する。`pageerror` リスナーはテストごとに付け外しし、テスト終了時は `node:test` の `after` フックで接続を閉じる（テストは `--test-concurrency=1` で直列実行のため競合しない）。変更前は 1 テストごとに `chromium.connect`・`newContext`・`newPage` を払っていた（合計 326ms/ファイル相当）。テスト内容とアサーションは変えていない。
+- ローカル計測（Windows、`tests/e2e/*.test.cjs` を 20 本おきに取った 38 ファイルのサンプル、既知の失敗集合は前後で同一 2 件）: 変更前（プロセス隔離 + テストごとブラウザ）64.6s → 変更後（`--test-isolation=none` + 共有セッション）41.1s（−36%）。内訳は Node 隔離のみで 53.7s（−10.9s、287ms/ファイル）、共有セッションでさらに −12.4s（326ms/ファイル）。
+- 全 755 ファイル換算の固定費削減は約 460 秒（テスト時間合計）。CI では 4 shard × 4 worker に分散するため、1 worker あたり約 29 秒の短縮（1 shard あたり約 2 分弱、16 worker 合計で約 7.7 分/run のランナー時間削減）に相当する。
+
 ## Script test suites のカード専用プロファイル（2026-12-28）
 
 - `script-tests.yml` は PR の全 changed files（rename は元パスと先パスの両方）が明示カード allowlist（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）内で、head と base（sha・ref）がイベントと前後で一致し、files API 件数が `changed_files` と完全一致したときだけ `scripts/run_script_tests.py --profile card` を実行する。判定は `scripts/script_tests_profile.py`（`CARD_PATH_PATTERNS` + `classify_profile`）が行い、混在パス・allowlist 外・API 失敗・件数不一致・head/base 不一致・空リスト・空白や制御文字やバックスラッシュを含む曖昧なパス・`..` や絶対パス、rename なのに `previous_filename` が欠落した files 応答はすべて `full` に倒す（fail closed）。パスは判定前に strip や区切り置換をしない。`$GITHUB_OUTPUT` には `profile=card|full` の enum だけを書き、理由（パス名や例外文字列を含み得る）はログに JSON で出す。
