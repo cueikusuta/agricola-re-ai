@@ -309,10 +309,21 @@ fn owner_own_renovation_does_not_fire_the_exchange_4p() {
         },
     );
     assert_eq!(g.public.players[0].house, House::Clay, "owner renovated");
+    let owner_after = &g.public.players[0];
+    // A wood -> clay renovation still pays its ordinary per-room clay cost
+    // and one reed.  Only the C153 exchange resources must remain unchanged;
+    // comparing the whole supply would incorrectly reject those own costs.
+    let mut expected_supply = owner_before.clone();
+    expected_supply
+        .pay(Good::Clay, rooms_of(owner_after))
+        .expect("the scenario can pay its own clay cost");
+    expected_supply
+        .pay(Good::Reed, 1)
+        .expect("the scenario can pay its own reed cost");
     assert_eq!(
-        g.public.players[0].supply, owner_before,
-        "the owner's own renovation must not fire the exchange"
+        owner_after.supply, expected_supply,
+        "the owner's own renovation pays only its ordinary costs, not the C153 exchange"
     );
-    assert_eq!(g.public.players[0].bonus_points, bonus_before);
+    assert_eq!(owner_after.bonus_points, bonus_before);
     check_replay(&g);
 }

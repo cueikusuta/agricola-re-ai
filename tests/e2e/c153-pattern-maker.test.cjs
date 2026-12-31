@@ -155,7 +155,7 @@ test("C153: another seat's real renovation auto-applies the printed optional exc
         const beforeWood = beforeOwner.supply.wood;
         const beforeGrain = beforeOwner.supply.grain;
         const beforeFood = beforeOwner.supply.food;
-        const beforeBonus = beforeOwner.bonus_points;
+        const beforeBonus = beforeOwner.bonus_points ?? 0;
 
         const raw = await ctx.api("/api/play", {space, detail: "None"});
         if (raw.decision) {
@@ -189,7 +189,7 @@ test("C153: another seat's real renovation auto-applies the printed optional exc
           "the owner gained 1 grain per other-seat renovation without choosing");
         assert.equal(ownerAfter.supply.food, beforeFood + ownFood + steps,
           "the owner gained 1 food per other-seat renovation without choosing");
-        assert.equal(ownerAfter.bonus_points, beforeBonus + steps,
+        assert.equal(ownerAfter.bonus_points ?? 0, beforeBonus + steps,
           "the owner gained 1 bonus point per other-seat renovation without choosing");
 
         // The renovating seat independently pays its own renovation resources.
@@ -258,7 +258,7 @@ test("C153: the owner's own renovation does not fire the exchange", {
           const beforeWood = owner.supply.wood;
           const beforeGrain = owner.supply.grain;
           const beforeFood = owner.supply.food;
-          const beforeBonus = owner.bonus_points;
+          const beforeBonus = owner.bonus_points ?? 0;
           const raw = await ctx.api("/api/play", {
             space: "house_redevelopment",
             detail: {Renovate: {bonus_improvement: null, instant_bake: 0, pastures: []}},
@@ -279,7 +279,7 @@ test("C153: the owner's own renovation does not fire the exchange", {
             "no grain from the owner's own renovation");
           assert.equal(view.public.players[0].supply.food, beforeFood,
             "no food from the owner's own renovation");
-          assert.equal(view.public.players[0].bonus_points, beforeBonus,
+          assert.equal(view.public.players[0].bonus_points ?? 0, beforeBonus,
             "no bonus point from the owner's own renovation");
           await saveReload(ctx, loaded => {
             assert.deepEqual(loaded.public, view.public, "save/reload after own renovation");
