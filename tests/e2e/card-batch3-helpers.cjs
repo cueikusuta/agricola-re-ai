@@ -64,6 +64,14 @@ const CUSTOM_CARD_DEFINITIONS = {
     id: "C151", kind: "occupation", cost: [], points: 0,
     effects: [{OtherPlayerInterruptCard: {kind: "c151_sow_instructor"}}],
   },
+  // C153 原型製作者 (Pattern Maker): each time another player renovates, the
+  // owner may exchange exactly 2 wood for 1 grain, 1 food and 1 bonus point.
+  // Same unwired tier-3 kind as C149: engine/registry only, never dealt into
+  // an ordinary pool, so the Web verification seats it explicitly.
+  C153: {
+    id: "C153", kind: "occupation", cost: [], points: 0,
+    effects: [{OtherPlayerInterruptCard: {kind: "c153_pattern_maker"}}],
+  },
   D009: {
     id: "D009", kind: "minor_improvement", cost: [], points: 0,
     effects: [
