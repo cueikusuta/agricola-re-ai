@@ -62,7 +62,10 @@ function annotate(name, error, context) {
   const message = String(error && error.message ? error.message : error)
     .replace(/%/g, "%25").replace(/\r/g, " ").replace(/\n/g, " ")
     .slice(0, 480);
-  const state = context ? ` [${context}]` : "";
+  // Very long workflow-command lines silently fail to become annotations,
+  // so the context is capped; the periodic ::notice:: round trace already
+  // carries the full history.
+  const state = context ? ` [${context.slice(0, 220)}]` : "";
   process.stdout.write(`::error title=E047 ${name}::${message}${state}\n`);
 }
 
@@ -294,7 +297,10 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     // counted, so the round-boundary food receipt stays exact.
     let sawGapUse = false;
     const trace = [];
-    for (let guard = 0; guard < 11 && !sawGapUse && view.public.round <= 12; guard++) {
+    // The no-room growth space is a round card revealed only in rounds 12-13,
+    // so growth lands in round 12 and Clay Pit + Forest + gap complete in
+    // round 13 (the engine counts any occupant on the two source spaces).
+    for (let guard = 0; guard < 12 && !sawGapUse && view.public.round <= 13; guard++) {
       const line = `r${view.public.round} sp=${view.public.start_player} ` +
         `fam=${owner(view).family} ` +
         `f=${view.public.space_occupants?.forest ?? 0}/c=${view.public.space_occupants?.clay_pit ?? 0} ` +
