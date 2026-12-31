@@ -912,11 +912,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B161 軟弱者 (Weakling): no cost, 0 points. Each time it is the owner's
-        // turn in the work phase, if some accumulation space held at least 5
-        // goods BEFORE the placement and the owner did not use that space, gain
-        // 1 vegetable (BGA wiki B161 p=3096 and the English list). The
-        // pre-placement snapshot makes "did not use" a comparison against the
-        // just-used space, so using the 5-goods space itself pays nothing.
+        // turn in the work phase, if one or more accumulation spaces held at
+        // least 5 goods BEFORE the placement and the owner used none of those
+        // qualifying spaces, gain 1 vegetable (BGA wiki B161 p=3096 and the
+        // English list). The pre-placement snapshot makes "did not use any of
+        // them" a comparison against the whole qualifying set: using one
+        // 5-goods space pays nothing even if another 5-goods space remains.
         CardDefinition {
             use_limit: None,
             id: "B161".to_owned(),

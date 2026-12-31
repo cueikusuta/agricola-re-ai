@@ -1099,8 +1099,11 @@ pub(super) fn handle_after_worker_accumulation_count_gain(
 }
 
 // B161 軟弱者 (Weakling): on each of the owner's own worker placements, if
-// some accumulation space held at least `min` goods BEFORE the placement
-// and the owner did not use that space, grant `gains`. A missing snapshot
+// one or more accumulation spaces held at least `min` goods BEFORE the
+// placement and the owner used none of those qualifying spaces, grant
+// `gains`. The printed wording is "do not use any of them": when several
+// spaces qualify and the owner uses one qualifying space, the card does not
+// pay merely because another qualifying space remains. A missing snapshot
 // (legacy dispatch path) fails closed.
 pub(super) fn handle_after_worker_unused_accumulation_at_least_gain(
     ctx: &mut DispatchContext<'_>,
@@ -1114,10 +1117,12 @@ pub(super) fn handle_after_worker_unused_accumulation_at_least_gain(
     let Some(snapshot) = ctx.previous_accumulations else {
         return Ok(EffectResult::Resolved);
     };
-    let unused_exists = snapshot
-        .iter()
-        .any(|(space, count)| *count >= min && Some(*space) != trigger.space);
-    if !unused_exists {
+    let any_qualifying = snapshot.values().any(|count| *count >= min);
+    let used_qualifying = trigger
+        .space
+        .and_then(|space| snapshot.get(&space))
+        .map_or(false, |count| *count >= min);
+    if !any_qualifying || used_qualifying {
         return Ok(EffectResult::Resolved);
     }
     grant_goods(ctx, gains)?;
