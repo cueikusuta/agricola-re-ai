@@ -16,6 +16,10 @@ const FEEDING_PRIORITIES = [
 ];
 
 const owner = view => view.public.players[0];
+const __prof = {apiByPath: {}, apiMs: 0, uiPost: 0, uiPostMs: 0, openSpace: 0, openSpaceMs: 0, reload: 0, reloadMs: 0, applyViews: 0, pageReloads: 0, stateFetches: 0};
+process.on("exit", () => {
+  console.log(`[PROF wcb] ${JSON.stringify(__prof)}`);
+});
 const url = route => new URL(route, BASE).href;
 
 const pageState = new WeakMap();
@@ -44,8 +48,13 @@ function markClean(page) {
 function apiFor(page) {
   trackPage(page);
   return async function api(route, data) {
+    const t0 = performance.now();
     const response = await page.request.post(url(route), {data});
     const text = await response.text();
+    const t1 = performance.now();
+    __prof.apiMs += t1 - t0;
+    const bucket = __prof.apiByPath[route] || (__prof.apiByPath[route] = {n: 0, ms: 0});
+    bucket.n += 1; bucket.ms += Math.round(t1 - t0);
     assert.equal(response.ok(), true, `${route}: ${text.slice(0, 400)}`);
     const view = JSON.parse(text);
     if (route !== "/api/save") {
@@ -67,6 +76,7 @@ async function state(page) {
 }
 
 async function reload(page) {
+  const t0 = performance.now();
   trackPage(page);
   if (page.url() === "about:blank") {
     await page.goto(BASE);
@@ -87,6 +97,8 @@ async function reload(page) {
   }
   await page.waitForFunction(() => state !== null && !busy);
   markClean(page);
+  __prof.reload += 1;
+  __prof.reloadMs += performance.now() - t0;
 }
 
 async function uiPost(page, route, action) {
@@ -105,6 +117,8 @@ async function uiPost(page, route, action) {
 }
 
 async function openSpace(page, space) {
+  const t0 = performance.now();
+  try {
   const point = await page.evaluate(space => {
     const button = document.querySelector(`#actions button[data-space="${space}"]`);
     if (!button || button.disabled) return null;
@@ -115,6 +129,10 @@ async function openSpace(page, space) {
   }, space);
   assert.ok(point, `${space} should be visible in the action list`);
   await page.mouse.click(point.x, point.y);
+  } finally {
+    __prof.openSpace += 1;
+    __prof.openSpaceMs += performance.now() - t0;
+  }
 }
 
 async function playMinorWithUi(page, cardId) {

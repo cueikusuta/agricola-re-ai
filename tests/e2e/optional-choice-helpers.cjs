@@ -13,6 +13,11 @@ const feed = {
   preserve_pairs_first: false,
 };
 
+const __prof = {apiByPath: {}, apiMs: 0, uiPost: 0, uiPostMs: 0, openSpace: 0, openSpaceMs: 0, reload: 0, reloadMs: 0, applyViews: 0, pageReloads: 0, stateFetches: 0};
+process.on("exit", () => {
+  console.log(`[PROF och] ${JSON.stringify(__prof)}`);
+});
+
 // Tests run sequentially in one process, so the browser connection, context
 // and page are opened once per process instead of once per test file/test.
 let sharedSession = null;
@@ -109,8 +114,13 @@ function client(page) {
     return postRequest(...args);
   };
   async function api(path, data) {
+    const t0 = performance.now();
     const response = await page.request.post(new URL(path, base).href, {data});
     const text = await response.text();
+    const t1 = performance.now();
+    __prof.apiMs += t1 - t0;
+    const bucket = __prof.apiByPath[path] || (__prof.apiByPath[path] = {n: 0, ms: 0});
+    bucket.n += 1; bucket.ms += Math.round(t1 - t0);
     assert.equal(response.ok(), true, `${path}: ${text}`);
     const view = JSON.parse(text);
     if (path !== "/api/save") {
@@ -120,6 +130,8 @@ function client(page) {
     return view;
   }
   async function uiPost(path, act) {
+    const t0 = performance.now();
+    try {
     const [response] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === "POST"),
       act(),
@@ -134,8 +146,14 @@ function client(page) {
       lastView = null;
     }
     return {ok: response.ok(), status: response.status(), text, view};
+    } finally {
+      __prof.uiPost += 1;
+      __prof.uiPostMs += performance.now() - t0;
+    }
   }
   async function openSpace(space) {
+    const t0 = performance.now();
+    try {
     const point = await page.evaluate(space => {
       const button = document.querySelector(`#actions button[data-space="${space}"]`);
       if (!button || button.disabled) return null;
@@ -146,20 +164,35 @@ function client(page) {
     }, space);
     assert.ok(point, `${space} should be offered`);
     await page.mouse.click(point.x, point.y);
+    } finally {
+      __prof.openSpace += 1;
+      __prof.openSpaceMs += performance.now() - t0;
+    }
   }
   async function reload() {
+    const t0 = performance.now();
     if (page.url() === "about:blank") {
       await page.goto(base);
       lastView = null;
     } else if (dirty) {
-      if (!lastView) lastView = await fetchView(page);
-      if (lastView) await applyView(page, lastView);
-      else await page.reload();
+      if (!lastView) {
+        __prof.stateFetches += 1;
+        lastView = await fetchView(page);
+      }
+      if (lastView) {
+        __prof.applyViews += 1;
+        await applyView(page, lastView);
+      } else {
+        __prof.pageReloads += 1;
+        await page.reload();
+      }
     } else {
       return;
     }
     await page.waitForFunction(() => !!state && !busy);
     dirty = false;
+    __prof.reload += 1;
+    __prof.reloadMs += performance.now() - t0;
   }
   return {api, uiPost, openSpace, reload};
 }
