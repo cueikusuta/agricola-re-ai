@@ -63,7 +63,11 @@ pub struct BreedingPlan {
 /// Capacity used by ordinary newborn placement and its hint. Only the
 /// already-integrated C089 single-stable contract extends occupied stables
 /// here; the separate E012 capacity/compound contract remains unchanged.
-pub(crate) fn normal_birth_stable_free_space(player: &Player, index: usize, species: Animal) -> u32 {
+pub(crate) fn normal_birth_stable_free_space(
+    player: &Player,
+    index: usize,
+    species: Animal,
+) -> u32 {
     let Some(cell) = player.farm.get(index) else {
         return 0;
     };
@@ -412,7 +416,12 @@ mod tests {
             assert!(sheep >= sheep_count);
             let mut sheep_plan = AnimalPlan::discard_all(Animal::Sheep, sheep - sheep_count);
             sheep_plan.to_stables = vec![stable; sheep_count as usize];
-            work(&mut branch, 0, Space::SheepMarket, Detail::Animals(sheep_plan));
+            work(
+                &mut branch,
+                0,
+                Space::SheepMarket,
+                Detail::Animals(sheep_plan),
+            );
             work(&mut branch, 1, Space::Fishing, Detail::None);
             work(&mut branch, 0, Space::DayLaborer, Detail::None);
             work(&mut branch, 1, Space::ClayPit, Detail::None);
@@ -493,7 +502,10 @@ mod tests {
                 .apply_with_plans(
                     last.clone(),
                     Some(vec![FeedingPlan::default(); 2]),
-                    Some(plan(BirthDestination::Discard, BirthDestination::Stable(stable))),
+                    Some(plan(
+                        BirthDestination::Discard,
+                        BirthDestination::Stable(stable)
+                    )),
                     &SimpleHarvestDetails,
                 )
                 .is_err());
@@ -503,7 +515,10 @@ mod tests {
                     .apply_with_plans(
                         last.clone(),
                         Some(vec![FeedingPlan::default(); 2]),
-                        Some(plan(BirthDestination::Stable(stable), BirthDestination::Discard)),
+                        Some(plan(
+                            BirthDestination::Stable(stable),
+                            BirthDestination::Discard
+                        )),
                         &SimpleHarvestDetails,
                     )
                     .is_err());
