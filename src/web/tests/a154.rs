@@ -96,7 +96,12 @@ fn a154_web_four_player_fishing_accept_decline_rejections_and_replay() {
     let owner_grain_before = game.public.players[0].supply.get(Good::Grain);
     let actor_grain_before = game.public.players[1].supply.get(Good::Grain);
     let actor_food_before = game.public.players[1].supply.get(Good::Food);
-    let fishing_reward = game.public.accumulations.get(&Space::Fishing).copied().unwrap_or(0);
+    let fishing_reward = game
+        .public
+        .accumulations
+        .get(&Space::Fishing)
+        .copied()
+        .unwrap_or(0);
     assert!(owner_grain_before >= 1 && fishing_reward >= 1);
 
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -291,7 +296,10 @@ fn a154_web_negative_scopes_empty_supply_self_use_and_cpu_default() {
         space: Space::Forest,
         detail: Detail::None,
     }));
-    assert!(session.view()["decision"].is_null(), "Forest is out of scope");
+    assert!(
+        session.view()["decision"].is_null(),
+        "Forest is out of scope"
+    );
     assert!(session.try_cpu_candidate(&Action {
         space: Space::DayLaborer,
         detail: Detail::None,
@@ -332,8 +340,13 @@ fn a154_web_negative_scopes_empty_supply_self_use_and_cpu_default() {
     assert!(cpu_grain >= 1);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space": Space::Fishing, "detail": Detail::None})).unwrap();
-    assert_eq!(session.game.public.players[1].supply.get(Good::Grain), cpu_grain);
+    session
+        .play(&json!({"space": Space::Fishing, "detail": Detail::None}))
+        .unwrap();
+    assert_eq!(
+        session.game.public.players[1].supply.get(Good::Grain),
+        cpu_grain
+    );
     assert_eq!(session.game.public.players[1].bonus_points, 0);
     assert!(session.view()["decision"].is_null());
     assert_session_replay(&mut session);
