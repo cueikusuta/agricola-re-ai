@@ -3914,11 +3914,7 @@ mod b092_little_stick_knitter_tests {
         owner_extra_room: bool,
     ) -> Game {
         let mut definitions = verified_basic_card_set(2).expect("two-player base set");
-        if !definitions
-            .definitions
-            .iter()
-            .any(|card| card.id == "B092")
-        {
+        if !definitions.definitions.iter().any(|card| card.id == "B092") {
             definitions.definitions.push(
                 verified_band_b_cards()
                     .into_iter()
@@ -3940,9 +3936,7 @@ mod b092_little_stick_knitter_tests {
         }
         game.cards.undealt.retain(|id| id != "B092");
         if with_b092 {
-            game.public.players[0]
-                .played_cards
-                .push("B092".to_owned());
+            game.public.players[0].played_cards.push("B092".to_owned());
         }
         if owner_extra_room {
             game.public.players[0].farm[1].tile = Tile::Room;
@@ -4105,7 +4099,10 @@ mod b092_little_stick_knitter_tests {
             "preview sees the B092 newborn before feeding"
         );
         assert_eq!(
-            (game.public.players[0].family, game.public.players[0].newborns),
+            (
+                game.public.players[0].family,
+                game.public.players[0].newborns
+            ),
             (2, 0),
             "the preview leaves the live game untouched"
         );
