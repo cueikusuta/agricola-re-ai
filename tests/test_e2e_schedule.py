@@ -88,6 +88,13 @@ class E2eScheduleTest(unittest.TestCase):
         loads = [worker["loadMs"] for worker in plan["shards"][0]["workers"]]
         self.assertEqual(loads, [12000, 13000])
 
+    def test_worker_buckets_run_in_path_order(self):
+        files = ["tests/e2e/c.test.cjs", "tests/e2e/a.test.cjs", "tests/e2e/b.test.cjs"]
+        durations = {files[0]: 3000, files[1]: 1000, files[2]: 2000}
+        plan = self.plan(files, durations, shards=1, workers=2)
+        for worker in plan["shards"][0]["workers"]:
+            self.assertEqual(worker["files"], sorted(worker["files"]))
+
     def test_full_game_shard_gets_less_test_work(self):
         files = [f"tests/e2e/t{i:02d}.test.cjs" for i in range(16)]
         durations = {file: 5000 for file in files}

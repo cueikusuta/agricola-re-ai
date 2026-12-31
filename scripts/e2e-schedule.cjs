@@ -79,7 +79,7 @@ function assignShards(files, options = {}) {
     shardOf,
     shards: shardFiles.map((list, i) => ({
       shard: i + 1,
-      files: list,
+      files: [...list].sort(),
       loadMs: loads[i],
       testMs: list.reduce((sum, file) => sum + weightOf(file, durations, fallbackMs), 0),
       fullGameMs: fullGameShard === i + 1 ? fullGameMs : 0,
@@ -102,7 +102,10 @@ function assignWorkers(files, options = {}) {
     loads[best] += ms;
     buckets[best].push(file);
   }
-  return buckets;
+  // Run each worker's files in path order, as the previous round-robin
+  // assignment did. Reordering test files inside a shared worker server can
+  // surface latent cross-file state left behind by earlier files.
+  return buckets.map(bucket => bucket.sort());
 }
 
 function planSchedule(files, options = {}) {
