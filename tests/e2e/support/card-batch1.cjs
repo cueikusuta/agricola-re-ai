@@ -31,8 +31,10 @@ function trackPage(page) {
   pageState.set(page, {dirty: true, view: null});
   const post = page.request.post.bind(page.request);
   page.request.post = (...args) => {
-    pageState.get(page).dirty = true;
-    pageState.get(page).view = null;
+    if (!String(args[0]).endsWith("/api/save")) {
+      pageState.get(page).dirty = true;
+      pageState.get(page).view = null;
+    }
     return post(...args);
   };
 }
@@ -45,12 +47,14 @@ function markClean(page) {
 function apiFor(page) {
   trackPage(page);
   return async function api(route, data = {}) {
-    pageState.get(page).dirty = true;
     const response = await page.request.post(url(route), {data});
     const text = await response.text();
     assert.ok(response.ok(), `${route} rejected: ${text.slice(0, 500)}`);
     const view = JSON.parse(text);
-    pageState.get(page).view = VIEW_PATHS.has(route) ? view : null;
+    if (route !== "/api/save") {
+      pageState.get(page).dirty = true;
+      pageState.get(page).view = VIEW_PATHS.has(route) ? view : null;
+    }
     return view;
   };
 }
@@ -71,7 +75,14 @@ async function reload(page) {
     await page.goto(BASE);
     pageState.get(page).view = null;
   } else if (pageState.get(page).dirty) {
-    const view = pageState.get(page).view;
+    let view = pageState.get(page).view;
+    if (!view) {
+      const response = await page.request.get(url("/api/state"));
+      if (response.ok()) {
+        view = await response.json();
+        pageState.get(page).view = view;
+      }
+    }
     if (view) await applyView(page, view);
     else await page.reload();
   } else {
@@ -97,18 +108,16 @@ async function uiPost(page, route, action) {
 }
 
 async function openSpace(page, space) {
-  const previous = page.locator("#actionNav").getByRole("button", {name: "前へ", exact: true});
-  for (let i = 0; i < 12 && (await previous.count()) && (await previous.isEnabled()); i++) {
-    await previous.click();
-  }
-  const button = page.locator(`#actions button[data-space="${space}"]`);
-  for (let i = 0; i < 14 && !(await button.isVisible()); i++) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    if (!(await next.count()) || !(await next.isEnabled())) break;
-    await next.click();
-  }
-  assert.ok(await button.isVisible(), `space ${space} is not offered in the UI`);
-  await button.click();
+  const point = await page.evaluate(space => {
+    const button = document.querySelector(`#actions button[data-space="${space}"]`);
+    if (!button || button.disabled) return null;
+    button.scrollIntoView({block: "center", inline: "center"});
+    const rect = button.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+  }, space);
+  assert.ok(point, `space ${space} is not offered in the UI`);
+  await page.mouse.click(point.x, point.y);
   await page.locator("#editor").waitFor({state: "visible"});
 }
 
