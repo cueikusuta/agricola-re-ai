@@ -23,13 +23,6 @@ const MINOR_SPACES = ["meeting_place", "major_improvement"];
 const HARVEST_ROUNDS = [4, 7, 9, 11, 13];
 const SETUP_ID = "E2E_SETUP_C022";
 
-// Temporary probe: node prints a failing test's output, and GitHub renders
-// these lines as check-run annotations, the only failure channel available to
-// an offline verification run.
-function probe(label) {
-  console.log(`::error::C022 E2E probe ${label}`);
-}
-
 const rooms = player => player.farm.filter(cell => cell.tile === "Room").length;
 
 const hostedWorkers = game => (game.public.round_placement_history?.card_hosted_workers ?? [])
@@ -77,7 +70,6 @@ async function openOffer(ctx, view) {
   assert.ok(origin, `a first-placement space is free at round ${round}`);
   current = await ctx.api("/api/play", {space: origin, detail: "None"});
   assert.equal(current.public.workers_placed[0], 1, "the first person is placed");
-  probe("first-placement");
   current = await driveQuiet(ctx, current,
     v => v.public.round === round && v.public.active_player === 0 &&
       !v.decision && !v.harvest && v.public.workers_placed[0] === 1 &&
@@ -87,7 +79,6 @@ async function openOffer(ctx, view) {
   assert.ok(current.public.used.includes(origin),
     "the first person still occupies its space before the answer");
   current = await playMinor(ctx, "C022", space);
-  probe("offer");
   assert.equal(current.decision?.type, "c022_first_person", "the owner is offered the move");
   assert.equal(current.decision?.source_card, "C022");
   assert.equal(current.decision?.player, 0);
@@ -109,7 +100,6 @@ test("C022: the confirmed move hosts the first person and frees an immediate pla
 
   let view = await playOccupation(ctx, SETUP_ID);
   view = await growToThree(ctx, view);
-  probe("grown");
 
   const opened = await openOffer(ctx, view);
   const {origin, space} = opened;
@@ -119,7 +109,6 @@ test("C022: the confirmed move hosts the first person and frees an immediate pla
     () => ctx.page.locator("#c022Accept").click());
   assert.equal(answered.ok, true, answered.text);
   view = answered.view;
-  probe("accepted");
   assert.equal(view.decision ?? null, null, "the offer is consumed");
   assert.equal(view.public.active_player, 0, "the owner keeps the turn");
   assert.equal(view.public.workers_placed[0], 2, "only the first person moved onto the card");
@@ -131,7 +120,6 @@ test("C022: the confirmed move hosts the first person and frees an immediate pla
   assert.ok(!(game.public.space_occupants ?? {})[origin], "no person stays on that space");
   assert.ok(game.public.used.includes(space), "the playing person keeps the C022 space");
   assert.ok(game.public.players[0].played_cards.includes("C022"));
-  probe("saved-state");
 
   const action = pick(view);
   assert.ok(action, "a filler placement is available for the immediate person");
@@ -141,7 +129,6 @@ test("C022: the confirmed move hosts the first person and frees an immediate pla
   assert.ok(view.public.round > roundBefore ||
     JSON.stringify(view.public.players[0].supply) !== supplyBefore,
   "the immediate placement was carried out");
-  probe("extra-placement");
 
   view = await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].played_cards.includes("C022"), true);
@@ -163,7 +150,6 @@ test("C022: a decline keeps the first person, the space and the remaining turns"
 
   let view = await playOccupation(ctx, SETUP_ID);
   view = await growToThree(ctx, view);
-  probe("grown");
 
   const opened = await openOffer(ctx, view);
   const {origin} = opened;
@@ -173,7 +159,6 @@ test("C022: a decline keeps the first person, the space and the remaining turns"
     () => ctx.page.locator("#c022Decline").click());
   assert.equal(answered.ok, true, answered.text);
   view = answered.view;
-  probe("declined");
   assert.equal(view.decision ?? null, null, "the offer is consumed");
   assert.equal(view.public.round, opened.round, "the decline does not end the round early");
   assert.equal(view.public.active_player, 0, "the owner keeps the remaining turn");
@@ -186,7 +171,6 @@ test("C022: a decline keeps the first person, the space and the remaining turns"
   assert.equal((game.public.space_occupants ?? {})[origin], 1,
     "exactly the first person stands there");
   assert.ok(game.public.players[0].played_cards.includes("C022"));
-  probe("declined-state");
 
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].played_cards.includes("C022"), true);
