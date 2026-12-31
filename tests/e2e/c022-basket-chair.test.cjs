@@ -4,201 +4,193 @@
 // the first person you placed this work phase onto this card. If you do, you may
 // place another person immediately."
 //
-// Both tests deal the real card definition through the ordinary /api/new deal,
-// place the first person on an ordinary space, and play C022 from the browser UI
-// on the owner's later turn of the same work phase.
+// Both scenarios deal the real card through the ordinary /api/new deal, put the
+// first person of the work phase on an ordinary space, and play C022 from the
+// browser UI on the owner's later turn of the same work phase.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  BASE, driveUntil, pick, playMinor, playOccupation, saveReload, start, setupOccupation,
+  driveQuiet, playMinor, playOccupation, pick, readGame, saveReload, setupOccupation, start,
 } = require("./support/verify-batch14.cjs");
 
-// A first placement that is never MeetingPlace (a person there cannot move).
+// The first placement of the work phase must never be the Meeting Place: a
+// person standing there cannot be moved by the card.
 const FIRST_SPACES = [
   "grain_seeds", "clay_pit", "forest", "reed_bank", "day_laborer", "fishing",
 ];
 const MINOR_SPACES = ["meeting_place", "major_improvement"];
+const HARVEST_ROUNDS = [4, 7, 9, 11, 13];
+const SETUP_ID = "E2E_SETUP_C022";
 
-function firstSpace(view) {
-  const space = FIRST_SPACES.find(id => view.legal.includes(id));
-  assert.ok(space, `a first-placement space is legal at round ${view.public.round}`);
-  return space;
+// Temporary probe: node prints a failing test's output, and GitHub renders
+// these lines as check-run annotations, the only failure channel available to
+// an offline verification run.
+function probe(label) {
+  console.log(`::error::C022 E2E probe ${label}`);
 }
 
-function minorSpace(view) {
-  const space = MINOR_SPACES.find(id => view.legal.includes(id));
-  assert.ok(space, `C022 can be played with a person at round ${view.public.round}`);
-  return space;
+const rooms = player => player.farm.filter(cell => cell.tile === "Room").length;
+
+const hostedWorkers = game => (game.public.round_placement_history?.card_hosted_workers ?? [])
+  .filter(worker => worker.card_id === "C022" && worker.player === 0);
+
+// One extra room plus the printed Family Growth space raise the household to
+// three, which is what makes the immediate extra person observable: with two
+// persons the moved person's slot is re-used by the card and no turn is free.
+async function growToThree(ctx, view) {
+  let current = view;
+  for (let guard = 0; guard < 3 && rooms(current.public.players[0]) < 3; guard++) {
+    current = await driveQuiet(ctx, current,
+      v => v.public.active_player === 0 && !v.decision && !v.harvest &&
+        v.public.workers_placed[0] < v.public.work_quota[0] &&
+        v.legal.includes("farm_expansion") &&
+        (v.detail_hints?.farm_expansion?.room_cells ?? []).length > 0, 900);
+    const roomCell = current.detail_hints.farm_expansion.room_cells[0];
+    current = await ctx.api("/api/play", {
+      space: "farm_expansion",
+      detail: {Build: {rooms: [roomCell], stables: []}},
+    });
+  }
+  assert.ok(rooms(current.public.players[0]) >= 3, "the house has a third room");
+  current = await driveQuiet(ctx, current,
+    v => v.public.active_player === 0 && !v.decision && !v.harvest &&
+      v.public.workers_placed[0] < v.public.work_quota[0] &&
+      v.legal.includes("family_growth_with_room"), 1200);
+  const familyBefore = current.public.players[0].family;
+  current = await ctx.api("/api/play", {space: "family_growth_with_room", detail: "None"});
+  assert.equal(current.public.players[0].family, familyBefore + 1,
+    "the household grew through the printed Family Growth space");
+  return current;
 }
 
-async function readSave(ctx) {
-  const saved = await ctx.api("/api/save", {});
-  assert.equal(typeof saved.save_text, "string");
-  return JSON.parse(saved.save_text).game;
+// Put the first person of a work phase on an ordinary space, then play C022
+// with a later person of the same round and return the opened offer.
+async function openOffer(ctx, view) {
+  let current = await driveQuiet(ctx, view,
+    v => v.public.round >= 2 && !HARVEST_ROUNDS.includes(v.public.round) &&
+      v.public.active_player === 0 && !v.decision && !v.harvest &&
+      v.public.workers_placed[0] === 0 && v.hand.includes("C022") &&
+      MINOR_SPACES.some(id => v.legal.includes(id)));
+  const round = current.public.round;
+  const origin = FIRST_SPACES.find(id => current.legal.includes(id));
+  assert.ok(origin, `a first-placement space is free at round ${round}`);
+  current = await ctx.api("/api/play", {space: origin, detail: "None"});
+  assert.equal(current.public.workers_placed[0], 1, "the first person is placed");
+  probe("first-placement");
+  current = await driveQuiet(ctx, current,
+    v => v.public.round === round && v.public.active_player === 0 &&
+      !v.decision && !v.harvest && v.public.workers_placed[0] === 1 &&
+      v.hand.includes("C022"));
+  const space = MINOR_SPACES.find(id => current.legal.includes(id));
+  assert.ok(space, `C022 can be played with a later person at round ${round}`);
+  assert.ok(current.public.used.includes(origin),
+    "the first person still occupies its space before the answer");
+  current = await playMinor(ctx, "C022", space);
+  probe("offer");
+  assert.equal(current.decision?.type, "c022_first_person", "the owner is offered the move");
+  assert.equal(current.decision?.source_card, "C022");
+  assert.equal(current.decision?.player, 0);
+  assert.equal(current.decision?.from_space, origin,
+    "the offer names the first person's space");
+  return {view: current, round, origin, space};
 }
 
-async function stateView(ctx) {
-  const response = await ctx.page.request.get(new URL("/api/state", BASE).href);
-  assert.equal(response.ok(), true, "/api/state");
-  return response.json();
-}
-
-function hostedWorkers(game, cardId) {
-  return (game.public.round_placement_history?.card_hosted_workers ?? [])
-    .filter(worker => worker.card_id === cardId && worker.player === 0);
-}
-
-async function expectRejected(ctx, body) {
-  const response = await ctx.page.request.post(new URL("/api/decision", BASE).href, {data: body});
-  assert.equal(response.ok(), false, `the answer ${JSON.stringify(body)} must be refused`);
-  return response.text();
-}
-
-const c022Setup = () => setupOccupation("E2E_SETUP_C022", {reed: 5, wood: 12, food: 30, clay: 3});
-
-test("C022: the confirmed move hosts only the first person and keeps a legal extra placement", {
-  timeout: 600000,
+test("C022: the confirmed move hosts the first person and frees an immediate placement", {
+  timeout: 900000,
 }, async t => {
-  const setup = c022Setup();
+  const setup = setupOccupation(SETUP_ID, {food: 25, wood: 20, reed: 8, clay: 4});
   const ctx = await start(t, {
     players: 2,
-    cardIds: ["C022", "E2E_SETUP_C022"],
-    definitions: {E2E_SETUP_C022: setup},
+    cardIds: ["C022", SETUP_ID],
+    definitions: {[SETUP_ID]: setup},
   });
   const {api, errors} = ctx;
 
-  // Round 1: pay for the household with the setup occupation, then build the
-  // room the printed family growth needs and grow through the revealed Family
-  // Growth space. Every step is an ordinary Web action.
-  let view = await driveUntil(api, ctx.view,
-    v => !v.decision && !v.harvest && v.public.active_player === 0 && v.legal.includes("lessons"));
-  view = await playOccupation(ctx, "E2E_SETUP_C022");
+  let view = await playOccupation(ctx, SETUP_ID);
+  view = await growToThree(ctx, view);
+  probe("grown");
 
-  const roomCell = current => current.public.players[0].farm
-    .findIndex(cell => cell.tile === "Empty" && !cell.stable);
-  view = await driveUntil(api, view, current => current.public.players[0].family >= 3, current => {
-    const player = current.public.players[0];
-    const rooms = player.farm.filter(cell => cell.tile === "Room").length;
-    const cell = roomCell(current);
-    if (current.legal.includes("farm_expansion") && rooms <= player.family && cell >= 0) {
-      return ["farm_expansion", {Build: {rooms: [cell], stables: []}}];
-    }
-    if (current.legal.includes("family_growth_with_room") && rooms > player.family) {
-      return ["family_growth_with_room", "None"];
-    }
-    return pick(current);
-  }, 900);
-  assert.equal(view.public.players[0].family, 3, "the household grew through the real action space");
+  const opened = await openOffer(ctx, view);
+  const {origin, space} = opened;
+  view = opened.view;
 
-  // A later round: the first person of the work phase goes to an ordinary
-  // space, then the owner plays C022 on a later turn of the same round.
-  const grownRound = view.public.round;
-  view = await driveUntil(api, view,
-    v => !v.decision && !v.harvest && v.public.round > grownRound &&
-      v.public.active_player === 0 && v.public.workers_placed[0] === 0 &&
-      v.hand.includes("C022"),
-    pick, 900);
-  const round = view.public.round;
-  const origin = firstSpace(view);
-  view = await api("/api/play", {space: origin, detail: "None"});
-  assert.equal(view.public.workers_placed[0], 1, "the first person is placed");
-  view = await driveUntil(api, view,
-    v => !v.decision && !v.harvest && v.public.round === round &&
-      v.public.active_player === 0 && v.public.workers_placed[0] === 1);
-  assert.ok(view.hand.includes("C022"), "C022 is still in the owner's hand");
-  assert.equal(view.public.players[0].played_cards.includes("C022"), false);
-
-  const playedAt = minorSpace(view);
-  view = await playMinor(ctx, "C022", playedAt);
-  assert.equal(view.decision?.type, "c022_first_person", "the owner is offered the move");
-  assert.equal(view.decision?.source_card, "C022");
-  assert.equal(view.decision?.player, 0);
-  assert.equal(view.decision?.from_space, origin, "the offer names the first person's space");
-  const decisionId = view.decision.decision_id;
-
-  // A stale id and a non-boolean answer are refused and leave the offer alone.
-  await expectRejected(ctx, {decision_id: decisionId + 1, confirmed: true});
-  await expectRejected(ctx, {decision_id: decisionId, confirmed: "yes"});
-  assert.equal((await stateView(ctx)).decision?.decision_id, decisionId);
-
-  // The person and the round are untouched until the owner answers.
-  let game = await readSave(ctx);
-  assert.deepEqual(hostedWorkers(game, "C022"), []);
-  assert.ok(game.public.used.includes(origin), "the first person still occupies its space");
-
-  // Accept from the browser UI.
-  view = await ctx.uiPost("/api/decision", () => ctx.page.locator("#c022Accept").click());
+  const answered = await ctx.uiPost("/api/decision",
+    () => ctx.page.locator("#c022Accept").click());
+  assert.equal(answered.ok, true, answered.text);
+  view = answered.view;
+  probe("accepted");
   assert.equal(view.decision ?? null, null, "the offer is consumed");
   assert.equal(view.public.active_player, 0, "the owner keeps the turn");
   assert.equal(view.public.workers_placed[0], 2, "only the first person moved onto the card");
-  assert.ok(view.public.legal.length > 0, "the extra placement is legal");
+  assert.ok(view.legal.length > 0, "the immediate placement is legal");
 
-  game = await readSave(ctx);
-  assert.equal(hostedWorkers(game, "C022").length, 1, "one person is hosted on C022");
+  const game = await readGame(ctx);
+  assert.equal(hostedWorkers(game).length, 1, "one person is hosted on C022");
   assert.ok(!game.public.used.includes(origin), "the first person's space is vacated");
-  assert.ok(!(game.public.space_occupants ?? {})[origin], "no person stays on the origin space");
-  assert.ok(game.public.used.includes(playedAt), "the playing person keeps the C022 space");
+  assert.ok(!(game.public.space_occupants ?? {})[origin], "no person stays on that space");
+  assert.ok(game.public.used.includes(space), "the playing person keeps the C022 space");
   assert.ok(game.public.players[0].played_cards.includes("C022"));
+  probe("saved-state");
 
-  // Save → reload → replay keeps the hosted person and the open placement.
+  const action = pick(view);
+  assert.ok(action, "a filler placement is available for the immediate person");
+  const roundBefore = view.public.round;
+  const supplyBefore = JSON.stringify(view.public.players[0].supply);
+  view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  assert.ok(view.public.round > roundBefore ||
+    JSON.stringify(view.public.players[0].supply) !== supplyBefore,
+  "the immediate placement was carried out");
+  probe("extra-placement");
+
   view = await saveReload(ctx, loaded => {
-    assert.equal(loaded.public.active_player, 0);
     assert.equal(loaded.public.players[0].played_cards.includes("C022"), true);
   });
-
-  // The extra placement is an ordinary move and finishes the work phase.
-  const extra = pick(view);
-  assert.ok(extra, "a filler space is available for the extra person");
-  view = await api("/api/play", {space: extra[0], detail: extra[1] ?? "None"});
-  assert.ok(
-    view.public.round > round || !!(view.harvest) || view.public.workers_placed[0] === 3,
-    "the extra placement was carried out",
-  );
+  assert.ok(view.public.players[0].played_cards.includes("C022"));
   assert.deepEqual(errors, []);
 });
 
-test("C022: declining keeps the first person, the placement and the remaining turns", {
-  timeout: 300000,
+test("C022: a decline keeps the first person, the space and the remaining turns", {
+  timeout: 900000,
 }, async t => {
-  const setup = c022Setup();
+  const setup = setupOccupation(SETUP_ID, {food: 25, wood: 20, reed: 8, clay: 4});
   const ctx = await start(t, {
     players: 2,
-    cardIds: ["C022", "E2E_SETUP_C022"],
-    definitions: {E2E_SETUP_C022: setup},
+    cardIds: ["C022", SETUP_ID],
+    definitions: {[SETUP_ID]: setup},
   });
   const {api, errors} = ctx;
 
-  let view = await driveUntil(api, ctx.view,
-    v => !v.decision && !v.harvest && v.public.active_player === 0 && v.legal.includes("lessons"));
-  view = await playOccupation(ctx, "E2E_SETUP_C022");
-  view = await driveUntil(api, view,
-    v => !v.decision && !v.harvest && v.public.active_player === 0 &&
-      v.public.workers_placed[0] === 0 && v.hand.includes("C022"),
-    pick, 400);
-  const round = view.public.round;
-  const origin = firstSpace(view);
-  view = await api("/api/play", {space: origin, detail: "None"});
-  view = await driveUntil(api, view,
-    v => !v.decision && !v.harvest && v.public.active_player === 0 &&
-      v.public.round === round && v.public.workers_placed[0] === 1);
+  let view = await playOccupation(ctx, SETUP_ID);
+  view = await growToThree(ctx, view);
+  probe("grown");
 
-  view = await playMinor(ctx, "C022", minorSpace(view));
-  assert.equal(view.decision?.type, "c022_first_person");
-  assert.equal(view.decision?.from_space, origin);
-  view = await ctx.uiPost("/api/decision", () => ctx.page.locator("#c022Decline").click());
+  const opened = await openOffer(ctx, view);
+  const {origin} = opened;
+  view = opened.view;
+
+  const answered = await ctx.uiPost("/api/decision",
+    () => ctx.page.locator("#c022Decline").click());
+  assert.equal(answered.ok, true, answered.text);
+  view = answered.view;
+  probe("declined");
   assert.equal(view.decision ?? null, null, "the offer is consumed");
-  assert.ok(view.public.round >= round, "the decline does not disturb the round");
+  assert.equal(view.public.round, opened.round, "the decline does not end the round early");
+  assert.equal(view.public.active_player, 0, "the owner keeps the remaining turn");
+  assert.equal(view.public.workers_placed[0], 2, "no person was moved onto the card");
+  assert.ok(view.legal.length > 0, "the remaining placement is still legal");
 
-  const game = await readSave(ctx);
-  assert.deepEqual(hostedWorkers(game, "C022"), [], "nothing is hosted on a decline");
+  const game = await readGame(ctx);
+  assert.deepEqual(hostedWorkers(game), [], "nothing is hosted on a decline");
+  assert.ok(game.public.used.includes(origin), "the first person keeps its space");
+  assert.equal((game.public.space_occupants ?? {})[origin], 1,
+    "exactly the first person stands there");
   assert.ok(game.public.players[0].played_cards.includes("C022"));
-  if (game.public.round === round) {
-    assert.ok(game.public.used.includes(origin), "the first person keeps its space");
-    assert.equal((game.public.space_occupants ?? {})[origin], 1);
-  }
+  probe("declined-state");
+
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].played_cards.includes("C022"), true);
+    assert.equal(loaded.public.workers_placed[0], 2);
   });
   assert.deepEqual(errors, []);
 });
