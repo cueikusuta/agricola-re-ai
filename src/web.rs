@@ -13062,13 +13062,6 @@ impl Session {
                                 crate::pending::Continuation::HarvestReplan(replan)
                                 if replan.e058_skips_breeding(0))
                         });
-                        if e058_skipped
-                            && (!choice.births.is_empty()
-                                || choice.before_birth.is_some()
-                                || choice.e090_plows != 0)
-                        {
-                            return Err("E058 skipped breeding requires an empty plan".into());
-                        }
                         let mut plans: Vec<_> = stage
                             .staged
                             .public
@@ -13076,7 +13069,11 @@ impl Session {
                             .iter()
                             .map(BreedingPlan::simple)
                             .collect();
-                        plans[0] = choice;
+                        // The engine retains its canonical nominal plan for a skipped
+                        // owner; no births from that plan are actually applied.
+                        if !e058_skipped {
+                            plans[0] = choice;
+                        }
                         if let Some(pending) = stage.staged.pending_mut() {
                             if let crate::pending::Continuation::HarvestReplan(replan) =
                                 &mut pending.continuation
@@ -13197,27 +13194,21 @@ impl Session {
                 )
                 .map_err(|e| e.to_string())?;
                 let preview = action.preview(&next.game, Some(&feeding))?;
-                if feeding
+                let e058_skipped = feeding
                     .first()
-                    .is_some_and(|plan| plan.e058_skip_field_and_breeding)
-                {
-                    // The engine skips this owner's breeding phase altogether.
-                    // Validate an empty plan, not a synthetic birth on the preview.
-                    if !choice.births.is_empty()
-                        || choice.before_birth.is_some()
-                        || choice.e090_plows != 0
-                    {
-                        return Err("E058 skipped breeding requires an empty plan".into());
-                    }
-                } else {
+                    .is_some_and(|plan| plan.e058_skip_field_and_breeding);
+                if !e058_skipped {
                     choice.apply(&mut preview.players[0].clone())?;
                 }
+                // A skipped phase still has a canonical nominal breeding plan in
+                // the engine's policy/replay contract. The harvest executor
+                // ignores it for this owner; it must not contain UI choices.
                 let breeding: Vec<BreedingPlan> = preview
                     .players
                     .iter()
                     .enumerate()
                     .map(|(i, player)| {
-                        if i == 0 {
+                        if i == 0 && !e058_skipped {
                             choice.clone()
                         } else {
                             BreedingPlan::simple(player)
