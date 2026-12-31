@@ -4222,6 +4222,32 @@ pub(crate) fn e073_planted_fields(player: &crate::model::Player) -> Vec<usize> {
         .collect()
 }
 
+/// C139's feeding choice is present only for its actual played exchange and
+/// an active feeding phase. Zero available reed is still a valid quote (the
+/// player may obtain reed from an earlier selected harvest-start exchange).
+pub(crate) fn c139_feeding_units_available(player: &Player, card_set: &CardSet) -> Option<u32> {
+    let has_card = player.played_cards.iter().any(|id| id == "C139");
+    if player.c108_next_harvest_skip.armed || !has_card {
+        return None;
+    }
+    let card = card_set.definition("C139")?;
+    card.effects
+        .iter()
+        .any(|effect| match effect {
+            CardEffect::HarvestFeedingOptionalExchange { options } => {
+                options.iter().any(|option| {
+                    option.give.as_slice() == [(Good::Reed, 1)]
+                        && !option.take_field_grain
+                        && option.receive_food == 2
+                        && option.receive_points == 0
+                        && !option.receive_animal
+                })
+            }
+            _ => false,
+        })
+        .then_some(player.supply.reed)
+}
+
 #[cfg(test)]
 mod d071_replant_plan_tests;
 

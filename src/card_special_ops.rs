@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::breeding::BirthDestination;
-use crate::model::{Animal, Good, Player, Space};
+use crate::model::{Animal, Good, Player, Space, Tile};
 
 /// Per-player state holding active Issue #772 special mechanism rules.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
