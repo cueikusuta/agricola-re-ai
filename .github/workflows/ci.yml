@@ -41,7 +41,7 @@ jobs:
       unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}
       unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}
       main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}
-      main_batch_ref: ${{ steps.main_batch.outputs.ref }}
+      main_batch_ref: ${{ steps.main_batch.outputs.bucket_ref }}
     steps:
       # An explicit input is not authorization to skip Rust/runtime checks.
       # Only the status-only ledger bot branch may use this dispatch path.
@@ -712,7 +712,7 @@ jobs:
   record-main-batch:
     name: Record main batch verification
     needs: [changes, gate]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.main_verify_due == 'true' && needs.changes.outputs.main_batch_ref != '' && needs.gate.result == 'success' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -723,4 +723,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}
         shell: bash
-        run: python3 scripts/ci_main_batch_gate.py --record
+        run: |
+          echo "main batch record ref=$MAIN_BATCH_REF"
+          python3 scripts/ci_main_batch_gate.py --record

@@ -96,7 +96,7 @@ def write_outputs(due: bool, ref: str) -> str:
     if path:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(f"due={value}\n")
-            handle.write(f"ref={ref if due else ''}\n")
+            handle.write(f"bucket_ref={ref if due else ''}\n")
     return value
 
 

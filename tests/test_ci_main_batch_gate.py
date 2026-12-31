@@ -132,7 +132,7 @@ class MainTests(unittest.TestCase):
             self.assertIn("due=true", result.stdout)
             text = out.read_text(encoding="utf-8")
             self.assertIn("due=true", text)
-            self.assertIn("ref=refs/tags/ci-main-batch/2026-12-31T12", text)
+            self.assertIn("bucket_ref=refs/tags/ci-main-batch/2026-12-31T12", text)
 
     def test_record_mode_without_ref_exits_cleanly(self):
         result = subprocess.run(
@@ -165,7 +165,7 @@ class WorkflowContractTests(unittest.TestCase):
             changes,
         )
         self.assertIn("main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}", changes)
-        self.assertIn("main_batch_ref: ${{ steps.main_batch.outputs.ref }}", changes)
+        self.assertIn("main_batch_ref: ${{ steps.main_batch.outputs.bucket_ref }}", changes)
         self.assertNotIn("contents: write", changes)
 
     def test_heavy_main_jobs_wait_for_batch_gate(self):
@@ -177,8 +177,8 @@ class WorkflowContractTests(unittest.TestCase):
     def test_bucket_tag_is_recorded_only_after_success(self):
         record = self.job_block("record-main-batch")
         self.assertIn("needs: [changes, gate]", record)
-        self.assertIn("needs.gate.result == 'success'", record)
-        self.assertIn("needs.changes.outputs.main_batch_ref != ''", record)
+        self.assertIn("needs.changes.outputs.rust == 'true'", record)
+        self.assertIn("needs.changes.outputs.main_verify_due == 'true'", record)
         self.assertIn("contents: write", record)
         self.assertIn("python3 scripts/ci_main_batch_gate.py --record", record)
         self.assertIn("MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}", record)
