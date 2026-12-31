@@ -402,6 +402,38 @@ pub(crate) fn post_play_offer(
             effect_index,
         );
     }
+    if card.id == "E078"
+        && matches!(
+            card.effects.get(effect_index)?,
+            CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E078SleightOfHand,
+            }
+        )
+    {
+        let goods = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+        if goods.iter().all(|&good| owner.supply.get(good) == 0) {
+            return None;
+        }
+        return Some(crate::pending::PendingDecision::new(
+            0,
+            owner.id,
+            PendingKind::Custom {
+                source_card: card.id.clone(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "E078",
+                    "action": "building_resource_exchange",
+                    "supply": owner.supply,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "card_index": card_index,
+                "effect_index": effect_index,
+                "phase": "After",
+            }),
+        ));
+    }
     if card.id == "E127"
         && matches!(
             card.effects.get(effect_index)?,

@@ -2201,6 +2201,34 @@ if(decision.type==="sow_one_field"){
    const d=document.createElement("button");d.type="button";d.id="d103Decline";d.textContent="辞退する";
    d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
    $("actions").append(d);
+  }else if(decision.source_card==="E078"&&decision.action==="building_resource_exchange"){
+   $("notice").textContent="手品：建築資材を4つまで別の建築資材に交換できます。";
+   const types=["wood","clay","reed","stone"];
+   const box=document.createElement("div");$("actions").append(box);
+   for(let i=0;i<4;i++){
+    const row=document.createElement("div");box.append(row);
+    for(const side of ["give","receive"]){
+     const input=document.createElement("select");input.id="e078_"+side+"_"+i;
+     input.append(new Option(side==="give"?"渡す資材（なし）":"受け取る資材（なし）",""));
+     for(const good of types){input.append(new Option(goods[good]+(side==="give"?"（所持"+(decision.supply?.[good]??0)+"）":""),good));}
+     row.append(input);
+    }
+   }
+   const accept=document.createElement("button");accept.type="button";accept.id="e078Exchange";accept.textContent="交換する";
+   accept.onclick=()=>{
+    const exchanges=[];
+    for(let i=0;i<4;i++){
+     const from=$("e078_give_"+i).value,to=$("e078_receive_"+i).value;
+     if(!from&&!to)continue;
+     if(!from||!to||from===to){$("notice").textContent="別の建築資材を両方指定してください。";return;}
+     exchanges.push([from,to]);
+    }
+    if(!exchanges.length){$("notice").textContent="交換する資材を選ぶか辞退してください。";return;}
+    request("/api/decision",{decision_id:decision.decision_id,confirmed:true,exchanges});
+   };
+   const decline=document.createElement("button");decline.type="button";decline.id="e078Decline";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
+   $("actions").append(accept,decline);
   }else if(decision.source_card==="E127"&&decision.action==="optional_free_room"){
    $("notice").textContent="勤勉な農夫：無料の部屋1つを建設する場所を選ぶか、辞退してください。";
    for(const site of decision.room_sites??[]){

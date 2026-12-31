@@ -4522,6 +4522,15 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         return None;
     }
     let action = payload.get("action").and_then(Value::as_str)?;
+    if source_card == "E078" && action == "building_resource_exchange" {
+        return Some(json!({
+            "type": "after_worker_optional",
+            "decision_id": id,
+            "source_card": source_card,
+            "action": action,
+            "supply": payload.get("supply"),
+        }));
+    }
     if source_card == "E127" && action == "optional_free_room" {
         return Some(json!({
             "type": "after_worker_optional",
@@ -4647,6 +4656,18 @@ fn after_worker_optional_answer(
                 "space": offer["default_space"],
                 "good": offer["default_good"],
             }),
+        });
+    }
+    if offer["source_card"] == "E078" && offer["action"] == "building_resource_exchange" {
+        let exchanges: Vec<(Good, Good)> = serde_json::from_value(
+            input
+                .get("exchanges")
+                .cloned()
+                .ok_or("交換する資材を指定してください。")?,
+        )
+        .map_err(|err| err.to_string())?;
+        return Ok(PendingResolution::Custom {
+            payload: json!({"confirmed": true, "exchanges": exchanges}),
         });
     }
     if offer["source_card"] == "E127" && offer["action"] == "optional_free_room" {
