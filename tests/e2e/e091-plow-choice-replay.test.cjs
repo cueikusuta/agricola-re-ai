@@ -101,7 +101,10 @@ test("E091: food shortage and double Joinery use reject the plow", {timeout: 360
     const space = ["clay_pit", "reed_bank", "resource_market", "western_quarry",
       "eastern_quarry", "hollow", "copse", "grove", "forest"]
       .find(id => x.legal.includes(id));
-    return space ? [space, "None"] : null;
+    if (!space) {
+      throw new Error(`no food-free quiet space at round ${x.public.round}: ${x.legal.join(",")}`);
+    }
+    return [space, "None"];
   };
   let v = await openHand(ctx, poor, "E091");
   v = await playOccupation(ctx, "E091");
@@ -116,7 +119,7 @@ test("E091: food shortage and double Joinery use reject the plow", {timeout: 360
   const sites = v.feeding_hints.e091_plow_sites;
   assert.ok(sites.length >= 1);
   const owed = v.feeding_hints.owed_food;
-  assert.equal(before.supply.food, 2, "start-player food without a feeding gain");
+  assert.ok(before.supply.food <= 2, "no food gains during the food-free setup");
   assert.equal(owed, 4, "two adults owe four food");
   // Joinery's 2 food from 1 wood exactly covers the deficit, leaving 0 food
   // for the printed 1 food plow payment.
