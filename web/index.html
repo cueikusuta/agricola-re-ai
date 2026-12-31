@@ -4207,6 +4207,8 @@ if($("e058Skip")?.checked){
 }
 return request;
 }
+// E058 has no breeding or rearrangement controls; submit the explicit empty plan.
+if(state.harvest?.e058_skipped)return {...stage,breeding:{births:[],before_birth:null}};
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
   let destination=selected;
