@@ -952,6 +952,15 @@ impl Game {
         card_id: &str,
         frequency: crate::cards::AnytimeFrequency,
     ) -> bool {
+        // C143's recurring purchase starts in the round after it entered play.
+        if card_id == "C143"
+            && self.public.players[player]
+                .played_card_rounds
+                .get(card_id)
+                .is_none_or(|&round| round >= self.public.round)
+        {
+            return false;
+        }
         match frequency {
             crate::cards::AnytimeFrequency::Unlimited => true,
             crate::cards::AnytimeFrequency::OncePerTurn => {
