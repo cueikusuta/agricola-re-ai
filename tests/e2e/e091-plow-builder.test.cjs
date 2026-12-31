@@ -28,7 +28,7 @@ test("E091: canonical Web minor purchase of Joinery at normal cost offers the 1-
   const ctx = await start(t, {
     players: 2,
     cardIds: ["E091", setup],
-    definitions: {[setup]: setupOccupation(setup, {food: 30, wood: 2, stone: 2})},
+    definitions: {[setup]: setupOccupation(setup, {food: 30, wood: 3, stone: 2})},
   });
   const {api, errors} = ctx;
   let view = await openHand(ctx, setup, "E091");
@@ -38,7 +38,7 @@ test("E091: canonical Web minor purchase of Joinery at normal cost offers the 1-
   view = await driveQuiet(api, view,
     v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
       v.public.workers_placed[0] < v.public.work_quota[0]);
-  assert.equal(owner(view).supply.wood, 2);
+  assert.equal(owner(view).supply.wood, 3);
   assert.equal(owner(view).supply.stone, 2);
   await ctx.reload();
   await ctx.openSpace("meeting_place");
@@ -57,8 +57,8 @@ test("E091: canonical Web minor purchase of Joinery at normal cost offers the 1-
   assert.equal(bought.ok, true, bought.text);
   view = bought.view;
   assert.ok(owner(view).improvements.includes("joinery"));
-  assert.equal(owner(view).supply.wood, 0);
-  assert.equal(owner(view).supply.stone, 0);
+  assert.equal(owner(view).supply.wood, 1, "Joinery paid its normal 2 wood");
+  assert.equal(owner(view).supply.stone, 0, "Joinery paid its normal 2 stone");
 
   view = await driveQuiet(api, view, v => v.harvest?.phase === "feeding");
   await ctx.reload();
