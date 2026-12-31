@@ -3985,6 +3985,10 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
   const discard=choice.payload.card_field_vegetable_discard;
   return ["exchange:"+i,cardLabel(card.id)+" "+cardLabel(discard.card_id)+" 野菜1 → 食料4"];
  }
+ if(choice.card_id==="C094"&&choice.payload.build_stables){
+  const build=choice.payload.build_stables;
+  return ["exchange:"+i,cardLabel(card.id)+" 厩"+build.count+"を建設（マス "+build.cells.join("・")+"、木材"+build.count+"・食料"+build.count+"）"];
+ }
  if(choice.payload.farm_cells){
   return ["exchange:"+i,cardLabel(card.id)+" 石の部屋を建設（畑"+choice.payload.farm_cells[0]+"）"];
  }

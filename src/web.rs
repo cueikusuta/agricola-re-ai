@@ -10940,6 +10940,7 @@ impl Session {
                         | crate::engine::AnytimePayload::FieldGrainToVegetable { .. }
                         | crate::engine::AnytimePayload::FieldVegetableDiscard { .. }
                         | crate::engine::AnytimePayload::CardFieldVegetableDiscard { .. } => true,
+                        crate::engine::AnytimePayload::BuildStables { .. } => card_id == "C094",
                         crate::engine::AnytimePayload::FarmCells(_) => self
                             .game
                             .card_set
