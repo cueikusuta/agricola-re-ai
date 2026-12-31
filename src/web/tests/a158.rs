@@ -260,7 +260,10 @@ fn a158_sheep_ready(seed: u64) -> Game {
         .get(&Space::SheepMarket)
         .copied()
         .unwrap_or(0);
-    assert!(sheep_stock >= 1, "SheepMarket must stock at least one sheep");
+    assert!(
+        sheep_stock >= 1,
+        "SheepMarket must stock at least one sheep"
+    );
     let mut plan = crate::engine::AnimalPlan::discard_all(Animal::Sheep, sheep_stock - 1);
     plan.to_stables = vec![12];
     owner_work(&mut game, Space::SheepMarket, Detail::Animals(plan));
