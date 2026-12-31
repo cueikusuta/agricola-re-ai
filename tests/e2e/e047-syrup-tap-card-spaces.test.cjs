@@ -285,11 +285,12 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     progress = `A162 played r${view.public.round}`;
 
     // The gap is legal for the A162 owner as soon as Forest and Clay Pit both
-    // hold occupants this round. With only two workers, seat 0 occupying the
-    // two source spaces itself is exactly what starves the gap of a worker
-    // (both sources count as occupied, so the gap opens, but no worker
-    // remains to use it). Seat 0 therefore parks on food-yielding spaces and
-    // leaves Forest/Clay Pit to the AI seats; every seat-0 action is still
+    // hold occupants this round -- any occupant counts, seat 0 included. The
+    // previous approaches (seat 0 occupying both sources with only two
+    // workers; waiting for the AI seats to occupy them) each starve the gap
+    // of a worker, so the deterministic path is: grow the family once, then
+    // in one round open Clay Pit, open Forest (a counted E047 trigger use),
+    // and use the gap with the third worker. Every seat-0 action is still
     // counted, so the round-boundary food receipt stays exact.
     let sawGapUse = false;
     for (let guard = 0; guard < 11 && !sawGapUse && view.public.round <= 12; guard++) {
@@ -325,6 +326,37 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           }
           continue;
         }
+        // Deterministic gap reach: grow the family once (no room needed) so
+        // seat 0 holds three workers, then occupy BOTH source spaces in one
+        // round -- the engine counts any occupant on Forest/Clay Pit, seat 0
+        // included -- and still have the third worker for the gap itself.
+        if (view.legal.includes("family_growth_no_room") && owner(view).family < 3) {
+          usedBySeat0.add("family_growth_no_room");
+          view = await ctx.api("/api/play", {space: "family_growth_no_room", detail: "None"});
+          progress = `r${round} seat0 grows to family ${owner(view).family}`;
+          continue;
+        }
+        if (owner(view).family >= 3) {
+          if (view.legal.includes("clay_pit") && !usedBySeat0.has("clay_pit")) {
+            usedBySeat0.add("clay_pit");
+            view = await ctx.api("/api/play", {space: "clay_pit", detail: "None"});
+            progress = `r${round} seat0 opens clay_pit`;
+            continue;
+          }
+          if (view.legal.includes("forest") && !usedBySeat0.has("forest")) {
+            const beforeWood = supplyOf(view).wood;
+            const pile = view.public.accumulations.forest ?? 0;
+            usedBySeat0.add("forest");
+            view = await useSpaceUi(ctx, "forest");
+            assert.equal(supplyOf(view).wood, beforeWood + pile, "forest grants the accumulated wood");
+            gains += 1;
+            if (view.public.round === round) {
+              assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
+            }
+            progress = `r${round} seat0 opens forest`;
+            continue;
+          }
+        }
         // Wait strategy: food-yielding spaces first (tracked as nativeFood),
         // then neutral accumulating spaces, then copse/grove (counted trigger
         // uses), then Meeting Place. Forest and Clay Pit are never taken by
@@ -337,7 +369,8 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           nativeFood += wait === "day_laborer"
             ? 2
             : (view.public.accumulations[wait] ?? 0);
-          progress = `r${round} seat0 waits on ${wait}`;
+          progress = `r${round} f=${occ.forest ?? 0}/c=${occ.clay_pit ?? 0} ` +
+            `seat0 waits on ${wait}`;
           view = await ctx.api("/api/play", {space: wait, detail: "None"});
           continue;
         }
@@ -372,7 +405,12 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
       }
 
       if (view.public.round === round) {
-        const feeding = view.harvest ? view.harvest.preview.players[0].family * 2 : 0;
+        // Mirrors the engine's owed computation (harvest.rs): adults 2,
+        // newborns 1, so the growth round's newborn is charged correctly.
+        const feeding = view.harvest
+          ? ((p) => (p.family - (p.newborns ?? 0)) * 2 + (p.newborns ?? 0) * 1)(
+              view.harvest.preview.players[0])
+          : 0;
         for (let i = 0; i < 40 && view.public.round === round; i++) {
           assert.equal(view.decision, null);
           if (view.harvest) {
