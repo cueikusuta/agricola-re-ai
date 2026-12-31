@@ -190,11 +190,11 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 ### Rust CI テスト job のビルド共有（build-once 試作・2026-12-31）
 
-- 背景: 直近 100 run（2026-12-31 07:45〜12:12Z）は split 70 / split3 30。split3 では unit 2 シャードが同じ \`ci-test-unit --lib\` バイナリをそれぞれビルドしていた（unit ビルド平均 84 秒/回 n=122、integration ビルド 167 秒/回 n=113、unit 実行 112 秒、integration 実行 60 秒）。
+- 背景: 直近 100 run（2026-12-31 07:45〜12:12Z）は split 70 / split3 30。split3 では unit 2 シャードが同じ `ci-test-unit --lib` バイナリをそれぞれビルドしていた（unit ビルド平均 84 秒/回 n=122、integration ビルド 167 秒/回 n=113、unit 実行 112 秒、integration 実行 60 秒）。
 - probe 実測（run 52963248660 / 52964996733）:
-  - \`cargo nextest archive\` のサイズ: unit 23 MB、integration 全 target 180 MB。Actions キャッシュ保存 2〜4 秒、復元 1〜2 秒（156 MB/s）。PR ワークフローは artifact アップロード禁止（\`tests/test_pre_pr_gate.py\`）なので転送はキャッシュのみ。
-  - restore 側は \`cargo nextest run --archive-file ... --workspace-remap .\` で実行。unit は追加の展開不要（2 スライス計 186 秒、5,011 テスト成功）。integration はテストが \`CARGO_BIN_EXE_*\` のビルド時絶対パスを呼ぶため archive を workspace ルートへ展開する必要がある。
-- 実装（unit のみ共有）: \`build_mode == split3\` のとき \`build-unit-archive\` が 1 回ビルドして archive を保存し、\`test-unit-archive\`（2 シャード）が復元して \`--archive-file\` で実行する。split / single / main push は従来経路のまま。
+  - `cargo nextest archive` のサイズ: unit 23 MB、integration 全 target 180 MB。Actions キャッシュ保存 2〜4 秒、復元 1〜2 秒（156 MB/s）。PR ワークフローは artifact アップロード禁止（`tests/test_pre_pr_gate.py`）なので転送はキャッシュのみ。
+  - restore 側は `cargo nextest run --archive-file ... --workspace-remap .` で実行。unit は追加の展開不要（2 スライス計 186 秒、5,011 テスト成功）。integration はテストが `CARGO_BIN_EXE_*` のビルド時絶対パスを呼ぶため archive を workspace ルートへ展開する必要がある。
+- 実装（unit のみ共有）: `build_mode == split3` のとき `build-unit-archive` が 1 回ビルドして archive を保存し、`test-unit-archive`（2 シャード）が復元して `--archive-file` で実行する。split / single / main push は従来経路のまま。
 - 計測（split3 before/after、Actions jobs/steps API）:
   - before（run 52961359483）: unit 1/2 140 秒（build 74 + run 55）、unit 2/2 261 秒（build 100 + run 143）、integration 1/2 188 秒、2/2 204 秒。テスト系 4 job 合計 793 秒。
   - after: 下記「計測結果」を参照。
