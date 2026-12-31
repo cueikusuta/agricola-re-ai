@@ -44,7 +44,10 @@ fn e146_real_web_game(start: usize) -> Game {
     hands[0].push("B010".into());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if seat == 0 && kind == CardKind::Occupation {
+            // Seat 0 already holds B010 (a MinorImprovement) above, so it
+            // needs one fewer synthetic minor improvement to reach the
+            // seven of each kind that `CardState::from_hands` requires.
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
                 6
             } else {
                 7
