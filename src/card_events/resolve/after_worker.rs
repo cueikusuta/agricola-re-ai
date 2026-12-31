@@ -10,19 +10,32 @@ pub(super) fn resolve_after_worker(
     card_id: &str,
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
-    _player_count: usize,
-    _all_players: &[Player],
+    player_count: usize,
+    all_players: &[Player],
     _route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
+    // E131 needs the acting owner's own history, not the round-global set.
+    // Other after-worker handlers do not consume this snapshot field.
+    let owner_used_spaces = all_players
+        .get(ctx.card_owner)
+        .map(|owner| &owner.work_phase_used_spaces);
     // Read before the match: the handler arms re-borrow ctx mutably, so a
     // copy of the round number is needed for round-conditioned effects.
     let round_now = ctx.round;
 
     Ok(match effect {
         CardEffect::AfterWorkerSpaceAddUnderCrop => {
-            ctx.player
+            let placed = ctx
+                .player
                 .under_crop_overlay
                 .apply_a113_on_lesson(&ctx.player.farm);
+            // Each returned cell is an actual new vegetable placed beneath
+            // standing grain on a physical farm field. The occupied-field
+            // count at ordinary work commit cannot see a second crop layer.
+            ctx.player.work_phase_farmyard_goods_placed = ctx
+                .player
+                .work_phase_farmyard_goods_placed
+                .saturating_add(placed.len() as u32);
             EffectResult::Resolved
         }
         CardEffect::AfterWorkerGainIfRevealedInRounds {
@@ -329,6 +342,18 @@ pub(super) fn resolve_after_worker(
             *amount,
             trigger_data,
         )?,
+        // C154 双子の研究者: optional pay-1-food-for-1-point offer once a
+        // same-good accumulation sibling held an equal count before this
+        // use's take.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { cost, points } => {
+            handle_after_worker_accumulation_pair_buy_points(
+                ctx,
+                card_id,
+                *cost,
+                *points,
+                trigger_data,
+            )?
+        }
         // C168 動物捕り
         CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
             space,
@@ -405,6 +430,17 @@ pub(super) fn resolve_after_worker(
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
             handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
         }
+        // B128 配管工: grant an optional renovation that costs 2 fewer
+        // building resources after the printed space is used.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, discount } => {
+            handle_after_worker_space_grant_renovation(
+                ctx,
+                card_id,
+                *space,
+                *discount,
+                trigger_data,
+            )?
+        }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
@@ -426,6 +462,83 @@ pub(super) fn resolve_after_worker(
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
+        }
+        // C025 Steam Machine: the last-worker + accumulation gate lives in
+        // the condition scan; the executor is the shared Bake Bread grant.
+        // The engine-stamped `worker_is_last` context proof written here is
+        // what `registered_legacy_bake_pending` later binds the canonical
+        // Web route (and its pre-harvest preview) to this card.
+        CardEffect::AfterLastAccumulationSpaceBakeBread => {
+            let Some(space) = trigger_data.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if trigger_data.event_kind != EventKind::WorkerPlaced
+                || !trigger_data.worker_is_last
+                || !space.is_accumulation_space(player_count, true)
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            if !crate::card_events::c025_has_before_bake_enabler_with_market(
+                ctx.card_set,
+                ctx.player,
+                ctx.improvement_market,
+                1,
+            ) {
+                return Ok(EffectResult::Resolved);
+            }
+            if let Some(before) = crate::card_events::c025_next_before_bake_offer(
+                ctx.card_set,
+                ctx.card_owner,
+                ctx.player,
+                ctx.improvement_market,
+                space,
+                false,
+                ctx.event_budget,
+                ctx.card_uses,
+                ctx.card_use_limits,
+                0,
+                0,
+                false,
+            )? {
+                EffectResult::Pending(Box::new(before))
+            } else {
+                let b067_bonus = ctx.player.played_cards.iter().any(|id| {
+                    ctx.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|eff| {
+                            matches!(
+                                eff,
+                                CardEffect::BeforeBakeGainPerAccumulationWorker {
+                                    good: Good::Grain,
+                                    amount,
+                                } if *amount > 0
+                            )
+                        })
+                    })
+                });
+                if crate::baking_capability::owned_baking_count(ctx.card_set, ctx.player) == 0
+                    || (ctx.player.supply.grain == 0 && !b067_bonus)
+                {
+                    return Ok(EffectResult::Resolved);
+                }
+                let decision = PendingDecision::new(
+                    0,
+                    ctx.card_owner,
+                    crate::pending::PendingKind::GrantedAction {
+                        source_card: card_id.to_owned(),
+                        action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                        trigger_space: space,
+                        optional: true,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "space": space,
+                        "worker_is_last": trigger_data.worker_is_last,
+                        "c025_must_bake": false,
+                    }),
+                );
+                EffectResult::Pending(Box::new(decision))
+            }
         }
         // A072 石灰肥料: one extra of each planted field's own crop per
         // Quarry accumulation-space use.
@@ -451,6 +564,16 @@ pub(super) fn resolve_after_worker(
                 ctx,
                 card_id,
                 spaces,
+                trigger_data,
+            )?
+        }
+        // C096 商人
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { spaces, food_cost } => {
+            handle_after_worker_space_pay_food_repeat_improvement_action(
+                ctx,
+                card_id,
+                spaces,
+                *food_cost,
                 trigger_data,
             )?
         }
@@ -502,6 +625,7 @@ pub(super) fn resolve_after_worker(
                 card_id,
                 spaces,
                 trigger_data,
+                owner_used_spaces,
             )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
@@ -741,10 +865,35 @@ pub(super) fn resolve_after_worker(
             trigger_data,
             round_now,
         )?,
-        // B146 イリュージョニスト: `decide_hand_discard` answers the optional
-        // cost, so this effect never pauses the chain.
+        // B146 イリュージョニスト: the printed "may discard 1 hand card"
+        // cost is the owner's choice, so an owner with a hand card to discard
+        // gets the optional offer (headless paths resolve it with the
+        // auto-confirm default in `headless_default_resolution`).
         CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount } => {
-            resolve_discard_for_building_resource(ctx, *amount, trigger_data, decide_hand_discard)?
+            match discard_for_building_resource_offer(ctx, trigger_data) {
+                Some((good, hand)) => {
+                    let decision = PendingDecision::new(
+                        0,
+                        ctx.card_owner,
+                        crate::pending::PendingKind::Custom {
+                            source_card: card_id.to_owned(),
+                            payload: serde_json::json!({
+                                "type": "after_worker_optional",
+                                "card": card_id,
+                                "space": trigger_data.space,
+                                "action": "discard_for_building_resource",
+                                "good": good,
+                                "amount": amount,
+                                "hand": hand,
+                            }),
+                        },
+                        String::new(),
+                        serde_json::json!({}),
+                    );
+                    EffectResult::Pending(Box::new(decision))
+                }
+                None => EffectResult::Resolved,
+            }
         }
         _ => {
             return Err(format!(

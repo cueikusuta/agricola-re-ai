@@ -106,6 +106,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Gain 1 stone; while living in a 2-room wooden house all action spaces except Meeting Place count as unoccupied. Both halves are implemented behind a MinimumPlayers(4) guard: the on-play gain with OnPlayGain and the passive occupancy rule with PassiveRule::IgnoreOccupationExceptMeetingPlace, read live by the engine's availability gates; a 3-room house closes the spaces again (tests/b_ch01_remaining_effects.rs)."
   }
 }

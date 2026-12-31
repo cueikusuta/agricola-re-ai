@@ -102,6 +102,55 @@ fn fixture_d091_paid_field_and_simultaneous_stable_resolve_in_chosen_order() {
 }
 
 #[test]
+fn d069_purchase_pays_food_and_grants_the_reserved_vegetable_only_when_confirmed() {
+    let mut game = Game::new(Config::default());
+    let p = game.public.start_player;
+    game.public.players[p].supply.vegetable = 1;
+    reserve(
+        &mut game,
+        p,
+        RoundSpacePayload::Good {
+            good: Good::Vegetable,
+            amount: 1,
+        },
+        RoundSpaceAction::BuyPayload { food_cost: 1 },
+    );
+    let food = game.public.players[p].supply.food;
+    assert_eq!(game.public.players[p].supply.vegetable, 0);
+    game.start_round().unwrap();
+    assert!(matches!(
+        resolve(&mut game, 0, Some(Detail::None)).unwrap(),
+        Transition::Paused(_) | Transition::Completed
+    ));
+    assert_eq!(game.public.players[p].supply.food, food - 1);
+    assert_eq!(game.public.players[p].supply.vegetable, 1);
+}
+
+#[test]
+fn d069_declining_the_purchase_consumes_the_reservation_without_gaining() {
+    let mut game = Game::new(Config::default());
+    let p = game.public.start_player;
+    game.public.players[p].supply.vegetable = 1;
+    reserve(
+        &mut game,
+        p,
+        RoundSpacePayload::Good {
+            good: Good::Vegetable,
+            amount: 1,
+        },
+        RoundSpaceAction::BuyPayload { food_cost: 1 },
+    );
+    let food = game.public.players[p].supply.food;
+    game.start_round().unwrap();
+    assert!(matches!(
+        resolve(&mut game, 0, None).unwrap(),
+        Transition::Paused(_) | Transition::Completed
+    ));
+    assert_eq!(game.public.players[p].supply.food, food);
+    assert_eq!(game.public.players[p].supply.vegetable, 0);
+}
+
+#[test]
 fn round_space_condition_is_checked_at_resolution_and_goods_return_on_decline() {
     let mut game = Game::new(Config::default());
     let p = game.public.start_player;

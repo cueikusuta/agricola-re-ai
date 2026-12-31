@@ -53,6 +53,7 @@ from scripts.per_card_audit_sources import (  # noqa: E402
     CARD_ID_EXPRESSION,
     card_id_constants,
     is_per_card_source,
+    registered_direct_per_card_routes,
     registered_per_card_routes,
 )
 
@@ -189,6 +190,13 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "E087": (
+        "Game::pause_at_night_school opens the printed R7/R9 work-phase-end "
+        "offer and the E087/D130 order; explicit discount settlement and "
+        "manual harvest resume use the canonical construction and pending "
+        "paths (src/cards/per_card/e087.rs; src/engine/construction.rs; "
+        "src/model/pending_resume/room_event.rs; real Web regressions)"
+    ),
     "A162": (
         "Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); "
         "execute_work grants the fixed reward through the ordinary worker path "
@@ -230,6 +238,12 @@ ENGINE_WIRED_EFFECTS = {
         "cards::play_cost::prerequisites_met_in_context "
         "(src/d_round_and_cooking_ops.rs; src/cards/per_card/d048.rs)"
     ),
+    "C062": (
+        "c_cooking_and_bundle_ops::c062_doubled_food fires from harvest "
+        "feeding (src/harvest.rs feed/feed_animals): one additional base "
+        "yield per cooking improvement per harvest, for 1 animal or "
+        "1 vegetable (src/cards/per_card/c062.rs; ledger status tested)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
@@ -269,6 +283,15 @@ ENGINE_WIRED_EFFECTS = {
         "未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、"
         "特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。"
     ),
+    "D085": (
+        "Game::d085_residence_slots reads the live played-occupation count "
+        "(6, or 7 in a draft-variant game) through "
+        "housing_family_exceptions_ops::d085_reader_residence_slots_for_player, "
+        "and Game::can_grow_family_with_room / grow_with_extra_capacity spend "
+        "the slot on room-requiring family growth without changing "
+        "Player::rooms() (src/engine/card_hooks.rs; src/engine.rs; "
+        "src/cards/per_card/d085.rs)"
+    ),
     "D116": (
         "card action space registration, placement, fee payment, and effect "
         "execution are wired via PublicState::card_action_spaces and "
@@ -297,6 +320,14 @@ ENGINE_WIRED_EFFECTS = {
         "vegetable only when the last wood is harvested from this card "
         "(src/harvest.rs; src/cards/per_card/e068.rs)"
     ),
+    "E080": (
+        "play_from_hand_in_round registers the stone-only card field "
+        "(src/card_zones.rs); stone sowing reaches it through "
+        "stone_sow_cells and the Plant stone slot encoding "
+        "(src/engine.rs; src/engine/types.rs), and the field phase "
+        "yields 1 stone per occupied slot "
+        "(src/card_field.rs; src/cards/per_card/e080.rs)"
+    ),
     "E112": (
         "the owner's per-field grain retention choices ride "
         "FeedingPlan::e112_leave_crop_fields, validated in "
@@ -313,6 +344,15 @@ ENGINE_WIRED_EFFECTS = {
         "chosen planted field while every other field keeps the normal "
         "single-crop harvest (src/harvest.rs; src/cards/per_card/e073.rs "
         "e073_* tests)"
+    ),
+    "E058": (
+        "the owner's skip-field-and-breeding-for-food choice rides "
+        "FeedingPlan::e058_skip_field_and_breeding, validated in the "
+        "field-phase loop (played card check) and applied via "
+        "apply_e058_harvest_choice, which grants exactly 1 food and skips "
+        "the field and breeding phases while the feeding phase still runs "
+        "(src/harvest.rs; src/field_crop_batch4_ops.rs; "
+        "src/cards/per_card/e058.rs e058_* tests)"
     ),
     "E092": (
         "Game::can_grow_on_room_space admits the room-less growth through "
@@ -1247,6 +1287,7 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
     per_card_routes = registered_per_card_routes(sources, registered)
+    direct_routes = registered_direct_per_card_routes(sources, registered)
     # Keep parsed card definitions visible even when the generated collector
     # is not actually returned into the registry.
     graph_sources = sources if per_card_routes else {
@@ -1280,7 +1321,8 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
         in_registry = any(fn.name in reachable for fn in applicable)
         if is_per_card_source(definition["file"]):
             pools = [
-                route.pool for route in per_card_routes
+                route.pool
+                for route in [*per_card_routes, *direct_routes]
                 if route.covers(definition["card_id"])
             ]
             in_registry = in_registry and bool(pools)

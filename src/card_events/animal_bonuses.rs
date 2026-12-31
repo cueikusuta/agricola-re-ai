@@ -45,7 +45,7 @@ pub(crate) fn auto_animal_plan(
         remaining -= take;
     }
     // 3. The pet slot keeps one animal that would otherwise be lost.
-    if remaining > 0 && p.pet.is_none() {
+    if remaining > 0 && p.pet.is_none() && !p.forbids_house_animals() {
         plan.pet = true;
         remaining -= 1;
     }

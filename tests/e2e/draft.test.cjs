@@ -6,7 +6,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
+const {resetSession} = require("./support/session.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
@@ -84,9 +85,9 @@ async function takeSimpleAction(page) {
 
 async function playToCompletion(page, guard = 40) {
   for (let step = 0; step < guard; step += 1) {
-    const complete = await page.evaluate(() => Boolean(state.draft && state.draft.complete));
+    const complete = await page.evaluate(() => Boolean(state && state.draft && state.draft.complete));
     if (complete) return;
-    const choosing = await page.evaluate(() => state.draft.phase === "choosing");
+    const choosing = await page.evaluate(() => state?.draft?.phase === "choosing");
     if (choosing) {
       const occ = page.locator('#draftOffered button[data-kind="occupation"]:not([disabled])');
       const minor = page.locator('#draftOffered button[data-kind="minor"]:not([disabled])');
@@ -106,7 +107,8 @@ async function playToCompletion(page, guard = 40) {
 }
 
 test("Issue #104: Japanese draft UI completes every pick", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  await resetSession();
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
   const browserErrors = [];
@@ -200,7 +202,7 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   await scenario("normal_deal7_is_immediately_complete", async () => {
     await page.goto(baseUrl);
     await startDraft(page, { mode: "deal_7", seed: 404 });
-    await page.waitForFunction(() => Boolean(state.draft && state.draft.complete));
+    await page.waitForFunction(() => Boolean(state && state.draft && state.draft.complete));
     const view = await page.evaluate(() => state.draft);
     assert.equal(view.own_final_hands.occupations.length, 7);
     assert.equal(view.own_final_hands.minors.length, 7);
@@ -222,7 +224,7 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
 
     await page.locator("#draftStartGame").click();
     // Wait for the start request itself, not the always-present round banner.
-    await page.waitForFunction(() => Boolean(state.draft && state.draft.game_started),
+    await page.waitForFunction(() => Boolean(state && state.draft && state.draft.game_started),
       null, { timeout: 20000 });
     assert.equal(await page.evaluate(() => state.draft.game_started), true);
     assert.equal(await page.evaluate(() => state.public.start_player), drafted.start_player);

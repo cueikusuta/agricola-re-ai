@@ -43,6 +43,31 @@ pub struct CardSpecialOpsState {
     /// without the card keep their exact serialized form and hashes.
     #[serde(default, skip_serializing_if = "stable_count_is_zero")]
     pub simultaneous_placement_stage: u8,
+    /// C053 三つ足やかん (Gypsy's Crock): goods converted through cooking
+    /// improvements during this player's current work turn. A consecutive
+    /// batch boundary is the whole turn, so separate uses accumulate here;
+    /// the engine grants only the incremental floor(total / 2) bonus.
+    #[serde(default, skip_serializing_if = "c053_goods_is_zero")]
+    pub c053_cooking_goods_this_turn: u32,
+    /// D134 牡蠣食べ (Oyster Eater): number of the owner's upcoming work
+    /// placements that must be skipped this round after any Fishing use.
+    /// Zero keeps the enclosing `special_ops` empty.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub d134_skip_next_placements: u8,
+    /// D074 Royal Wood: actual wood paid on qualifier actions this turn.
+    #[serde(default, skip_serializing_if = "zero_u32")]
+    pub d074_wood_paid_this_turn: u32,
+    /// Whether any qualifying D074 action already recorded payment this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub d074_qualifying_this_turn: bool,
+}
+
+fn c053_goods_is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+fn zero_u32(value: &u32) -> bool {
+    *value == 0
 }
 
 fn stable_count_is_zero(count: &u8) -> bool {
@@ -59,6 +84,10 @@ impl CardSpecialOpsState {
             && self.post_space_building_exchanges.is_empty()
             && self.free_action_stables_this_turn == 0
             && self.simultaneous_placement_stage == 0
+            && self.c053_cooking_goods_this_turn == 0
+            && self.d134_skip_next_placements == 0
+            && self.d074_wood_paid_this_turn == 0
+            && !self.d074_qualifying_this_turn
     }
 }
 
@@ -122,6 +151,14 @@ pub struct ExtraBreedOutcome {
 
 /// Find the first legal non-discard housing destination for one animal of `species`.
 pub fn find_housing_destination(player: &Player, species: Animal) -> Option<BirthDestination> {
+    find_round_end_housing_destination(player, species, false)
+}
+
+fn find_round_end_housing_destination(
+    player: &Player,
+    species: Animal,
+    a165_c089: bool,
+) -> Option<BirthDestination> {
     if let Some(pasture) = player
         .pastures
         .iter()
@@ -136,9 +173,14 @@ pub fn find_housing_destination(player: &Player, species: Animal) -> Option<Birt
     {
         return Some(BirthDestination::Pasture(pasture.id));
     }
-    if let Some(index) =
-        (0..player.farm.len()).find(|index| player.unfenced_stable_free_for(*index, species) > 0)
-    {
+    if let Some(index) = player.farm.iter().enumerate().find_map(|(index, cell)| {
+        let available = if a165_c089 {
+            crate::breeding::normal_birth_stable_free_space(player, index, species) > 0
+        } else {
+            cell.stable && matches!(cell.tile, Tile::Empty) && player.unfenced_stable_free_for(index, species) > 0
+        };
+        available.then_some(index)
+    }) {
         return Some(BirthDestination::Stable(index));
     }
     if player.pet.is_none() {
@@ -151,6 +193,7 @@ fn place_newborn_in_destination(
     player: &mut Player,
     species: Animal,
     dest: &BirthDestination,
+    a165_c089: bool,
 ) -> Result<(), String> {
     match dest {
         BirthDestination::Pasture(id) => {
@@ -172,8 +215,12 @@ fn place_newborn_in_destination(
             Ok(())
         }
         BirthDestination::Stable(index) => {
-            if *index >= player.farm.len() {
-                return Err("invalid stable index for extra breed".into());
+            if a165_c089
+                && crate::breeding::normal_birth_stable_free_space(player, *index, species) > 0
+                && player.farm[*index].stable_animal == Some(species)
+            {
+                player.farm[*index].stable_extra += 1;
+                return Ok(());
             }
             if !player.try_place_unfenced_stable(*index, species) {
                 return Err("unfenced stable has no compatible capacity".into());
@@ -235,11 +282,16 @@ pub fn resolve_round_end_extra_breeds(
             continue;
         }
 
+        // A165's printed round-12 breed uses the existing normal C089
+        // single-stable residual capacity. Other rules keep their old contract.
+        let a165_c089 = rule.card_id == "A165";
         let chosen = if let Some(dest) = preferred_destinations.get(&rule.card_id) {
-            place_newborn_in_destination(&mut snapshot, rule.species, dest)?;
+            place_newborn_in_destination(&mut snapshot, rule.species, dest, a165_c089)?;
             Some(dest.clone())
-        } else if let Some(dest) = find_housing_destination(&snapshot, rule.species) {
-            place_newborn_in_destination(&mut snapshot, rule.species, &dest)?;
+        } else if let Some(dest) =
+            find_round_end_housing_destination(&snapshot, rule.species, a165_c089)
+        {
+            place_newborn_in_destination(&mut snapshot, rule.species, &dest, a165_c089)?;
             Some(dest)
         } else {
             None
@@ -924,6 +976,151 @@ mod tests {
     }
 
     // ---- 1. A165 Round-End Extra Breeding ----
+
+    #[test]
+    fn a165_real_round_twelve_breed_uses_c089_residual_boar_capacity() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, AnimalPlan, Detail};
+
+        let set = card_set_for_game(4, true);
+        let mut game = (1..=50000)
+            .find_map(|seed| {
+                let game = Game::with_cards(
+                    Config {
+                        players: 4,
+                        seed,
+                        additional_action_space_enabled: true,
+                    },
+                    set.clone(),
+                )
+                .unwrap();
+                let hand = &game.cards.hands[game.public.start_player];
+                (hand.iter().any(|id| id == "C089") && hand.iter().any(|id| id == "A165"))
+                    .then_some(game)
+            })
+            .expect("ordinary four-player starting hand containing C089 and A165");
+        let owner = game.public.start_player;
+        let filler = |game: &mut Game| {
+            let legal = game.legal_spaces();
+            let space = [
+                Space::Fishing,
+                Space::TravelingPlayers,
+                Space::ClayPit,
+                Space::ReedBank,
+                Space::Grove,
+                Space::Hollow,
+                Space::Copse,
+                Space::GrainSeeds,
+                Space::Forest,
+            ]
+            .into_iter()
+            .find(|space| legal.contains(space))
+            .expect("ordinary unused resource action");
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        };
+
+        // No injected cards, resources, animals or round state. The owner
+        // is the normal drawn starter and never takes Meeting Place.
+        for round in 1..=11 {
+            assert_eq!(game.public.round, round);
+            while game.public.round == round {
+                if game.public.active_player != owner {
+                    filler(&mut game);
+                    continue;
+                }
+                let first = game.public.workers_placed[owner] == 0;
+                let (space, detail) = match (round, first) {
+                    (1, true) => (Space::Forest, Detail::None),
+                    (1, false) => (
+                        Space::Lessons,
+                        Detail::PlayOccupation {
+                            card_id: "C089".into(),
+                        },
+                    ),
+                    (2, false) => (
+                        Space::Lessons,
+                        Detail::PlayOccupation {
+                            card_id: "A165".into(),
+                        },
+                    ),
+                    (5, false) => {
+                        let pile = game.public.animal_accumulations[&Space::SheepMarket];
+                        let mut plan = AnimalPlan::discard_all(Animal::Sheep, pile - 1);
+                        plan.pet = true;
+                        (Space::SheepMarket, Detail::Animals(plan))
+                    }
+                    (_, true) => (Space::DayLaborer, Detail::None),
+                    _ => {
+                        filler(&mut game);
+                        continue;
+                    }
+                };
+                game.apply(Action { space, detail }).unwrap();
+            }
+        }
+        let player = &game.public.players[owner];
+        let stable = player.farm.iter().position(|cell| cell.stable).unwrap();
+        assert_eq!(game.public.round, 12);
+        assert!(player.played_cards.iter().any(|id| id == "A165"));
+        assert_eq!(player.farm[stable].stable_animal, Some(Animal::Boar));
+        assert_eq!(player.farm[stable].stable_extra, 0);
+        assert_eq!(player.pet, Some(Animal::Sheep));
+        assert_eq!(player.animal_count(Animal::Boar), 1);
+
+        // Market purchase leaves either exactly one slot or no slot.
+        // The actual round-end dispatch must breed only the first case.
+        for market_boars in [1, 2] {
+            let mut branch = game.clone();
+            while branch.public.round == 12 {
+                if branch.public.active_player != owner {
+                    filler(&mut branch);
+                    continue;
+                }
+                if branch.public.workers_placed[owner] == 0 {
+                    branch
+                        .apply(Action {
+                            space: Space::DayLaborer,
+                            detail: Detail::None,
+                        })
+                        .unwrap();
+                } else {
+                    let pile = branch.public.animal_accumulations[&Space::PigMarket];
+                    assert!(pile >= market_boars);
+                    let mut plan = AnimalPlan::discard_all(Animal::Boar, pile - market_boars);
+                    plan.to_stables = vec![stable; market_boars as usize];
+                    branch
+                        .apply(Action {
+                            space: Space::PigMarket,
+                            detail: Detail::Animals(plan),
+                        })
+                        .unwrap();
+                    let player = &branch.public.players[owner];
+                    assert_eq!(player.animal_count(Animal::Boar), 1 + market_boars);
+                    assert_eq!(player.farm[stable].stable_extra, market_boars);
+                    assert_eq!(player.pet, Some(Animal::Sheep));
+                }
+            }
+            assert_eq!(branch.public.round, 13);
+            let player = &branch.public.players[owner];
+            assert_eq!(player.animal_count(Animal::Boar), 3);
+            assert_eq!(player.farm[stable].stable_extra, 2);
+            assert_eq!(player.pet, Some(Animal::Sheep));
+            let rule = player
+                .special_ops
+                .round_end_extra_breeds
+                .iter()
+                .find(|rule| rule.card_id == "A165")
+                .unwrap();
+            assert_eq!(rule.triggered, market_boars == 1);
+            let loaded = Game::load_json(&branch.save_json().unwrap()).unwrap();
+            assert_eq!(loaded.public, branch.public);
+            assert_eq!(loaded.state_hash(), branch.state_hash());
+        }
+    }
 
     #[test]
     fn a165_breeds_boar_only_on_round_12_and_respects_once_per_game() {

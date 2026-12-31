@@ -243,6 +243,8 @@ pub struct FreeActionHints {
     pub cookable_animals: Vec<(Animal, u32, u32)>,
     /// Every held good and its amount, so a player can return surplus.
     pub held_goods: Vec<(Good, u32)>,
+    /// C151 種まきの指導者: the player has a granted Sow action to spend.
+    pub granted_sow: bool,
 }
 
 /// Free-action options for one player. Legal timing is still enforced by the
@@ -277,6 +279,7 @@ pub fn free_action_hints(p: &Player) -> FreeActionHints {
         convertible_crops,
         cookable_animals,
         held_goods,
+        granted_sow: p.granted_actions.iter().any(|action| action.kind == "sow"),
     }
 }
 

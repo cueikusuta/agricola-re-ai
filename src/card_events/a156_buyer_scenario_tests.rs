@@ -377,22 +377,70 @@ fn a156_repeats_once_per_use() {
     );
 }
 
-/// A156 stays a helper-only definition: registered, but never dealt into a
-/// game at any player count (live dispatch does not call it — pinned by
-/// `tests/unified_deal_pool.rs`), which is why the contract scopes every
-/// case `effect_only`.
+/// A156 is wired into live dispatch and, because it is printed for 4 players,
+/// is dealt into the 4-player pool (but not at 2/3 players).
 #[test]
-fn a156_definition_stays_out_of_dealt_pools() {
+fn a156_definition_is_dealt_for_four_players() {
     assert!(
         verified_band_a_cards().iter().any(|card| card.id == "A156"),
         "the printed definition must stay registered"
     );
     for players in 2usize..=4 {
-        assert!(
+        assert_eq!(
             card_set_for_game(players, true)
                 .definition("A156")
-                .is_none(),
-            "A156 must not be dealt at {players} players"
+                .is_some(),
+            players == 4,
+            "A156 deal eligibility at {players} players"
         );
     }
+}
+
+#[test]
+fn a156_live_dispatch_offers_and_resolves_another_players_use() {
+    use crate::engine::{Action, Detail};
+    use crate::model::Config;
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+    set.definitions.push(a156());
+    let mut game = crate::model::Game::with_cards(
+        Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "A156");
+    }
+    game.cards.undealt.retain(|id| id != "A156");
+    game.public.players[0].played_cards.push("A156".to_owned());
+    game.public.players[0].supply.set(Good::Food, 1);
+    game.public.players[1].supply.set(Good::Food, 0);
+    game.public.active_player = 1;
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .expect("player 1 uses Reed Bank");
+    let Transition::Paused(decision) = transition else {
+        panic!("expected A156 offer, got {transition:?}");
+    };
+    assert!(matches!(
+        &decision.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "A156" && payload["type"] == "a156_buyer"
+    ));
+    assert_eq!(decision.player, 0);
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"accept": true}),
+    })
+    .expect("A156 accepts the exchange");
+    assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].supply.reed, 1);
+    assert_eq!(game.public.players[1].supply.food, 1);
 }

@@ -587,8 +587,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     good: Good::Wood,
                     amount: 4,
                 },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::AllAnimalThresholds,
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::AllAnimalThresholds,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1451,22 +1451,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
-        CardDefinition {
-            use_limit: None,
-            id: "A004".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
-                },
-                CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople,
-                CardEffect::PostPlayPassLeft,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A009 子供の動物市場 (Young Animal Market): pay 1 sheep, gain 1 cattle; pass left.
         CardDefinition {
             use_limit: None,
@@ -1874,7 +1858,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // in two registered arrays at once. Since Issue #3155 (D114 種商人) the
     // chain drops D114 for the same reason, and since Issue #3549 (D145
     // 屋根点検者) the chain also drops D145 for the same reason: band D
-    // chains that per-card file itself. Every other non-A
+    // chains that per-card file itself. Since Issue #3531 (D085 読書家)
+    // the chain also drops D085: its definition is collected per-card and
+    // its engine wiring is live, but registering it in the default pool
+    // reshuffles the protected seeded deals (the paired_eval seed-778 game
+    // now reaches an unrelated pending-decision pause on a MajorImprovement
+    // policy action). Every other non-A
     // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
     // A122 (Issue #3223) joins through this chain like every other
     // per-card file; verified_worker_bonus_cards reuses the same
@@ -1882,6 +1871,14 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // identical variants by player count.
     // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
     // Since Issue #3460 (D053) the chain also drops D053 for the same reason.
+    // Since Issue #3606 (A094 怠惰な種まき) the chain also drops A094 for the
+    // same reason: its engine wiring is live by played-card id, but
+    // registering it in the default pool would reshuffle the same protected
+    // seeded deals (the card is exercised from src/cards/per_card/a094.rs with
+    // its definition pushed into the scenario set).
+    // A130 ママっ子 rejoins the chain now that its shared-space vocabulary
+    // (PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound) is implemented;
+    // its MinimumPlayers(3) prerequisite keeps it out of the 2-player pool.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1892,18 +1889,22 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             .into_iter()
             .filter(|card| {
                 !card.id.starts_with('C')
+                    // Shelter stays in verified_build_stable_cards.
+                    && card.id != "A001"
                     && card.id != "D009"
                     && card.id != "A036"
                     && card.id != "D024"
                     && card.id != "D053"
                     && card.id != "D056"
                     && card.id != "A039"
+                    && card.id != "D085"
                     && card.id != "D114"
                     && card.id != "D015"
                     && card.id != "D145"
                     && card.id != "D125"
                     && card.id != "D022"
                     && card.id != "D112"
+                    && card.id != "A094"
             }),
     )
     .collect()

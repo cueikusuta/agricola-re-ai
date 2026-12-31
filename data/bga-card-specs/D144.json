@@ -124,6 +124,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "解釈確定（Compendium v4.1 / BGA #187826）: 漁、葦原、日雇い労働者、およびボード上で漁に直交隣接するラウンド4のアクションスペースカード使用後に葦1を得る（ラウンド4の全アクションではない）。残課題は語彙不足のみ。"
   }
 }

@@ -132,17 +132,9 @@ mod tests {
         assert_eq!(spec["effects"][0]["optional"].as_bool(), Some(true));
         assert_eq!(spec["effects"][0]["frequency"], "every_use");
         assert_eq!(spec["effects"][0]["snapshot"], "before_event");
-        // The composite vocabulary gap is implemented; the scope of
-        // 「選んだ資材」 is still an open question, so the spec keeps
-        // `needs_resolution` and names exactly that field.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        assert_eq!(
-            spec["review"]["unresolved_fields"]
-                .as_array()
-                .expect("unresolved fields")
-                .len(),
-            1
-        );
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let contract: serde_json::Value =
             serde_json::from_str(CONTRACT).expect("E130 contract JSON");

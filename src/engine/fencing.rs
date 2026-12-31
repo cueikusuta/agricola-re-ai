@@ -81,11 +81,15 @@ fn edge_touches_field(p: &Player, edge: (u8, u8)) -> bool {
 /// (the caller validated two adjacent empty cells), paying `wood` flat for the
 /// fences as the card text demands (not per fence segment).
 pub(crate) fn build_specified_pasture(p: &mut Player, region: &[usize], wood: u32) -> Result<()> {
-    let edges = crate::model::pasture_border(region);
-    let built_count = p.fences.union(&edges).count();
-    if !p.fence_layout_fits(built_count) {
-        return Err("fence limit 15".into());
+    if region.len() != 2
+        || region
+            .iter()
+            .any(|&i| i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable)
+    {
+        return Err("specified pasture requires two empty unstabled cells".into());
     }
+    let layout = validate_fence_layout(p, &[region.to_vec()])?;
+    let edges = layout.edges;
     p.supply.pay(Good::Wood, wood)?;
     p.fences.extend(edges);
     let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
@@ -137,36 +141,154 @@ pub fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
 /// regions, totals over the 15-fence personal supply, and any construction
 /// that would demolish fencing.
 pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
-    let mut edges = BTreeSet::new();
+    validate_fence_layout(p, regions)
+        .ok()
+        .map(|layout| layout.edges)
+}
+
+/// One geometric certificate shared by previews, ordinary fencing and
+/// card-granted construction. The new layout is closed, preserves every old
+/// cell and edge, and keeps all pastures in one edge-connected network.
+struct FenceLayout {
+    visited: BTreeSet<usize>,
+    unchanged: Vec<Pasture>,
+    edges: BTreeSet<(u8, u8)>,
+    new_edges: Vec<(u8, u8)>,
+}
+
+fn validate_fence_layout(p: &Player, regions: &[Vec<usize>]) -> Result<FenceLayout> {
+    if regions.is_empty() {
+        return Err("must add or split a pasture".into());
+    }
+    let mut visited = BTreeSet::new();
     let mut affected = BTreeSet::new();
-    let mut covered = BTreeSet::new();
     for region in regions {
         if region.is_empty() || region.iter().any(|&i| i >= FARM_CELLS) || !connected(region) {
-            return None;
+            return Err("invalid/disconnected pasture region".into());
         }
         for &i in region {
-            if !covered.insert(i) {
-                return None;
+            if !visited.insert(i) {
+                return Err("overlapping proposed pastures".into());
             }
-            if let Tile::Pasture { id } = p.farm[i].tile {
-                affected.insert(id);
+            if crate::cards::future_site_locked(p, i) {
+                return Err("future building site locks this space".into());
+            }
+            match p.farm[i].tile {
+                Tile::Empty => {}
+                Tile::Pasture { id } => {
+                    affected.insert(id);
+                }
+                _ => return Err("room or field cannot be fenced".into()),
             }
         }
+    }
+    // Cover all cells of a modified pasture. In particular, a subset of an
+    // existing occupied pasture cannot simply be deleted.
+    for original in &p.pastures {
+        if affected.contains(&original.id) && original.cells.iter().any(|c| !visited.contains(c)) {
+            return Err("changed pasture must account for every old cell".into());
+        }
+        // A B072 pasture is also one field. Until subdivision is ruled,
+        // do not move the field or its capacity penalty to a new region.
+        if affected.contains(&original.id)
+            && p.b072_field(original).is_some()
+            && !regions.iter().any(|cells| original.has_same_cells(cells))
+        {
+            return Err("fencing cannot change the boundaries of a B072 field".into());
+        }
+    }
+    // Every newly proposed region must connect to an existing pasture, or
+    // (if there are none) to the other regions built in this single action.
+    let existing: BTreeSet<_> = p
+        .pastures
+        .iter()
+        .flat_map(|q| q.cells.iter().copied())
+        .collect();
+    if !existing.is_empty() {
+        let mut connected_regions = regions
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.iter().any(|i| existing.contains(i)))
+            .map(|(i, _)| i)
+            .collect::<BTreeSet<_>>();
+        loop {
+            let old_len = connected_regions.len();
+            for (idx, region) in regions.iter().enumerate() {
+                if !connected_regions.contains(&idx)
+                    && region.iter().any(|i| {
+                        neighbors(*i).into_iter().any(|adj| {
+                            existing.contains(&adj)
+                                || regions.iter().enumerate().any(|(j, r)| {
+                                    connected_regions.contains(&j) && r.contains(&adj)
+                                })
+                        })
+                    })
+                {
+                    connected_regions.insert(idx);
+                }
+            }
+            if connected_regions.len() == old_len {
+                break;
+            }
+        }
+        if connected_regions.len() != regions.len() {
+            return Err("new pasture is not adjacent to existing pasture".into());
+        }
+    } else if regions.len() > 1 {
+        let mut connected_regions = BTreeSet::from([0usize]);
+        loop {
+            let n = connected_regions.len();
+            for (idx, r) in regions.iter().enumerate() {
+                if !connected_regions.contains(&idx)
+                    && r.iter().any(|i| {
+                        neighbors(*i).into_iter().any(|adj| {
+                            regions
+                                .iter()
+                                .enumerate()
+                                .any(|(j, v)| connected_regions.contains(&j) && v.contains(&adj))
+                        })
+                    })
+                {
+                    connected_regions.insert(idx);
+                }
+            }
+            if n == connected_regions.len() {
+                break;
+            }
+        }
+        if connected_regions.len() != regions.len() {
+            return Err("new pastures must be adjacent".into());
+        }
+    }
+    let unchanged = p
+        .pastures
+        .iter()
+        .filter(|q| !affected.contains(&q.id))
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut edges = BTreeSet::new();
+    for region in &unchanged {
+        edges.extend(boundary(&region.cells));
+    }
+    for region in regions {
         edges.extend(boundary(region));
     }
-    for old in &p.pastures {
-        if affected.contains(&old.id) && old.cells.iter().any(|cell| !covered.contains(cell)) {
-            return None;
-        }
+    if !p.fences.is_subset(&edges) {
+        return Err("fences cannot be demolished".into());
     }
-    for pasture in p.pastures.iter().filter(|q| !affected.contains(&q.id)) {
-        edges.extend(boundary(&pasture.cells));
+    let new_edges: Vec<(u8, u8)> = edges.difference(&p.fences).copied().collect();
+    if new_edges.is_empty() {
+        return Err("fencing must place at least one new fence".into());
     }
-    let cost = edges.difference(&p.fences).count();
-    if p.fence_budget_used() + cost > 15 || !p.fences.is_subset(&edges) {
-        return None;
+    if !p.fence_layout_fits(edges.len()) {
+        return Err("fence limit 15".into());
     }
-    Some(edges)
+    Ok(FenceLayout {
+        visited,
+        unchanged,
+        edges,
+        new_edges,
+    })
 }
 
 /// A granted fencing action can stack discounts that cannot be expressed
@@ -177,7 +299,15 @@ fn discounted_fence_wood(
     occupancy: Option<&[PastureOccupancy]>,
 ) -> Option<u32> {
     let mut trial = p.clone();
-    build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing)).ok()?;
+    build_pastures_inner(
+        &mut trial,
+        regions,
+        occupancy,
+        None,
+        Some(Space::Fencing),
+        None,
+    )
+    .ok()?;
     Some(p.supply.wood.saturating_sub(trial.supply.wood))
 }
 
@@ -323,11 +453,41 @@ pub(crate) fn build_pastures_with_plan_on_space(
             occupancy,
             substitution_plan,
             active_space,
+            None,
         )?;
         *p = trial;
         return Ok(());
     }
-    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space)
+    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space, None)
+}
+
+/// A card grants fencing at a printed flat wood price instead of the ordinary
+/// per-segment charge (E088 柵作りの達人: 2 wood for 3 fences or 3 wood for 4
+/// fences). The geometry, the animal conservation and the 15-segment limit stay
+/// the canonical [`build_pastures_inner`] checks; only the wood charge is
+/// replaced, and the layout must add exactly `fences` new segments. Fence
+/// discounts, free-fence credit and substitution plans do not apply because the
+/// card prints the whole price.
+pub(crate) fn build_pastures_at_printed_fence_price(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    wood: u32,
+    fences: u32,
+) -> Result<()> {
+    // Atomic for card effects: a rejected printed-price build must not leave a
+    // payment or a partially applied layout behind.
+    let mut trial = p.clone();
+    build_pastures_inner(
+        &mut trial,
+        regions,
+        occupancy,
+        None,
+        None,
+        Some((wood, fences)),
+    )?;
+    *p = trial;
+    Ok(())
 }
 
 fn build_pastures_inner(
@@ -336,145 +496,26 @@ fn build_pastures_inner(
     occupancy: Option<&[PastureOccupancy]>,
     substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     active_space: Option<crate::model::Space>,
+    printed_price: Option<(u32, u32)>,
 ) -> Result<()> {
-    if regions.is_empty() {
-        return Err("must add or split a pasture".into());
-    }
     if let Some(values) = occupancy {
         if values.len() != regions.len() {
             return Err("one occupancy per changed pasture required".into());
         }
     }
     let previous_animals = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
-    let mut visited = BTreeSet::new();
-    let mut affected = BTreeSet::new();
-    for region in regions {
-        if region.is_empty() || region.iter().any(|&i| i >= FARM_CELLS) || !connected(region) {
-            return Err("invalid/disconnected pasture region".into());
-        }
-        for &i in region {
-            if !visited.insert(i) {
-                return Err("overlapping proposed pastures".into());
-            }
-            if crate::cards::future_site_locked(p, i) {
-                return Err("future building site locks this space".into());
-            }
-            match p.farm[i].tile {
-                Tile::Empty => {}
-                Tile::Pasture { id } => {
-                    affected.insert(id);
-                }
-                _ => return Err("room or field cannot be fenced".into()),
-            }
-        }
-    }
-    // Cover all cells of a modified pasture. In particular, a subset of an
-    // existing occupied pasture cannot simply be deleted.
-    for original in &p.pastures {
-        if affected.contains(&original.id) && original.cells.iter().any(|c| !visited.contains(c)) {
-            return Err("changed pasture must account for every old cell".into());
-        }
-        // A B072 pasture is also one field. Until subdivision is ruled,
-        // do not move the field or its capacity penalty to a new region.
-        if affected.contains(&original.id)
-            && p.b072_field(original).is_some()
-            && !regions.iter().any(|cells| original.has_same_cells(cells))
-        {
-            return Err("fencing cannot change the boundaries of a B072 field".into());
-        }
-    }
-    // Every newly proposed region must connect to an existing pasture, or
-    // (if there are none) to the other regions built in this single action.
-    let existing: BTreeSet<_> = p
-        .pastures
-        .iter()
-        .flat_map(|q| q.cells.iter().copied())
-        .collect();
-    if !existing.is_empty() {
-        let mut connected_regions = regions
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.iter().any(|i| existing.contains(i)))
-            .map(|(i, _)| i)
-            .collect::<BTreeSet<_>>();
-        loop {
-            let old_len = connected_regions.len();
-            for (idx, region) in regions.iter().enumerate() {
-                if !connected_regions.contains(&idx)
-                    && region.iter().any(|i| {
-                        neighbors(*i).into_iter().any(|adj| {
-                            existing.contains(&adj)
-                                || regions.iter().enumerate().any(|(j, r)| {
-                                    connected_regions.contains(&j) && r.contains(&adj)
-                                })
-                        })
-                    })
-                {
-                    connected_regions.insert(idx);
-                }
-            }
-            if connected_regions.len() == old_len {
-                break;
-            }
-        }
-        if connected_regions.len() != regions.len() {
-            return Err("new pasture is not adjacent to existing pasture".into());
-        }
-    } else if regions.len() > 1 {
-        let mut connected_regions = BTreeSet::from([0usize]);
-        loop {
-            let n = connected_regions.len();
-            for (idx, r) in regions.iter().enumerate() {
-                if !connected_regions.contains(&idx)
-                    && r.iter().any(|i| {
-                        neighbors(*i).into_iter().any(|adj| {
-                            regions
-                                .iter()
-                                .enumerate()
-                                .any(|(j, v)| connected_regions.contains(&j) && v.contains(&adj))
-                        })
-                    })
-                {
-                    connected_regions.insert(idx);
-                }
-            }
-            if n == connected_regions.len() {
-                break;
-            }
-        }
-        if connected_regions.len() != regions.len() {
-            return Err("new pastures must be adjacent".into());
-        }
-    }
-    let unchanged = p
-        .pastures
-        .iter()
-        .filter(|q| !affected.contains(&q.id))
-        .cloned()
-        .collect::<Vec<_>>();
-    let mut edges = BTreeSet::new();
-    for region in &unchanged {
-        edges.extend(boundary(&region.cells));
-    }
-    for region in regions {
-        edges.extend(boundary(region));
-    }
-    if !p.fences.is_subset(&edges) {
-        return Err("fences cannot be demolished".into());
-    }
-    let new_edges: Vec<(u8, u8)> = edges.difference(&p.fences).copied().collect();
-    if new_edges.is_empty() {
-        return Err("fencing must place at least one new fence".into());
-    }
-    if !p.fence_layout_fits(edges.len()) {
-        return Err("fence limit 15".into());
-    }
+    let FenceLayout {
+        visited,
+        unchanged,
+        edges,
+        new_edges,
+    } = validate_fence_layout(p, regions)?;
     // Fence cost depends on edge attributes:
     // - C016 畑の柵 (one-shot flag): an edge bordering a field tile costs nothing.
     // - E016 茨の垣根: an outer-perimeter edge costs nothing.
     // - B030 棒杭柵: an outer-perimeter edge accepts 2 wood from stock instead
     //   of a fence piece and is worth 1 bonus point at scoring.
-    let field_free = p.free_field_fences_once;
+    let field_free = printed_price.is_none() && p.free_field_fences_once;
     let mut wood = 0u32;
     // First pass: calculate base wood cost (1 wood per edge, free edges skipped)
     let mut perimeter_edges = Vec::new();
@@ -495,7 +536,7 @@ fn build_pastures_inner(
         wood += 1;
     }
 
-    if p.palisade_perimeter_fences && !perimeter_edges.is_empty() {
+    if printed_price.is_none() && p.palisade_perimeter_fences && !perimeter_edges.is_empty() {
         let mut substitutions = 0;
         for _ in perimeter_edges {
             let extra_wood = 1;
@@ -529,28 +570,45 @@ fn build_pastures_inner(
         );
         discounted.get(&Good::Wood).copied().unwrap_or(0)
     };
-    let effective_wood = scoped_wood.saturating_sub(p.free_fence_wood);
-    let sub_result = p.pay_with_substitution_plan(
-        crate::model::CostSubstitutionScope::FenceBuilding,
-        &BTreeMap::from([(Good::Wood, effective_wood)]),
-        substitution_plan,
-    );
-    if let Err(err) = sub_result {
-        // An empty plan explicitly declines all substitutions.
-        if !p.flexible_cost_substitutions.is_empty() && substitution_plan.is_none() {
-            let costs = BTreeMap::from([(Good::Wood, effective_wood)]);
-            let payment = crate::field_sow_occ_ops::resolve_flexible_cost(
-                &p.supply,
-                &costs,
-                &p.flexible_cost_substitutions,
-                crate::field_sow_occ_ops::FlexibleCostScope::FenceBuilding,
-            )
-            .ok_or_else(|| err.clone())?;
-            for (good, amount) in payment {
-                p.supply.pay(good, amount)?;
+    let effective_wood = match printed_price {
+        // A printed flat price covers exactly the printed number of segments and
+        // ignores fence discounts, free-fence credit and substitutions.
+        Some((printed_wood, printed_fences)) => {
+            if new_edges.len() != printed_fences as usize {
+                return Err(format!(
+                    "printed price covers {printed_fences} fences but the layout adds {}",
+                    new_edges.len()
+                ));
             }
-        } else {
-            return Err(err);
+            printed_wood
+        }
+        None => scoped_wood.saturating_sub(p.free_fence_wood),
+    };
+    if printed_price.is_some() {
+        p.supply.pay(Good::Wood, effective_wood)?;
+    } else {
+        let sub_result = p.pay_with_substitution_plan(
+            crate::model::CostSubstitutionScope::FenceBuilding,
+            &BTreeMap::from([(Good::Wood, effective_wood)]),
+            substitution_plan,
+        );
+        if let Err(err) = sub_result {
+            // An empty plan explicitly declines all substitutions.
+            if !p.flexible_cost_substitutions.is_empty() && substitution_plan.is_none() {
+                let costs = BTreeMap::from([(Good::Wood, effective_wood)]);
+                let payment = crate::field_sow_occ_ops::resolve_flexible_cost(
+                    &p.supply,
+                    &costs,
+                    &p.flexible_cost_substitutions,
+                    crate::field_sow_occ_ops::FlexibleCostScope::FenceBuilding,
+                )
+                .ok_or_else(|| err.clone())?;
+                for (good, amount) in payment {
+                    p.supply.pay(good, amount)?;
+                }
+            } else {
+                return Err(err);
+            }
         }
     }
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
@@ -603,13 +661,13 @@ fn build_pastures_inner(
                     if animal.is_some() && animal != Some(species) {
                         return Err("stable animal species conflict".into());
                     }
+                    // An unfenced stable may hold several animals of one
+                    // species (E012 / C089); fencing takes all of them into the
+                    // new pasture, not just the first.
                     animal = Some(species);
                     // E012 permits multiple same-species animals in one
                     // unfenced stable. Transfer the entire physical holding.
-                    quantity = quantity
-                        .checked_add(1)
-                        .and_then(|q| q.checked_add(p.farm[i].stable_extra))
-                        .ok_or("stable animal count overflow")?;
+                    quantity += 1 + p.farm[i].stable_extra;
                 }
             }
         }
@@ -623,6 +681,10 @@ fn build_pastures_inner(
     for pasture in &updated {
         for &i in &pasture.cells {
             p.farm[i].tile = Tile::Pasture { id: pasture.id };
+            // The stable keeps standing inside the new pasture, but its animals
+            // now count against the pasture, so both the species and the extra
+            // head count must be cleared (`stable_extra` without a species is an
+            // invalid layout).
             p.farm[i].stable_animal = None;
             p.farm[i].stable_extra = 0;
         }
@@ -640,7 +702,9 @@ fn build_pastures_inner(
     }
     // A040 陶工の中庭: newly fenced (used) spaces hand their clay over.
     take_clay_from_cells(p, &visited.iter().copied().collect::<Vec<_>>());
-    p.free_field_fences_once = false;
+    if printed_price.is_none() {
+        p.free_field_fences_once = false;
+    }
     Ok(())
 }
 
@@ -1169,5 +1233,42 @@ mod b072_pasture_boundary_tests {
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
         assert_eq!(player.pastures[0].quantity, 2);
         assert!(player.b072_field(&player.pastures[0]).unwrap().slots[0].is_some());
+    }
+}
+
+#[cfg(test)]
+mod canonical_pasture_layout_tests {
+    use super::*;
+
+    #[test]
+    fn geometry_quote_commit_and_card_pasture_reject_the_same_disconnected_cells() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 30;
+        build_pastures_with_plan(&mut player, &[vec![6, 7]], None, None).unwrap();
+        let before = player.clone();
+        for illegal in [
+            vec![vec![14]],
+            vec![vec![13, 14]],
+            vec![vec![7]],
+            vec![vec![0]],
+            vec![vec![6, 7, 8]],
+        ] {
+            assert!(fence_edges(&player, &illegal).is_none(), "{illegal:?}");
+            let mut trial = player.clone();
+            assert!(build_pastures_with_plan(&mut trial, &illegal, None, None).is_err());
+            assert_eq!(trial, before);
+        }
+        assert!(build_specified_pasture(&mut player, &[13, 14], 2).is_err());
+        assert_eq!(player, before);
+        let split = vec![vec![6], vec![7]];
+        let expected = fence_edges(&player, &split).unwrap();
+        assert!(player.fences.is_subset(&expected));
+        build_pastures_with_plan(&mut player, &split, None, None).unwrap();
+        assert_eq!(player.fences, expected);
+        assert_eq!(player.pastures.len(), 2);
+        let before_wood = player.supply.wood;
+        build_specified_pasture(&mut player, &[8, 9], 2).unwrap();
+        assert_eq!(player.supply.wood, before_wood - 2);
+        assert_eq!(player.pastures.len(), 3);
     }
 }

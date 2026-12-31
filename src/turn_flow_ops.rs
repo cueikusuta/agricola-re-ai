@@ -185,11 +185,10 @@ pub struct OccupationIgnoreRule {
 }
 
 /// Seated left neighbor (clockwise next seat: `(player + 1) % player_count`).
+/// Delegates to the canonical `post_play_destination::left_neighbor_seat`
+/// so every pass-left mechanism resolves the recipient seat identically.
 pub fn left_neighbor(player_count: usize, player: usize) -> Option<usize> {
-    if player_count <= 1 || player >= player_count {
-        return None;
-    }
-    Some((player + 1) % player_count)
+    crate::post_play_destination::left_neighbor_seat(player, player_count)
 }
 
 /// Seated right neighbor (counter-clockwise previous seat: `(player + player_count - 1) % player_count`).

@@ -94,6 +94,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Each Sheep Market use places 1 food on each of the next 2 round spaces."
   }
 }

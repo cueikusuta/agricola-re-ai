@@ -113,6 +113,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. On play, gain 1 grain. Each time you use the Grain Seeds action space (not Sow / Grain Utilization), gain 1 additional grain. Verified against Compendium v4.1. The printed card is 3+; new experimental pools now exclude it at two seats. Both existing Grain Seeds benefits are unchanged. Saved two-seat games retain their original embedded card definition."
   }
 }

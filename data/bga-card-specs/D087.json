@@ -86,12 +86,8 @@
     "notes": "職業: stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "vocabulary/engine blocker (V10): trigger=anytime free-action window (allowed_windows, once_per_game state, replay hash, undo boundary) is not yet implemented in the Rust engine",
-      "vocabulary/engine blocker (V02): room_count lower-bound comparison (min: 5, i.e., >= 5 rooms) is not yet in core predicate vocabulary",
-      "vocabulary/engine blocker (V05): build_room free non-action-space room addition (free: true, counts_as_build_rooms_action: false per BGA #77890) requires V05 engine support"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D087-4-rooms-no-action",
       "D087-5-rooms-grant-free-room",
@@ -101,7 +97,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Rule semantics resolved via BGA wiki (?p=2834), Compendium v4.1, and BGA bug #77890: once owner's house has >=5 rooms, anytime once per game owner may add 1 room of current house material at no cost on an orthogonally adjacent unused space; does NOT count as a Build Rooms action. Remains needs_resolution solely due to V10 anytime window, V02 room_count >= 5 predicate, and V05 free non-action build_room engine blockers."
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "実装済み: `CardEffect::Anytime` + `AnytimeActionKind::BuildRoomWithoutPerson { minimum_rooms: 5, stone_only: false }` （`AnytimeFrequency::OncePerGame`、own-turn before/after work window）。5部屋以上・隣接空きマス・無料・Build Rooms アクション非該当を共通 anytime 経路で処理する。ルール解釈は BGA wiki (?p=2834)、Unofficial Compendium v4.1、BGA bug #77890 による。 2026-12-31 Web 実機検証: passed (tests/e2e/d087*.test.cjs)."
   }
 }

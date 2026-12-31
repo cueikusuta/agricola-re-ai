@@ -374,6 +374,71 @@ mod tests {
         assert_eq!(stock(&game, 0, Good::Vegetable), 2);
     }
 
+    #[test]
+    fn d114_organic_purchases_preserve_the_logged_remaining_card_stock() {
+        use crate::model::Space;
+        let mut game = game_with_d114_in_hand(2);
+        let work = |game: &mut Game, space, detail| {
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: CARD.to_owned(),
+            },
+        );
+        assert_eq!(stock(&game, 0, Good::Grain), 2);
+        assert_eq!(stock(&game, 0, Good::Vegetable), 2);
+        work(&mut game, Space::Forest, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::Fishing, Detail::None);
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.active_player, 0);
+        game.apply_free(0, buy_grain()).unwrap();
+        assert_eq!(stock(&game, 0, Good::Grain), 1);
+        assert_eq!(stock(&game, 0, Good::Vegetable), 2);
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+        for (good, amount) in [
+            (Good::Grain, Some(2)),
+            (Good::Vegetable, Some(3)),
+            (Good::Vegetable, None),
+            (Good::Wood, Some(1)),
+        ] {
+            let mut forged = game.clone();
+            let card = forged
+                .public
+                .card_accumulations
+                .get_mut(&0)
+                .unwrap()
+                .get_mut(CARD)
+                .unwrap();
+            if let Some(amount) = amount {
+                card.insert(good, amount);
+            } else {
+                card.remove(&good);
+            }
+            assert_eq!(forged.state_hash(), game.state_hash());
+            let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+            assert!(error.contains("saved D114 stock"), "{error}");
+        }
+        game = Game::load_json(&saved).unwrap();
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::Fishing, Detail::None);
+        assert_eq!(game.public.active_player, 0);
+        game.apply_free(0, buy_vegetable()).unwrap();
+        assert_eq!(stock(&game, 0, Good::Grain), 1);
+        assert_eq!(stock(&game, 0, Good::Vegetable), 1);
+        assert_eq!(game.public.players[0].supply.vegetable, 1);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+    }
+
     // ---------------- anytime purchases (contract D114-buy-grain / -buy-veg / -exhausted) ----------------
 
     #[test]

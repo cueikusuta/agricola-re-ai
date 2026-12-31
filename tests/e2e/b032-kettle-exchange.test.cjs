@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const cardId = "B032";
@@ -11,7 +11,7 @@ const exchanges = view => (view.free_action_hints?.exchanges || [])
 
 test("B032: ordinary play offers and settles all three Kettle exchanges", {timeout:120000}, async t => {
   const executablePath = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(executablePath ? {executablePath} : {channel:"chrome"}), headless:true,
   });
   t.after(() => browser.close());

@@ -10,11 +10,12 @@ Usage:
 Design goals:
   - Split `--lib` (fast-compile `ci-test-unit` profile) from the integration
     tests so PR CI finishes in ~240s instead of ~430-500s.
-  - Fan out further to `split3` (2 balanced integration shards) only when no
-    jobs are queued and there is comfortable runner headroom.
-  - `single` is the last resort: it compiles `lib (test)` at opt-level 1
-    (~293s), so it is chosen only when the pool has no room for a second
-    runner (< 2 free slots) or the planner cannot query live load.
+  - Fan out further to `split3` (2 balanced integration shards plus 2 hashed
+    `--lib` shards) only when no jobs are queued and there is comfortable
+    runner headroom.
+  - `single` is never chosen for load reasons: it compiles `lib (test)`
+    at opt-level 1 (~293s) and took 477-658s end to end, so it is used only
+    when `CI_ALLOW_SPLIT_BUILD=false`.
 """
 
 from __future__ import annotations
@@ -54,24 +55,29 @@ def choose_build_mode(
         432-508s end to end.
       - `split` (2 runners: `--lib` on `ci-test-unit` + 1 integration runner)
         took ~240s and uses *less* total runner time than `single`.
-      - `split3` (3 runners) took ~208s but costs an extra runner slot.
+      - `split3` (4 runners: 2 `--lib` shards + 2 integration shards) took
+        ~208s but costs two extra runner slots.
 
-    So a queued backlog alone no longer forces `single`; it only keeps the
-    topology at `split` (2 runners) instead of `split3`:
+    Live runner load never selects `single`. On 2026-12-31, 15 of 24 recent
+    PR runs fell back to `single` because `free_slots < 2` (active=20,
+    free=1/20) and took 477-658s, while `split` runs in the same period took
+    226-348s even with queueing. A `single` job still queues when the pool is
+    full, then holds one slot for ~10 minutes:
 
-      - `single` (1 test runner): `allow_split=False`, or `free_slots < 2`.
-      - `split3` (3 test runners: `--lib` + 2 balanced integration shards):
-        `queued == 0`, `allow_split3`, and `free_slots >= 9`.
-      - `split` (2 test runners): everything else.
+      - `single` (1 test runner): only when `allow_split=False`.
+      - `split3` (4 test runners: 2 hashed `--lib` shards + 2 balanced
+        integration shards): `queued == 0`, `allow_split3`, and
+        `free_slots >= 9`. The unit suite is the long pole once the
+        integration tests are sharded (240s vs 193s), so the extra slot
+        splits `--lib` with `nextest --partition slice:M/2` (~160s per shard).
+      - `split` (2 test runners): everything else, including congestion.
     """
     if not allow_split:
         return "single", "allow_split=false -> single"
 
     effective_other_active = max(0, active_in_progress - 1)
     free_slots = max(0, max_concurrent - effective_other_active)
-    if free_slots < 2:
-        mode = "single"
-    elif queued == 0 and allow_split3 and free_slots >= 9:
+    if queued == 0 and allow_split3 and free_slots >= 9:
         mode = "split3"
     else:
         mode = "split"
@@ -180,9 +186,14 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
             f"{api_base}/repos/{repo}/actions/runs/{run_id}/jobs?per_page=50",
             token,
         )
+        # Keep the request budget fixed. A partial page can hide busy runners.
+        jobs = data["jobs"]
+        total = data["total_count"]
+        if len(jobs) != total:
+            raise ValueError(f"run {run_id}: received {len(jobs)} of {total} jobs")
         ip = 0
         q = 0
-        for job in data.get("jobs", []):
+        for job in jobs:
             st = job.get("status")
             if st == "in_progress":
                 ip += 1
@@ -234,7 +245,7 @@ def cmd_plan_build() -> int:
     if not allow_split:
         build_mode, reason = "single", "CI_ALLOW_SPLIT_BUILD=false -> single"
     elif not repo or not token:
-        build_mode, reason = "single", "missing GITHUB_REPOSITORY/GITHUB_TOKEN -> single"
+        build_mode, reason = "split", "missing GITHUB_REPOSITORY/GITHUB_TOKEN -> split"
     else:
         try:
             active, queued = query_live_job_counts(repo, token, api_base=api_base)
@@ -246,16 +257,20 @@ def cmd_plan_build() -> int:
                 allow_split3=allow_split3,
             )
         except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError) as exc:
-            build_mode = "single"
-            reason = f"api_error({type(exc).__name__}: {exc}) -> single"
+            build_mode = "split"
+            reason = f"api_error({type(exc).__name__}: {exc}) -> split"
 
     shard_total = 2 if build_mode == "split3" else 1
+    unit_shard_total = 2 if build_mode == "split3" else 1
     integration_shards = json.dumps(list(range(1, shard_total + 1)))
+    unit_shards = json.dumps(list(range(1, unit_shard_total + 1)))
     _write_github_outputs(
         {
             "build_mode": build_mode,
             "integration_shards": integration_shards,
             "integration_shard_total": str(shard_total),
+            "unit_shards": unit_shards,
+            "unit_shard_total": str(unit_shard_total),
             "reason": reason,
         }
     )

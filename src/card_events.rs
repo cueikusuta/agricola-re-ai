@@ -28,6 +28,7 @@ pub use conditions::{
 mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
+pub(crate) use on_play::{apply_gain_or_exchange_animal, handle_moonshine_chosen};
 mod worker;
 pub use worker::apply_after_worker_optional_decision_with_board;
 pub(crate) use worker::fixed_animal_purchase_options;
@@ -44,7 +45,7 @@ use round::*;
 mod counters;
 use counters::*;
 pub(crate) use counters::{
-    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    apply_room_build_counter, consume_card_field_tile, react_to_stock_receipt,
     settle_game_grain_receipt, settle_grain_receipt,
 };
 mod action_handlers;
@@ -66,17 +67,17 @@ pub(crate) use animal_bonuses::{
     auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
     build_choose_animal_double_decision,
 };
-pub(crate) use dispatch::dispatch_clay_construction_phases;
 pub(crate) use dispatch::trigger_charcoal_burner_for_major;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
-    dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
-    dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
-    dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload,
-    dispatch_after_worker, dispatch_after_worker_with_accumulations,
-    dispatch_after_worker_with_board_context,
+    dispatch_after_clay_construction_with_accumulations_and_storage, dispatch_after_harvest_bake,
+    dispatch_after_harvest_bake_with_accumulations, dispatch_after_harvest_complete,
+    dispatch_after_harvest_complete_with_accumulations, dispatch_after_sow,
+    dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload,
+    dispatch_after_sow_with_payload_and_pause, dispatch_after_worker,
+    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_bake_bread, dispatch_before_work_step,
     dispatch_harvest_field, dispatch_harvest_field_with_accumulations, dispatch_play,
@@ -87,10 +88,16 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
+    c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer, cord_maker_offer,
+    dispatch_after_worker_with_board_spaces_and_accumulations_from,
+    dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
+    dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions,
     dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
     trigger_claypit_owner_improvement, wares_salesman_work_offer,
+};
+pub(crate) use dispatch::{
+    dispatch_after_worker_cross_player_tail, dispatch_clay_construction_phases,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -128,7 +135,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 /// Position evidence supplied by a card-play caller. Old dispatcher-only
 /// callers can still provide just the set; live play also knows worker counts.
 pub struct CardPlaySpaces<'a> {
-    spaces: &'a std::collections::BTreeSet<Space>,
+    spaces: std::borrow::Cow<'a, std::collections::BTreeSet<Space>>,
     accumulation_people: Option<u32>,
     granted_paper_knife: bool,
 }
@@ -136,7 +143,7 @@ pub struct CardPlaySpaces<'a> {
 impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
     fn from(spaces: &'a std::collections::BTreeSet<Space>) -> Self {
         Self {
-            spaces,
+            spaces: std::borrow::Cow::Borrowed(spaces),
             accumulation_people: None,
             granted_paper_knife: false,
         }
@@ -149,16 +156,125 @@ impl<'a> CardPlaySpaces<'a> {
         accumulation_people: u32,
     ) -> Self {
         Self {
-            spaces,
+            spaces: std::borrow::Cow::Borrowed(spaces),
             accumulation_people: Some(accumulation_people),
             granted_paper_knife: false,
         }
+    }
+
+    /// Include a worker whose placement has not yet been committed. The owned
+    /// set is local to this play dispatch; public placement history is unchanged.
+    pub(crate) fn with_in_flight_space(mut self, space: Space) -> Self {
+        self.spaces.to_mut().insert(space);
+        self
     }
 
     pub(crate) fn with_granted_paper_knife(mut self) -> Self {
         self.granted_paper_knife = true;
         self
     }
+
+    /// Detach the transient play context from the game's borrowed state.
+    pub(crate) fn into_owned<'b>(self) -> CardPlaySpaces<'b> {
+        let Self {
+            spaces,
+            accumulation_people,
+            granted_paper_knife,
+        } = self;
+        CardPlaySpaces {
+            spaces: std::borrow::Cow::Owned(spaces.into_owned()),
+            accumulation_people,
+            granted_paper_knife,
+        }
+    }
+}
+
+/// Return the owner's current round-scoped spaces for E131, or `None` when the
+/// saved evidence is incomplete or contradictory.
+///
+/// `used_by_player` is the canonical card-play projection. The chronological
+/// ledger is consistency evidence, not a reason to resurrect a retrieved or
+/// relocated space: when records exist, its active spaces must agree with the
+/// saved projection. A card-hosted placement has no board record, so an empty
+/// board projection is accepted only when the hosted-worker count explains the
+/// ordinal and the current placement is still in flight. Dispatcher-only legacy
+/// callers have no ledger and retain only the first-placement compatibility
+/// case. The in-flight space is an overlay and is never written to public state.
+pub(crate) fn e131_owner_spaces(
+    used_by_player: &[BTreeSet<Space>],
+    round_history: Option<&crate::worker_relocation::RoundPlacementHistory>,
+    player: usize,
+    in_flight_space: Option<Space>,
+    placement_ordinal: u8,
+) -> Option<BTreeSet<Space>> {
+    if placement_ordinal == 0 {
+        return None;
+    }
+    let saved_spaces = used_by_player.get(player).cloned().unwrap_or_default();
+    let mut spaces = match round_history {
+        None => {
+            if placement_ordinal != 1 {
+                return None;
+            }
+            saved_spaces
+        }
+        Some(history) => {
+            let mut has_records = false;
+            let mut active_spaces = BTreeSet::new();
+            for record in history.player_records(player) {
+                has_records = true;
+                active_spaces.extend(record.occupied_spaces());
+            }
+            if has_records {
+                // Retrieval and relocation update both the ledger status and
+                // this projection. Any other mismatch is not safe to guess at.
+                if active_spaces != saved_spaces {
+                    return None;
+                }
+                saved_spaces
+            } else {
+                let prior_placed = placement_ordinal - 1;
+                if !saved_spaces.is_empty()
+                    || (prior_placed != 0
+                        && (in_flight_space.is_none()
+                            || prior_placed != history.hosted_worker_count_for_player(player)))
+                {
+                    return None;
+                }
+                saved_spaces
+            }
+        }
+    };
+    if let Some(space) = in_flight_space {
+        spaces.insert(space);
+    }
+    Some(spaces)
+}
+
+/// Compatibility transport for the existing dispatcher scan. All callers pass
+/// a clone of the players; the snapshot is never committed to game state.
+pub(crate) fn set_e131_owner_history_snapshot(
+    all_players: &mut [Player],
+    used_by_player: &[BTreeSet<Space>],
+    round_history: Option<&crate::worker_relocation::RoundPlacementHistory>,
+    player: usize,
+    in_flight_space: Option<Space>,
+    placement_ordinal: u8,
+) -> bool {
+    let Some(spaces) = e131_owner_spaces(
+        used_by_player,
+        round_history,
+        player,
+        in_flight_space,
+        placement_ordinal,
+    ) else {
+        return false;
+    };
+    let Some(snapshot) = all_players.get_mut(player) else {
+        return false;
+    };
+    snapshot.work_phase_used_spaces = spaces;
+    true
 }
 
 // Context passed to effect handlers during dispatch.
@@ -435,7 +551,9 @@ pub(crate) fn e095_miller_offer(
         }) else {
             continue;
         };
-        if !crate::engine::can_bake_bread(owner) {
+        if !crate::engine::can_bake_bread(owner)
+            && !crate::baking_capability::can_open_typed_bake_grant(card_set, owner)
+        {
             continue;
         }
         consume_budget(event_budget)?;
@@ -463,7 +581,7 @@ pub(crate) fn e095_miller_offer(
 }
 
 // Consume one unit of event budget. Returns Err if exhausted.
-pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
+pub(crate) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
         return Err("event chain budget exhausted".into());
     }
@@ -472,7 +590,7 @@ pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
 }
 
 // Check and increment per-(card, event_kind) use count. Returns Err if limit exceeded.
-pub(super) fn check_card_use(
+pub(crate) fn check_card_use(
     card_uses: &mut BTreeMap<String, u32>,
     card_id: &str,
     event_kind: EventKind,
@@ -508,10 +626,25 @@ pub(crate) fn grant_placement_income(
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
+    grant_placement_income_with_origin(set, public, actor, space, budget, limits, true)
+}
+
+/// Movement of an existing person is still an action-space use, but not a
+/// new physical placement. C158 alone is the proven physical-placement
+/// trigger in this shared income lane; preserve the other current rules.
+pub(crate) fn grant_placement_income_with_origin(
+    set: &CardSet,
+    public: &mut crate::model::PublicState,
+    actor: usize,
+    space: Option<Space>,
+    budget: &mut u32,
+    limits: &BTreeMap<String, u32>,
+    physical_placement: bool,
+) -> Result<(), String> {
     let gains =
         crate::engine::placement_income(&set.definitions, &public.players[actor], public, space);
     for (id, good, amount) in gains {
-        if amount == 0 {
+        if amount == 0 || (!physical_placement && id == "C158") {
             continue;
         }
         let total = public.players[actor]
@@ -795,6 +928,8 @@ fn resolve_phase_scan(
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
             worker_is_last: trigger_data.worker_is_last,
+            d074_wood_paid: trigger_data.d074_wood_paid,
+            d074_qualifying: trigger_data.d074_qualifying,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -844,6 +979,8 @@ fn resolve_phase_scan(
                     all_players.len(),
                     std::iter::once(&triggerable_public[idx]),
                     card_play_accumulation_people,
+                    all_players,
+                    false,
                 )? {
                     *exec_ctx.pending = Some(child);
                     paused_at = Some(idx);
@@ -1099,6 +1236,10 @@ pub struct PhaseTriggerData {
     /// closed for effects that require the last-person predicate.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub worker_is_last: bool,
+    #[serde(default)]
+    pub d074_wood_paid: u32,
+    #[serde(default)]
+    pub d074_qualifying: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1125,6 +1266,10 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             all_accumulated_animals_accommodated: bool,
             #[serde(default)]
             worker_is_last: bool,
+            #[serde(default)]
+            d074_wood_paid: u32,
+            #[serde(default)]
+            d074_qualifying: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1147,6 +1292,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
             worker_is_last: h.worker_is_last,
+            d074_wood_paid: h.d074_wood_paid,
+            d074_qualifying: h.d074_qualifying,
         })
     }
 }
@@ -1210,6 +1357,35 @@ pub(crate) fn execute_ordered_effects<'a>(
         player_count,
         effects,
         None,
+        &[],
+        false,
+    )
+}
+
+/// Execute a saved chosen-order group with its runtime player snapshot.
+/// Only E131 consumes that snapshot for owner-scoped worker history; all other
+/// effects retain the legacy empty chosen-order snapshot.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn execute_ordered_effects_with_players<'a>(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    phase: TriggerPhase,
+    trigger_data: &PhaseTriggerData,
+    player_count: usize,
+    effects: impl Iterator<Item = &'a TriggerableEffect>,
+    all_players: &[Player],
+    allow_worker_order_pause: bool,
+) -> Result<Option<(usize, PendingDecision)>, String> {
+    execute_ordered_effects_with_card_play(
+        ctx,
+        player,
+        phase,
+        trigger_data,
+        player_count,
+        effects,
+        None,
+        all_players,
+        allow_worker_order_pause,
     )
 }
 
@@ -1226,6 +1402,7 @@ fn card_play_position_gain(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn execute_ordered_effects_with_card_play<'a>(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -1234,6 +1411,8 @@ fn execute_ordered_effects_with_card_play<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     card_play_accumulation_people: Option<u32>,
+    all_players: &[Player],
+    allow_worker_order_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     // Respect the caller's pause policy. Legacy workers expect an immediate
     // scan, while E013's saved ordered suffix can resume a typed B016 child.
@@ -1286,6 +1465,26 @@ fn execute_ordered_effects_with_card_play<'a>(
         ctx.card_owner = player;
         ctx.beneficiary = player;
         let counted_play_effect = card_play_position_gain(effect, card_play_accumulation_people);
+        // The ordinary chosen-order path has no player snapshot. E131 is the
+        // sole consumer of the runtime owner-history snapshot; passing it for
+        // any other effect would change legacy chosen-order behavior.
+        let effect_all_players = if trigger.card_id == "E131" {
+            all_players
+        } else {
+            &[]
+        };
+        let previous_pause_permitted = ctx.pause_permitted;
+        if allow_worker_order_pause
+            && (trigger.card_id == "E131"
+                || (trigger.card_id == "A048"
+                    && matches!(effect, CardEffect::AfterWoodDepositThresholdExchange)))
+        {
+            // A genuine saved post-work order may attach these specific
+            // typed children to its parent. A048 must still ask at 5–6 wood,
+            // even when another after-worker effect was ordered before it.
+            // Do not enable this for legacy fallbacks or unrelated cards.
+            ctx.pause_permitted = true;
+        }
         let result = resolve_effect(
             ctx,
             player,
@@ -1293,9 +1492,11 @@ fn execute_ordered_effects_with_card_play<'a>(
             counted_play_effect.as_ref().unwrap_or(effect),
             trigger_data,
             player_count,
-            &[],
+            effect_all_players,
             ResolutionRoute::ChosenOrder,
-        )?;
+        );
+        ctx.pause_permitted = previous_pause_permitted;
+        let result = result?;
 
         // Handle pending interrupt: pause with the resume position.
         // The handler's context (e.g. C142's optional-bundle payload) is
@@ -1376,6 +1577,29 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// E033 ビーバーの巣 (Beaver Colony): the empty stable pasture restriction and the
+// +1 bonus point for taking reed from an action space.
+#[cfg(test)]
+mod e033_beaver_colony_scenario_tests;
+
+// E127 勤勉な農夫 (Diligent Farmer): the free room with three maxed scoring categories.
+#[cfg(test)]
+mod e127_diligent_farmer_scenario_tests;
+
+// E096 長老 (Elder): the occupation play path and its no-other-effect behaviour.
+#[cfg(test)]
+mod e096_elder_scenario_tests;
+
+// C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
+// granted when an owned action space is used next to the owner's own worker.
+#[cfg(test)]
+mod c117_legworker_scenario_tests;
+
+// C132 こけら葺き職人 (Timber Shingle Maker): stone renovation wood placement
+// on rooms and the per-room end-game bonus.
+#[cfg(test)]
+mod c132_timber_shingle_maker_scenario_tests;
+
 #[cfg(test)]
 mod a103_portmonger_tests;
 
@@ -1397,6 +1621,9 @@ mod a161_patch_caretaker_scenario_tests;
 // offered while a payable major is.
 #[cfg(test)]
 mod a095_angler_scenario_tests;
+// C096 商人 scenario tests (Issue #3720): food-paid repeat of the improvement action through real Game::apply paths.
+#[cfg(test)]
+mod c096_merchant_scenario_tests;
 
 // A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
 // through the real Lessons play chain (costless first play, paid second-
@@ -1526,10 +1753,15 @@ mod b041_hauberg_scenario_tests;
 // round-start plan channel driving the optional grain payment (pay -> 1 food
 // on each of the next 4 round spaces, collected at those rounds' starts), the
 // no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
+// Issue #2697: generic nested hand-card play vocabulary
+// (`PlayOneHandCard`) scenarios - the channel B097/A152-style dormant
+// handlers will open right after their source effect triggers.
 #[cfg(test)]
 mod b097_scholar_scenario_tests;
 #[cfg(test)]
 mod c064_distillery_scenario_tests;
+#[cfg(test)]
+mod hand_card_play_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and
 // per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
 // `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
@@ -1769,4 +2001,249 @@ fn handle_after_improvement_printed_cost_gain(
         }
     }
     Ok(EffectResult::Resolved)
+}
+
+/// E054 密輸品 (Contraband): the building resources listed in a printed
+/// improvement cost that the owner can still pay 1 of. An empty result means
+/// the optional offer cannot be made (the printed cost has no building
+/// resource, or the owner holds none of the qualifying kinds).
+pub(crate) fn e054_payable_building_resources(
+    owner: &Player,
+    printed_cost: &[(Good, u32)],
+) -> Vec<Good> {
+    let mut out = Vec::new();
+    for (good, amount) in printed_cost {
+        if *amount == 0
+            || !matches!(*good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+            || owner.supply.get(*good) < 1
+            || out.contains(good)
+        {
+            continue;
+        }
+        out.push(*good);
+    }
+    out
+}
+
+/// E054 密輸品: locate the owner's E054 copy and its printed food amount.
+/// `skip_last` excludes the card that just entered play (the trigger is
+/// "after this card", so the new copy never fires its own effect).
+fn e054_source(
+    played_cards: &[String],
+    skip_last: bool,
+    card_set: &CardSet,
+) -> Option<(String, u32)> {
+    let scan = if skip_last {
+        &played_cards[..played_cards.len().saturating_sub(1)]
+    } else {
+        played_cards
+    };
+    scan.iter().find_map(|id| {
+        let card = card_set.definition(id)?;
+        let food = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { food } => {
+                Some(*food)
+            }
+            _ => None,
+        })?;
+        Some((id.clone(), food))
+    })
+}
+
+/// E054 密輸品: build the optional pay-1-building-resource-for-food decision
+/// after an improvement play or build. `skip_last` excludes the card that
+/// just entered play (minor plays only; major builds have no card in
+/// `played_cards`). Returns `Ok(None)` when the owner has no E054 in play or
+/// no qualifying building resource.
+pub(crate) fn build_after_improvement_pay_printed_cost_pending(
+    owner: &Player,
+    card_set: &CardSet,
+    player: usize,
+    round: u8,
+    improvement: &str,
+    printed_cost: &[(Good, u32)],
+    skip_last: bool,
+) -> Result<Option<PendingDecision>, String> {
+    let Some((source_card, food)) = e054_source(&owner.played_cards, skip_last, card_set) else {
+        return Ok(None);
+    };
+    let options = e054_payable_building_resources(owner, printed_cost);
+    if options.is_empty() {
+        return Ok(None);
+    }
+    let resolved: Vec<crate::cards::ResolvedSpendOption> = options
+        .iter()
+        .map(|good| crate::cards::ResolvedSpendOption {
+            costs: vec![(*good, 1)],
+            gain_goods: vec![(Good::Food, food)],
+            gain_animal: None,
+            gain_animals: vec![],
+            gain_points: 0,
+            fence_cost: 0,
+        })
+        .collect();
+    let context = serde_json::json!({
+        "type": "after_improvement_pay_printed_cost_building_resource",
+        "card": source_card,
+        "owner": player,
+        "round": round,
+        "improvement": improvement,
+        "card_index": owner.played_cards.len(),
+        "effect_index": 0,
+        "phase": "Interrupt",
+    });
+    let kind = crate::pending::PendingKind::SpendResource {
+        source_card,
+        options: resolved,
+        optional: true,
+    };
+    Ok(Some(PendingDecision::new(
+        0, // decision id and state hash are stamped on commit
+        player,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
+/// E054 密輸品: chain cursor the minor-play offer parks on.
+///
+/// The value cannot be a real `effect_index`, so the `AfterMinorFromHand`
+/// resume step can tell the two situations apart:
+/// - the E054 offer itself paused (cursor carries this sentinel) -> the offer
+///   was already made for this play, so the resume must NOT make it again.
+///   E054 has no use limit, so without this marker a resolved offer would
+///   re-offer forever.
+/// - an earlier offer (E146, the plow scan) paused first, so the fresh hook
+///   never reached E054 -> the resume must still offer it.
+pub(crate) const E054_OFFER_CURSOR_EFFECT_INDEX: usize = usize::MAX;
+
+/// E054 密輸品: offer the pay-1-building-resource-for-food decision for a
+/// worker action's detail, if that detail is a minor-improvement play.
+/// Shared by the engine's fresh post-work hook and the `AfterMinorFromHand`
+/// resume path (a play that paused on its own on-play decision never reaches
+/// the fresh hook).
+pub(crate) fn maybe_offer_after_improvement_pay_printed_cost_for_action(
+    detail: &crate::engine::Detail,
+    players: &mut [Player],
+    player: usize,
+    card_set: &CardSet,
+    round: u8,
+) -> Result<Option<PendingDecision>, String> {
+    let detail = match detail {
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
+    let new_card_id = match detail {
+        crate::engine::Detail::PlayMinorCostOption { card_id, .. } if card_id == "D080" => {
+            card_id.as_str()
+        }
+        crate::engine::Detail::PlayMinor { card_id }
+        | crate::engine::Detail::PlayMinorChoice { card_id, .. }
+        | crate::engine::Detail::PlayMinorRoundSpaceOrder { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithRoundSpaces { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithPlow { card_id, .. }
+        | crate::engine::Detail::GrowWithMinor { card_id } => card_id.as_str(),
+        _ => return Ok(None),
+    };
+    let definition = card_set.definition(new_card_id);
+    if !definition.is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement) {
+        return Ok(None);
+    }
+    // The printed text names the cost the improvement is DEFINED with, so the
+    // judgment uses the printed cost (definition cost plus the most expensive
+    // `PlayCost` branch), never what the owner actually paid — the same
+    // printed-cost reading as D080 レンガハンマー
+    // (`cards::printed_minor_improvement_cost`).
+    let cost = definition
+        .map(|card| crate::cards::printed_minor_improvement_cost(card, round))
+        .unwrap_or_default();
+    let mut decision = build_after_improvement_pay_printed_cost_pending(
+        &players[player],
+        card_set,
+        player,
+        round,
+        new_card_id,
+        &cost,
+        true,
+    )?;
+    // Park the offer on the E054 sentinel cursor so the resume step can tell
+    // "already offered for this play" from "an earlier pause delayed it".
+    if let Some(dec) = decision.as_mut() {
+        if let Some(context) = dec.context.as_object_mut() {
+            context.insert(
+                "effect_index".to_owned(),
+                serde_json::json!(E054_OFFER_CURSOR_EFFECT_INDEX),
+            );
+        }
+    }
+    Ok(decision)
+}
+
+/// E054 密輸品 generic-scan handler: after a major improvement build, offer
+/// the owner the pay-1-building-resource-for-food decision. When a pause is
+/// not permitted the optional offer declines (the shared `SpendResource`
+/// headless convention), so nothing is paid or gained.
+fn handle_after_improvement_pay_printed_cost_building_resource_for_food(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(improvement) = trigger_data.improvement else {
+        return Ok(EffectResult::Resolved);
+    };
+    let cost = improvement.cost();
+    if ctx.pause_permitted {
+        let decision = build_after_improvement_pay_printed_cost_pending(
+            ctx.player,
+            ctx.card_set,
+            player,
+            ctx.round,
+            improvement.id(),
+            &cost,
+            false,
+        )?;
+        return Ok(match decision {
+            Some(decision) => EffectResult::Pending(Box::new(decision)),
+            None => EffectResult::Resolved,
+        });
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// E022 ゲストルーム (Guest Room): the on-play "immediately place any amount of
+/// food from your supply on this card" offer.
+///
+/// The amount is the owner's choice, so the post-work `AfterCardPlay` scans
+/// queue a `PendingKind::ChooseGain` whose options are every amount
+/// `0..=supply` as `(food, n)`; resolving it moves exactly that many food from
+/// the supply onto the card's own counter (`public.card_accumulations`) instead
+/// of gaining them (the E022 branch in `model::pending_resume`). The offer is
+/// skipped when the owner holds no food, because "place 0" would then be the
+/// only legal answer.
+pub(crate) fn e022_food_on_card_decision(
+    player: &crate::model::Player,
+    owner: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let available = player.supply.get(crate::model::Good::Food);
+    if available == 0 {
+        return None;
+    }
+    let options = (0..=available)
+        .map(|amount| crate::pending::GainOption {
+            good: crate::model::Good::Food,
+            amount,
+        })
+        .collect();
+    Some(crate::pending::PendingDecision {
+        id: 0,
+        player: owner,
+        kind: crate::pending::PendingKind::ChooseGain {
+            source_card: "E022".to_owned(),
+            options,
+        },
+        state_hash_before: String::new(),
+        context: serde_json::json!({ "source_card": "E022", "place_on_card": true }),
+        continuation: crate::pending::Continuation::None,
+    })
 }

@@ -56,6 +56,26 @@ class TaskTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(SystemExit):
                 self.draft(*args)
 
+    def test_queue_ignores_fenced_examples(self):
+        old = dict(number=1, state="open", title="old", body="Fixes #42")
+        example = dict(old, number=2, body=(
+            "Closes #11\r\n  ````md\r\n```\nCloses #42\n~~~\nSupersedes #1\n"
+            "  `````  \nResolves #12\nFixes\n~~~text\nFixes #42\n~~~\n#99"))
+        first, second = tasks.queue([old, example])
+        self.assertEqual(second["issues"], [11, 12])
+        self.assertEqual(first["replaced_by"], [])
+        self.assertEqual(first["next"], "inspect")
+        self.assertEqual(second["same_issue"], [])
+
+    def test_queue_unclosed_fence_ends_at_pr_boundary(self):
+        old = dict(number=1, state="open", title="old", body="~~~\nFixes #42")
+        new = dict(old, number=2, body="Supersedes #1\nFixes #42")
+        first, second = tasks.queue([old, new])
+        self.assertEqual(first["issues"], [])
+        self.assertEqual(first["replaced_by"], [2])
+        self.assertEqual(second["issues"], [42])
+
+
     def test_queue_colon_keywords_match_plain_references(self):
         first = dict(number=1, state="open", title="first", body="Closes #42")
         second = dict(first, number=2, body="CLOSES: #42\nFixes: #43\nResolved: #44\nFixes:: #45")
@@ -78,11 +98,41 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(first["replaced_by"], [2])
         self.assertEqual(second["next"], "check_overlap")
 
+    def test_duplicate_pr_across_pages_fails_before_filtering(self):
+        old = dict(number=1, state="open", title="old", body="Fixes #42")
+        changed = dict(old, body="Closes #43")
+        with patch.object(tasks, "gh", return_value=[[old], [changed, dict(old, number=2)]]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as error:
+                self.listing("--pr", "2", "--summary")
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("duplicate open PR #1", err.getvalue())
+
+    def test_duplicate_pr_with_legacy_number_is_rejected(self):
+        row = dict(state="open", title="same")
+        with self.assertRaisesRegex(ValueError, "duplicate open PR #7"):
+            tasks.queue([dict(row, number=7), dict(row, issue_number="7")])
+
     def listing(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             tasks.main(["queue", *args])
         return json.loads(out.getvalue())
+
+    def test_card_filter_across_issues(self):
+        row = dict(number=1, state="open", title="E126", body="Card: A001、e126職業\r\nCloses #42")
+        rows = [row, dict(row, number=2, body="card: E126\nCloses #43"),
+                dict(row, number=3, body="Card: E1260 XE126\nE126\nCloses #42"),
+                dict(row, number=4, body="Card: <対象カードID（例: E126）>"),
+                dict(row, number=5, state="closed")]
+        with patch.object(tasks, "gh", return_value=[rows[:1], rows[1:]]):
+            result = self.listing("--card", "e126")
+            self.assertEqual([t["pr"] for t in result], [1, 2])
+            self.assertEqual(result[0]["same_issue"], [3])
+            summary = self.listing("--card", "B002", "A001", "--issue", "42", "--summary")
+            self.assertEqual((summary["open_prs"], summary["matched"]), (4, 1))
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.listing("--card", "A01")
 
     def test_filtered_queue_preserves_links_to_excluded_pages(self):
         old = dict(number=1, state="open", title="old", body="Fixes #42", draft=False)

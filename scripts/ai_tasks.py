@@ -46,6 +46,40 @@ def gh(endpoint, *options):
     return json.loads(data)
 
 
+def outside_fences(body):
+    """Keep top-level Markdown prose, separating it across code blocks."""
+    prose = []
+    fence = None
+    for line in body.splitlines():
+        if fence:
+            closing = re.fullmatch(r" {0,3}(`{3,}|~{3,})[ \t]*", line)
+            if closing and closing[1].startswith(fence):
+                fence = None
+            continue
+        opening = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", line)
+        if opening and (opening[1][0] == "~" or "`" not in opening[2]):
+            fence = opening[1]
+            # A blank line would still match the whitespace in "Closes #N".
+            prose.append("---")
+        else:
+            prose.append(line)
+    return "\n".join(prose)
+
+
+
+def card_id(value):
+    if not re.fullmatch(r"[A-Za-z][0-9]{3}", value):
+        raise argparse.ArgumentTypeError("expected a card ID such as E126")
+    return value.upper()
+
+
+def declared_cards(body):
+    for line in body.splitlines():
+        match = re.match(r"(?i)^\s*card:\s*(.*)", line)
+        if match and not match[1].startswith("<"):
+            yield from re.findall(r"(?<![A-Z0-9_])[A-Z][0-9]{3}(?![A-Z0-9_])", match[1].upper())
+
+
 def queue(rows):
     by_issue = defaultdict(list)
     replacements = defaultdict(list)
@@ -54,7 +88,9 @@ def queue(rows):
         if row.get("state", "").lower() != "open":
             continue
         number = int(row.get("number") or row["issue_number"])
-        body = re.sub(r"<!--.*?-->", " ", row.get("body") or "", flags=re.DOTALL)
+        if number in tasks:
+            raise ValueError(f"duplicate open PR #{number} in queue input; refresh the PR list and retry")
+        body = outside_fences(re.sub(r"<!--.*?-->", " ", row.get("body") or "", flags=re.DOTALL))
         issues = sorted(set(map(int, re.findall(
             r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?)):?\s+#(\d+)\b", body))))
         for target in issues:
@@ -82,9 +118,16 @@ def list_tasks(args):
         rows = [row for page in pages for row in page]
     # Compute links across the entire snapshot before selecting work.
     tasks = queue(rows)
+    cards = set(args.card or [])
+    card_prs = {
+        int(row.get("number") or row["issue_number"]) for row in rows
+        if row.get("state", "").lower() == "open"
+        and not cards.isdisjoint(declared_cards(row.get("body") or ""))
+    } if cards else None
     selected = [
         task for task in tasks
         if (not args.pr or task["pr"] in args.pr)
+        and (card_prs is None or task["pr"] in card_prs)
         and (not args.issue or set(args.issue).intersection(task["issues"]))
         and (not args.step or task["next"] == args.step)
     ]
@@ -179,6 +222,7 @@ def main(argv=None):
     listing = commands.add_parser("queue", help="find possible duplicate work across open PRs")
     listing.add_argument("--input", type=Path, help="offline JSON array of PRs")
     listing.add_argument("--pr", type=int, nargs="+", help="select any of these PRs")
+    listing.add_argument("--card", type=card_id, nargs="+", help="match any ID on Card: lines")
     listing.add_argument("--issue", type=int, nargs="+", help="select any of these closing issues")
     listing.add_argument("--next", dest="step", choices=NEXT_STEPS)
     listing.add_argument("--summary", action="store_true", help="return counts only")

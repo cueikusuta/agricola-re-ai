@@ -19,8 +19,15 @@ impl Action {
         };
         match payment {
             ConstructionPayment::SwagmanBuild => {
-                if destination(space).is_none() || !matches!(detail.as_ref(), Detail::Build { .. })
-                {
+                let construction = match detail.as_ref() {
+                    Detail::Build { .. } => true,
+                    Detail::WithConstructionPayment {
+                        detail: build,
+                        payment: ConstructionPayment::Rooms { .. },
+                    } => matches!(build.as_ref(), Detail::Build { .. }),
+                    _ => false,
+                };
+                if destination(space).is_none() || !construction {
                     return None;
                 }
                 Some(Action {
@@ -56,6 +63,12 @@ impl Action {
 }
 
 impl Game {
+    pub(crate) fn offers_swagman(&self, player: usize, space: Space) -> bool {
+        self.config.players >= 3
+            && destination(space).is_some()
+            && self.player_has_passive(player, PassiveRule::Swagman)
+    }
+
     pub(crate) fn is_swagman_arrival(&self, player: usize, space: Space) -> bool {
         self.public
             .round_placement_history
@@ -197,6 +210,14 @@ impl Game {
         self.public.players[player]
             .supply
             .set(crate::model::Good::Food, food - b150::MOVE_FOOD_COST);
+        self.public.card_uses.insert(
+            crate::pending::b150_turn_key(
+                player,
+                self.public.round,
+                self.public.workers_placed[player] + 1,
+            ),
+            1,
+        );
         let before = self.public.players[player].clone();
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();

@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const fixtures = JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname,"fixtures/c020-web-saves.json.gz"))));
@@ -54,17 +54,18 @@ async function work(page, space, input) {
 }
 
 test("C020: the owner chooses the free extra field or declines", async t => {
-  const chromeBin = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({...(chromeBin ? {executablePath:chromeBin} : {channel:"chrome"}),headless:true});
+  const browser = await connectBrowser();
   t.after(() => browser.close());
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  let booted = false;
   for(const [fixture,space,input,harvest] of [
     ["farmland","farmland","cell",true],
     ["cultivation","cultivation","plow",false],
     ["final","cultivation","plow",true],
   ]) for(const accept of [false,true]) await t.test(`${fixture} accept=${accept}`, async () => {
-    const page = await browser.newPage();
-    try {
-      await page.goto(origin);
+    {
+      if(!booted){await page.goto(origin);booted=true;}
       const initial = await load(page,fixtures[fixture]), bytes = await save(page);
       const waiting = await work(page,space,input), oldId = waiting.decision.decision_id;
       assert.equal(waiting.decision.type,"additional_plow");
@@ -116,6 +117,6 @@ test("C020: the owner chooses the free extra field or declines", async t => {
       const result=await save(page);
       assert.deepEqual(frozen(await load(page,result)),frozen(done));
       assert.equal(await save(page),result);
-    }finally{await page.close();}
+    }
   });
 });

@@ -1,8 +1,8 @@
 # M9 実ブラウザ受入：4人戦14ラウンド（Issue #92）
 
 更新: 2026-11-08。**APIテストではなく、Chromium上の描画済みコントロールだけ**で操作した結果である。
-`tests/e2e/full-game.cjs` を `.github/workflows/web-full-game.yml`（手動実行・PRの当該ファイル変更時）で走らせる。
-通常CIの60秒ゲートとは分離したままにする。
+`tests/e2e/full-game.cjs` を `.github/workflows/web-e2e.yml` の Full Game ステップ（nightly schedule、手動実行、Web 関連パスを変更した ready PR。main への merge push では自動実行しない）で走らせる。
+E2E スモークと同じビルド済みサーバー・ブラウザセットアップを共有し、通常CIの60秒ゲートとは分離したままにする。
 
 ## 1. 対象モードと前提
 
@@ -45,7 +45,7 @@
 
 ## 4. 成果物（GitHub Actions Artifact）
 
-`web-full-game.yml` が `artifacts/` を保存する。1ゲームごとに次を残す。
+`web-e2e.yml` の Full Game ステップが `artifacts/` を保存する。1ゲームごとに次を残す。
 
 - `full-game-seed-<seed>-coverage.json`: 種別 `browser-14-round-coverage`、到達ラウンド、実行した手動操作の回数
   （`manualFence`/`manualRoom`/`manualRenovation`/`manualSow`/`manualAnimal`/`manualImprovement`）、

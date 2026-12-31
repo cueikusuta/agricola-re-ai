@@ -89,12 +89,16 @@ pub fn place_animals(
     n: u32,
     definitions: &[crate::cards::CardDefinition],
 ) -> Result<()> {
-    let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-        + plan.to_stables.len() as u32
-        + u32::from(plan.pet)
-        + plan.cook
-        + plan.discard
-        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>();
+    let stable_count =
+        u32::try_from(plan.to_stables.len()).map_err(|_| "animal quantity overflow")?;
+    let assigned = plan
+        .to_pastures
+        .iter()
+        .map(|x| x.1)
+        .chain(plan.to_cards.iter().map(|x| x.quantity))
+        .chain([stable_count, u32::from(plan.pet), plan.cook, plan.discard])
+        .try_fold(0u32, |total, amount| total.checked_add(amount))
+        .ok_or("animal quantity overflow")?;
     if assigned != n {
         return Err("animal quantity mismatch".into());
     }
@@ -139,10 +143,10 @@ pub fn place_animals(
         // Each entry places one animal, including an extra on the same
         // physical stable only when its live printed capacity permits it.
         if !p.try_place_unfenced_stable(*i, plan.animal) {
-            return Err("invalid stable assignment".into());
-        }
-    }
     if plan.pet {
+        if p.forbids_house_animals() {
+            return Err("house animals are forbidden".into());
+        }
         if p.pet.is_some() {
             return Err("pet already occupied".into());
         }
@@ -233,6 +237,9 @@ pub(crate) fn rearrange_animals(
         c.stable_animal = None;
         c.stable_extra = 0;
     }
+    // One cell legitimately appears in both lists: `stables` names the species
+    // and `stable_extras` the animals beyond the first, so each list only has to
+    // be free of repeated cells.
     let mut used = BTreeSet::new();
     for (i, kind) in stables {
         if *i >= FARM_CELLS
@@ -257,6 +264,20 @@ pub(crate) fn rearrange_animals(
             return Err("bad extra stable animal".into());
         }
         p.farm[*i].stable_extra = *extra;
+    }
+    // C089 厩の親方: at most one unfenced stable may hold more than the base
+    // capacity. The per-cell checks above ran before every extra landed, so
+    // the "exactly one enhanced stable" rule is enforced on the final layout.
+    if p.c089_stable_master {
+        let base = p.unfenced_stable_capacity();
+        let enhanced = p
+            .farm
+            .iter()
+            .filter(|c| c.stable && matches!(c.tile, Tile::Empty) && 1 + c.stable_extra > base)
+            .count();
+        if enhanced > 1 {
+            return Err("C089: only one unfenced stable may hold extra animals".into());
+        }
     }
     // Card holdings are rewritten from the submitted final state; every
     // species rule and dynamic capacity is re-checked here.
@@ -290,7 +311,6 @@ pub(crate) fn rearrange_animals(
     }
     Ok(())
 }
-
 #[cfg(test)]
 mod stable_rearrangement_tests {
     use super::*;
@@ -1485,5 +1505,37 @@ mod stable_rearrangement_tests {
             Game::load_json(&game.save_json().unwrap()).unwrap().public,
             game.public
         );
+    }
+}
+
+#[cfg(test)]
+mod d012_house_animal_tests {
+    use super::*;
+    use crate::model::{Animal, Player};
+
+    fn pet_plan() -> AnimalPlan {
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, 1);
+        plan.discard = 0;
+        plan.pet = true;
+        plan
+    }
+
+    #[test]
+    fn d012_forbids_placing_an_animal_in_the_house() {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D012".into());
+        assert!(player.forbids_house_animals());
+        assert_eq!(
+            place_animals(&mut player, &pet_plan(), 1, &[]).unwrap_err(),
+            "house animals are forbidden"
+        );
+        assert!(player.pet.is_none());
+    }
+
+    #[test]
+    fn pet_is_allowed_without_d012() {
+        let mut player = Player::new(0, 0);
+        place_animals(&mut player, &pet_plan(), 1, &[]).unwrap();
+        assert_eq!(player.pet, Some(Animal::Sheep));
     }
 }

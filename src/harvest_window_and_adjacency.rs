@@ -347,10 +347,12 @@ pub fn build_harvest_window_pending_decision(
     } else {
         Vec::new()
     };
-    let valid_sow_plantings = if queued.offer.card_id == "C071"
-        && offers_follow_up(queued, &HarvestFollowUpAction::Sow)
-    {
-        crate::on_play_real_actions::furrows_sow_options(player)
+    let valid_sow_plantings = if offers_follow_up(queued, &HarvestFollowUpAction::Sow) {
+        match queued.offer.card_id.as_str() {
+            "C071" => crate::cards::per_card_generated::c071::sow_options(player),
+            "D115" => crate::cards::per_card_generated::d115::sow_options(player),
+            _ => Vec::new(),
+        }
     } else {
         Vec::new()
     };
@@ -678,10 +680,14 @@ impl BoardLayout {
 }
 
 /// Returns `true` for main-board animal accumulation spaces.
+///
+/// Only the three accumulation markets count: `Space::AnimalMarket` is the
+/// additional-space purchase action (pay 1 food, take 1 chosen animal), not
+/// an accumulation space, so D165 must not trigger when it is used.
 pub fn is_animal_accumulation_space(space: Space) -> bool {
     matches!(
         space,
-        Space::SheepMarket | Space::PigMarket | Space::CattleMarket | Space::AnimalMarket
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
     )
 }
 
@@ -850,6 +856,12 @@ mod tests {
             Space::ClayPit,
             AdjacencyAxis::Orthogonal
         ));
+        // AnimalMarket is a purchase action, not an accumulation space: it
+        // must never trigger D165 even when a vertical neighbour is occupied.
+        assert!(!is_animal_accumulation_space(Space::AnimalMarket));
+        assert!(is_animal_accumulation_space(Space::SheepMarket));
+        assert!(is_animal_accumulation_space(Space::PigMarket));
+        assert!(is_animal_accumulation_space(Space::CattleMarket));
     }
 
     #[test]

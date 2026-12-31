@@ -48,22 +48,84 @@
     "prerequisites": [],
     "printed_points": 2
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "food",
+            "amount": 1,
+            "rounds": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "sheep"
+                  ]
+                },
+                1
+              ]
+            },
+            "notes": "Place 1 food on each of the next N consecutive round spaces, where N is the number of sheep the owner keeps (capped at round 14)."
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_placed_good",
+          "params": {
+            "good": "food"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 所有羊数と同数の連続する次ラウンドスペース（最大R14）へ食料1を自動予約配置する操作が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D045-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "in_progress",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時、所有する羊の数と同じ数だけ次の連続するラウンドスペース（最大R14まで、選択不可）に食料1を置く。各ラウンド開始時に獲得。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "解釈確定（Compendium v4.1）: プレイ時、所有する羊の数と同じ数だけ次の連続するラウンドスペース（最大R14まで、選択不可）に食料1を置き、各ラウンド開始時に獲得する。実装は src/cards/per_card/d045.rs の OnPlayPlaceOnRoundSpaces（RoundSpaceTargets::DynamicNextN / RoundCountSource::SheepOwned）と StartRoundCollectOwnRoundSpace。post_play.destination は played_area（Issue #715, 2026-12-13）。"
   }
 }

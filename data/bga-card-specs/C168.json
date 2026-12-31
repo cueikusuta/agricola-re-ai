@@ -44,21 +44,56 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "day_laborer"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "replace_food_with_animals",
+            "replaced_food": 2,
+            "animals": [
+              "sheep",
+              "boar",
+              "cattle"
+            ],
+            "food_per_remaining_harvest": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Day Laborer 使用時、食料2の代わりに羊・猪・牛を1頭ずつ得て、残り収穫回数分の食料を支払う。任意。"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: replacing Day Laborer's 2 food with 1 sheep + 1 wild boar + 1 cattle plus mandatory payment of 1 food per remaining harvest lacks action-reward-replacement and dynamic harvest-count cost vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C168-normal"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
-    "notes": "Confirmed via Compendium v4.1: when using Day Laborer, instead of 2 food may take 1 of each animal type and must pay 1 food per remaining harvest. Kept needs_resolution due to missing replacement and dynamic-cost vocabulary."
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "実装済み: `src/cards/per_card/c168.rs` が `AfterWorkerDayLaborerReplaceFoodWithAnimals` を宣言し、`card_events/worker.rs` の after_worker_optional 経路が Day Laborer の食料2を羊・猪・牛に置換し、残り収穫回数（現ラウンド含む）×1食料を支払う任意処理を実行する。ルール解釈は Compendium v4.1、BGA wiki (?p=2921)。"
   }
 }

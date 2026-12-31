@@ -77,6 +77,24 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
             self.assertEqual(lines["mode"], "sharded")
             self.assertEqual(json.loads(lines["matrix"]), [1, 2, 3, 4])
 
+    def test_job_page_must_match_reported_total(self):
+        jobs = [{"status": "completed"}] * 49 + [{"status": "queued"}]
+        for total in (49, 50, 51):
+            responses = [
+                {"workflow_runs": [{"id": 101}]},
+                {"workflow_runs": []},
+                {"total_count": total, "jobs": jobs},
+            ]
+            with self.subTest(total=total), mock.patch.object(
+                mod, "_github_get_json", side_effect=responses
+            ) as request:
+                if total == 50:
+                    self.assertEqual(mod.query_live_job_counts("o/r", "tok"), (0, 1))
+                else:
+                    with self.assertRaisesRegex(ValueError, f"run 101: received 50 of {total}"):
+                        mod.query_live_job_counts("o/r", "tok")
+                self.assertEqual(request.call_count, 3)
+
     def test_invalid_run_lists_raise_before_job_queries(self):
         empty = {"workflow_runs": []}
         malformed = [None, {}, {"workflow_runs": None}, {"workflow_runs": {}}]
@@ -112,6 +130,7 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
                 "workflow_runs": [{"id": 202}]
             },
             "https://api.example/repos/o/r/actions/runs/101/jobs?per_page=50": {
+                "total_count": 3,
                 "jobs": [
                     {"status": "in_progress"},
                     {"status": "in_progress"},
@@ -119,6 +138,7 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
                 ]
             },
             "https://api.example/repos/o/r/actions/runs/202/jobs?per_page=50": {
+                "total_count": 0,
                 "jobs": []
             },
         }
@@ -166,11 +186,15 @@ class ChooseBuildModeTests(unittest.TestCase):
             mode, _ = mod.choose_build_mode(active_in_progress=active, queued=queued, max_concurrent=20)
             self.assertEqual(mode, "split", f"active={active} queued={queued}")
 
-    def test_degrades_to_single_only_when_no_room_for_second_runner(self) -> None:
-        # active=20 -> other=19 -> free=1 < 2 -> single
-        mode, reason = mod.choose_build_mode(active_in_progress=20, queued=0, max_concurrent=20)
-        self.assertEqual(mode, "single")
-        self.assertIn("free=1/20 -> single", reason)
+    def test_never_degrades_to_single_when_no_free_slots(self) -> None:
+        # active=20 -> other=19 -> free=1: still split. 2026-12-31 runs chose
+        # single here and took 477-658s vs 226-348s for split.
+        for queued in (0, 3):
+            mode, reason = mod.choose_build_mode(
+                active_in_progress=20, queued=queued, max_concurrent=20
+            )
+            self.assertEqual(mode, "split", f"queued={queued}")
+            self.assertIn("free=1/20 -> split", reason)
 
     def test_selects_split_when_free_slots_between_five_and_eight(self) -> None:
         # active=16 -> other=15 -> free=5 -> split; active=13 -> free=8 -> split
@@ -198,8 +222,8 @@ class ChooseBuildModeTests(unittest.TestCase):
         for jobs, cap, build, shards in [
             ("", "  ", "split3", "4"),
             ("20", "2", "split3", "2"),
-            ("bad", "4", "single", "1"),
-            ("0", "4", "single", "1"),
+            ("bad", "4", "split", "1"),
+            ("0", "4", "split", "1"),
             ("20", "bad", "split3", "1"),
             ("20", "-1", "split3", "1"),
         ]:
@@ -219,7 +243,7 @@ class ChooseBuildModeTests(unittest.TestCase):
                 self.assertEqual(mod.cmd_plan(), 0)
                 self.assertEqual(output.call_args.args[0]["shards"], shards)
 
-    def test_cmd_plan_build_falls_back_to_single_on_api_error(self) -> None:
+    def test_cmd_plan_build_falls_back_to_split_on_api_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_file = Path(tmp) / "gh_out.txt"
             env = {
@@ -234,9 +258,11 @@ class ChooseBuildModeTests(unittest.TestCase):
                 rc = mod.cmd_plan_build()
             self.assertEqual(rc, 0)
             text = out_file.read_text(encoding="utf-8")
-            self.assertIn("build_mode=single\n", text)
+            self.assertIn("build_mode=split\n", text)
             self.assertIn("integration_shards=[1]\n", text)
             self.assertIn("integration_shard_total=1\n", text)
+            self.assertIn("unit_shards=[1]\n", text)
+            self.assertIn("unit_shard_total=1\n", text)
             self.assertIn("api_error", text)
 
     def test_cmd_plan_build_emits_split3_shard_matrix_when_idle(self) -> None:
@@ -257,6 +283,8 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split3\n", text)
             self.assertIn("integration_shards=[1, 2]\n", text)
             self.assertIn("integration_shard_total=2\n", text)
+            self.assertIn("unit_shards=[1, 2]\n", text)
+            self.assertIn("unit_shard_total=2\n", text)
 
     def test_cmd_plan_build_keeps_split_when_congested_with_queued_jobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -276,6 +304,8 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split\n", text)
             self.assertIn("integration_shards=[1]\n", text)
             self.assertIn("integration_shard_total=1\n", text)
+            self.assertIn("unit_shards=[1]\n", text)
+            self.assertIn("unit_shard_total=1\n", text)
             self.assertIn("queued=3 free=4/20 -> split", text)
 
 

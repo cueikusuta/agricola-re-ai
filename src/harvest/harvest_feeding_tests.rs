@@ -856,110 +856,59 @@ fn e085_without_the_card_no_food_is_tracked() {
     assert_eq!(player.begging, 0);
 }
 
-// ---------------- E142 密輸業者 (Smuggler) gameplay ----------------
-
-/// Spec reading of the printed rates: with 2 planned exchanges both run
-/// in printed order — 1 wood -> 1 grain, then the chained grain goes to
-/// 1 stone.
-#[test]
-fn e142_two_exchanges_chain_wood_to_grain_to_stone() {
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.wood = 1;
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 0, "the wood paid the first rate");
-    assert_eq!(p.supply.grain, 1, "1 held + 1 gained - 1 chained away");
-    assert_eq!(p.supply.stone, 1, "the chained grain became stone");
+fn e142_game(owner: bool, wood: u32, grain: u32) -> Game {
+    let mut game =
+        Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
+    game.public.round = 4;
+    let player = &mut game.public.players[0];
+    if owner {
+        player.played_cards.push("E142".into());
+    }
+    player.supply.wood = wood;
+    player.supply.grain = grain;
+    game
 }
 
-/// One planned exchange runs only the first printed rate.
 #[test]
-fn e142_single_exchange_runs_the_first_printed_rate() {
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.wood = 1;
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 1,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 0);
-    assert_eq!(p.supply.grain, 2);
-    assert_eq!(p.supply.stone, 0);
-}
+fn e142_harvest_exchange_types_caps_and_ownership() {
+    use crate::harvest_conversion_ops::SmugglerExchange::{GrainForStone, WoodForGrain};
+    for (choices, expect) in [
+        (vec![WoodForGrain, GrainForStone], (1, 1, 1)),
+        (vec![WoodForGrain, WoodForGrain], (0, 3, 0)),
+        (vec![GrainForStone], (2, 0, 1)),
+    ] {
+        let mut game = e142_game(true, 2, 1);
+        game.apply_e142_feeding_choices(&[
+            FeedingPlan {
+                e142_exchanges: choices,
+                ..Default::default()
+            },
+            FeedingPlan::default(),
+        ])
+        .unwrap();
+        let stock = &game.public.players[0].supply;
+        assert_eq!((stock.wood, stock.grain, stock.stone), expect);
+    }
 
-/// A rate whose resource is missing is skipped (best-effort): without
-/// wood the grain -> stone rate still runs, and with only wood the
-/// wood -> grain rate runs and its produced grain chains into the stone
-/// rate (both planned exchanges resolve).
-#[test]
-fn e142_skips_unaffordable_rates_best_effort() {
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.grain, 0);
-    assert_eq!(p.supply.stone, 1, "grain -> stone ran without wood");
-
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.wood = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 0);
-    assert_eq!(p.supply.grain, 0, "the produced grain chained away");
-    assert_eq!(p.supply.stone, 1, "wood -> grain -> stone counts as 2");
-}
-
-/// Without E142 in play the plan exchanges nothing.
-#[test]
-fn e142_requires_the_card_in_play() {
-    let mut player = make_player_with_cards(&[]);
-    player.supply.wood = 1;
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 1);
-    assert_eq!(p.supply.grain, 1);
-    assert_eq!(p.supply.stone, 0);
-}
-
-/// The printed cap of 2 is validated on the plan; a third exchange is
-/// rejected before execution.
-#[test]
-fn e142_plan_above_the_cap_is_rejected() {
-    let plan = FeedingPlan {
-        e142_exchanges: 3,
-        ..Default::default()
-    };
-    assert!(plan.validate().is_err(), "three exchanges exceed the cap");
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    assert!(plan.validate().is_ok());
+    for (owner, choices) in [
+        (false, vec![WoodForGrain]),
+        (true, vec![GrainForStone, WoodForGrain]),
+        (true, vec![WoodForGrain; 3]),
+    ] {
+        let mut game = e142_game(owner, 1, 0);
+        let stock = game.public.players[0].supply.clone();
+        let plan = FeedingPlan {
+            e142_exchanges: choices,
+            ..Default::default()
+        };
+        if plan.e142_exchanges.len() == 3 {
+            assert!(plan.validate().is_err());
+        }
+        assert!(game
+            .apply_e142_feeding_choices(&[plan, FeedingPlan::default()])
+            .is_err());
+        assert_eq!(game.public.players[0].supply, stock);
+    }
 }
 
 /// E153 without the stone (spec case E153-no-stone): the request resolves
@@ -1252,4 +1201,159 @@ fn c108_skips_the_breeding_phase_start_grant_then_recovers() {
         Some(Animal::Sheep),
         "the next harvest is not skipped: the E083 grant resolves for the owner"
     );
+}
+
+#[test]
+fn d084_real_feeding_exchange_uses_c089_same_species_residual_capacity() {
+    use crate::breeding::{BirthChoice, BirthDestination};
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::Space;
+
+    let set = card_set_for_game(2, true);
+    let mut game = (1..=20000)
+        .find_map(|seed| {
+            let game = Game::with_cards(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: true,
+                },
+                set.clone(),
+            )
+            .unwrap();
+            (game.public.start_player == 0
+                && game.cards.hands[0].iter().any(|id| id == "C089")
+                && game.cards.hands[0].iter().any(|id| id == "D084"))
+            .then_some(game)
+        })
+        .expect("ordinary two-player starting hand with C089 and D084");
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C089".into(),
+        },
+    );
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    let stable = game.public.players[0]
+        .farm
+        .iter()
+        .position(|cell| cell.stable)
+        .unwrap();
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "D084".into(),
+        },
+    );
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(
+        game.public.players[0].farm[stable].stable_animal,
+        Some(Animal::Sheep)
+    );
+    assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+
+    for round in 3..=7 {
+        assert_eq!(game.public.round, round);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.round, 8);
+
+    // Actual acquired sheep leave a slot or fill the C089 stable. The
+    // feeding exchange must spend exactly one vegetable only if accepted
+    // and the selected species can legally be housed.
+    for (market_sheep, choice, expected_paid) in [
+        (1, Some(Animal::Sheep), true),
+        (1, None, false),
+        (2, Some(Animal::Sheep), false),
+        (1, Some(Animal::Boar), false),
+    ] {
+        let mut branch = game.clone();
+        let pile = branch.public.animal_accumulations[&Space::SheepMarket];
+        assert!(pile >= market_sheep);
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, pile - market_sheep);
+        plan.to_stables = vec![stable; market_sheep as usize];
+        work(&mut branch, 0, Space::SheepMarket, Detail::Animals(plan));
+        work(&mut branch, 1, Space::Fishing, Detail::None);
+        work(&mut branch, 0, Space::DayLaborer, Detail::None);
+        work(&mut branch, 1, Space::ClayPit, Detail::None);
+        assert_eq!(branch.public.round, 9);
+        work(&mut branch, 0, Space::VegetableSeeds, Detail::None);
+        work(&mut branch, 1, Space::Fishing, Detail::None);
+        work(&mut branch, 0, Space::DayLaborer, Detail::None);
+
+        let owner = &branch.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == "D084"));
+        assert!(owner.supply.food >= 4);
+        assert_eq!(owner.supply.vegetable, 1);
+        assert_eq!(owner.farm[stable].stable_extra, market_sheep);
+        assert_eq!(
+            d084_placeable_animals(owner),
+            if market_sheep == 1 {
+                vec![Animal::Sheep]
+            } else {
+                vec![]
+            }
+        );
+        let feeding = vec![
+            FeedingPlan {
+                d084_animal: choice,
+                ..FeedingPlan::default()
+            },
+            FeedingPlan::default(),
+        ];
+        let breeding = vec![
+            BreedingPlan {
+                births: vec![BirthChoice {
+                    species: Animal::Sheep,
+                    destination: BirthDestination::Discard,
+                }],
+                before_birth: None,
+                e090_plows: 0,
+            },
+            BreedingPlan::simple(&branch.public.players[1]),
+        ];
+        branch
+            .apply_with_plans(
+                Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                },
+                Some(feeding),
+                Some(breeding),
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert_eq!(branch.public.round, 10);
+        let owner = &branch.public.players[0];
+        assert_eq!(owner.supply.vegetable, 1 - u32::from(expected_paid));
+        assert_eq!(
+            owner.animal_count(Animal::Sheep),
+            1 + market_sheep + u32::from(expected_paid)
+        );
+        assert_eq!(
+            owner.farm[stable].stable_extra,
+            market_sheep + u32::from(expected_paid)
+        );
+        assert_eq!(owner.animal_count(Animal::Boar), 0);
+        assert!(owner.pet.is_none());
+        let loaded = Game::load_json(&branch.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, branch.public);
+        assert_eq!(loaded.state_hash(), branch.state_hash());
+    }
 }
