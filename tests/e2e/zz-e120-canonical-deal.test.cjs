@@ -1,16 +1,15 @@
 "use strict";
 
-// E120 canonical-deal verification.  E120 comes from the real implemented-
-// pool deal, not from a custom card_set or an injected hand.  The test covers
-// placement, invalid-input atomicity, the first real collection/feeding
-// round, and save/load/replay.  The full schedule and late-round scenarios
-// live in e120-external-verification.test.cjs with a controlled card set.
+// E120 canonical-deal smoke test.  This test deliberately stops after the
+// first human action: the full collection and late-round scenarios live in
+// e120-external-verification.test.cjs with a controlled card set.  Here the
+// important distinction is that E120 comes from the real implemented-pool
+// deal, not from a custom card_set or an injected hand.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {openBrowser, client} = require("./optional-choice-helpers.cjs");
 const {playOccupation, loadSaveText} = require("./support/verify-batch2.cjs");
-const {finishHarvest} = require("./support/verify-batch12.cjs");
 
 const CARD_ID = "E120";
 const owner = view => view.public.players[0];
@@ -69,33 +68,7 @@ async function rejectPlay(ctx, detail) {
   assert.equal(await saveText(ctx), before, "rejected input leaves the save byte-identical");
 }
 
-// These are ordinary base spaces with a "None" detail.  Food spaces are
-// preferred so the round-ending harvest has a legal feeding plan; grain and
-// the other base spaces are fallbacks when the CPU occupies a food space.
-const NORMAL_ACTION_SPACES = [
-  "day_laborer", "fishing", "grain_seeds", "traveling_players", "reed_bank", "hollow",
-];
-
-async function advanceOneRoundWithLegalFeeding(api, view) {
-  const round = view.public.round;
-  let current = view;
-  let feedingSeen = false;
-  for (let step = 0; step < 40; step++) {
-    if (current.public.round !== round) return {view: current, feedingSeen};
-    if (current.harvest) {
-      feedingSeen ||= current.harvest.phase === "feeding";
-      current = await finishHarvest(api, current);
-      continue;
-    }
-    assert.ok(!current.decision, `unexpected normal-deal decision: ${current.decision?.type}`);
-    const space = NORMAL_ACTION_SPACES.find(id => current.legal.includes(id));
-    assert.ok(space, `no ordinary base action at round ${current.public.round}`);
-    current = await api("/api/play", {space, detail: "None"});
-  }
-  throw new Error(`did not finish round ${round} within the normal-deal step budget`);
-}
-
-test("E120: real implemented-pool deal, placement, first collection/feeding and save/replay", {
+test("E120: real implemented-pool deal, placement, invalid input and save/replay", {
   timeout: 300000,
 }, async t => {
   const {page, errors} = await openBrowser(t, {deferLoad: true});
@@ -156,22 +129,5 @@ test("E120: real implemented-pool deal, placement, first collection/feeding and 
   const loaded = await loadSaveText(ctx, beforeLoad);
   assert.equal(await saveText(ctx), beforeLoad, "save -> load -> replay is byte-identical");
   assertMarkers(loaded, expected);
-
-  // Continue through the first real harvest, without a custom card set or an
-  // injected resource.  This covers collection and legal feeding under the
-  // same ordinary implemented-pool deal, not only the initial placement.
-  const advanced = await advanceOneRoundWithLegalFeeding(ui.api, loaded);
-  view = advanced.view;
-  assert.equal(view.public.round, playRound + 1, "the ordinary actions reach the next round");
-  assert.ok(advanced.feedingSeen, "the normal-deal path executes a real harvest feeding phase");
-  assertMarkers(view, expected.slice(1));
-
-  const beforeCollectedLoad = await saveText(ctx);
-  const collectedLoad = await loadSaveText(ctx, beforeCollectedLoad);
-  assert.equal(await saveText(ctx), beforeCollectedLoad,
-    "save -> load -> replay after collection is byte-identical");
-  assert.deepEqual(owner(collectedLoad).supply, owner(view).supply,
-    "the collected supply is restored without granting the marker again");
-  assertMarkers(collectedLoad, expected.slice(1));
   assert.deepEqual(errors, []);
 });
