@@ -69,8 +69,13 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
-## fmt/clippy 先行ゲート（早期失敗）
-`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走り、重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, lint]` でその成功を待つ。整形・clippy の失敗はテストやベンチマークを起動せず、その場で実行を終わらせる。
+## fmt/clippy ゲート（2026-12-31 に並列化）
+`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes]` のみを持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
+
+- 2026-12-31 の変更前（緑の PR run 14件、2026-12-31 00:00〜00:15 UTC）: `rustfmt & clippy` の所要は中央値 87秒（clippy 単体 62〜72秒）で、`lint` 完了後に重いジョブが始まっていた。実働 critical path（changes + lint + 最長の重いジョブ + gate）は中央値 402.5秒（316〜555秒）、ジョブ合計は中央値 845.5 job-second。
+- 変更後（PR #4543、run 52869426566 attempt 2、runner queue 待ちなし）: changes 5秒の直後 7〜9秒で `lint` 84秒・unit 222秒（build 81 + run 119）・integration 1/2 259秒・2/2 176秒・benchmark 204秒が一斉に開始し、critical path は 267秒（中央値 402.5秒から約 135秒短縮）。ジョブ合計は 953 job-second で同規模（split3 構成）。
+- トレードオフ: `lint` が失敗した run は、従来は重いジョブを起動せず 40〜90秒で終わっていたが、今後は並走するテストの完了を待ってからゲートが落ちる。直近 37 PR run（2026-12-30〜31）では lint 失敗は 5件（15%）。
+- 以下は 2026-12-26〜27 時点の「先行ゲート（早期失敗）」設計の記録。
 
 - 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
 - 2026-12-26 時点の直近100実行では失敗27件のうち整形8件・clippy 8件。これら16件で本来不要だった重いジョブの実行時間は整形失敗分 1,757秒、clippy 失敗分 3,534秒（合計約88 job-min／100実行）。失敗分の `lint` 所要は整形 6〜18秒、clippy 35〜82秒。
@@ -78,7 +83,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` のまま `scripts/run_spec_tests.py` が仕様統合テストと `--lib` ユニットテストを実行する。per-card のユニットテストは仕様JSONの `implementation_status` などを直接検証するため、台帳同期だけの変更でも実行しないと、PRのCIは通るのに main の `cargo test (unit)` が落ちる（2026-12-26 の #3681 → #3690: C060 の `implementation_status` 変更で、ユニットテストを実行しないPR 6実行と main push 1実行が失敗し、21分後に修正）。
 - 2026-12-27: `needs` に `lint` が入ったことで、`lint` がスキップされる data-only PR では `needs.lint.result == 'skipped'` の分岐に入らず `test` 全体がスキップされ、`CI required` が失敗していた（#3696）。スキップされた依存ジョブは自動的に後続もスキップするため、`test` の `if` に `always()` を付けて data-specs-only 経路を実行させる（`always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ...`）。
 - 2026-12-27: `GITHUB_TOKEN` の push では `pull_request` の CI が起動せず、`workflow_dispatch` で回しても PR の必須チェックには数えられない。`ledger-sync.yml` はリポジトリ専用 GitHub App（`vars.LEDGER_SYNC_APP_CLIENT_ID` / `secrets.LEDGER_SYNC_APP_PRIVATE_KEY`）のトークンで checkout・commit・PR 作成を行い、通常の `pull_request` CI が自動で走るようにする（未設定時は `GITHUB_TOKEN` にフォールバック）。`ci.yml` の `workflow_dispatch` 入力 `data_specs_only=true` は手動のデータ限定 CI 用に残す。
-- `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
+- `CI required` の判定は変えていない。`lint` が失敗すると、並走するジョブの結果にかかわらず `CI required` が「rustfmt & clippy did not pass」を出して失敗する（並列化前は後続がスキップされていた）。
 
 ## rustfmt 自動整形（PR ブランチへの bot コミット）
 `.github/workflows/rustfmt-autofix.yml` は同一リポジトリ PR の `ci.yml` の `lint` が失敗したとき、reusable workflow（`workflow_call`）として呼ばれ、`cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
