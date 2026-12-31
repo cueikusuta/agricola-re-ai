@@ -186,6 +186,65 @@ mod renovation_engine_unit_tests {
         assert!(can_renovate(&discounted), "the 1-reed discount waives the reed");
     }
 
+    /// D121 左官（clay renovation = exactly 1 clay + 1 reed）and D081
+    /// 屋根梯子（each renovation costs 1 less reed）are a base override plus a
+    /// relative discount: the discount applies on top of the override, the
+    /// same order BGA #51354 pins for the C122 clay discount. The tender the
+    /// Web editor prints (`work_renovation_quotes`) and the settlement must
+    /// charge the same amount.
+    #[test]
+    fn d121_clay_renovation_keeps_the_reed_discount_in_step_with_the_quote() {
+        use crate::cards::RenovateCost::Normal;
+        use crate::engine::{renovation_payment_with_e123_stack, work_renovation_quotes};
+
+        let set = CardSet {
+            definitions: Vec::new(),
+        };
+        // Four-room wooden house holding exactly 1 clay and no reed.
+        let mut p = player_for_renovation(House::Wood, 4, 0, 1);
+        p.played_cards.push("D121".to_string());
+        assert!(
+            !can_renovate(&p),
+            "D121 still needs the printed 1 reed when no discount is in play"
+        );
+        assert!(
+            work_renovation_quotes(&p, &set).is_empty(),
+            "an unaffordable renovation is not offered"
+        );
+
+        p.renovation_reed_discount = 1; // D081 屋根梯子
+        assert!(
+            can_renovate(&p),
+            "the relative reed discount applies on top of D121's base"
+        );
+        let quotes = serde_json::to_value(work_renovation_quotes(&p, &set)).expect("quotes");
+        let clay = quotes
+            .as_array()
+            .expect("quotes is a list")
+            .iter()
+            .find(|quote| quote["target"] == serde_json::json!("clay"))
+            .expect("clay renovation quote");
+        let ordinary = &clay["ordinary"];
+        assert_eq!(ordinary["material"], serde_json::json!("clay"));
+        assert_eq!(ordinary["amount"], serde_json::json!(1));
+        assert_eq!(
+            ordinary["reed"],
+            serde_json::json!(0),
+            "the printed tender shows the discounted reed, not a fixed 1"
+        );
+
+        // The plain settlement path (no B145 substitution) charges the tender.
+        let (house, after) =
+            renovation_payment_with_e123_stack(&p, Normal, None, None, None)
+                .expect("settlement");
+        assert_eq!(house, House::Clay);
+        assert_eq!(after.clay, 0, "D121 charges exactly 1 clay for a 4-room house");
+        assert_eq!(
+            after.reed, 0,
+            "the settlement charges the 0 reed the tender shows"
+        );
+    }
+
     #[test]
     fn build_stable_with_wood_charges_the_given_amount() {
         let mut p = Player::new(0, 0);
