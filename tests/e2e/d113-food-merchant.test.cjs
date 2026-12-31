@@ -225,3 +225,80 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
   assert.equal(owner(done).farm[cells[1]].tile.Field.remaining,1);
   assert.deepEqual(ctx.errors,[]);
 });
+// Supplement (D113 single-path evidence): no field grain is harvested while
+// grain sits in supply (a card grant that is never spent on seeds and never
+// harvested from a field, i. the Grain Seeds / other-card grain). D113 must
+// offer no purchase slot at all, must not be presented in the harvest editor,
+// must reject a forced buy count with zero real receipts, and must leave the
+// paused harvest and the supply grain untouched.
+test("D113: zero field grain with supply grain offers no slot and rejects forced buys",
+  {timeout:360000}, async t => {
+  const setup = "E2E_SETUP_D113_ZERO", card = "D113";
+  const ctx = await start(t,{players:2,cardIds:[card,setup],
+    definitions:{[setup]:setupOccupation(setup,{food:30,grain:5,vegetable:2})}});
+  const quiet = v => {
+    const id = QUIET.find(s=>v.legal.includes(s));
+    return id ? [id,"None"] : null;
+  };
+  let view=await driveUntil(ctx.api,ctx.view,v=>ready(v,"lessons"),quiet);
+  view=await playOccupation(ctx,setup);
+  view=await driveUntil(ctx.api,view,v=>ready(v,"lessons"),quiet);
+  view=await playOccupation(ctx,card);
+  assert.ok(owner(view).played_cards.includes(card));
+  const cells=[];
+  for(let i=0;i<2;i++){
+    view=await driveUntil(ctx.api,view,v=>ready(v,"farmland")&&
+      (v.detail_hints?.farmland?.plow_cells??[]).length>0,quiet);
+    const cell=view.detail_hints.farmland.plow_cells[0];
+    assert.ok(Number.isInteger(cell)&&!cells.includes(cell));
+    await ctx.reload();
+    await ctx.openSpace("farmland");
+    await ctx.page.locator("#cell").fill(String(cell));
+    const plow=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+    assert.equal(plow.ok,true,plow.text);
+    view=plow.view;
+    assert.ok(owner(view).farm[cell].tile.Field);
+    cells.push(cell);
+  }
+  // Sow vegetables only: the two vegetable seeds spend supply vegetables,
+  // and the harvest yields vegetables but no field grain. The card-granted
+  // supply grain is never harvested and must not create a D113 slot.
+  view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
+  await ctx.reload();
+  await ctx.openSpace("grain_utilization");
+  await ctx.page.locator("#plants").fill(cells.map(cell=>cell+":野菜").join(","));
+  const planted=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+  assert.equal(planted.ok,true,planted.text);
+  view=planted.view;
+  for(let i=0;i<120&&!view.harvest;i++){
+    assert.equal(view.decision,null);
+    assert.equal(view.public.finished,false);
+    const action=quiet(view);
+    assert.ok(action);
+    view=await ctx.api("/api/play",{space:action[0],detail:action[1]});
+  }
+  assert.equal(view.harvest?.phase,"feeding");
+  const before=owner(view), preview=view.harvest.preview.players[0];
+  assert.equal(preview.supply.vegetable,2, "the two vegetable fields were harvested");
+  // Supply grain (card grant minus seeds) is not a field receipt: no quote.
+  assert.equal(view.feeding_hints?.d113_grain_quote,undefined);
+  // A forced buy with zero field receipts must be rejected atomically.
+  const invalid=await ctx.page.request.post(new URL("/api/harvest",ctx.page.url()).href,{data:{feeding:{...FEED,d113_vegetables:1}}});
+  assert.equal(invalid.ok(),false);
+  assert.match(await invalid.text(),/D113 allows buying at most 0 vegetables, requested 1/);
+  const unchanged=await state(ctx.page);
+  assert.deepEqual(unchanged.public,view.public);
+  assert.equal(unchanged.harvest.phase,"feeding");
+  // The editor offers no D113 control when no field grain is harvested.
+  await openHarvestEditor(ctx.page);
+  assert.equal(ctx.page.locator("#d113Vegetables").count(),0);
+  const fed=await confirmHarvestUi(ctx.page);
+  assert.equal(fed.ok,true,fed.text);
+  const done=await finishHarvest(ctx.api,fed.view);
+  assert.equal(done.harvest??null,null);
+  const owed=preview.family*2;
+  assert.equal(owner(done).supply.food,preview.supply.food-owed);
+  assert.equal(owner(done).supply.vegetable,preview.supply.vegetable);
+  assert.equal(owner(done).supply.grain,before.supply.grain, "D113 never touched supply grain");
+  assert.deepEqual(ctx.errors,[]);
+});
