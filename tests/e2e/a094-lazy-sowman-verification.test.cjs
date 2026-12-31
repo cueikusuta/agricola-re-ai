@@ -1,0 +1,190 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {applyView, client, openBrowser} = require("./optional-choice-helpers.cjs");
+
+// A094 怠惰な種まき (Lazy Sowman): the pool-held state pinned by
+// a094-lazy-sowman.test.cjs stays untouched. This file reaches A094 through
+// the existing test-only `/api/new` `card_set` deal channel (no state, resource,
+// pending or hash injection) and plays legal turns on the canonical Web path.
+//
+// Regression covered here: declining the board's unconditional Sow via typed
+// source baking (`Detail::BakeWithSources`, the Web editor's bake-only route
+// for registered ovens) must still owe A094's immediate follow-up placement.
+
+const a094 = {
+  id: "A094",
+  kind: "occupation",
+  cost: [],
+  points: 0,
+  effects: [],
+};
+const filler = (kind, index) => ({
+  id: `FILL_A094_${kind}_${index}`,
+  kind,
+  cost: [],
+  points: 0,
+  effects: [],
+});
+const card_set = {
+  definitions: [
+    a094,
+    ...Array.from({length: 14}, (_, i) => filler("occupation", i)),
+    ...Array.from({length: 14}, (_, i) => filler("minor_improvement", i)),
+  ],
+};
+const feed = {
+  priorities: ["stored_food", "joinery", "pottery", "basketry", "vegetables", "grain", "sheep", "boar", "cattle"],
+  preserve_pairs_first: false,
+};
+const typedBake = {
+  BakeWithSources: {
+    baking: [{source: {major: "fireplace2"}, grain: 1}],
+  },
+};
+const safeNoneSpaces = ["forest", "clay_pit", "reed_bank", "fishing", "grain_seeds", "day_laborer"];
+// Spaces whose Web editor submits Detail::None verbatim (no extra form fields).
+const uiNoneSpaces = ["forest", "clay_pit", "reed_bank", "fishing", "grain_seeds"];
+
+test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupied-space follow-up", {
+  timeout: 120000,
+}, async t => {
+  const {page} = await openBrowser(t);
+  const ui = client(page);
+  const postRaw = async (path, data) => {
+    const response = await page.request.post(new URL(path, page.url()).href, {data});
+    const text = await response.text();
+    return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};
+  };
+
+  // Set up a legal deal where the human owns A094 and starts with 3 persons.
+  // The seed search only calls /api/new; every later state comes from legal
+  // Web work actions.
+  let view = null;
+  let setupSeed = null;
+  for (let seed = 1; seed <= 60 && !view; seed++) {
+    let candidate = await ui.api("/api/new", {
+      players: 2, seed, budget: 1, extra: false, card_set,
+    });
+    if (!candidate.hand.includes("A094") || candidate.public.players[0].family !== 3) continue;
+    for (let step = 0; step < 80; step++) {
+      if (candidate.harvest) {
+        candidate = await ui.api("/api/harvest",
+          candidate.harvest.phase === "feeding" ? {feeding: feed} : {breeding: {births: []}});
+        continue;
+      }
+      if (candidate.decision) break;
+      const me = candidate.public.players[0];
+      const clay = me.supply.clay ?? 0;
+      const grain = me.supply.grain ?? 0;
+      const hasOven = me.improvements.includes("fireplace2");
+      const played = me.played_cards.includes("A094");
+      if (played && hasOven && grain >= 1
+        && candidate.legal.includes("grain_utilization")
+        && (candidate.public.workers_placed[0] ?? 3) <= 1) {
+        view = candidate;
+        setupSeed = seed;
+        break;
+      }
+      let action;
+      if (candidate.legal.includes("lessons") && candidate.hand.includes("A094")) {
+        action = {space: "lessons", detail: {PlayOccupation: {card_id: "A094"}}};
+      } else if (candidate.legal.includes("grain_seeds") && grain < 1) {
+        action = {space: "grain_seeds", detail: "None"};
+      } else if (candidate.legal.includes("clay_pit") && clay < 2) {
+        action = {space: "clay_pit", detail: "None"};
+      } else if (candidate.legal.includes("major_improvement") && !hasOven && clay >= 2) {
+        action = {
+          space: "major_improvement",
+          detail: {BuyWithMode: {improvement: "fireplace2", instant_baking: [], mode: "Pay"}},
+        };
+      } else {
+        const space = safeNoneSpaces.find(id => candidate.legal.includes(id));
+        if (!space) break;
+        action = {space, detail: "None"};
+      }
+      candidate = await ui.api("/api/play", action);
+    }
+  }
+  assert.ok(view, "a legal seed reaches A094 + oven + grain with Grain Utilization available");
+  assert.ok(view.public.players[0].played_cards.includes("A094"));
+  assert.ok(view.public.players[0].improvements.includes("fireplace2"));
+
+  const before = view;
+  const preview = await postRaw("/api/preview", {
+    kind: "work", space: "grain_utilization", detail: typedBake,
+  });
+  assert.equal(preview.ok, true, preview.text);
+  assert.equal(preview.view.legal, true, "preview accepts the typed bake-only Sow decline");
+
+  const declined = await ui.api("/api/play", {
+    space: "grain_utilization", detail: typedBake,
+  });
+  assert.equal(declined.public.active_player, 0, "the owner keeps the turn for the follow-up");
+  assert.equal(declined.public.a094_followup_stage?.[0], 2,
+    "A094 follow-up placement stage is open");
+  assert.equal(declined.decision, null, "no pending decision replaces the immediate placement");
+  assert.equal(declined.public.players[0].supply.grain, before.public.players[0].supply.grain - 1);
+  assert.equal(declined.public.players[0].supply.food, before.public.players[0].supply.food + 2);
+  assert.deepEqual(declined.public.players[1], before.public.players[1],
+    "no CPU action or compensation is interleaved");
+  assert.ok(declined.legal.includes("grain_utilization"),
+    "the owner may choose an occupied action space for the follow-up");
+
+  const occupiedLegal = uiNoneSpaces.find(space =>
+    declined.legal.includes(space) && (declined.public.space_occupants?.[space] ?? 0) > 0);
+  assert.ok(occupiedLegal, "at least one occupied legal space is offered (seed " + setupSeed + ")");
+  assert.ok(!declined.legal.includes("meeting_place") ||
+    (declined.public.space_occupants?.meeting_place ?? 0) === 0,
+    "occupied Meeting Place is never offered");
+  const meetingOccupied = (declined.public.space_occupants?.meeting_place ?? 0) > 0;
+  if (meetingOccupied) {
+    const rejected = await postRaw("/api/play", {space: "meeting_place", detail: "None"});
+    assert.equal(rejected.ok, false, "occupied Meeting Place is rejected");
+  }
+
+  // Canonical browser view and confirmation of the follow-up placement.
+  await applyView(page, declined);
+  const tile = page.locator(`#actions button[data-space="${occupiedLegal}"]`);
+  for (let i = 0; i < 12 && !await tile.isVisible(); i++) {
+    await page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true}).click();
+  }
+  assert.equal(await tile.isVisible(), true, `${occupiedLegal} is rendered as an available action`);
+  const followPreview = await postRaw("/api/preview", {
+    kind: "work", space: occupiedLegal, detail: "None",
+  });
+  assert.equal(followPreview.ok, true, followPreview.text);
+  assert.equal(followPreview.view.legal, true, "follow-up preview matches the legal commit");
+
+  const [response] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === "/api/play" && r.request().method() === "POST"),
+    (async () => {
+      await tile.click();
+      await page.locator("#confirm").click();
+    })(),
+  ]);
+  const text = await response.text();
+  assert.equal(response.ok(), true, text);
+  const after = JSON.parse(text);
+  assert.equal(after.public.space_occupants?.[occupiedLegal],
+    (declined.public.space_occupants?.[occupiedLegal] ?? 0) + 1,
+    "the follow-up person stands on the occupied space");
+  assert.equal(after.public.workers_placed[0], declined.public.workers_placed[0] + 1);
+  assert.ok(!after.public.a094_followup_stage || after.public.a094_followup_stage[0] !== 2,
+    "the A094 follow-up stage is cleared");
+
+  // Canonical save -> reload -> event replay check (import_save verifies every
+  // event hash through Game::load_json).
+  const saved = await ui.api("/api/save", {});
+  assert.equal(typeof saved.save_text, "string");
+  const loadResponse = await page.request.post(new URL("/api/load", page.url()).href, {
+    headers: {"content-type": "application/json"},
+    data: saved.save_text,
+  });
+  const loadText = await loadResponse.text();
+  assert.equal(loadResponse.ok(), true, loadText);
+  const reloaded = JSON.parse(loadText);
+  assert.equal(JSON.stringify(reloaded.public), JSON.stringify(after.public),
+    "save/reload/event replay reproduces the exact public state");
+});
