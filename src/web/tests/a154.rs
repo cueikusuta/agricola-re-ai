@@ -180,7 +180,7 @@ fn a154_web_traveling_players_and_consecutive_uses() {
     a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
     a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
     a129_use_space(
-        game,
+        &mut game,
         0,
         Space::Lessons,
         Detail::PlayOccupation {

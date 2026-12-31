@@ -1518,8 +1518,6 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
-    /// A159 海の指物師: `Some((source_card, offer))` when this decision is the owner's
-    /// accept/decline offer for another player's Fishing / Reed Bank use.
     /// A154 主計官: `Some((source_card, offer))` when this decision is the
     /// owner's accept/decline offer for another player's food accumulation
     /// space use (Fishing / Traveling Players).
@@ -1537,6 +1535,8 @@ impl PendingDecision {
         None
     }
 
+    /// A159 海の指物師: `Some((source_card, offer))` when this decision is the owner's
+    /// accept/decline offer for another player's Fishing / Reed Bank use.
     pub(crate) fn a159_joiner_offer(&self) -> Option<(&String, &serde_json::Value)> {
         let PendingKind::Custom {
             source_card,
