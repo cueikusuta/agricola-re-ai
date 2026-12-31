@@ -1,7 +1,7 @@
 //! D001 Zigzag Harrow is a traveling minor improvement whose optional
 //! zigzag plow belongs to the owner: choose a completion or decline, and
 //! only then does the card pass left.
-use agricola_re_ai::cards::{card_set_for_game, PostPlayDestination};
+use agricola_re_ai::cards::{card_set_for_game, CardEffect, PostPlayDestination};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Space, Tile};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
@@ -16,7 +16,16 @@ fn game_with_d001(players: usize) -> Game {
     let card = set
         .definition(CARD)
         .expect("D001 must be in the ordinary card set");
-    assert_eq!(card.post_play, PostPlayDestination::LeftNeighborHand);
+    // The pool conversion encodes pass-left either in the `post_play` field
+    // or as a legacy `PostPlayPassLeft` effect; production `is_d001` accepts
+    // both, and so does this assertion.
+    assert!(
+        card.post_play == PostPlayDestination::LeftNeighborHand
+            || card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft))
+    );
 
     (0..512)
         .find_map(|seed| {
