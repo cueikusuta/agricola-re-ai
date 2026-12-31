@@ -76,11 +76,20 @@ fn a090_stone_house_round_start_offers_paid_plow_and_accepts_chosen_cell() {
     assert_eq!(*round, 2);
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].card_id, "A090");
-    assert_eq!(entries[0].action, Some(crate::model::RoundSpaceAction::Plow { food_cost: 1 }));
-    assert!(matches!(entries[0].payload, crate::model::RoundSpacePayload::FieldTile));
+    assert_eq!(
+        entries[0].action,
+        Some(crate::model::RoundSpaceAction::Plow { food_cost: 1 })
+    );
+    assert!(matches!(
+        entries[0].payload,
+        crate::model::RoundSpacePayload::FieldTile
+    ));
 
     let cells = legal_a090_cells(&game.public.players[0], 1);
-    assert!(!cells.is_empty(), "stone house + food must expose a legal cell");
+    assert!(
+        !cells.is_empty(),
+        "stone house + food must expose a legal cell"
+    );
     let chosen = cells[0];
     let other_before = game.public.players[1].clone();
     resolve_cell(&mut game, 0, Some(Detail::Plow { cell: chosen }))
@@ -140,7 +149,10 @@ fn a090_wood_and_clay_houses_never_offer() {
         for round in 2..=4 {
             game.start_round()
                 .unwrap_or_else(|e| panic!("advance to round {round}: {e}"));
-            assert!(game.pending().is_none(), "{house:?} house round {round} must not offer A090");
+            assert!(
+                game.pending().is_none(),
+                "{house:?} house round {round} must not offer A090"
+            );
             assert_eq!(game.public.players[0].supply.food, 2);
             assert_eq!(game.public.players[0].fields(), 0);
             assert!(game.public.players[0].round_space_deliveries.is_empty());
@@ -169,7 +181,10 @@ fn a090_stone_house_without_legal_empty_field_offers_nothing() {
         cell.stable = false;
     }
     game.start_round().expect("advance to round 2");
-    assert!(game.pending().is_none(), "a full farm with no legal cell must not offer A090");
+    assert!(
+        game.pending().is_none(),
+        "a full farm with no legal cell must not offer A090"
+    );
     assert_eq!(game.public.players[0].supply.food, 2);
     assert!(game.public.players[0].round_space_deliveries.is_empty());
 }
@@ -203,7 +218,10 @@ fn a090_headless_default_declines_without_paying_or_plowing() {
         entry: 0,
         detail: None,
     };
-    assert_eq!(default, expected, "the optional paid plow defaults to decline");
+    assert_eq!(
+        default, expected,
+        "the optional paid plow defaults to decline"
+    );
     game.resolve_pending_and_resume(default)
         .expect("default declines cleanly");
     assert_eq!(game.public.players[0].supply.food, 2);
@@ -220,8 +238,7 @@ fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips
     game.start_round().expect("advance to round 2");
     let mut session = Session::new(game.config.clone()).expect("session");
     let mut wrapper = session.export_save().expect("session save");
-    wrapper["game"] =
-        serde_json::from_str(&game.save_json().expect("game save")).expect("json");
+    wrapper["game"] = serde_json::from_str(&game.save_json().expect("game save")).expect("json");
     session.import_save(&wrapper).expect("import");
 
     let offer = session.view()["decision"].clone();
@@ -236,7 +253,10 @@ fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips
         .map(|value| value.as_u64().expect("cell") as usize)
         .collect();
     let expected_cells = legal_a090_cells(&game.public.players[0], 1);
-    assert_eq!(cells, expected_cells, "view lists exactly the engine-legal cells");
+    assert_eq!(
+        cells, expected_cells,
+        "view lists exactly the engine-legal cells"
+    );
     assert!(!cells.is_empty());
     let decision_id = offer["decision_id"].clone();
     let before = session.export_save().expect("before");
@@ -252,7 +272,10 @@ fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips
         json!({"decision_id": decision_id}),
         json!({"decision_id": decision_id, "d091_cell": "not-a-cell"}),
     ] {
-        assert!(session.resolve_decision(&bad).is_err(), "invalid answer must be rejected: {bad}");
+        assert!(
+            session.resolve_decision(&bad).is_err(),
+            "invalid answer must be rejected: {bad}"
+        );
         assert_eq!(
             session.export_save().expect("unchanged"),
             before,
