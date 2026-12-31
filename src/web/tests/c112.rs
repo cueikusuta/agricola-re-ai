@@ -290,10 +290,7 @@ fn drive_canonical_purchase_path(session: &mut Session, strict: bool) -> Option<
         "Lessons accepts the dealt C112"
     );
     fact!(
-        session
-            .game
-            .public
-            .players[0]
+        session.game.public.players[0]
             .played_cards
             .iter()
             .any(|id| id == CARD),
