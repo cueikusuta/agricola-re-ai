@@ -1602,8 +1602,88 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             return Ok(Transition::Paused(Box::new(decision)));
         }
     }
+    if matches!(interrupt_result, Transition::Completed) && space == Space::TravelingPlayers {
+        if let Some(decision) = dispatch_a158_culinary_artist_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
 
     Ok(interrupt_result)
+}
+
+/// A158 台所の芸術家 (Culinary Artist): whenever another player uses the
+/// Traveling Players (小劇場) accumulation space, the owner may exchange
+/// 1 wheat, sheep, or vegetable for 4, 5, or 7 food (ledger card_text; BGA
+/// wiki `?p=3267`). The printed 〜できる is optional, so no decision opens
+/// unless at least one printed option is affordable for the owner.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_a158_culinary_artist_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    if space != Space::TravelingPlayers {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_culinary_artist = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::A158KitchenArtist
+                )
+            });
+            let options =
+                crate::other_player_interrupt_t3_ops::a158_affordable_choices(&players[owner]);
+            if !is_culinary_artist || options.is_empty() {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "a158_culinary_artist",
+                        "actor": actor,
+                        "space": space,
+                        "options": options,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
 }
 
 /// A156 買い付け人 (Buyer): when another player uses Reed Bank, a Quarry,

@@ -3340,6 +3340,86 @@ impl Game {
         Ok(())
     }
 
+    /// A158 台所の芸術家 (Culinary Artist): settle the owner's optional
+    /// 1 wheat / sheep / vegetable -> 4 / 5 / 7 food exchange on another
+    /// player's Traveling Players use. `{"choice": null}` declines; any key
+    /// outside the recorded affordable options or any invalid value is
+    /// refused atomically by the engine helper.
+    fn apply_a158_culinary_artist_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let choice = answer
+            .get("choice")
+            .ok_or("A158 answer must be {\"choice\": string | null}")?;
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &pending.kind
+        else {
+            return Err("A158 offer is not a custom decision".into());
+        };
+        if source_card != "A158"
+            || payload.get("type").and_then(|v| v.as_str()) != Some("a158_culinary_artist")
+        {
+            return Err("A158 offer is not a culinary artist decision".into());
+        }
+        let actor = payload
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A158 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            payload
+                .get("space")
+                .cloned()
+                .ok_or("A158 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "A158 offer names an unknown trigger space".to_string())?;
+        if space != Space::TravelingPlayers {
+            return Err("A158 triggers only on Traveling Players".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A158 triggers only when another player uses the space".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A158 acting player {actor} is not a valid player"));
+        }
+        let owner = self
+            .public
+            .players
+            .get(owner_seat)
+            .ok_or("A158 owner is not a valid player")?;
+        if !owner.played_cards.iter().any(|id| id == "A158") {
+            return Err("A158 owner no longer holds the card".into());
+        }
+        let Some(choice_key) = choice.as_str() else {
+            if choice.is_null() {
+                return Ok(());
+            }
+            return Err("A158 choice must be an option key or null".into());
+        };
+        let offered = payload
+            .get("options")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("A158 offer is missing its affordable options")?;
+        if !offered.iter().any(|option| option.as_str() == Some(choice_key)) {
+            return Err("A158 choice was not offered".into());
+        }
+        let exchange =
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::from_key(choice_key)
+                .ok_or("A158 choice was not offered")?;
+        crate::other_player_interrupt_t3_ops::a158_exchange_on_other_traveling_players(
+            &mut self.public.players[owner_seat],
+            actor,
+            owner_seat,
+            space,
+            exchange,
+        )
+    }
+
     fn apply_a156_buyer_offer(
         &mut self,
         pending: &PendingDecision,
@@ -4329,6 +4409,15 @@ impl Game {
                 Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "A158"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("a158_culinary_artist")
+                ) {
+                    return self.apply_a158_culinary_artist_offer(pending, payload);
+                }
                 if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { source_card, payload: p }

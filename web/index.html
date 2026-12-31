@@ -1707,6 +1707,17 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a156_accept:accept});
    $("actions").append(b);
   }
+ }else if(decision.type==="a158_culinary_artist"){
+  $("notice").textContent="台所の芸術家：ほかのプレイヤーの小劇場使用で、小麦/羊/野菜1つを食料4/5/7に交換できます。";
+  for(const option of decision.options){
+   const b=document.createElement("button");b.type="button";b.id="a158_"+option.choice;
+   b.textContent=option.good+"1を食料"+option.food+"に交換";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a158_choice:option.choice});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="a158Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a158_choice:null});
+  $("actions").append(decline);
  }else if(decision.type==="build_stable_before_space"){
   $("notice").textContent="木製ホエイ桶：羊市場では木材1、牛市場では無料で、使用前に厩を1つ建てられます。";
   for(const [idx,site] of decision.valid_sites.entries()){
