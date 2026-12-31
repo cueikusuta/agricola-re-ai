@@ -199,6 +199,20 @@ test("C056: normal Web construction, both payment choices, rejection and canonic
     await assertRejected(ctx, both.view, false);
   });
 
+  await t.test("another seat cannot answer the owner's pending choice", async () => {
+    const opened = await openBuild(ctx, checkpoints.both);
+    const before = await saveText(ctx);
+    const response = await ctx.page.request.post(new URL("/api/decision", BASE).href, {
+      data: {
+        decision_id: opened.view.decision.decision_id,
+        use_clay: true,
+        player: 1,
+      },
+    });
+    assert.equal(response.ok(), false, `other-seat answer must be rejected: ${await response.text()}`);
+    assert.equal(await saveText(ctx), before, "other-seat rejection changes nothing");
+  });
+
   await t.test("wood payment builds one stable and replays exactly", async () => {
     const opened = await openBuild(ctx, checkpoints.woodOnly);
     const after = await answer(ctx, false);
