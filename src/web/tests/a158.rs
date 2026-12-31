@@ -77,6 +77,8 @@ fn a158_dealt_game(owner: usize, seed: u64) -> Game {
 /// discarded clone so an unrelated card pending never breaks the script.
 fn plain_turn(game: &mut Game) {
     let seat = game.public.active_player;
+    let available = game.available_spaces();
+    let mut failures: Vec<String> = Vec::new();
     for space in [
         Space::Fishing,
         Space::DayLaborer,
@@ -84,24 +86,29 @@ fn plain_turn(game: &mut Game) {
         Space::ReedBank,
         Space::Forest,
     ] {
-        if !game.available_spaces().contains(&space) {
+        if !available.contains(&space) {
+            failures.push(format!("{space:?}: not in available_spaces"));
             continue;
         }
         let mut trial = game.clone();
-        if trial
-            .apply(Action {
-                space,
-                detail: Detail::None,
-            })
-            .is_ok()
-        {
-            *game = trial;
-            return;
+        match trial.apply(Action {
+            space,
+            detail: Detail::None,
+        }) {
+            Ok(()) => {
+                *game = trial;
+                return;
+            }
+            Err(error) => failures.push(format!("{space:?}: {error}")),
         }
     }
     panic!(
-        "no ordinary legal space for seat {seat} in round {}",
-        game.public.round
+        "no ordinary legal space for seat {seat} in round {} (available: {available:?}; \
+         used: {:?}; pending: {:?}; failures: {})",
+        game.public.round,
+        game.public.used,
+        game.pending(),
+        failures.join("; ")
     );
 }
 
