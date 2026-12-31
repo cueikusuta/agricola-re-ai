@@ -11,7 +11,15 @@ const houses = v => v.public.players.map(p => p.house);
 const rooms = p => p.farm.filter(c => c.tile === "Room").length;
 const ready = (v, space) => !v.decision && !v.harvest &&
   v.public.active_player === 0 && v.public.workers_placed[0] === 0 && v.legal.includes(space);
-const score = v => v.standings.scores[0].categories.card_bonus;
+function score(v) {
+  const score = v.standings.scores[0];
+  // E154 is a table-wide comparison. standings_with_cards keeps these
+  // points in cross_player_card_bonus (omitted at zero), not card_bonus.
+  assert.equal(score.categories.card_bonus ?? 0, 0, "E154 must not be counted twice");
+  assert.equal(Object.values(score.categories).reduce((sum, n) => sum + n, 0), score.total,
+    "the displayed total contains the cross-player award");
+  return score.categories.cross_player_card_bonus ?? 0;
+}
 const expectedBonus = v => owner(v).house === "stone" ?
   houses(v).filter(h => h === "wood" || h === "clay").length : 0;
 
