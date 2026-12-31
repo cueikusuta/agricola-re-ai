@@ -491,10 +491,7 @@ fn c154_web_final_harvest_placement_preserves_choice_and_replays() {
         let preview = work.preview(&branch.game, None).unwrap();
         assert_eq!(branch.view()["harvest"]["preview"], json!(preview));
         assert_eq!(preview.players[0].supply.wood, wood + 3);
-        assert_eq!(
-            preview.players[0].supply.food,
-            food - u32::from(confirmed)
-        );
+        assert_eq!(preview.players[0].supply.food, food - u32::from(confirmed));
         branch
             .harvest(&json!({"feeding": FeedingPlan::default()}))
             .unwrap();
