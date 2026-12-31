@@ -146,6 +146,26 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - 選択の契約テストは `tests/test_web_e2e_selection.py`（15 件）。`CI required`・既存の必須チェック・PR の paths フィルタ・main/nightly/dispatch の全件実行は変更していない。
 - 24時間計測（2026-12-30T01:19Z〜2026-12-31T01:19Z）: `web-e2e` は 547 run / 7,631 分。PR 起点は 439 run / 6,573 分・107 ブランチ。当時の PR ファイル一覧に選択器を適用すると 69 ブランチが全件（5,426 分）、38 ブランチが選択（1,141 分）、1 ブランチが判定不能（13 分）。選択ブランチは 4 shard→1 shard かつ対象テスト限定になるため、全件実行の 3 割程度（約 800 分/24時間、全体の約 10%）の削減見込み。共有 Web コードを触る修正 PR は従来どおり全件で、`src/web.rs` 等を含む PR の削減はこの変更では行わない。連続 push のキャンセル（AGRI-126）と併用すると選択対象ブランチの重複実行も減る。
 
+## Browser UI E2E のテストファイル間状態隔離（2026-12-31）
+
+`web-e2e.yml` の worker は 1 本の web サーバーを複数のテストファイルで共有する。サーバー（`src/web.rs` の `serve_on`）は 1 セッションだけを持ち、セッションはゲーム・保留中の決定・ドラフト・対戦時計をまとめて保持するため、テストファイルは実行順に依存していた。
+
+- 実際に起きた汚染: `web-view-missing-batch.test.cjs` の todo テストが残した保留中の決定（`after_worker_occupation` など）により、直後の `draft-verified.test.cjs` の `POST /api/draft/new` が `400`（「対戦の選択を完了してからドラフトを開始してください。」）で失敗した（run 52924516844・52925658097）。`scripts/e2e-schedule.cjs` の `assignWorkers` は worker 内をパス順に並べ替えて回避していたが、`--test-isolation=none` のプロセス内共有状態や worker の割り当てが変わると同じ順序になる保証はない。
+- 共有されていた状態:
+  - サーバーセッション（ゲーム状態・保留中の決定・アクティブなドラフト・対戦時計）。`/api/new` がゲーム・`pending`・`draft`・時計をまとめて作り直す唯一の入口。
+  - テストプロセス内の残留物（`--test-isolation=none` で 1 worker = 1 プロセス）: `tests/e2e/optional-choice-helpers.cjs` が持つ共有ブラウザ接続・コンテキスト・ページ、`definitionMap` のキャッシュ（implemented プールの不変データ）、`client()` ごとに `page.request.post` へ重ねるラッパー。ページの中身は各テストの `reload()` がサーバーの最新ビューを適用するため状態を持ち越さない。
+  - ファイルシステム: `artifacts/` はスクリーンショットとエラー文の書き出しのみで他のテストは読まない。ドラフトのチェックポイント保存先（`AGRICOLA_WEB_DRAFT_CHECKPOINT_DIR`）は未設定時に無効で、`draft-resume.test.cjs` は一時ディレクトリの専用サーバーを使う。`save-restore.test.cjs` も専用ポートの自前サーバーで動く。
+- 修正:
+  - `tests/e2e/support/session.cjs` を追加し、`resetSession()` が `POST /api/new`（2 人・seed 1・preset implemented）でセッションを初期化するようにした。
+  - `/api/new` を先頭で呼ばず、共有サーバーの状態に依存して始まるファイル（`draft.test.cjs`・`draft-verified.test.cjs`・`a162-shared-space.test.cjs`・`d130-room-wood-payment.test.cjs`・`returning-home-web.test.cjs`）がテスト冒頭で `resetSession()` を呼ぶようにした。それ以外のファイルは `findSeed` / `prepare()` / `#new` ボタンなど既に先頭でセッションを作り直している。
+  - `tests/e2e/session-isolation.test.cjs` を追加。保留中の決定を残したセッションで `/api/draft/new` が 400 になることと、`resetSession()` 後は成功することを固定する。
+- 規約: 新しい E2E テストファイルは、実行順に関係なく独立して動くよう、最初の状態依存操作より前にセッションを初期化する（`/api/new`、`prepare()`、`findSeed`、または `resetSession()`）。worker 内のファイル順に依存するテストを追加しない。
+- 検証（順序を変えた実行、一時ブランチで実施し、検証後にブランチ削除。PR #4595）:
+  - 共有サーバーで「保留中の決定を残すファイル → draft ファイル」の順に流す一時ワークフローを用意した。`node --test` は引数の順ではなくパス昇順でファイルを実行するため、汚染役のファイル名を `aaa-polluter.test.cjs` にして draft より前に置き、`--test-concurrency=1 --test-isolation=none` で同一サーバー・同一プロセスで実行した。
+  - before（main `94ddfbdc0`、run 52936154873）: `draft-verified.test.cjs` が `the draft/new request succeeded` で失敗し、`draft.test.cjs` も失敗（14 件中 13 件失敗）。
+  - after（本 PR HEAD、run 52936170065）: `session-isolation.test.cjs` を含む 15 件すべて成功。
+  - 通常の `web-e2e.yml`（PR HEAD）も成功。
+
 ## Browser UI E2E の shard 分割（2026-12-30）
 
 - `web-e2e.yml` の `Browser UI E2E + Full Game` は 4 ジョブの matrix shard（`Browser UI E2E + Full Game (1/4)` 〜 `(4/4)`）で実行する。`package.json` の `test:e2e:shard` は `scripts/run-web-e2e-workers.cjs` を呼び、各 shard の `tests/e2e/*.test.cjs`（round-robin に 1/4）をさらに複数 worker に分割して並列実行する。各 worker は専用ポートのゲームサーバー・専用 Playwright ブラウザサーバー・別プロセスの `node --test` を持ち、テストファイルは worker ごとに重複なく割り当てられる。

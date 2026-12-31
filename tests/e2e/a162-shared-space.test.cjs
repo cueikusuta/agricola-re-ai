@@ -2,11 +2,13 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {connectBrowser} = require("./support/browser.cjs");
+const {resetSession} = require("./support/session.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
 
 test("A162: an occupied tile stays clickable only when the server offers it", async t => {
+  await resetSession();
   const browser = await connectBrowser({
     ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
     headless: true,
