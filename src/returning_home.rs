@@ -2026,8 +2026,7 @@ pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
         pending.continuation,
         Continuation::ReturningHome(ref cont)
             if cont.stage == ReturningHomeStage::ReturningHomeStart
-    )
-        && pending.context["effect"]["op"]["op"] == "relocate_archway_worker"
+    ) && pending.context["effect"]["op"]["op"] == "relocate_archway_worker"
 }
 
 /// Frozen, engine-produced relocation inputs for a genuine B091 child.
