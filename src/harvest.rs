@@ -512,6 +512,12 @@ impl HarvestReplanContinuation {
             .map_or(&[], |plan| &plan.e112_leave_crop_fields)
     }
 
+    pub(crate) fn e058_skips_breeding(&self, player: usize) -> bool {
+        self.feeding
+            .get(player)
+            .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+    }
+
     pub(crate) fn set_spend_choice(&mut self, player: usize, card_id: &str, index: usize) {
         if let Some(plan) = self.feeding.get_mut(player) {
             plan.spend_choices.insert(card_id.to_string(), index);
@@ -1723,6 +1729,16 @@ impl Game {
         use crate::harvest_window_and_adjacency::{
             HarvestDecisionOffer, HarvestFollowUpAction, HarvestSubStage, QueuedHarvestOffer,
         };
+        // E058 skips the owner's field and breeding phases, not other
+        // seats or harvest-start/feeding/end-of-harvest offers.
+        let skips_phase = |seat: usize| {
+            matches!(
+                stage,
+                HarvestSubStage::FieldPhaseAfterFields | HarvestSubStage::BreedingPhase
+            ) && feeding
+                .get(seat)
+                .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+        };
         // Bonus exchanges are derived from the actual seated owners in
         // the appropriate window. Never accept externally queued copies.
         let is_bonus = |action: &HarvestFollowUpAction| {
@@ -1739,11 +1755,15 @@ impl Game {
         }) {
             return Err("bonus-point offers must come from played cards".into());
         }
+        due.retain(|queued| !skips_phase(queued.offer.player));
         let round = self.public.round;
         if stage == HarvestSubStage::FieldPhaseAfterFields
             || (stage == HarvestSubStage::EndOfHarvest && round == 14)
         {
             for player in &self.public.players {
+                if skips_phase(player.id) {
+                    continue;
+                }
                 for card_id in &player.played_cards {
                     let (rule, follow_up) = if stage == HarvestSubStage::FieldPhaseAfterFields {
                         (
@@ -2004,7 +2024,7 @@ impl Game {
                     // C108 居候: the owner skips this harvest entirely
                     // (field, feeding, and breeding phases), so their C124
                     // 石材輸入業者 breeding-phase buy must not open either.
-                    if player.c108_next_harvest_skip.armed {
+                    if player.c108_next_harvest_skip.armed || skips_phase(player.id) {
                         continue;
                     }
                     for card_id in &player.played_cards {
@@ -3938,7 +3958,10 @@ fn execute_harvest_spend_resources(
                     else {
                         continue;
                     };
-                    if *trigger != expected {
+                    if *trigger != expected
+                        || (plan.e058_skip_field_and_breeding
+                            && expected == crate::cards::SpendResourceTrigger::HarvestFieldPhase)
+                    {
                         continue;
                     }
                     let player = &game.public.players[player_index];
@@ -4057,7 +4080,7 @@ fn apply_a061_winnowing_fan(
     card_set: &CardSet,
 ) -> Result<()> {
     for (player, plan) in players.iter_mut().zip(plans.iter()) {
-        if !plan.a061_bake {
+        if !plan.a061_bake || plan.e058_skip_field_and_breeding {
             continue;
         }
         let Some((pay_grain, gain_food)) = a061_winnowing_fan_terms(player, card_set) else {
