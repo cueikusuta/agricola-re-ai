@@ -19442,3 +19442,191 @@ fn c124_cpu_purchase_does_not_strand_human_c071_breeding_choice() {
     let restored = Game::load_json(&session.game.save_json().unwrap()).unwrap();
     assert_eq!(restored.integrity_hash(), session.game.integrity_hash());
 }
+
+#[test]
+fn e053_pig_market_last_worker_preserves_owner_conversion_through_harvest_and_replay() {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let config = Config {
+        players: 4,
+        seed: 53,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(4, true);
+    let mut occupations = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::Occupation);
+    let mut minors = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "E053");
+    let mut hands = vec![vec!["E053".to_owned()], Vec::new(), Vec::new(), Vec::new()];
+    for (seat, hand) in hands.iter_mut().enumerate() {
+        hand.extend(occupations.by_ref().take(7).map(|card| card.id.clone()));
+        hand.extend(
+            minors
+                .by_ref()
+                .take(if seat == 0 { 6 } else { 7 })
+                .map(|card| card.id.clone()),
+        );
+    }
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
+    let plain = |space| Action {
+        space,
+        detail: Detail::None,
+    };
+    // All spaces and the supply are acquired through logged real actions.
+    // Seat 1 takes starting player, seat 0 gathers the printed wood/stone.
+    for space in [
+        Space::Forest,
+        Space::MeetingPlace,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::ResourceMarket,
+        Space::Fishing,
+        Space::Copse,
+        Space::Grove,
+    ] {
+        assert!(matches!(
+            game.apply_with_decisions(plain(space)).unwrap(),
+            Transition::Completed
+        ));
+    }
+    assert_eq!(game.public.round, 2);
+    for space in [
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::MeetingPlace,
+        Space::Hollow,
+        Space::TravelingPlayers,
+        Space::Copse,
+        Space::DayLaborer,
+    ] {
+        let action = if space == Space::MeetingPlace {
+            assert_eq!(game.public.active_player, 0);
+            Action {
+                space,
+                detail: Detail::PlayMinor {
+                    card_id: "E053".into(),
+                },
+            }
+        } else {
+            plain(space)
+        };
+        assert!(matches!(
+            game.apply_with_decisions(action).unwrap(),
+            Transition::Completed
+        ));
+    }
+    assert_eq!(game.public.round, 3);
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "E053"));
+    // Seat 1 regains starting player; E053's owner uses ordinary food actions
+    // and never acquires an animal before the target market placement.
+    for space in [
+        Space::DayLaborer,
+        Space::MeetingPlace,
+        Space::ReedBank,
+        Space::ClayPit,
+        Space::Fishing,
+        Space::Hollow,
+        Space::Grove,
+        Space::Copse,
+    ] {
+        assert!(matches!(
+            game.apply_with_decisions(plain(space)).unwrap(),
+            Transition::Completed
+        ));
+    }
+    for round in 4..=9 {
+        assert_eq!(game.public.round, round);
+        let spaces = [
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Copse,
+            Space::DayLaborer,
+            Space::Hollow,
+            Space::TravelingPlayers,
+            Space::Grove,
+            Space::Fishing,
+        ];
+        for space in spaces.into_iter().take(if round == 9 { 7 } else { 8 }) {
+            assert!(matches!(
+                game.apply_with_decisions(plain(space)).unwrap(),
+                Transition::Completed
+            ));
+        }
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.will_harvest_after_work());
+    let pile = game.public.animal_accumulations[&Space::PigMarket];
+    assert!(pile > 0);
+    assert_eq!(game.public.players[0].animal_count(Animal::Boar), 0);
+    let food = game.public.players[0].supply.food;
+    assert!(food >= 4);
+    let mut initial = Session::new(config).unwrap();
+    initial.game = game;
+    let before_save = initial.export_save().unwrap();
+
+    for count in [0, 1] {
+        let mut session = initial.clone();
+        session.import_save(&before_save).unwrap();
+        session
+            .play(&json!({
+                "space":"pig_market",
+                "detail":{"Animals":{
+                    "animal":"boar","to_pastures":[],"to_stables":[],
+                    "pet":true,"cook":0,"discard":pile - 1,"to_cards":[]
+                }}
+            }))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "boar_spear_convert");
+        assert_eq!(decision["source_card"], "E053");
+        assert_eq!(decision["max_boars"], 1);
+        let id = decision["decision_id"].as_u64().unwrap();
+        let waiting = session.view();
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"count":2}))
+            .is_err());
+        assert_eq!(session.view(), waiting);
+        session
+            .resolve_decision(&json!({"decision_id":id,"count":count}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+            panic!("the accepted or declined E053 must reach manual feeding");
+        };
+        let preview = work.preview(&session.game, None).unwrap();
+        assert_eq!(preview.players[0].supply.food, food + 4 * count);
+        assert_eq!(preview.players[0].animal_count(Animal::Boar), 1 - count);
+        session
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+            panic!("manual breeding follows feeding");
+        };
+        let fed = work.preview(&session.game, Some(feeding)).unwrap();
+        session
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(session.game.public.round, 10);
+        assert_eq!(
+            session.game.public.players[0].supply.food,
+            food + 4 * count - 4
+        );
+        assert_eq!(
+            session.game.public.players[0].animal_count(Animal::Boar),
+            1 - count
+        );
+        let save = session.export_save().unwrap();
+        let mut restored = initial.clone();
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.state_hash(), session.game.state_hash());
+        assert_eq!(restored.game.public, session.game.public);
+    }
+}
