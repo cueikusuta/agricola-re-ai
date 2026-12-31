@@ -225,15 +225,20 @@ test("D038 external Web: a full R14 game with 5 cattle floors the bonus to 2 poi
   for (let guard = 0; guard < 900 && !current.public.finished; guard++) {
     if (current.harvest) {
       const pub0 = current.public.players[0];
-      const pub1 = current.public.players[1];
       const prev0 = current.harvest.preview.players[0];
       const prev1 = current.harvest.preview.players[1];
       assert.equal(animalCount(prev0, "cattle"), 5,
         `field phase #${fieldApplications + 1} uses the pre-breeding cattle count`);
       assert.equal(prev0.supply.food - pub0.supply.food, 3,
         `field phase #${fieldApplications + 1} pays 3 food for 5 cattle again`);
-      assert.equal(prev1.supply.food - pub1.supply.food, 0,
-        `field phase #${fieldApplications + 1} gives the other seat no food`);
+      // The preview-vs-public food delta for the seat whose final worker
+      // triggered this harvest also includes that worker action's gain
+      // (e.g. accumulated Day Laborer food), so the other seat is checked
+      // by card possession and bonus instead of by food delta.
+      assert.equal(prev1.played_cards.includes("D038"), false,
+        `field phase #${fieldApplications + 1} still has no D038 in the other seat`);
+      assert.equal(current.standings.scores[1].categories.card_bonus, 0,
+        `field phase #${fieldApplications + 1} gives the other seat no D038 bonus`);
       fieldApplications++;
       current = await finishHarvest(api, current);
       continue;
