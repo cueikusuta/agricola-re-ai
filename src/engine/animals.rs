@@ -391,13 +391,8 @@ mod stable_rearrangement_tests {
                 // GrainUtilization はラウンド3の種まき、SheepMarket はラウンド5の市場、
                 // VegetableSeeds はラウンド7のアクションで使う（`revealed.len()==round`
                 // よりラウンドNのカードはラウンドNのアクション前に露出済み）。
-                let soon: Vec<RoundCard> = g
-                    .hidden_round_deck
-                    .iter()
-                    .rev()
-                    .take(7)
-                    .copied()
-                    .collect();
+                let soon: Vec<RoundCard> =
+                    g.hidden_round_deck.iter().rev().take(7).copied().collect();
                 let by_round = |card: RoundCard, limit: u8| {
                     soon.iter()
                         .position(|&c| c == card)
@@ -405,8 +400,7 @@ mod stable_rearrangement_tests {
                 };
                 by_round(RoundCard::GrainUtilization, 3)
                     && by_round(RoundCard::SheepMarket, 5)
-                    && by_round(RoundCard::VegetableSeeds, 7)
-                    .then_some(g)
+                    && by_round(RoundCard::VegetableSeeds, 7).then_some(g)
             })
             .expect("legal revealed sow and sheep market with vegetable seeds by round seven");
         let work = |g: &mut Game, seat, space, detail| {
