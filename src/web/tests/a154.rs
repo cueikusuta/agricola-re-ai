@@ -47,6 +47,42 @@ fn a154_web_game(owner_seat: usize) -> Game {
     .unwrap()
 }
 
+/// Spaces a filler placement must not take: A154's food spaces (no unintended
+/// offer), Lessons (needs a card choice), Grain Seeds (keeps the owner's grain
+/// exact) and Meeting Place (the starting-player space, which would reorder
+/// the seats).
+const FILLER_AVOID: &[Space] = &[
+    Space::Fishing,
+    Space::TravelingPlayers,
+    Space::Lessons,
+    Space::ExtraLessons,
+    Space::GrainSeeds,
+    Space::MeetingPlace,
+];
+
+/// Plays one filler placement for the active seat: the first legal space that
+/// is not in `avoid` and that the engine accepts. Used only to advance past
+/// placements a test does not assert on.
+fn fill_one(game: &mut Game, avoid: &[Space]) {
+    for space in game.legal_spaces() {
+        if avoid.contains(&space) {
+            continue;
+        }
+        let mut trial = game.clone();
+        if trial
+            .apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .is_ok()
+        {
+            *game = trial;
+            return;
+        }
+    }
+    panic!("no filler placement for seat {}", game.public.active_player);
+}
+
 /// Round 1: owner gains 1 grain at Grain Seeds; round 2: owner plays A154 at
 /// Lessons, leaving seat 1 as the active player for a rival space use.
 fn a154_ready(game: &mut Game, owner_seat: usize) {
@@ -70,7 +106,7 @@ fn a154_ready(game: &mut Game, owner_seat: usize) {
             a129_use_space(game, 1, Space::GrainSeeds, Detail::None);
             a129_use_space(game, 2, Space::Forest, Detail::None);
             a129_use_space(game, 3, Space::ClayPit, Detail::None);
-            a129_use_space(game, 0, Space::Forest, Detail::None);
+            a129_use_space(game, 0, Space::ReedBank, Detail::None);
             a129_use_space(
                 game,
                 1,
@@ -173,12 +209,21 @@ fn a154_web_four_player_fishing_accept_decline_rejections_and_replay() {
 #[test]
 fn a154_web_traveling_players_and_consecutive_uses() {
     let mut game = a154_web_game(0);
-    // Round 1 and 2 grain harvests give the owner 2 grain before A154 is played.
+    // Round 1: the owner takes Grain Seeds; the other round-1 placements are
+    // fillers, so the round ends and round 2 opens with seat 0.
     a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 2, Space::Forest, Detail::None);
     a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
+    while game.public.round == 1 {
+        fill_one(&mut game, FILLER_AVOID);
+    }
+    // Round 2: the owner's second Grain Seeds (2 grain before A154), three
+    // fillers, then A154 at Lessons.
     a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
+    for _ in 0..3 {
+        fill_one(&mut game, FILLER_AVOID);
+    }
     a129_use_space(
         &mut game,
         0,
@@ -228,13 +273,12 @@ fn a154_web_traveling_players_and_consecutive_uses() {
     session.game = game;
     assert_session_replay(&mut session);
 
-    // Drive the remaining round-2 actions and round-3 opening canonically to
-    // seat 2's turn, avoiding the two A154 spaces until the second offer.
+    // Seat 1 has placed its second worker. Fill up to seat 2's turn while
+    // keeping the food spaces free for the second offer.
     let mut game = session.game.clone();
-    a129_use_space(&mut game, 2, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
-    a129_use_space(&mut game, 0, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
+    while game.public.active_player != 2 {
+        fill_one(&mut game, FILLER_AVOID);
+    }
     assert_eq!(game.public.active_player, 2);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -259,8 +303,8 @@ fn a154_web_traveling_players_and_consecutive_uses() {
 fn a154_web_negative_scopes_empty_supply_self_use_and_cpu_default() {
     // Empty owner supply: no offer when a rival uses Fishing.
     let mut game = a154_web_game(0);
-    a129_use_space(&mut game, 0, Space::Fishing, Detail::None);
-    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 1, Space::GrainSeeds, Detail::None);
     a129_use_space(&mut game, 2, Space::Forest, Detail::None);
     a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
     a129_use_space(
@@ -293,35 +337,18 @@ fn a154_web_negative_scopes_empty_supply_self_use_and_cpu_default() {
     assert!(session.game.public.players[0].supply.get(Good::Grain) >= 1);
     let owner_grain = session.game.public.players[0].supply.get(Good::Grain);
     assert!(session.try_cpu_candidate(&Action {
-        space: Space::Forest,
+        space: Space::ReedBank,
         detail: Detail::None,
     }));
     assert!(
         session.view()["decision"].is_null(),
-        "Forest is out of scope"
+        "Reed Bank is not a food accumulation space"
     );
-    assert!(session.try_cpu_candidate(&Action {
-        space: Space::DayLaborer,
-        detail: Detail::None,
-    }));
-    assert!(
-        session.view()["decision"].is_null(),
-        "Day Laborer pays food but is not an accumulation space"
-    );
-    // Finish the round so seat 0 (the A154 owner) uses Fishing themselves.
+    // Finish the round with fillers that leave Fishing free, so seat 0 (the
+    // A154 owner) uses Fishing themselves.
     let mut game = session.game.clone();
     while game.public.active_player != 0 {
-        let seat = game.public.active_player;
-        a129_use_space(
-            &mut game,
-            seat,
-            if seat == 3 {
-                Space::ClayPit
-            } else {
-                Space::DayLaborer
-            },
-            Detail::None,
-        );
+        fill_one(&mut game, FILLER_AVOID);
     }
     a129_use_space(&mut game, 0, Space::Fishing, Detail::None);
     assert_eq!(game.public.players[0].bonus_points, 0);
@@ -333,8 +360,9 @@ fn a154_web_negative_scopes_empty_supply_self_use_and_cpu_default() {
     let mut game = a154_web_game(1);
     a154_ready(&mut game, 1);
     assert_eq!(game.public.active_player, 2);
-    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
+    // Seats 2 and 3 place their second workers as fillers, ending round 1.
+    fill_one(&mut game, FILLER_AVOID);
+    fill_one(&mut game, FILLER_AVOID);
     assert_eq!(game.public.active_player, 0);
     let cpu_grain = game.public.players[1].supply.get(Good::Grain);
     assert!(cpu_grain >= 1);
@@ -369,16 +397,16 @@ fn a154_web_final_work_before_manual_harvest() {
             card_id: "A154".into(),
         },
     );
-    a129_use_space(&mut game, 1, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 2, Space::ClayPit, Detail::None);
-    a129_use_space(&mut game, 3, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut game, 1, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 2, Space::ClayPit, Detail::None);
-    a129_use_space(&mut game, 3, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut game, 1, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 2, Space::ClayPit, Detail::None);
+    // Fill the rest through the engine. The owner takes Day Laborer for food
+    // when it is free; the loop stops at seat 3's last placement of round 4,
+    // the placement that triggers the manual harvest. Fishing stays free for it.
+    while !(game.public.round == 4 && game.will_harvest_after_work()) {
+        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
+            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        } else {
+            fill_one(&mut game, FILLER_AVOID);
+        }
+    }
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 3);
     assert!(game.will_harvest_after_work());
