@@ -1086,19 +1086,23 @@ mod tests {
                     continue;
                 }
                 if branch.public.workers_placed[owner] == 0 {
-                    branch.apply(Action {
-                        space: Space::DayLaborer,
-                        detail: Detail::None,
-                    }).unwrap();
+                    branch
+                        .apply(Action {
+                            space: Space::DayLaborer,
+                            detail: Detail::None,
+                        })
+                        .unwrap();
                 } else {
                     let pile = branch.public.animal_accumulations[&Space::PigMarket];
                     assert!(pile >= market_boars);
                     let mut plan = AnimalPlan::discard_all(Animal::Boar, pile - market_boars);
                     plan.to_stables = vec![stable; market_boars as usize];
-                    branch.apply(Action {
-                        space: Space::PigMarket,
-                        detail: Detail::Animals(plan),
-                    }).unwrap();
+                    branch
+                        .apply(Action {
+                            space: Space::PigMarket,
+                            detail: Detail::Animals(plan),
+                        })
+                        .unwrap();
                     let player = &branch.public.players[owner];
                     assert_eq!(player.animal_count(Animal::Boar), 1 + market_boars);
                     assert_eq!(player.farm[stable].stable_extra, market_boars);
