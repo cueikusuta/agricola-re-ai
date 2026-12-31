@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 // Checked-in saves keep the browser gate free of a Rust test-profile build.
 // Regenerate with AGRICOLA_C015_FIXTURE_DIR=<dir> cargo test --lib c015_write_browser_fixtures
@@ -49,7 +49,7 @@ async function play(page, amount) {
   return postFrom(page,"/api/play",()=>page.locator("#confirm").click());
 }
 test("C015: build and select the new pasture in Chromium", async t => {
-  const browser=await chromium.launch({...(chrome?{executablePath:chrome}:{channel:"chrome"}),headless:true});
+  const browser=await connectBrowser();
   t.after(()=>browser.close());
   for(const final of [false,true]) {
     await t.test(final?"final worker":"ordinary worker",async()=>{

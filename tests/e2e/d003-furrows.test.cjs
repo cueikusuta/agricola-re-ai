@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
@@ -136,7 +136,7 @@ function assertOncePassed(save) {
 
 const cropName = {grain: "小麦", vegetable: "野菜"};
 test("Issue #109: D003 Web shows only legal sow choices and passes the card once", async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
     headless: true,
   });

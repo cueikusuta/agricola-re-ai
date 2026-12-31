@@ -2,11 +2,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 function boundsInside(rect,view){return rect.x>=-2 && rect.x+rect.width <= view+2;}
 test("Issue #246: BGA-reference tabletop composition works in Chromium",async t=>{
- const browser=await chromium.launch({channel:"chrome",headless:true});
+ const browser=await connectBrowser({channel:"chrome",headless:true});
  t.after(()=>browser.close());
  for(const viewport of [{width:1280,height:800},{width:768,height:1024},{width:390,height:844}]){
   await t.test(viewport.width+"px main board, public opponent farms and navigation",async()=>{

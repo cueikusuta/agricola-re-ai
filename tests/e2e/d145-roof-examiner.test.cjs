@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, advanceUntil, apiFor, dealWithCards, finishHarvestApi, idleAction,
   openSpace, owner, playOccupationWithUi, reload, setupOccupation, state, uiPost,
@@ -17,7 +17,7 @@ test("D145 Roof Examiner: real major improvement counts 0–4 and canonical repl
   timeout: 360000,
 }, async t => {
   const chrome = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
   });
   t.after(() => browser.close());

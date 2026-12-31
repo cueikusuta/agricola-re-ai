@@ -1,12 +1,12 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
 test("D130 wood-only room decision requires explicit B145 payment and keeps decline", async t => {
     const bin = process.env.AGRICOLA_CHROME_BIN;
-    const browser = await chromium.launch(bin ? {executablePath:bin} : {channel:"chrome"});
+    const browser = await connectBrowser(bin ? {executablePath:bin} : {channel:"chrome"});
     t.after(() => browser.close());
     const page = await browser.newPage({locale:"ja-JP", viewport:{width:440,height:780}});
     await page.goto(origin);

@@ -222,3 +222,135 @@ fn e127_builds_no_room_when_categories_are_below_the_maximum() {
         "with no maxed scoring categories the card grants no room"
     );
 }
+
+#[test]
+fn e127_real_two_seat_wood_room_receipt_pays_e049_once_and_replays() {
+    use crate::cards::{card_set_for_game, CardDefinition, CardEffect, PostPlayDestination};
+
+    const OWNER_SETUP: &str = "E2E_SETUP_E127_GRAIN";
+    const OTHER_SETUP: &str = "E2E_SETUP_E127_STONE";
+    let mut set = card_set_for_game(2, true);
+    assert!(set.definition(CARD).is_some());
+    assert!(set.definition("E049").is_some());
+    for (id, gains) in [
+        (
+            OWNER_SETUP,
+            vec![(Good::Grain, 10), (Good::Vegetable, 5), (Good::Food, 30)],
+        ),
+        (OTHER_SETUP, vec![(Good::Stone, 1), (Good::Food, 10)]),
+    ] {
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: gains
+                .into_iter()
+                .map(|(good, amount)| CardEffect::OnPlayGain { good, amount })
+                .collect(),
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+    let featured = [CARD, OWNER_SETUP, OTHER_SETUP, "E049"];
+    let mut hands = vec![
+        vec![CARD.to_owned(), OWNER_SETUP.to_owned()],
+        vec![OTHER_SETUP.to_owned(), "E049".to_owned()],
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && !featured.contains(&c.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let kept = match (seat, kind) {
+                (0, CardKind::Occupation) => 2,
+                (1, CardKind::Occupation | CardKind::MinorImprovement) => 1,
+                _ => 0,
+            };
+            hand.extend(pool.by_ref().take(7 - kept).map(|c| c.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 127,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let occ = |id: &str| Detail::PlayOccupation {
+        card_id: id.to_owned(),
+    };
+    work(&mut game, 0, Space::Lessons, occ(OWNER_SETUP));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 14 });
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 13 });
+    work(&mut game, 1, Space::Lessons, occ(OTHER_SETUP));
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(
+        &mut game,
+        1,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E049".to_owned(),
+        },
+    );
+    assert!(game.public.players[1]
+        .played_cards
+        .iter()
+        .any(|id| id == "E049"));
+    assert_eq!(game.public.players[1].supply.stone, 0);
+    for (round, cell) in [(3, 12), (4, 11)] {
+        assert_eq!(game.public.round, round);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell });
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+    }
+    assert_eq!(game.public.round, 5);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 9 });
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.players[0].farm_fields(), 5);
+    assert!(game.public.players[0].supply.grain >= 8);
+    assert!(game.public.players[0].supply.vegetable >= 4);
+    let before = game.public.players[1].supply.food;
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: Space::Lessons,
+            detail: occ(CARD),
+        })
+        .unwrap()
+    else {
+        panic!("E127 should request the chosen free room");
+    };
+    assert_eq!(game.public.players[1].supply.food, before);
+    assert_eq!(room_count(&game, 0), 2);
+    let mut accept = game.clone();
+    let mut decline = game;
+    accept
+        .resolve_pending_and_resume(offer.kind.default_resolution().unwrap())
+        .unwrap();
+    decline
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .unwrap();
+    assert_eq!(accept.public.round, 6);
+    assert_eq!(decline.public.round, 6);
+    assert_eq!(room_count(&accept, 0), 3);
+    assert_eq!(room_count(&decline, 0), 2);
+    assert_eq!(accept.public.players[1].supply.food, before + 1);
+    assert_eq!(decline.public.players[1].supply.food, before);
+    for finished in [accept, decline] {
+        let restored = Game::load_json(&finished.save_json().unwrap()).unwrap();
+        assert_eq!(restored.public, finished.public);
+        assert_eq!(restored.state_hash(), finished.state_hash());
+    }
+}

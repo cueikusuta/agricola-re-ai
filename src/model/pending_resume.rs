@@ -4260,16 +4260,12 @@ impl Game {
                 }) {
                     return Err("E127 room site was not offered".into());
                 }
-                let previous = self.public.players[pending.player].clone();
+                // The common apply_pending_with_field_gains boundary compares
+                // the pre-answer farm and dispatches this receipt exactly once.
                 crate::on_play_immediate_batch_ops::apply_e127_room_at(
                     &mut self.public.players[pending.player],
                     site,
                 )?;
-                // Previously the immediate room was present before
-                // post-work room rewards were dispatched. Preserve
-                // the actual construction receipt exactly once now
-                // that the owner chooses after card play.
-                self.dispatch_room_build_rewards(pending.player, &previous)?;
                 Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {

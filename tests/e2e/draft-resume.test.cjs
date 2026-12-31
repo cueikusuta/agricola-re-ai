@@ -7,7 +7,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const binary = process.env.AGRICOLA_WEB_BINARY || "./target/debug/agricola-re-ai";
 const route = "/api/draft/checkpoint/";
@@ -79,7 +79,7 @@ test("Issue #104: a private draft survives restart without replacing or exposing
 }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "agricola-draft-resume-"));
   t.after(() => fs.rm(root, {recursive: true, force: true}));
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
     headless: true,
   });

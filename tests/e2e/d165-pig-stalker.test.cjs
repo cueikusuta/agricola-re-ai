@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, apiFor, fillPasture, finishHarvestApi, openSpace, owner,
   placeWithUi, playOccupationWithUi, reload, state, uiPost,
@@ -31,10 +31,7 @@ const sheep = p => p.pastures.filter(q => q.animal === "sheep")
 test("D165: vertical adjacency on actual 4p Web board, negatives with free housing, canonical replay", {
   timeout: 360000,
 }, async t => {
-  const browser = await chromium.launch({
-    ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
-    headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
   const errors = [];

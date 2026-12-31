@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const fixtures = JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname,"fixtures/e017-web-saves.json.gz"))));
@@ -55,9 +55,7 @@ async function workEditor(page, cultivation) {
 
 test("E017: choose one or two ordered fields; sow each with one fewer good", async t => {
   const chromeBin = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}), headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
   for (const [kind, two] of [
     ["farmland", true], ["farmland", false], ["harvest", true], ["cultivation", true],
