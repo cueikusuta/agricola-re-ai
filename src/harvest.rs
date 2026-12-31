@@ -4008,12 +4008,8 @@ mod c139_feeding_tests {
                 .is_err()
         );
         assert_eq!(players, before);
-        apply_c139_feeding_conversions(
-            &mut players,
-            &[plan.clone(), FeedingPlan::default()],
-            &set,
-        )
-        .unwrap();
+        apply_c139_feeding_conversions(&mut players, &[plan.clone(), FeedingPlan::default()], &set)
+            .unwrap();
         assert_eq!(players[0].supply.reed, 1);
         assert_eq!(players[0].supply.food, 6);
         assert_eq!(players[1], before[1]);
@@ -4027,10 +4023,12 @@ mod c139_feeding_tests {
         assert_eq!(players, after);
         players[0].c108_next_harvest_skip.armed = true;
         let skipped = players.clone();
-        assert!(
-            apply_c139_feeding_conversions(&mut players, &[plan, FeedingPlan::default()], &set)
-                .is_err()
-        );
+        assert!(apply_c139_feeding_conversions(
+            &mut players,
+            &[plan, FeedingPlan::default()],
+            &set
+        )
+        .is_err());
         assert_eq!(players, skipped);
         apply_c139_feeding_conversions(
             &mut players,
