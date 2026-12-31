@@ -293,7 +293,12 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     // and use the gap with the third worker. Every seat-0 action is still
     // counted, so the round-boundary food receipt stays exact.
     let sawGapUse = false;
+    const trace = [];
     for (let guard = 0; guard < 11 && !sawGapUse && view.public.round <= 12; guard++) {
+      trace.push(`r${view.public.round} sp=${view.public.start_player} ` +
+        `fam=${owner(view).family} ` +
+        `f=${view.public.space_occupants?.forest ?? 0}/c=${view.public.space_occupants?.clay_pit ?? 0} ` +
+        `q=${view.public.work_quota?.[0] ?? "?"} gr=${view.legal.includes("family_growth_no_room")}`);
       if (view.harvest) view = await finishHarvest(ctx.api, view);
       if (view.public.finished) break;
       assert.equal(view.decision, null);
@@ -330,11 +335,24 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
         // seat 0 holds three workers, then occupy BOTH source spaces in one
         // round -- the engine counts any occupant on Forest/Clay Pit, seat 0
         // included -- and still have the third worker for the gap itself.
-        if (view.legal.includes("family_growth_no_room") && owner(view).family < 3) {
-          usedBySeat0.add("family_growth_no_room");
-          view = await ctx.api("/api/play", {space: "family_growth_no_room", detail: "None"});
-          progress = `r${round} seat0 grows to family ${owner(view).family}`;
-          continue;
+        // The AI seats grab the growth space aggressively, so seat 0 first
+        // races for Meeting Place when it is not the start player: acting
+        // first next round guarantees the growth space is still free.
+        if (owner(view).family < 3) {
+          if (view.public.start_player !== 0 && view.legal.includes("meeting_place") &&
+              !usedBySeat0.has("meeting_place")) {
+            usedBySeat0.add("meeting_place");
+            nativeFood += view.public.accumulations.meeting_place ?? 0;
+            view = await ctx.api("/api/play", {space: "meeting_place", detail: "None"});
+            progress = `r${round} seat0 races meeting_place`;
+            continue;
+          }
+          if (view.legal.includes("family_growth_no_room")) {
+            usedBySeat0.add("family_growth_no_room");
+            view = await ctx.api("/api/play", {space: "family_growth_no_room", detail: "None"});
+            progress = `r${round} seat0 grows to family ${owner(view).family}`;
+            continue;
+          }
         }
         if (owner(view).family >= 3) {
           if (view.legal.includes("clay_pit") && !usedBySeat0.has("clay_pit")) {
@@ -394,13 +412,6 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           }
           continue;
         }
-        if (view.legal.includes("meeting_place") && !usedBySeat0.has("meeting_place")) {
-          usedBySeat0.add("meeting_place");
-          nativeFood += view.public.accumulations.meeting_place ?? 0;
-          progress = `r${round} seat0 takes meeting_place`;
-          view = await ctx.api("/api/play", {space: "meeting_place", detail: "None"});
-          continue;
-        }
         break;
       }
 
@@ -439,7 +450,8 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     assert.deepEqual(ctx.errors, []);
     process.stdout.write(`::notice title=E047 forest_clay_gap::verified via web route ${progress}\n`);
   } catch (error) {
-    annotate("forest_clay_gap", error, `${progress} | ${gameState(view)}`);
+    annotate("forest_clay_gap", error,
+      `${progress} | trace: ${trace.slice(-5).join(" | ")} | ${gameState(view)}`);
     throw error;
   }
 });
