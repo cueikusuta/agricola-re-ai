@@ -1,15 +1,21 @@
 name: Browser UI E2E + Full Game
 
-# Tiered heavy browser gate: automatically on PRs that touch web paths, post-merge
-# on main (web paths), nightly on main, and explicit workflow_dispatch. PRs that
-# do not touch web paths create no run. To re-run a PR branch manually:
+# Tiered heavy browser gate: automatically on ready-for-review PRs that touch
+# web paths, post-merge on main (web paths), nightly on main, and explicit
+# workflow_dispatch. Draft PRs skip the jobs (push while drafting creates no
+# runner work) and marking the PR ready fires `ready_for_review`, which runs
+# the browser gate for the current head. PRs that do not touch web paths create
+# no run. To run a draft or non-matching branch manually:
 #   gh workflow run web-e2e.yml --ref <branch>
 # The full-game 14-round check shares the built server and browser setup with
 # the E2E smoke check. Its inputs are covered by the web-e2e push paths below.
 on:
   # Path-filtered: GitHub creates no run at all for PRs that do not touch these
-  # paths, and this job has no label guard, so matching PRs always run.
+  # paths, and this job has no label guard, so matching PRs always run once
+  # they are not drafts. Consecutive pushes to the same PR cancel the previous
+  # run through the workflow-level concurrency group below.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'web/**'
       - 'src/web.rs'
@@ -46,6 +52,7 @@ jobs:
     # own server and shared browser because the server serves one session
     # serially. The server below serves Full Game, which stays on shard 1.
     name: Browser UI E2E + Full Game (${{ matrix.shard }}/4)
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:

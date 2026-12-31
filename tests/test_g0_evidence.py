@@ -198,6 +198,21 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertIn("  workflow_dispatch:", content)
         self.assertIn("gh workflow run web-e2e.yml --ref <branch>", content)
 
+    def test_web_e2e_skips_drafts_and_cancels_superseded_pushes(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertIn(
+            "types: [opened, synchronize, reopened, ready_for_review]", content
+        )
+        self.assertIn(
+            "if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}",
+            content,
+        )
+        self.assertIn(
+            "group: web-e2e-${{ github.event.pull_request.number || github.ref }}",
+            content,
+        )
+        self.assertIn("cancel-in-progress: true", content)
+
     def test_web_e2e_runs_post_merge_on_main_and_nightly(self):
         content = self.workflow("web-e2e.yml")
         self.assertIn("  push:\n    branches: [main]\n    paths:", content)
