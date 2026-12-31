@@ -16068,15 +16068,21 @@ impl Session {
                 return Err("現在の購入選択ではありません。".into());
             }
             let choice = if offer.card_id == "E162" {
-                let action = input.get("e162_action").and_then(Value::as_str)
+                let action = input
+                    .get("e162_action")
+                    .and_then(Value::as_str)
                     .ok_or("食料を預ける、破棄する、または辞退してください。")?;
                 if action == "decline" {
                     RoundBoundaryResolution::Decline
                 } else if matches!(action, "deposit" | "discard") {
                     let good = serde_json::from_value::<Option<Good>>(
-                        input.get("good").cloned().ok_or("資材を選んでください。")?
-                    ).map_err(|_| "資材の選択が不正です。")?;
-                    RoundBoundaryResolution::AcceptEntrepreneur { deposit: action == "deposit", good }
+                        input.get("good").cloned().ok_or("資材を選んでください。")?,
+                    )
+                    .map_err(|_| "資材の選択が不正です。")?;
+                    RoundBoundaryResolution::AcceptEntrepreneur {
+                        deposit: action == "deposit",
+                        good,
+                    }
                 } else {
                     return Err("起業家の選択が不正です。".into());
                 }

@@ -585,10 +585,15 @@ pub(crate) fn start_opening_offers(
     // existing opening decision channel. Build the choices from live state
     // when this offer reaches the front (other opening effects may spend food).
     if game.card_set.definition("E162").is_some_and(|card| {
-        card.effects.iter().any(|effect| matches!(effect,
-            crate::cards::CardEffect::StartRoundCardChoice {
-                food_move_amount: 1, food_discard_amount: 1
-            }))
+        card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::StartRoundCardChoice {
+                    food_move_amount: 1,
+                    food_discard_amount: 1
+                }
+            )
+        })
     }) {
         for player in &game.public.players {
             let Some(played_order) = player.played_cards.iter().position(|id| id == "E162") else {
@@ -848,14 +853,20 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
 }
 
 pub(crate) fn entrepreneur_food(game: &Game, seat: usize) -> u32 {
-    game.public.card_accumulations.get(&seat)
+    game.public
+        .card_accumulations
+        .get(&seat)
         .and_then(|cards| cards.get("E162"))
-        .and_then(|goods| goods.get(&Good::Food)).copied().unwrap_or(0)
+        .and_then(|goods| goods.get(&Good::Food))
+        .copied()
+        .unwrap_or(0)
 }
 
 pub(crate) fn entrepreneur_missing_goods(player: &Player) -> Vec<Good> {
     [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
-        .into_iter().filter(|good| player.supply.get(*good) == 0).collect()
+        .into_iter()
+        .filter(|good| player.supply.get(*good) == 0)
+        .collect()
 }
 
 fn resolve_entrepreneur(
@@ -864,8 +875,12 @@ fn resolve_entrepreneur(
     resolution: RoundBoundaryResolution,
 ) -> Result<(), String> {
     if !matches!(&offer.kind, RoundBoundaryOfferKind::Entrepreneur)
-        || !game.public.players.get(offer.player).is_some_and(|p|
-            p.played_cards.iter().any(|id| id == "E162")) {
+        || !game
+            .public
+            .players
+            .get(offer.player)
+            .is_some_and(|p| p.played_cards.iter().any(|id| id == "E162"))
+    {
         return Err("stale E162 round-start choice".into());
     }
     let (deposit, good) = match resolution {
@@ -883,16 +898,29 @@ fn resolve_entrepreneur(
     }
     let reserve = entrepreneur_food(game, offer.player);
     let next = if deposit {
-        if player.supply.food == 0 { return Err("E162 needs one food in supply".into()); }
+        if player.supply.food == 0 {
+            return Err("E162 needs one food in supply".into());
+        }
         reserve.checked_add(1).ok_or("E162 reserve overflow")?
     } else {
-        reserve.checked_sub(1).ok_or("E162 needs one food on the card")?
+        reserve
+            .checked_sub(1)
+            .ok_or("E162 needs one food on the card")?
     };
     let player = &mut game.public.players[offer.player];
-    if deposit { player.supply.food -= 1; }
-    if let Some(good) = good { player.supply.set(good, 1); }
-    let goods = game.public.card_accumulations.entry(offer.player).or_default()
-        .entry("E162".into()).or_default();
+    if deposit {
+        player.supply.food -= 1;
+    }
+    if let Some(good) = good {
+        player.supply.set(good, 1);
+    }
+    let goods = game
+        .public
+        .card_accumulations
+        .entry(offer.player)
+        .or_default()
+        .entry("E162".into())
+        .or_default();
     goods.insert(Good::Food, next);
     Ok(())
 }
@@ -1480,32 +1508,68 @@ mod tests {
     #[test]
     fn e162_all_goods_still_allows_food_movement_without_gain() {
         let mut game = Game::with_cards(
-            Config { players: 2, seed: 162, additional_action_space_enabled: false },
+            Config {
+                players: 2,
+                seed: 162,
+                additional_action_space_enabled: false,
+            },
             crate::cards::card_set_for_game(2, true),
-        ).unwrap();
+        )
+        .unwrap();
         game.public.players[0].played_cards.push("E162".into());
         for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
             game.public.players[0].supply.set(good, 1);
         }
         game.public.players[0].supply.food = 1;
         let offer = RoundBoundaryOffer {
-            stage: RoundBoundaryStage::BeforeRoundStart, player: 0,
-            card_id: "E162".into(), played_order: 0,
-            kind: RoundBoundaryOfferKind::Entrepreneur, optional: true,
+            stage: RoundBoundaryStage::BeforeRoundStart,
+            player: 0,
+            card_id: "E162".into(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::Entrepreneur,
+            optional: true,
         };
         let before = game.public.clone();
-        assert!(resolve_entrepreneur(&mut game, &offer,
-            RoundBoundaryResolution::AcceptEntrepreneur { deposit: true, good: Some(Good::Wood) }).is_err());
+        assert!(resolve_entrepreneur(
+            &mut game,
+            &offer,
+            RoundBoundaryResolution::AcceptEntrepreneur {
+                deposit: true,
+                good: Some(Good::Wood)
+            }
+        )
+        .is_err());
         assert_eq!(game.public, before);
-        assert!(resolve_entrepreneur(&mut game, &offer,
-            RoundBoundaryResolution::AcceptEntrepreneur { deposit: false, good: None }).is_err());
+        assert!(resolve_entrepreneur(
+            &mut game,
+            &offer,
+            RoundBoundaryResolution::AcceptEntrepreneur {
+                deposit: false,
+                good: None
+            }
+        )
+        .is_err());
         assert_eq!(game.public, before);
-        resolve_entrepreneur(&mut game, &offer,
-            RoundBoundaryResolution::AcceptEntrepreneur { deposit: true, good: None }).unwrap();
+        resolve_entrepreneur(
+            &mut game,
+            &offer,
+            RoundBoundaryResolution::AcceptEntrepreneur {
+                deposit: true,
+                good: None,
+            },
+        )
+        .unwrap();
         assert_eq!(game.public.players[0].supply.food, 0);
         assert_eq!(entrepreneur_food(&game, 0), 1);
-        resolve_entrepreneur(&mut game, &offer,
-            RoundBoundaryResolution::AcceptEntrepreneur { deposit: false, good: None }).unwrap();
+        resolve_entrepreneur(
+            &mut game,
+            &offer,
+            RoundBoundaryResolution::AcceptEntrepreneur {
+                deposit: false,
+                good: None,
+            },
+        )
+        .unwrap();
         assert_eq!(entrepreneur_food(&game, 0), 0);
         for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
             assert_eq!(game.public.players[0].supply.get(good), 1);

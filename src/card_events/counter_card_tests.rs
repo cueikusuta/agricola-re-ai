@@ -1068,7 +1068,10 @@ fn e162_dispatch_leaves_ownership_choice_to_round_opening() {
         &[],
     )
     .unwrap();
-    assert_eq!(c.players[0].supply.food, 2, "food is not forced onto the card");
+    assert_eq!(
+        c.players[0].supply.food, 2,
+        "food is not forced onto the card"
+    );
     assert_eq!(counter_of(&c, "E162", Good::Food), 0);
     assert_eq!(
         (
@@ -3251,12 +3254,22 @@ fn e162_real_saved_food_reserve_must_match_logged_replay() {
     let food = game.public.players[0].supply.food;
     assert!(food > 0);
     assert_eq!(game.public.players[0].supply.wood, 0);
-    let transition = game.apply_with_decisions(Action { space: Space::ClayPit, detail: Detail::None }).unwrap();
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
     assert!(matches!(transition, crate::pending::Transition::Paused(_)));
     assert_eq!(game.public.round, 2);
     assert_eq!(game.public.players[0].supply.food, food);
     let pending = game.pending().unwrap();
-    assert_eq!(crate::round_boundary::opening_offer(pending).unwrap().card_id, "E162");
+    assert_eq!(
+        crate::round_boundary::opening_offer(pending)
+            .unwrap()
+            .card_id,
+        "E162"
+    );
     let before = game.state_hash();
     let respond = |game: &mut Game, resolution: crate::round_boundary::RoundBoundaryResolution| {
         game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
@@ -3264,14 +3277,35 @@ fn e162_real_saved_food_reserve_must_match_logged_replay() {
         })
     };
     use crate::round_boundary::RoundBoundaryResolution as R;
-    assert!(respond(&mut game, R::AcceptEntrepreneur { deposit: false, good: Some(Good::Reed) }).is_err());
-    assert!(respond(&mut game, R::AcceptEntrepreneur { deposit: true, good: Some(Good::Food) }).is_err());
+    assert!(respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: false,
+            good: Some(Good::Reed)
+        }
+    )
+    .is_err());
+    assert!(respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: true,
+            good: Some(Good::Food)
+        }
+    )
+    .is_err());
     assert_eq!(game.state_hash(), before);
     let mut declined = game.clone();
     respond(&mut declined, R::Decline).unwrap();
     assert_eq!(declined.public.players[0].supply.food, food);
     assert_eq!(crate::round_boundary::entrepreneur_food(&declined, 0), 0);
-    respond(&mut game, R::AcceptEntrepreneur { deposit: true, good: Some(Good::Reed) }).unwrap();
+    respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: true,
+            good: Some(Good::Reed),
+        },
+    )
+    .unwrap();
     assert_eq!(game.public.players[0].supply.food, food - 1);
     assert_eq!(game.public.players[0].supply.wood, 0);
     assert_eq!(game.public.players[0].supply.reed, 1);
@@ -3303,15 +3337,36 @@ fn e162_real_saved_food_reserve_must_match_logged_replay() {
     work(&mut game, 0, Space::GrainSeeds, Detail::None);
     let food = game.public.players[0].supply.food;
     assert!(food > 0);
-    game.apply_with_decisions(Action { space: Space::ClayPit, detail: Detail::None }).unwrap();
+    game.apply_with_decisions(Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    })
+    .unwrap();
     assert_eq!(game.public.round, 3);
     assert!(game.pending().is_some());
-    assert!(respond(&mut game, R::AcceptEntrepreneur { deposit: false, good: Some(Good::Reed) }).is_err());
-    respond(&mut game, R::AcceptEntrepreneur { deposit: false, good: Some(Good::Stone) }).unwrap();
+    assert!(respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: false,
+            good: Some(Good::Reed)
+        }
+    )
+    .is_err());
+    respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: false,
+            good: Some(Good::Stone),
+        },
+    )
+    .unwrap();
     assert_eq!(game.public.players[0].supply.food, food);
     assert_eq!(game.public.players[0].supply.stone, 1);
     assert_eq!(crate::round_boundary::entrepreneur_food(&game, 0), 0);
-    assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
 }
 
 #[test]
