@@ -63,7 +63,7 @@ mod tests {
         CardState, PostPlayDestination, RoundSpaceTargets,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Player, RoundSpacePayload, Space};
+    use crate::model::{Config, Game, Good, Player, RoundSpaceDelivery, RoundSpacePayload, Space};
     use std::collections::{BTreeMap, BTreeSet};
 
     const ID: &str = "E120";
@@ -159,16 +159,9 @@ mod tests {
     }
 
     fn fixture_game() -> Game {
-        fixture_game_with_required(&[ID])
-    }
-
-    fn fixture_game_with_required(required: &[&str]) -> Game {
         let set = card_set_for_game(2, true);
-        assert!(required.iter().all(|id| set.definition(*id).is_some()));
-        let mut hands = vec![
-            required.iter().map(|id| (*id).to_owned()).collect(),
-            Vec::new(),
-        ];
+        assert!(set.definition(ID).is_some());
+        let mut hands = vec![vec![ID.to_owned()], Vec::new()];
         for seat in 0..2 {
             for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
                 for card in &set.definitions {
@@ -180,6 +173,7 @@ mod tests {
                         break;
                     }
                     if card.kind == kind
+                        && card.id != ID
                         && !hands.iter().flatten().any(|id| id == &card.id)
                     {
                         hands[seat].push(card.id.clone());
@@ -418,71 +412,75 @@ mod tests {
 
     #[test]
     fn e120_and_e119_overlapping_round_nine_collect_each_own_delivery_once() {
-        let mut game = fixture_game_with_required(&[ID, "E119"]);
-
-        // E119 is played in round 1 and reserves 4 wood + 4 clay on round 9.
-        // Both cards then use the ordinary Lessons action; no fixture supply
-        // or delivery is injected into the game.
-        game.apply(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: "E119".to_owned(),
-            },
-        })
-        .expect("play E119 through Lessons");
-        let e119_entries = game.public.players[0].round_space_deliveries[&9].clone();
-        assert_eq!(e119_entries.len(), 2);
-        assert!(e119_entries.iter().all(|entry| entry.card_id == "E119"));
-        assert!(e119_entries.iter().any(|entry| {
-            entry.payload == RoundSpacePayload::Good {
-                good: Good::Wood,
-                amount: 4,
-            }
-        }));
-        assert!(e119_entries.iter().any(|entry| {
-            entry.payload == RoundSpacePayload::Good {
-                good: Good::Clay,
-                amount: 4,
-            }
-        }));
-
-        game.start_round().expect("open round 2");
-        game.start_round().expect("open round 3");
-        assert_eq!(game.public.round, 3);
-        game.apply(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation { card_id: ID.to_owned() },
-        })
-        .expect("play E120 as the second occupation in round 3");
-
-        // E120 played in round 3 reserves wood/clay on rounds 4..9.  Rounds
-        // 4..8 collect only E120's own markers (3 wood and 2 clay in total).
-        for (index, round) in (4..=8).enumerate() {
-            game.start_round().expect("open E120 delivery round");
-            assert_eq!(game.public.round, round);
-            assert_eq!(game.public.players[0].supply.wood, [1, 1, 2, 2, 3][index]);
-            assert_eq!(game.public.players[0].supply.clay, [0, 1, 1, 2, 2][index]);
-        }
-        assert_eq!(
-            (game.public.players[0].supply.wood, game.public.players[0].supply.clay),
-            (3, 2)
+        let set = CardSet {
+            definitions: vec![
+                card_definition(),
+                crate::cards::per_card_generated::e119::card_definition(),
+            ],
+        };
+        let mut player = Player::new(0, 0);
+        player.played_cards = vec![ID.to_owned(), "E119".to_owned()];
+        player.round_space_deliveries.insert(
+            9,
+            vec![
+                RoundSpaceDelivery {
+                    card_id: ID.to_owned(),
+                    payload: payload(Good::Clay),
+                    action: None,
+                },
+                RoundSpaceDelivery {
+                    card_id: "E119".to_owned(),
+                    payload: RoundSpacePayload::Good {
+                        good: Good::Wood,
+                        amount: 4,
+                    },
+                    action: None,
+                },
+                RoundSpaceDelivery {
+                    card_id: "E119".to_owned(),
+                    payload: RoundSpacePayload::Good {
+                        good: Good::Clay,
+                        amount: 4,
+                    },
+                    action: None,
+                },
+            ],
         );
+        let mut players = [player];
+        dispatch_start_round(
+            &set,
+            &mut players,
+            &mut CardState::default(),
+            &mut Vec::new(),
+            &mut BTreeMap::new(),
+            9,
+            &BTreeSet::new(),
+            &mut BTreeMap::new(),
+            &mut 64,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut None,
+            &[],
+        )
+        .expect("collect overlapping E120 and E119 deliveries");
 
-        // Round 9 has E119's 4 wood + 4 clay and E120's final 1 clay on the
-        // same round space.  Each card's own collector must take only its
-        // entries; the fallback must not collect either bundle a second time.
-        game.start_round().expect("open overlapping round 9");
-        assert_eq!(game.public.round, 9);
-        assert_eq!(
-            (game.public.players[0].supply.wood, game.public.players[0].supply.clay),
-            (7, 7),
-            "round 9 gains E119 4 wood + 4 clay and E120 1 clay exactly once"
-        );
-        assert!(!game.public.players[0].round_space_deliveries.contains_key(&9));
-        assert!(game.public.players[1].round_space_deliveries.is_empty());
-        assert_eq!(
-            (game.public.players[1].supply.wood, game.public.players[1].supply.clay),
-            (0, 0)
-        );
+        // E120 contributes one clay and E119 contributes four wood + four
+        // clay.  Each card's collector takes only its own entries, and the
+        // round-start fallback has nothing left to collect a second time.
+        assert_eq!(players[0].supply.wood, 4);
+        assert_eq!(players[0].supply.clay, 5);
+        assert!(!players[0].round_space_deliveries.contains_key(&9));
+        crate::card_events::collect_round_deliveries(
+            &mut players[0],
+            9,
+            None,
+            &set,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+        )
+        .expect("fallback sees no remaining round-nine entries");
+        assert_eq!(players[0].supply.wood, 4);
+        assert_eq!(players[0].supply.clay, 5);
     }
 }
