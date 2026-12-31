@@ -56,12 +56,20 @@ const lessonsOf = v => v.legal.includes("lessons") ? "lessons" : "extra_lessons"
 const supplyOf = view => (view.harvest ? view.harvest.preview.players[0] : owner(view)).supply;
 
 // Surface failures as GitHub check annotations: the shard job log itself is
-// not reachable from the authoring environment, while annotations are.
-function annotate(name, error) {
+// not reachable from the authoring environment, while annotations are. The
+// selected-file run uses a single worker, so no log prefix breaks parsing.
+function annotate(name, error, context) {
   const message = String(error && error.message ? error.message : error)
     .replace(/%/g, "%25").replace(/\r/g, " ").replace(/\n/g, " ")
     .slice(0, 480);
-  process.stdout.write(`::error title=E047 ${name}::${message}\n`);
+  const state = context ? ` [${context}]` : "";
+  process.stdout.write(`::error title=E047 ${name}::${message}${state}\n`);
+}
+
+function gameState(v) {
+  if (!v || !v.public) return "no view";
+  return `round=${v.public.round} active=${v.public.active_player} ` +
+    `placed0=${v.public.workers_placed[0]} legal=[${(v.legal ?? []).slice(0, 10).join(",")}]`;
 }
 
 function e047Records(v, seat = 0) {
@@ -152,6 +160,9 @@ async function ledgerFiller(ctx, ledger, v, spaces) {
 test("E047: C162 forest_owner owner use schedules exactly 1 food for the next round (web route)", {
   timeout: 360000,
 }, async t => {
+  let ctx = null;
+  let view = null;
+  let progress = "start";
   try {
     const setup = "E2E_SETUP_E047_FO";
     const woodGrant = "E2E_SETUP_E047_FO_W3";
@@ -159,13 +170,16 @@ test("E047: C162 forest_owner owner use schedules exactly 1 food for the next ro
       [setup]: setupOccupation(setup, {wood: 1, stone: 1, food: 30}),
       [woodGrant]: setupOccupation(woodGrant, {wood: 3}),
     };
-    const ctx = await start(t, {players: 4, cardIds: [CARD, "C162", setup, woodGrant], definitions});
-    let view = await driveUntil(ctx.api, ctx.view, readyLessons, quiet);
+    ctx = await start(t, {players: 4, cardIds: [CARD, "C162", setup, woodGrant], definitions});
+    progress = `dealt seed=${ctx.seed}`;
+    view = await driveUntil(ctx.api, ctx.view, readyLessons, quiet);
     view = await playOccupation(ctx, setup, lessonsOf(view));
+    progress = "setup played";
     view = await driveUntil(ctx.api, view, v => turn(v, "meeting_place") && v.public.round <= 11, quiet);
     view = await playMinor(ctx, CARD);
     assert.ok(owner(view).played_cards.includes(CARD));
     assertMarkers(view, []);
+    progress = `E047 played r${view.public.round}`;
 
     // Card-inflow negative: an occupation played after E047 grants 3 wood
     // through its OnPlayGain effect. That wood comes from the card, not an
@@ -175,11 +189,13 @@ test("E047: C162 forest_owner owner use schedules exactly 1 food for the next ro
     view = await playOccupation(ctx, woodGrant, lessonsOf(view));
     assert.equal(owner(view).supply.wood, woodBeforeGrant + 3, "OnPlayGain wood lands");
     assertMarkers(view, []);
+    progress = `woodGrant played r${view.public.round}`;
 
     view = await driveUntil(ctx.api, view, readyLessons, quiet);
     view = await playOccupation(ctx, "C162", lessonsOf(view));
     assert.ok(owner(view).played_cards.includes("C162"));
     assertMarkers(view, []);
+    progress = `C162 played r${view.public.round}`;
 
     // The owner uses forest_owner through the real browser form: +4 wood in
     // one action must schedule exactly 1 food on the next round space. The
@@ -226,11 +242,13 @@ test("E047: C162 forest_owner owner use schedules exactly 1 food for the next ro
       ledgerObserveRound(ledger, view, "forest_owner round");
       sawOwnerUse = true;
       view = await replay(ctx, view, []);
+      progress = `forest_owner used r${round}, collected r${view.public.round}`;
     }
     assert.equal(sawOwnerUse, true, "seat 0 used forest_owner through the web route");
     assert.deepEqual(ctx.errors, []);
+    process.stdout.write(`::notice title=E047 forest_owner::verified via web route ${progress}\n`);
   } catch (error) {
-    annotate("forest_owner", error);
+    annotate("forest_owner", error, `${progress} | ${gameState(view)}`);
     throw error;
   }
 });
@@ -238,11 +256,15 @@ test("E047: C162 forest_owner owner use schedules exactly 1 food for the next ro
 test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per use (web route)", {
   timeout: 360000,
 }, async t => {
+  let ctx = null;
+  let view = null;
+  let progress = "start";
   try {
     const setup = "E2E_SETUP_E047_GAP";
     const definitions = {[setup]: setupOccupation(setup, {wood: 1, stone: 1, food: 30})};
-    const ctx = await start(t, {players: 4, cardIds: [CARD, "A162", setup], definitions});
-    let view = await driveUntil(ctx.api, ctx.view, readyLessons, quiet);
+    ctx = await start(t, {players: 4, cardIds: [CARD, "A162", setup], definitions});
+    progress = `dealt seed=${ctx.seed}`;
+    view = await driveUntil(ctx.api, ctx.view, readyLessons, quiet);
     view = await playOccupation(ctx, setup, lessonsOf(view));
     view = await driveUntil(ctx.api, view, v => turn(v, "meeting_place") && v.public.round <= 11, quiet);
     view = await playMinor(ctx, CARD);
@@ -251,6 +273,7 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     view = await driveUntil(ctx.api, view, readyLessons, quiet);
     view = await playOccupation(ctx, "A162", lessonsOf(view));
     assert.ok(owner(view).played_cards.includes("A162"));
+    progress = `A162 played r${view.public.round}`;
 
     // The gap is legal only for the A162 owner once Forest and Clay Pit are
     // both occupied this round, so seat 0 may need to open it itself. Every
@@ -283,6 +306,7 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           assert.equal(supplyOf(view).clay, beforeClay + 2, "the gap grants 2 clay");
           gains += 1;
           sawGapUse = true;
+          progress = `gap used r${view.public.round}`;
           assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
           if (!view.harvest) view = await replay(ctx, view, expectedMarkers());
           continue;
@@ -346,8 +370,9 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     }
     assert.equal(sawGapUse, true, "seat 0 used forest_clay_gap through the web route");
     assert.deepEqual(ctx.errors, []);
+    process.stdout.write(`::notice title=E047 forest_clay_gap::verified via web route ${progress}\n`);
   } catch (error) {
-    annotate("forest_clay_gap", error);
+    annotate("forest_clay_gap", error, `${progress} | ${gameState(view)}`);
     throw error;
   }
 });
