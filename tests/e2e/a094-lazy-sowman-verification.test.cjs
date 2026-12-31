@@ -179,6 +179,15 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   assert.ok(!after.public.a094_followup_stage || after.public.a094_followup_stage[0] !== 2,
     "the A094 follow-up stage is cleared");
 
+  // If the follow-up placement consumed the round's last person, finish the
+  // canonical harvest/feeding/breeding form before the save gate.
+  let finalView = after;
+  for (let guard = 0; guard < 4 && finalView.harvest; guard++) {
+    finalView = await ui.api("/api/harvest",
+      finalView.harvest.phase === "feeding" ? {feeding: feed} : {breeding: {births: []}});
+  }
+  assert.equal(finalView.harvest, null, "harvest completed before save");
+
   // Canonical save -> reload -> event replay check (import_save verifies every
   // event hash through Game::load_json).
   const saved = await ui.api("/api/save", {});
@@ -190,6 +199,6 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   const loadText = await loadResponse.text();
   assert.equal(loadResponse.ok(), true, loadText);
   const reloaded = JSON.parse(loadText);
-  assert.equal(JSON.stringify(reloaded.public), JSON.stringify(after.public),
+  assert.equal(JSON.stringify(reloaded.public), JSON.stringify(finalView.public),
     "save/reload/event replay reproduces the exact public state");
 });
