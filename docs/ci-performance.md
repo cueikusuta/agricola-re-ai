@@ -603,6 +603,15 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - 結果: before run 52946081872 → after run 52950665819（fe34039e2、4 shard すべて success）で、card-batch1-web の test duration は 20205ms → **9825ms（−51%、−10.4s）**。全テスト duration 合計は 1502.4s → 1502.3s で、他ファイルの run 間変動（B145 48s → 59s など）に埋もれた。同一 runner 上の worker 偏り（最遅 ÷ 平均）は before 1.05 / 1.06 / 1.03 / 1.04、after 1.07 / 1.04 / 1.06 / 1.02。shard 間の wall 差（after 97 / 124 / 104 / 90s）は runner 速度差が支配的。
 - 教訓: shard 間の偏りは個別シードの固定割り当てでは制御できず、実測 duration テーブルが効くのは worker 内の偏りとファイル単体の占有。duration テーブルはファイル構成の変更やページ再利用の最適化後、3 run の中央値で再生成する。card-batch1-web のように `newPage()` + `goto()` をサブテストごとに繰り返すテストはページ再利用だけで約半分になる。
 
+## 2027-01-01: duration テーブル再生成と Full Game shard の重み付け修正
+
+- 計測: main 系で完走したフル web-e2e dispatch 5 run（52969997278 / 52970005345 / 52966353845 / 52978762684 / 53047182423、すべて success、0b0dbeb82 以降の HEAD）の worker ログから `scripts/update-e2e-durations.cjs` でファイル別中央値を再生成。777 ファイル、合計 1425.7s（旧テーブルは 767 ファイル・1465.2s、新規ファイル 10 本は未計測だった）。
+- モデル（4 shard × 4 worker、Full Game 38s を shard 4、`scripts/e2e-schedule.cjs`）: 旧テーブル・旧配分は最長列 **123s**（shard 別テスト合計 379/379/379/341s）。新テーブル・旧配分は **120s**（shard 4 は worker 最大 82s + Full Game 38s）。
+- 原因: `assignShards` は Full Game の 38s を shard 全体の負荷として 1 回だけ足していたが、実際はその shard のテスト壁（合計 ÷ worker 数）に 38s が直列加算される。worker 数倍（4 倍）に見積もらないと Full Game shard にテストを割り当てすぎる。Full Game 重みを `fullGameMs × workerCount` にすると、新テーブルで最長列 **99s**（shard 別テスト 395/395/395/243s、worker 最大 99/99/99/61 + Full Game = 99s）、旧配分から −21s（−17.5%）。
+- shard 数比較（新テーブル、修正後の重み付け、Full Game 38s、worker 4）: 4 shard **99s**、3 shard **132s**、2 shard **198s**。テスト総量 ÷ worker 数 + Full Game は約 356 + 38s で shard 数によらず、shard あたりの固定費（checkout・node・フォント apt-get で実測 13〜24s を含む約 25〜30s）は 4→3 で約 30 runner 秒減るだけ。最長列 +33s と引き換えなので 4 shard を維持する。
+- 実測のばらつき: 同一 run 内でも shard 4 の 4 worker が揃って 1.6 倍遅い run（53047182423、shard 4 テスト壁 131s + Full Game 46s）があり、通常は shard 4 テスト壁 75〜86s。Full Game ステップは 34〜46s（38s は妥当な中央値）。予測の最長列は runner 速度差で上下するため、5 run 中央値のテーブルとモデル差で評価する。
+- 変更: `scripts/e2e-durations.json` を上記 5 run 中央値で更新し、`assignShards` に worker 数引数を追加して Full Game のシード負荷を `fullGameMs × workerCount` に修正。`scripts/run-web-e2e-workers.cjs` は shard 割り当て前に worker 数を渡す。回帰テスト `test_full_game_weight_scales_with_workers` を追加。
+
 ## 2026-12-31: ci-test / ci-test-unit の codegen-units を 4 / 16 に見直し（AGRI-136 以降の続き）
 
 Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレート + テストバンドル 4 本）。2026-12-31 の PR run（例: [52943976896](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52943976896)）の `[build-timings]` は wall 215.1s で、lib 139.7s、tests_bundle 4 本の合計 199.3s（lib 完了後の tail 約 55s、4 並列）、standalone 39.9s、bins 27.0s。依存キャッシュはヒット（48MB、`cache-workspace-crates: false`）で、ワークスペースクレート 1 つと各テストクレートだけが毎回コンパイルされる。
