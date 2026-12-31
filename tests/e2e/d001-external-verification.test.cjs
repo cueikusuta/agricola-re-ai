@@ -22,13 +22,11 @@ diag("module_loaded");
 // then passes to the left neighbour's hand (canonical clockwise seat
 // `(owner + 1) % players`) instead of remaining in the owner's played area.
 //
-// Recorded main-branch limitations (not masked here; tracked for follow-up
-// after shared web/engine owners land):
-// - P1/P2 gap: `src/card_events/resolve/on_play.rs` calls the auto-plow
-//   helper `pass_left_special_ops::apply_d001_zigzag_plow`, which picks the
-//   lowest-indexed valid candidate with no interactive cell picker or explicit
-//   decline choice (`D001-declined-plow` cannot be exercised until pending UI
-//   wiring is added in coordination with `src/web.rs` / `web/index.html`).
+// Recorded main-branch limitations (not masked here):
+// - The optional zigzag choice is offered as a `farmland_plow` pending
+//   decision; the owner picks one offered candidate or declines, and the
+//   card passes left only when that decision resolves. Non-worker granted
+//   plays keep the deterministic first-candidate default.
 // - P2/P3 edge case: `apply_d001_zigzag_plow_at` does not call
 //   `take_clay_from_cells` (unlike `engine::plow_at`).
 // - Spec unresolved edge case (`data/bga-card-specs/D001.json`): whether 4+
@@ -207,8 +205,32 @@ async function playD001Ui(ctx, view) {
   const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
   await ctx.page.waitForFunction(() => !busy);
-  assert.notEqual(await saveText(ctx), before, "committing D001 changed the game state");
-  return {space, view: played.view};
+  // With a payable completion the play pauses on the owner's farmland_plow
+  // decision and the save is blocked until it resolves; with none offered
+  // the play completes (and passes left) immediately.
+  if (!played.view.decision) {
+    assert.notEqual(await saveText(ctx), before, "committing D001 changed the game state");
+  }
+  return {space, view: played.view, beforeSave: before};
+}
+
+async function answerD001Decision(ctx, decision, cell) {
+  const {page} = ctx;
+  await page.waitForFunction(
+    expectedId => typeof state !== "undefined" && state?.decision?.decision_id === expectedId && !busy,
+    decision.decision_id,
+  );
+  if (cell === null) {
+    const decline = page.locator("#actions button", {hasText: "辞退する"});
+    await decline.waitFor({state: "visible"});
+    return ctx.uiPost("/api/decision", () => decline.click());
+  }
+  const button = page.locator("#actions").getByRole("button", {
+    name: `マス${cell}に畑`,
+    exact: true,
+  });
+  await button.waitFor({state: "visible"});
+  return ctx.uiPost("/api/decision", () => button.click());
 }
 
 async function assertD001Rejected(ctx, view, label) {
@@ -287,22 +309,41 @@ async function runPositiveCase(t, {players, plowOrder, expectedCandidates}) {
   assert.equal(before.farm[0].tile, "Room", "starting room 0 preserved");
   assert.equal(before.farm[5].tile, "Room", "starting room 5 preserved");
 
-  const {space, view: after} = await playD001Ui(ctx, view);
+  const {space, view: playedView, beforeSave} = await playD001Ui(ctx, view);
   assert.ok(space === "meeting_place" || space === "major_improvement");
-  assert.equal(after.harvest, null, "avoided harvest boundary so save/replay runs immediately");
+  assert.equal(playedView.harvest, null, "avoided harvest boundary so save/replay runs immediately");
+  let after = playedView;
+  if (expectedCandidates.length > 0) {
+    // The owner is offered exactly the legal zigzag completions. Pick the
+    // last one so the two-candidate case proves the choice is the owner's,
+    // not the historical lowest-index auto-plow. An unoffered cell is
+    // rejected without consuming the offer.
+    assert.equal(after.decision?.type, "farmland_plow", "D001 presents the owner's zigzag choice");
+    assert.equal(after.decision?.source_card, "D001");
+    assert.deepEqual(after.decision?.valid_sites, expectedCandidates);
+    assert.equal(after.decision?.amount, 1);
+    const invalid = await page.request.post(new URL("/api/decision", page.url()).href, {
+      data: {decision_id: after.decision.decision_id, cell: 0},
+    });
+    assert.equal(invalid.ok(), false, "an unoffered zigzag cell is rejected");
+    const stillPending = await stateView(page);
+    assert.equal(
+      stillPending.decision?.decision_id, after.decision.decision_id,
+      "the rejected cell leaves the D001 offer open",
+    );
+    const chosen = expectedCandidates[expectedCandidates.length - 1];
+    const resolved = await answerD001Decision(ctx, after.decision, chosen);
+    assert.equal(resolved.ok, true, resolved.text);
+    after = resolved.view;
+    assert.notEqual(await saveText(ctx), beforeSave, "resolving D001 changed the game state");
+  }
+  assert.equal(after.decision, null, "D001 decision is fully resolved");
   const meAfter = owner(after);
   const afterFields = fieldCells(meAfter);
   const added = afterFields.filter(cell => !beforeFields.includes(cell));
 
   assert.equal(meAfter.supply.wood, before.supply.wood - 1, "wood 1 is paid");
   assert.equal(meAfter.card_points, before.card_points, "printed points are 0");
-  if (after.decision !== null) {
-    // Do not lock `decision === null` as the product contract: once D001's
-    // optional zigzag choice/decline UI is wired, answer it here instead.
-    assert.fail(
-      `D001 now presents pending decision ${after.decision.type}; update this fixture to resolve the optional choice`,
-    );
-  }
   assert.equal(after.hand.includes("D001"), false, "D001 leaves seat 0 hand");
   assert.equal(meAfter.played_cards.includes("D001"), false, "D001 does not stay in played area");
   assert.equal(meAfter.farm[0].tile, "Room", "starting room 0 unchanged");
@@ -475,8 +516,54 @@ test("D001 negative: L-shape [1,2,7] with 0 wood rejected", {
   diag("NEG_no_wood_pass");
 });
 
-test("D001 optional decision: owner can choose a candidate cell or decline plowing", {
-  todo: "D001 の OnPlayPlowZigzagField は現状 apply_d001_zigzag_plow で最小インデックス候補を自動耕作しており、任意辞退 (D001-declined-plow) と 2 候補時のマス選択 UI が未配線のため未実証",
-}, () => {
-  assert.fail("requires interactive D001 pending choice UI");
+test("D001 optional decision: owner can decline the zigzag plow", {
+  timeout: 180000,
+}, async t => {
+  diag("DECLINE_start");
+  // 3 players so the left-pass recipient (seat 1) is distinguishable from
+  // the right neighbour (seat 2).
+  const ctx = await start(t, {players: 3, cardIds: ["D001"], definitions: {}});
+  const {api, errors, page} = ctx;
+  let view = await driveUntil(
+    api, ctx.view, setupDone([1, 2, 7], {needWood: true}),
+    chooseSetupAction([1, 2, 7], {needWood: true}), 200,
+  );
+  const before = owner(view);
+  assert.deepEqual(fieldCells(before), [1, 2, 7]);
+
+  const {view: playedView} = await playD001Ui(ctx, view);
+  assert.equal(playedView.decision?.type, "farmland_plow");
+  assert.equal(playedView.decision?.source_card, "D001");
+  assert.deepEqual(playedView.decision?.valid_sites, [8]);
+
+  // An unoffered cell is rejected and the offer stays open.
+  const invalid = await page.request.post(new URL("/api/decision", page.url()).href, {
+    data: {decision_id: playedView.decision.decision_id, cell: 0},
+  });
+  assert.equal(invalid.ok(), false, "an unoffered zigzag cell is rejected");
+  assert.equal(
+    (await stateView(page)).decision?.decision_id,
+    playedView.decision.decision_id,
+    "the rejected cell leaves the D001 offer open",
+  );
+
+  const resolved = await answerD001Decision(ctx, playedView.decision, null);
+  assert.equal(resolved.ok, true, resolved.text);
+  const after = resolved.view;
+  assert.equal(after.decision, null);
+  const meAfter = owner(after);
+  assert.deepEqual(fieldCells(meAfter), [1, 2, 7], "declining plows no field");
+  assert.equal(meAfter.supply.wood, before.supply.wood - 1, "only the printed wood cost is paid");
+  assert.equal(after.hand.includes("D001"), false, "D001 leaves seat 0 hand");
+  assert.equal(meAfter.played_cards.includes("D001"), false, "D001 does not stay in played area");
+
+  const save = await assertSaveLoadReplay(ctx, after);
+  assert.equal(save.game.cards.hands[1].includes("D001"), true, "declined D001 still passes left");
+  assert.equal(save.game.cards.hands[2].includes("D001"), false, "D001 does not pass right");
+  assert.equal(
+    save.game.public.players.some(p => p.played_cards.includes("D001")), false,
+    "D001 never remains in any played area",
+  );
+  assert.deepEqual(errors, []);
+  diag("DECLINE_pass");
 });

@@ -1106,7 +1106,7 @@ impl HarvestWork {
                             || matches!(
                                 &p.kind,
                                 PendingKind::PlowFields { source_card, .. }
-                                    if matches!(source_card.as_str(), "A091" | "B091" | "D090" | "E019")
+                                    if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019")
                             )
                             || a137_take_other_accumulation_offer(p, p.id).is_some()
                             || a147_animal_purchase_offer(&projected, p.id).is_some()
@@ -2137,7 +2137,7 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| {
         a096_entry(p).is_some()
             || p.is_a092_adopt_newborn_offer()
-            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D090" | "E019"))
+            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019"))
             || matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if matches!(source_card.as_str(), "A086" | "E022"))
             || matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108")
     }) {
@@ -5305,7 +5305,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091" | "D090" | "E019") {
+        if matches!(
+            source_card.as_str(),
+            "A091" | "B091" | "D001" | "D090" | "E019"
+        ) {
             return Some(json!({
                 "type": "farmland_plow",
                 "player": 0,
@@ -5548,7 +5551,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091" | "D090" | "E019") {
+        if matches!(
+            source_card.as_str(),
+            "A091" | "B091" | "D001" | "D090" | "E019"
+        ) {
             return Some(json!({
                 "type": "farmland_plow",
                 "decision_id": id,
@@ -7350,7 +7356,7 @@ fn finish_web_followups_with_breeding_choice(
                 && matches!(
                     &pending.kind,
                     PendingKind::PlowFields { source_card, .. }
-                        if matches!(source_card.as_str(), "A091" | "B091" | "D090" | "E019")
+                        if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019")
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
             || (pending.player == 0
@@ -10014,7 +10020,7 @@ impl Session {
                     // archway_b091_plow view below; this arm serves the
                     // ordinary (non-Archway) optional-plow choices.
                     && !crate::returning_home::is_archway_b091_child(pending)
-                    && matches!(source_card.as_str(), "A091" | "B091" | "D020" | "D090" | "E019") =>
+                    && matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019") =>
                 {
                     json!({
                         "type": "farmland_plow",
@@ -12540,7 +12546,7 @@ impl Session {
             p.player == 0
                 && (a096_entry(p).is_some()
                     || p.is_a092_adopt_newborn_offer()
-                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D090" | "E019")))
+                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019")))
         }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -16281,7 +16287,7 @@ impl Session {
             return Err("the pending decision does not belong to the human player".into());
         }
         if matches!(&pending.kind, PendingKind::PlowFields { source_card, .. }
-            if matches!(source_card.as_str(), "A091" | "B091" | "D020" | "D090" | "E019"))
+            if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019"))
         {
             check_construction_id(input, pending.id)?;
             let PendingKind::PlowFields {

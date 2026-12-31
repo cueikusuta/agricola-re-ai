@@ -851,6 +851,112 @@ pub(crate) fn finish_furrows(
     .map_err(|err| err.to_string())
 }
 
+pub(crate) fn is_d001(card: &CardDefinition) -> bool {
+    card.id == "D001"
+        && card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayPlowZigzagField))
+        && (card.post_play == PostPlayDestination::LeftNeighborHand
+            || card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)))
+}
+
+/// The worker spaces whose ordinary minor-improvement play can pause to ask
+/// the D001 owner which zigzag completion (if any) to plow. Granted plays on
+/// other spaces keep the historical deterministic auto-plow in the resolver.
+pub(crate) fn d001_work_space(space: Option<crate::model::Space>) -> bool {
+    matches!(
+        space,
+        Some(
+            crate::model::Space::MeetingPlace
+                | crate::model::Space::MajorImprovement
+                | crate::model::Space::FamilyGrowthWithRoom
+                | crate::model::Space::ModestFamilyGrowth
+        )
+    )
+}
+
+/// D001 can defer pass-left only when a payable zigzag completion exists.
+/// The payable check mirrors the previous immediate resolver: with C037 in
+/// play an unaffordable completion was skipped and the card passed left, so
+/// no (unpayable) choice is offered in that case.
+pub(crate) fn can_defer_d001(card: &CardDefinition, player: &Player) -> bool {
+    is_d001(card)
+        && !crate::pass_left_special_ops::zigzag_plow_candidates(player).is_empty()
+        && player.supply.food >= player.field_tile_food_cost_per_tile
+}
+
+pub(crate) fn is_d001_pending(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+    player: usize,
+) -> bool {
+    let Some(owner) = game.public.players.get(player) else {
+        return false;
+    };
+    pending.player == player
+        && game.public.active_player == player
+        && matches!(
+            &pending.kind,
+            PendingKind::PlowFields {
+                source_card,
+                valid_sites,
+                amount,
+                trigger_space,
+                once_per_game,
+                cost,
+            } if source_card == "D001"
+                && *amount == 1
+                && !*once_per_game
+                && cost.is_none()
+                && d001_work_space(Some(*trigger_space))
+                && *valid_sites
+                    == crate::pass_left_special_ops::zigzag_plow_candidates(owner)
+        )
+        && matches!(
+            &pending.continuation,
+            Continuation::PostWork {
+                player: pause_player,
+                resume,
+                ..
+            } if *pause_player == player && resume.step == ChainStep::AfterCardPlay
+        )
+        && owner.played_cards.iter().any(|id| id == "D001")
+        && game.card_set.definition("D001").is_some_and(is_d001)
+}
+
+/// Plow the owner's chosen D001 completion (if any), then pass the card left.
+pub(crate) fn finish_d001(
+    game: &mut Game,
+    player: usize,
+    site: Option<usize>,
+) -> Result<(), String> {
+    if let Some(site) = site {
+        crate::pass_left_special_ops::apply_d001_zigzag_plow_at(
+            &mut game.public.players[player],
+            site,
+        )?;
+    }
+    let mut ctx = CardMoveCtx {
+        cards: &mut game.cards,
+        players: &mut game.public.players,
+        improvement_market: &mut game.public.improvement_market,
+    };
+    crate::post_play_destination::resolve_post_play_destination(
+        &mut ctx,
+        &game.card_set,
+        player,
+        "D001",
+        game.public.round,
+        None,
+    )
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
 fn furrows_pending_options<'a>(
     game: &'a Game,
     player: usize,
