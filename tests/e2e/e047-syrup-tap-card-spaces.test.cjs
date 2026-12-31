@@ -284,10 +284,13 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
     assert.ok(owner(view).played_cards.includes("A162"));
     progress = `A162 played r${view.public.round}`;
 
-    // The gap is legal only for the A162 owner once Forest and Clay Pit are
-    // both occupied this round, so seat 0 may need to open it itself. Every
-    // seat-0 action on a trigger space is counted, so the round-boundary food
-    // receipt is exact regardless of how the AI interleaves.
+    // The gap is legal for the A162 owner as soon as Forest and Clay Pit both
+    // hold occupants this round. With only two workers, seat 0 occupying the
+    // two source spaces itself is exactly what starves the gap of a worker
+    // (both sources count as occupied, so the gap opens, but no worker
+    // remains to use it). Seat 0 therefore parks on food-yielding spaces and
+    // leaves Forest/Clay Pit to the AI seats; every seat-0 action is still
+    // counted, so the round-boundary food receipt stays exact.
     let sawGapUse = false;
     for (let guard = 0; guard < 11 && !sawGapUse && view.public.round <= 12; guard++) {
       if (view.harvest) view = await finishHarvest(ctx.api, view);
@@ -322,39 +325,50 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           }
           continue;
         }
-        const opener = ["forest", "clay_pit"].find(s =>
-          view.legal.includes(s) && !usedBySeat0.has(s) && (view.public.accumulations[s] ?? 0) >= 1);
-        if (opener && !usedBySeat0.has("forest_clay_gap")) {
-          const beforeWood = supplyOf(view).wood;
-          const beforeClay = supplyOf(view).clay;
-          const pile = view.public.accumulations[opener] ?? 0;
-          usedBySeat0.add(opener);
-          view = await useSpaceUi(ctx, opener);
-          if (opener === "forest") {
-            assert.equal(supplyOf(view).wood, beforeWood + pile, "forest grants the accumulated wood");
-            gains += 1;
-            if (view.public.round === round) {
-              assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
-            }
-          } else {
-            assert.equal(supplyOf(view).clay, beforeClay + pile, "clay pit grants the accumulated clay");
-          }
+        // Wait strategy: food-yielding spaces first (tracked as nativeFood),
+        // then neutral accumulating spaces, then copse/grove (counted trigger
+        // uses), then Meeting Place. Forest and Clay Pit are never taken by
+        // seat 0 while the gap is still unused, so the AI seats occupy them
+        // and the gap opens for seat 0's remaining worker.
+        const wait = ["fishing", "traveling_players", "day_laborer"]
+          .find(s => view.legal.includes(s) && !usedBySeat0.has(s));
+        if (wait) {
+          usedBySeat0.add(wait);
+          nativeFood += wait === "day_laborer"
+            ? 2
+            : (view.public.accumulations[wait] ?? 0);
+          progress = `r${round} seat0 waits on ${wait}`;
+          view = await ctx.api("/api/play", {space: wait, detail: "None"});
           continue;
         }
-        const action = quiet(view) ?? countedTriggerFallback(view, usedBySeat0);
-        if (!action) break;
-        if (TRIGGER_SPACES.includes(action[0])) {
-          usedBySeat0.add(action[0]);
-          view = await useSpaceUi(ctx, action[0]);
+        const park = ["reed_bank", "hollow", "grain_seeds", "western_quarry",
+          "eastern_quarry", "vegetable_seeds"]
+          .find(s => view.legal.includes(s) && !usedBySeat0.has(s));
+        if (park) {
+          usedBySeat0.add(park);
+          progress = `r${round} seat0 parks on ${park}`;
+          view = await ctx.api("/api/play", {space: park, detail: "None"});
+          continue;
+        }
+        const last = countedTriggerFallback(view, usedBySeat0, ["copse", "grove"]);
+        if (last) {
+          usedBySeat0.add(last[0]);
           gains += 1;
+          progress = `r${round} seat0 fills ${last[0]}`;
+          view = await useSpaceUi(ctx, last[0]);
           if (view.public.round === round) {
             assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
           }
-        } else {
-          if (action[0] === "day_laborer") nativeFood += 2;
-          else if (foodNonWood.includes(action[0])) nativeFood += view.public.accumulations[action[0]] ?? 0;
-          view = await ctx.api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+          continue;
         }
+        if (view.legal.includes("meeting_place") && !usedBySeat0.has("meeting_place")) {
+          usedBySeat0.add("meeting_place");
+          nativeFood += view.public.accumulations.meeting_place ?? 0;
+          progress = `r${round} seat0 takes meeting_place`;
+          view = await ctx.api("/api/play", {space: "meeting_place", detail: "None"});
+          continue;
+        }
+        break;
       }
 
       if (view.public.round === round) {
