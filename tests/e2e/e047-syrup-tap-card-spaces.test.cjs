@@ -148,8 +148,13 @@ async function ledgerFiller(ctx, ledger, v, spaces) {
     ledger.usedBySeat0.add(action[0]);
     ledger.gains += 1;
     const view = await useSpaceUi(ctx, action[0]);
-    assertMarkers(view.harvest ? {public: view.harvest.preview} : view,
-      Array(ledger.gains).fill(ledger.round + 1));
+    if (view.public.round === ledger.round) {
+      // A response that already crossed the (harvest-less) round boundary
+      // consumed the scheduled food; the boundary observation below asserts
+      // the exact receipt instead.
+      assertMarkers(view.harvest ? {public: view.harvest.preview} : view,
+        Array(ledger.gains).fill(ledger.round + 1));
+    }
     return view;
   }
   if (action[0] === "day_laborer") ledger.nativeFood += 2;
@@ -227,9 +232,13 @@ test("E047: C162 forest_owner owner use schedules exactly 1 food for the next ro
       ledger.gains += 1;
       view = await useSpaceUi(ctx, "forest_owner");
       assert.equal(supplyOf(view).wood, woodBefore + 4, "the C162 owner gains 4 wood");
-      const expected = Array(ledger.gains).fill(round + 1);
-      assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expected);
-      if (!view.harvest) view = await replay(ctx, view, expected);
+      if (view.public.round === round) {
+        // Same boundary rule: only assert the scheduled marker while the
+        // response is still inside the trigger round.
+        const expected = Array(ledger.gains).fill(round + 1);
+        assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expected);
+        if (!view.harvest) view = await replay(ctx, view, expected);
+      }
       while (view.public.round === round && !view.public.finished) {
         if (view.harvest) {
           ledger.sawHarvest = true;
@@ -307,8 +316,10 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           gains += 1;
           sawGapUse = true;
           progress = `gap used r${view.public.round}`;
-          assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
-          if (!view.harvest) view = await replay(ctx, view, expectedMarkers());
+          if (view.public.round === round) {
+            assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
+            if (!view.harvest) view = await replay(ctx, view, expectedMarkers());
+          }
           continue;
         }
         const opener = ["forest", "clay_pit"].find(s =>
@@ -322,7 +333,9 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           if (opener === "forest") {
             assert.equal(supplyOf(view).wood, beforeWood + pile, "forest grants the accumulated wood");
             gains += 1;
-            assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
+            if (view.public.round === round) {
+              assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
+            }
           } else {
             assert.equal(supplyOf(view).clay, beforeClay + pile, "clay pit grants the accumulated clay");
           }
@@ -334,7 +347,9 @@ test("E047: A162 forest_clay_gap grants 3 wood but schedules exactly 1 food per 
           usedBySeat0.add(action[0]);
           view = await useSpaceUi(ctx, action[0]);
           gains += 1;
-          assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
+          if (view.public.round === round) {
+            assertMarkers(view.harvest ? {public: view.harvest.preview} : view, expectedMarkers());
+          }
         } else {
           if (action[0] === "day_laborer") nativeFood += 2;
           else if (foodNonWood.includes(action[0])) nativeFood += view.public.accumulations[action[0]] ?? 0;
