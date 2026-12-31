@@ -2744,7 +2744,7 @@ if(decision.type==="sow_one_field"){
  }else if(decision.type==="c022_first_person"){
   $("notice").textContent="籠椅子：最初に配置した人物をこのカードへ移しますか？";
   for(const confirmed of [true,false]){
-   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"移す":"辞退する";
+   const b=document.createElement("button");b.type="button";b.id=confirmed?"c022Accept":"c022Decline";b.textContent=confirmed?"移す":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
