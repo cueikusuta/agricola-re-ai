@@ -64,11 +64,38 @@ async function openBrowser(t, {deferLoad = false} = {}) {
   return {browser, page, errors};
 }
 
+// Every endpoint that returns the authoritative game view. Other responses
+// (a save payload, an error) never carry a view the UI could render.
+const VIEW_PATHS = new Set([
+  "/api/new", "/api/play", "/api/free", "/api/harvest", "/api/decision",
+  "/api/load", "/api/action_details/commit",
+]);
+
+// Replace a full page reload with the app's own state application + render,
+// using the view the server just returned for this exact state. The page
+// script is not re-fetched or re-executed; the editor and selection state are
+// reset like a fresh load. Callers still observe the rendered UI.
+async function applyView(page, view) {
+  await page.evaluate(next => {
+    const editor = document.querySelector("#editor");
+    if (editor && editor.open) editor.close();
+    state = next;
+    busy = false;
+    selectedSpace = null;
+    mode = null;
+    actionPage = 0;
+    render();
+  }, view);
+  await page.waitForFunction(() => !!state && !busy);
+}
+
 function client(page) {
   let dirty = true;
+  let lastView = null;
   const postRequest = page.request.post.bind(page.request);
   page.request.post = (...args) => {
     dirty = true;
+    lastView = null;
     return postRequest(...args);
   };
   async function api(path, data) {
@@ -76,7 +103,9 @@ function client(page) {
     const text = await response.text();
     assert.equal(response.ok(), true, `${path}: ${text}`);
     dirty = true;
-    return JSON.parse(text);
+    const view = JSON.parse(text);
+    lastView = VIEW_PATHS.has(path) ? view : null;
+    return view;
   }
   async function uiPost(path, act) {
     const [response] = await Promise.all([
@@ -84,11 +113,15 @@ function client(page) {
       act(),
     ]);
     const text = await response.text();
+    const view = response.ok() ? JSON.parse(text) : null;
     if (response.ok()) {
       await page.waitForFunction(() => typeof busy === "undefined" || !busy).catch(() => {});
       dirty = false;
+      lastView = VIEW_PATHS.has(path) ? view : null;
+    } else {
+      lastView = null;
     }
-    return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};
+    return {ok: response.ok(), status: response.status(), text, view};
   }
   async function openSpace(space) {
     const tile = page.locator(`#actions button[data-space="${space}"]`);
@@ -103,8 +136,10 @@ function client(page) {
   async function reload() {
     if (page.url() === "about:blank") {
       await page.goto(base);
+      lastView = null;
     } else if (dirty) {
-      await page.reload();
+      if (lastView) await applyView(page, lastView);
+      else await page.reload();
     } else {
       return;
     }
@@ -129,14 +164,22 @@ function makeSet(extras, players) {
   return {definitions};
 }
 
+// The implemented pool for a player count never changes during a run, so each
+// worker process fetches it once instead of once per test.
+const definitionMaps = new Map();
+
 async function definitionMap(page, players = 4) {
+  const key = String(players);
+  if (definitionMaps.has(key)) return definitionMaps.get(key);
   const response = await page.request.post(new URL("/api/new", base).href, {
     data: {players, seed: 1, budget: 1, preset: "implemented"},
   });
   const text = await response.text();
   assert.equal(response.ok(), true, text);
   const defs = JSON.parse(text).card_definitions;
-  return Object.fromEntries(defs.map(card => [card.id, card]));
+  const map = Object.fromEntries(defs.map(card => [card.id, card]));
+  definitionMaps.set(key, map);
+  return map;
 }
 
 async function findSeed(api, players, cardSet, wanted) {
@@ -158,5 +201,6 @@ async function finishHarvest(api, view) {
 }
 
 module.exports = {
-  base, feed, openBrowser, client, filler, makeSet, definitionMap, findSeed, finishHarvest,
+  base, feed, openBrowser, client, applyView, VIEW_PATHS,
+  filler, makeSet, definitionMap, findSeed, finishHarvest,
 };

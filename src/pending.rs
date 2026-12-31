@@ -2669,6 +2669,21 @@ impl PendingKind {
                     }),
                 })
             }
+            // The free on-play room used to be built automatically. Preserve
+            // deterministic headless play while interactive play may decline
+            // or choose any legal site.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E127"
+                && payload["type"] == "after_worker_optional"
+                && payload["action"] == "optional_free_room" =>
+            {
+                let site = payload["room_sites"].as_array()?.first()?.as_u64()?;
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed": true, "room_site": site}),
+                })
+            }
             // replay.rs compares PostWorkStamp::Default resolutions exactly.
             // Both purchase protocols must retain the historical confirmed=false decline.
             // Decline by protocol. C126 requires an explicit policy or player choice.

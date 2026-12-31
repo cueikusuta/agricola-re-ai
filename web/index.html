@@ -2261,6 +2261,17 @@ if(decision.type==="sow_one_field"){
    const d=document.createElement("button");d.type="button";d.id="d103Decline";d.textContent="辞退する";
    d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
    $("actions").append(d);
+  }else if(decision.source_card==="E127"&&decision.action==="optional_free_room"){
+   $("notice").textContent="勤勉な農夫：無料の部屋1つを建設する場所を選ぶか、辞退してください。";
+   for(const site of decision.room_sites??[]){
+    const b=document.createElement("button");b.type="button";b.id="e127Room_"+site;
+    b.textContent="マス "+site+" に無料の部屋を建設";
+    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,room_site:site});
+    $("actions").append(b);
+   }
+   const d=document.createElement("button");d.type="button";d.id="e127Decline";d.textContent="辞退する";
+   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
+   $("actions").append(d);
   }else{
   const cost=discard?"手札1枚":(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
   if(decision.action==="optional_stone_per_room"){
