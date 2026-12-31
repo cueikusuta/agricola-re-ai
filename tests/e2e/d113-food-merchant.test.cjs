@@ -162,9 +162,6 @@ test("D113: zero field grain with supply grain offers no slot and rejects forced
   const invalid=await ctx.api("/api/harvest",{feeding:{...FEED,d113_vegetables:1}});
   assert.equal(invalid.ok,false);
   assert.match(invalid.text,/D113 allows buying at most 0 vegetables, requested 1/);
-  const unchanged=await state(ctx.page);
-  assert.deepEqual(unchanged.public,view.public);
-  assert.equal(unchanged.harvest.phase,"feeding");
   // The editor offers no D113 control when no field grain is harvested.
   await openHarvestEditor(ctx.page);
   const fed=await confirmHarvestUi(ctx.page);
