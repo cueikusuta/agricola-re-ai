@@ -587,6 +587,15 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - マージ後の実測（run 52972828555、13:26:08Z、4 shard すべて success）: D002 **13,444.98ms**、D003 **11,390.57ms**。変更前の `scripts/e2e-durations.json` 中央値は D002 14,960ms、D003 16,627ms で、D003 の約 −31%、D002 の −10% が再現した。
 - 教訓: 同一ファイル内で複数サブテストがページを作り直す E2E は、ページ共有と `load()` による状態適用だけで数割短くなる。残りのページ生成も `tests/e2e` 内で同じ形に直せる。
 
+## 2027-01-01: 残りのサブテスト別ページ生成を共有ページへ（#4667）
+
+- サブテストごとに `browser.newPage()` + `page.goto()` を繰り返していた残りのファイルを D002/D003 と同じ形にした: `e017-skimmer-plow`（5 サブテスト）、`a017-reclamation-plow`（5 サブテスト）、`d099-final-harvest`（`cpuLastSave` と 3 サブテスト）。`web-view-missing-batch` はテストごとにブラウザ接続を張り直し、実装済みカード定義マップも毎回取得していたため、1 ページ共有とプロセス内キャッシュにまとめた。アサーション・操作・フィクスチャ・検証内容は不変。
+- 実測（full dispatch 4 shard、before run 53051860240 = main `6c126f6bc` → after run 53052455864 = PR head `10a380d77`、どちらも success）:
+  - e017-skimmer-plow 9,125.6ms → **5,451.3ms（−40%）**、a017-reclamation-plow 12,230.3ms → **6,465.9ms（−47%）**、d099-final-harvest 10,768.9ms → 12,137.1ms（別の selected run 53051857850 では 8,416ms。run 間変動の範囲）、web-view-missing-batch 16,287.6ms → **15,011.6ms（−8%）**。
+  - 全テスト duration 合計 1667.6s → 1418.8s、16 worker の壁時間合計は最大 132.5s → 107.0s、最長 shard の worker pool wall 140.5s → 107.9s（いずれも runner 速度差を含む）。
+- `scripts/e2e-durations.json` の上記 4 ファイルの値を after run の実測値に更新した（他ファイルは従来の 3 run 中央値のまま）。
+- 教訓: ページ生成を毎回やり直すのは `goto` 1 回あたり約 0.6s の実費。API 側の状態変更だけで済むテストでも、ブラウザ接続とカード定義取得はファイル単位で共有できる。
+
 ## 2026-12-31: duration テーブル更新と card-batch1-web のページ再利用（#4609）
 
 - 計測: 最新 main（6b9c84d10）のフル web-e2e dispatch run 52946081872 / 52947747827 / 52949241512（いずれも success）の worker ログから `node scripts/update-e2e-durations.cjs` 相当でファイル別 duration の中央値を再生成（764 → 767 ファイル、合計 1576.7s → 1475.6s）。テーブル更新のモデル予測（4 shard × 4 worker、Full Game 38s on shard 4）: 最長列 129.8s → **122.8s（−5.4%）**、worker 最大負荷 101.4s → **94.2s**、shard 別テスト合計 405/405/404/366s → 377/377/376/339s。

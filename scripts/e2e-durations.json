@@ -18,7 +18,7 @@
     "tests/e2e/a012-drinking-trough.test.cjs": 429,
     "tests/e2e/a014-carpenters-hammer.test.cjs": 770,
     "tests/e2e/a016-fence-payment.test.cjs": 30507,
-    "tests/e2e/a017-reclamation-plow.test.cjs": 9492,
+     "tests/e2e/a017-reclamation-plow.test.cjs": 6466,
     "tests/e2e/a018-wheel-plow.test.cjs": 2094,
     "tests/e2e/a019-handplow.test.cjs": 3509,
     "tests/e2e/a020-double-turn-plow-almanac.test.cjs": 16537,
@@ -559,7 +559,7 @@
     "tests/e2e/d095-site-manager.test.cjs": 4602,
     "tests/e2e/d096-furnisher.test.cjs": 1073,
     "tests/e2e/d098-transactor.test.cjs": 1588,
-    "tests/e2e/d099-final-harvest.test.cjs": 15688,
+     "tests/e2e/d099-final-harvest.test.cjs": 12137,
     "tests/e2e/d100-lord-of-the-manor.test.cjs": 2170,
     "tests/e2e/d101-sugar-baker.test.cjs": 2739,
     "tests/e2e/d103-canal-boatman.test.cjs": 478,
@@ -637,7 +637,7 @@
     "tests/e2e/e011-petting-zoo.test.cjs": 653,
     "tests/e2e/e014-wood-saw.test.cjs": 2756,
     "tests/e2e/e016-briar-hedge.test.cjs": 1055,
-    "tests/e2e/e017-skimmer-plow.test.cjs": 10039,
+     "tests/e2e/e017-skimmer-plow.test.cjs": 5451,
     "tests/e2e/e018-seed-almanac.test.cjs": 43090,
     "tests/e2e/e019-ox-goad.test.cjs": 1209,
     "tests/e2e/e021-sheepskin-carpet.test.cjs": 811,
@@ -771,6 +771,6 @@
     "tests/e2e/smoke.test.cjs": 5365,
     "tests/e2e/unwired-hooks-batch.test.cjs": 4474,
     "tests/e2e/web-cpu-budget.test.cjs": 7221,
-    "tests/e2e/web-view-missing-batch.test.cjs": 17446
+     "tests/e2e/web-view-missing-batch.test.cjs": 15012
   }
 }
