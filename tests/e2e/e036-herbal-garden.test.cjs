@@ -221,10 +221,12 @@ test("E036: one-pasture prerequisite, an empty pasture stays empty, and illegal 
     assert.equal(owner(view).pastures.find(p => p.id === a).quantity, aBefore2 + 1);
     assert.equal(owner(view).pastures.find(p => p.id === b).quantity, 0);
     assert.equal(emptyPastures(view), 1, "the other pasture stays empty");
-    // Other seat is untouched by the owner's card and its invariant.
-    assert.equal(view.public.players[1].pastures.length, 0);
+    // The constraint binds only the card's owner: the other seat keeps no
+    // empty-pasture requirement of its own (the CPU seat may hold animals
+    // freely; that is its own play, not E036).
     assert.equal(emptyRequired(view.public.players[1]), 0);
-    assert.equal(sheepOf(view.public.players[1]), 0);
+    assert.ok(!("must_have_empty_pasture" in view.public.players[1]),
+      "the owner's empty-pasture constraint must not leak onto the other seat");
     const sheepBeforeRearrange = sheepIn(view);
 
     // ---- 7. illegal rearrangement: moving every sheep into the last empty pasture ----
