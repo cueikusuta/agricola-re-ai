@@ -1,14 +1,17 @@
 name: Browser UI E2E + Full Game
 
 # Tiered heavy browser gate: automatically on ready-for-review PRs that touch
-# web paths, post-merge on main (web paths), nightly on main, and explicit
-# workflow_dispatch. Draft PRs skip the jobs (push while drafting creates no
-# runner work) and marking the PR ready fires `ready_for_review`, which runs
-# the browser gate for the current head. PRs that do not touch web paths create
-# no run. To run a draft or non-matching branch manually:
+# web paths, nightly on main (via nightly-gates-fallback or the schedule), and
+# explicit workflow_dispatch. Merges to main do not re-run the gate: the PR
+# already ran it against the merge commit, so a main push trigger duplicated
+# the same work once per merge (2026-12-31). Draft PRs skip the jobs (push
+# while drafting creates no runner work) and marking the PR ready fires
+# `ready_for_review`, which runs the browser gate for the current head. PRs
+# that do not touch web paths create no run. To run a draft or non-matching
+# branch manually:
 #   gh workflow run web-e2e.yml --ref <branch>
 # The full-game 14-round check shares the built server and browser setup with
-# the E2E smoke check. Its inputs are covered by the web-e2e push paths below.
+# the E2E smoke check. Its inputs are covered by the web-e2e PR paths below.
 on:
   # Path-filtered: GitHub creates no run at all for PRs that do not touch these
   # paths, and this job has no label guard, so matching PRs always run once
@@ -16,16 +19,6 @@ on:
   # run through the workflow-level concurrency group below.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'web/**'
-      - 'src/web.rs'
-      - 'src/web/**'
-      - '!src/web/tests.rs'
-      - 'tests/e2e/**'
-      - 'package.json'
-      - '.github/workflows/web-e2e.yml'
-  push:
-    branches: [main]
     paths:
       - 'web/**'
       - 'src/web.rs'

@@ -1,7 +1,7 @@
 # M9 実ブラウザ受入：4人戦14ラウンド（Issue #92）
 
 更新: 2026-11-08。**APIテストではなく、Chromium上の描画済みコントロールだけ**で操作した結果である。
-`tests/e2e/full-game.cjs` を `.github/workflows/web-e2e.yml` の Full Game ステップ（main のWeb関連push、nightly schedule、手動実行、`ci:heavy` ラベルを付けたPR）で走らせる。
+`tests/e2e/full-game.cjs` を `.github/workflows/web-e2e.yml` の Full Game ステップ（nightly schedule、手動実行、Web 関連パスを変更した ready PR。main への merge push では自動実行しない）で走らせる。
 E2E スモークと同じビルド済みサーバー・ブラウザセットアップを共有し、通常CIの60秒ゲートとは分離したままにする。
 
 ## 1. 対象モードと前提

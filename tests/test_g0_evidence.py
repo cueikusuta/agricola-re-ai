@@ -213,9 +213,9 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("cancel-in-progress: true", content)
 
-    def test_web_e2e_runs_post_merge_on_main_and_nightly(self):
+    def test_web_e2e_runs_on_nightly_not_on_every_main_push(self):
         content = self.workflow("web-e2e.yml")
-        self.assertIn("  push:\n    branches: [main]\n    paths:", content)
+        self.assertNotIn("  push:", content)
         self.assertIn("  schedule:\n    - cron: '0 19 * * *'\n", content)
         self.assertIn("  workflow_dispatch:", content)
 
