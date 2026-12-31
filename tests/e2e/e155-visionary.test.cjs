@@ -96,7 +96,9 @@ async function dealE155(api, {players = 2, humanStart = false, fromSeed = 1}) {
     if (human.family !== (humanStart ? 2 : 3)) continue;
     if (cpu.family !== (humanStart ? 3 : 2)) continue;
     if (cpu.farm.filter(c => c.tile === "Room").length !== 2) continue;
-    if (!humanStart && cpu.supply.reed > 2) continue;
+    // The custom setup occupation grants every player 10 reed; require the
+    // grant to actually land on the CPU before trusting the deal.
+    if (cpu.supply.reed <= 2) continue;
     return {
       players,
       seed,
