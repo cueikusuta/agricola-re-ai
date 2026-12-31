@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, finishHarvest, idle, playMinor, playOccupation, richSetup, start,
+  driveUntil, finishHarvest, idle, isField, playMinor, playOccupation, richSetup, start,
 } = require("./support/verify-batch22.cjs");
 
 const owner = view => view.public.players[0];
@@ -13,14 +13,14 @@ const plainOccupation = id => ({id, kind: "occupation", cost: [], points: 0, eff
 // 2 food to plow 1 field.
 test("E019: Cattle Market offers the optional 2 food for 1 plowed field", {
   timeout: 400000,
-  todo: "E019 の任意プラウ決定（PlowFields source_card=E019）が Web に提示されず、食料2を払って畑1を耕す処理が自動適用される",
 }, async t => {
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["E019", "E2E_SETUP_E019", "E2E_OCC_E019"],
+    cardIds: ["E019", "E2E_SETUP_E019", "E2E_OCC_E019", "E2E_OCC2_E019"],
     definitions: {
       E2E_SETUP_E019: richSetup("E2E_SETUP_E019", {food: 25}),
       E2E_OCC_E019: plainOccupation("E2E_OCC_E019"),
+      E2E_OCC2_E019: plainOccupation("E2E_OCC2_E019"),
     },
   });
   const {api, errors} = ctx;
@@ -30,6 +30,8 @@ test("E019: Cattle Market offers the optional 2 food for 1 plowed field", {
   view = await playOccupation(ctx, "E2E_SETUP_E019");
   view = await driveUntil(api, view, v => ready(v) && v.hand.includes("E2E_OCC_E019"), idle, 600);
   view = await playOccupation(ctx, "E2E_OCC_E019");
+  view = await driveUntil(api, view, v => ready(v) && v.hand.includes("E2E_OCC2_E019"), idle, 600);
+  view = await playOccupation(ctx, "E2E_OCC2_E019");
   view = await driveUntil(api, view,
     v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
       v.hand.includes("E019") && !v.decision && !v.harvest,
@@ -51,11 +53,20 @@ test("E019: Cattle Market offers the optional 2 food for 1 plowed field", {
       cook: 0, discard: pile, to_cards: [],
     }},
   });
-  assert.equal(view.decision?.source_card, "E019",
+  const decision = view.decision;
+  assert.equal(decision?.type, "farmland_plow", "the optional E019 plow is a Web decision");
+  assert.equal(decision?.source_card, "E019",
     "the optional E019 plow offer is presented instead of being applied automatically");
   assert.equal(owner(view).supply.food, foodBefore, "no food is charged before accepting");
+  const fieldsBefore = owner(view).farm.filter(isField).length;
+  const site = decision.valid_sites[0];
+  assert.notEqual(site, undefined, "a legal field site is offered");
+  const resolved = await api("/api/decision", {decision_id: decision.decision_id, cell: site});
+  assert.equal(owner(resolved).supply.food, foodBefore - 2, "accepting the plow costs 2 food");
+  assert.equal(owner(resolved).farm.filter(isField).length, fieldsBefore + 1,
+    "accepting the plow adds one field");
   assert.deepEqual(errors, []);
-  assert.ok(owner(view).played_cards.includes("E019"));
-  assert.ok(!view.public.finished);
+  assert.ok(owner(resolved).played_cards.includes("E019"));
+  assert.ok(!resolved.public.finished);
   void finishHarvest;
 });
