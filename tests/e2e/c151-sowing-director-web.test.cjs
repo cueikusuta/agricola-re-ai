@@ -538,8 +538,14 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
     assert.deepEqual(after.farm[otherCell].tile.Field, {crop: null, remaining: 0},
       "the other empty field stays free: no automatic planting");
     assert.equal(c151Grants(afterSow), 0, "the granted Sow is consumed");
-    assert.equal(after.granted_sow_actions, before.granted_sow_actions - 1,
-      "the earned Sow counter drops with the spent grant");
+    // The earned counter is serialized with `skip_serializing_if = "u32_is_zero"`
+    // (src/model.rs), so spending the last Sow makes the key disappear from the
+    // view instead of reporting 0 — the absence is the zero.
+    assert.equal(after.granted_sow_actions ?? 0, before.granted_sow_actions - 1,
+      "the earned Sow counter drops with the spent grant"
+      + ` (before=${before.granted_sow_actions}, after=${after.granted_sow_actions ?? "absent"})`);
+    assert.equal("granted_sow_actions" in after, before.granted_sow_actions !== 1,
+      "the zero-skipped counter is absent from the view exactly when it reached 0");
     assert.equal(afterSow.free_action_hints.granted_sow, false, "the hint clears after committing");
     assert.deepEqual(afterSow.public.workers_placed, atTrigger.public.workers_placed,
       "the free Sow consumes no worker");
@@ -583,8 +589,13 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
     step = "continuedTurn";
     const resumed = await loadSave(page, savedAfter.save_text);
     assert.deepEqual(resumed.public, afterSow.public, "reload returns the post-Sow state");
-    const nextAction = plannedAction(resumed);
-    assert.ok(nextAction, "an ordinary action remains legal for the human after the free Sow");
+    // The plan may be exhausted at this point in the round (the grain space is
+    // taken, the fields are already plowed), so fall back to any one-click space
+    // the server still offers. The point of the step is that the restored game
+    // keeps accepting ordinary turns, not which space the human picks.
+    const nextAction = plannedAction(resumed)
+      ?? resumed.legal.map(space => [space, "None"]).find(([space]) => UI_SIMPLE_SPACES.includes(space));
+    assert.ok(nextAction, `an ordinary action remains legal for the human after the free Sow (legal=${resumed.legal.join(",") || "none"})`);
     let continued = await ui.api("/api/play",
       {space: nextAction[0], detail: nextAction[1]});
     while (continued.harvest) continued = await finishHarvestApi(ui.api, continued);
