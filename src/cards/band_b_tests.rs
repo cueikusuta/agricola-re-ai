@@ -4093,8 +4093,7 @@ mod b092_little_stick_knitter_tests {
     }
 
     #[test]
-    #[ignore = "temporary bisect: harvest-close canonical test"]
-    fn b092_canonical_last_worker_grows_before_harvest_and_newborn_is_fed() {
+    fn b092_canonical_harvest_preview_sees_the_newborn() {
         let mut game = b092_harvest_close_setup(true);
         let action = sheep_market_action(&game);
 
@@ -4119,8 +4118,12 @@ mod b092_little_stick_knitter_tests {
             (2, 0),
             "the preview leaves the live game untouched"
         );
+    }
 
-        game.apply(action)
+    #[test]
+    fn b092_canonical_last_worker_grows_before_harvest_and_newborn_is_fed() {
+        let mut game = b092_harvest_close_setup(true);
+        game.apply(sheep_market_action(&game))
             .expect("the closing Sheep Market use resolves through the harvest");
         assert_eq!(game.public.round, 8);
         let owner = &game.public.players[0];
