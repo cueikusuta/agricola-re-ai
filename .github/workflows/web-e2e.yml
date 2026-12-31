@@ -41,8 +41,9 @@ concurrency:
 
 jobs:
   build-server:
-    # One Rust build feeds every shard; the debug binary travels as an
-    # artifact so the four test jobs do not each restore the cache and compile.
+    # One Rust build feeds every shard; the debug binary is handed to the test
+    # jobs through the Actions cache (PR workflows upload no artifacts) so the
+    # four test jobs do not each restore the Rust cache and compile.
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -53,12 +54,11 @@ jobs:
           shared-key: web-e2e
       - name: Build local web server
         run: cargo build --locked
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Share the built server with the E2E shards
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: agricola-web-server
           path: target/debug/agricola-re-ai
-          retention-days: 1
-          if-no-files-found: error
+          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
 
   browser-ui:
     # Each shard runs a disjoint slice of tests/e2e/*.test.cjs split across
@@ -85,10 +85,11 @@ jobs:
           fc-match 'Noto Sans CJK JP' -f '%{family}\n'
       - name: Install pinned browser driver (use runner's Chrome)
         run: npm install --ignore-scripts --no-audit --no-fund
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - name: Restore the built server
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          name: agricola-web-server
-          path: target/debug
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
       - name: Make the downloaded server executable
         run: chmod +x target/debug/agricola-re-ai
       - name: Launch server and wait for readiness

@@ -125,7 +125,7 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 ### ビルド 1 回化と shard 配分の修正（2026-12-31）
 
-- `web-e2e.yml` に `Build web server for E2E` ジョブを追加し、`cargo build --locked` の成果物（`target/debug/agricola-re-ai`）を artifact として 4 shard へ配る。shard 側からは `Swatinem/rust-cache` とビルドステップを外した（従来は 4 shard がそれぞれ約 65〜80 秒のビルドとキャッシュ復元を払っていた）。
+- `web-e2e.yml` に `Build web server for E2E` ジョブを追加し、`cargo build --locked` の成果物（`target/debug/agricola-re-ai`）を Actions キャッシュ（キーは OS と commit SHA）で 4 shard へ配る。PR では artifact をアップロードしない規約（`tests/test_pre_pr_gate.py`）に合わせた形。shard 側からは `Swatinem/rust-cache` とビルドステップを外した（従来は 4 shard がそれぞれ約 65〜80 秒のビルドとキャッシュ復元を払っていた）。
 - `scripts/run-web-e2e-workers.cjs` の `cargoHeavy` 例外を削除した。対象 4 ファイル（`c015`・`c016`・`c019`・`e144`）はいずれもチェックイン済みフィクスチャを使うようになり `cargo test` を呼ばないため、1 worker に直列で積む理由がなくなっていた。これが shard 2 の E2E ステップを他より約 100 秒遅くしていた。
 - 計測値は下記の「計測（2026-12-31）」を参照。
 
