@@ -2237,6 +2237,16 @@ impl Game {
             | Detail::WithConstructionPayment { detail, .. } => detail.as_ref(),
             detail => detail,
         };
+        // Typed baking on 「穀物活用」 is the same bake-only decline of the
+        // printed Sow as `Sow`/`SowDetailed` with empty plantings: the Web
+        // editor offers this route whenever a registered oven is owned, and
+        // the engine accepts it as a standalone bake without any sowing.
+        if action.space == Space::GrainUtilization
+            && matches!(detail, Detail::BakeWithSources { baking } if !baking.is_empty())
+        {
+            self.note_a094_declined_sow(player);
+            return;
+        }
         let plantings = match (action.space, detail) {
             (Space::GrainUtilization, Detail::Sow { plantings, .. })
             | (Space::GrainUtilization, Detail::SowDetailed { plantings, .. })
