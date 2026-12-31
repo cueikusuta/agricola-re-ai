@@ -64,8 +64,14 @@ async function useWithUi(ctx, view, space) {
   assert.equal(response.ok, true, response.text);
   assert.equal(response.view.decision, null, `${space} needs no decision in this fixture`);
   assert.equal(response.view.harvest, null, `${space} must not trigger a harvest here`);
-  assert.equal(response.view.public.round, before.public.round,
-    "the measured step stays inside one round");
+  // A human action that fills the last worker slot of the round is followed by
+  // the CPU's trailing placement inside the same response, which can open the
+  // next round. The owner's supply delta still measures this action alone
+  // (no other card or harvest moves owner resources in this fixture), and the
+  // E140 window is keyed to the round of the placement in `before`.
+  assert.ok(response.view.public.round === before.public.round
+    || response.view.public.round === before.public.round + 1,
+  "the measured step advances by at most one round");
   return {before, after: response.view};
 }
 
@@ -87,9 +93,20 @@ function checkMaterialUse(result, space, activeWindow, label) {
   return {taken, foodDelta, pile};
 }
 
-function cpuMaterialUse(before, after) {
-  return after.last_actions.find(action =>
-    action.player === 1 && Object.hasOwn(MATERIAL_GOOD, action.space)) ?? null;
+function assertRound(result, expectedRound) {
+  assert.equal(result.before.public.round, expectedRound,
+    `the measured placement must occur in round ${expectedRound}`);
+}
+
+function cpuMaterialUse(before, after, ownSpace) {
+  const fromLog = after.last_actions.find(action =>
+    action.player === 1 && Object.hasOwn(MATERIAL_GOOD, action.space));
+  if (fromLog) return fromLog;
+  const newlyUsed = (after.public.used ?? []).find(space =>
+    space !== ownSpace
+    && Object.hasOwn(MATERIAL_GOOD, space)
+    && !(before.public.used ?? []).includes(space));
+  return newlyUsed ? {player: 1, space: newlyUsed} : null;
 }
 
 test("E140: Web UI pays one food per building resource actually taken, on every legal use in the next round only", {
@@ -116,6 +133,7 @@ test("E140: Web UI pays one food per building resource actually taken, on every 
   // must stay dormant. Forest is deliberately left for the active window.
   assert.ok(view.legal.includes("clay_pit"), "Clay Pit is legal in the play round");
   let result = await useWithUi(ctx, view, "clay_pit");
+  assertRound(result, playRound);
   checkMaterialUse(result, "clay_pit", false, "R N play round");
   view = result.after;
 
@@ -129,6 +147,7 @@ test("E140: Web UI pays one food per building resource actually taken, on every 
   assert.ok(view.legal.includes("forest"), "Forest is legal in the active round");
   const savedBeforeFirst = await ctx.api("/api/save", {});
   result = await useWithUi(ctx, view, "forest");
+  assertRound(result, playRound + 1);
   const first = checkMaterialUse(result, "forest", true, "R N+1 first use");
   assert.ok(first.taken > 1, "Forest pile must exceed 1 to prove per-resource scaling");
   const afterFirst = result.after;
@@ -145,6 +164,7 @@ test("E140: Web UI pays one food per building resource actually taken, on every 
   assert.deepEqual(owner(loaded).played_card_rounds, owner(afterFirst).played_card_rounds);
   await loadSaveText(ctx, savedBeforeFirst.save_text);
   const replay = await useWithUi(ctx, await fetchState(ctx), "forest");
+  assertRound(replay, playRound + 1);
   assert.deepEqual(owner(replay.after).supply, owner(afterFirst).supply,
     "replaying the same action from a restored save yields the identical supply");
   view = replay.after;
@@ -153,6 +173,7 @@ test("E140: Web UI pays one food per building resource actually taken, on every 
   const secondSpace = materialChoice(view, ["forest"]);
   assert.ok(secondSpace, "a second material space must remain legal in the active round");
   result = await useWithUi(ctx, view, secondSpace);
+  assertRound(result, playRound + 1);
   checkMaterialUse(result, secondSpace, true, "R N+1 second use");
   view = result.after;
 
@@ -164,6 +185,7 @@ test("E140: Web UI pays one food per building resource actually taken, on every 
   const closedSpace = materialChoice(view);
   assert.ok(closedSpace, "a material space must remain legal after the window");
   result = await useWithUi(ctx, view, closedSpace);
+  assertRound(result, playRound + 2);
   checkMaterialUse(result, closedSpace, false, "R N+2 closed window");
   await saveReload(ctx, restored => {
     assert.equal(owner(restored).played_card_rounds.E140, playRound);
@@ -194,6 +216,7 @@ test("E140: Web UI grants no extra food on non-building spaces or another player
   // add another food on top.
   assert.ok(view.legal.includes("fishing"), "Fishing is legal in the active round");
   let result = await useWithUi(ctx, view, "fishing");
+  assertRound(result, playRound + 1);
   const fishingPile = result.before.public.accumulations.fishing;
   assert.ok(fishingPile > 0, "Fishing must have a real food pile");
   assert.equal(owner(result.after).supply.food - owner(result.before).supply.food,
@@ -202,18 +225,19 @@ test("E140: Web UI grants no extra food on non-building spaces or another player
     assert.equal(owner(result.after).supply[good], owner(result.before).supply[good],
       "Fishing grants no building resource");
   }
-  cpuMaterialSeen = cpuMaterialUse(result.before, result.after) ?? cpuMaterialSeen;
+  cpuMaterialSeen = cpuMaterialUse(result.before, result.after, "fishing") ?? cpuMaterialSeen;
   view = result.after;
 
   // Grain Seeds grants grain, not food. Any CPU material use in this response
   // must leave the E140 owner's food completely unchanged.
   if (view.legal.includes("grain_seeds")) {
     result = await useWithUi(ctx, view, "grain_seeds");
+    assertRound(result, playRound + 1);
     assert.equal(owner(result.after).supply.grain - owner(result.before).supply.grain,
       1, "Grain Seeds pays its ordinary 1 grain");
     assert.equal(owner(result.after).supply.food - owner(result.before).supply.food,
       0, "a non-building space grants no E140 food");
-    cpuMaterialSeen = cpuMaterialUse(result.before, result.after) ?? cpuMaterialSeen;
+    cpuMaterialSeen = cpuMaterialUse(result.before, result.after, "grain_seeds") ?? cpuMaterialSeen;
     view = result.after;
   }
 
