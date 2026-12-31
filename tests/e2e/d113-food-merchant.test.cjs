@@ -160,9 +160,9 @@ test("D113: zero field grain with supply grain offers no slot and rejects forced
   // Supply grain (card grant minus seeds) is not a field receipt: no quote.
   assert.equal(view.feeding_hints?.d113_grain_quote,undefined);
   // A forced buy with zero field receipts must be rejected atomically.
-  const invalid=await ctx.page.request.post(new URL("/api/harvest",ctx.page.url()).href,{data:{feeding:{...FEED,d113_vegetables:1}}});
-  assert.equal(invalid.ok(),false);
-  assert.match(await invalid.text(),/D113 allows buying at most 0 vegetables, requested 1/);
+  const invalid=await ctx.api("/api/harvest",{feeding:{...FEED,d113_vegetables:1}});
+  assert.equal(invalid.ok,false);
+  assert.match(invalid.text,/D113 allows buying at most 0 vegetables, requested 1/);
   const unchanged=await state(ctx.page);
   assert.deepEqual(unchanged.public,view.public);
   assert.equal(unchanged.harvest.phase,"feeding");
