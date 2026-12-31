@@ -645,7 +645,7 @@ fn a150_live_fencing_branch_builds_through_the_ordinary_builder() {
     };
     assert_eq!(child.player, 0, "the owner answers the fencing decision");
     assert!(
-        matches!(&child.kind, PendingKind::GrantedAction { source_card, action, optional }
+        matches!(&child.kind, PendingKind::GrantedAction { source_card, action, optional, .. }
             if source_card == "A150"
                 && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences
                 && *optional),
