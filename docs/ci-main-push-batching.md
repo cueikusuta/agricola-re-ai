@@ -98,9 +98,11 @@
 | skip run が `nightly-gates-fallback` を起動する | 起動契機・24 時間ガードは現状維持で heavy gate が自前で検査する。誤解を避けるため運用ドキュメントに明記 |
 | 4 時間以内に複数マージした変更の main 検証がまとめて 1 回になる | 1 回の検証で最新 HEAD 全体を lint + unit テストする。PR 側の検証は各 PR で従来どおり |
 
-## 5. 実装時の変更予定（承認後）
+## 5. 実装内容（2026-12-31）
 
-- `.github/workflows/ci.yml`: main push の `changes` に HEAD ガードと 4 時間バケット claim を追加し、`lint` / `test-unit` の実行条件に `main_verify_due` を AND で追加。`workflow_dispatch` は対象外。`permissions` に `contents: write` を追加。
-- `scripts/ci_main_batch_gate.py`: ゲート処理を切り出し、claim 済み/追い越し/due の判定を単体テスト可能にする。
-- `tests/test_ci_lightweight_main.py`: ゲート契約テスト（main push のみ、dispatch では無効、既存 PR 経路が不変）。
-- `docs/ci-performance.md`: 仕様表の main push の説明を更新。
+- `.github/workflows/ci.yml`: main push の `changes` に `Main push batch gate`（HEAD ガード + UTC 4 時間バケットの claim tag）を追加した。`changes` ジョブに `contents: write` を付与し、それ以外のジョブの権限は変更しない。`format-check` / `lint` / `test-unit` の実行条件に `main_verify_due` を AND で追加。`workflow_dispatch` と PR / `merge_group` 経路は対象外。`CI required` はバッチ skip を `validation_scope=main-batch-skipped` として受け入れる（全ジョブ skipped のときだけ成功）。
+- `scripts/ci_main_batch_gate.py`: ゲート処理。追い越された push は claim せず skip、claim 済み（HTTP 422）は skip、API 失敗時は fail-open で検証を実行する。
+- `tests/test_ci_main_batch_gate.py` / `tests/test_ci_lightweight_main.py`: バケット境界・追い越し・claim 済み・fail-open・workflow の契約と、`main-batch-skipped` の gate 判定をテストする。
+- `docs/ci-performance.md`: 仕様表と main push のセクションを更新。
+
+Phase 2（未検証の最終 HEAD を 24 時間ガード内で catch-up dispatch する仕組み）は今回の範囲に含めない。必要なら手動 `gh workflow run ci.yml --ref main` で即時検証できる。
