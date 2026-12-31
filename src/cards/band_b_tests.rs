@@ -3666,9 +3666,11 @@ mod b103_field_merchant_tests {
 /// definition and the contract of the rule it carries. The round-4, spare-room
 /// and full-house scenes follow the old PR #1147 test
 /// `b092_little_stick_knitter_grants_family_growth_from_round_5_on_sheep_market`.
-/// Live worker dispatch is split 2/2 of Issue #2197, so each scene uses the
-/// Sheep Market through the engine and then resolves the definition's own rule
-/// with `ActionTimingScenario`.
+/// The `ActionTimingScenario` scenes below pin the helper contract; the
+/// `b092_canonical_*` tests at the end of the module pin the live dispatch
+/// (the B092-keyed post-work hook in `engine::card_hooks`) through legal
+/// `Game::apply` placements in a controlled fixture game, since the card
+/// stays pool-held in dealt games (`b092_is_registered_but_not_dealt_...`).
 #[cfg(test)]
 mod b092_little_stick_knitter_tests {
     use super::super::super::*;
@@ -3678,7 +3680,7 @@ mod b092_little_stick_knitter_tests {
     };
     use crate::card_pool::Eligibility;
     use crate::engine::{Action, AnimalPlan, Detail};
-    use crate::model::{Animal, Game, Player, Space};
+    use crate::model::{Animal, Config, Game, Player, Space, Tile};
 
     fn b092_set() -> CardSet {
         CardSet {
@@ -3890,6 +3892,250 @@ mod b092_little_stick_knitter_tests {
         let public = &scenario.game().public;
         assert_eq!(public.round, 6, "the newborn adds no round-5 placement");
         assert_eq!(public.work_quota, vec![3, 2]);
+    }
+
+    // ---- Canonical live-dispatch tests ---------------------------------
+    //
+    // B092 stays pool-held in dealt games (see
+    // `b092_is_registered_but_not_dealt_until_its_rule_is_wired`), so these
+    // tests use a controlled fixture: a real two-player game whose set
+    // carries the real B092 definition, with B092 rigged into seat 0's
+    // played area and removed from the deal. Every scene then executes
+    // legal `Game::apply` placements; family, newborn and sheep outcomes
+    // are only ever observed after those placements, never injected.
+
+    /// Fixture game at the opening of `round` with `start_player` to move.
+    /// Seat 0 optionally holds a physical third room (cells 0/5 are the
+    /// starting rooms, so capacity is 3 with it and 2 without).
+    fn b092_fixture_game(
+        with_b092: bool,
+        start_player: usize,
+        round: u8,
+        owner_extra_room: bool,
+    ) -> Game {
+        let mut definitions = verified_basic_card_set(2).expect("two-player base set");
+        if !definitions
+            .definitions
+            .iter()
+            .any(|card| card.id == "B092")
+        {
+            definitions.definitions.push(
+                verified_band_b_cards()
+                    .into_iter()
+                    .find(|card| card.id == "B092")
+                    .expect("B092 is defined in band B"),
+            );
+        }
+        let mut game = Game::with_cards(
+            Config {
+                seed: 401,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            definitions,
+        )
+        .expect("two-player fixture game");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "B092");
+        }
+        game.cards.undealt.retain(|id| id != "B092");
+        if with_b092 {
+            game.public.players[0]
+                .played_cards
+                .push("B092".to_owned());
+        }
+        if owner_extra_room {
+            game.public.players[0].farm[1].tile = Tile::Room;
+        }
+        game.public.start_player = start_player;
+        while game.public.round < round {
+            game.start_round().expect("the next round opens");
+        }
+        assert_eq!(game.public.active_player, start_player);
+        game
+    }
+
+    /// Legal Sheep Market action keeping one sheep as the pet and
+    /// discarding the rest of the standing accumulation.
+    fn sheep_market_action(game: &Game) -> Action {
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(
+            sheep >= 1,
+            "the seeded Sheep Market accumulation is consumed, got {sheep}"
+        );
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, sheep - 1);
+        plan.pet = true;
+        Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(plan),
+        }
+    }
+
+    #[test]
+    fn b092_canonical_sheep_market_grows_family_from_round_5() {
+        let mut game = b092_fixture_game(true, 0, 5, true);
+        game.apply(sheep_market_action(&game))
+            .expect("the Sheep Market use resolves");
+        let owner = &game.public.players[0];
+        assert_eq!((owner.family, owner.newborns), (3, 1));
+        assert_eq!(owner.pet, Some(Animal::Sheep), "the market sheep is kept");
+        assert_eq!(owner.animal_count(Animal::Sheep), 1);
+        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 0);
+        let other = &game.public.players[1];
+        assert_eq!((other.family, other.newborns), (2, 0));
+        assert_eq!(other.pet, None);
+        assert!(
+            game.pending.is_none(),
+            "the mandatory automatic grant opens no decision"
+        );
+        assert_eq!(game.public.active_player, 1, "play passes to seat 1");
+
+        // Canonical save -> reload preserves the grown state exactly.
+        let saved = game.save_json().expect("save");
+        let restored: Game = serde_json::from_str(&saved).expect("deserialize the save");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+        assert_eq!(
+            (
+                restored.public.players[0].family,
+                restored.public.players[0].newborns
+            ),
+            (3, 1)
+        );
+    }
+
+    #[test]
+    fn b092_canonical_round_4_sheep_market_receives_sheep_without_growth() {
+        let mut game = b092_fixture_game(true, 0, 4, true);
+        game.apply(sheep_market_action(&game))
+            .expect("the Sheep Market use resolves");
+        let owner = &game.public.players[0];
+        assert_eq!(
+            (owner.family, owner.newborns),
+            (2, 0),
+            "no growth before round 5 even with a spare room"
+        );
+        assert_eq!(owner.pet, Some(Animal::Sheep), "the sheep still arrive");
+        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 0);
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.active_player, 1);
+    }
+
+    #[test]
+    fn b092_canonical_full_house_sheep_market_resolves_without_growth() {
+        // Two people in the two starting rooms: no spare room at round 5.
+        let mut game = b092_fixture_game(true, 0, 5, false);
+        game.apply(sheep_market_action(&game))
+            .expect("a full house must not stall the Sheep Market use");
+        let owner = &game.public.players[0];
+        assert_eq!((owner.family, owner.newborns), (2, 0));
+        assert_eq!(owner.pet, Some(Animal::Sheep));
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.active_player, 1);
+        place(&mut game, Space::DayLaborer);
+    }
+
+    #[test]
+    fn b092_canonical_family_of_five_does_not_grow_with_rooms_to_spare() {
+        let mut game = b092_fixture_game(true, 0, 5, true);
+        // Five people with five physical rooms (starting rooms at 0/5 plus
+        // the fixture room at 1 and two more): the family cap binds.
+        for cell in [2usize, 6] {
+            game.public.players[0].farm[cell].tile = Tile::Room;
+        }
+        game.public.players[0].family = 5;
+        game.public.work_quota[0] = 5;
+        game.apply(sheep_market_action(&game))
+            .expect("the Sheep Market use resolves");
+        let owner = &game.public.players[0];
+        assert_eq!((owner.family, owner.newborns), (5, 0));
+        assert_eq!(owner.pet, Some(Animal::Sheep));
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn b092_canonical_other_seat_sheep_market_use_does_not_grow_the_owner() {
+        let mut game = b092_fixture_game(true, 0, 5, true);
+        // Seat 1 also has a spare room, so a wrong-seat grant would show.
+        game.public.players[1].farm[1].tile = Tile::Room;
+        place(&mut game, Space::DayLaborer);
+        assert_eq!(game.public.active_player, 1);
+        game.apply(sheep_market_action(&game))
+            .expect("seat 1's Sheep Market use resolves");
+        let owner = &game.public.players[0];
+        assert_eq!((owner.family, owner.newborns), (2, 0));
+        assert_eq!(owner.pet, None);
+        let other = &game.public.players[1];
+        assert_eq!((other.family, other.newborns), (2, 0));
+        assert_eq!(other.pet, Some(Animal::Sheep));
+    }
+
+    /// Round-7 fixture seated with seat 0 to place the round's last worker
+    /// next: seat 1 leads the round (DayLaborer, Fishing), seat 0 already
+    /// used GrainSeeds, and the Sheep Market action closes the harvest.
+    fn b092_harvest_close_setup(with_b092: bool) -> Game {
+        let mut game = b092_fixture_game(with_b092, 1, 7, true);
+        game.public.players[0].supply.food = 20;
+        game.public.players[1].supply.food = 20;
+        place(&mut game, Space::DayLaborer);
+        assert_eq!(game.public.active_player, 0);
+        place(&mut game, Space::GrainSeeds);
+        assert_eq!(game.public.active_player, 1);
+        place(&mut game, Space::Fishing);
+        assert_eq!(game.public.active_player, 0);
+        game
+    }
+
+    #[test]
+    fn b092_canonical_last_worker_grows_before_harvest_and_newborn_is_fed() {
+        let mut game = b092_harvest_close_setup(true);
+        let action = sheep_market_action(&game);
+
+        // The harvest preview resolves the same automatic growth on its
+        // discarded clone and never touches the live game.
+        let preview = game
+            .preview_final_work_for_harvest(&action, None, None, None)
+            .expect("the final-work preview resolves");
+        assert_eq!(
+            (
+                preview.public.players[0].family,
+                preview.public.players[0].newborns
+            ),
+            (3, 1),
+            "preview sees the B092 newborn before feeding"
+        );
+        assert_eq!(
+            (game.public.players[0].family, game.public.players[0].newborns),
+            (2, 0),
+            "the preview leaves the live game untouched"
+        );
+
+        game.apply(action)
+            .expect("the closing Sheep Market use resolves through the harvest");
+        assert_eq!(game.public.round, 8);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.family, 3);
+        assert_eq!(owner.newborns, 0, "the newborn is a worker from round 8");
+        assert_eq!(game.public.work_quota[0], 3);
+        assert_eq!(owner.pet, Some(Animal::Sheep));
+        assert_eq!(owner.begging, 0);
+        let food_with_b092 = owner.supply.food;
+
+        // Paired control without B092 on the table: identical sheep
+        // receipt, exactly one food less spent (the newborn eats 1).
+        let mut control = b092_harvest_close_setup(false);
+        control
+            .apply(sheep_market_action(&control))
+            .expect("the control Sheep Market use resolves through the harvest");
+        assert_eq!(control.public.round, 8);
+        assert_eq!(control.public.players[0].family, 2);
+        assert_eq!(control.public.players[0].pet, Some(Animal::Sheep));
+        assert_eq!(control.public.players[0].begging, 0);
+        assert_eq!(
+            food_with_b092 + 1,
+            control.public.players[0].supply.food,
+            "the B092 newborn eats exactly 1 food at the round-7 harvest"
+        );
     }
 }
 

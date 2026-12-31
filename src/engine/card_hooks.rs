@@ -1325,6 +1325,56 @@ impl Game {
             };
             return Ok((Transition::Paused(offer), Some(step)));
         }
+        // B092 靴下編み (Little Stick Knitter): from round 5, each use of
+        // the Sheep Market by the owner grants one additional Family Growth
+        // if room. The printed grant is mandatory (`optional: false` on the
+        // definition's ActionTiming rule, which stays pool-held via
+        // `has_unwired_gameplay_effect`), so no decision opens: after the
+        // core Sheep Market resolution and the after-worker scan above, the
+        // owner grows by one newborn when the shared room gate
+        // (`can_grow_family_with_room`: effective housing capacity including
+        // extra housing and the D085 slot, family < 5, growth prohibitions)
+        // passes, and simply does not grow when it does not. Running in
+        // every post-work mode makes harvest previews on clones resolve the
+        // same growth (and newborn feeding) as the commit, exactly like the
+        // generic after-worker scan. The `card_uses` marker (cleared at
+        // round start, like the D150 cap below) keeps a resumed chain from
+        // granting twice for one placement.
+        if action.space == Space::SheepMarket
+            && self.public.round >= 5
+            && self
+                .public
+                .players
+                .get(player)
+                .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "B092"))
+        {
+            let carries_b092_rule = self.card_set.definition("B092").is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::ActionTiming(rule),
+                        } if *rule
+                            == crate::action_timing_ops::ActionTimingRule::b092_little_stick_knitter()
+                    )
+                })
+            });
+            let marker = format!("B092:family_growth:{player}");
+            let can_grow = carries_b092_rule
+                && !self.public.card_uses.contains_key(&marker)
+                && self
+                    .public
+                    .players
+                    .get(player)
+                    .is_some_and(|owner| self.can_grow_family_with_room(owner));
+            if can_grow {
+                let before = self.public.players[player].family;
+                self.public.players[player].family += 1;
+                self.public.players[player].newborns += 1;
+                self.public.card_uses.insert(marker, 1);
+                crate::card_events::settle_family_growth(self, player, before)?;
+            }
+        }
         if allow_pause
             && self.pending.is_none()
             && self.public.players[player]
