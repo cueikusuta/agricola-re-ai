@@ -438,3 +438,342 @@ fn a147_web_final_worker_purchase_uses_public_offer_id_and_replays_after_harvest
         .iter()
         .any(|id| id == "A147"));
 }
+
+// C022 籠椅子 (Basket Chair): the printed optional move of the first person
+// placed this work phase onto the card, plus the immediate placement that
+// follows it. The tests drive the real Session path (`play` / `view` /
+// `resolve_decision`) so a Web answer is settled by the engine's resume.
+fn c022_hosted_workers(game: &Game, player: usize) -> usize {
+    game.public
+        .round_placement_history
+        .card_hosted_workers
+        .iter()
+        .filter(|worker| worker.player == player && worker.card_id == "C022")
+        .count()
+}
+
+fn c022_web_game(card_id: &str, family: u8) -> Game {
+    let mut game = after_worker_web_game(card_id);
+    game.public.players[0].family = family;
+    game.public.work_quota[0] = family;
+    game.public.players[0].supply.reed = 2;
+    game
+}
+
+// Play C022 with the owner's current person on whichever minor-improvement
+// space the CPU seats left free (both are "Major or Minor Improvement").
+fn c022_web_play(session: &mut Session) -> Space {
+    use crate::engine::Detail;
+
+    let legal = session.game.legal_spaces();
+    for space in [Space::MeetingPlace, Space::MajorImprovement] {
+        if legal.contains(&space) {
+            session
+                .play(&json!({
+                    "space": space,
+                    "detail": Detail::PlayMinor { card_id: "C022".into() }
+                }))
+                .unwrap();
+            return space;
+        }
+    }
+    panic!("no minor-improvement space is free for C022");
+}
+
+// A plain filler placement for the owner's immediate extra person.
+fn c022_web_filler(session: &mut Session) -> Space {
+    use crate::engine::Detail;
+
+    let legal = session.game.legal_spaces();
+    let space = [
+        Space::DayLaborer,
+        Space::Fishing,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Forest,
+        Space::GrainSeeds,
+    ]
+    .into_iter()
+    .find(|space| legal.contains(space))
+    .expect("a filler space must stay legal for the extra person");
+    session
+        .play(&json!({"space": space, "detail": Detail::None}))
+        .unwrap();
+    space
+}
+
+#[test]
+fn c022_web_offers_the_first_person_move_and_the_immediate_placement() {
+    use crate::engine::Detail;
+
+    // A third household member keeps the round alive after the answer, so the
+    // host/time bookkeeping of the confirm is observable before the round ends.
+    let game = c022_web_game("C022", 3);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+
+    // The first person of the work phase goes to Forest before C022 is played.
+    session
+        .play(&json!({"space": Space::Forest, "detail": Detail::None}))
+        .unwrap();
+    assert_eq!(
+        session.game.public.active_player, 0,
+        "the CPU seat acts in between the owner's turns"
+    );
+    assert_eq!(
+        session
+            .game
+            .public
+            .round_placement_history
+            .player_placement_count(0),
+        1
+    );
+
+    let played_at = c022_web_play(&mut session);
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "c022_first_person");
+    assert_eq!(decision["source_card"], "C022");
+    assert_eq!(decision["player"], 0);
+    assert_eq!(
+        decision["from_space"],
+        json!("forest"),
+        "the offer names the first person's space"
+    );
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(
+        session
+            .resolve_decision(&json!({"decision_id": id + 1, "confirmed": true}))
+            .is_err(),
+        "a stale decision id is refused"
+    );
+    assert!(
+        session
+            .resolve_decision(&json!({"decision_id": id, "confirmed": "yes"}))
+            .is_err(),
+        "a non-boolean answer is refused"
+    );
+    assert_eq!(
+        session.view()["decision"],
+        decision,
+        "a refused answer leaves the same offer on screen"
+    );
+
+    // Decline: the first person stays on Forest and nothing is hosted.
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "confirmed": false}))
+        .unwrap();
+    assert!(!declined.game.has_pending());
+    assert_eq!(c022_hosted_workers(&declined.game, 0), 0);
+    assert!(declined.game.public.used.contains(&Space::Forest));
+    assert_eq!(
+        declined.game.public.space_occupants.get(&Space::Forest),
+        Some(&1),
+        "the declined offer keeps the first person on its space"
+    );
+    assert!(declined.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == "C022"));
+
+    // Confirm: only the first person moves onto the card, its space is
+    // vacated, and the owner places again immediately.
+    session
+        .resolve_decision(&json!({"decision_id": id, "confirmed": true}))
+        .unwrap();
+    assert!(!session.game.has_pending());
+    assert_eq!(c022_hosted_workers(&session.game, 0), 1);
+    assert!(
+        !session.game.public.used.contains(&Space::Forest),
+        "the origin space is vacated"
+    );
+    assert_eq!(session.game.public.space_occupants.get(&Space::Forest), None);
+    assert!(!session.game.public.used_by_player[0].contains(&Space::Forest));
+    assert!(session.game.public.used.contains(&Space::MeetingPlace));
+    assert_eq!(session.game.public.workers_placed[0], 2);
+    assert_eq!(session.game.public.work_quota[0], 3);
+    assert_eq!(
+        session.game.public.active_player, 0,
+        "the confirmed offer leaves the owner an immediate placement"
+    );
+    assert!(!session.game.legal_spaces().is_empty());
+    assert!(
+        session
+            .resolve_decision(&json!({"decision_id": id, "confirmed": true}))
+            .is_err(),
+        "the answered offer cannot be replayed"
+    );
+
+    // The immediate placement is an ordinary legal move; finishing the last
+    // person ends the round and returns the card-hosted worker home.
+    c022_web_filler(&mut session);
+    assert_eq!(session.game.public.round, 2, "the round finished normally");
+    assert_eq!(
+        c022_hosted_workers(&session.game, 0),
+        0,
+        "the hosted person returns home at the end of the round"
+    );
+    assert_eq!(session.game.public.workers_placed, vec![0, 0]);
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == "C022"));
+
+    // Canonical save → restore → replay keeps the settle identical.
+    let save = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&save).unwrap();
+    assert_eq!(restored.game.state_hash(), session.game.state_hash());
+}
+
+#[test]
+fn c022_web_rejects_a_foreign_seat_offer_and_shows_no_decision() {
+    use crate::engine::Detail;
+
+    let game = c022_web_game("C022", 3);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space": Space::Forest, "detail": Detail::None}))
+        .unwrap();
+    c022_web_play(&mut session);
+    let id = session.view()["decision"]["decision_id"]
+        .as_u64()
+        .expect("the owner sees the C022 offer");
+
+    // The offer belongs to the owner: another seat cannot answer it, and the
+    // owner's view is the only one that renders it.
+    let mut foreign = session.clone();
+    let mut pending = foreign.game.pending().unwrap().clone();
+    pending.player = 1;
+    foreign.game.pending = Some(pending);
+    assert!(
+        foreign.view()["decision"]["type"] != json!("c022_first_person"),
+        "a foreign-seat offer is never presented as the human's decision"
+    );
+    assert!(foreign
+        .resolve_decision(&json!({"decision_id": id, "confirmed": true}))
+        .is_err());
+    assert_eq!(c022_hosted_workers(&foreign.game, 0), 0);
+}
+
+// C022 at the end of a harvest round: the owner's last placement of the round
+// still resolves the offer, feeds, and brings the card-hosted person home.
+fn c022_harvest_boundary_game() -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let config = Config {
+        players: 2,
+        seed: 17,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C022".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C022");
+        hands[0].extend(pool.by_ref().take(6).map(|card| card.id.clone()));
+        hands[1].extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+    }
+    // Seat 1 starts every round in this fixture, so seat 0 places last.
+    Game::with_cards_and_hands_with_start_player(config, set, hands, 1).unwrap()
+}
+
+#[test]
+fn c022_web_last_placement_of_a_harvest_round_moves_the_person_and_feeds() {
+    use crate::engine::{Action, Detail};
+
+    let mut game = c022_harvest_boundary_game();
+    game.public.players[0].supply.reed = 2;
+    game.public.players[0].supply.food = 20;
+    let plain = |space| Action {
+        space,
+        detail: Detail::None,
+    };
+    // Rounds 1-3 use four accumulation spaces in the fixed seat order 1,0,1,0.
+    for _ in 1..=3 {
+        for space in [
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+        ] {
+            game.apply(plain(space)).unwrap();
+        }
+    }
+    assert_eq!(game.public.round, 4);
+    // Round 4: seat 1's two placements, then the owner's first person.
+    for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+        game.apply(plain(space)).unwrap();
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.workers_placed, vec![1, 2]);
+    assert!(game.will_harvest_after_work());
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let played_at = c022_web_play(&mut session);
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "c022_first_person");
+    assert_eq!(decision["from_space"], json!("clay_pit"));
+    assert_eq!(played_at, Space::MeetingPlace);
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "confirmed": true}))
+        .is_err());
+
+    // Declining leaves the first person in place and still feeds.
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "confirmed": false}))
+        .unwrap();
+    assert_eq!(c022_hosted_workers(&declined.game, 0), 0);
+    assert_eq!(declined.view()["harvest"]["phase"], "feeding");
+    assert!(!declined.game.has_pending());
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "confirmed": true}))
+        .unwrap();
+    assert!(!session.game.has_pending());
+    assert_eq!(c022_hosted_workers(&session.game, 0), 1);
+    assert!(
+        !session.game.public.used.contains(&Space::ClayPit),
+        "the first person's space is vacated at the harvest boundary too"
+    );
+    assert_eq!(
+        session.game.public.workers_placed,
+        vec![2, 2],
+        "the last placement still counts and grants no extra turn"
+    );
+    assert_eq!(
+        session.view()["harvest"]["phase"], "feeding",
+        "the last placement of a harvest round feeds right after the offer"
+    );
+
+    session
+        .harvest(&json!({ "feeding": FeedingPlan::default() }))
+        .unwrap();
+    assert_eq!(session.view()["harvest"]["phase"], "breeding");
+    session
+        .harvest(&json!({ "breeding": BreedingPlan::simple(&session.game.public.players[0]) }))
+        .unwrap();
+    assert_eq!(session.game.public.round, 5);
+    assert_eq!(
+        c022_hosted_workers(&session.game, 0),
+        0,
+        "the hosted person comes home when the round ends"
+    );
+    assert_eq!(session.game.public.workers_placed, vec![0, 0]);
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == "C022"));
+
+    let save = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&save).unwrap();
+    assert_eq!(restored.game.state_hash(), session.game.state_hash());
+}
