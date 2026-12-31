@@ -1714,13 +1714,12 @@ pub fn dispatch_before_work_step(
     // resume re-enter this scan before the worker executes, so an accepted
     // grain is already in the sower's supply when the sow pays its seed.
     if crate::sow_hooks::is_unconditional_sow_action(action) {
-        let first_offset = if stage == crate::pending::BeforeWorkStage::OtherPlayers
-            && start_owner > 0
-        {
-            start_owner
-        } else {
-            1
-        };
+        let first_offset =
+            if stage == crate::pending::BeforeWorkStage::OtherPlayers && start_owner > 0 {
+                start_owner
+            } else {
+                1
+            };
         for offset in first_offset..players.len() {
             let owner = (actor + offset) % players.len();
             let played_cards = players[owner].played_cards.clone();
@@ -1736,9 +1735,7 @@ pub fn dispatch_before_work_step(
                                 == crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::A132TavernKeeper
                     )
                 });
-                if !is_publican
-                    || players[owner].supply.get(crate::model::Good::Grain) == 0
-                {
+                if !is_publican || players[owner].supply.get(crate::model::Good::Grain) == 0 {
                     continue;
                 }
                 consume_budget(event_budget)?;

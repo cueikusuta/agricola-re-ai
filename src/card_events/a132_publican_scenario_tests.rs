@@ -28,7 +28,9 @@ use crate::cards::{
 use crate::engine::{Action, Detail, Plant};
 use crate::model::{Config, Crop, Game, Good, Player, RoundCard, Space, Tile};
 use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
-use crate::pending::{BeforeWorkStage, PendingKind, PendingDecision, PendingResolution, Transition};
+use crate::pending::{
+    BeforeWorkStage, PendingDecision, PendingKind, PendingResolution, Transition,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 const SPEC: &str = include_str!("../../data/bga-card-specs/A132.json");
@@ -274,8 +276,7 @@ fn a132_dispatch_offer_shape() {
 #[test]
 fn a132_normal_accept_gives_grain_before_sow() {
     let mut game = publican_game(0, 1, 1, 1);
-    let Transition::Paused(offer) = game.apply_with_decisions(sow_action()).expect("pauses")
-    else {
+    let Transition::Paused(offer) = game.apply_with_decisions(sow_action()).expect("pauses") else {
         panic!("expected the A132 offer");
     };
     assert_eq!(offer.player, 0);
@@ -324,8 +325,7 @@ fn a132_normal_accept_gives_grain_before_sow() {
 #[test]
 fn a132_declined_keeps_owner_stock() {
     let mut game = publican_game(0, 1, 1, 1);
-    let Transition::Paused(offer) = game.apply_with_decisions(sow_action()).expect("pauses")
-    else {
+    let Transition::Paused(offer) = game.apply_with_decisions(sow_action()).expect("pauses") else {
         panic!("expected the A132 offer");
     };
     assert_eq!(offer.player, 0);
@@ -443,10 +443,7 @@ fn a132_constrained_sow_does_not_trigger() {
         ),
     ];
     for (label, action) in constrained {
-        assert!(
-            !offers_on(&action),
-            "{label} must not open the A132 offer"
-        );
+        assert!(!offers_on(&action), "{label} must not open the A132 offer");
     }
 }
 
@@ -553,8 +550,7 @@ fn a132_no_grain_to_pay_opens_no_offer() {
 #[test]
 fn a132_before_sow_timing_and_invalid_answers() {
     let mut game = publican_game(0, 1, 1, 0);
-    let Transition::Paused(offer) = game.apply_with_decisions(sow_action()).expect("pauses")
-    else {
+    let Transition::Paused(offer) = game.apply_with_decisions(sow_action()).expect("pauses") else {
         panic!("expected the A132 offer");
     };
     assert_eq!(offer.player, 0);
@@ -630,10 +626,7 @@ fn a132_before_sow_timing_and_invalid_answers() {
     assert!(!headless.has_pending());
     assert_eq!(headless.public.players[0].supply.get(Good::Grain), 1);
     assert_eq!(headless.public.players[0].bonus_points, 0);
-    assert_eq!(
-        headless.public.players[1].supply.get(Good::Grain),
-        0
-    );
+    assert_eq!(headless.public.players[1].supply.get(Good::Grain), 0);
     assert_eq!(
         headless.public.players[1].farm[2].tile,
         Tile::Field {
@@ -648,9 +641,7 @@ fn a132_before_sow_timing_and_invalid_answers() {
 #[test]
 fn a132_definition_stays_out_of_dealt_pools() {
     assert!(
-        verified_band_a_cards()
-            .iter()
-            .any(|card| card.id == "A132"),
+        verified_band_a_cards().iter().any(|card| card.id == "A132"),
         "the printed definition must stay registered"
     );
     for players in 2usize..=4 {
