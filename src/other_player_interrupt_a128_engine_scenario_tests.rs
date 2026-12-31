@@ -122,7 +122,10 @@ fn play_a128_at_lessons(game: &mut Game) {
     })
     .unwrap_or_else(|error| panic!("R{round} seat {seat} play A128 at Lessons: {error}"));
     assert!(
-        game.public.players[0].played_cards.iter().any(|id| id == "A128"),
+        game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A128"),
         "A128 must be in the played area through the canonical path"
     );
     assert_eq!(
@@ -142,7 +145,10 @@ fn assert_save_load_and_replay(game: &Game) {
         final_hash,
         "save → load must reproduce the state hash"
     );
-    assert_eq!(loaded.log.events, game.log.events, "load keeps the event log");
+    assert_eq!(
+        loaded.log.events, game.log.events,
+        "load keeps the event log"
+    );
     let replayed = Game::replay_with_setup_and_start_player(
         loaded.config.clone(),
         (*loaded.card_set).clone(),
@@ -261,9 +267,10 @@ fn a128_in_play_reaches_the_round4_harvest_and_replays_identically() {
                 };
                 let placement_round = game.public.round;
                 let placement_seat = game.public.active_player;
-                game.apply(Action { space, detail }).unwrap_or_else(|error| {
-                    panic!("R{placement_round} seat {placement_seat} filler {space:?}: {error}")
-                });
+                game.apply(Action { space, detail })
+                    .unwrap_or_else(|error| {
+                        panic!("R{placement_round} seat {placement_seat} filler {space:?}: {error}")
+                    });
                 if is_final {
                     assert_eq!(
                         game.public.round, 5,
@@ -276,7 +283,10 @@ fn a128_in_play_reaches_the_round4_harvest_and_replays_identically() {
     }
 
     assert!(
-        game.public.players[0].played_cards.iter().any(|id| id == "A128"),
+        game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A128"),
         "A128 stays in the played area across the harvest"
     );
     assert_eq!(
