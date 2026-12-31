@@ -513,6 +513,9 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(2),
+                },
                 CardEffect::OnPlayPlaceFencesOnCard { amount: 5 },
                 CardEffect::BuildFenceFreeFromCard { max: 5 },
             ],

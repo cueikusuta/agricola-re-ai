@@ -21,11 +21,11 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
-| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。main push は changes → lint → unit のみ。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
+| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。main push は UTC 4 時間バケットに 1 回だけ changes → lint → unit を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
 | Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
-| Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド |
+| Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`schemas/bga-card-*.schema.json`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド。`test_bga_card_specs_builder.py` もここで実行する |
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
-| BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |
+| BGA Card Spec Contract（`bga-card-contract.yml`） | main push（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、`merge_group`、`workflow_dispatch` | 起動しない（2026-12-31）。PR の spec validator は Pipeline Gates、builder 再現テストは Script test suites が実行する | main push では spec validator 自体も実行。PR での重複起動を削除した |
 | Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
 | Browser UI E2E + Full Game（`web-e2e.yml`） | PR は ready（draft でない）かつ Web 関連パス変更時のみ自動実行（`paths` フィルタ、`!src/web/tests.rs` を除く）。main は `workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron `0 19 * * *` は現在不発）。main への merge push では自動実行しない（2026-12-31） | ready PR が paths に一致したとき（ラベル条件なし、`ready_for_review` を含む）。PR 差分から影響する e2e ファイルだけを選択実行し、共有ファイル変更や判定不能時は全件実行（下記「Browser UI E2E の選択実行」）。draft は job を skip し runner を使わない。一致しないが Web 実挙動を受入確認に含む PR は手動 dispatch 必須 | `pull_request` に paths フィルタと `types: [opened, synchronize, reopened, ready_for_review]` を付け、非該当 PR は run 自体を作らない。draft 中の push は job-level `if` で skip し、ready にした時点の HEAD で実行する。同一 PR の連続 push は workflow-level concurrency の `cancel-in-progress: true` で先行 run をキャンセルする。`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など共有経路は paths に含めず、Web 受入が明示された非該当 PR は `gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を実行・全成功確認する。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
 | G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
@@ -42,9 +42,10 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 
 - 2026-12-28 の #4175 は main への merge ごとの Rust CI を 30 分間隔の `schedule` に移したが、GitHub Actions の scheduled workflow は実際には発火せず（`event=schedule` の run が 0 件）、#4202 で main push トリガーを復旧した。
 - 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` と `benchmark` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。
+- 2026-12-31 に main push の検証を **UTC 4 時間バケットで 1 回**にバッチ化した（[ci-main-push-batching.md](ci-main-push-batching.md)）。`changes` の `Main push batch gate`（`scripts/ci_main_batch_gate.py`）が現在 main HEAD か確認し、バケットの claim tag（`refs/tags/ci-main-batch/<YYYY-MM-DDTHH>`）を取得できた push だけ `format-check` / `lint` / `test-unit` を実行する。claim できなかった push は `validation_scope=main-batch-skipped` として `CI required` が成功する。`schedule` は使わず push を心拍にし、API 失敗時は fail-open で検証を実行する。PR / `merge_group` / `workflow_dispatch` 経路は不変。
 - main push の unit は既存の `test-unit` ジョブを使い、`--lib` を `ci-test-unit` プロファイルで実行する。main push では `test`（single の全テスト）と `test-integration` をスキップし、`CI required` は `changes` success、`lint` success、`test-unit` success、残り skipped を正常とする。`data/bga-card-specs/**` のみの main 変更は従来どおり `test` の data-specs 経路を実行する。
 - `workflow_dispatch` は concurrency group を `rust-ci-dispatch-<ref>` に分離する。main push（`rust-ci-refs/heads/main`）の `cancel-in-progress` が手動の全検証をキャンセルしないようにする。
-- `CI required` の gate は `validation_scope=main-unit-only|full|data-specs-only|docs-only` をログと step summary に記録し、軽量 main と全検証の成功を区別できるようにする。
+- `CI required` の gate は `validation_scope=main-unit-only|main-batch-skipped|full|data-specs-only|docs-only` をログと step summary に記録し、軽量 main と全検証の成功を区別できるようにする。
 - **失う検証範囲**: main マージ後の integration テストと性能ベンチマークを CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。
 - 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が concurrency によるキャンセルだった。main push の作業を lint + unit に絞ると、integration と benchmark の分だけ削減できる。1,020 分は run 時間ベースの観測値、削減率は個別 run の job 時間からの推計であり、ランナー消費額の実測値ではない。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
 
@@ -72,7 +73,9 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
 ## fmt/clippy ゲート（2026-12-31 に並列化）
-`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes]` のみを持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
+`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, format-check]` を持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
+
+`format-check`（チェック名 `rustfmt fast check`）は整形チェックだけを行う約 15〜25 秒の軽量ジョブ。2026-12-31 の 06:14〜12:14 JST（6 時間）の Rust CI では失敗 26 件のうち 11 件が lint 起因で、そのうち 9 件が整形違反だった。整形は `rustfmt & clippy` の最初のステップで 14〜23 秒で検出できたが、並列化（#4543）以降は重いテスト job が完了するまで走り続け、1 件あたり平均 14.5 job-min（9 件で 159 job-min）を無駄にしていた。`format-check` を重い job の `needs` に挟むと、整形違反の run は重い job を起動せずに落ちる。代償は正常 run の critical path +15〜25 秒（`changes` 8 秒の後に直列）と、`rustfmt` の二重実行（`lint` 側は autofix のトリガーとして現状維持）。clippy 違反（6 時間で 2 件、約 85 秒で検出）は従来どおり重い job と並走する。
 
 - 2026-12-31 の変更前（緑の PR run 14件、2026-12-31 00:00〜00:15 UTC）: `rustfmt & clippy` の所要は中央値 87秒（clippy 単体 62〜72秒）で、`lint` 完了後に重いジョブが始まっていた。実働 critical path（changes + lint + 最長の重いジョブ + gate）は中央値 402.5秒（316〜555秒）、ジョブ合計は中央値 845.5 job-second。
 - 変更後（PR #4543、run 52869426566 attempt 2、runner queue 待ちなし）: changes 5秒の直後 7〜9秒で `lint` 84秒・unit 222秒（build 81 + run 119）・integration 1/2 259秒・2/2 176秒・benchmark 204秒が一斉に開始し、critical path は 267秒（中央値 402.5秒から約 135秒短縮）。ジョブ合計は 953 job-second で同規模（split3 構成）。

@@ -7,11 +7,63 @@ mod a129;
 mod a131;
 mod after_worker;
 mod b167;
+mod c056;
 mod c140;
 mod c146;
 mod c154;
 mod e106;
 mod replay;
+
+#[test]
+fn e014_web_ordinary_deal_explicit_nonfirst_paid_room_replays() {
+    let (initial, game) =
+        crate::cards::per_card_generated::e014::tests::room_build_ready_from_draft();
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert_eq!(session.game.public.active_player, 0);
+    assert!(session.game.public.players[1].family > session.game.public.players[0].family);
+    let before = session.game.public.clone();
+    let view = session.view();
+    let choices: Vec<_> = view["free_action_hints"]["exchanges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|action| action["CardAnytime"]["card_id"] == "E014")
+        .collect();
+    assert!(choices.len() >= 2);
+    let selected = choices.last().unwrap();
+    let site = selected["CardAnytime"]["payload"]["farm_cells"][0]
+        .as_u64()
+        .unwrap() as usize;
+    assert_ne!(
+        selected["CardAnytime"]["payload"],
+        choices.first().unwrap()["CardAnytime"]["payload"]
+    );
+    let saved_before = session.export_save().unwrap();
+    for bad in [json!([]), json!([site, site]), json!([99])] {
+        let mut action = (**selected).clone();
+        action["CardAnytime"]["payload"]["farm_cells"] = bad;
+        assert!(session.free(&json!({"action": action})).is_err());
+        assert_eq!(session.export_save().unwrap(), saved_before);
+    }
+    session.free(&json!({"action": selected})).unwrap();
+    let after = &session.game.public;
+    let owner = &after.players[0];
+    assert_eq!(owner.farm[site].tile, crate::model::Tile::Room);
+    assert_eq!(owner.rooms(), before.players[0].rooms() + 1);
+    assert_eq!(owner.supply.wood, before.players[0].supply.wood - 5);
+    assert_eq!(owner.supply.reed, before.players[0].supply.reed - 2);
+    assert_eq!(after.workers_placed, before.workers_placed);
+    assert_eq!(after.work_quota, before.work_quota);
+    assert_eq!(after.active_player, before.active_player);
+    assert_eq!(after.round, before.round);
+    let saved = session.export_save().unwrap();
+    let mut restored = session.clone();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.state_hash(), session.game.state_hash());
+    assert_eq!(restored.export_save().unwrap(), saved);
+    crate::engine::action_grant_tests::replay(initial, &session.game);
+}
 
 fn a129_use_space(game: &mut Game, seat: usize, space: Space, detail: Detail) {
     assert_eq!(game.public.active_player, seat);
@@ -23742,6 +23794,108 @@ fn e053_pig_market_last_worker_preserves_owner_conversion_through_harvest_and_re
         assert_eq!(restored.game.state_hash(), session.game.state_hash());
         assert_eq!(restored.game.public, session.game.public);
     }
+}
+
+#[test]
+fn e162_real_other_seat_owner_cannot_be_answered_by_human() {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("E162").is_some());
+    let mut hands = vec![Vec::new(), vec!["E162".to_owned()]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "E162");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 1 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 162,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(
+        &mut game,
+        1,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "E162".into(),
+        },
+    );
+    work(&mut game, 0, Space::ReedBank, Detail::None);
+    assert_eq!(game.public.active_player, 1);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(matches!(transition, crate::pending::Transition::Paused(_)));
+    assert_eq!(game.public.round, 2);
+    let pending = game.pending().unwrap();
+    let offer = crate::round_boundary::opening_offer(pending).unwrap();
+    assert_eq!(offer.card_id, "E162");
+    assert_eq!(offer.player, 1);
+    let id = pending.id;
+    let missing = crate::round_boundary::entrepreneur_missing_goods(&game.public.players[1]);
+    assert!(!missing.is_empty());
+    let good = missing[0];
+    let food = game.public.players[1].supply.food;
+    assert!(food > 0);
+    assert_eq!(crate::round_boundary::entrepreneur_food(&game, 1), 0);
+
+    // The real round-opening decision belongs to the other seat. The
+    // human Web session must not render or answer it, even with the exact id
+    // and an otherwise legal E162 answer.
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    assert_ne!(
+        session.view()["decision"]["type"],
+        json!("e162_entrepreneur")
+    );
+    let before = session.game.public.clone();
+    let hash = session.game.state_hash();
+    for answer in [
+        json!({"decision_id": id, "e162_action": "deposit", "good": good}),
+        json!({"decision_id": id, "e162_action": "decline"}),
+    ] {
+        assert!(session.resolve_decision(&answer).is_err());
+        assert_eq!(session.game.public, before);
+        assert_eq!(session.game.state_hash(), hash);
+        assert_eq!(session.game.pending().unwrap().id, id);
+    }
+
+    // CPU advancement alone may resolve the CPU-owned optional choice.
+    // The existing headless default is decline, not a human-made deposit.
+    session.advance_cpu().unwrap();
+    assert!(!session.game.has_pending());
+    assert_eq!(session.game.public.active_player, 0);
+    assert_eq!(session.game.public.players[1].supply.food, food);
+    assert_eq!(session.game.public.players[1].supply.get(good), 0);
+    assert_eq!(
+        crate::round_boundary::entrepreneur_food(&session.game, 1),
+        0
+    );
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, session.game.public);
+    assert_eq!(restored.game.state_hash(), session.game.state_hash());
 }
 
 #[test]

@@ -36,6 +36,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
         env = {
             "CHANGES": "success",
             "MAIN_PUSH": "false",
+            "MAIN_VERIFY_DUE": "true",
             "RUST": "false",
             "DATA_SPECS": "false",
             "RUNTIME": "false",
@@ -71,6 +72,13 @@ class LightweightMainCiContractTests(unittest.TestCase):
         changes = self.job_block("changes")
         self.assertIn("unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}", changes)
         self.assertIn("unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}", changes)
+
+    def test_format_check_gates_heavy_jobs(self):
+        fmt = self.job_block("format-check")
+        self.assertIn("if: ${{ needs.changes.outputs.rust == 'true' }}", fmt)
+        self.assertIn("cargo fmt --all -- --check", fmt)
+        for name in ("test", "test-unit", "test-integration", "benchmark"):
+            self.assertIn("needs: [changes, format-check]", self.job_block(name))
 
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
@@ -127,6 +135,58 @@ class LightweightMainCiContractTests(unittest.TestCase):
         )
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("validation_scope=main-unit-only", result.stdout)
+
+    def test_main_batch_skip_accepts_only_skipped_jobs(self):
+        skipped = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            MAIN_VERIFY_DUE="false",
+            LINT="skipped",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertEqual(0, skipped.returncode, skipped.stderr)
+        self.assertIn("validation_scope=main-batch-skipped", skipped.stdout)
+        ran = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            MAIN_VERIFY_DUE="false",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertNotEqual(0, ran.returncode)
+        failed = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            MAIN_VERIFY_DUE="false",
+            LINT="skipped",
+            TEST="skipped",
+            TEST_UNIT="failure",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertNotEqual(0, failed.returncode)
+
+    def test_pr_paths_ignore_main_batch_skip(self):
+        result = self.run_gate(
+            MAIN_PUSH="false",
+            MAIN_VERIFY_DUE="false",
+            RUST="true",
+            BUILD_MODE="split",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="success",
+            RUNTIME="true",
+            PERFORMANCE="success",
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("validation_scope=full", result.stdout)
 
     def test_main_gate_rejects_missing_unit_and_unexpected_integration(self):
         unit_missing = self.run_gate(

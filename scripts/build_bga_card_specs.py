@@ -3161,12 +3161,14 @@ CARDS = {
             effect("passive", [special("require_empty_pasture", count=1)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "At least one pasture must stay empty until the end of the game.",
+        "notes": "At least one pasture must stay empty until the end of the game. Requires one pasture on play.",
         "tests": [
             case("E036-normal", {"pastures": 2, "empty_pastures": 1}, {"play": "E036"},
                  {"state_valid": True}),
             case("E036-violation", {"pastures": 2, "empty_pastures": 0}, {"play": "E036"},
                  {"state_valid": False}),
+            case("E036-not-triggered", {"pastures": 0, "wood": 1}, {"play": "E036"},
+                 {"play_rejected": True}),
         ],
     },
     "E037": {
