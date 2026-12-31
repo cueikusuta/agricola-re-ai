@@ -914,14 +914,29 @@ fn resolve_entrepreneur(
     if let Some(good) = good {
         player.supply.set(good, 1);
     }
-    let goods = game
-        .public
-        .card_accumulations
-        .entry(offer.player)
-        .or_default()
-        .entry("E162".into())
-        .or_default();
-    goods.insert(Good::Food, next);
+    // Empty reserves must not leave zero counters or empty ledger maps:
+    // canonical save validation rejects them.
+    if next == 0 {
+        if let Some(cards) = game.public.card_accumulations.get_mut(&offer.player) {
+            if let Some(goods) = cards.get_mut("E162") {
+                goods.remove(&Good::Food);
+                if goods.is_empty() {
+                    cards.remove("E162");
+                }
+            }
+            if cards.is_empty() {
+                game.public.card_accumulations.remove(&offer.player);
+            }
+        }
+    } else {
+        game.public
+            .card_accumulations
+            .entry(offer.player)
+            .or_default()
+            .entry("E162".into())
+            .or_default()
+            .insert(Good::Food, next);
+    }
     Ok(())
 }
 
