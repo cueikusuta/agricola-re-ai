@@ -4225,6 +4225,66 @@ impl Game {
                     payload: offer,
                 },
                 PendingResolution::Custom { payload },
+            ) if source_card == "E078"
+                && offer["type"] == "after_worker_optional"
+                && offer["action"] == "building_resource_exchange" =>
+            {
+                if !matches!(
+                    &pending.continuation,
+                    crate::pending::Continuation::PostWork { player, resume, .. }
+                        if *player == pending.player
+                            && resume.step == crate::pending::ChainStep::AfterCardPlay
+                ) || !self.public.players[pending.player]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "E078")
+                {
+                    return Err("E078 requires its genuine on-play exchange offer".into());
+                }
+                if !payload
+                    .get("confirmed")
+                    .and_then(serde_json::Value::as_bool)
+                    .ok_or("E078 requires confirmation or decline")?
+                {
+                    return Ok(());
+                }
+                let exchanges: Vec<(Good, Good)> = serde_json::from_value(
+                    payload
+                        .get("exchanges")
+                        .cloned()
+                        .ok_or("E078 requires exchanges")?,
+                )
+                .map_err(|err| err.to_string())?;
+                if exchanges.is_empty() || exchanges.iter().any(|(from, to)| from == to) {
+                    return Err("E078 requires distinct exchange pairs or decline".into());
+                }
+                let owner = &mut self.public.players[pending.player];
+                let occupations = owner
+                    .played_cards
+                    .iter()
+                    .filter(|id| {
+                        self.card_set
+                            .definition(id)
+                            .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+                    })
+                    .count() as u32;
+                let give: Vec<_> = exchanges.iter().map(|&(from, _)| (from, 1)).collect();
+                let receive: Vec<_> = exchanges.iter().map(|&(_, to)| (to, 1)).collect();
+                crate::on_play_immediate_ops::apply_sleight_of_hand_exchange(
+                    &mut owner.supply,
+                    occupations,
+                    &give,
+                    &receive,
+                )
+                .map_err(|err| format!("E078 exchange: {err:?}"))?;
+                Ok(())
+            }
+            (
+                PendingKind::Custom {
+                    source_card,
+                    payload: offer,
+                },
+                PendingResolution::Custom { payload },
             ) if source_card == "E127"
                 && offer["type"] == "after_worker_optional"
                 && offer["action"] == "optional_free_room" =>
