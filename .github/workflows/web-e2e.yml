@@ -118,7 +118,8 @@ jobs:
     # Each shard runs a disjoint slice of tests/e2e/*.test.cjs split across
     # parallel workers (scripts/run-web-e2e-workers.cjs); every worker gets its
     # own server and shared browser because the server serves one session
-    # serially. The server below serves Full Game, which stays on shard 1.
+    # serially. The server below serves Full Game, which runs on shard 4 so it
+    # does not stack on the longest shard's critical path.
     name: Browser UI E2E + Full Game (${{ matrix.shard }}/${{ needs.select.outputs.shard_total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -166,7 +167,7 @@ jobs:
         run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
-        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 1 && steps.server_start.outcome == 'success' }}
+        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
