@@ -11123,19 +11123,17 @@ impl Session {
             // E062's engine offer is the authority for the skip window.
             // The Web sends a typed allocation, never the headless maximum.
             if self.game.can_declare_e062(0) {
-                hints["e062_bake_sources"] = json!(
-                    crate::baking_capability::owned_baking_sources(
-                        &self.game.card_set.definitions,
-                        human_player,
-                    )
-                    .into_iter()
-                    .filter_map(|source| source.profile().map(|profile| json!({
-                        "source": source,
-                        "max_grain": profile.max_grain,
-                        "food_per_grain": profile.food_per_grain,
-                    })))
-                    .collect::<Vec<_>>()
-                );
+                hints["e062_bake_sources"] = json!(crate::baking_capability::owned_baking_sources(
+                    &self.game.card_set.definitions,
+                    human_player,
+                )
+                .into_iter()
+                .filter_map(|source| source.profile().map(|profile| json!({
+                    "source": source,
+                    "max_grain": profile.max_grain,
+                    "food_per_grain": profile.food_per_grain,
+                })))
+                .collect::<Vec<_>>());
             }
             let renovation = self.game.legal_anytime_actions(0).into_iter().find(|action| {
                 matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "E013")
