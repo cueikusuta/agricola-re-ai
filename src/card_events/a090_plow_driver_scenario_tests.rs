@@ -76,7 +76,15 @@ fn setup_occupation() -> CardDefinition {
             },
             CardEffect::OnPlayGain {
                 good: Good::Food,
-                amount: 80,
+                amount: 30,
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 30,
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 20,
             },
         ],
         post_play: PostPlayDestination::PlayedArea,
