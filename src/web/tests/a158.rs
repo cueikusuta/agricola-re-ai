@@ -71,21 +71,51 @@ fn a158_dealt_game(owner: usize, seed: u64) -> Game {
     .expect("a legal 4-player deal carrying A158")
 }
 
-/// An ordinary, detail-free worker placement that cannot consume the spaces
-/// reserved for these fixtures (GrainSeeds, FarmExpansion, SheepMarket,
-/// VegetableSeeds, Lessons, TravelingPlayers). Every candidate is tried on a
-/// discarded clone so an unrelated card pending never breaks the script.
+/// Spaces these fixtures reserve for scripted actions; filler turns must
+/// never consume them (Traveling Players is the A158 trigger itself, and
+/// MeetingPlace growth would change worker counts mid-script).
+const RESERVED_SPACES: [Space; 8] = [
+    Space::GrainSeeds,
+    Space::FarmExpansion,
+    Space::SheepMarket,
+    Space::VegetableSeeds,
+    Space::TravelingPlayers,
+    Space::Lessons,
+    Space::ExtraLessons,
+    Space::MeetingPlace,
+];
+
+/// An ordinary, detail-free worker placement. Every player starts with two
+/// family members, so a 4-player round needs eight filler placements and the
+/// five basic takes run dry before the last seats move; candidates therefore
+/// fall back to every other available space. Each candidate is tried on a
+/// discarded clone with `Detail::None`, so spaces that need a detail (or that
+/// would pause on an unrelated pending) are skipped, never forced.
 fn plain_turn(game: &mut Game) {
     let seat = game.public.active_player;
     let available = game.available_spaces();
     let mut failures: Vec<String> = Vec::new();
-    for space in [
+    let mut candidates: Vec<Space> = vec![
         Space::Fishing,
         Space::DayLaborer,
         Space::ClayPit,
         Space::ReedBank,
         Space::Forest,
-    ] {
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+        Space::ResourceMarket,
+    ];
+    candidates.extend(
+        available
+            .iter()
+            .copied()
+            .filter(|space| !candidates.contains(space)),
+    );
+    for space in candidates {
+        if RESERVED_SPACES.contains(&space) {
+            continue;
+        }
         if !available.contains(&space) {
             failures.push(format!("{space:?}: not in available_spaces"));
             continue;
@@ -141,6 +171,20 @@ fn owner_work(game: &mut Game, space: Space, detail: Detail) {
 fn advance_to_seat0_round(game: &mut Game) {
     loop {
         if game.public.active_player == 0 && game.public.workers_placed[0] == 0 {
+            return;
+        }
+        plain_turn(game);
+    }
+}
+
+/// Like [`advance_to_seat0_round`], but also waits until `space` is revealed
+/// (round-card spaces such as SheepMarket appear in stage order by seed).
+fn advance_to_seat0_round_with(game: &mut Game, space: Space) {
+    loop {
+        if game.public.active_player == 0
+            && game.public.workers_placed[0] == 0
+            && game.available_spaces().contains(&space)
+        {
             return;
         }
         plain_turn(game);
@@ -210,9 +254,12 @@ fn a158_sheep_ready(seed: u64) -> Game {
             stables: vec![12],
         },
     );
-    advance_to_seat0_round(&mut game);
+    advance_to_seat0_round_with(&mut game, Space::SheepMarket);
     owner_work(&mut game, Space::SheepMarket, Detail::None);
-    assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+    assert!(
+        game.public.players[0].animal_count(Animal::Sheep) >= 1,
+        "SheepMarket must stock at least one sheep"
+    );
     game
 }
 
@@ -315,12 +362,15 @@ fn a158_web_sheep_exchange_consumes_farm_animal() {
     assert_eq!(sheep["food"], 5);
 
     let owner_food_before = session.game.public.players[0].supply.get(Good::Food);
+    let sheep_before = session.game.public.players[0].animal_count(Animal::Sheep);
+    assert!(sheep_before >= 1, "the offered sheep is really on the farm");
     session
         .resolve_decision(&json!({"decision_id": id, "a158_choice": "sheep"}))
         .expect("the sheep exchange is legal");
     assert_eq!(
         session.game.public.players[0].animal_count(Animal::Sheep),
-        0
+        sheep_before - 1,
+        "exactly one sheep leaves the farm"
     );
     assert_eq!(
         session.game.public.players[0].supply.get(Good::Food),
@@ -488,30 +538,44 @@ fn a158_web_unaffordable_and_invalid_answers_are_refused() {
 
 /// A158-not-triggered / A158-other-space: the owner's own Traveling Players
 /// use and any other space (including Forest) never offer the exchange.
+/// Actions are applied with decisions exposed so a spurious pause would fail
+/// the `Completed` assertion directly; the canonical Web view is checked on
+/// the resulting state without advancing any CPU seat.
 #[test]
 fn a158_web_forest_and_owner_use_do_not_trigger() {
     let mut game = a158_wheat_ready(163);
-    let mut session = session_from_game(game.clone());
-    session
-        .play(&json!({"space": Space::Forest, "detail": Detail::None}))
-        .expect("Forest is a legal human action");
+    advance_to_seat0_round(&mut game);
+    assert_eq!(game.public.active_player, 0);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("Forest is a legal owner action");
+    assert!(matches!(transition, crate::pending::Transition::Completed));
+    assert!(game.pending().is_none());
+    let session = session_from_game(game.clone());
     assert!(
         session.view()["decision"].is_null(),
         "Forest must not trigger A158"
     );
-    assert!(session.game.pending().is_none());
 
     // Owner uses Traveling Players themselves in a new seat-0-first round.
     advance_to_seat0_round(&mut game);
-    let mut session = session_from_game(game.clone());
-    session
-        .play(&json!({"space": Space::TravelingPlayers, "detail": Detail::None}))
+    assert_eq!(game.public.active_player, 0);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        })
         .expect("the owner's own Traveling Players use is legal");
+    assert!(matches!(transition, crate::pending::Transition::Completed));
+    assert!(game.pending().is_none());
+    let session = session_from_game(game);
     assert!(
         session.view()["decision"].is_null(),
         "the owner's own use must not trigger A158"
     );
-    assert!(session.game.pending().is_none());
 
     // Fresh game: seat 1's Traveling Players use does trigger.
     let mut triggered = a158_wheat_ready(163);
@@ -614,22 +678,18 @@ fn a158_web_offer_survives_save_reload_and_event_replay() {
 #[test]
 fn a158_web_last_worker_offer_precedes_harvest_feeding() {
     let mut game = a158_wheat_ready(166);
-    // Rotate ordinary turns until a harvest round has exactly seat 1 left to
-    // place, so Traveling Players is the last worker before feeding.
-    while !(game
-        .public
-        .workers_placed
-        .iter()
-        .filter(|&&count| count == 0)
-        .count()
-        == 1
-        && game.public.active_player == 1)
-    {
+    // Rotate ordinary turns until seat 1's placement is the round's last
+    // worker (every seat starts with two family members, so "no worker
+    // placed yet" would stop at seat 1's first placement instead). The
+    // engine's own harvest forecast is the stopping condition.
+    while !(game.public.active_player == 1 && game.will_harvest_after_work()) {
         plain_turn(&mut game);
     }
     assert_eq!(game.public.active_player, 1);
-    let harvesting = game.will_harvest_after_work();
-    assert!(harvesting, "seat 1 is the last worker of a harvest round");
+    assert!(
+        game.will_harvest_after_work(),
+        "seat 1 is the last worker of a harvest round"
+    );
     let transition = other_traveling_players(&mut game);
     assert!(matches!(transition, crate::pending::Transition::Paused(_)));
 
@@ -639,6 +699,11 @@ fn a158_web_last_worker_offer_precedes_harvest_feeding() {
     let id = offer["decision_id"].as_u64().unwrap();
     let owner_food_before = session.game.public.players[0].supply.get(Good::Food);
     let grain_before = session.game.public.players[0].supply.get(Good::Grain);
+    // Feeding runs immediately after the staged exchange: with no cooking
+    // improvement or convertible stock in this fixture the owner pays
+    // min(food, 2 per family member) and any remainder becomes begging.
+    let owed = 2 * session.game.public.players[0].family as u32;
+    assert_eq!(session.game.public.players[0].newborns, 0);
     session
         .resolve_decision(&json!({"decision_id": id, "a158_choice": "wheat"}))
         .expect("the staged last-worker exchange settles");
@@ -648,8 +713,8 @@ fn a158_web_last_worker_offer_precedes_harvest_feeding() {
     );
     assert_eq!(
         session.game.public.players[0].supply.get(Good::Food),
-        owner_food_before + 4,
-        "the exchange itself applies exactly once"
+        (owner_food_before + 4).saturating_sub(owed),
+        "the exchange applies exactly once, then feeding deducts the owed food"
     );
     assert!(
         session.game.public.round > 4,
