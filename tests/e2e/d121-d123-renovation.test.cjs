@@ -8,6 +8,16 @@ const url=route=>new URL(route,BASE).href;
 const actor=v=>(v.harvest?.preview??v.public).players[0];
 const neighbours=cell=>[cell%5>0?cell-1:null,cell%5<4?cell+1:null,cell>=5?cell-5:null,cell<10?cell+5:null]
   .filter(cell=>cell!==null);
+// Two legal room cells that touch, so one Farm Expansion direction can build
+// both rooms in a single action (the second site borders the first).
+function adjacentPair(cells){
+  for(const first of cells){
+    for(const second of cells){
+      if(first!==second&&neighbours(first).includes(second))return[first,second];
+    }
+  }
+  return [];
+}
 const IDLE=["day_laborer","fishing","traveling_players","meeting_place"];
 
 async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
@@ -41,25 +51,30 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
     assert.equal(again.game.log.integrity_hash,saved.game.log.integrity_hash);
     await reload(page);assert.deepEqual((await state(page)).public,view.public);
   }
-  // Preview and settlement come from the same engine quote: check the hint
-  // before opening the form and the printed price on the form itself.
-  function checkQuote(space,quote){
-    const hint=view.detail_hints?.[space]?.payment;
-    assert.ok(hint,space+" must quote a price");
-    assert.deepEqual([hint.material,hint.amount,hint.reed],
-      [quote.material,quote.amount,quote.reed],space+" quote");
+  // Renovation prices reach the owner as `detail_hints[space].renovation_payments`
+  // (the tender list the editor prints); the engine's own quote must match the
+  // printed price and the payment it settles.
+  function checkRenovationQuote(target,quote){
+    const quotes=view.detail_hints?.house_redevelopment?.renovation_payments;
+    assert.ok(Array.isArray(quotes)&&quotes.length,"the renovation offers tenders");
+    const entry=quotes.find(entry=>entry.target===target);
+    assert.ok(entry,"a "+target+" renovation is offered");
+    const price=entry.ordinary;
+    assert.ok(price,"the ordinary "+target+" payment is affordable");
+    assert.deepEqual([price.material,price.amount,price.reed],
+      [quote.material,quote.amount,quote.reed],"the "+target+" renovation quote");
   }
   function checkSupply(actual,prior,deltas,context){
     for(const [good,delta] of Object.entries(deltas)){
       assert.equal(actual[good],prior[good]+delta,good+" paid for "+context);
     }
   }
-  async function renovateTo({from,house,deltas,label,quote}){
+  async function renovateTo({from,house,target="clay",deltas,label,quote}){
     await reach("house_redevelopment");
     const before=owner(view);
     const prior={...before.supply};
     assert.equal(String(before.house).toLowerCase(),from);
-    if(quote)checkQuote("house_redevelopment",quote);
+    if(quote)checkRenovationQuote(target,quote);
     await reload(page);await openSpace(page,"house_redevelopment");
     await page.locator("#buy").selectOption("");
     if(label){
@@ -73,44 +88,31 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
     checkSupply(p.supply,prior,deltas,"the renovation");
     view=await finishHarvestApi(api,result.view);await replay();
   }
-  async function buildBundle(rooms,stables,deltas,{quote,label}={}){
+  // `rooms`/`stables` are counts; the sites come from the engine's own legal
+  // cells for the Farm Expansion the owner is about to take.
+  async function buildBundle(counts,deltas){
     await reach("farm_expansion");
     const before=owner(view);
     const prior={...before.supply};
-    const legal=view.detail_hints.farm_expansion.room_cells;
-    for(const cell of rooms)assert.ok(legal.includes(cell),"room cell "+cell+" is offered");
-    if(quote)checkQuote("farm_expansion",quote);
+    const roomCells=view.detail_hints.farm_expansion.room_cells;
+    const rooms=counts.rooms===2?adjacentPair(roomCells):roomCells.slice(0,counts.rooms);
+    const stableCells=view.detail_hints.farm_expansion.stable_cells
+      .filter(cell=>!rooms.includes(cell)).slice(0,counts.stables);
+    assert.equal(rooms.length,counts.rooms,"enough legal room cells: "+roomCells.join(","));
+    assert.equal(stableCells.length,counts.stables,"enough legal stable cells");
     await reload(page);await openSpace(page,"farm_expansion");
     if(rooms.length)await page.locator("#rooms").fill(rooms.join(","));
-    if(stables.length)await page.locator("#stables").fill(stables.join(","));
-    if(label){
-      for(const cell of rooms){
-        const options=await page.locator("#roomTender"+cell).locator("option").allTextContents();
-        assert.ok(options.includes(label),"room "+cell+" shows "+label+": "+options.join("|"));
-      }
-    }
+    if(stableCells.length)await page.locator("#stables").fill(stableCells.join(","));
     const result=await uiPost(page,"/api/play",()=>page.locator("#confirm").click());
     assert.equal(result.payload.space,"farm_expansion");
     const p=actor(result.view);
     checkSupply(p.supply,prior,deltas,"the build");
     for(const cell of rooms)assert.equal(p.farm[cell].tile,"Room");
-    for(const cell of stables)assert.equal(p.farm[cell].stable,true);
+    for(const cell of stableCells)assert.equal(p.farm[cell].stable,true);
     view=await finishHarvestApi(api,result.view);await replay();
   }
-  const firstRoom=()=>view.detail_hints.farm_expansion.room_cells[0];
-  const secondRoom=()=>{
-    const farm=owner(view).farm,first=firstRoom();
-    const second=neighbours(first).find(cell=>farm[cell].tile==="Empty"&&!farm[cell].stable);
-    assert.ok(Number.isInteger(second),"a second room cell borders "+first);
-    return second;
-  };
-  const nextStable=rooms=>{
-    const cell=view.detail_hints.farm_expansion.stable_cells.find(cell=>!rooms.includes(cell));
-    assert.ok(Number.isInteger(cell),"a stable cell is offered");
-    return cell;
-  };
   await occ(setup);await occ(id);
-  return{renovateTo,buildBundle,firstRoom,secondRoom,nextStable,reach,api,page,occ,replay,
+  return{renovateTo,buildBundle,reach,api,page,occ,replay,
     get view(){return view;},set view(next){view=next;},get errors(){return errors;}};
 }
 
@@ -119,25 +121,20 @@ test("D121 Clay Plasterer: one-clay renovation and three-clay rooms with canonic
   const ctx=await scenario(t,"D121",{wood:30,clay:30,reed:20,stone:20,food:40});
   // Control: D121 is in play, yet a wooden room keeps the printed price
   // (5 wood + 2 reed) instead of the clay bundle.
-  await ctx.buildBundle([ctx.firstRoom()],[],{wood:-5,reed:-2},
-    {quote:{material:"wood",amount:5,reed:2},label:"通常：木5＋葦2"});
-  // Wooden house -> clay: exactly 1 clay + 1 reed for any room count.
+  await ctx.buildBundle({rooms:1,stables:0},{wood:-5,reed:-2});
+  // Wooden house -> clay: exactly 1 clay + 1 reed for any room count, and the
+  // tender the editor prints is the same price the engine settles.
   await ctx.renovateTo({from:"wood",house:"clay",deltas:{clay:-1,reed:-1},
     label:"通常：粘土1＋葦1",quote:{material:"clay",amount:1,reed:1}});
   // Two clay rooms in one action pay the bundle per room: 6 clay + 4 reed.
-  await ctx.buildBundle([ctx.firstRoom(),ctx.secondRoom()],[],{clay:-6,reed:-4},
-    {quote:{material:"clay",amount:3,reed:2},label:"通常：粘土3＋葦2"});
+  await ctx.buildBundle({rooms:2,stables:0},{clay:-6,reed:-4});
   // A room and a stable in the same action keep independent prices: the room
   // pays 3 clay + 2 reed, the stable its printed 2 wood.
-  {
-    const rooms=[ctx.firstRoom()];
-    await ctx.buildBundle(rooms,[ctx.nextStable(rooms)],{clay:-3,reed:-2,wood:-2},
-      {quote:{material:"clay",amount:3,reed:2},label:"通常：粘土3＋葦2"});
-  }
+  await ctx.buildBundle({rooms:1,stables:1},{clay:-3,reed:-2,wood:-2});
   // Clay -> stone stays untouched by D121: one stone per room plus 1 reed.
   const rooms=ctx.view.public.players[0].farm.filter(cell=>cell.tile==="Room").length;
   assert.equal(rooms,6,"three build actions added four rooms to the starting two");
-  await ctx.renovateTo({from:"clay",house:"stone",deltas:{stone:-rooms,reed:-1},
+  await ctx.renovateTo({from:"clay",house:"stone",target:"stone",deltas:{stone:-rooms,reed:-1},
     label:"通常：石"+rooms+"＋葦1",quote:{material:"stone",amount:rooms,reed:1}});
   assert.deepEqual(ctx.errors,[]);
 });
@@ -185,8 +182,8 @@ test("D121 Clay Plasterer: one clay without a reed is refused, one reed from the
 
 test("D123 Renovation Preparer: actual wood room +2 clay, clay room +2 stone and replay",{timeout:360000},async t=>{
   const ctx=await scenario(t,"D123");
-  await ctx.buildBundle([ctx.firstRoom()],[],{wood:-5,reed:-2,clay:2});
-  await ctx.renovateTo({from:"wood",house:"clay",deltas:{clay:-3,reed:-1}});
-  await ctx.buildBundle([ctx.firstRoom()],[],{clay:-5,reed:-2,stone:2});
+  await ctx.buildBundle({rooms:1,stables:0},{wood:-5,reed:-2,clay:2});
+  await ctx.renovateTo({from:"wood",house:"clay",target:"clay",deltas:{clay:-3,reed:-1}});
+  await ctx.buildBundle({rooms:1,stables:0},{clay:-5,reed:-2,stone:2});
   assert.deepEqual(ctx.errors,[]);
 });

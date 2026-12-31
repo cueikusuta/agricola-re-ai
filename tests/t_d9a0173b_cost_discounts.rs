@@ -382,8 +382,9 @@ fn d121_clay_plasterer_sets_clay_renovation_and_room_costs() {
     assert_eq!(game.public.players[0].rooms(), 4);
 }
 
-#[test]
-fn d121_clay_plasterer_charges_each_clay_room_and_keeps_the_stable_price_separate() {
+/// A clay house reached through the canonical actions: play D121 at Lessons,
+/// then renovate the wooden house at House Redevelopment.
+fn clay_house_with_d121() -> Game {
     let mut game = setup_game(2, "D121");
     game.apply(Action {
         space: Space::Lessons,
@@ -412,16 +413,21 @@ fn d121_clay_plasterer_charges_each_clay_room_and_keeps_the_stable_price_separat
     })
     .expect("clay renovation with D121");
     assert_eq!(game.public.players[0].house, House::Clay);
-    let rooms = game.public.players[0].rooms();
+    game
+}
 
-    // Two clay rooms in one Farm Expansion action pay the overridden bundle
-    // twice: 3 clay + 2 reed per room, never a single action-level override.
+#[test]
+fn d121_clay_plasterer_charges_each_clay_room_in_one_action() {
+    let mut game = clay_house_with_d121();
+    let rooms = game.public.players[0].rooms();
     let (clay_before, reed_before) = (
         game.public.players[0].supply.clay,
         game.public.players[0].supply.reed,
     );
     game.public.active_player = 0;
     game.public.workers_placed[0] = 0;
+    // Two clay rooms in one Farm Expansion action pay the overridden bundle
+    // twice: 3 clay + 2 reed per room, never one action-level override.
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -441,9 +447,15 @@ fn d121_clay_plasterer_charges_each_clay_room_and_keeps_the_stable_price_separat
         reed_before - 4,
         "two rooms cost 2 reed each"
     );
+    assert_eq!(game.public.players[0].farm[1].tile, Tile::Room);
+    assert_eq!(game.public.players[0].farm[2].tile, Tile::Room);
+    game.validate().expect("state stays valid");
+}
 
-    // A room and a stable in the same action keep independent prices: the
-    // room pays D121's 3 clay + 2 reed, the stable its printed 2 wood.
+#[test]
+fn d121_clay_plasterer_keeps_the_stable_price_separate() {
+    let mut game = clay_house_with_d121();
+    let rooms = game.public.players[0].rooms();
     let (clay_before, reed_before, wood_before) = (
         game.public.players[0].supply.clay,
         game.public.players[0].supply.reed,
@@ -451,15 +463,17 @@ fn d121_clay_plasterer_charges_each_clay_room_and_keeps_the_stable_price_separat
     );
     game.public.active_player = 0;
     game.public.workers_placed[0] = 0;
+    // A room and a stable in the same action keep independent prices: the
+    // room pays D121's 3 clay + 2 reed, the stable its printed 2 wood.
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
-            rooms: vec![3],
+            rooms: vec![1],
             stables: vec![11],
         },
     })
     .expect("clay room plus stable in one action");
-    assert_eq!(game.public.players[0].rooms(), rooms + 3);
+    assert_eq!(game.public.players[0].rooms(), rooms + 1);
     assert_eq!(game.public.players[0].supply.clay, clay_before - 3);
     assert_eq!(game.public.players[0].supply.reed, reed_before - 2);
     assert_eq!(
