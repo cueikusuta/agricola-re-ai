@@ -461,29 +461,18 @@ fn c022_hosted_workers(game: &Game, player: usize) -> usize {
         .count()
 }
 
-// Two seats: the owner holds only C022 and the CPU seat only one occupation, so
-// the CPU can never take the Meeting Place or spend a person on a card play
-// while the offer is under test.
+// A dealt game (real hand of seven occupations and seven minor improvements
+// per seat) where the owner has `family` persons and the opponent seat has
+// already used both of its persons. The opponent therefore cannot take the
+// Meeting Place with a card play in the middle of the scenario, so every
+// placement below is the owner's own legal Web action.
 fn c022_web_game(family: u8) -> Game {
-    use crate::cards::{card_set_for_game, CardKind};
-
-    let config = Config {
-        players: 2,
-        seed: 17,
-        additional_action_space_enabled: false,
-    };
-    let set = card_set_for_game(2, true);
-    let occupation = set
-        .definitions
-        .iter()
-        .find(|card| card.kind == CardKind::Occupation)
-        .map(|card| card.id.clone())
-        .expect("the card set deals occupations");
-    let hands = vec![vec!["C022".to_owned()], vec![occupation]];
-    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let mut game = after_worker_web_game("C022");
     game.public.players[0].family = family;
     game.public.work_quota[0] = family;
+    // C022 costs one reed.
     game.public.players[0].supply.reed = 2;
+    game.public.workers_placed[1] = game.public.work_quota[1];
     game
 }
 
@@ -605,7 +594,11 @@ fn c022_web_offers_the_move_and_a_decline_keeps_the_placement() {
         Some(&1)
     );
     assert!(session.game.public.used_by_player[0].contains(&Space::Forest));
-    assert_eq!(session.game.public.workers_placed, vec![2, 1]);
+    assert_eq!(
+        session.game.public.workers_placed,
+        vec![2, 2],
+        "the first person and the C022 space hold the owner's two persons"
+    );
     assert_eq!(
         session.view()["public"]["active_player"],
         json!(0),
@@ -638,7 +631,7 @@ fn c022_web_confirm_moves_only_the_first_person_and_adds_a_placement() {
     );
     assert_eq!(
         session.game.public.workers_placed,
-        vec![2, 1],
+        vec![2, 2],
         "only the first person moved onto the card"
     );
     assert_eq!(c022_hosted_workers(&session.game, 0), 1);
@@ -729,11 +722,14 @@ fn c022_harvest_boundary_game() -> Game {
     let set = card_set_for_game(2, true);
     let mut hands = vec![vec!["C022".to_owned()], Vec::new()];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        // A drafted hand holds seven occupations and seven minor improvements;
+        // C022 already fills one of the owner's minor slots.
+        let owner_count = if kind == CardKind::Occupation { 7 } else { 6 };
         let mut pool = set
             .definitions
             .iter()
             .filter(|card| card.kind == kind && card.id != "C022");
-        hands[0].extend(pool.by_ref().take(6).map(|card| card.id.clone()));
+        hands[0].extend(pool.by_ref().take(owner_count).map(|card| card.id.clone()));
         hands[1].extend(pool.by_ref().take(7).map(|card| card.id.clone()));
     }
     // Seat 1 starts every round in this fixture, so seat 0 places last.
