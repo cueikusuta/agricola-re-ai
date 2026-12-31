@@ -1121,7 +1121,7 @@ pub(super) fn handle_after_worker_unused_accumulation_at_least_gain(
     let used_qualifying = trigger
         .space
         .and_then(|space| snapshot.get(&space))
-        .map_or(false, |count| *count >= min);
+        .is_some_and(|count| *count >= min);
     if !any_qualifying || used_qualifying {
         return Ok(EffectResult::Resolved);
     }
