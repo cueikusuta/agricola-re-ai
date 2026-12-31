@@ -4497,6 +4497,15 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         return None;
     }
     let action = payload.get("action").and_then(Value::as_str)?;
+    if source_card == "E127" && action == "optional_free_room" {
+        return Some(json!({
+            "type": "after_worker_optional",
+            "decision_id": id,
+            "source_card": source_card,
+            "action": action,
+            "room_sites": payload.get("room_sites"),
+        }));
+    }
     // C154 双子の研究者 rides the same shared decision shape: its handler
     // emits `after_worker_optional` / `buy_bonus_point` with the printed
     // 1 food -> 1 bonus point, and `points` is projected below. Without this
@@ -4515,6 +4524,7 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C154", "buy_bonus_point")
             | ("B123", "optional_stone_per_room")
             | ("B127", "optional_family_growth")
+
             | ("B146", "discard_for_building_resource")
             | ("B147", "optional_pay_good_gain_animal")
             | ("C114", "space_return_or_place_exchange")
@@ -4613,6 +4623,22 @@ fn after_worker_optional_answer(
                 "space": offer["default_space"],
                 "good": offer["default_good"],
             }),
+        });
+    }
+    if offer["source_card"] == "E127" && offer["action"] == "optional_free_room" {
+        let room_site = input
+            .get("room_site")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or("建設する部屋の位置を選択してください。")?;
+        if !offer["room_sites"]
+            .as_array()
+            .is_some_and(|sites| sites.iter().any(|site| site.as_u64() == Some(room_site as u64)))
+        {
+            return Err("提示された部屋の位置を選択してください。".into());
+        }
+        return Ok(PendingResolution::Custom {
+            payload: json!({"confirmed": true, "room_site": room_site}),
         });
     }
     if offer["source_card"] == "D103" {

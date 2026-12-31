@@ -4220,6 +4220,52 @@ impl Game {
                 Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if let PendingKind::Custom {
+                    source_card,
+                    payload: offer,
+                } = &pending.kind
+                    && source_card == "E127"
+                    && offer["type"] == "after_worker_optional"
+                    && offer["action"] == "optional_free_room"
+                {
+                    if !matches!(
+                        &pending.continuation,
+                        crate::pending::Continuation::PostWork { player, resume, .. }
+                            if *player == pending.player
+                                && resume.step == crate::pending::ChainStep::AfterCardPlay
+                    ) || !self.public.players[pending.player]
+                        .played_cards.iter().any(|id| id == "E127")
+                    {
+                        return Err("E127 requires its genuine on-play room offer".into());
+                    }
+                    let confirmed = payload.get("confirmed")
+                        .and_then(serde_json::Value::as_bool)
+                        .ok_or("E127 requires confirmation or decline")?;
+                    if !confirmed {
+                        return Ok(());
+                    }
+                    let site = payload
+                        .get("room_site")
+                        .and_then(serde_json::Value::as_u64)
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or("E127 requires one chosen room site")?;
+                    if !offer["room_sites"].as_array().is_some_and(|sites| {
+                        sites.iter().any(|offered| offered.as_u64() == Some(site as u64))
+                    }) {
+                        return Err("E127 room site was not offered".into());
+                    }
+                    let previous = self.public.players[pending.player].clone();
+                    crate::on_play_immediate_batch_ops::apply_e127_room_at(
+                        &mut self.public.players[pending.player],
+                        site,
+                    )?;
+                    // Previously the immediate room was present before
+                    // post-work room rewards were dispatched. Preserve
+                    // the actual construction receipt exactly once now
+                    // that the owner chooses after card play.
+                    self.dispatch_room_build_rewards(pending.player, &previous)?;
+                    return Ok(());
+                }
                 if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { source_card, payload: p }
