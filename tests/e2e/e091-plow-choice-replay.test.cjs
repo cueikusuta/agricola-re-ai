@@ -2,8 +2,9 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  FEED, driveQuiet, openHand, playOccupation, richOccupation, setupOccupation, start,
+  driveQuiet, openHand, playOccupation, richOccupation, setupOccupation, start,
 } = require("./support/verify-batch25.cjs");
+const {FEED} = require("./support/verify-batch7.cjs");
 const {BASE, loadSaveText} = require("./support/verify-batch2.cjs");
 
 const SETUP = "E2E_SETUP_E091_REAL";
