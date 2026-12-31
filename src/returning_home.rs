@@ -2022,7 +2022,11 @@ fn archway_free_spaces(game: &Game, occupant: usize) -> Vec<Space> {
 }
 
 pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
-    matches!(pending.continuation, Continuation::ReturningHome(_))
+    matches!(
+        pending.continuation,
+        Continuation::ReturningHome(ref cont)
+            if cont.stage == ReturningHomeStage::ReturningHomeStart
+    )
         && pending.context["effect"]["op"]["op"] == "relocate_archway_worker"
 }
 
