@@ -2,66 +2,240 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {openBrowser, client, definitionMap, makeSet, findSeed, finishHarvest} = require("./optional-choice-helpers.cjs");
+const {
+  BASE, start, drive, idleAction, woodAction, owner, playMinor,
+  loadSaveText, finishHarvestApi,
+} = require("./support/verify-batch2.cjs");
 
-// C056 給餌柵 (Feed Fence): "厩を建設するたび、ちょうど厩1を木材の代わりに
-// レンガ1で建設できる。" The alternate stable cost is the owner's choice
-// (spec effects[1] notes "(may) build exactly 1 of them for 1 clay"). With
-// wood 0 and clay available, the browser build silently spends the clay.
-test("C056: building stables offers the optional clay-for-one-stable alternative", {
-  timeout: 120000,
-}, async t => {
-  const {page, errors} = await openBrowser(t);
-  const {api, uiPost, openSpace, reload} = client(page);
-  const defs = await definitionMap(page);
-  const setup = {
-    id: "SETUP_C056", kind: "occupation", cost: [], points: 0,
-    effects: [{OnPlayGain: {good: "wood", amount: 1}}, {OnPlayGain: {good: "clay", amount: 2}}],
-  };
-  const cardSet = makeSet([defs.C056, setup], 2);
-  await findSeed(api, 2, cardSet, ["C056", "SETUP_C056"]);
-  await reload();
+// C056 給餌柵 (Feed Fence): every newly built stable grants 1 food, and the
+// last (fourth) stable grants 3 instead. One stable in each Build action may
+// instead pay 1 clay. This scenario uses the ordinary Web deal, Meeting Place
+// minor-improvement form, resource spaces, Farm Expansion form and decision
+// API. No supply, hand, played-card, or board state is injected.
 
-  await openSpace("lessons");
-  await page.locator("#occupation").selectOption("SETUP_C056");
-  let played = await uiPost("/api/play", () => page.locator("#confirm").click());
-  assert.equal(played.ok, true, played.text);
-  let view = played.view;
-  if (!view.legal.includes("meeting_place")) {
-    const space = ["day_laborer", "fishing", "forest"].find(id => view.legal.includes(id));
-    view = await api("/api/play", {space, detail: "None"});
+const SAFE_IDLE = [
+  "day_laborer", "fishing", "grain_seeds", "reed_bank", "resource_market",
+  "western_quarry", "eastern_quarry", "traveling_players", "hollow",
+];
+
+function quiet(view) {
+  const space = SAFE_IDLE.find(id => view.legal.includes(id));
+  return space ? [space, "None"] : null;
+}
+
+function clayAction(view) {
+  return view.legal.includes("clay_pit") ? ["clay_pit", "None"] : null;
+}
+
+function atFreshHumanTurn(view) {
+  return view.public.active_player === 0 && view.public.workers_placed[0] === 0 &&
+    !view.decision && !view.harvest;
+}
+
+async function saveText(ctx) {
+  const saved = await ctx.api("/api/save", {});
+  assert.equal(typeof saved.save_text, "string");
+  return saved.save_text;
+}
+
+async function playC056(ctx, view) {
+  assert.ok(view.hand.includes("C056"), "C056 was dealt to the human hand");
+  assert.ok(view.legal.includes("meeting_place"));
+  assert.ok(owner(view).supply.wood >= 1, "the printed wood cost is affordable");
+  const played = await playMinor(ctx, "C056");
+  assert.ok(owner(played).played_cards.includes("C056"), "C056 was really played");
+  return played;
+}
+
+async function makeCheckpoints(ctx) {
+  const {api} = ctx;
+  let view = await drive(api, ctx.view,
+    v => v.legal.includes("meeting_place") && owner(v).supply.wood >= 1 &&
+      !v.decision && !v.harvest,
+    v => {
+      if (owner(v).supply.wood < 1) {
+        const action = woodAction(v);
+        if (action) return action;
+      }
+      return quiet(v);
+    }, 240);
+  assert.ok(view.hand.includes("C056"));
+  view = await playC056(ctx, view);
+  if (view.harvest) view = await finishHarvestApi(api, view);
+  assert.equal(view.decision, null, "playing C056 has no hidden pending choice");
+
+  // First checkpoint: wood is available for an ordinary stable, but there is
+  // no clay. It also provides the negative clay-choice case.
+  view = await drive(api, view,
+    v => atFreshHumanTurn(v) && v.legal.includes("farm_expansion") &&
+      owner(v).supply.wood >= 2 && owner(v).supply.clay === 0,
+    v => {
+      if (owner(v).supply.wood < 2) {
+        const action = woodAction(v);
+        if (action) return action;
+      }
+      return quiet(v);
+    }, 300);
+  assert.equal(owner(view).farm.filter(cell => cell.stable).length, 0);
+  const woodOnly = await saveText(ctx);
+
+  // Second checkpoint: both payment methods are affordable for one stable.
+  view = await drive(api, view,
+    v => atFreshHumanTurn(v) && v.legal.includes("farm_expansion") &&
+      owner(v).supply.wood >= 2 && owner(v).supply.clay >= 1,
+    v => {
+      if (owner(v).supply.clay < 1) {
+        const action = clayAction(v);
+        if (action) return action;
+      }
+      return quiet(v);
+    }, 300);
+  const both = await saveText(ctx);
+
+  // Third checkpoint: enough resources for all four stables in one Build.
+  // The driver never builds during setup, so these are the first four stables.
+  view = await drive(api, view,
+    v => atFreshHumanTurn(v) && v.legal.includes("farm_expansion") &&
+      owner(v).supply.wood >= 6 && owner(v).supply.clay >= 1 &&
+      (v.detail_hints?.farm_expansion?.stable_cells ?? []).length >= 4,
+    v => {
+      if (owner(v).supply.wood < 6) {
+        const action = woodAction(v);
+        if (action) return action;
+      }
+      if (owner(v).supply.clay < 1) {
+        const action = clayAction(v);
+        if (action) return action;
+      }
+      return quiet(v);
+    }, 500);
+  assert.equal(owner(view).farm.filter(cell => cell.stable).length, 0);
+  const fourStables = await saveText(ctx);
+  return {woodOnly, both, fourStables};
+}
+
+async function openBuild(ctx, checkpoint, count = 1, {preview = false} = {}) {
+  const beforeView = await loadSaveText(ctx, checkpoint);
+  assert.ok(beforeView.legal.includes("farm_expansion"));
+  const before = owner(beforeView);
+  const cells = beforeView.detail_hints.farm_expansion.stable_cells.slice(0, count);
+  assert.equal(cells.length, count, "the checkpoint has enough empty stable sites");
+  await ctx.reload();
+  await ctx.openSpace("farm_expansion");
+  await ctx.page.locator("#stables").fill(cells.join(","));
+
+  if (preview) {
+    const beforePreview = await saveText(ctx);
+    const [response] = await Promise.all([
+      ctx.page.waitForResponse(r =>
+        new URL(r.url()).pathname === "/api/preview" && r.request().method() === "POST"),
+      ctx.page.locator("#actionPreview").click(),
+    ]);
+    assert.equal(response.ok(), true, await response.text());
+    assert.deepEqual(await response.json(), {legal: true},
+      "the normal construction preview accepts the same Build action");
+    assert.equal(await saveText(ctx), beforePreview, "preview does not settle the work");
   }
-  await reload();
-  await openSpace("meeting_place");
-  await page.locator("#minor").selectOption("C056");
-  played = await uiPost("/api/play", () => page.locator("#confirm").click());
-  assert.equal(played.ok, true, played.text);
-  assert.ok(played.view.public.players[0].played_cards.includes("C056"));
 
-  view = played.view;
-  for (let guard = 0; guard < 20 && !(view.legal.includes("farm_expansion") && view.public.players[0].played_cards.includes("C056")); guard++) {
-    if (view.harvest) { view = await finishHarvest(api, view); continue; }
-    assert.equal(view.decision, null, "no unrelated decision expected");
-    const space = ["day_laborer", "fishing", "forest", "clay_pit", "reed_bank"]
-      .find(id => view.legal.includes(id));
-    assert.ok(space, `no setup action at round ${view.public.round}: ${view.legal}`);
-    view = await api("/api/play", {space, detail: "None"});
-  }
-  assert.ok(view.legal.includes("farm_expansion"), "Room/stable build is offered with C056 played");
-  const owner = view.public.players[0];
-  assert.equal(owner.supply.wood, 0, "wood is exhausted");
-  assert.ok(owner.supply.clay >= 1, "clay can pay C056's alternative stable cost");
-  const stableCell = view.detail_hints.farm_expansion.stable_cells[0];
-
-  await reload();
-  await openSpace("farm_expansion");
-  await page.locator("#stables").fill(String(stableCell));
-  const built = await uiPost("/api/play", () => page.locator("#confirm").click());
+  const built = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   assert.equal(built.ok, true, built.text);
-  const after = built.view.public.players[0];
-  assert.ok(
-    built.view.decision,
-    `C056 の代替費用（レンガ1で厩1）の選択が Web に表示されない: supply ${JSON.stringify(owner.supply)} -> ${JSON.stringify(after.supply)}, decision=${JSON.stringify(built.view.decision)}`,
-  );
+  assert.equal(built.view.decision?.type, "c056_stable_cost_choice",
+    `C056 must pause before payment: ${built.text}`);
+  return {before, beforeView, cells, view: built.view};
+}
+
+async function answer(ctx, useClay) {
+  const selector = useClay ? "#c056UseClay" : "#c056UseWood";
+  await ctx.page.locator(selector).waitFor({state: "visible"});
+  const answered = await ctx.uiPost("/api/decision", () => ctx.page.locator(selector).click());
+  assert.equal(answered.ok, true, answered.text);
+  assert.notEqual(answered.view.decision?.type, "c056_stable_cost_choice");
+  return answered.view;
+}
+
+async function assertRejected(ctx, view, useClay) {
+  const before = await saveText(ctx);
+  const response = await ctx.page.request.post(new URL("/api/decision", BASE).href, {
+    data: {decision_id: view.decision.decision_id, use_clay: useClay},
+  });
+  assert.equal(response.ok(), false, `unaffordable choice must be rejected: ${await response.text()}`);
+  assert.equal(await saveText(ctx), before, "rejected payment leaves the canonical state unchanged");
+}
+
+async function assertSaveReplay(ctx, settled) {
+  const saved = await saveText(ctx);
+  const restored = await loadSaveText(ctx, saved);
+  assert.deepEqual(restored.public, settled.public, "reload preserves the settled public state");
+  assert.deepEqual(restored.hand, settled.hand, "reload preserves the settled hand");
+  assert.equal(await saveText(ctx), saved, "save -> load -> event replay is byte-identical");
+}
+
+function assertOneStablePayment(before, after, cell, useClay) {
+  assert.equal(after.farm[cell].stable, true, "the selected empty site now has a stable");
+  assert.equal(after.supply.food, before.supply.food + 1, "one new stable grants exactly 1 food");
+  assert.equal(after.supply.wood, before.supply.wood - (useClay ? 0 : 2));
+  assert.equal(after.supply.clay, before.supply.clay - (useClay ? 1 : 0));
+}
+
+test("C056: normal Web construction, both payment choices, rejection and canonical replay", {
+  timeout: 300000,
+}, async t => {
+  const ctx = await start(t, {players: 2, cardIds: ["C056"]});
+  const {errors} = ctx;
+  const checkpoints = await makeCheckpoints(ctx);
+
+  await t.test("unaffordable clay and wood answers are rejected atomically", async () => {
+    const woodOnly = await openBuild(ctx, checkpoints.woodOnly);
+    assert.equal(woodOnly.view.decision.can_clay, false);
+    assert.equal(woodOnly.view.decision.can_wood, true);
+    await assertRejected(ctx, woodOnly.view, true);
+
+    // Four stables need six wood after the one-clay substitution. At this
+    // checkpoint wood is only enough for one ordinary stable, so the wood
+    // answer is not a legal way to complete the requested Build.
+    const both = await openBuild(ctx, checkpoints.both, 4);
+    assert.equal(both.view.decision.can_clay, true);
+    assert.equal(both.view.decision.can_wood, false);
+    await assertRejected(ctx, both.view, false);
+  });
+
+  await t.test("wood payment builds one stable and replays exactly", async () => {
+    const opened = await openBuild(ctx, checkpoints.woodOnly);
+    const after = await answer(ctx, false);
+    const player = owner(after);
+    assertOneStablePayment(opened.before, player, opened.cells[0], false);
+    await assertSaveReplay(ctx, after);
+  });
+
+  for (const useClay of [true, false]) {
+    await t.test(`${useClay ? "clay" : "wood"} answer from the same two-option checkpoint`, async () => {
+      const opened = await openBuild(ctx, checkpoints.both, 1, {preview: useClay});
+      assert.equal(opened.view.decision.can_clay, true);
+      assert.equal(opened.view.decision.can_wood, true);
+      assert.equal(await ctx.page.locator("#c056UseClay").isVisible(), true);
+      assert.equal(await ctx.page.locator("#c056UseWood").isVisible(), true);
+      const after = await answer(ctx, useClay);
+      assertOneStablePayment(opened.before, owner(after), opened.cells[0], useClay);
+      await assertSaveReplay(ctx, after);
+    });
+  }
+
+  await t.test("four stables pay one clay once and the fourth grants 3 instead of 1", async () => {
+    const opened = await openBuild(ctx, checkpoints.fourStables, 4);
+    assert.equal(opened.view.decision.can_clay, true);
+    const after = await answer(ctx, true);
+    const before = opened.before;
+    const player = owner(after);
+    assert.equal(player.farm.filter(cell => cell.stable).length, 4);
+    for (const cell of opened.cells) assert.equal(player.farm[cell].stable, true);
+    assert.equal(player.supply.wood, before.supply.wood - 6,
+      "one clay stable plus three wood stables costs six wood");
+    assert.equal(player.supply.clay, before.supply.clay - 1,
+      "the clay substitution is capped at one stable in this Build");
+    assert.equal(player.supply.food, before.supply.food + 6,
+      "food is 1 + 1 + 1 + 3, not 1 + 1 + 1 + 1 + 3");
+    await assertSaveReplay(ctx, after);
+  });
+
   assert.deepEqual(errors, []);
 });

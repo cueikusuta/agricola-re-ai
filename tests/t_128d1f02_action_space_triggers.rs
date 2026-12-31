@@ -274,6 +274,36 @@ fn b161_unused_five_goods_space_pays_vegetable() {
         &[],
     );
     assert_eq!(p.supply.vegetable, 0, "4 goods is below 5");
+    // The printed condition is "do not use any of them": with two qualifying
+    // spaces, using a non-qualifying space pays exactly once (not once per
+    // qualifying space), while using one qualifying space pays nothing even
+    // though the other qualifying space remains.
+    let p = resolve(
+        Space::ClayPit,
+        1,
+        &[(Space::Forest, 5), (Space::Fishing, 6)],
+        &[],
+        &[],
+        &["B161"],
+        &[],
+    );
+    assert_eq!(
+        p.supply.vegetable, 1,
+        "two qualifying spaces still pay only once when neither is used"
+    );
+    let p = resolve(
+        Space::Forest,
+        1,
+        &[(Space::Forest, 5), (Space::Fishing, 6)],
+        &[],
+        &[],
+        &["B161"],
+        &[],
+    );
+    assert_eq!(
+        p.supply.vegetable, 0,
+        "using one of several qualifying spaces pays nothing"
+    );
 }
 
 #[test]

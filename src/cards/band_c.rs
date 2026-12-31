@@ -1439,14 +1439,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     receive: Good::Stone,
                     receive_amount: 2,
                 },
-                CardEffect::StartRoundChooseExchange {
-                    options: vec![super::StartRoundExchangeOption {
-                        give: vec![(Good::Food, 2)],
-                        give_animals: vec![],
-                        receive: vec![(Good::Stone, 1)],
-                        receive_animals: vec![],
-                    }],
-                },
+                CardEffect::Anytime(crate::cards::AnytimeSpec {
+                    allowed_windows: vec![
+                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                    ],
+                    frequency: crate::cards::AnytimeFrequency::OncePerRound,
+                    commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                    triggers_downstream: false,
+                    action: crate::cards::AnytimeActionKind::Exchange {
+                        rates: vec![crate::cards::AnytimeExchangeRate {
+                            cost: vec![(Good::Food, 2)],
+                            gain: vec![(Good::Stone, 1)],
+                        }],
+                        allow_batch_quantity: false,
+                    },
+                }),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

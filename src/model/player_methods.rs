@@ -1303,6 +1303,34 @@ impl Player {
     pub fn unfenced_stable_capacity(&self) -> u32 {
         1 + self.unfenced_stable_bonus
     }
+    pub(crate) fn unfenced_stable_free_for(&self, cell: usize, animal: Animal) -> u32 {
+        let Some(stable) = self.farm.get(cell) else {
+            return 0;
+        };
+        if !stable.stable || !matches!(stable.tile, Tile::Empty) {
+            return 0;
+        }
+        if stable.stable_animal.is_some_and(|held| held != animal) {
+            return 0;
+        }
+        let occupied =
+            u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
+        self.unfenced_stable_capacity().saturating_sub(occupied)
+    }
+    /// House one animal without treating the placement as an acquisition.
+    /// Initial stock gains and newborns share physical capacity, not receipts.
+    pub(crate) fn try_place_unfenced_stable(&mut self, cell: usize, animal: Animal) -> bool {
+        if self.unfenced_stable_free_for(cell, animal) == 0 {
+            return false;
+        }
+        let stable = &mut self.farm[cell];
+        if stable.stable_animal.is_some() {
+            stable.stable_extra += 1;
+        } else {
+            stable.stable_animal = Some(animal);
+        }
+        true
+    }
     /// The farm cell of the single unfenced stable enhanced by C089, before
     /// the owner has used the enhancement: the first unfenced stable (farm
     /// order) that already holds animals of one type, else the first empty
@@ -1365,39 +1393,6 @@ impl Player {
             _ => base.max(3),
         }
     }
-
-    /// Free slots for this species in one physical unfenced stable.
-    /// E012 家畜の寝床 raises the capacity; same-species animals may share
-    /// up to that capacity.
-    pub(crate) fn unfenced_stable_free_for(&self, cell: usize, animal: Animal) -> u32 {
-        let Some(stable) = self.farm.get(cell) else {
-            return 0;
-        };
-        if !stable.stable || !matches!(stable.tile, Tile::Empty) {
-            return 0;
-        }
-        if stable.stable_animal.is_some_and(|held| held != animal) {
-            return 0;
-        }
-        let occupied =
-            u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
-        self.unfenced_stable_capacity().saturating_sub(occupied)
-    }
-    /// House one animal without treating the placement as an acquisition.
-    /// Initial stock gains and newborns share physical capacity, not receipts.
-    pub(crate) fn try_place_unfenced_stable(&mut self, cell: usize, animal: Animal) -> bool {
-        if self.unfenced_stable_free_for(cell, animal) == 0 {
-            return false;
-        }
-        let stable = &mut self.farm[cell];
-        if stable.stable_animal.is_some() {
-            stable.stable_extra += 1;
-        } else {
-            stable.stable_animal = Some(animal);
-        }
-        true
-    }
-
     /// Sheep required for one sheep birth in the breeding phase: 2 by the
     /// base rule, 1 while E084 ドリーの母 is played.
     pub fn sheep_breeding_threshold(&self) -> u32 {

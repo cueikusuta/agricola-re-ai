@@ -4483,6 +4483,9 @@ pub(crate) fn apply_on_play_with_receipts(
     let card = set.definition(id).ok_or("unknown card")?;
     if let Some(round) = round {
         crate::bonus_scoring_ops::record_play_round_for_scoring(card, player, id, round);
+        if id == "C143" && (1..=14).contains(&round) {
+            crate::bonus_scoring_ops::record_card_play_round(player, id, round);
+        }
     }
     if round.is_none()
         && card.effects.iter().any(|effect| {
