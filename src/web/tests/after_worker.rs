@@ -679,7 +679,10 @@ fn c022_web_confirm_moves_only_the_first_person_and_adds_a_placement() {
     assert_eq!(c022_hosted_workers(&restored.game, 0), 1);
 
     // The immediate placement is an ordinary move and closes the work phase.
-    assert_eq!(c022_web_filler(&mut session), c022_web_filler(&mut restored));
+    assert_eq!(
+        c022_web_filler(&mut session),
+        c022_web_filler(&mut restored)
+    );
     assert_eq!(restored.game.state_hash(), session.game.state_hash());
     c022_restore(&session);
     assert_eq!(
