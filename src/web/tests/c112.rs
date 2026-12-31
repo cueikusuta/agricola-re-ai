@@ -106,7 +106,7 @@ fn c112_seed_with_revealed(card: RoundCard) -> u64 {
         session
             .play(&json!({
                 "space": Space::Lessons,
-                "detail": Detail::PlayOccupation { card_id: CARD },
+                "detail": Detail::PlayOccupation { card_id: CARD.to_string() },
             }))
             .unwrap();
         if session.view()["legal"]
@@ -123,7 +123,7 @@ fn play_c112_from_hand(session: &mut Session) {
     session
         .play(&json!({
             "space": Space::Lessons,
-            "detail": Detail::PlayOccupation { card_id: CARD },
+            "detail": Detail::PlayOccupation { card_id: CARD.to_string() },
         }))
         .expect("Lessons must accept the dealt C112 occupation");
     assert!(session.game.public.players[0]
