@@ -254,6 +254,14 @@ pub(crate) fn rearrange_animals(
         }
         p.farm[*i].stable_animal = Some(*kind);
     }
+    // C089 厩の親方: exactly one unfenced stable may hold up to 3 same-species
+    // animals (base E012 capacity 1, raised to 3). `stable_extras` counts animals
+    // beyond the first, so the allowed extra is `capacity - 1`.
+    let extra_capacity = if p.c089_stable_master {
+        p.unfenced_stable_capacity().max(3)
+    } else {
+        p.unfenced_stable_capacity()
+    };
     let mut used_extras = BTreeSet::new();
     for (i, extra) in stable_extras {
         if *i >= FARM_CELLS
@@ -262,7 +270,7 @@ pub(crate) fn rearrange_animals(
             || !p.farm[*i].stable
             || !matches!(p.farm[*i].tile, Tile::Empty)
             || p.farm[*i].stable_animal.is_none()
-            || *extra >= p.unfenced_stable_capacity()
+            || *extra >= extra_capacity
         {
             return Err("bad extra stable animal".into());
         }
