@@ -5,10 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
-const chromeBin = process.env.AGRICOLA_CHROME_BIN;
 // Replayable four-seat games from an experimental deck. All begin with
 // E018 already in play; R7 and C098 are immediately before harvest.
 // Store the identical deck only once. Join the original save text, without
@@ -85,8 +84,9 @@ async function previewWithoutCommit(page, before) {
   await page.locator("#actionPreview").click();
   const result = await sent;
   assert.deepEqual(await result.json(), {legal: true});
-  assert.deepEqual(committedView(await get(page)), committedView(before));
-  assert.equal((await get(page)).decision, null);
+  const after = await get(page);
+  assert.deepEqual(committedView(after), committedView(before));
+  assert.equal(after.decision, null);
 }
 
 async function reject(page,route,payload,before){
@@ -163,10 +163,7 @@ async function cancel(page) {
 const count = p => p.farm.filter(c => c.tile?.Field).length;
 
 test("E018: only an explicit paid plow or decline may finish a minor play",async t=>{
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
-    headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(()=>browser.close());
   const page = await browser.newPage({viewport:{width:1130,height:810}});
   await page.goto(baseUrl);
