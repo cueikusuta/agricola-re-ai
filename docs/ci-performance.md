@@ -85,6 +85,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - 変更後（PR #4543、run 52869426566 attempt 2、runner queue 待ちなし）: changes 5秒の直後 7〜9秒で `lint` 84秒・unit 222秒（build 81 + run 119）・integration 1/2 259秒・2/2 176秒・benchmark 204秒が一斉に開始し、critical path は 267秒（中央値 402.5秒から約 135秒短縮）。ジョブ合計は 953 job-second で同規模（split3 構成）。
 - トレードオフ: `lint` が失敗した run は、従来は重いジョブを起動せず 40〜90秒で終わっていたが、今後は並走するテストの完了を待ってからゲートが落ちる。直近 37 PR run（2026-12-30〜31）では lint 失敗は 5件（15%）。
 - マージ後（#4612、2026-12-31 13:13:20Z〜15:35Z の PR Rust CI run 46 件）の実測: `rustfmt fast check` が失敗した 3 件（run 52973015295 / 52973604256 / 52975778905）はいずれも unit / integration / benchmark を skipped にし、同ブランチの直後の run の実測から合計 約 31.5 job-min の重いジョブが起動しなかった。成功 36 件の fast check 所要は 6〜21 秒（中央値 12 秒）で、重いジョブは完了の 2〜4 秒後に開始しており、critical path への追加は 10〜20 秒。clippy 起因の lint 失敗 2 件（52976102943 / 52976941249）は従来どおり重いジョブを並走させた。計測の詳細は [ci-after-2026-12-31.md](ci-after-2026-12-31.md)「終盤マージ分のマージ後観測」。
+- clippy の incremental キャッシュ（PR #4638、2026-12-31）: `lint` の clippy ステップで `CARGO_INCREMENTAL=1` を有効にし、`target/debug/incremental` を per-run キー＋`restore-keys` の `actions/cache` で保存する（rust-cache はキーが不変のため更新されない）。lint 範囲（`--locked --all-targets --all-features -- -D warnings`）は同じ。直近成功 39 run の clippy ステップは中央値 65 秒（job 89 秒）だったが、`src/lib.rs` を 1 行触った run（53012750285）では clippy 29 秒・job 63 秒になった（restore 2 秒 + save 3 秒を含む）。incremental アーカイブは約 344 MB/run で、リポジトリのキャッシュ上限 10 GB を早く消費する点がトレードオフ。
 - 以下は 2026-12-26〜27 時点の「先行ゲート（早期失敗）」設計の記録。
 
 - 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
