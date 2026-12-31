@@ -49,7 +49,7 @@ jobs:
   build-server:
     # One Rust build feeds every shard; the debug binary is handed to the test
     # jobs through the Actions cache (PR workflows upload no artifacts) so the
-    # four test jobs do not each restore the Rust cache and compile.
+    # test jobs do not each restore the Rust cache and compile.
     name: Build web server for E2E
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
@@ -72,7 +72,7 @@ jobs:
     # parallel workers (scripts/run-web-e2e-workers.cjs); every worker gets its
     # own server and shared browser because the server serves one session
     # serially. The server below serves Full Game, which stays on shard 1.
-    name: Browser UI E2E + Full Game (${{ matrix.shard }}/4)
+    name: Browser UI E2E + Full Game (${{ matrix.shard }}/2)
     needs: build-server
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
@@ -80,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -113,10 +113,10 @@ jobs:
             sleep 0.25
           done
           exit 1
-      - name: Playwright browser scenarios (E2E shard ${{ matrix.shard }}/4)
+      - name: Playwright browser scenarios (E2E shard ${{ matrix.shard }}/2)
         id: chromium_tests
         env:
-          TEST_SHARD: ${{ matrix.shard }}/4
+          TEST_SHARD: ${{ matrix.shard }}/2
         run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
