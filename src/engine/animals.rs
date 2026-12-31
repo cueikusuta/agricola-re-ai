@@ -143,6 +143,9 @@ pub fn place_animals(
         // Each entry places one animal, including an extra on the same
         // physical stable only when its live printed capacity permits it.
         if !p.try_place_unfenced_stable(*i, plan.animal) {
+            return Err("cannot place animal in unfenced stable".into());
+        }
+    }
     if plan.pet {
         if p.forbids_house_animals() {
             return Err("house animals are forbidden".into());
