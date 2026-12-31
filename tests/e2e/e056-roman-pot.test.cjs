@@ -78,14 +78,19 @@ test("E056 Roman Pot Web verification", {timeout: 900000}, async t => {
   const browser = await connectBrowser();
   t.after(() => browser.close());
 
-  async function newPage() {
-    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
-    const errors = [];
-    page.on("pageerror", error => errors.push(error.message));
-    await page.goto(BASE);
-    await page.waitForFunction(() => !!state && !busy);
-    return {page, errors};
+  let sharedPage = null;
+  let pageErrors = [];
+  async function openPage() {
+    if (!sharedPage) {
+      sharedPage = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+      sharedPage.on("pageerror", error => pageErrors.push(error.message));
+      await sharedPage.goto(BASE);
+      await sharedPage.waitForFunction(() => !!state && !busy);
+    }
+    pageErrors = [];
+    return {page: sharedPage, errors: pageErrors};
   }
+  t.after(() => sharedPage?.close());
 
   // Reach the human's turn with Major Improvement revealed (and more than one
   // placement left in the round so the play itself does not end the round),
@@ -184,152 +189,140 @@ test("E056 Roman Pot Web verification", {timeout: 900000}, async t => {
   }
 
   await t.test("2p last in turn order: 4 food on card, 1 moves per round 4->0, empty stays 0, save/load", async () => {
-    const {page, errors} = await newPage();
-    try {
-      const api = apiFor(page);
-      const deal = await dealWithCards(api, {
-        players: 2,
-        cardIds: ["E056"],
-        accept: view => view.public.start_player === 1,
-      });
-      let view = await playE056OnMajorImprovement(page, api, deal.view);
-      assert.equal(view.public.start_player, 1, "owner seat 0 is last in 2p");
+    const {page, errors} = await openPage();
+    const api = apiFor(page);
+    const deal = await dealWithCards(api, {
+      players: 2,
+      cardIds: ["E056"],
+      accept: view => view.public.start_player === 1,
+    });
+    let view = await playE056OnMajorImprovement(page, api, deal.view);
+    assert.equal(view.public.start_player, 1, "owner seat 0 is last in 2p");
 
-      const expectedBefore = [4, 3, 2, 1, 0];
-      for (let index = 0; index < expectedBefore.length; index++) {
-        assert.equal(cardStock(view), expectedBefore[index],
-          `card stock before boundary ${index + 1}`);
-        const boundary = await advanceRound(api, view);
-        assert.equal(boundary.before.startPlayer, 1,
-          "the owner must stay last in turn order while Meeting Place is not taken");
-        assertExactBoundary(boundary, `2p boundary ${index + 1}`);
-        view = boundary.after;
-        const expectedAfter = expectedBefore[index] === 0 ? 0 : expectedBefore[index] - 1;
-        assert.equal(cardStock(view), expectedAfter,
-          `E056 stock after boundary ${index + 1}`);
-        assert.equal(view.public.start_player, 1, "start player must stay seat 1");
+    const expectedBefore = [4, 3, 2, 1, 0];
+    for (let index = 0; index < expectedBefore.length; index++) {
+      assert.equal(cardStock(view), expectedBefore[index],
+        `card stock before boundary ${index + 1}`);
+      const boundary = await advanceRound(api, view);
+      assert.equal(boundary.before.startPlayer, 1,
+        "the owner must stay last in turn order while Meeting Place is not taken");
+      assertExactBoundary(boundary, `2p boundary ${index + 1}`);
+      view = boundary.after;
+      const expectedAfter = expectedBefore[index] === 0 ? 0 : expectedBefore[index] - 1;
+      assert.equal(cardStock(view), expectedAfter,
+        `E056 stock after boundary ${index + 1}`);
+      assert.equal(view.public.start_player, 1, "start player must stay seat 1");
 
-        if (index === 1) {
-          // Save, reload the page, load the save, and continue from the
-          // restored game: the card stock (2 food), played area, owner food
-          // and round must survive, and later boundaries must keep working.
-          const saved = await api("/api/save", {});
-          assert.equal(typeof saved.save_text, "string");
-          const snapshot = {
-            round: view.public.round,
-            startPlayer: view.public.start_player,
-            card: cardStock(view),
-            ownerFood: owner(view).supply.food,
-            played: owner(view).played_cards.slice(),
-          };
-          assert.equal(snapshot.card, 2);
-          await reload(page);
-          const loaded = await loadSaveText(page, saved.save_text);
-          for (const candidate of [loaded, await state(page)]) {
-            assert.equal(candidate.public.round, snapshot.round, "round survives save/load");
-            assert.equal(candidate.public.start_player, snapshot.startPlayer,
-              "start player survives save/load");
-            assert.equal(cardStock(candidate), snapshot.card, "card stock survives save/load");
-            assert.equal(owner(candidate).supply.food, snapshot.ownerFood,
-              "owner food survives save/load");
-            assert.deepEqual(owner(candidate).played_cards, snapshot.played,
-              "played E056 survives save/load");
-          }
-          view = loaded;
+      if (index === 1) {
+        // Save, reload the page, load the save, and continue from the
+        // restored game: the card stock (2 food), played area, owner food
+        // and round must survive, and later boundaries must keep working.
+        const saved = await api("/api/save", {});
+        assert.equal(typeof saved.save_text, "string");
+        const snapshot = {
+          round: view.public.round,
+          startPlayer: view.public.start_player,
+          card: cardStock(view),
+          ownerFood: owner(view).supply.food,
+          played: owner(view).played_cards.slice(),
+        };
+        assert.equal(snapshot.card, 2);
+        await reload(page);
+        const loaded = await loadSaveText(page, saved.save_text);
+        for (const candidate of [loaded, await state(page)]) {
+          assert.equal(candidate.public.round, snapshot.round, "round survives save/load");
+          assert.equal(candidate.public.start_player, snapshot.startPlayer,
+            "start player survives save/load");
+          assert.equal(cardStock(candidate), snapshot.card, "card stock survives save/load");
+          assert.equal(owner(candidate).supply.food, snapshot.ownerFood,
+            "owner food survives save/load");
+          assert.deepEqual(owner(candidate).played_cards, snapshot.played,
+            "played E056 survives save/load");
         }
+        view = loaded;
       }
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
     }
+    assert.deepEqual(errors, []);
   });
 
   await t.test("not last in turn order: Meeting Place keeps the owner first and moves nothing (2/3/4p)", async () => {
     for (const players of [2, 3, 4]) {
-      const {page, errors} = await newPage();
-      try {
-        const api = apiFor(page);
-        const deal = await dealWithCards(api, {
-          players,
-          cardIds: ["E056"],
-          accept: view => view.public.start_player === 0,
-        });
-        let view = deal.view;
-        assert.equal(view.public.active_player, 0, "the owner acts first in round 1");
-        assert.ok(view.legal.includes("meeting_place"), "Meeting Place is available");
-        const beforeOwnerFood = owner(view).supply.food;
-        const meetingFood = view.public.accumulations?.meeting_place ?? 0;
-        assert.equal(cardStock(view), 0, "E056 starts unplayed");
+      const {page, errors} = await openPage();
+      const api = apiFor(page);
+      const deal = await dealWithCards(api, {
+        players,
+        cardIds: ["E056"],
+        accept: view => view.public.start_player === 0,
+      });
+      let view = deal.view;
+      assert.equal(view.public.active_player, 0, "the owner acts first in round 1");
+      assert.ok(view.legal.includes("meeting_place"), "Meeting Place is available");
+      const beforeOwnerFood = owner(view).supply.food;
+      const meetingFood = view.public.accumulations?.meeting_place ?? 0;
+      assert.equal(cardStock(view), 0, "E056 starts unplayed");
 
-        await reload(page);
-        const played = await playMinorWithUi(page, "E056", "meeting_place");
-        view = played.view;
-        assert.ok(owner(view).played_cards.includes("E056"),
-          `${players}p: E056 must be in the played area after the UI play`);
-        assert.equal(view.public.start_player, 0, `${players}p: the owner took the start-player token`);
-        assert.equal(cardStock(view), 4, `${players}p: on play places exactly 4 food on the card`);
-        assert.equal(owner(view).supply.food, beforeOwnerFood + meetingFood,
-          `${players}p: only Meeting Place food enters the owner's supply`);
-        for (let seat = 1; seat < players; seat++) {
-          assert.equal(cardStock(view, seat), 0, `${players}p: seat ${seat} holds no E056 stock`);
-        }
-
-        // Round 1: the owner started the round, so the owner is not last. The
-        // owner's remaining placement is food-neutral and round 1 has no
-        // harvest, so no seat's food changes and the card stays at 4.
-        view = await humanNeutralToNextRound(api, view, 2);
-        assert.equal(view.public.start_player, 0, `${players}p: start player stays seat 0`);
-        assert.equal(cardStock(view), 4, `${players}p: not last in round 1, no food moves`);
-        assert.equal(owner(view).supply.food, beforeOwnerFood + meetingFood,
-          `${players}p: owner food unchanged when not last`);
-
-        // Round 2: the owner takes Meeting Place again (without playing a
-        // card) and stays first, so the next boundary also moves nothing.
-        assert.ok(view.legal.includes("meeting_place"), `${players}p: Meeting Place is available in round 2`);
-        const secondMeetingFood = view.public.accumulations?.meeting_place ?? 0;
-        view = await api("/api/play", {space: "meeting_place", detail: "None"});
-        assert.equal(view.public.start_player, 0, `${players}p: owner keeps the start-player token`);
-        assert.equal(cardStock(view), 4, `${players}p: card unchanged by Meeting Place`);
-        view = await humanNeutralToNextRound(api, view, 3);
-        assert.equal(view.public.start_player, 0, `${players}p: start player stays seat 0`);
-        assert.equal(cardStock(view), 4, `${players}p: not last in round 2, no food moves`);
-        assert.equal(owner(view).supply.food, beforeOwnerFood + meetingFood + secondMeetingFood,
-          `${players}p: owner food unchanged when not last`);
-        assert.deepEqual(errors, []);
-      } finally {
-        await page.close();
+      await reload(page);
+      const played = await playMinorWithUi(page, "E056", "meeting_place");
+      view = played.view;
+      assert.ok(owner(view).played_cards.includes("E056"),
+        `${players}p: E056 must be in the played area after the UI play`);
+      assert.equal(view.public.start_player, 0, `${players}p: the owner took the start-player token`);
+      assert.equal(cardStock(view), 4, `${players}p: on play places exactly 4 food on the card`);
+      assert.equal(owner(view).supply.food, beforeOwnerFood + meetingFood,
+        `${players}p: only Meeting Place food enters the owner's supply`);
+      for (let seat = 1; seat < players; seat++) {
+        assert.equal(cardStock(view, seat), 0, `${players}p: seat ${seat} holds no E056 stock`);
       }
+
+      // Round 1: the owner started the round, so the owner is not last. The
+      // owner's remaining placement is food-neutral and round 1 has no
+      // harvest, so no seat's food changes and the card stays at 4.
+      view = await humanNeutralToNextRound(api, view, 2);
+      assert.equal(view.public.start_player, 0, `${players}p: start player stays seat 0`);
+      assert.equal(cardStock(view), 4, `${players}p: not last in round 1, no food moves`);
+      assert.equal(owner(view).supply.food, beforeOwnerFood + meetingFood,
+        `${players}p: owner food unchanged when not last`);
+
+      // Round 2: the owner takes Meeting Place again (without playing a
+      // card) and stays first, so the next boundary also moves nothing.
+      assert.ok(view.legal.includes("meeting_place"), `${players}p: Meeting Place is available in round 2`);
+      const secondMeetingFood = view.public.accumulations?.meeting_place ?? 0;
+      view = await api("/api/play", {space: "meeting_place", detail: "None"});
+      assert.equal(view.public.start_player, 0, `${players}p: owner keeps the start-player token`);
+      assert.equal(cardStock(view), 4, `${players}p: card unchanged by Meeting Place`);
+      view = await humanNeutralToNextRound(api, view, 3);
+      assert.equal(view.public.start_player, 0, `${players}p: start player stays seat 0`);
+      assert.equal(cardStock(view), 4, `${players}p: not last in round 2, no food moves`);
+      assert.equal(owner(view).supply.food, beforeOwnerFood + meetingFood + secondMeetingFood,
+        `${players}p: owner food unchanged when not last`);
+      assert.deepEqual(errors, []);
     }
   });
 
   await t.test("3p and 4p: play stores 4 on the card and each boundary follows last-in-turn-order", async () => {
     for (const players of [3, 4]) {
-      const {page, errors} = await newPage();
-      try {
-        const api = apiFor(page);
-        const deal = await dealWithCards(api, {
-          players,
-          cardIds: ["E056"],
-          accept: view => view.public.start_player === 1,
-        });
-        let view = await playE056OnMajorImprovement(page, api, deal.view);
-        assert.equal(view.public.start_player, 1,
-          `${players}p: owner seat 0 is last in turn order while seat 1 starts`);
-        for (let index = 0; index < 3; index++) {
-          const beforeCard = cardStock(view);
-          const boundary = await advanceRound(api, view);
-          view = boundary.after;
-          assertExactBoundary(boundary, `${players}p boundary ${index + 1}`);
-          // CPU seats may take Meeting Place during the round, which changes
-          // the next round's start player (and with it whether the owner is
-          // last); the exact assertion above uses the snapshot token holder.
-          assert.ok(cardStock(view) === beforeCard || cardStock(view) === beforeCard - 1,
-            `${players}p: E056 stock changes by at most 1 per round`);
-        }
-        assert.deepEqual(errors, []);
-      } finally {
-        await page.close();
+      const {page, errors} = await openPage();
+      const api = apiFor(page);
+      const deal = await dealWithCards(api, {
+        players,
+        cardIds: ["E056"],
+        accept: view => view.public.start_player === 1,
+      });
+      let view = await playE056OnMajorImprovement(page, api, deal.view);
+      assert.equal(view.public.start_player, 1,
+        `${players}p: owner seat 0 is last in turn order while seat 1 starts`);
+      for (let index = 0; index < 3; index++) {
+        const beforeCard = cardStock(view);
+        const boundary = await advanceRound(api, view);
+        view = boundary.after;
+        assertExactBoundary(boundary, `${players}p boundary ${index + 1}`);
+        // CPU seats may take Meeting Place during the round, which changes
+        // the next round's start player (and with it whether the owner is
+        // last); the exact assertion above uses the snapshot token holder.
+        assert.ok(cardStock(view) === beforeCard || cardStock(view) === beforeCard - 1,
+          `${players}p: E056 stock changes by at most 1 per round`);
       }
+      assert.deepEqual(errors, []);
     }
   });
 });
