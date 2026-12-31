@@ -48,9 +48,12 @@ test("E154: legitimate clay then stone renovations, food and end scoring with ca
     await ctx.reload();
     await ctx.openSpace("house_redevelopment");
     await ctx.page.locator("#buy").selectOption("");
-    const result = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+    const [sent, result] = await Promise.all([
+      ctx.page.waitForRequest(r => r.method() === "POST" && new URL(r.url()).pathname === "/api/play"),
+      ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()),
+    ]);
     assert.equal(result.ok, true, result.text);
-    assert.equal(result.payload.space, "house_redevelopment");
+    assert.equal(sent.postDataJSON().space, "house_redevelopment");
     v = result.view;
     assert.equal(v.harvest, null, "first worker renovation is committed before harvest");
     assert.equal(owner(v).house, next);
