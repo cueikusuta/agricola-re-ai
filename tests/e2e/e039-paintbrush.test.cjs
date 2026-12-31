@@ -401,19 +401,28 @@ test("E039-point: clay->1 bonus point updates preview and standings, invalid cho
   const beforeBonus = bonusOf(before);
   const beforeCatBonus = feedingView.standings.scores[0].categories.bonus_points;
 
-  // Reject invalid enum value without mutating state.
-  await rejectAndKeepSave(
-    ctx, "/api/harvest",
-    {
-      feeding: {
-        priorities: FEED_PRIORITIES,
-        preserve_pairs_first: true,
-        extra_crafting: [],
-        e039_paintbrush: "clay1_for_invalid",
-      },
+  // A waiting feeding/breeding window cannot be saved. Read the real
+  // public and staged view before and after rejection instead.
+  const readState = async () => {
+    const response = await ctx.page.request.get(new URL("/api/state", ctx.page.url()).href);
+    assert.ok(response.ok(), await response.text());
+    return response.json();
+  };
+  const beforeInvalid = await readState();
+  const rejected = await rawPost(ctx, "/api/harvest", {
+    feeding: {
+      priorities: FEED_PRIORITIES,
+      preserve_pairs_first: true,
+      extra_crafting: [],
+      e039_paintbrush: "clay1_for_invalid",
     },
-    "invalid E039 PaintbrushChoice",
-  );
+  });
+  assert.equal(rejected.ok, false, rejected.text);
+  assert.match(rejected.text, /clay1_for_invalid|unknown variant|invalid/i);
+  const afterInvalid = await readState();
+  assert.equal(afterInvalid.harvest?.phase, "feeding");
+  assert.deepEqual(afterInvalid.public, beforeInvalid.public);
+  assert.deepEqual(afterInvalid.harvest, beforeInvalid.harvest);
 
   await openFeedingForm(ctx);
   await ctx.page.locator("#e039Paintbrush").selectOption("clay1_for_bonus1");
