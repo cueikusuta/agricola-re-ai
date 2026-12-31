@@ -76,7 +76,7 @@ fn setup_occupation() -> CardDefinition {
             },
             CardEffect::OnPlayGain {
                 good: Good::Food,
-                amount: 30,
+                amount: 80,
             },
         ],
         post_play: PostPlayDestination::PlayedArea,
@@ -142,16 +142,17 @@ fn idle_space(game: &Game) -> Space {
 fn is_a090_round_space_offer(pending: &crate::pending::PendingDecision) -> bool {
     matches!(
         &pending.kind,
-        PendingKind::RoundSpace { round: 4, entries }
+        PendingKind::RoundSpace { entries, .. }
             if entries.len() == 1 && entries[0].card_id == "A090"
     )
 }
 
-/// Organic game reaching the stone-house round-4 start through real actions
-/// and recorded events: seat 0 plays the resource-granting setup occupation
-/// and A090 at Lessons, then renovates wood -> clay -> stone on the real
-/// House Redevelopment space. The returned game is paused on A090's round-4
-/// offer, so its save replays through `Game::load_json`.
+/// Organic game reaching a stone-house round start through real actions and
+/// recorded events: seat 0 plays the resource-granting setup occupation and
+/// A090 at Lessons, then renovates wood -> clay -> stone on the real House
+/// Redevelopment space once it is revealed (stage 2, rounds 5-7). The
+/// returned game is paused on A090's next round-start offer, so its save
+/// replays through `Game::load_json`.
 fn a090_organic_stone_house_pending() -> Game {
     let set = a090_organic_set();
     let hands = a090_organic_hands(&set);
@@ -176,7 +177,7 @@ fn a090_organic_stone_house_pending() -> Game {
         if let Some(pending) = game.pending() {
             if is_a090_round_space_offer(pending) {
                 assert_eq!(pending.player, 0);
-                assert_eq!(game.public.round, 4);
+                assert!(game.public.round >= 7);
                 assert_eq!(game.public.players[0].house, House::Stone);
                 return game;
             }
@@ -189,6 +190,7 @@ fn a090_organic_stone_house_pending() -> Game {
         }
         let round = game.public.round;
         let active = game.public.active_player;
+        let can_renovate = game.legal_spaces().contains(&Space::HouseRedevelopment);
         let action = if active == 0 && stage == 0 && round == 1 {
             stage = 1;
             Action {
@@ -197,7 +199,7 @@ fn a090_organic_stone_house_pending() -> Game {
                     card_id: SETUP_ID.to_owned(),
                 },
             }
-        } else if active == 0 && stage == 1 && round == 2 {
+        } else if active == 0 && stage == 1 && round >= 2 {
             stage = 2;
             Action {
                 space: Space::Lessons,
@@ -205,13 +207,15 @@ fn a090_organic_stone_house_pending() -> Game {
                     card_id: "A090".to_owned(),
                 },
             }
-        } else if active == 0 && stage == 2 && round == 2 {
+        } else if active == 0 && stage == 2 && can_renovate {
+            assert_eq!(game.public.players[0].house, House::Wood);
             stage = 3;
             Action {
                 space: Space::HouseRedevelopment,
                 detail: renovate.clone(),
             }
-        } else if active == 0 && stage == 3 && round == 3 {
+        } else if active == 0 && stage == 3 && can_renovate {
+            assert_eq!(game.public.players[0].house, House::Clay);
             stage = 4;
             Action {
                 space: Space::HouseRedevelopment,
@@ -229,7 +233,7 @@ fn a090_organic_stone_house_pending() -> Game {
         if let Transition::Paused(pending) = &transition {
             if is_a090_round_space_offer(pending) {
                 assert_eq!(pending.player, 0);
-                assert_eq!(game.public.round, 4);
+                assert!(game.public.round >= 7);
                 assert_eq!(game.public.players[0].house, House::Stone);
                 return game;
             }
@@ -415,11 +419,11 @@ fn a090_headless_default_declines_without_paying_or_plowing() {
 #[test]
 fn a090_organic_stone_house_offer_replays_through_canonical_load_json() {
     let game = a090_organic_stone_house_pending();
-    let pending = game.pending().expect("A090 offer queued at round 4");
+    let pending = game.pending().expect("A090 offer queued at round start");
     let PendingKind::RoundSpace { round, entries } = &pending.kind else {
         panic!("A090 offer must be a round-space owner choice");
     };
-    assert_eq!(*round, 4);
+    assert!(*round >= 7);
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].card_id, "A090");
 
