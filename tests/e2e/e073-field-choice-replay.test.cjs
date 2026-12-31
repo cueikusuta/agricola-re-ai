@@ -149,7 +149,7 @@ for (const [compound, accept] of [[false, true], [false, false], [true, true]]) 
     assert.equal(field(staged, b).remaining, compound ? second.remaining : second.remaining - 1);
     assert.equal(staged.supply.grain, p.supply.grain + (accept ? first.remaining : 1) + 1);
     if (compound) {
-      assert.equal(staged.bonus_points, p.bonus_points + 1);
+      assert.equal(staged.bonus_points ?? 0, (p.bonus_points ?? 0) + 1);
       assert.equal(staged.supply.wood, p.supply.wood - 1);
     }
     await ctx.reload();
@@ -159,6 +159,10 @@ for (const [compound, accept] of [[false, true], [false, false], [true, true]]) 
     assert.equal(field(owner(v), a).remaining, accept ? 0 : first.remaining - 1);
     assert.equal(field(owner(v), b).remaining, compound ? second.remaining : second.remaining - 1);
     assert.equal(owner(v).supply.grain, staged.supply.grain);
+    if (compound) {
+      assert.equal(owner(v).bonus_points ?? 0, (p.bonus_points ?? 0) + 1);
+      assert.equal(owner(v).supply.wood, staged.supply.wood);
+    }
     const saved = (await ctx.api("/api/save", {})).save_text;
     assert.deepEqual((await loadSaveText(ctx, saved)).public, v.public);
     assert.equal((await ctx.api("/api/save", {})).save_text, saved);
