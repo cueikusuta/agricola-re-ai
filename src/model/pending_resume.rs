@@ -820,6 +820,26 @@ impl Game {
         )
     }
 
+    /// Resolve an A132 Publican owner answer on a disposable final-work
+    /// projection without entering harvest.
+    pub(crate) fn preview_resume_a132_publican(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a132_publican_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::BeforeWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A132 before-work continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve an A003 answer on a disposable clone without entering harvest.
     pub(crate) fn preview_resume_paper_knife(
         &mut self,
@@ -3340,6 +3360,68 @@ impl Game {
         Ok(())
     }
 
+    /// A132 居酒屋の店主 (Publican): resolve the owner's accept/decline answer
+    /// for another player's unconditional Sow. Accepting hands the acting
+    /// player 1 of the owner's grain and awards the owner 1 bonus point;
+    /// declining changes nothing. Every accepted step is re-validated against
+    /// the live state (played card, distinct seats, owner's grain).
+    fn apply_a132_publican_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let accept = answer
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("A132 answer must be {\"accept\": bool}")?;
+        if !accept {
+            return Ok(());
+        }
+        let Some((source_card, offer)) = pending.a132_publican_offer() else {
+            return Err("A132 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A132 offer is missing the acting seat")?;
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A132 triggers only before another player's Sow".into());
+        }
+        if owner_seat >= self.public.players.len() || actor >= self.public.players.len() {
+            return Err("A132 offer names an invalid seat".into());
+        }
+        if !self.public.players[owner_seat]
+            .played_cards
+            .iter()
+            .any(|id| id == source_card)
+        {
+            return Err("A132 owner no longer holds the card".into());
+        }
+        if self.public.players[owner_seat].supply.get(Good::Grain) < 1 {
+            return Err("A132 owner no longer has the grain to hand over".into());
+        }
+        {
+            let (owner_slot, actor_slot) = if owner_seat < actor {
+                let (left, right) = self.public.players.split_at_mut(actor);
+                (&mut left[owner_seat], &mut right[0])
+            } else {
+                let (left, right) = self.public.players.split_at_mut(owner_seat);
+                (&mut right[0], &mut left[actor])
+            };
+            crate::other_player_interrupt_t3_ops::a132_give_grain_before_other_sow(
+                owner_slot, actor_slot, actor, owner_seat,
+            )?;
+        }
+        crate::card_events::settle_game_grain_receipt(
+            self,
+            actor,
+            1,
+            crate::trigger_phase::GainSource::CardEffect,
+        )
+    }
+
     fn apply_a156_buyer_offer(
         &mut self,
         pending: &PendingDecision,
@@ -4166,6 +4248,13 @@ impl Game {
                 if pending.a159_joiner_offer().is_some() =>
             {
                 self.apply_a159_joiner_offer(pending, payload)
+            }
+            // A132 居酒屋の店主: the owner's accept/decline answer to another
+            // player's unconditional Sow. `{"accept": false}` declines.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.a132_publican_offer().is_some() =>
+            {
+                self.apply_a132_publican_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
                 if crate::cards::per_card_generated::e087::is_order_offer(pending) =>
