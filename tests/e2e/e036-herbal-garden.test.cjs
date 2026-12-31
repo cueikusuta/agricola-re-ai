@@ -229,15 +229,19 @@ test("E036: one-pasture prerequisite, an empty pasture stays empty, and illegal 
       "the owner's empty-pasture constraint must not leak onto the other seat");
     const sheepBeforeRearrange = sheepIn(view);
 
-    // ---- 7. illegal rearrangement: moving every sheep into the last empty pasture ----
+    // ---- 7. illegal rearrangement: split the pair so both pastures are stocked ----
+    // Vacating the occupied pasture completely is legal (one pasture stays
+    // empty); keeping one sheep and moving the other into the empty pasture
+    // fills the last empty pasture, which E036 forbids.
+    assert.equal(sheepBeforeRearrange, 2, "two sheep are in the occupied pasture");
     const beforeRearrange = await state(page);
     const illegalRearrange = await rawPost(page, "/api/free", {
       action: {RearrangeAnimals: {
-        pasture: [[a, null, 0], [b, "sheep", sheepBeforeRearrange]],
+        pasture: [[a, "sheep", 1], [b, "sheep", 1]],
         stables: [], stable_extras: [], pet: null, cards: [],
       }},
     });
-    assert.equal(illegalRearrange.ok, false, `the rearrangement into the last empty pasture must be rejected: ${illegalRearrange.text}`);
+    assert.equal(illegalRearrange.ok, false, `stocking the last empty pasture must be rejected: ${illegalRearrange.text}`);
     assert.deepEqual(await state(page), beforeRearrange, "the rejected rearrangement must be atomic");
     assert.equal(owner(view).pastures.find(p => p.id === b).quantity, 0);
     assert.equal(emptyPastures(view), 1);

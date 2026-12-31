@@ -546,20 +546,25 @@ fn e036_rearrangement_into_the_last_empty_pasture_is_rejected() {
     g.validate()
         .expect("state with two sheep and one empty pasture is valid");
 
+    // Illegal rearrangement: split the pair so BOTH pastures end up stocked
+    // (one sheep stays in A, one moves into the empty pasture B). With E036
+    // in play no pasture may be filled while another is occupied, so this
+    // must be rejected as a whole. (Vacating A completely, as a single-sheep
+    // move does, is legal: one pasture is still empty.)
     let before_save = g.save_json().expect("save");
     let before_pastures = g.public.players[0].pastures.clone();
     let err = g
         .apply_free(
             0,
             FreeAction::RearrangeAnimals {
-                pasture: vec![(a, None, 0), (b, Some(Animal::Sheep), 2)],
+                pasture: vec![(a, Some(Animal::Sheep), 1), (b, Some(Animal::Sheep), 1)],
                 stables: vec![],
                 stable_extras: vec![],
                 pet: None,
                 cards: vec![],
             },
         )
-        .expect_err("moving every sheep into the last empty pasture must be rejected");
+        .expect_err("stocking the last empty pasture must be rejected");
     assert!(
         err.contains("farm invariants") || err.contains("herbal garden"),
         "rejection must come from the empty-pasture rule, got: {err}"
