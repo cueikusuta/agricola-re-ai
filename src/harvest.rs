@@ -4122,11 +4122,11 @@ fn apply_c107_baker(
 }
 
 /// Place one `animal` into the first pasture holding this species (or an
-/// empty pasture) with free capacity, else into the first empty unfenced
-/// stable cell. Returns false when there is no room: the calling exchange
+/// empty pasture) with free capacity, else into the first unfenced stable
+/// with legal residual capacity (including the ordinary C089 single stable). Returns false when there is no room: the calling exchange
 /// then resolves to nothing (no animal is taken).
 /// D084 飼料ペレット (Feed Pellets): owned animal types whose exchange could
-/// actually place one animal (a pasture with room or an empty stable). The
+/// actually place one animal (a pasture or unfenced stable with room). The
 /// Web feeding form offers only these legal choices.
 pub(crate) fn d084_placeable_animals(player: &Player) -> Vec<Animal> {
     [Animal::Sheep, Animal::Boar, Animal::Cattle]
@@ -4150,12 +4150,15 @@ fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
             return true;
         }
     }
-    if let Some(i) = player
-        .farm
-        .iter()
-        .position(|c| c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none())
+    if let Some(i) = (0..player.farm.len())
+        .find(|&i| crate::breeding::normal_birth_stable_free_space(player, i, animal) > 0)
     {
-        player.farm[i].stable_animal = Some(animal);
+        let cell = &mut player.farm[i];
+        if cell.stable_animal == Some(animal) {
+            cell.stable_extra += 1;
+        } else {
+            cell.stable_animal = Some(animal);
+        }
         return true;
     }
     false
