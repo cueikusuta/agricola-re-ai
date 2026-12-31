@@ -135,3 +135,51 @@ fn e096_plays_at_lessons_and_grants_nothing_else() {
     );
     assert!(game.pending.is_none(), "E096 opens no decision");
 }
+
+/// E096-not-round1: the card's `FreePlayRoundOneLaborStart` is a no-op marker;
+/// from round 2 onward the card plays as an ordinary occupation with no
+/// special timing or free re-fire. This pins the spec test case
+/// `E096-not-round1` (round 2, normal occupation play, person placed).
+#[test]
+fn e096_round2_plays_as_ordinary_occupation_with_no_refire() {
+    let mut game = game_with_e096_in_seat0_hand();
+    // Advance to round 2 to confirm no round-1-only behaviour leaks.
+    game.public.round = 2;
+    let before = game.public.players[0].supply.clone();
+    game.public.active_player = 0;
+    assert_eq!(
+        game.apply_with_plans(
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: CARD.into(),
+                },
+            },
+            None,
+            None,
+            &SimpleHarvestDetails
+        ),
+        Ok(Transition::Completed),
+        "E096 must be playable as an ordinary occupation in round 2"
+    );
+    let owner = &game.public.players[0];
+    assert!(
+        owner.played_cards.iter().any(|id| id == CARD),
+        "E096 enters the played area in round 2"
+    );
+    assert!(
+        !game.cards.hands[0].iter().any(|id| id == CARD),
+        "E096 leaves the hand in round 2"
+    );
+    assert_eq!(owner.supply.food, before.food, "no food changes in round 2");
+    assert_eq!(owner.supply.wood, before.wood);
+    assert_eq!(owner.supply.grain, before.grain);
+    assert_eq!(
+        owner.card_points, 0,
+        "E096 grants no points in round 2"
+    );
+    assert!(
+        game.pending.is_none(),
+        "E096 opens no decision in round 2"
+    );
+}
