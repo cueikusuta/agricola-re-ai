@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          cargo test --locked --test d001_zigzag_harrow -- --nocapture 2>&1 | tee "$RUNNER_TEMP/d001.log"
+          cargo test --locked d001_ -- --nocapture 2>&1 | tee "$RUNNER_TEMP/d001.log"
           echo "cargo_exit=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
       - name: Post result comment
         if: always()
