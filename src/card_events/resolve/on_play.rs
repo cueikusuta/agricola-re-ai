@@ -381,7 +381,9 @@ pub(super) fn resolve_on_play(
             *fence_spaces,
             *build_fences_action,
         )?,
-        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } if card_id == "A003" => {
+        CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+            if card_id == "A003" || card_id == "B003" =>
+        {
             EffectResult::Resolved
         }
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
@@ -419,15 +421,21 @@ pub(super) fn resolve_on_play(
             pay_good,
             pay_amount,
             animal,
-        } => handle_on_play_gain_or_exchange_animal(
-            ctx,
-            player,
-            gain_good,
-            *gain_amount,
-            pay_good,
-            *pay_amount,
-            animal,
-        )?,
+        } => {
+            if card_id == "B009" {
+                EffectResult::Resolved
+            } else {
+                handle_on_play_gain_or_exchange_animal(
+                    ctx,
+                    player,
+                    gain_good,
+                    *gain_amount,
+                    pay_good,
+                    *pay_amount,
+                    animal,
+                )?
+            }
+        }
         CardEffect::OnPlayGainEachWithAtLeast {
             goods,
             threshold,
@@ -499,13 +507,18 @@ pub(super) fn resolve_on_play(
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
         CardEffect::OnPlayImmediateAction { kind } => {
-            crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
-                ctx.player,
-                ctx.card_set,
-                Some(ctx.improvement_market),
-                ctx.round,
-                *kind,
-            )?;
+            // B123/B127 are optional purchases: the interactive path offers
+            // them once after the play settles (post-play scan), so the
+            // greedy immediate resolver must not apply them here.
+            if !crate::on_play_immediate_batch_ops::is_deferred_optional_on_play(*kind) {
+                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                    ctx.player,
+                    ctx.card_set,
+                    Some(ctx.improvement_market),
+                    ctx.round,
+                    *kind,
+                )?;
+            }
             EffectResult::Resolved
         }
         CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
@@ -597,6 +610,7 @@ pub(super) fn resolve_on_play(
             }
         }
         CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayChoiceAndBonusGain { .. }
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }
         | CardEffect::OnPlayBuyAnimalWithFood { .. }
@@ -611,6 +625,9 @@ pub(super) fn resolve_on_play(
         // E167: owned by `dispatch_play`'s dedicated affected-player queue
         // scan; the generic Before scan must never resolve it a second time.
         CardEffect::OnPlayEachPlayerChooseGain { .. } => EffectResult::Resolved,
+        // C146: owned by `dispatch_play`'s dedicated placement scan; the
+        // generic Before scan must never resolve it a second time.
+        CardEffect::OnPlayPlaceResourcePairsOnImprovements => EffectResult::Resolved,
         CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
             let rooms = ctx.player.rooms() as u32;
             let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));

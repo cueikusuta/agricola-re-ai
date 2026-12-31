@@ -45,7 +45,7 @@ pub fn card_definition() -> CardDefinition {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::card_definition;
     use crate::cards::{
         all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination,
@@ -75,7 +75,7 @@ mod tests {
     /// A game whose active player owns A115 (teleported into exactly one zone:
     /// every hand and the undealt pile are cleared of it first), with 1 grain
     /// and one empty plowed field so the granted sow has a candidate.
-    fn game_with_a115(cfg: Config) -> Game {
+    pub(crate) fn game_with_a115(cfg: Config) -> Game {
         let players = cfg.players;
         let mut game = Game::with_cards(cfg, card_set_for_game(players, true))
             .expect("valid card-enabled game");

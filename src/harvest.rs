@@ -504,6 +504,12 @@ impl HarvestReplanContinuation {
             .get(player)
             .map_or(&[], |plan| &plan.e112_leave_crop_fields)
     }
+
+    pub(crate) fn set_spend_choice(&mut self, player: usize, card_id: &str, index: usize) {
+        if let Some(plan) = self.feeding.get_mut(player) {
+            plan.spend_choices.insert(card_id.to_string(), index);
+        }
+    }
 }
 
 /// Find the playable one-exchange field rule on this specific source card.
@@ -2070,12 +2076,14 @@ impl Game {
 
     /// One entry point for projections from the pre-field harvest boundary.
     pub(crate) fn project_prepared_harvest_feeding(&mut self, plans: &[FeedingPlan]) -> Result<()> {
-        // C049 uses the full feeding exchange sequence, including the live
-        // count of empty unfenced stables and the grain left by earlier cards.
-        if plans
-            .iter()
-            .any(|plan| !plan.e142_exchanges.is_empty() || plan.c049_buys > 0)
-        {
+        // These choices need the full feeding sequence, including the
+        // live count of empty stables, earlier receipts, and E039 bonus points.
+        if plans.iter().any(|plan| {
+            !plan.e142_exchanges.is_empty()
+                || plan.c049_buys > 0
+                || plan.d084_animal.is_some()
+                || plan.e039_paintbrush != crate::threshold_and_cache_ops::PaintbrushChoice::Skip
+        }) {
             return self.project_harvest_through_feeding(plans);
         }
         self.apply_before_harvest_plans(plans)?;
@@ -3764,18 +3772,13 @@ fn execute_harvest_feeding_exchanges(
         // C049 ビール屋台 (Beer Stall): for each empty unfenced stable,
         // optionally convert 1 grain into 5 food. The plan carries the
         // requested count; execution clamps at the actual number of
-        // unfenced empty stables (a stable on Tile::Empty with no animal,
-        // same predicate as animal_bonuses.rs). Best-effort: a request
-        // that exceeds available grain or unfenced empty stables resolves
-        // to the affordable count rather than aborting the harvest.
+        // unfenced empty stables counted by `c049_unfenced_empty_stables`
+        // (the same predicate the Web feeding hint quotes). Best-effort: a
+        // request that exceeds available grain or unfenced empty stables
+        // resolves to the affordable count rather than aborting the
+        // harvest.
         if plan.c049_buys > 0 && owns("C049", &player.played_cards) {
-            let unfenced_empty: u32 = player
-                .farm
-                .iter()
-                .filter(|cell| {
-                    cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
-                })
-                .count() as u32;
+            let unfenced_empty = c049_unfenced_empty_stables(player);
             let conversions = plan.c049_buys.min(unfenced_empty).min(player.supply.grain);
             if conversions > 0 {
                 player.supply.grain -= conversions;
@@ -3788,6 +3791,24 @@ fn execute_harvest_feeding_exchanges(
         }
     }
     Ok(())
+}
+
+/// C049 ビール屋台 (Beer Stall): the number of stables that satisfy the
+/// printed 「柵で囲まれていない空の厩」 unit — a built stable on an empty
+/// farm cell that holds no animal. A fenced stable sits on a cell whose tile
+/// became `Tile::Pasture`, so it is excluded; a field or room cell cannot
+/// carry a stable at all, and `stable_animal` marks a stable in use. The
+/// feeding executor above and the Web feeding hint
+/// (`web::web_feeding_hints`, `c049_buys_max`) share this predicate so the
+/// presented ceiling and the settled conversion cannot drift apart.
+pub fn c049_unfenced_empty_stables(player: &Player) -> u32 {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+        })
+        .count() as u32
 }
 
 /// Plan-driven generic harvest SpendResource execution (`FeedingPlan::spend_choices`).
@@ -3983,6 +4004,18 @@ fn apply_c107_baker(
 /// empty pasture) with free capacity, else into the first empty unfenced
 /// stable cell. Returns false when there is no room: the calling exchange
 /// then resolves to nothing (no animal is taken).
+/// D084 飼料ペレット (Feed Pellets): owned animal types whose exchange could
+/// actually place one animal (a pasture with room or an empty stable). The
+/// Web feeding form offers only these legal choices.
+pub(crate) fn d084_placeable_animals(player: &Player) -> Vec<Animal> {
+    [Animal::Sheep, Animal::Boar, Animal::Cattle]
+        .into_iter()
+        .filter(|&animal| {
+            player.animal_count(animal) > 0 && place_one_animal(&mut player.clone(), animal)
+        })
+        .collect()
+}
+
 fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
     let capacities: Vec<u32> = player
         .pastures

@@ -573,9 +573,12 @@ pub(super) fn handle_start_round_gain_from_card(
     let should_trigger = match condition {
         crate::cards::RoundStartCardCondition::None => true,
         crate::cards::RoundStartCardCondition::LastInTurnOrder => {
-            // V07 §3.2 F9: support 2/3/4 players using actual seat count
-            // (fallback to 2 when unit fixtures leave `cards.hands` empty).
-            let n = if ctx.cards.hands.len() >= 2 {
+            // V07 §3.2 F9 / V02: support 2/3/4 players using the dispatch's
+            // real seat count first, then `cards.hands`, then 2 for legacy
+            // unit fixtures that leave both unset.
+            let n = if ctx.player_count >= 2 {
+                ctx.player_count
+            } else if ctx.cards.hands.len() >= 2 {
                 ctx.cards.hands.len()
             } else {
                 2
@@ -980,8 +983,22 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     }
     let tiles_on_card =
         get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
-    if card_id == "B019" || card_id == "C019" {
-        let valid_sites = crate::sow_hooks::valid_plow_sites_for_player(ctx.player);
+    if card_id == "B019" || card_id == "C019" || card_id == "D020" {
+        let mut valid_sites = crate::sow_hooks::valid_plow_sites_for_player(ctx.player);
+        if card_id == "D020" && max > 1 {
+            let base = valid_sites.clone();
+            for site in base {
+                for neighbor in crate::model::neighbors(site) {
+                    if matches!(ctx.player.farm[neighbor].tile, crate::model::Tile::Empty)
+                        && !ctx.player.farm[neighbor].stable
+                        && !valid_sites.contains(&neighbor)
+                    {
+                        valid_sites.push(neighbor);
+                    }
+                }
+            }
+            valid_sites.sort_unstable();
+        }
         let cap = if card_id == "B019" { 1 } else { max };
         let amount = tiles_on_card.min(cap).min(valid_sites.len() as u32);
         if tiles_on_card == 0 || amount == 0 || valid_sites.is_empty() {

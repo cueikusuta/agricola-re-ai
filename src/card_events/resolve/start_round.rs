@@ -179,7 +179,14 @@ pub(super) fn resolve_start_round(
         // Round-start / preparation-phase cards (B070/B110/A096/B116/
         // B089/C103/E102) and the work-phase-start card (A076).
         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
-            handle_start_round_buy_crops_if_harvest_round(ctx, offers)?
+            if card_id == "B070" {
+                // B070 新規購入: offered through the resumable round-boundary
+                // channel (`round_boundary::start_opening_offers`) so the
+                // printed "may" is the owner's choice.
+                EffectResult::Resolved
+            } else {
+                handle_start_round_buy_crops_if_harvest_round(ctx, offers)?
+            }
         }
         CardEffect::StartRoundGainIfStoneStock {
             good,
@@ -214,7 +221,14 @@ pub(super) fn resolve_start_round(
             handle_start_round_gain_if_reed_bed_received_reed(ctx, good, *amount)?
         }
         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
-            handle_start_round_build_stable_if_stone_house(ctx, *wood_cost)?
+            if card_id == "B089" {
+                // B089 馬手: offered through the resumable round-boundary
+                // channel (`round_boundary::start_opening_offers`) so the
+                // printed "may" is the owner's choice.
+                EffectResult::Resolved
+            } else {
+                handle_start_round_build_stable_if_stone_house(ctx, *wood_cost)?
+            }
         }
         // E088 柵作りの達人: stone-house-gated optional wood-for-fences
         // payment (handler judges house, plan and buildability).

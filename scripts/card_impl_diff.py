@@ -320,6 +320,14 @@ ENGINE_WIRED_EFFECTS = {
         "vegetable only when the last wood is harvested from this card "
         "(src/harvest.rs; src/cards/per_card/e068.rs)"
     ),
+    "E080": (
+        "play_from_hand_in_round registers the stone-only card field "
+        "(src/card_zones.rs); stone sowing reaches it through "
+        "stone_sow_cells and the Plant stone slot encoding "
+        "(src/engine.rs; src/engine/types.rs), and the field phase "
+        "yields 1 stone per occupied slot "
+        "(src/card_field.rs; src/cards/per_card/e080.rs)"
+    ),
     "E112": (
         "the owner's per-field grain retention choices ride "
         "FeedingPlan::e112_leave_crop_fields, validated in "

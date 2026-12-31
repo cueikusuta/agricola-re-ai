@@ -193,10 +193,10 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
         },
         // C115 種まき人 (Sower): each time you build a major improvement, place
         // 1 reed on card from supply; anytime you may move that reed to your
-        // supply OR exchange it for a Sow action.
-        // LIMITATION: the "anytime move / Sow exchange" are optional manual
-        // powers without an automatic trigger, so they are not modeled here;
-        // the forced part (one reed on the card per major improvement) is.
+        // supply OR exchange it for a Sow action. The forced placement is the
+        // first effect; the two printed "anytime" powers are the V10 anytime
+        // effects below (counter reed -> supply, or counter reed -> granted
+        // Sow action through `p.granted_actions`).
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
@@ -204,10 +204,39 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterMajorImprovementPlaceOnCard {
-                good: Good::Reed,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::AfterMajorImprovementPlaceOnCard {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::Anytime(crate::cards::AnytimeSpec {
+                    allowed_windows: vec![
+                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                        crate::cards::AnytimeWindowKind::OtherPlayerTurn,
+                    ],
+                    frequency: crate::cards::AnytimeFrequency::Unlimited,
+                    commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                    triggers_downstream: false,
+                    action: crate::cards::AnytimeActionKind::TakeCardCounterToSupply {
+                        good: Good::Reed,
+                    },
+                }),
+                CardEffect::Anytime(crate::cards::AnytimeSpec {
+                    allowed_windows: vec![
+                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                        crate::cards::AnytimeWindowKind::OtherPlayerTurn,
+                    ],
+                    frequency: crate::cards::AnytimeFrequency::Unlimited,
+                    commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                    triggers_downstream: false,
+                    action: crate::cards::AnytimeActionKind::GrantCardCounterForSow {
+                        good: Good::Reed,
+                        cost: 1,
+                    },
+                }),
+            ],
         },
         // C120 農作業従事者 (Agricultural Labourer): place 8 clay on card; each
         // time you store grain, gain 1 clay from card.

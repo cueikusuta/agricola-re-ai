@@ -211,7 +211,9 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
         | CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayChoiceAndBonusGain { .. }
         | CardEffect::OnPlayEachPlayerChooseGain { .. }
+        | CardEffect::OnPlayPlaceResourcePairsOnImprovements
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }
         | CardEffect::OnPlayBuyAnimalWithFood { .. }
@@ -285,6 +287,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
         | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+        | CardEffect::AfterLastAccumulationSpaceBakeBread
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
@@ -486,6 +489,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }

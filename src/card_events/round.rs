@@ -567,34 +567,12 @@ pub(super) fn handle_start_round_build_stable_if_stone_house(
 /// policy, same family as B009 むち); "no option affordable" represents
 /// declining. The chosen option is applied atomically: it can never pay half.
 pub(super) fn handle_start_round_choose_exchange(
-    ctx: &mut DispatchContext<'_>,
-    options: &[crate::cards::StartRoundExchangeOption],
+    _ctx: &mut DispatchContext<'_>,
+    _options: &[crate::cards::StartRoundExchangeOption],
 ) -> Result<EffectResult, String> {
-    for option in options {
-        // The animal half of the printed card cannot be resolved here: this
-        // dispatch carries no animal placement plan, so an option that gives
-        // or receives animals is skipped (a recorded limitation, not a
-        // guessed placement). Only the goods-side options are resolved.
-        if !option.give_animals.is_empty() || !option.receive_animals.is_empty() {
-            continue;
-        }
-        let affordable = option
-            .give
-            .iter()
-            .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount);
-        if !affordable {
-            continue;
-        }
-        let mut paid = ctx.player.supply.clone();
-        for (good, amount) in &option.give {
-            paid.pay(*good, *amount)?;
-        }
-        ctx.player.supply = paid;
-        for (good, amount) in &option.receive {
-            gain_good(ctx, *good, *amount)?;
-        }
-        return Ok(EffectResult::Resolved);
-    }
+    // The identical safe choice is offered to the owner as its own
+    // work-phase-start pending decision (`Game::offer_work_phase_start_choose_exchange`),
+    // so this round-start dispatch leaves the supplies untouched.
     Ok(EffectResult::Resolved)
 }
 
@@ -1035,7 +1013,7 @@ pub(super) fn handle_start_round_play_card_if_stone_house(
 // because no effect can place goods on future round spaces yet.
 pub(super) fn handle_start_round_gain_if_goods_on_round_spaces(
     ctx: &mut DispatchContext<'_>,
-    _player: usize,
+    player: usize,
     good: &Good,
     amount: u32,
     trigger_data: &PhaseTriggerData,
@@ -1048,7 +1026,22 @@ pub(super) fn handle_start_round_gain_if_goods_on_round_spaces(
         ctx.accumulations
             .as_deref()
             .is_some_and(|map| map.get(&Space::from(*card)).is_some_and(|&n| n > 0))
-    });
+    }) || ctx
+        .player
+        .round_space_deliveries
+        .get(&ctx.round)
+        .is_some_and(|entries| {
+            entries.iter().any(|entry| {
+                matches!(
+                    entry.payload,
+                    crate::model::RoundSpacePayload::Good { amount, .. } if amount > 0
+                )
+            })
+        })
+        || ctx
+            .delayed_well
+            .get(&ctx.round)
+            .is_some_and(|owners| owners.contains(&player));
     if has_round_space_goods {
         let p = &mut ctx.player;
         let next = p
@@ -1175,7 +1168,21 @@ pub(crate) fn collect_round_deliveries(
         .unwrap_or_default();
     let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
     for delivery in entries {
-        if card_id.is_some_and(|id| delivery.card_id != id) || delivery.action.is_some() {
+        if card_id.is_some_and(|id| delivery.card_id != id) {
+            others.push(delivery);
+            continue;
+        }
+        if delivery.action.is_some() {
+            if matches!(delivery.card_id.as_str(), "B093" | "B096") {
+                if let crate::model::RoundSpacePayload::Good { good, amount } = delivery.payload {
+                    let next = player
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    player.supply.set(good, next);
+                }
+            }
             others.push(delivery);
             continue;
         }

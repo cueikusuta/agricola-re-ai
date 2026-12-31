@@ -3060,14 +3060,17 @@ impl Game {
         let mut legacy_owner = result.public.players.iter().position(|p| {
             p.alternative_action_rules.is_empty() && p.played_cards.iter().any(|id| id == "C140")
         });
+        let mut moonshine_seat = None;
         for index in 0..result.log.events.len() {
-            let moonshine = legacy_owner.filter(|&seat| {
-                replayed.cards.hands.get(seat).is_some_and(|hand| {
-                    hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
-                })
-            });
+            if moonshine_seat.is_none() {
+                moonshine_seat = legacy_owner.filter(|&seat| {
+                    replayed.cards.hands.get(seat).is_some_and(|hand| {
+                        hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
+                    })
+                });
+            }
             replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
-            if let Some(seat) = moonshine {
+            if let Some(seat) = moonshine_seat {
                 let owner = &mut replayed.public.players[seat];
                 if !replayed.cards.hands[seat].iter().any(|id| id == "B003")
                     && owner.played_cards.iter().any(|id| id == "C140")
@@ -3076,6 +3079,7 @@ impl Game {
                         .alternative_action_rules
                         .retain(|r| r.card_id != "C140");
                     legacy_owner = None;
+                    moonshine_seat = None;
                 }
             }
         }
@@ -4205,6 +4209,7 @@ impl Game {
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
                 self.public.round,
+                self.public.start_player,
                 &self.public.used,
                 &mut self.public.accumulations,
                 &mut self.public.space_extra_goods,
@@ -4246,6 +4251,11 @@ impl Game {
         if let Some(pending) = self.pending.clone() {
             return Ok(Transition::Paused(Box::new(pending)));
         }
+        // C103 青果商: the six printed exchanges are a real owner choice.
+        self.offer_work_phase_start_choose_exchange()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
         if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
@@ -4273,9 +4283,10 @@ impl Game {
     ) -> Result<Transition, String> {
         use crate::cards::per_card_generated::c016;
         use crate::engine::Detail;
-        if pending.context.get("type").and_then(|value| value.as_str())
-            == Some("a076_work_phase_start_exchange")
-        {
+        if matches!(
+            pending.context.get("type").and_then(|value| value.as_str()),
+            Some("a076_work_phase_start_exchange" | "c103_round_start_exchange")
+        ) {
             if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
                 return Ok(Transition::Paused(pending));
             }
@@ -4588,7 +4599,10 @@ impl Game {
             }
             let player = &p.players[*player_idx];
             for (card_id, resource_map) in card_map {
-                let base_card_id = card_id.strip_suffix("_empty_fired").unwrap_or(card_id);
+                let base_card_id = card_id
+                    .strip_suffix("_empty_fired")
+                    .or_else(|| card_id.strip_suffix("_boar_on_card"))
+                    .unwrap_or(card_id);
                 if !player.played_cards.iter().any(|c| c == base_card_id) {
                     return Err(format!(
                         "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"

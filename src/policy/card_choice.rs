@@ -1012,6 +1012,13 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // C025 Steam Machine: fires only when the
+                                // owner's last worker lands on an accumulation
+                                // space, so it is worth less than the
+                                // unconditional sibling bake grants above.
+                                CardEffect::AfterLastAccumulationSpaceBakeBread => {
+                                    horizon * 5
+                                }
                                 // B025 パン焼き棒: an extra Bake Bread action
                                 // after each occupation play; valued like the
                                 // sibling granted bake actions.
@@ -1158,6 +1165,7 @@ fn card_priority(
                                 // E097: the follow-up occupation/minor plays are player
                                 // choices whose value depends on hand and supply; neutral.
                                 CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayChoiceAndBonusGain { .. }
                                 | CardEffect::OnPlayImmediateAction { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. }
                                 | CardEffect::OnPlayBeneficiaryPlay => 0,
@@ -1896,6 +1904,16 @@ fn card_priority(
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
+                                // C146 工房の助手: the placed pairs bank two
+                                // building resources each for later retrieval
+                                // (one pair per other player's renovation), so
+                                // value the bank modestly at placement time.
+                                CardEffect::OnPlayPlaceResourcePairsOnImprovements => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {
+                                    horizon * 4
+                                }
                             };
     }
     Some(value)
@@ -1937,13 +1955,12 @@ fn preferred_card(
     if obs.hand.is_empty() {
         return None;
     }
-    let payer = crate::engine::placement_payer(
+    let candidates = crate::engine::candidate_placement_payers(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
-        Some(space),
+        space,
     );
-    let player = payer.as_ref();
     let play_context =
         crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let owned_set;
@@ -1963,27 +1980,32 @@ fn preferred_card(
         .iter()
         .filter_map(|id| {
             let card = set.definition(id)?;
-            let mut grown;
-            // The engine resolves a family growth BEFORE paying and playing
-            // the follow-up minor (the family-growth work flow calls grow()
-            // and only then pay_for_card_play), so every playability check at
-            // these spaces must use the post-growth state. The family-scaled
-            // cost projection (B036) needs the +1 family member, and a
-            // room-vs-family prerequisite (D021 男児希望's HasEmptyRoom)
-            // would otherwise pass here with the pre-growth family and fail
-            // in the engine after the growth fills the last room.
-            let player = if after_family_growth {
-                grown = player.clone();
-                grown.family = grown.family.checked_add(1)?;
-                &grown
-            } else {
-                player
-            };
-            if card.kind != kind
-                || !crate::cards::can_play_in_context(set, card, player, play_context, fee)
-            {
-                return None;
-            }
+            let player: std::borrow::Cow<'_, Player> = candidates.iter().find_map(|payer| {
+                let mut grown;
+                // The engine resolves a family growth BEFORE paying and playing
+                // the follow-up minor (the family-growth work flow calls grow()
+                // and only then pay_for_card_play), so every playability check at
+                // these spaces must use the post-growth state. The family-scaled
+                // cost projection (B036) needs the +1 family member, and a
+                // room-vs-family prerequisite (D021 男児希望's HasEmptyRoom)
+                // would otherwise pass here with the pre-growth family and fail
+                // in the engine after the growth fills the last room.
+                let player = if after_family_growth {
+                    grown = payer.as_ref().clone();
+                    grown.family = grown.family.checked_add(1)?;
+                    &grown
+                } else {
+                    payer.as_ref()
+                };
+                if card.kind == kind
+                    && crate::cards::can_play_in_context(set, card, player, play_context, fee)
+                {
+                    Some(std::borrow::Cow::Owned(player.clone()))
+                } else {
+                    None
+                }
+            })?;
+            let player = player.as_ref();
             // A010 板張りの小屋: cards printed 大きい進歩-only are legal only
             // through the Major Improvement action channel. The boardless
             // `can_play_in_context` defers that check to the play dispatcher
@@ -2160,7 +2182,7 @@ impl CardChoiceDetails {
                             Some(Detail::PlayMinorChoice { card_id, option })
                                 if matches!(
                                     card_id.as_str(),
-                                    "A064" | "B044" | "B046" | "C044"
+                                    "A064" | "B044" | "B046" | "C044" | "C040" | "C065"
                                 ) =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }

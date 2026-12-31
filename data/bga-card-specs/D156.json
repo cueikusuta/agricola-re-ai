@@ -137,7 +137,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "ルール意味論確定（公式付録§5・§6 / Compendium v4.1 / BGA wiki ?p=2765）: プレイ時に共通ストックから小麦3・食料3をカード上に置く（付録§5: カード上の品物は取得するまで個人ストック扱いでない）。所有者が4人戦スペース「資材市場（Resource Market）」を使用するたび、カード上から小麦1・食料1を強制的に個人ストックへ移す。1使用につき各1ずつ取り、3回で枯渇するため以後の使用は何も得ない。実装（src/cards/per_card/d156.rs、Issue #3256）は既存のカウンタ語彙（OnPlayPlaceOnCard 小麦3+食料3、AfterWorkerGainFromCard ResourceMarket×小麦1/食料1。所有者のみ・残量上限で枯渇）で印刷文どおりに働き、旧V07の「カード上複数品物保管基盤」未解決はこの語彙で解消。"
   }

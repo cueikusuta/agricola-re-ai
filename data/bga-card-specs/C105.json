@@ -90,7 +90,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Once each harvest, you can buy 1 wood, 1 reed, and 1 grain for 2 food total."
   }

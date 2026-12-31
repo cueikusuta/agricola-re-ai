@@ -7,14 +7,11 @@ const {
   drive, finishHarvestApi, idleAction, playMinor, playOccupation, start,
 } = require("./support/verify-b-batch.cjs");
 
-// Known gap: B014 schedules a stone-room marker on round space 12. On reaching
-// round 12 the browser surfaces a decision whose type is "unsupported"
-// (`decision.type === "unsupported"`), so the round-12 start cannot be played
-// through the Web UI (no stone house -> marker should simply be discarded).
-// Enable once round 12 resolves through a supported view/decision.
+// B014 schedules a stone-room marker on round space 12. Without a stone house
+// the marker is discarded at round 12 start through a supported Web decision
+// instead of an unsupported one.
 test("B014: Hawktower reserves a round-12 stone room and resolves at round 12 start", {
   timeout: 180000,
-  todo: "B014 presents an unsupported decision at round 12 start; reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B014", {clay: 2});
   const ctx = await start(t, {cardIds: ["B014", "E2E_SETUP_B014"], definitions: {E2E_SETUP_B014: setup}});

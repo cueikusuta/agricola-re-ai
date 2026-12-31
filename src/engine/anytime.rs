@@ -367,6 +367,31 @@ impl Game {
                             });
                         }
                     }
+                    // C115 種まき人 (Sower): take 1 stored reed back to supply
+                    // only while the card holds one.
+                    crate::cards::AnytimeActionKind::TakeCardCounterToSupply { good } => {
+                        if self.card_counter_amount(player, card_id, *good) >= 1 {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
+                    // C115 種まき人 (Sower): exchange stored reeds for a Sow
+                    // action; offered only when the counter covers the cost and
+                    // the owner can actually sow (same gate as E115).
+                    crate::cards::AnytimeActionKind::GrantCardCounterForSow { good, cost } => {
+                        if self.card_counter_amount(player, card_id, *good) >= *cost
+                            && crate::engine::can_sow(p)
+                        {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
                     crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement {
                         cost,
                     } => {
@@ -959,6 +984,39 @@ impl Game {
             .unwrap_or(0)
     }
 
+    /// Discard `amount` units of `good` from `card_id`'s own counter for
+    /// `player`, pruning empty maps so validators never see a zero counter.
+    fn remove_card_counter(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        good: Good,
+        amount: u32,
+    ) -> Result<()> {
+        if self.card_counter_amount(player, card_id, good) < amount {
+            return Err(format!("not enough {good:?} stored on {card_id}"));
+        }
+        let mut empty_player = false;
+        if let Some(cards) = self.public.card_accumulations.get_mut(&player) {
+            if let Some(goods) = cards.get_mut(card_id) {
+                if let Some(entry) = goods.get_mut(&good) {
+                    *entry = entry.saturating_sub(amount);
+                    if *entry == 0 {
+                        goods.remove(&good);
+                    }
+                }
+            }
+            if cards.get(card_id).is_some_and(BTreeMap::is_empty) {
+                cards.remove(card_id);
+            }
+            empty_player = cards.is_empty();
+        }
+        if empty_player {
+            self.public.card_accumulations.remove(&player);
+        }
+        Ok(())
+    }
+
     /// Execute a free action with full transactional rollback and `Transition`
     /// reporting (`docs/vocab-design/anytime-free-actions.md` §6.3).
     pub fn apply_free_with_transition(
@@ -1040,6 +1098,7 @@ impl Game {
                 player,
                 &self.public.players[player],
                 crate::card_effect_meta::TriggerPhase::After,
+                false,
             )?;
         }
         if is_card_anytime {
@@ -1074,6 +1133,7 @@ impl Game {
         player: usize,
         previous: &Player,
         phase: crate::card_effect_meta::TriggerPhase,
+        pair_claim_suppressed: bool,
     ) -> Result<crate::pending::Transition> {
         use crate::pending::{Continuation, PendingKind, Transition};
         let transition = crate::card_events::dispatch_clay_construction_phases(
@@ -1084,6 +1144,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.card_accumulations,
+            &mut self.public.card_storage,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -1095,13 +1156,18 @@ impl Game {
             &mut self.pending,
             true,
             Some(phase),
+            pair_claim_suppressed,
         )?;
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);
         };
         let can_resume = match &child.kind {
             PendingKind::RenovationExchange { .. }
-            | PendingKind::AfterRenovationBuildStable { .. } => true,
+            | PendingKind::AfterRenovationBuildStable { .. }
+            // C146 工房の助手: another seat's pair claim is decided by that
+            // seat (its owner), then the free renovation resumes with its
+            // Interrupt phase under the acting player's continuation.
+            | PendingKind::ClaimPlacedResourcePair { .. } => true,
             // The canonical ordered resolver handles ordinary non-pausing
             // renovation effects and rejects an unsupported actual child
             // without committing the order. Do not restrict the effect list
@@ -1114,7 +1180,12 @@ impl Game {
             } => !triggers.is_empty(),
             _ => false,
         };
-        if child.player != player || self.pending.is_some() || !can_resume {
+        // The C146 claim is the one resumable renovation decision whose
+        // decider is not the renovating player (it belongs to the card's
+        // owner, another seat); every other resumable kind is the actor's.
+        let wrong_player = child.player != player
+            && !matches!(&child.kind, PendingKind::ClaimPlacedResourcePair { .. });
+        if wrong_player || self.pending.is_some() || !can_resume {
             return Err("unsupported non-worker renovation decision".into());
         }
         let resume_interrupt = child.context["free_renovation_next_phase"] == true;
@@ -1842,6 +1913,53 @@ impl Game {
                     card_id,
                     crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
                 );
+            }
+            // C115 種まき人 (Sower): take 1 stored unit of `good` from this
+            // card's own counter into the owner's supply.
+            crate::cards::AnytimeActionKind::TakeCardCounterToSupply { good } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("unexpected payload for a card-counter take".into());
+                }
+                if self.card_counter_amount(id, card_id, *good) < 1 {
+                    return Err(format!("card {card_id} stores no {good:?} to take"));
+                }
+                self.remove_card_counter(id, card_id, *good, 1)?;
+                let p = &mut self.public.players[id];
+                p.supply.gain(*good, 1);
+                if *good == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        p,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        1,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+            }
+            // C115 種まき人 (Sower): spend `cost` stored units of `good` to
+            // gain a granted Sow action (`p.granted_actions`, consumed by the
+            // free-action list as `FreeAction::Sow`, mirroring D112/C151).
+            crate::cards::AnytimeActionKind::GrantCardCounterForSow { good, cost } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("unexpected payload for a card-counter sow grant".into());
+                }
+                if *cost == 0 {
+                    return Err("card-counter sow cost must be positive".into());
+                }
+                if self.card_counter_amount(id, card_id, *good) < *cost {
+                    return Err(format!("not enough {good:?} stored on {card_id}"));
+                }
+                if !crate::engine::can_sow(&self.public.players[id]) {
+                    return Err("no legal sow available for the granted action".into());
+                }
+                self.remove_card_counter(id, card_id, *good, *cost)?;
+                self.public.players[id]
+                    .granted_actions
+                    .push(crate::model::GrantedAction {
+                        kind: "sow".to_string(),
+                        source_card: card_id.to_string(),
+                    });
             }
             crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement { cost } => {
                 let imp = match payload {

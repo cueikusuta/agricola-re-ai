@@ -621,6 +621,9 @@ pub(crate) fn typed_bake_grant_is_genuine(
     if *player != pending.player || completion.action.space != *trigger_space {
         return false;
     }
+    if source_card == "C025" {
+        return c025_bake_grant_is_genuine(game, pending);
+    }
     if let Some(item) = pending
         .context
         .get("site_manager_oven_purchase")
@@ -679,6 +682,114 @@ pub(crate) fn typed_bake_grant_is_genuine(
             )
         })
     })
+}
+
+/// Extra grain granted by B067-like `BeforeBakeGainPerAccumulationWorker`
+/// effects if the owner executes C025's Bake Bread grant right now.
+pub(crate) fn c025_b067_bonus_grain(
+    game: &crate::model::Game,
+    owner_idx: usize,
+    trigger_space: crate::model::Space,
+    space_applied: bool,
+) -> u32 {
+    let Some(owner) = game.public.players.get(owner_idx) else {
+        return 0;
+    };
+    let extra = u32::from(
+        !space_applied && game.public.space_occupant_owner.get(&trigger_space) != Some(&owner_idx),
+    );
+    let accum_workers = game
+        .count_player_workers_on_accumulation_spaces(owner_idx)
+        .saturating_add(extra);
+    if accum_workers == 0 {
+        return 0;
+    }
+    owner
+        .played_cards
+        .iter()
+        .filter_map(|id| game.card_set.definition(id))
+        .flat_map(|card| card.effects.iter())
+        .filter_map(|effect| match effect {
+            crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                good: crate::model::Good::Grain,
+                amount,
+            } => Some(amount.saturating_mul(accum_workers)),
+            _ => None,
+        })
+        .fold(0u32, u32::saturating_add)
+}
+
+/// Whether C025's typed Bake Bread grant can currently bake at least 1 grain
+/// (including automatic B067 grain delivered before baking). Unlike
+/// `can_open_typed_bake_grant`, this allows pre/post-bake optional exchanges
+/// because C025 chains them through its own parent continuation.
+pub(crate) fn c025_can_open_bake_grant_in_game(
+    game: &crate::model::Game,
+    owner_idx: usize,
+    trigger_space: crate::model::Space,
+    space_applied: bool,
+) -> bool {
+    let Some(owner) = game.public.players.get(owner_idx) else {
+        return false;
+    };
+    let available_grain = owner.supply.grain.saturating_add(c025_b067_bonus_grain(
+        game,
+        owner_idx,
+        trigger_space,
+        space_applied,
+    ));
+    available_grain > 0 && owned_baking_count(game.card_set.card_set(), owner) > 0
+}
+
+pub(crate) fn c025_bake_grant_is_genuine(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> bool {
+    use crate::pending::{ChainStep, Continuation, PendingKind};
+    use crate::turn_flow_ops::GrantedActionKind;
+    let PendingKind::GrantedAction {
+        source_card,
+        action: GrantedActionKind::BakeBread,
+        trigger_space,
+        optional,
+    } = &pending.kind
+    else {
+        return false;
+    };
+    let Continuation::PostWork {
+        player,
+        resume,
+        completion,
+    } = &pending.continuation
+    else {
+        return false;
+    };
+    let Some(owner) = game.public.players.get(pending.player) else {
+        return false;
+    };
+    let must_bake = pending.context["c025_must_bake"] == true;
+    source_card == "C025"
+        && *player == pending.player
+        && resume.step == ChainStep::AfterWorker
+        && completion.action.space == *trigger_space
+        && *optional == !must_bake
+        && pending.context["worker_is_last"] == true
+        && trigger_space.is_accumulation_space(game.public.players.len(), true)
+        && owner.played_cards.iter().any(|id| id == "C025")
+        && game.card_set.definition("C025").is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::AfterLastAccumulationSpaceBakeBread
+                )
+            })
+        })
+        && c025_can_open_bake_grant_in_game(
+            game,
+            pending.player,
+            *trigger_space,
+            resume.space_applied,
+        )
 }
 
 /// A preceding E122 after-minor choice remains associated with the actual
@@ -1561,6 +1672,282 @@ pub(crate) mod tests {
         assert!(game.will_harvest_after_work());
         assert!(game.public.players[owner].improvements.is_empty());
         assert_eq!(game.public.players[owner].supply.grain, 1);
+        game
+    }
+
+    /// Real-play fixture for the C025 canonical route (Issue #3454): the
+    /// owner has played Steam Machine, holds exactly 2 grain entering
+    /// round 7, and is to move with the round's last worker unplaced
+    /// while the opponent has already placed both workers, so
+    /// `will_harvest_after_work()` holds for the owner's final placement.
+    /// Playing Forest (an accumulation space) as that last worker must
+    /// pause with the C025 Bake Bread decision before the round-7
+    /// harvest. `registered` picks the owned oven: E064's minor slot
+    /// (1 grain -> 3 food) or a bought Fireplace2 (2 grain -> 4 food).
+    /// Every round is driven by per-seat move queues. The opponent
+    /// starts round 1 and takes MeetingPlace in round 6, so round 7
+    /// also starts with the opponent (MeetingPlace user becomes the
+    /// next round's start player) and the scripted order above holds.
+    pub(crate) fn final_c025_game(owner: usize, registered: bool) -> crate::model::Game {
+        final_c025_game_inner(owner, registered, false, false)
+    }
+
+    /// Like [`final_c025_game`] with the physical Fireplace2, except the
+    /// owner also plays the bake-exchange card C061 (round 5, at the
+    /// MeetingPlace visit the script already contains). Playing it through
+    /// the engine keeps the card history consistent, unlike pushing it into
+    /// `played_cards`.
+    pub(crate) fn final_c025_exchange_game(owner: usize) -> crate::model::Game {
+        final_c025_game_inner(owner, false, true, false)
+    }
+
+    /// Exact P1 reproduction fixture: real default 2p card pool (no E064 or
+    /// out-of-pool injection), C025 and C061 played through the engine,
+    /// ClayOven only (capacity 1 grain -> 5 food), and 2 grain entering
+    /// round 7 before the owner's final Forest placement.
+    pub(crate) fn final_c025_clay_oven_exchange_game(owner: usize) -> crate::model::Game {
+        final_c025_game_inner(owner, false, true, true)
+    }
+
+    /// Like [`final_c025_exchange_game`], using E064 (injected for test
+    /// coverage only because E064 is held from the default pool) with C061.
+    pub(crate) fn final_c025_minor_oven_exchange_game(owner: usize) -> crate::model::Game {
+        final_c025_game_inner(owner, true, true, false)
+    }
+
+    fn final_c025_game_inner(
+        owner: usize,
+        registered: bool,
+        exchange: bool,
+        clay_oven: bool,
+    ) -> crate::model::Game {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement, Space};
+        use std::collections::VecDeque;
+
+        let opponent = 1 - owner;
+        let mut set = crate::cards::card_set_for_game(2, true);
+        if registered && set.definition("E064").is_none() {
+            set.definitions
+                .push(crate::cards::card_definition("E064").unwrap());
+        }
+        let featured: &[&str] = if exchange && registered {
+            &["C025", "C061", "E064"]
+        } else if exchange {
+            &["C025", "C061"]
+        } else if registered {
+            &["C025", "E064"]
+        } else {
+            &["C025"]
+        };
+        set.definitions
+            .sort_by_key(|card| !featured.contains(&card.id.as_str()));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [
+            crate::cards::CardKind::Occupation,
+            crate::cards::CardKind::MinorImprovement,
+        ] {
+            let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
+            for seat in [owner, opponent] {
+                hands[seat].extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3600,
+                additional_action_space_enabled: true,
+            },
+            set,
+            hands,
+            opponent,
+        )
+        .unwrap();
+
+        let mut owner_q: VecDeque<(Space, Detail)> = VecDeque::new();
+        let mut opponent_q: VecDeque<(Space, Detail)> = VecDeque::new();
+        let drive = |game: &mut Game,
+                     owner_q: &mut VecDeque<(Space, Detail)>,
+                     opponent_q: &mut VecDeque<(Space, Detail)>| {
+            loop {
+                let seat = game.public.active_player;
+                let queue = if seat == owner {
+                    &mut *owner_q
+                } else {
+                    &mut *opponent_q
+                };
+                let Some((space, detail)) = queue.pop_front() else {
+                    break;
+                };
+                game.apply(Action { space, detail }).unwrap();
+            }
+        };
+
+        // Rounds 1-3: the owner plays C025 in round 1 and otherwise takes
+        // accumulation spaces on a fixed per-seat script.
+        for (owner_moves, opponent_moves) in [
+            (
+                vec![
+                    (Space::Forest, Detail::None),
+                    (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "C025".into(),
+                        },
+                    ),
+                ],
+                vec![
+                    (Space::Fishing, Detail::None),
+                    (Space::ReedBank, Detail::None),
+                ],
+            ),
+            (
+                vec![
+                    (Space::ClayPit, Detail::None),
+                    (
+                        if clay_oven {
+                            Space::ResourceMarket
+                        } else {
+                            Space::DayLaborer
+                        },
+                        Detail::None,
+                    ),
+                ],
+                vec![
+                    (Space::Fishing, Detail::None),
+                    (Space::Forest, Detail::None),
+                ],
+            ),
+            (
+                vec![
+                    (Space::ClayPit, Detail::None),
+                    (Space::MeetingPlace, Detail::None),
+                ],
+                vec![
+                    (Space::Fishing, Detail::None),
+                    (Space::DayLaborer, Detail::None),
+                ],
+            ),
+        ] {
+            owner_q.extend(owner_moves);
+            opponent_q.extend(opponent_moves);
+            drive(&mut game, &mut owner_q, &mut opponent_q);
+        }
+        assert_eq!(game.public.round, 4);
+
+        // Round 4: the owner buys the oven; the round's last worker lands
+        // on a non-accumulation space, so C025 must stay silent here.
+        owner_q.extend([
+            (
+                Space::MajorImprovement,
+                if registered {
+                    Detail::PlayMinor {
+                        card_id: "E064".into(),
+                    }
+                } else {
+                    Detail::Buy {
+                        improvement: if clay_oven {
+                            Improvement::ClayOven
+                        } else {
+                            Improvement::Fireplace2
+                        },
+                        instant_bake: 0,
+                    }
+                },
+            ),
+            (Space::DayLaborer, Detail::None),
+        ]);
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::Forest, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "C025"));
+
+        // Round 5: when ClayOven spent all 3 clay, visit ClayPit to gather
+        // the 1 clay needed for C061 (leaving 1 clay spare); otherwise take
+        // the first grain here (kept at zero through round 4 so E064's
+        // on-play bake has nothing to consume). MeetingPlace keeps round 6
+        // starting with the owner.
+        owner_q.extend([
+            (
+                if clay_oven {
+                    Space::ClayPit
+                } else {
+                    Space::GrainSeeds
+                },
+                Detail::None,
+            ),
+            (
+                Space::MeetingPlace,
+                if exchange {
+                    Detail::PlayMinor {
+                        card_id: "C061".into(),
+                    }
+                } else {
+                    Detail::None
+                },
+            ),
+        ]);
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
+        assert_eq!(game.public.round, 6);
+        // Round 6: the opponent takes MeetingPlace as the round's last
+        // placement, so round 7 starts with the opponent and the R7
+        // scripted order below (opponent, owner, opponent) holds.
+        // Owner's second placement must not be an accumulation space:
+        // as the round's last owner placement it would fire C025 here.
+        owner_q.extend([
+            (
+                if clay_oven {
+                    Space::GrainSeeds
+                } else {
+                    Space::DayLaborer
+                },
+                Detail::None,
+            ),
+            (
+                if clay_oven {
+                    Space::DayLaborer
+                } else {
+                    Space::ResourceMarket
+                },
+                Detail::None,
+            ),
+        ]);
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::MeetingPlace, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
+        assert_eq!(game.public.round, 7);
+        // Round 7: with the opponent starting, the scripted order is
+        // opponent, owner, opponent — the owner's first worker takes the
+        // second grain and the Forest placement that must trigger C025
+        // is left to the caller as the round's final placement.
+        owner_q.push_back((Space::GrainSeeds, Detail::None));
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
+        assert_eq!(game.public.round, 7);
+        assert_eq!(game.public.active_player, owner);
+        assert_eq!(game.public.workers_placed[owner], 1);
+        assert_eq!(game.public.workers_placed[opponent], 2);
+        assert!(game.will_harvest_after_work());
+        assert_eq!(game.public.players[owner].supply.grain, 2);
+        assert!(game.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "C025"));
         game
     }
 

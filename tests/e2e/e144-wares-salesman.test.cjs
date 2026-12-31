@@ -1,12 +1,16 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
+const {gunzipSync} = require("node:zlib");
 const {chromium} = require("playwright-core");
+
+// Checked-in save keeps the browser gate free of a Rust test-profile build.
+// Regenerate with AGRICOLA_E144_FIXTURE=<file> cargo test --test e144_wares_salesman_choice generate_e144_browser_fixture -- --ignored --exact
+// and pack that file into this fixture.
+const fixture = gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures/e144-web-save.json.gz")));
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -31,20 +35,6 @@ function load(page, save) {
 }
 
 test("E144: choose a resource in Chromium and restore the recorded reward", async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agricola-e144-e2e-"));
-  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
-  const fixture = path.join(dir, "save.json");
-  execFileSync("cargo", [
-    // e144_wares_salesman_choice is a standalone [[test]] target (build.rs
-    // STANDALONE_TESTS), so the bundle targets never contain this fixture.
-    "test", "--locked", "--test", "e144_wares_salesman_choice",
-    "generate_e144_browser_fixture", "--", "--ignored", "--exact",
-  ], {
-    env: {...process.env, AGRICOLA_E144_FIXTURE: fixture},
-    stdio: "inherit",
-    timeout: 240_000,
-  });
-
   const browser = await chromium.launch({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
@@ -53,7 +43,7 @@ test("E144: choose a resource in Chromium and restore the recorded reward", asyn
   const page = await browser.newPage({viewport: {width: 390, height: 850}, locale: "ja-JP"});
   await page.goto(base);
   await page.waitForFunction(() => !busy);
-  const before = await load(page, fs.readFileSync(fixture));
+  const before = await load(page, fixture);
   const offered = await postFrom(page, "/api/play", () => page.evaluate(() => request("/api/play", {
     space: "meeting_place",
     detail: {PlayMinor: {card_id: "B053"}},

@@ -1862,7 +1862,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
                     card_id: "C114".to_owned(),
                     spaces: vec![Space::ClayPit, Space::Hollow],
-                    give_good: Good::Food,
+                    give_good: Good::Stone,
                     give_amount: 1,
                     place_on_space: true,
                     place_only_if_min_players: None,

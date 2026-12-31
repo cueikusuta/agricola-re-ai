@@ -25,7 +25,7 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
 | BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |
 | Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
-| Browser UI E2E + Full Game（`web-e2e.yml`） | PR は Web 関連パス変更時のみ自動実行（`paths` フィルタ、`!src/web/tests.rs` を除く）。main は Web 関連パス push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron `0 19 * * *` は現在不発） | PR が paths に一致したとき（ラベル条件なし）。一致しないが Web 実挙動を受入確認に含む PR は手動 dispatch 必須 | `pull_request` に paths フィルタを付け、非該当 PR は run 自体を作らない。`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など共有経路は paths に含めず、Web 受入が明示された非該当 PR は `gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を実行・全成功確認する。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
+| Browser UI E2E + Full Game（`web-e2e.yml`） | PR は ready（draft でない）かつ Web 関連パス変更時のみ自動実行（`paths` フィルタ、`!src/web/tests.rs` を除く）。main は Web 関連パス push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron `0 19 * * *` は現在不発） | ready PR が paths に一致したとき（ラベル条件なし、`ready_for_review` を含む）。draft は job を skip し runner を使わない。一致しないが Web 実挙動を受入確認に含む PR は手動 dispatch 必須 | `pull_request` に paths フィルタと `types: [opened, synchronize, reopened, ready_for_review]` を付け、非該当 PR は run 自体を作らない。draft 中の push は job-level `if` で skip し、ready にした時点の HEAD で実行する。同一 PR の連続 push は workflow-level concurrency の `cancel-in-progress: true` で先行 run をキャンセルする。`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など共有経路は paths に含めず、Web 受入が明示された非該当 PR は `gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を実行・全成功確認する。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
 | G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
 | Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
 | Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の **成功した** Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide / Ledger Daily Check / Browser UI E2E の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
@@ -69,8 +69,13 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
-## fmt/clippy 先行ゲート（早期失敗）
-`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走り、重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, lint]` でその成功を待つ。整形・clippy の失敗はテストやベンチマークを起動せず、その場で実行を終わらせる。
+## fmt/clippy ゲート（2026-12-31 に並列化）
+`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走る。重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes]` のみを持ち、`lint` の完了を待たずに並列で開始する。`lint` の結果は `CI required` が判定するため、必須チェックの契約は変わらない。
+
+- 2026-12-31 の変更前（緑の PR run 14件、2026-12-31 00:00〜00:15 UTC）: `rustfmt & clippy` の所要は中央値 87秒（clippy 単体 62〜72秒）で、`lint` 完了後に重いジョブが始まっていた。実働 critical path（changes + lint + 最長の重いジョブ + gate）は中央値 402.5秒（316〜555秒）、ジョブ合計は中央値 845.5 job-second。
+- 変更後（PR #4543、run 52869426566 attempt 2、runner queue 待ちなし）: changes 5秒の直後 7〜9秒で `lint` 84秒・unit 222秒（build 81 + run 119）・integration 1/2 259秒・2/2 176秒・benchmark 204秒が一斉に開始し、critical path は 267秒（中央値 402.5秒から約 135秒短縮）。ジョブ合計は 953 job-second で同規模（split3 構成）。
+- トレードオフ: `lint` が失敗した run は、従来は重いジョブを起動せず 40〜90秒で終わっていたが、今後は並走するテストの完了を待ってからゲートが落ちる。直近 37 PR run（2026-12-30〜31）では lint 失敗は 5件（15%）。
+- 以下は 2026-12-26〜27 時点の「先行ゲート（早期失敗）」設計の記録。
 
 - 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
 - 2026-12-26 時点の直近100実行では失敗27件のうち整形8件・clippy 8件。これら16件で本来不要だった重いジョブの実行時間は整形失敗分 1,757秒、clippy 失敗分 3,534秒（合計約88 job-min／100実行）。失敗分の `lint` 所要は整形 6〜18秒、clippy 35〜82秒。
@@ -78,7 +83,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` のまま `scripts/run_spec_tests.py` が仕様統合テストと `--lib` ユニットテストを実行する。per-card のユニットテストは仕様JSONの `implementation_status` などを直接検証するため、台帳同期だけの変更でも実行しないと、PRのCIは通るのに main の `cargo test (unit)` が落ちる（2026-12-26 の #3681 → #3690: C060 の `implementation_status` 変更で、ユニットテストを実行しないPR 6実行と main push 1実行が失敗し、21分後に修正）。
 - 2026-12-27: `needs` に `lint` が入ったことで、`lint` がスキップされる data-only PR では `needs.lint.result == 'skipped'` の分岐に入らず `test` 全体がスキップされ、`CI required` が失敗していた（#3696）。スキップされた依存ジョブは自動的に後続もスキップするため、`test` の `if` に `always()` を付けて data-specs-only 経路を実行させる（`always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ...`）。
 - 2026-12-27: `GITHUB_TOKEN` の push では `pull_request` の CI が起動せず、`workflow_dispatch` で回しても PR の必須チェックには数えられない。`ledger-sync.yml` はリポジトリ専用 GitHub App（`vars.LEDGER_SYNC_APP_CLIENT_ID` / `secrets.LEDGER_SYNC_APP_PRIVATE_KEY`）のトークンで checkout・commit・PR 作成を行い、通常の `pull_request` CI が自動で走るようにする（未設定時は `GITHUB_TOKEN` にフォールバック）。`ci.yml` の `workflow_dispatch` 入力 `data_specs_only=true` は手動のデータ限定 CI 用に残す。
-- `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
+- `CI required` の判定は変えていない。`lint` が失敗すると、並走するジョブの結果にかかわらず `CI required` が「rustfmt & clippy did not pass」を出して失敗する（並列化前は後続がスキップされていた）。
 
 ## rustfmt 自動整形（PR ブランチへの bot コミット）
 `.github/workflows/rustfmt-autofix.yml` は同一リポジトリ PR の `ci.yml` の `lint` が失敗したとき、reusable workflow（`workflow_call`）として呼ばれ、`cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
@@ -101,16 +106,60 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | --- | --- | --- |
 | `g0-gate.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
 | `mode-verification.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
-| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron は現在不発） | PRが`web/**`・`src/web.rs`・`src/web/**`（`!src/web/tests.rs`を除く）・`tests/e2e/**`・`package.json`・workflowを変更したとき（pathsフィルタで自動）。paths非該当だがWeb受入が明示されたPRも`gh workflow run web-e2e.yml --ref <branch>`で手動実行し最新HEAD全成功を確認 |
+| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、`workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron は現在不発） | ready（draftでない）PRが`web/**`・`src/web.rs`・`src/web/**`（`!src/web/tests.rs`を除く）・`tests/e2e/**`・`package.json`・workflowを変更したとき（pathsフィルタで自動。`ready_for_review`で起動）。draftはjobをskipし連続pushは先行runをキャンセル。paths非該当やdraftのまま実行が必要なPRは`gh workflow run web-e2e.yml --ref <branch>`で手動実行し最新HEAD全成功を確認 |
 
-- PR が Web 関連パス（`web/**`、`src/web.rs`、`src/web/**` のうち `!src/web/tests.rs` を除く、`tests/e2e/**`、`package.json`、`.github/workflows/web-e2e.yml`）を触ると自動で E2E スモークと Full Game が同じビルド済みサーバーで起動する。paths に一致しない PR は run 自体が作られず、`CI required`と軽量な検査だけが走る。
+- PR が Web 関連パス（`web/**`、`src/web.rs`、`src/web/**` のうち `!src/web/tests.rs` を除く、`tests/e2e/**`、`package.json`、`.github/workflows/web-e2e.yml`）を触ると、ready（draft でない）PR では自動で E2E スモークと Full Game が同じビルド済みサーバーで起動する。draft 中の push は job を skip して runner を使わず、PR を ready にした `ready_for_review` イベントでその時点の HEAD を実行する。同じ PR への連続 push は workflow-level concurrency（`cancel-in-progress: true`）で先行 run をキャンセルし、古い HEAD の E2E を走らせ続けない。paths に一致しない PR は run 自体が作られず、`CI required`と軽量な検査だけが走る。
 - 共有経路（`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など）は paths に含めず、全エンジン変更へ重い検証を拡大しない。paths 非該当でも Web の本人選択や実ブラウザ受入が明示された PR は、`gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を手動実行し、E2E スモーク + Full Game の全成功記録を確認する（例: #4229 のような Web テスト・engine 経路のみの修正）。
-- `web-e2e.yml` は `labeled` 起点での skipped run を避けるため一時的に `pull_request` を外していたが、Web 関連 PR で必ず自動実行される担保を入れるため `paths` フィルタ付きの `pull_request` トリガーを戻した（2026-12-28）。paths に該当しない PR は run が作られず、該当 PR はラベル条件なしで毎 push 実行される。手動実行は `gh workflow run web-e2e.yml --ref <branch>`。重い検証は一般的な必須チェックではないが、PR で個別にブラウザ検証を要求した場合は、dispatch した run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功した記録を最新 HEAD で確認する。push 後は再実行する。古い SHA の成功を流用しない。
+- `web-e2e.yml` は `labeled` 起点での skipped run を避けるため一時的に `pull_request` を外していたが、Web 関連 PR で必ず自動実行される担保を入れるため `paths` フィルタ付きの `pull_request` トリガーを戻した（2026-12-28）。paths に該当しない PR は run が作られない。2026-12-31 以降は draft PR の push で job を skip し、`ready_for_review` で ready 時点の HEAD を実行する。該当 PR はラベル条件なしで ready 後は毎 push 実行され、同一 PR の連続 push は先行 run をキャンセルする（`ci.yml` の draft 扱いと同じ）。手動実行は `gh workflow run web-e2e.yml --ref <branch>` で、draft のままや paths 非該当ブランチでも実行できる。重い検証は一般的な必須チェックではないが、PR で個別にブラウザ検証を要求した場合は、dispatch した run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功した記録を最新 HEAD で確認する。push 後は再実行する。古い SHA の成功を流用しない。
 - 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。重いブラウザ検証をdispatchする前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
 - main側の保証: G0とMode-wideは、main の**成功した** Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。cancelled/failure 起点では dispatcher は起動しない。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Game は main マージ後の Web 関連 push に加え、`nightly-gates-fallback.yml` から `workflow_dispatch` される。判定は `gh run list --event` で `workflow_dispatch` と `schedule` をそれぞれ取得した最新 main run の `createdAt` が24時間以上前であること、かつ main で実行中の run が無いこと（`cancel-in-progress` で進行中の試験を打ち切らないため）。日次 cron は現在発火しないが、復旧時に備えて定義は保険として残す。ただし UTC 日付の claim tag は fallback の dispatch にしか効かないため、schedule が同時刻に起動した場合は二重実行になり得る（schedule を再開するときは fallback 側の停止または観測を先に行う）。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
 - G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
+
+## Browser UI E2E の draft skip と ready 実行（2026-12-31）
+
+`web-e2e.yml` の PR トリガーに `ready_for_review` を加え、job-level `if` で draft PR の shard job を skip する（`ci.yml` の draft 扱いと同じ）。同一 PR の連続 push を止める workflow-level concurrency（`group: web-e2e-<PR番号>`、`cancel-in-progress: true`）は変更前から有効で、今回も維持する。必須チェックの契約は変えていない。E2E は `CI required` に含まれず、draft のまま検証が必要な場合は `workflow_dispatch` が job を skip せずに動く。ready にすれば `ready_for_review` の HEAD で実行される。
+
+- before（2026-12-30T01:20:22Z〜2026-12-31T01:20:22Z、`python scripts/ci_metrics.py --hours 24 --json`）: E2E は 546 run（完了 543、実行中 3）、成功 209（38.5%）、失敗 143、キャンセル 191（35.2%）、合計 7,634.6 分（平均 14.1 分）。イベント別は pull_request 438、push 85、workflow_dispatch 22、schedule 1。キャンセル分の壁時計は 1,754.8 分で、これは変更前から concurrency が回収していた分。
+- draft skip の効果見込み: 期間内の pull_request E2E run 438 件のうち、PR の draft 期間中に始まった run は 106 ブランチのタイムライン照合で 4 件（0.9%）。残り 2 件は PR 未紐付けブランチ。単純比例では約 4 run / 約 56 分（壁時計）の削減で、E2E 全体の 0.7% 程度。事前に想定した数千分規模の削減は、キャンセルが既に効いていたため発生しない。
+- 追跡手順: マージ後 24 時間で同じ `ci_metrics.py --hours 24` を回し、E2E の run 数・キャンセル率・合計分と、draft skip による追加削減（4 run 前後）を確認する。`ready_for_review` で走る run が 0 になっていないこと、`workflow_dispatch` が draft でも実行できることもあわせて確認する。
+
+## Browser UI E2E の shard 分割（2026-12-30）
+
+- `web-e2e.yml` の `Browser UI E2E + Full Game` は 4 ジョブの matrix shard（`Browser UI E2E + Full Game (1/4)` 〜 `(4/4)`）で実行する。`package.json` の `test:e2e:shard` は `scripts/run-web-e2e-workers.cjs` を呼び、各 shard の `tests/e2e/*.test.cjs`（round-robin に 1/4）をさらに複数 worker に分割して並列実行する。各 worker は専用ポートのゲームサーバー・専用 Playwright ブラウザサーバー・別プロセスの `node --test` を持ち、テストファイルは worker ごとに重複なく割り当てられる。
+- ブラウザを使う共通ハーネス（`tests/e2e/optional-choice-helpers.cjs`）は `AGRICOLA_BROWSER_WS` があれば worker 共有の Playwright ブラウザに `chromium.connect` し、なければ従来どおり `chromium.launch` する。worker は `E2E_WORKERS`（既定は 4 と CPU 数の小さい方）、`E2E_SHARED_BROWSER=0` でブラウザ共有を無効化、`E2E_TEST_ISOLATION=none|process` で `node --test` の隔離方式を上書きできる（既定は Node 24+ で `none`、Node 22 では `process`）。`AGRICOLA_WEB_BIN` でサーバーバイナリを指定でき、既定は `target/debug/agricola-re-ai`。
+- サーバー（`src/web.rs` の `serve_on`）は 1 プロセスが単一のゲームセッションをシリアル処理するため、同じサーバーに対するテストの並列実行はできない。worker ごとに別サーバーを持たせることで状態競合を避けている。Full Game（`tests/e2e/full-game.cjs`）は shard 1 に残し、workflow が起動する 8787 のサーバーを再利用する。
+- 計測（2026-12-30、両方とも PR の成功 run）:
+  - before（run 52678879181、04:26Z 開始）: ジョブ 18m48s、セットアップ 1m43s（cargo build 74s）、E2E 16m42s、Full Game 0m39s。テスト 365 ファイル / 369 トップレベルテスト、合計テスト時間 861s。
+  - after（run 52682762464、04:56Z 開始）: run の壁時計 8m15s。shard 別ジョブ時間は 8m13s / 7m30s / 6m35s / 5m43s、E2E ステップは 6m02s / 5m47s / 4m53s / 4m04s、Full Game 0m38s。セットアップは各 shard 約 1m40s。
+  - 結果: 壁時計 18m48s → 8m15s（約 2.3 倍）。ただし shard ごとにセットアップを払うため、ランナー時間の合計は約 18.8 分 → 約 28 分（+49%、公開リポジトリ）。
+- 残る偏り: `c015-trellis`・`c016-field-fences`・`c019-swing-plow` はブラウザテストの中で `cargo test` を呼んでフィクスチャを生成する。4 並列ではそれぞれの shard がテストバイナリを個別にビルドするため、3 shard が約 96〜127 秒を追加で払っている。フィクスチャ生成をブラウザテストの外へ出す、または shard 分割数を増やす前にこの 3 件を軽くすると、最長 shard をさらに 2 分短縮できる見込み。
+
+### ビルド 1 回化と shard 配分の修正（2026-12-31）
+
+- `web-e2e.yml` に `Build web server for E2E` ジョブを追加し、`cargo build --locked` の成果物（`target/debug/agricola-re-ai`）を Actions キャッシュ（キーは OS と commit SHA）で 4 shard へ配る。PR では artifact をアップロードしない規約（`tests/test_pre_pr_gate.py`）に合わせた形。shard 側からは `Swatinem/rust-cache` とビルドステップを外した（従来は 4 shard がそれぞれ約 65〜80 秒のビルドとキャッシュ復元を払っていた）。
+- `scripts/run-web-e2e-workers.cjs` の `cargoHeavy` 例外を削除した。対象 4 ファイル（`c015`・`c016`・`c019`・`e144`）はいずれもチェックイン済みフィクスチャを使うようになり `cargo test` を呼ばないため、1 worker に直列で積む理由がなくなっていた。これが shard 2 の E2E ステップを他より約 100 秒遅くしていた。
+- 計測（前後とも PR の成功 run、`Browser UI E2E + Full Game` + `Build web server for E2E` のジョブ時間合計と run 壁時計）:
+  - before（直近成功 12 run の平均）: 合計 23.8 分/run（20.5〜29.0 分）、run 壁時計 7.3 分（5.7〜10.8 分）。shard 別 266〜445s、内訳は cargo build 4×約 68s + キャッシュ復元、E2E ステップ 4×約 230s（shard 2 は cargoHeavy で +60〜100s）、Full Game 約 40s（shard 1）。
+  - after（run 52870419179、`68bbef34f`）: 合計 19.1 分/run（build 95s + shard 265s / 272s / 258s / 256s）、run 壁時計 7.1 分。E2E ステップは 212s / 239s / 229s / 287s、Full Game 36s。shard は 4 本のまま、壁時計はほぼ同じ。
+  - 結果: 合計ランナー時間 −4.7 分/run（約 −20%）。1 回だけ `contextual-ui` のキーボード操作サブテストが flake したが、同一 SHA の rerun で成功した。
+
+### shard 内 worker 並列化とハーネス固定費の計測（2026-12-30）
+
+- ローカル（Windows、成功/失敗の既知集合は同一のキャッシュ済みバイナリ）で shard 1/4（145 ファイル・219 テスト）を計測:
+  - 変更前（単一サーバー・単一プロセス直列 `node --test --test-shard=1/4`）: 318.6s
+  - 変更後（4 worker・worker ごとの専用サーバー、ブラウザは worker 共有）: 93.4s
+  - 変更後（上記 + `--test-isolation=none`）: 85.2s（既定設定）
+- 固定費の内訳（同端末、warm）: サーバー起動 123ms、`node --test` 起動 + `playwright-core` 読込 367ms/ファイル、ブラウザ起動 130〜143ms + newPage 95〜112ms + goto/ready 180〜196ms + close 80ms、`/api/new`（preset implemented、150KB）24〜33ms、`/api/save` 125ms + UI load 203ms。アプリ側に wasm はなく、ネイティブ Rust サーバーが 236KB の inline HTML/JS を配信する。
+- 共有ブラウザに接続したテストはコンテキストを閉じてから切断するだけで、worker のブラウザプロセスはテストファイルをまたいで再利用される。
+
+### 共通ハーネスの重複排除（2026-12-30）
+
+- `verify-batch2.cjs` の `saveReload` は保存後に不要な `ctx.reload()` を挟んでから `/api/load` 後にもう一度 reload していた（2 reload）。先頭の reload を削除し、保存→load→reload の 1 回にした。assert は従来どおり load 後の復元状態で行う。
+- `verify-batch2.cjs` の `start` と `verify.cjs` の `prepare` は、seed 用 API 呼び出しの前に `openBrowser` でページを開いてから直後に reload していた。`openBrowser(t, {deferLoad: true})` で初回ロードを遅らせ、`client.reload()` が未ロード（`about:blank`）なら `goto`、それ以外は `reload` するようにした。ページロードは 1 回だけになる。
+- ローカル shard 1/4（145 ファイル・219 テスト、失敗集合は前後で同一）: 壁時計 85.2s → 74.8s（−12.2%）、テスト時間合計 357.0s → 312.5s（−12.5%）。1 ファイルあたりの固定費から初回ロード約 180ms と追加 reload 約 75ms を削減。
+- 直近 CI の上位ファイルは `c015-trellis` / `c016-field-fences`（各 100 秒超）で、内訳は e2e 内の `cargo test` によるテストバイナリのビルド。ハーネスではなくフィクスチャ生成側のコストで、別途 `cargo test` を分離または先にビルドする必要がある。並列 runner は `c015` / `c016` / `c019` / `e144` を同じ worker にまとめ、同一ジョブ内での二重ビルドを避ける。
 
 ## Script test suites のカード専用プロファイル（2026-12-28）
 

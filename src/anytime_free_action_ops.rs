@@ -376,11 +376,7 @@ pub fn apply_carriage_trip_on_play(
     } else {
         false
     };
-    let passed_to_seat = if player_count >= 2 {
-        Some((owner_seat + 1) % player_count)
-    } else {
-        None
-    };
+    let passed_to_seat = crate::post_play_destination::left_neighbor_seat(owner_seat, player_count);
     Ok(CarriageTripOutcome {
         placed_extra_person,
         remaining_unplaced_people: *unplaced_people,
