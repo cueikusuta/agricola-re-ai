@@ -223,17 +223,15 @@ jobs:
       actions: write
     secrets: inherit
 
-  # Heavy jobs (test, test-unit, test-integration, benchmark) wait for `lint`
-  # (rustfmt & clippy) to succeed. A formatting or clippy failure then ends the
-  # run in ~40-90s instead of ~200-500s and skips ~7 job-min of test/benchmark
-  # work that would be thrown away with the next push. lint is skipped when no
-  # Rust path changed, so the data-specs-only test path still runs. A skipped
-  # dependency otherwise skips this job, so `always()` is required to honor the
-  # `needs.lint.result == 'skipped'` branch (data-only ledger-sync PRs).
+  # Heavy jobs (test, test-unit, test-integration, benchmark) start as soon as
+  # `changes` finishes and run in parallel with `lint` (rustfmt & clippy), so
+  # the lint job's ~80s is no longer added to the critical path of every run.
+  # `CI required` still requires lint success, so a formatting or clippy
+  # failure keeps failing the run exactly as before.
   test:
     name: cargo test
-    needs: [changes, lint]
-    if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
+    needs: [changes]
+    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -296,8 +294,8 @@ jobs:
 
   test-unit:
     name: cargo test (unit)
-    needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -342,8 +340,8 @@ jobs:
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
-    needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -407,8 +405,8 @@ jobs:
 
   benchmark:
     name: M1/M2/M7 seeded performance
-    needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.runtime == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    needs: [changes]
+    if: ${{ needs.changes.outputs.runtime == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -520,7 +518,7 @@ jobs:
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
             if [[ "$LINT" != success ]]; then
-              echo "rustfmt & clippy did not pass ($LINT); test and benchmark jobs were skipped"
+              echo "rustfmt & clippy did not pass ($LINT); test and benchmark results are not enough to pass the gate"
               exit 1
             fi
             if [[ "$MAIN_PUSH" == true ]]; then
