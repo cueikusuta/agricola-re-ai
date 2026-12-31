@@ -10285,6 +10285,21 @@ impl Session {
             if !future_round_placements.is_empty() {
                 hints["future_round_placements"] = json!(future_round_placements);
             }
+            // E086 already has a canonical, logged free action. Expose
+            // precisely one printed deposit for the live human owner; do
+            // not change the general anytime/animal accommodation windows.
+            if human_player.supply.wood > 0
+                && human_player.played_cards.iter().any(|id| id == "E086")
+                && human_player.card_animal_holdings.iter().any(|holding| {
+                    holding.card_id == "E086"
+                        && holding.capacity == crate::card_animal_hold::SlotCapacity::TwoPerWoodOnCard
+                })
+            {
+                hints["e086_place_wood"] = json!(FreeAction::PlaceWoodOnCard {
+                    card_id: "E086".to_owned(),
+                    quantity: 1,
+                });
+            }
             if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
                 matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "B024")
             }) {
