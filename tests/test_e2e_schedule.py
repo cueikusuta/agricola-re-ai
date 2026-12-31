@@ -1,0 +1,163 @@
+"""Contract tests for duration-aware E2E scheduling (scripts/e2e-schedule.cjs)."""
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEDULE = ROOT / "scripts" / "e2e-schedule.cjs"
+REPORTER = ROOT / "scripts" / "e2e-duration-reporter.cjs"
+UPDATE = ROOT / "scripts" / "update-e2e-durations.cjs"
+
+
+def run_node(script, args, cwd=ROOT, env=None):
+    result = subprocess.run(
+        ["node", str(script), *args],
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    return result.stdout
+
+
+class E2eScheduleTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_durations(self, mapping):
+        path = self.dir / "durations.json"
+        path.write_text(json.dumps({"files": mapping}), encoding="utf-8")
+        return path
+
+    def write_files(self, files):
+        path = self.dir / "files.txt"
+        path.write_text("\n".join(files) + "\n", encoding="utf-8")
+        return path
+
+    def plan(self, files, durations, shards, workers, full_game_shard=0):
+        stdout = run_node(SCHEDULE, [
+            "--files-file", str(self.write_files(files)),
+            "--durations", str(self.write_durations(durations)),
+            "--shards", str(shards),
+            "--workers", str(workers),
+            "--full-game-shard", str(full_game_shard),
+        ])
+        return json.loads(stdout)
+
+    def test_every_file_is_assigned_once(self):
+        files = [f"tests/e2e/t{i}.test.cjs" for i in range(11)]
+        durations = {file: 100 * (i + 1) for i, file in enumerate(files)}
+        plan = self.plan(files, durations, shards=4, workers=3)
+        seen = []
+        for shard in plan["shards"]:
+            for worker in shard["workers"]:
+                seen.extend(worker["files"])
+        self.assertEqual(sorted(seen), sorted(files))
+
+    def test_heavy_files_are_spread_across_shards(self):
+        files = [f"tests/e2e/t{i}.test.cjs" for i in range(8)]
+        durations = {files[0]: 40000, files[1]: 30000}
+        for file in files[2:]:
+            durations[file] = 1000
+        plan = self.plan(files, durations, shards=4, workers=2)
+        shard_of = {file: shard["shard"] for shard in plan["shards"] for file in shard["files"]}
+        self.assertNotEqual(shard_of[files[0]], shard_of[files[1]])
+        heavy_shards = [shard["shard"] for shard in plan["shards"] if len(shard["files"]) == 1]
+        self.assertEqual(len(heavy_shards), 2)
+
+    def test_without_durations_matches_round_robin(self):
+        files = [f"tests/e2e/t{i:02d}.test.cjs" for i in range(10)]
+        plan = self.plan(files, {}, shards=4, workers=1)
+        for index in range(4):
+            expected = [file for i, file in enumerate(files) if i % 4 == index]
+            self.assertEqual(plan["shards"][index]["files"], expected)
+
+    def test_workers_balance_within_shard(self):
+        files = [f"tests/e2e/t{i}.test.cjs" for i in range(6)]
+        durations = {files[0]: 8000, files[1]: 7000, files[2]: 6000, files[3]: 2000, files[4]: 1000, files[5]: 1000}
+        plan = self.plan(files, durations, shards=1, workers=2)
+        loads = [worker["loadMs"] for worker in plan["shards"][0]["workers"]]
+        self.assertEqual(loads, [12000, 13000])
+
+    def test_full_game_shard_gets_less_test_work(self):
+        files = [f"tests/e2e/t{i:02d}.test.cjs" for i in range(16)]
+        durations = {file: 5000 for file in files}
+        without = self.plan(files, durations, shards=4, workers=1)
+        with_game = self.plan(files, durations, shards=4, workers=1, full_game_shard=4)
+        self.assertEqual(min(s["testMs"] for s in without["shards"]),
+                         max(s["testMs"] for s in without["shards"]))
+        self.assertEqual(with_game["shards"][3]["fullGameMs"], 38000)
+        self.assertLess(with_game["shards"][3]["testMs"], with_game["shards"][0]["testMs"])
+
+    def test_unknown_file_uses_measured_median(self):
+        files = ["tests/e2e/known.test.cjs", "tests/e2e/new.test.cjs"]
+        plan = self.plan(files, {"tests/e2e/known.test.cjs": 3000}, shards=1, workers=1)
+        self.assertEqual(plan["defaultMs"], 3000)
+
+    def test_reporter_emits_per_file_durations(self):
+        e2e = self.dir / "tests" / "e2e"
+        e2e.mkdir(parents=True)
+        (e2e / "one.test.cjs").write_text(
+            'const test = require("node:test");\n'
+            'test("first", () => {});\n',
+            encoding="utf-8",
+        )
+        (e2e / "two.test.cjs").write_text(
+            'const test = require("node:test");\n'
+            'test("second", async () => { await new Promise(r => setTimeout(r, 20)); });\n',
+            encoding="utf-8",
+        )
+        result = subprocess.run(
+            [
+                "node", "--test", "--test-isolation=none",
+                "--test-reporter=spec", "--test-reporter-destination=stdout",
+                f"--test-reporter={REPORTER.as_uri()}", "--test-reporter-destination=stdout",
+                "tests/e2e/one.test.cjs", "tests/e2e/two.test.cjs",
+            ],
+            cwd=self.dir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+        line = next(l for l in result.stdout.splitlines() if "# e2e-file-durations " in l)
+        measured = json.loads(line.split("# e2e-file-durations ", 1)[1])
+        self.assertEqual(sorted(measured), ["tests/e2e/one.test.cjs", "tests/e2e/two.test.cjs"])
+        self.assertGreaterEqual(measured["tests/e2e/two.test.cjs"], 10)
+
+    def test_update_script_parses_worker_lines(self):
+        log = (
+            "[w1] # e2e-file-durations {\"tests/e2e/a.test.cjs\": 100, \"tests/e2e/b.test.cjs\": 300}\n"
+            "[w2] # e2e-file-durations {\"tests/e2e/a.test.cjs\": 120}\n"
+            "noise\n"
+        )
+        (self.dir / "log.txt").write_text(log, encoding="utf-8")
+        result = subprocess.run(
+            ["node", "-e", (
+                "const m = require(process.argv[1]);"
+                "const fs = require('node:fs');"
+                "const samples = m.parseDurationSamples(fs.readFileSync(process.argv[2], 'utf8'));"
+                "process.stdout.write(JSON.stringify(m.buildTable(samples)));"
+            ), str(UPDATE), str(self.dir / "log.txt")],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+        table = json.loads(result.stdout)
+        self.assertEqual(table, {"tests/e2e/a.test.cjs": 110, "tests/e2e/b.test.cjs": 300})
+
+
+if __name__ == "__main__":
+    unittest.main()

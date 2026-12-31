@@ -11,6 +11,12 @@ const fs = require("node:fs");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
+const {
+  FULL_GAME_SHARD,
+  assignShards,
+  assignWorkers,
+  loadDurations,
+} = require("./e2e-schedule.cjs");
 
 const root = path.resolve(__dirname, "..");
 const e2eDir = path.join(root, "tests", "e2e");
@@ -37,18 +43,14 @@ function selectedFiles() {
   return files;
 }
 
-function shardFiles(mode, testShard) {
+function candidateFiles() {
   const selected = selectedFiles();
-  const files = selected
+  return selected
     ? [...new Set(selected)].sort()
     : fs.readdirSync(e2eDir)
       .filter(name => name.endsWith(".test.cjs"))
       .sort()
       .map(name => path.posix.join("tests", "e2e", name));
-  if (mode === "shard") {
-    return files.filter((_, i) => i % testShard.total === testShard.index - 1);
-  }
-  return files;
 }
 
 function freePort() {
@@ -142,11 +144,23 @@ async function startBrowserServer(playwright) {
 async function run() {
   const mode = process.env.E2E_MODE === "all" ? "all" : "shard";
   const testShard = parseShard(process.env.TEST_SHARD);
-  const allFiles = shardFiles("all", testShard);
-  if (!allFiles.length) {
+  const candidates = candidateFiles();
+  if (!candidates.length) {
     throw new Error("no test files selected");
   }
-  const files = shardFiles(mode, testShard);
+  const durations = loadDurations();
+  const fullSuite = selectedFiles() === null;
+  const fullGameShard = fullSuite && mode === "shard" && testShard.total >= FULL_GAME_SHARD
+    ? FULL_GAME_SHARD
+    : 0;
+  const shardPlan = assignShards(candidates, {
+    shardTotal: testShard.total,
+    durations,
+    fullGameShard,
+  });
+  const files = mode === "shard"
+    ? shardPlan.shards[testShard.index - 1].files
+    : candidates;
   if (!files.length) {
     process.stdout.write(
       `e2e shard ${testShard.index}/${testShard.total} has no selected test files; skipping\n`,
@@ -173,8 +187,7 @@ async function run() {
   const artifactsDir = path.join(root, "artifacts");
   fs.mkdirSync(artifactsDir, {recursive: true});
 
-  const buckets = Array.from({length: workerCount}, () => []);
-  files.forEach((file, i) => buckets[i % workerCount].push(file));
+  const buckets = assignWorkers(files, {workerCount, durations});
 
   const workers = buckets.map((bucket, index) => ({index, bucket}));
 
@@ -196,7 +209,16 @@ async function run() {
           browserServer = null;
         }
       }
-      const args = ["--test", "--test-concurrency=1"];
+      const reporter = path.relative(root, path.join(__dirname, "e2e-duration-reporter.cjs"))
+        .split(path.sep).join("/");
+      const args = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-reporter=spec",
+        "--test-reporter-destination=stdout",
+        `--test-reporter=${reporter.startsWith(".") ? reporter : `./${reporter}`}`,
+        "--test-reporter-destination=stdout",
+      ];
       if (isolation) args.push(`--test-isolation=${isolation}`);
       args.push(...bucket);
       const env = {
