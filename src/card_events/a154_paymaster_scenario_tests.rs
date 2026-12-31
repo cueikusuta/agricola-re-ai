@@ -452,7 +452,7 @@ fn a154_live_dispatch_offers_and_settles_another_players_fishing() {
             .definitions
             .iter()
             .filter(|card| card.kind == kind && card.id != "A154");
-        for (seat, hand) in hands.iter_mut().enumerate() {
+        for (_seat, hand) in hands.iter_mut().enumerate() {
             let have = hand
                 .iter()
                 .filter(|id| set.definition(id).is_some_and(|def| def.kind == kind))

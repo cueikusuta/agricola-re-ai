@@ -26,7 +26,7 @@ fn a154_web_game(owner_seat: usize) -> Game {
             .definitions
             .iter()
             .filter(|card| card.kind == kind && card.id != "A154");
-        for (seat, hand) in hands.iter_mut().enumerate() {
+        for (_seat, hand) in hands.iter_mut().enumerate() {
             let have = hand
                 .iter()
                 .filter(|id| set.definition(id).is_some_and(|def| def.kind == kind))
