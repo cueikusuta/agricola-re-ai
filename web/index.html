@@ -1774,7 +1774,8 @@ if(decision.type==="sow_one_field"){
   $("notice").textContent=cardLabel(decision.source_card)+"：木材の累積スペースを使った直後に、手札から小さい進歩を1枚出せます（通常の費用を支払います）。";
   for(const choice of decision.options){
    const b=document.createElement("button");b.type="button";b.id="b131Minor_"+choice.index;
-   b.textContent=cardLabel(choice.card_id)+(choice.option===null?"":"（選択"+(choice.option+1)+"）");
+   const payment=choice.card_id==="E052"?explicitMinorPayments.E052[choice.option]:null;
+   b.textContent=cardLabel(choice.card_id)+(choice.option===null?"":"（"+(payment??("選択"+(choice.option+1)))+"）");
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:choice.index});
    $("actions").append(b);
   }
@@ -2694,7 +2695,8 @@ const explicitMinorPayments={
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"],
  C040:["小麦1 → 野菜1","葦1 → 木材4"],
- C065:["木材3","レンガ3"]
+ C065:["木材3","レンガ3"],
+ E052:["葦1＋木1","葦1＋粘土1"]
 };
 const explicitMinorCostOptions={
  B048:["木2","石1"],

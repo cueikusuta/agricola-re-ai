@@ -3,43 +3,54 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, idle, playMinor, playOccupation, richOccupation, saveReload, start,
+  driveUntil, idle, playOccupation, richOccupation, saveReload, start,
 } = require("./support/verify-batch23.cjs");
 
-// E052 小部屋 (Cubbyhole): minor improvement, cost 1 reed plus either 1 wood
-// or 1 clay, 1 printed point. Each room built places 1 food per room on the
-// card; each feeding phase gains the food on the card.
-test("E052: the browser offers the 1-reed + 1-wood/clay payment and resolves the card", {
-  timeout: 300000,
-  todo: "E052の支払い選択（1葦＋木1またはレンガ1）がWebフォームになく、PlayMinorはchoice requiredで拒否される",
-}, async t => {
-  const ctx = await start(t, {
-    players: 2,
-    cardIds: ["E052", "E2E_SETUP_E052"],
-    definitions: {E2E_SETUP_E052: richOccupation("E2E_SETUP_E052")},
-  });
-  const {api, errors} = ctx;
-  let view = await driveUntil(api, ctx.view,
-    v => v.legal.includes("lessons") && v.public.active_player === 0 &&
-      v.public.workers_placed[0] === 0 && !v.decision && v.hand.includes("E2E_SETUP_E052"),
-    idle, 400);
-  view = await playOccupation(ctx, "E2E_SETUP_E052");
-  view = await driveUntil(api, view,
-    v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
-      !v.decision && !v.harvest && v.hand.includes("E052"),
-    idle, 600);
-  const before = view.public.players[0];
-  view = await playMinor(ctx, "E052");
-  const after = view.public.players[0];
-  assert.ok(after.played_cards.includes("E052"));
-  assert.equal(after.supply.reed, before.supply.reed - 1, "pays 1 reed");
-  assert.ok(
-    (after.supply.wood === before.supply.wood - 1 && after.supply.clay === before.supply.clay) ||
-    (after.supply.wood === before.supply.wood && after.supply.clay === before.supply.clay - 1),
-    "pays exactly 1 wood or 1 clay");
-  assert.equal(view.standings.scores[0].categories.cards, 1, "printed 1 point");
-  await saveReload(ctx, loaded => {
-    assert.ok(loaded.public.players[0].played_cards.includes("E052"));
-  });
-  assert.deepEqual(errors, []);
-});
+for (const space of ["meeting_place", "family_growth_with_room"]) {
+  for (const [option, material] of [[0, "wood"], [1, "clay"]]) {
+    test(`E052: ${space} charges reed and ${material}`, {timeout: 300000}, async t => {
+      const setup = "E2E_SETUP_E052_PAYMENT";
+      const ctx = await start(t, {
+        players: 2, cardIds: ["E052", setup], definitions: {[setup]: richOccupation(setup)},
+      });
+      const {api, page} = ctx;
+      await driveUntil(api, ctx.view, v => v.legal.includes("lessons") &&
+        v.public.workers_placed[0] === 0 && v.hand.includes(setup), idle);
+      let view = await playOccupation(ctx, setup);
+      const growth = space === "family_growth_with_room";
+      if (growth) {
+        view = await driveUntil(api, view, v => v.legal.includes("farm_expansion") &&
+          v.detail_hints?.farm_expansion?.room_cells?.length, idle);
+        const cell = view.detail_hints.farm_expansion.room_cells[0];
+        view = await api("/api/play", {
+          space: "farm_expansion", detail: {Build: {rooms: [cell], stables: []}},
+        });
+      }
+      view = await driveUntil(api, view, v => v.legal.includes(space) &&
+        v.public.workers_placed[0] === 0 && v.hand.includes("E052"), idle);
+      const before = view.public.players[0];
+      await ctx.reload();
+      await ctx.openSpace(space);
+      await page.locator("#minor").selectOption("E052");
+      const payment = page.locator("#coopPayment");
+      assert.equal(await payment.isVisible(), true);
+      assert.deepEqual(await payment.locator("option").allTextContents(),
+        ["資材を選ぶ", "葦1＋木1", "葦1＋粘土1"]);
+      assert.equal(await payment.inputValue(), "");
+      await payment.selectOption(String(option));
+      const sent = page.waitForRequest(r => new URL(r.url()).pathname === "/api/play" && r.method() === "POST");
+      const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+      assert.equal(played.ok, true, played.text);
+      assert.deepEqual((await sent).postDataJSON().detail, {PlayMinorChoice: {card_id: "E052", option}});
+      const after = played.view.public.players[0];
+      assert.ok(after.played_cards.includes("E052"));
+      assert.equal(after.family, before.family + Number(growth));
+      assert.equal(after.card_points, before.card_points + 1);
+      for (const good of ["reed", "wood", "clay"]) {
+        assert.equal(after.supply[good], before.supply[good] - Number(good === "reed" || good === material));
+      }
+      await saveReload(ctx, loaded => assert.deepEqual(loaded.public, played.view.public));
+      assert.deepEqual(ctx.errors, []);
+    });
+  }
+}
