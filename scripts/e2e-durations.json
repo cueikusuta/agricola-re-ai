@@ -472,7 +472,7 @@
     "tests/e2e/c166-cattle-whisperer.test.cjs": 1174,
     "tests/e2e/c167-cattle-buyer.test.cjs": 344,
     "tests/e2e/c168-animal-catcher.test.cjs": 661,
-    "tests/e2e/card-batch1-web.test.cjs": 20205,
+    "tests/e2e/card-batch1-web.test.cjs": 9825,
     "tests/e2e/card-holding-breeding.test.cjs": 4172,
     "tests/e2e/contextual-ui.test.cjs": 2055,
     "tests/e2e/d001-external-verification.test.cjs": 8812,
