@@ -880,7 +880,10 @@ fn a152_uses_paper_maker_to_fund_occupation_and_can_decline_without_stalling() {
         assert_eq!(owner.supply.wood, u32::from(!confirmed));
         assert_eq!(owner.supply.food, u32::from(confirmed));
         assert_eq!(owner.played_cards.iter().any(|id| id == "A116"), confirmed);
-        assert_eq!(branch.cards.hands[0].iter().any(|id| id == "A116"), !confirmed);
+        assert_eq!(
+            branch.cards.hands[0].iter().any(|id| id == "A116"),
+            !confirmed
+        );
         let saved = branch.save_json().unwrap();
         assert_eq!(
             Game::load_json(&saved).unwrap().state_hash(),

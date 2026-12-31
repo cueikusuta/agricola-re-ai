@@ -1387,9 +1387,8 @@ impl Game {
                             .is_ok()
                     };
                     let legal_without = legal(self.clone(), false);
-                    let funded_only = !legal_without
-                        && allow_a152_b109_funded_play
-                        && legal(self.clone(), true);
+                    let funded_only =
+                        !legal_without && allow_a152_b109_funded_play && legal(self.clone(), true);
                     if !legal_without && !funded_only {
                         return Err("illegal occupation play cannot offer B109".into());
                     }
