@@ -13,6 +13,16 @@ const feed = {
   preserve_pairs_first: false,
 };
 
+const prof = {
+  apiByPath: {}, apiMs: 0, apiReqMs: 0, apiBodyMs: 0,
+  uiPost: 0, uiPostMs: 0, uiPostClickMs: 0, uiPostTextMs: 0, uiPostBusyMs: 0,
+  openSpace: 0, openSpaceMs: 0, openSpaceVisibleMs: 0, openSpaceClickMs: 0, openSpaceTurns: 0,
+  reload: 0, reloadMs: 0, applyViews: 0, pageReloads: 0,
+};
+process.on("exit", () => {
+  console.log(`[PROF och] ${JSON.stringify(prof)}`);
+});
+
 // Tests run sequentially in one process, so the browser connection, context
 // and page are opened once per process instead of once per test file/test.
 let sharedSession = null;
@@ -99,52 +109,90 @@ function client(page) {
     return postRequest(...args);
   };
   async function api(path, data) {
+    const t0 = performance.now();
     const response = await page.request.post(new URL(path, base).href, {data});
+    const t1 = performance.now();
     const text = await response.text();
+    const t2 = performance.now();
     assert.equal(response.ok(), true, `${path}: ${text}`);
     dirty = true;
     const view = JSON.parse(text);
     lastView = VIEW_PATHS.has(path) ? view : null;
+    prof.apiMs += t2 - t0;
+    prof.apiReqMs += t1 - t0;
+    prof.apiBodyMs += t2 - t1;
+    const bucket = prof.apiByPath[path] || (prof.apiByPath[path] = {n: 0, ms: 0});
+    bucket.n += 1;
+    bucket.ms += Math.round(t2 - t0);
     return view;
   }
   async function uiPost(path, act) {
+    const t0 = performance.now();
     const [response] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === "POST"),
       act(),
     ]);
+    const t1 = performance.now();
     const text = await response.text();
+    const t2 = performance.now();
     const view = response.ok() ? JSON.parse(text) : null;
+    let t3 = t2;
     if (response.ok()) {
       await page.waitForFunction(() => typeof busy === "undefined" || !busy).catch(() => {});
+      t3 = performance.now();
       dirty = false;
       lastView = VIEW_PATHS.has(path) ? view : null;
     } else {
       lastView = null;
     }
+    prof.uiPost += 1;
+    prof.uiPostMs += t3 - t0;
+    prof.uiPostClickMs += t1 - t0;
+    prof.uiPostTextMs += t2 - t1;
+    prof.uiPostBusyMs += t3 - t2;
     return {ok: response.ok(), status: response.status(), text, view};
   }
   async function openSpace(space) {
+    const t0 = performance.now();
     const tile = page.locator(`#actions button[data-space="${space}"]`);
-    for (let i = 0; i < 15 && !await tile.isVisible(); i++) {
+    let visible = await tile.isVisible();
+    const t1 = performance.now();
+    for (let i = 0; i < 15 && !visible; i++) {
       const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
       assert.equal(await next.isEnabled(), true, `${space} should be reachable in the action pager`);
       await next.click();
+      prof.openSpaceTurns += 1;
+      visible = await tile.isVisible();
     }
-    assert.equal(await tile.isVisible(), true, `${space} should be offered`);
+    assert.equal(visible, true, `${space} should be offered`);
+    const t2 = performance.now();
     await tile.click();
+    const t3 = performance.now();
+    prof.openSpace += 1;
+    prof.openSpaceMs += t3 - t0;
+    prof.openSpaceVisibleMs += t1 - t0 + (t2 - t1);
+    prof.openSpaceClickMs += t3 - t2;
   }
   async function reload() {
+    const t0 = performance.now();
     if (page.url() === "about:blank") {
       await page.goto(base);
       lastView = null;
     } else if (dirty) {
-      if (lastView) await applyView(page, lastView);
-      else await page.reload();
+      if (lastView) {
+        prof.applyViews += 1;
+        await applyView(page, lastView);
+      } else {
+        prof.pageReloads += 1;
+        await page.reload();
+      }
     } else {
       return;
     }
     await page.waitForFunction(() => !!state && !busy);
     dirty = false;
+    prof.reload += 1;
+    prof.reloadMs += performance.now() - t0;
   }
   return {api, uiPost, openSpace, reload};
 }

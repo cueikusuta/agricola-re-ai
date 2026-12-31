@@ -18,6 +18,10 @@ const FEEDING_PRIORITIES = [
   "stored_food", "joinery", "pottery", "basketry", "vegetables",
   "grain", "sheep", "boar", "cattle",
 ];
+const __prof = {apiByPath: {}, apiMs: 0, uiPost: 0, uiPostMs: 0, openSpace: 0, openSpaceMs: 0, reload: 0, reloadMs: 0};
+process.on("exit", () => {
+  console.log(`[PROF cb1] ${JSON.stringify(__prof)}`);
+});
 const url = route => new URL(route, BASE).href;
 const owner = view => view.public.players[0];
 
@@ -46,8 +50,13 @@ function apiFor(page) {
   trackPage(page);
   return async function api(route, data = {}) {
     pageState.get(page).dirty = true;
+    const t0 = performance.now();
     const response = await page.request.post(url(route), {data});
     const text = await response.text();
+    const t1 = performance.now();
+    __prof.apiMs += t1 - t0;
+    const bucket = __prof.apiByPath[route] || (__prof.apiByPath[route] = {n: 0, ms: 0});
+    bucket.n += 1; bucket.ms += Math.round(t1 - t0);
     assert.ok(response.ok(), `${route} rejected: ${text.slice(0, 500)}`);
     const view = JSON.parse(text);
     pageState.get(page).view = VIEW_PATHS.has(route) ? view : null;
@@ -79,9 +88,12 @@ async function reload(page) {
   }
   await page.waitForFunction(() => !!state && !busy);
   markClean(page);
+  __prof.reload += 1;
 }
 
 async function uiPost(page, route, action) {
+  const t0 = performance.now();
+  try {
   const waiting = page.waitForResponse(response =>
     new URL(response.url()).pathname === route && response.request().method() === "POST");
   await action();
@@ -94,9 +106,15 @@ async function uiPost(page, route, action) {
   pageState.get(page).view = VIEW_PATHS.has(route) ? view : null;
   markClean(page);
   return {view, payload: response.request().postDataJSON()};
+  } finally {
+    __prof.uiPost += 1;
+    __prof.uiPostMs += performance.now() - t0;
+  }
 }
 
 async function openSpace(page, space) {
+  const t0 = performance.now();
+  try {
   const previous = page.locator("#actionNav").getByRole("button", {name: "前へ", exact: true});
   for (let i = 0; i < 12 && (await previous.count()) && (await previous.isEnabled()); i++) {
     await previous.click();
@@ -110,6 +128,10 @@ async function openSpace(page, space) {
   assert.ok(await button.isVisible(), `space ${space} is not offered in the UI`);
   await button.click();
   await page.locator("#editor").waitFor({state: "visible"});
+  } finally {
+    __prof.openSpace += 1;
+    __prof.openSpaceMs += performance.now() - t0;
+  }
 }
 
 async function playMinorWithUi(page, cardId, space = "meeting_place") {
