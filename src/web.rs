@@ -13057,6 +13057,18 @@ impl Session {
                                 .ok_or("breeding is required")?,
                         )
                         .map_err(|e| e.to_string())?;
+                        let e058_skipped = stage.staged.pending().is_some_and(|pending| {
+                            matches!(&pending.continuation,
+                                crate::pending::Continuation::HarvestReplan(replan)
+                                if replan.e058_skips_breeding(0))
+                        });
+                        if e058_skipped
+                            && (!choice.births.is_empty()
+                                || choice.before_birth.is_some()
+                                || choice.e090_plows != 0)
+                        {
+                            return Err("E058 skipped breeding requires an empty plan".into());
+                        }
                         let mut plans: Vec<_> = stage
                             .staged
                             .public
@@ -13185,7 +13197,21 @@ impl Session {
                 )
                 .map_err(|e| e.to_string())?;
                 let preview = action.preview(&next.game, Some(&feeding))?;
-                choice.apply(&mut preview.players[0].clone())?;
+                if feeding
+                    .first()
+                    .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+                {
+                    // The engine skips this owner's breeding phase altogether.
+                    // Validate an empty plan, not a synthetic birth on the preview.
+                    if !choice.births.is_empty()
+                        || choice.before_birth.is_some()
+                        || choice.e090_plows != 0
+                    {
+                        return Err("E058 skipped breeding requires an empty plan".into());
+                    }
+                } else {
+                    choice.apply(&mut preview.players[0].clone())?;
+                }
                 let breeding: Vec<BreedingPlan> = preview
                     .players
                     .iter()

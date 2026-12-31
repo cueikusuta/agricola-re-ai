@@ -107,6 +107,14 @@ for(const skip of [true,false]){
   if(skip){
     assert.equal(v.harvest.e058_skipped,true);
     assert.equal(await ctx.page.locator("#birth_sheep").count(),0);
+    const endpoint=new URL("/api/harvest",BASE).href;
+    const stateURL=new URL("/api/state",BASE).href;
+    const snapshot=await (await ctx.page.request.get(stateURL)).json();
+    const stage=typeof v.harvest.decision_id==="number"?{cube_cutter:true,decision_id:v.harvest.decision_id}:{};
+    const response=await ctx.page.request.post(endpoint,{data:{...stage,breeding:{births:[{species:"sheep",destination:{Pasture:staged.pastures[0].id}}]}}});
+    assert.equal(response.ok(),false);
+    assert.match(await response.text(),/E058 skipped breeding requires an empty plan/);
+    assert.deepEqual(await (await ctx.page.request.get(stateURL)).json(),snapshot);
   }else await ctx.page.locator("#birth_sheep").selectOption("Pasture:"+staged.pastures[0].id);
   sent=await clickPost(ctx,"/api/harvest",()=>ctx.page.locator("#confirm").click());
   assert.equal(sent.payload.breeding.births.length,skip?0:1);
