@@ -16,7 +16,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE,
   advanceUntil,
@@ -75,10 +75,7 @@ async function loadSaveText(page, saveText) {
 }
 
 test("E056 Roman Pot Web verification", {timeout: 900000}, async t => {
-  const browser = await chromium.launch({
-    ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
-    headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
 
   async function newPage() {

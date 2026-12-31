@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test}=require("node:test");
-const {chromium}=require("playwright-core");
+const {connectBrowser}=require("./support/browser.cjs");
 const url=process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const old=JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname,"fixtures/a139-web-saves.json.gz"))));
 const fixtures=JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname,"fixtures/a020-web-saves.json.gz"))));
@@ -59,13 +59,15 @@ async function choose(page,n){
  if(n===2)assert.ok(await page.locator('#farmPicker [data-cell="12"]').isDisabled());
 }
 test("A020: exact early costs and explicit farm placement",async t=>{
- const chromeBin=process.env.AGRICOLA_CHROME_BIN;
- const browser=await chromium.launch({...(chromeBin?{executablePath:chromeBin}:{channel:"chrome"}),headless:true});
+ const browser=await connectBrowser();
+ const p=await browser.newPage();
+ let booted=false;
+ const boot=async()=>{if(!booted){await p.goto(url);booted=true;}};
  try {
   for(const [fixture,n] of [["normal",0],["normal",1],["normal",2],["final",2]]){
    await t.test(fixture+" "+n+" chosen fields",async()=>{
-    const p=await browser.newPage();try{
-     await p.goto(url);
+    await boot();
+    {
      const initial=await load(p,fixture), bytes=await exportSave(p);
      await openCard(p);
      assert.ok(await p.locator('#farmPicker [data-cell="0"]').isDisabled());
@@ -91,7 +93,7 @@ test("A020: exact early costs and explicit farm placement",async t=>{
      assert.equal(initial.public.players[0].supply.grain-done.public.players[0].supply.grain,1);
      const saved=await exportSave(p);
      unchanged(await load(p,saved,true),done);
-    }finally{await p.close();}
+    }
    });
   }
   for(const [fixture,round,space,chosen,prior] of [
@@ -99,8 +101,8 @@ test("A020: exact early costs and explicit farm placement",async t=>{
    ["almanac_final",4,"major_improvement",[14,13],[]],
   ])for(const paid of [false,true]){
    await t.test("R"+round+" A020 then E018 paid="+paid,async()=>{
-    const p=await browser.newPage();try{
-     await p.goto(url);
+    await boot();
+    {
      const initial=await load(p,fixture), before=await exportSave(p);
      assert.equal(initial.public.round,round);
      await openCard(p,"A020",space);
@@ -141,12 +143,12 @@ test("A020: exact early costs and explicit farm placement",async t=>{
      assert.deepEqual(fields(done.public.players[0]),expected);
      const save=await exportSave(p);
      unchanged(await load(p,save,true),done);
-    }finally{await p.close();}
+    }
    });
   }
   await t.test("old save without A020 and missing R5 food",async()=>{
-   const p=await browser.newPage();try{
-    await p.goto(url);
+   await boot();
+   {
     const legacy=await load(p,old.both,true);assert.ok(!legacy.hand.includes("A020"));
     const bytes=await exportSave(p);unchanged(await load(p,bytes,true),legacy);
     const shortage=await load(p,"no_food");assert.equal(shortage.public.round,5);
@@ -164,7 +166,7 @@ test("A020: exact early costs and explicit farm placement",async t=>{
     const r=await p.request.post(endpoint("/api/play"),{data:{space:"meeting_place",detail:{PlayMinorWithPlow:{card_id:"A020",cells:[14]}}}});
     assert.equal(r.ok(),false);
     assert.equal(await exportSave(p),frozen);
-   }finally{await p.close();}
+   }
   });
- }finally{await browser.close();}
+ }finally{await p.close();await browser.close();}
 });

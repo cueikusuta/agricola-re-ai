@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, advanceUntil, apiFor, dealWithCards, finishHarvestApi, idleAction,
   openSpace, owner, placeWithUi, playOccupationWithUi, reload, setupOccupation, state, uiPost,
@@ -23,10 +23,7 @@ const quiet = v => v.legal.includes("meeting_place") ? ["meeting_place", "None"]
 test("D094 Henpecked Husband: normal Web placements, paid rooms, retrieval and replay", {
   timeout: 600000,
 }, async t => {
-  const browser = await chromium.launch({
-    ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
-    headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
   const errors = [];
