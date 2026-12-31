@@ -10953,6 +10953,7 @@ impl Session {
                                         if matches!(
                                             spec.action,
                                             crate::cards::AnytimeActionKind::BuildRoomWithoutPerson { .. }
+                                                | crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { .. }
                                         )
                                 )
                             }),
