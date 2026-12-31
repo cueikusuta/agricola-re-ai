@@ -2732,6 +2732,18 @@ mod passive_cards_tests {
             p.supply.wood = 5;
             p.supply.reed = 5;
             p.supply.food = 5;
+            if card == "E016" {
+                // E016 茨の垣根 carries the printed prerequisite
+                // 「各種類の家畜それぞれ1匹」: sheep, boar and cattle.
+                for (cell, animal) in [
+                    (1, crate::model::Animal::Sheep),
+                    (2, crate::model::Animal::Boar),
+                    (3, crate::model::Animal::Cattle),
+                ] {
+                    p.farm[cell].stable = true;
+                    p.farm[cell].stable_animal = Some(animal);
+                }
+            }
             activate(card, &mut p);
             let set = match field {
                 "palisade_perimeter_fences" => p.palisade_perimeter_fences,

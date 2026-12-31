@@ -2919,7 +2919,7 @@ CARDS = {
             effect("passive", [special("free_outer_edge_fences")],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Fences on the outer edge of the farmyard cost no wood.",
+        "notes": "Fences on the outer edge of the farmyard cost no wood. Requires all animal types (sheep, boar and cattle) on play.",
         "tests": [
             case("E016-normal", {"outer_edge_fences": 2, "wood": 0},
                  {"play": "E016", "build_fences": 2},
@@ -2927,6 +2927,8 @@ CARDS = {
             case("E016-inner", {"inner_fences": 2, "wood": 2},
                  {"build_fences": 2},
                  {"wood_delta": -2, "fences_built": 2}),
+            case("E016-not-triggered", {"animal_types": 2},
+                 {"play": "E016"}, {"play_rejected": True}),
         ],
     },
     "E022": {
