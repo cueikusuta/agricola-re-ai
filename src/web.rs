@@ -4508,6 +4508,8 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("C036", "space_return_or_place_exchange")
             | ("C102", "space_return_or_place_exchange")
             | ("D019", "space_return_or_place_exchange")
+            | ("D068", "space_return_or_place_exchange")
+            | ("D101", "space_return_or_place_exchange")
             | ("C082", "optional_multi_exchange")
             | ("C168", "c168_day_laborer_animals")
             | ("D138", "animal_space_leave_one")
@@ -4620,6 +4622,47 @@ fn after_worker_optional_answer(
             Some(card_id) => json!({"confirmed": true, "card_id": card_id}),
             None => json!({"confirmed": true}),
         },
+    })
+}
+
+/// E053 ボアスピア (Boar Spear): the optional conversion of newly gained wild
+/// boars into 4 food each. The engine offers it through
+/// `CardHooks::e053_boar_spear_offer`; without a Web view the offer fell
+/// through `stage_human_work` to the headless default and was declined.
+fn e053_boar_spear_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_e053_boar_spear_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "boar_spear_convert",
+        "decision_id": id,
+        "source_card": "E053",
+        "player": 0,
+        "max_boars": payload.get("max_boars").cloned().unwrap_or(json!(0)),
+    }))
+}
+
+fn e053_boar_spear_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = e053_boar_spear_offer(pending, id)
+        .ok_or("現在のボアスピアの選択ではありません。")?;
+    let max_boars = offer["max_boars"].as_u64().unwrap_or(0);
+    let count = input
+        .get("count")
+        .and_then(Value::as_u64)
+        .ok_or("変換する猪の数を指定してください。")?;
+    if count > max_boars {
+        return Err("得た頭数より多くの猪は変換できません。".into());
+    }
+    Ok(PendingResolution::Custom {
+        payload: json!({"count": count}),
     })
 }
 
@@ -5245,6 +5288,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = after_worker_optional_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e053_boar_spear_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = a137_take_other_accumulation_offer(decision, id) {
         return Some(offer);
     }
@@ -5593,6 +5639,10 @@ impl Session {
             Some("after_worker_optional") => {
                 let pending = game.pending().ok_or("任意効果の選択がありません。")?;
                 after_worker_optional_answer(input, pending, *id)?
+            }
+            Some("boar_spear_convert") => {
+                let pending = game.pending().ok_or("ボアスピアの選択がありません。")?;
+                e053_boar_spear_answer(input, pending, *id)?
             }
             Some(
                 "a082_take_building_resource" | "a093_family_growth" | "d125_buy_building_resource",
@@ -9206,6 +9256,9 @@ impl Session {
                         pending, pending.id, Some(self.game.public.players[0].supply.get(Good::Food))
                     ).or_else(|| after_worker_optional_offer(pending, pending.id)).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if e053_boar_spear_offer(pending, pending.id).is_some() => {
+                    e053_boar_spear_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
                     c142_bundle_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -12098,6 +12151,26 @@ impl Session {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                     return Err("任意効果の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| p.player == 0 && p.is_e053_boar_spear_offer())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("ボアスピアの選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -15259,6 +15332,9 @@ impl Session {
                 if after_worker_optional_offer(pending, pending.id).is_some() =>
             {
                 after_worker_optional_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. } if e053_boar_spear_offer(pending, pending.id).is_some() => {
+                e053_boar_spear_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
                 check_construction_id(input, pending.id)?;

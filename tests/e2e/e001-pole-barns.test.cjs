@@ -11,7 +11,6 @@ const {
 // kept in front but goes to the left neighbor's hand.
 test("E001: 15 fences allow 3 free stables and the card passes to the left neighbor", {
   timeout: 300000,
-  todo: "E001の定義にPostPlayPassLeftがなく、プレイ後に左隣の手札へ移動せず自分の前に残る",
 }, async t => {
   const ctx = await start(t, {
     players: 2,

@@ -39,7 +39,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
     "before_work_phase_placement": "existing pending context without a Web view",
-    "boar_spear_convert": "existing custom pending without a Web view",
     "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
     "d159_reed_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
