@@ -5860,6 +5860,30 @@ impl Game {
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
+                // D001: the offered completion (or an explicit decline) is
+                // resolved through the zigzag-specific finisher, which plows
+                // the chosen cell and only then passes the card left. The
+                // generic field-gain settlement in the caller still runs on
+                // the chosen site afterwards.
+                if source_card == "D001" {
+                    if !crate::on_play_real_actions::is_d001_pending(
+                        self,
+                        pending,
+                        pending.player,
+                    ) {
+                        return Err("D001 zigzag choice requires its real on-play offer".into());
+                    }
+                    let site = match site_indices.as_slice() {
+                        [] => None,
+                        [index] => Some(valid_sites[*index]),
+                        _ => return Err("D001 offers at most one zigzag field".into()),
+                    };
+                    return crate::on_play_real_actions::finish_d001(
+                        self,
+                        pending.player,
+                        site,
+                    );
+                }
                 // An empty choice declines the optional effect (nothing paid,
                 // nothing plowed); otherwise the positions address the offered
                 // candidate list.

@@ -401,6 +401,62 @@ impl Game {
                                         );
                                     }
                                 }
+                                if card_index >= prev_len
+                                    && matches!(
+                                        effect,
+                                        crate::cards::CardEffect::OnPlayPlowZigzagField
+                                    )
+                                    && crate::on_play_real_actions::is_d001(card)
+                                    && crate::on_play_real_actions::can_defer_d001(
+                                        card,
+                                        &players[player],
+                                    )
+                                {
+                                    // D001: re-derive the zigzag choice on
+                                    // resume for the same reason E022/E138 are
+                                    // re-derived above — an earlier pause in
+                                    // this chain must not lose the deferred
+                                    // pass-left choice. The resume cursor
+                                    // (pos == the D001 offer position after it
+                                    // resolves) keeps it from being re-queued.
+                                    let valid_sites =
+                                        crate::pass_left_special_ops::zigzag_plow_candidates(
+                                            &players[player],
+                                        );
+                                    let dec = crate::pending::PendingDecision::new(
+                                        0,
+                                        player,
+                                        crate::pending::PendingKind::PlowFields {
+                                            source_card: card_id.clone(),
+                                            valid_sites,
+                                            amount: 1,
+                                            trigger_space: completion.action.space,
+                                            once_per_game: false,
+                                            cost: None,
+                                        },
+                                        String::new(),
+                                        serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        }),
+                                    );
+                                    next.cards = cards;
+                                    next.public.players = players;
+                                    next.public.improvement_market = improvement_market;
+                                    next.delayed_well = delayed_well;
+                                    next.public.well_food_schedule = well_food_schedule;
+                                    next.event_budget = event_budget;
+                                    next.public.card_uses = card_uses;
+                                    next.public.card_uses_game = card_uses_game;
+                                    return self.commit_second_pause(
+                                        next,
+                                        &dec,
+                                        player,
+                                        step,
+                                        &completion,
+                                    );
+                                }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
                                     max_round,
                                 } = effect

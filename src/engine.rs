@@ -5335,13 +5335,13 @@ impl Game {
                                     )
                                 )
                         ))
-                    // A091 焼畑農家: the optional paid plow after a wood
-                    // accumulation space is the human's choice.
+                    // A091 焼畑農家 / B091 助手の耕作者 / D001 ジグザグ鍬:
+                    // the optional plow is the human owner's choice.
                     || (pending.player == 0
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::PlowFields { source_card, .. }
-                                if matches!(source_card.as_str(), "A091" | "B091")
+                                if matches!(source_card.as_str(), "A091" | "B091" | "D001")
                         ))
                     // A092 養父母: the optional 1-food same-round adoption is
                     // presented to the human owner.
@@ -6270,6 +6270,23 @@ impl Game {
         }
         if grants_furrows {
             crate::on_play_real_actions::finish_furrows(&mut next, id, planting)?;
+        }
+        // D001 has no preview-supplied choice: project the same deterministic
+        // first-candidate default the headless path uses, and pass left, so
+        // the discarded preview clone never stalls on the owner's choice.
+        let has_d001 = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "D001");
+        let grants_d001 = !has_d001(&self.public.players[id])
+            && has_d001(&next.public.players[id])
+            && next.card_set.definition("D001").is_some_and(|card| {
+                crate::on_play_real_actions::can_defer_d001(card, &next.public.players[id])
+            });
+        if grants_d001 {
+            let site = crate::pass_left_special_ops::zigzag_plow_candidates(
+                &next.public.players[id],
+            )
+            .into_iter()
+            .next();
+            crate::on_play_real_actions::finish_d001(&mut next, id, site)?;
         }
         let fireplace_choice = match construction {
             Some(crate::pending::PendingResolution::ImprovementAction { improvement_index }) => {

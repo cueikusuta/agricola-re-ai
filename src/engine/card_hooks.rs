@@ -837,6 +837,45 @@ impl Game {
                                 ));
                             }
                         }
+                        // D001 ジグザグ鍬: the optional zigzag plow is the
+                        // owner's choice (choose a completion or decline), so
+                        // ordinary worker plays pause here and pass left only
+                        // when the PlowFields decision resolves. With no
+                        // payable completion the play already completed in
+                        // dispatch (no-op effect + immediate pass-left).
+                        if matches!(effect, crate::cards::CardEffect::OnPlayPlowZigzagField)
+                            && crate::on_play_real_actions::is_d001(card)
+                            && crate::on_play_real_actions::can_defer_d001(
+                                card,
+                                &self.public.players[player],
+                            )
+                        {
+                            let valid_sites = crate::pass_left_special_ops::zigzag_plow_candidates(
+                                &self.public.players[player],
+                            );
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::PlowFields {
+                                    source_card: card_id.clone(),
+                                    valid_sites,
+                                    amount: 1,
+                                    trigger_space: action.space,
+                                    once_per_game: false,
+                                    cost: None,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
                         if card_id == "D095"
                             && matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
                         {
