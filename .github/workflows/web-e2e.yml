@@ -33,6 +33,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 concurrency:
   group: web-e2e-${{ github.event.pull_request.number || github.ref }}
@@ -164,7 +165,24 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/${{ needs.select.outputs.shard_total }}
           E2E_TEST_FILES: ${{ needs.select.outputs.files }}
-        run: npm run test:e2e:shard
+        run: |
+          set -o pipefail
+          npm run test:e2e:shard 2>&1 | tee /tmp/e2e-shard.log
+      - name: Surface E2E failure output (temporary diagnostic)
+        if: ${{ failure() && steps.chromium_tests.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          pr_number=$(gh pr list --search "head:${{ github.head_ref }}" --state open --json number --jq '.[0].number')
+          if [ -n "$pr_number" ]; then
+            {
+              echo "### E2E shard failure output (shard ${{ matrix.shard }})"
+              echo '```'
+              tail -n 250 /tmp/e2e-shard.log 2>/dev/null || echo "no log captured"
+              echo '```'
+            } | gh pr comment "$pr_number" --body-file -
+          fi
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
         if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' }}
