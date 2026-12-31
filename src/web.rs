@@ -11113,6 +11113,13 @@ impl Session {
             }) {
                 hints["b024_lasso"] = json!(action);
             }
+            // D053 passes the current placement turn, not the worker itself.
+            // Only expose the engine's existing own-turn, once-per-round offer.
+            if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "D053")
+            }) {
+                hints["d053_skip"] = json!(action);
+            }
             let renovation = self.game.legal_anytime_actions(0).into_iter().find(|action| {
                 matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "E013")
             });
@@ -13599,6 +13606,16 @@ impl Session {
     pub fn free(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         next.stage_human_free(input)?;
+        // Tea House is a free action that passes the owner's turn. Ordinary
+        // free actions keep their existing behavior; only this accepted
+        // declaration needs the same CPU continuation as a worker placement.
+        if input
+            .pointer("/action/CardAnytime/card_id")
+            .and_then(Value::as_str)
+            == Some("D053")
+        {
+            next.advance_cpu()?;
+        }
         *self = next;
         Ok(())
     }
