@@ -6292,9 +6292,15 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ),
         (
             "E036",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::RequireEmptyPasture,
-            }],
+            vec![
+                // E036 ハーブ園 carries the printed prerequisite 「牧場1」.
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::RequireEmptyPasture,
+                },
+            ],
         ),
         ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
     ]
