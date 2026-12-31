@@ -17,7 +17,7 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 | `Detect changed files` | Rust CI | 変更判定・`plan-build` のエラー | ログの Python エラーを読み、`ci_adaptive_shards.py` の入力不備ならコード修正。単発失敗なら再実行 |
 | `rustfmt & clippy`（rustfmt 側） | Rust CI | ログの `Check Rust formatting` ステップが失敗 | すぐ直さず **Rustfmt autofix を待つ**。`ci.yml` の lint 失敗時に同じ run の `rustfmt autofix` ジョブが同じ HEAD へ `chore(fmt): apply rustfmt` を push する（新しい HEAD で CI が再実行される）。autofix が動かない（HEAD が既に進んだ・fork・権限不足等）ときだけ手元で `cargo fmt --all` して push |
 | `rustfmt & clippy`（clippy 側） | Rust CI | ログの `cargo clippy --locked --all-targets --all-features -- -D warnings` ステップが失敗 | 警告箇所を修正して push。機械適用可能な指摘だけまとめて直すなら opt-in の `gh workflow run rustfmt-autofix.yml --ref <branch> -f apply_clippy_fixes=true`（bot が `chore(clippy): apply clippy fixes` を push） |
-| `cargo test (unit)` | Rust CI | `--lib` の失敗テスト名がログに出る | 失敗テスト名を確認して修正し push。分割ビルドのため unit だけ先に落ちることがある。`single` トポロジのときは `cargo test` の 1 job になる |
+| `cargo test (unit 1/2)` / `cargo test (unit 2/2)` | Rust CI | `--lib` の失敗テスト名がログに出る | 失敗テスト名を確認して修正し push。`split3` では `slice` 2 シャード（`1/2`・`2/2`）、`split` と main push は `1/1`。`single` トポロジのときは `cargo test` の 1 job になる |
 | `cargo test (integration 1/2)` / `cargo test (integration 2/2)` | Rust CI | 該当シャードの統合テスト失敗 | ログの失敗テスト名（`--test` / `--bin`）と期待値の差分を修正。シャード番号は再実行でずれることがあるので名前で追う |
 | `cargo test`（`single` トポロジ時のみ） | Rust CI | `CI_ALLOW_SPLIT_BUILD=false` で `single` が選ばれ、全テストを 1 job で実行して失敗 | 上記 unit / integration と同じ原因。`split` に戻せば job 名は変わる |
 | `M1/M2/M7 seeded performance` | Rust CI | ベンチマークの失敗・数値逸脱 | 固定 seed の再現テストなので、ログのどの seed / 指標が外れたかを確認し、テストかベンチの期待値を修正。docs / tests-only 変更では skipped が正常 |

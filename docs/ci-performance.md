@@ -203,11 +203,11 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | --- | --- | --- |
 | `CI_ALLOW_SPLIT_BUILD=false` | `single` | 1本（`cargo test` で全テスト） |
 | `CI_ALLOW_SPLIT3_BUILD=false`、API エラー、`queued > 0`、空きスロットが9未満 | `split` | 2本（`--lib` と 統合テスト1本） |
-| `queued == 0` かつ空きスロットが9以上 | `split3` | 3本（`--lib` と 統合テスト2本） |
+| `queued == 0` かつ空きスロットが9以上 | `split3` | 4本（`--lib` を `slice` 2分割 + 統合テスト2本） |
 
 - 空きスロットは `CI_MAX_CONCURRENT_JOBS` から実行中ジョブ数（自ジョブ分を除く）を引いた値。`queued > 0` は「2本目のランナーまでは出すが3本目は出さない」という意味だけに使う。混雑時も `single` には落とさない。2026-12-31 の計測で、直近24件の Rust CI PR run のうち15件が `free_slots < 2` で `single` に落ち 477〜658秒かかっており、同じ期間の `split` はキュー待ちを含めても 226〜348秒だった。混雑時は `split` の2ジョブもキューに並ぶが、`single` は1本でも約10分ランナーを占有し合計ランナー時間でも不利。API エラー時は `split` に倒す。
 
-- `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total` を `changes` の出力に書く。`test`（`cargo test`）ジョブは `single` のときだけ実行し、`split`／`split3` では `test-unit` と `test-integration` が実行される。集約ジョブ `CI required` はこの排他（`cargo test` が `skipped`、分割側が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
+- `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total`、`unit_shards`、`unit_shard_total` を `changes` の出力に書く。`unit_shards` は `split3` のとき `[1, 2]`、それ以外は `[1]` で、`test-unit` は matrix で `--partition slice:M/N` を渡す。`test`（`cargo test`）ジョブは `single` のときだけ実行し、`split`／`split3` では `test-unit` と `test-integration` が実行される。集約ジョブ `CI required` はこの排他（`cargo test` が `skipped`、分割側が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
 - 統合テストの割り当ては `cargo metadata` から `[[test]]` と `#[test]` を持つ `[[bin]]` を動的に列挙し、`--test`／`--bin` のフラグに変換する。固定のテスト名一覧は持たず、新しい `[[test]]` を追加しても取りこぼさない。`split3` では2シャードが互いに素で全対象の和になる（`--shard K/N`）ことを Python テストで検査する。`Cargo.toml` に `autotests = false` を設定しているため、`tests/*.rs` は [build.rs](../build.rs) の `STANDALONE_TESTS` か `[[test]]` 登録のどちらかで必ず実行対象になる。単独 target にする場合は `STANDALONE_TESTS` と `[[test]]` の両方を同時に更新する。
 - キャッシュは依存クレートだけを保存する（`cache-workspace-crates: false`）。単一実行と統合シャードは `ci-test-deps-v1`、`--lib` は `ci-test-fast-deps-v1` を使う。ワークスペース成果物を保存しないため、PR ごとのキャッシュ容量は依存分だけになる。
 - プロファイルは用途で分ける。`--lib`（テスト本体が小さく、ビルド時間が支配的）だけ `ci-test-unit`（`opt-level=0` / `codegen-units=64`）を使い、統合テストは `ci-test`（`opt-level=1`）のままにする。統合テストを `opt-level=0` にすると PUCT・リプレイ系の実行が5〜9倍遅くなった計測があり（ci.yml の該当コメント）、ビルド短縮を打ち消すため。
@@ -445,6 +445,14 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - したがって `choose_build_mode` は空きスロット不足や API エラーで `single` に落とさず、常に `split`（十分な余裕があれば `split3`）を選ぶ。`single` は `CI_ALLOW_SPLIT_BUILD=false` の明示時のみ。
 - 期待効果: 混雑時に `single` を引いた約6割の PR run で critical path が約625秒 → 約330〜430秒、ランナー時間も run あたり約3分減。`split` 選択率が上がるため同時実行ジョブ数は増えるが、`single` の長時間占有が減る。
 
+### 2026-12-31: split3 の unit テスト 2 シャード化（AGRI-136）
+`split3` では統合テストが 2 シャードになって 1 本あたり 150〜193 秒に下がる一方、`--lib` の unit ジョブ 1 本（ビルド 85 秒 + 実行 149 秒 = 240 秒）が最長になり critical path を決めていた。空きスロットが十分なときだけ、unit テストも nextest の `--partition slice:M/2` で 2 ランナーに分ける。
+
+- before（`split3`、2026-12-30 05:00Z〜12-31 05:00Z の Rust CI 424 run と 12-31 05:05Z の PR run 52905989655）: unit 240〜248 秒（build 85 + run 149〜161）、integration シャード 194〜198 秒、critical path 274 秒（run 作成→`CI required`）。
+- after（PR #4582、`slice:1/2` の 2 run = run 52907210824・52907976000）: unit 1/2 127〜185 秒（build 63〜95 + run 53〜78）、unit 2/2 165〜176 秒（build 81〜84 + run 61〜80）、critical path 227〜296 秒（227 秒の run は integration シャード 207 秒が最長）。run 作成→`CI required` の値で、並列の benchmark は 140〜200 秒。
+- 各 run の最大 job: before 248 秒（unit）→ after 207 秒（integration）。unit シャードの合計テスト数は 2,483 と完全に均等、実行時間は 53〜80 秒（負荷変動を含む）。`hash:1/2` は遅いテストが片側に寄り 60 秒 / 103 秒だったため `slice:1/2` を採用した。
+- runner 時間: `split3` 1 run あたり unit 240 秒 → 2 シャード計 350 秒（+110 秒）。`split` と main push は 1 シャード（`slice:1/1`）のままなので追加コストなし。
+- 計測上の注意: 同時刻でもランナー性能のばらつきが大きく（build が 120〜190 秒）、integration の値は 162〜277 秒に散った。ジョブ所要の中央値と最大値の両方で比較している。
 ## 2026-12-31: E2E 上位スローテストの 1 テストあたりコスト削減（#4576）
 
 - 計測: 最新 main の web-e2e 2 run（52892470368 / 52891363388、head `12c23399e` / `dc8dae325`）と、PR #4576 の run 52895061795（head `a4ec54a85`）の node --test 出力から集計。

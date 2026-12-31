@@ -38,6 +38,8 @@ jobs:
       build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
+      unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}
+      unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}
     steps:
       # An explicit input is not authorization to skip Rust/runtime checks.
       # Only the status-only ledger bot branch may use this dispatch path.
@@ -293,10 +295,14 @@ jobs:
           node --check /tmp/agricola-web.js
 
   test-unit:
-    name: cargo test (unit)
+    name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
     needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Setup mold linker
@@ -335,8 +341,13 @@ jobs:
         run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
+      # `split3` distributes the ~4,966 unit tests round-robin across 2
+      # runners with nextest `--partition slice:M/N`; `split` and main push
+      # run the whole suite in one job (`slice:1/1`).
       - name: Run Rust unit tests (--lib)
-        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
+        run: |
+          cargo nextest run --cargo-profile ci-test-unit --locked --lib \
+            --partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})

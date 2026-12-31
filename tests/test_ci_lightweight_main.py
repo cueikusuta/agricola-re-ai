@@ -61,6 +61,17 @@ class LightweightMainCiContractTests(unittest.TestCase):
             self.workflow,
         )
 
+    def test_unit_job_follows_adaptive_unit_shard_matrix(self):
+        unit = self.job_block("test-unit")
+        self.assertIn("shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}", unit)
+        self.assertIn(
+            '--partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"',
+            unit,
+        )
+        changes = self.job_block("changes")
+        self.assertIn("unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}", changes)
+        self.assertIn("unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}", changes)
+
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
         integration = self.job_block("test-integration")
