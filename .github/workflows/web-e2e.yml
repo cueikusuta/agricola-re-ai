@@ -39,12 +39,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Picks the affected e2e files for pull requests. Anything shared (web code,
+  # helpers, fixtures, unknown paths) selects the full 4-shard suite; PR events
+  # only changing card data or specific e2e tests run just the affected files.
+  # Non-PR events (schedule, workflow_dispatch) always run the full suite. The
+  # selector fails open: errors select everything.
+  select:
+    name: Select E2E tests
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.pick.outputs.mode }}
+      files: ${{ steps.pick.outputs.files }}
+      shards: ${{ steps.pick.outputs.shards }}
+      shard_total: ${{ steps.pick.outputs.shard_total }}
+      reason: ${{ steps.pick.outputs.reason }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Select e2e files from the diff
+        id: pick
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
+            node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
+              || node scripts/select-e2e-tests.cjs --full "selector failed"
+          else
+            node scripts/select-e2e-tests.cjs --full "${EVENT_NAME} runs the complete suite"
+          fi
+      - name: Summarize selection
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### E2E test selection"
+            echo ""
+            echo "- mode: \`${{ steps.pick.outputs.mode }}\`"
+            echo "- tests: ${{ steps.pick.outputs.selected_count || 'all' }}"
+            echo "- shards: ${{ steps.pick.outputs.shard_total }}"
+            echo "- reason: ${{ steps.pick.outputs.reason }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   build-server:
     # One Rust build feeds every shard; the debug binary is handed to the test
     # jobs through the Actions cache (PR workflows upload no artifacts) so the
-    # four test jobs do not each restore the Rust cache and compile.
+    # test jobs do not each restore the Rust cache and compile.
+    needs: select
+    if: ${{ needs.select.outputs.mode != 'none' }}
     name: Build web server for E2E
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -61,19 +113,19 @@ jobs:
           key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
 
   browser-ui:
+    needs: [select, build-server]
+    if: ${{ needs.select.outputs.mode != 'none' }}
     # Each shard runs a disjoint slice of tests/e2e/*.test.cjs split across
     # parallel workers (scripts/run-web-e2e-workers.cjs); every worker gets its
     # own server and shared browser because the server serves one session
     # serially. The server below serves Full Game, which stays on shard 1.
-    name: Browser UI E2E + Full Game (${{ matrix.shard }}/4)
-    needs: build-server
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+    name: Browser UI E2E + Full Game (${{ matrix.shard }}/${{ needs.select.outputs.shard_total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.select.outputs.shards) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -106,14 +158,15 @@ jobs:
             sleep 0.25
           done
           exit 1
-      - name: Playwright browser scenarios (E2E shard ${{ matrix.shard }}/4)
+      - name: Playwright browser scenarios (E2E shard ${{ matrix.shard }}/${{ needs.select.outputs.shard_total }})
         id: chromium_tests
         env:
-          TEST_SHARD: ${{ matrix.shard }}/4
+          TEST_SHARD: ${{ matrix.shard }}/${{ needs.select.outputs.shard_total }}
+          E2E_TEST_FILES: ${{ needs.select.outputs.files }}
         run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
-        if: ${{ !cancelled() && matrix.shard == 1 && steps.server_start.outcome == 'success' }}
+        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 1 && steps.server_start.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail

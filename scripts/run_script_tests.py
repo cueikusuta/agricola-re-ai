@@ -80,6 +80,7 @@ FULL_ONLY_REASONS = {
     "script_collection": "script-test collection contract itself",
     "script_tests_profile": "script-tests profile selection itself",
     "web_decision_types": "web decision serde conversion",
+    "web_e2e_selection": "web E2E test selection tooling",
 }
 
 
