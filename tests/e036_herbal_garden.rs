@@ -186,11 +186,10 @@ fn next_setup_action(g: &Game) -> Option<Action> {
             if player.supply.wood >= 6 && available.contains(&Space::Fencing) {
                 return Some(fence(PASTURE_A.to_vec()));
             }
-        } else if has_a && player.pastures.len() == 1 {
-            if player.supply.wood >= 3 && available.contains(&Space::Fencing) {
+        } else if has_a && player.pastures.len() == 1
+            && player.supply.wood >= 3 && available.contains(&Space::Fencing) {
                 return Some(fence(PASTURE_B.to_vec()));
             }
-        }
         if player.supply.wood < 9 && available.contains(&Space::Forest) {
             return Some(Action {
                 space: Space::Forest,
