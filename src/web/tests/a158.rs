@@ -254,7 +254,16 @@ fn a158_sheep_ready(seed: u64) -> Game {
         },
     );
     advance_to_seat0_round_with(&mut game, Space::SheepMarket);
-    owner_work(&mut game, Space::SheepMarket, Detail::None);
+    let sheep_stock = game
+        .public
+        .animal_accumulations
+        .get(&Space::SheepMarket)
+        .copied()
+        .unwrap_or(0);
+    assert!(sheep_stock >= 1, "SheepMarket must stock at least one sheep");
+    let mut plan = crate::engine::AnimalPlan::discard_all(Animal::Sheep, sheep_stock - 1);
+    plan.to_stables = vec![12];
+    owner_work(&mut game, Space::SheepMarket, Detail::Animals(plan));
     assert!(
         game.public.players[0].animal_count(Animal::Sheep) >= 1,
         "SheepMarket must stock at least one sheep"
@@ -678,11 +687,18 @@ fn a158_web_offer_survives_save_reload_and_event_replay() {
 fn a158_web_last_worker_offer_precedes_harvest_feeding() {
     let mut game = a158_wheat_ready(166);
     // Rotate ordinary turns until seat 1's placement is the round's last
-    // worker (every seat starts with two family members, so "no worker
-    // placed yet" would stop at seat 1's first placement instead). The
-    // engine's own harvest forecast is the stopping condition.
+    // worker. With equal two-person quotas the last seat is the one before
+    // the round's start player, so seat 2 takes MeetingPlace in round 3 to
+    // start round 4. The engine's own harvest forecast is the stop condition.
     while !(game.public.active_player == 1 && game.will_harvest_after_work()) {
-        plain_turn(&mut game);
+        if game.public.round == 3
+            && game.public.active_player == 2
+            && game.available_spaces().contains(&Space::MeetingPlace)
+        {
+            work(&mut game, 2, Space::MeetingPlace, Detail::None);
+        } else {
+            plain_turn(&mut game);
+        }
     }
     assert_eq!(game.public.active_player, 1);
     assert!(
