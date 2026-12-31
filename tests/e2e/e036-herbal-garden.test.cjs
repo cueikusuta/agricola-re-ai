@@ -54,6 +54,9 @@ const sheepIn = view => sheepOf(owner(view));
 
 const emptyPastures = view => owner(view).pastures.filter(q => q.quantity === 0).length;
 
+// `must_have_empty_pasture` is omitted from the wire when zero (skip_serializing_if).
+const emptyRequired = player => player.must_have_empty_pasture ?? 0;
+
 const sheepOf = player =>
   player.pastures.reduce((n, q) => n + q.quantity, 0) + (player.pet === "sheep" ? 1 : 0);
 
@@ -102,7 +105,7 @@ test("E036: one-pasture prerequisite, an empty pasture stays empty, and illegal 
     });
     assert.equal(rejectedPlay.ok, false, `E036 must be rejected without a pasture: ${rejectedPlay.text}`);
     assert.deepEqual(await state(page), beforeReject, "the rejected play must be atomic");
-    assert.equal(owner(view).must_have_empty_pasture, 0);
+    assert.equal(emptyRequired(owner(view)), 0);
     assert.ok(view.hand.includes(CARD), "the rejected play keeps the card in hand");
 
     // ---- 2. real fencing: the two-cell pasture, then E036 at the Meeting Place ----
@@ -220,7 +223,7 @@ test("E036: one-pasture prerequisite, an empty pasture stays empty, and illegal 
     assert.equal(emptyPastures(view), 1, "the other pasture stays empty");
     // Other seat is untouched by the owner's card and its invariant.
     assert.equal(view.public.players[1].pastures.length, 0);
-    assert.equal(view.public.players[1].must_have_empty_pasture, 0);
+    assert.equal(emptyRequired(view.public.players[1]), 0);
     assert.equal(sheepOf(view.public.players[1]), 0);
     const sheepBeforeRearrange = sheepIn(view);
 
