@@ -399,9 +399,15 @@ pub fn validate_player_state_with_granted_persons(
         if cell.stable_animal.is_some() && (!cell.stable || !matches!(cell.tile, Tile::Empty)) {
             return Err("invalid unfenced stable animal".into());
         }
+        // C089 厩の親方: exactly one unfenced stable may hold up to 3
+        // same-species animals (base E012 capacity 1, raised to 3).
+        let stable_capacity = if player.c089_stable_master {
+            player.unfenced_stable_capacity().max(3)
+        } else {
+            player.unfenced_stable_capacity()
+        };
         if cell.stable_extra > 0
-            && (cell.stable_animal.is_none()
-                || cell.stable_extra >= player.unfenced_stable_capacity())
+            && (cell.stable_animal.is_none() || cell.stable_extra >= stable_capacity)
         {
             return Err("unfenced stable over capacity".into());
         }
