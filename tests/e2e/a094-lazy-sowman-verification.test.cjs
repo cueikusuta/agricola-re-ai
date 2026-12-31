@@ -45,7 +45,7 @@ const typedBake = {
 };
 const safeNoneSpaces = ["forest", "clay_pit", "reed_bank", "fishing", "grain_seeds", "day_laborer"];
 // Spaces whose Web editor submits Detail::None verbatim (no extra form fields).
-const uiNoneSpaces = ["forest", "clay_pit", "reed_bank", "fishing", "grain_seeds"];
+const uiNoneSpaces = ["forest", "clay_pit", "reed_bank", "fishing", "grain_seeds", "meeting_place"];
 
 test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupied-space follow-up", {
   timeout: 120000,
@@ -86,7 +86,8 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
         `quota=${candidate.public.work_quota[0]} placed=${candidate.public.workers_placed[0]} legal=${candidate.legal.join(",")}`;
       if (played && hasOven && grain >= 1
         && candidate.legal.includes("grain_utilization")
-        && candidate.public.work_quota[0] - (candidate.public.workers_placed[0] ?? 0) >= 2) {
+        && candidate.public.work_quota[0] - (candidate.public.workers_placed[0] ?? 0) >= 2
+        && (candidate.public.workers_placed[1] ?? 0) > 0) {
         view = candidate;
         setupSeed = seed;
         break;
