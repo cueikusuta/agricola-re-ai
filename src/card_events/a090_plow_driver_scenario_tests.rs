@@ -11,12 +11,15 @@
 //! shape), with the human owner choosing a cell or declining and the
 //! headless/CPU default declining.
 
-use crate::cards::{card_set_for_game, verified_round_start_cards};
-use crate::engine::Detail;
-use crate::model::{Config, Game, Good, House, Tile};
-use crate::pending::{PendingKind, PendingResolution};
+use crate::cards::{
+    card_set_for_game, verified_round_start_cards, CardDefinition, CardEffect, CardKind, CardSet,
+    PostPlayDestination,
+};
+use crate::engine::{Action, Detail};
+use crate::model::{Config, Game, Good, House, Space, Tile};
+use crate::pending::{PendingKind, PendingResolution, Transition};
 
-fn a090_definition() -> crate::cards::CardDefinition {
+fn a090_definition() -> CardDefinition {
     verified_round_start_cards()
         .into_iter()
         .find(|card| card.id == "A090")
@@ -47,6 +50,192 @@ fn a090_game(owner: usize, house: House, food: u32) -> Game {
     player.house = house;
     player.supply.food = food;
     game
+}
+
+const SETUP_ID: &str = "TEST_A090_SETUP";
+
+fn setup_occupation() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: SETUP_ID.to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::OnPlayGain {
+                good: Good::Clay,
+                amount: 2,
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Reed,
+                amount: 2,
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Stone,
+                amount: 3,
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 30,
+            },
+        ],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+fn a090_organic_set() -> CardSet {
+    let mut set = card_set_for_game(2, true);
+    if set.definition("A090").is_none() {
+        set.definitions.push(a090_definition());
+    }
+    set.definitions.push(setup_occupation());
+    set
+}
+
+fn a090_organic_hands(set: &CardSet) -> Vec<Vec<String>> {
+    let mut hands: Vec<Vec<String>> =
+        vec![vec!["A090".to_string(), SETUP_ID.to_string()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut remaining = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "A090" && card.id != SETUP_ID);
+        for hand in hands.iter_mut() {
+            let already = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            for _ in already..7 {
+                hand.push(
+                    remaining
+                        .next()
+                        .expect("enough cards to deal seven of each kind")
+                        .id
+                        .clone(),
+                );
+            }
+        }
+    }
+    hands
+}
+
+fn idle_space(game: &Game) -> Space {
+    let legal = game.legal_spaces();
+    [
+        Space::DayLaborer,
+        Space::Fishing,
+        Space::GrainSeeds,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+    ]
+    .into_iter()
+    .find(|space| legal.contains(space))
+    .expect("an idle action space is available")
+}
+
+fn is_a090_round_space_offer(pending: &crate::pending::PendingDecision) -> bool {
+    matches!(
+        &pending.kind,
+        PendingKind::RoundSpace { round: 4, entries }
+            if entries.len() == 1 && entries[0].card_id == "A090"
+    )
+}
+
+/// Organic game reaching the stone-house round-4 start through real actions
+/// and recorded events: seat 0 plays the resource-granting setup occupation
+/// and A090 at Lessons, then renovates wood -> clay -> stone on the real
+/// House Redevelopment space. The returned game is paused on A090's round-4
+/// offer, so its save replays through `Game::load_json`.
+fn a090_organic_stone_house_pending() -> Game {
+    let set = a090_organic_set();
+    let hands = a090_organic_hands(&set);
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("organic A090 game setup");
+    let renovate = Detail::Renovate {
+        bonus_improvement: None,
+        instant_bake: 0,
+        pastures: Vec::new(),
+    };
+    let mut stage = 0;
+    for _ in 0..64 {
+        if let Some(pending) = game.pending() {
+            if is_a090_round_space_offer(pending) {
+                assert_eq!(pending.player, 0);
+                assert_eq!(game.public.round, 4);
+                assert_eq!(game.public.players[0].house, House::Stone);
+                return game;
+            }
+            let default = pending
+                .headless_default_resolution()
+                .expect("non-A090 pending has a headless default");
+            game.resolve_pending_and_resume(default)
+                .expect("drain non-A090 pending");
+            continue;
+        }
+        let round = game.public.round;
+        let active = game.public.active_player;
+        let action = if active == 0 && stage == 0 && round == 1 {
+            stage = 1;
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: SETUP_ID.to_owned(),
+                },
+            }
+        } else if active == 0 && stage == 1 && round == 2 {
+            stage = 2;
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A090".to_owned(),
+                },
+            }
+        } else if active == 0 && stage == 2 && round == 2 {
+            stage = 3;
+            Action {
+                space: Space::HouseRedevelopment,
+                detail: renovate.clone(),
+            }
+        } else if active == 0 && stage == 3 && round == 3 {
+            stage = 4;
+            Action {
+                space: Space::HouseRedevelopment,
+                detail: renovate.clone(),
+            }
+        } else {
+            Action {
+                space: idle_space(&game),
+                detail: Detail::None,
+            }
+        };
+        let transition = game
+            .apply_with_decisions(action)
+            .expect("organic A090 action is legal");
+        if let Transition::Paused(pending) = &transition {
+            if is_a090_round_space_offer(pending) {
+                assert_eq!(pending.player, 0);
+                assert_eq!(game.public.round, 4);
+                assert_eq!(game.public.players[0].house, House::Stone);
+                return game;
+            }
+        }
+    }
+    panic!("organic A090 game did not reach the stone-house round-start offer");
 }
 
 fn legal_a090_cells(player: &crate::model::Player, food_cost: u32) -> Vec<usize> {
@@ -106,12 +295,6 @@ fn a090_stone_house_round_start_offers_paid_plow_and_accepts_chosen_cell() {
         !owner.round_space_deliveries.contains_key(&2),
         "no same-round duplicate offer remains"
     );
-
-    // Canonical save -> reload keeps the identical state hash.
-    let saved = game.save_json().expect("save");
-    let loaded = Game::load_json(&saved).expect("load");
-    assert_eq!(loaded.state_hash(), game.state_hash());
-    assert_eq!(loaded.save_json().expect("resave"), saved);
 
     // The next round start offers again (recurring every round).
     game.start_round().expect("advance to round 3");
@@ -230,12 +413,53 @@ fn a090_headless_default_declines_without_paying_or_plowing() {
 }
 
 #[test]
+fn a090_organic_stone_house_offer_replays_through_canonical_load_json() {
+    let mut game = a090_organic_stone_house_pending();
+    let pending = game.pending().expect("A090 offer queued at round 4");
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        panic!("A090 offer must be a round-space owner choice");
+    };
+    assert_eq!(*round, 4);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card_id, "A090");
+
+    // Canonical save -> load replays the recorded event log and keeps the
+    // pending offer and state hash identical.
+    let saved = game.save_json().expect("save the paused offer");
+    let mut loaded = Game::load_json(&saved).expect("canonical replay keeps the paused offer");
+    assert_eq!(loaded.public, game.public);
+    assert_eq!(loaded.state_hash(), game.state_hash());
+    assert_eq!(
+        loaded.pending().map(|pending| &pending.kind),
+        game.pending().map(|pending| &pending.kind)
+    );
+
+    let cells = legal_a090_cells(&loaded.public.players[0], 1);
+    let chosen = cells[0];
+    let food_before = loaded.public.players[0].supply.food;
+    let other_before = loaded.public.players[1].clone();
+    resolve_cell(&mut loaded, 0, Some(Detail::Plow { cell: chosen }))
+        .expect("canonical replay accepts the chosen cell");
+    assert_eq!(loaded.public.players[0].supply.food, food_before - 1);
+    assert_eq!(loaded.public.players[0].fields(), 1);
+    assert!(matches!(loaded.public.players[0].farm[chosen].tile, Tile::Field { .. }));
+    assert_eq!(loaded.public.players[1].supply, other_before.supply);
+    assert_eq!(loaded.public.players[1].fields(), other_before.fields());
+    assert!(loaded.pending().is_none());
+
+    // The resolved state also replays through the canonical save path.
+    let accepted = loaded.save_json().expect("save the accepted offer");
+    let replayed = Game::load_json(&accepted).expect("resolved state replays");
+    assert_eq!(replayed.public, loaded.public);
+    assert_eq!(replayed.state_hash(), loaded.state_hash());
+}
+
+#[test]
 fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips() {
     use crate::web::Session;
     use serde_json::json;
 
-    let mut game = a090_game(0, House::Stone, 2);
-    game.start_round().expect("advance to round 2");
+    let game = a090_organic_stone_house_pending();
     let mut session = Session::new(game.config.clone()).expect("session");
     let mut wrapper = session.export_save().expect("session save");
     wrapper["game"] = serde_json::from_str(&game.save_json().expect("game save")).expect("json");
@@ -295,7 +519,7 @@ fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips
     let saved = session.export_save().expect("saved after accept");
     let loaded = Game::load_json(&saved["game"].to_string()).expect("loaded game");
     let owner = &loaded.public.players[0];
-    assert_eq!(owner.supply.food, 1);
+    assert_eq!(owner.supply.food, game.public.players[0].supply.food - 1);
     assert_eq!(owner.fields(), 1);
     assert!(matches!(owner.farm[chosen].tile, Tile::Field { .. }));
     assert!(loaded.pending().is_none());
@@ -312,7 +536,7 @@ fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips
     let declined = reloaded.export_save().expect("declined save");
     let loaded = Game::load_json(&declined["game"].to_string()).expect("declined game");
     let owner = &loaded.public.players[0];
-    assert_eq!(owner.supply.food, 2);
+    assert_eq!(owner.supply.food, game.public.players[0].supply.food);
     assert_eq!(owner.fields(), 0);
     assert!(loaded.pending().is_none());
 }
