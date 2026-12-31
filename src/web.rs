@@ -1144,6 +1144,17 @@ impl HarvestWork {
                                 &projected, p,
                             )
                             || cpu_c146_renovation_prefix_default(&projected, p).is_some()
+                            // A111 壁装飾人 / A115 森林官: queue_or_apply が
+                            // 最終ワーカーで staging する 2 種の決択は、resume
+                            // （preview_resume_post_work_sequence）と offer
+                            // （post_work_sequence_offer）が対応済みのため、
+                            // 射影側の許可リストも staging 側と同じ条件で通す。
+                            || (p.player == 0
+                                && matches!(
+                                    &p.kind,
+                                    PendingKind::SowOneField { .. }
+                                        | PendingKind::A111RoomBuildRoundFood { .. }
+                                ))
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
