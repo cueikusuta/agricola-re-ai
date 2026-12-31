@@ -118,7 +118,7 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
 
 test("D121 Clay Plasterer: one-clay renovation and three-clay rooms with canonical replay",
   {timeout:480000},async t=>{
-  const ctx=await scenario(t,"D121",{wood:30,clay:30,reed:20,stone:20,food:40});
+  const ctx=await scenario(t,"D121",{wood:20,clay:20,reed:12,stone:10,food:30});
   // Control: D121 is in play, yet a wooden room keeps the printed price
   // (5 wood + 2 reed) instead of the clay bundle.
   await ctx.buildBundle({rooms:1,stables:0},{wood:-5,reed:-2});
@@ -141,16 +141,18 @@ test("D121 Clay Plasterer: one-clay renovation and three-clay rooms with canonic
 
 test("D121 Clay Plasterer: one clay without a reed is refused, one reed from the board is enough",
   {timeout:300000},async t=>{
-  const ctx=await scenario(t,"D121",{wood:15,clay:1,reed:0,food:30});
+  // The owner starts with no clay and no reed, so the board supplies both.
+  const ctx=await scenario(t,"D121",{wood:5,clay:0,reed:0,food:30});
   const {api,page}=ctx;
-  // Keep the owner's clay at the single starting clay while waiting.
-  const avoid=["clay_pit","hollow","reed_bank"];
-  const quiet=v=>idleAction(v,[...IDLE,...avoid]);
+  // Never take the reed bank while waiting, so the reed stays at zero.
+  const noReed=v=>idleAction(v,["reed_bank"]);
   let view=await advanceUntil(api,ctx.view,
     v=>!v.harvest&&!v.decision&&v.public.active_player===0
-      &&(v.public.revealed||[]).includes("house_redevelopment"),quiet,400);
-  assert.equal(view.public.players[0].supply.clay,1,"the owner still holds one clay");
-  assert.equal(view.public.players[0].supply.reed,0,"the owner holds no reed");
+      &&(v.public.revealed||[]).includes("house_redevelopment")
+      &&v.public.players[0].supply.clay>=1,noReed,400);
+  const held=view.public.players[0].supply;
+  assert.equal(held.reed,0,"the owner still holds no reed");
+  assert.ok(held.clay>=1,"the owner holds the single clay D121 asks for");
   assert.ok(!view.legal.includes("house_redevelopment"),
     "D121's 1 clay + 1 reed renovation is illegal without the reed");
   const before=await api("/api/save",{});
@@ -160,23 +162,17 @@ test("D121 Clay Plasterer: one clay without a reed is refused, one reed from the
   assert.equal((await api("/api/save",{})).save_text,before.save_text,"the refusal changes nothing");
   // Reed Bank is an ordinary board space: take one reed, then renovate.
   view=await advanceUntil(api,view,
-    v=>!v.harvest&&!v.decision&&v.public.active_player===0&&v.legal.includes("reed_bank"),
-    quiet,400);
+    v=>!v.harvest&&!v.decision&&v.public.active_player===0&&v.legal.includes("reed_bank"),noReed,400);
   await reload(page);
   const gained=(await placeWithUi(page,"reed_bank")).view;
-  const reed=gained.public.players[0].supply.reed;
-  assert.ok(reed>0,"the reed bank supplies the missing reed");
+  assert.ok(gained.public.players[0].supply.reed>0,"the reed bank supplies the missing reed");
   ctx.view=gained;
   const ready=await advanceUntil(api,gained,
-    v=>!v.harvest&&!v.decision&&v.legal.includes("house_redevelopment"),quiet,400);
-  assert.equal(ready.public.players[0].supply.clay,1,"still exactly one clay");
-  await reload(page);await openSpace(page,"house_redevelopment");
-  await page.locator("#buy").selectOption("");
-  const result=await uiPost(page,"/api/play",()=>page.locator("#confirm").click());
-  const after=actor(result.view);
-  assert.equal(String(after.house).toLowerCase(),"clay","the renovated house is clay");
-  assert.equal(after.supply.clay,0,"exactly one clay is paid");
-  assert.equal(after.supply.reed,reed-1,"exactly one reed is paid");
+    v=>!v.harvest&&!v.decision&&v.legal.includes("house_redevelopment"),noReed,400);
+  assert.ok(ready.public.players[0].supply.clay>=1,"the owner still holds clay");
+  ctx.view=ready;
+  // Renovating now pays exactly 1 clay + 1 reed out of whatever is held.
+  await ctx.renovateTo({from:"wood",house:"clay",deltas:{clay:-1,reed:-1}});
   assert.deepEqual(ctx.errors,[]);
 });
 

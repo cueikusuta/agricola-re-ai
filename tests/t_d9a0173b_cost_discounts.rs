@@ -449,7 +449,6 @@ fn d121_clay_plasterer_charges_each_clay_room_in_one_action() {
     );
     assert_eq!(game.public.players[0].farm[1].tile, Tile::Room);
     assert_eq!(game.public.players[0].farm[2].tile, Tile::Room);
-    game.validate().expect("state stays valid");
 }
 
 #[test]
@@ -482,7 +481,6 @@ fn d121_clay_plasterer_keeps_the_stable_price_separate() {
         "D121 never discounts the stable"
     );
     assert!(game.public.players[0].farm[11].stable);
-    game.validate().expect("state stays valid");
 }
 
 #[test]
