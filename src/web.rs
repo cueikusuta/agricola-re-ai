@@ -88,6 +88,11 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
             }
         }
     }
+    if crate::harvest::c139_feeding_units_available(player, card_set).is_some() {
+        let mut quote = player.clone();
+        crate::harvest::apply_automatic_feeding_gains(&mut quote, &card_set.definitions);
+        view["c139_reed_units_available"] = json!(quote.supply.reed);
+    }
     // E091's geometry is available before feeding; final affordability and
     // actual use of Joinery are validated by the feeding executor.
     if player.played_cards.iter().any(|id| id == "E091")
