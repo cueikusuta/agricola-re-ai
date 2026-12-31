@@ -188,6 +188,19 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
   - after（run 52870419179、`68bbef34f`）: 合計 19.1 分/run（build 95s + shard 265s / 272s / 258s / 256s）、run 壁時計 7.1 分。E2E ステップは 212s / 239s / 229s / 287s、Full Game 36s。shard は 4 本のまま、壁時計はほぼ同じ。
   - 結果: 合計ランナー時間 −4.7 分/run（約 −20%）。1 回だけ `contextual-ui` のキーボード操作サブテストが flake したが、同一 SHA の rerun で成功した。
 
+### Rust CI テスト job のビルド共有（build-once 試作・2026-12-31）
+
+- 背景: 直近 100 run（2026-12-31 07:45〜12:12Z）は split 70 / split3 30。split3 では unit 2 シャードが同じ `ci-test-unit` の `--lib` バイナリを二重にビルドし、integration 2 シャードも同じ依存ビルドを抱えていた。
+- 計測（同区間の Actions steps API）: unit ビルド 平均 84 秒/回（n=122）、integration ビルド 平均 167 秒/回（n=113）、unit 実行 112 秒、integration 実行 60 秒。
+- probe 実測（run 52963248660 / 52964996733）:
+  - `cargo nextest archive` のサイズ: unit（`--lib`）23 MB、integration 全 target 180 MB。
+  - Actions キャッシュ保存 2〜4 秒、復元 1〜2 秒（実測 156 MB/s）。
+  - テストは `CARGO_BIN_EXE_*` でヘルパーバイナリをビルド時の絶対パス（`target/ci-test/...`）で呼ぶため、restore 側で archive を workspace ルートへ展開する（`tar --use-compress-program unzstd -xf ... -C .`）。unit は不要。
+  - `--archive-file` では `--test`/`--bin` が効かないため、シャードの対象は nextest の `-E` フィルタ（`binary(a) | binary(b)`）で選ぶ。`ci_adaptive_shards.py integration-targets --nextest-filter` が生成する。
+  - archive 実行: unit 2 スライス計 186 秒（5,011 テスト成功）、integration 2 シャード 55/57 秒で成功。
+- 実装: `build_mode == split3` のときだけ `build-unit-archive` / `build-integration-archive` が 1 回ビルドして archive を Actions キャッシュへ保存し、`test-unit-archive` / `test-integration-archive` が復元して実行する。split・single・main push は従来経路のまま。
+- PR での before/after は下記に追記する。
+
 ### shard 内 worker 並列化とハーネス固定費の計測（2026-12-30）
 
 - ローカル（Windows、成功/失敗の既知集合は同一のキャッシュ済みバイナリ）で shard 1/4（145 ファイル・219 テスト）を計測:

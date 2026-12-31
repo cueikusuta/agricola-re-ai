@@ -504,6 +504,19 @@ def integration_test_flags_from_metadata(
     return flags
 
 
+def nextest_binary_filter_from_flags(flags: list[str]) -> str:
+    """Turn `--test NAME` / `--bin NAME` flags into a nextest -E filter.
+
+    `cargo nextest run --archive-file` ignores build target flags, so the
+    archived binaries are selected with a binary() filter expression instead.
+    """
+    parts: list[str] = []
+    for i in range(0, len(flags) - 1, 2):
+        if flags[i] in ("--test", "--bin"):
+            parts.append(f"binary({flags[i + 1]})")
+    return " | ".join(parts)
+
+
 def _parse_shard_arg(raw: str) -> tuple[int, int]:
     parts = raw.strip().split("/")
     if len(parts) != 2:
@@ -517,6 +530,7 @@ def _parse_shard_arg(raw: str) -> tuple[int, int]:
 def cmd_integration_targets(extra_args: list[str]) -> int:
     shard_index, shard_total = 1, 1
     include_tested_bins = False
+    nextest_filter = False
     i = 0
     while i < len(extra_args):
         arg = extra_args[i]
@@ -532,6 +546,9 @@ def cmd_integration_targets(extra_args: list[str]) -> int:
             i += 2
         elif arg == "--with-tested-bins":
             include_tested_bins = True
+            i += 1
+        elif arg == "--nextest-filter":
+            nextest_filter = True
             i += 1
         else:
             print(f"error: unknown argument {arg!r}", file=sys.stderr)
@@ -550,6 +567,9 @@ def cmd_integration_targets(extra_args: list[str]) -> int:
     if not flags:
         print("error: no [[test]] targets found in cargo metadata", file=sys.stderr)
         return 1
+    if nextest_filter:
+        print(nextest_binary_filter_from_flags(flags))
+        return 0
     print(" ".join(flags))
     return 0
 
@@ -557,7 +577,7 @@ def cmd_integration_targets(extra_args: list[str]) -> int:
 def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[1] not in ("plan-build", "integration-targets", "plan", "timings"):
         print(
-            "usage: ci_adaptive_shards.py {plan-build|integration-targets [--shard K/N] [--with-tested-bins]|plan|timings [cargo-timing.html]}",
+            "usage: ci_adaptive_shards.py {plan-build|integration-targets [--shard K/N] [--with-tested-bins] [--nextest-filter]|plan|timings [cargo-timing.html]}",
             file=sys.stderr,
         )
         return 2
