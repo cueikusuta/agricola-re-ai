@@ -381,6 +381,9 @@ fn a158_web_sheep_exchange_consumes_farm_animal() {
     let owner_food_before = session.game.public.players[0].supply.get(Good::Food);
     let sheep_before = session.game.public.players[0].animal_count(Animal::Sheep);
     assert!(sheep_before >= 1, "the offered sheep is really on the farm");
+    // Session resolution also advances CPU seats, so isolate the exchange on
+    // a clone to prove that no other seat pays or receives it.
+    let mut isolated_game = session.game.clone();
     session
         .resolve_decision(&json!({"decision_id": id, "a158_choice": "sheep"}))
         .expect("the sheep exchange is legal");
@@ -393,9 +396,22 @@ fn a158_web_sheep_exchange_consumes_farm_animal() {
         session.game.public.players[0].supply.get(Good::Food),
         owner_food_before + 5
     );
+    isolated_game
+        .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: json!({"choice": "sheep"}),
+        })
+        .expect("the isolated sheep exchange settles");
+    assert_eq!(
+        isolated_game.public.players[0].animal_count(Animal::Sheep),
+        sheep_before - 1
+    );
+    assert_eq!(
+        isolated_game.public.players[0].supply.get(Good::Food),
+        owner_food_before + 5
+    );
     for seat in 1..4 {
         assert_eq!(
-            session.game.public.players[seat].supply.get(Good::Food),
+            isolated_game.public.players[seat].supply.get(Good::Food),
             other_food_at_offer[seat - 1],
             "seat {seat} does not pay or receive the exchange"
         );
