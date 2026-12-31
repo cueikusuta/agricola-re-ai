@@ -604,11 +604,7 @@ fn c022_web_offers_the_move_and_a_decline_keeps_the_placement() {
         session.game.public.space_occupants.get(&Space::Forest),
         Some(&1)
     );
-    assert!(session
-        .game
-        .public
-        .used_by_player[0]
-        .contains(&Space::Forest));
+    assert!(session.game.public.used_by_player[0].contains(&Space::Forest));
     assert_eq!(session.game.public.workers_placed, vec![2, 1]);
     assert_eq!(
         session.view()["public"]["active_player"],
@@ -654,11 +650,7 @@ fn c022_web_confirm_moves_only_the_first_person_and_adds_a_placement() {
         session.game.public.space_occupants.get(&Space::Forest),
         None
     );
-    assert!(!session
-        .game
-        .public
-        .used_by_player[0]
-        .contains(&Space::Forest));
+    assert!(!session.game.public.used_by_player[0].contains(&Space::Forest));
     assert!(session.game.public.used.contains(&played_at));
     assert!(session.game.public.players[0]
         .played_cards
