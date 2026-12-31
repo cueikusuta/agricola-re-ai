@@ -2758,6 +2758,14 @@ mod passive_cards_tests {
         }
         let mut p = Player::new(0, 0);
         p.supply.wood = 5;
+        // E036 ハーブ園 carries the printed prerequisite 「牧場1」.
+        let pasture = crate::model::Pasture {
+            id: 0,
+            cells: vec![2],
+            animal: None,
+            quantity: 0,
+        };
+        p.pastures.push(pasture);
         activate("E036", &mut p);
         assert_eq!(
             p.must_have_empty_pasture, 1,
