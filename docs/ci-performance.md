@@ -579,6 +579,8 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 | ci-test-unit | 64（変更前） | 99s | 204s |
 
 - `ci-test` は cgu=4 で lib 112.5s / bundles 合計 116.2s（cgu=32 は lib 149.8s / bundles 207.5s）。ライブラリとテストクレートの両方が速くなり、テスト実行も短縮した。cgu=2 は build は最速だが run がさらに伸びる余裕を見て 4 を採用（同一 run 内で cgu=4 と差がない範囲）。
+- 同一ランナーでの paired 比較（run [52952070640](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52952070640)、各バリアントで target ディレクトリを分け依存も含めて build、順序を入れ替えた 2 ジョブ）: 32→4 の順で cgu=32 build 223s / run 79s → cgu=4 build 205s / run 79s（−18s）、4→32 の順で cgu=4 build 234s / run 101s → cgu=32 build 247s / run 102s（−13s）。run 時間はほぼ同等で、同じランナー内では build が 13〜18s 短縮した。
+- runner 間の速度差（±15〜30%）が大きいため、並列 sweep の差は大きめに出る。同一ランナーの paired 比較で確認できた確実な改善幅は build −13〜−18s（−5〜8%）で、critical path への寄与も同程度と見積もる。
 - `ci-test-unit` は cgu=16 が最も良い。cgu=4 は build が伸び run も悪化、cgu=64 は build・run とも悪い。
 - 変更: `[profile.ci-test] codegen-units = 4`、`[profile.ci-test-unit] codegen-units = 16`。opt-level と debug は不変。依存キャッシュの `shared-key` は `ci-test-deps-v2` / `ci-test-fast-deps-v2` に更新した（プロファイル変更で依存のコード生成設定が変わり、旧キャッシュとフィンガープリントが一致しないため）。
 - 最初の PR run（[52949439017](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52949439017)、依存キャッシュが新キーで cold）: integration 1/2 build 150s（lib 107.5s + bundle 2 本 32.8s + 依存 55.1s）/ run 38s、2/2 build 164s（lib 116.6s + bundle 36.2s + 依存 62.8s）/ run 47s。依存 49 クレートの再コンパイル分を含む値で、冷キャッシュでも旧構成の 164〜215s と同程度以下だった。
