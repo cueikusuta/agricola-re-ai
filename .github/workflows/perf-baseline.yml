@@ -1,98 +1,90 @@
 name: Step 0 Performance Baseline (#236)
 
+# Explicit experiment only: no automatic trigger on push or PR.
+# The authoritative baseline is produced by an authorized maintainer or agent
+# via workflow_dispatch. AGENTS.md rule 13: large measurement jobs never
+# auto-run on main push.
 on:
   workflow_dispatch:
+    inputs:
+      quick:
+        description: "Run in quick mode (skip 10s budgets)"
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
 
-jobs:
-  integration:
-    name: integration cgu=${{ matrix.cgu }}
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        cgu: ['2', '4', '6', '8']
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Setup mold linker
-        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: ci-test-deps-v1
-          add-job-id-key: 'false'
-          cache-workspace-crates: 'false'
-          cache-on-failure: 'true'
-          save-if: 'false'
-      - name: Use offline Cargo only when its dependency cache is complete
-        shell: bash
-        run: |
-          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
-            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
-          else
-            echo "Cargo offline cache incomplete; retaining online fallback"
-          fi
-      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
-        with:
-          tool: nextest@0.9.151
-      - name: Build integration tests (ci-test, cgu=${{ matrix.cgu }})
-        env:
-          CARGO_PROFILE_CI_TEST_CODEGEN_UNITS: ${{ matrix.cgu }}
-        run: |
-          cargo nextest run --no-run --timings --cargo-profile ci-test --locked \
-            --test tests_bundle_0 --test tests_bundle_1 --test tests_bundle_2 --test tests_bundle_3 \
-            --bin eval_harness --bin paired_eval --bin perf_baseline
-      - name: Summarize build timings
-        run: python3 scripts/ci_adaptive_shards.py timings
-      - name: Report test binary sizes
-        run: ls -lS target/ci-test/deps | head -25
-      - name: Run integration tests (cgu=${{ matrix.cgu }})
-        env:
-          CARGO_PROFILE_CI_TEST_CODEGEN_UNITS: ${{ matrix.cgu }}
-        run: |
-          cargo nextest run --cargo-profile ci-test --locked \
-            --test tests_bundle_0 --test tests_bundle_1 --test tests_bundle_2 --test tests_bundle_3 \
-            --bin eval_harness --bin paired_eval --bin perf_baseline
+concurrency:
+  group: perf-baseline-${{ github.ref }}
+  cancel-in-progress: false
 
-  unit:
-    name: unit cgu=${{ matrix.cgu }}
+jobs:
+  baseline:
+    name: Perf baseline (ubuntu-24.04 standard CPU)
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        cgu: ['4', '8', '16', '32']
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Setup mold linker
-        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          shared-key: ci-test-fast-deps-v1
-          add-job-id-key: 'false'
-          cache-workspace-crates: 'false'
-          cache-on-failure: 'true'
-          save-if: 'false'
-      - name: Use offline Cargo only when its dependency cache is complete
-        shell: bash
+          fetch-depth: 0
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: perf-baseline
+          save-if: ${{ github.event_name == 'workflow_dispatch' }}
+
+      - name: Print environment
         run: |
-          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
-            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+          echo "=== Host environment ==="
+          lscpu | grep -E 'Model name|CPU\(s\)|Thread|Core'
+          echo "Memory: $(free -h | grep Mem: | awk '{print $2}')"
+          rustc --version
+          cargo --version
+          git rev-parse HEAD
+
+      - name: Build and run timing baseline (plain allocator)
+        env:
+          QUICK: ${{ inputs.quick }}
+        run: |
+          cargo build --release --bin perf_baseline
+          if [ "$QUICK" = "true" ]; then
+            ./target/release/perf_baseline --quick > baseline_timing.json
           else
-            echo "Cargo offline cache incomplete; retaining online fallback"
+            ./target/release/perf_baseline > baseline_timing.json
           fi
-      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
+
+      - name: Build and run allocation baseline (instrumented build)
+        env:
+          QUICK: ${{ inputs.quick }}
+        run: |
+          cargo build --release --bin perf_baseline --features perf-count-alloc
+          if [ "$QUICK" = "true" ]; then
+            ./target/release/perf_baseline --quick --alloc-only > baseline_alloc.json
+          else
+            ./target/release/perf_baseline --alloc-only > baseline_alloc.json
+          fi
+
+      - name: Merge timing and allocation reports
+        run: python3 scripts/perf_merge.py baseline_timing.json baseline_alloc.json baseline.json
+
+      - name: Display summary
+        run: python3 scripts/perf_display.py baseline.json
+
+      - name: Upload baseline JSON artifact (7-day retention; long-term
+          archival is an explicit commit to docs/perf/ by the orchestrator
+          after the official run — see docs/perf/README.md)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          tool: nextest@0.9.151
-      - name: Build unit tests (ci-test-unit, cgu=${{ matrix.cgu }})
-        env:
-          CARGO_PROFILE_CI_TEST_UNIT_CODEGEN_UNITS: ${{ matrix.cgu }}
-        run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
-      - name: Summarize build timings
-        run: python3 scripts/ci_adaptive_shards.py timings
-      - name: Report test binary sizes
-        run: ls -lS target/ci-test-unit/deps | head -25
-      - name: Run unit tests (cgu=${{ matrix.cgu }})
-        env:
-          CARGO_PROFILE_CI_TEST_UNIT_CODEGEN_UNITS: ${{ matrix.cgu }}
-        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
+          name: perf-baseline-${{ github.sha }}
+          path: |
+            baseline.json
+            baseline_timing.json
+            baseline_alloc.json
+          retention-days: 7
+
+      - name: Write step summary
+        run: python3 scripts/perf_summary.py baseline.json
