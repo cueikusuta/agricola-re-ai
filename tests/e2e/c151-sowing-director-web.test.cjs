@@ -33,11 +33,12 @@ const PROBE_BUDGET_MS = 180000;
 // grant is human-usable is accepted and the trigger is replayed as an ordinary
 // canonical /api/play request.
 const STRICT_PROBE_MS = 110000;
-const MAX_PROBE_SEEDS = 70;
-const MAX_PROBE_ACTIONS = 30;
-// A seed whose seats have not used Grain Utilization by this round is dropped:
-// the remaining rounds would cost the whole budget for one unlikely trigger.
-const ABANDON_AFTER_ROUND = 9;
+const MAX_PROBE_SEEDS = 120;
+const MAX_PROBE_ACTIONS = 32;
+// The default Web CPU policy only reaches for Grain Utilization in the late
+// rounds (measured: 5 uses across 60 whole games, none in games cut at round 9),
+// so a seed is only dropped once the round is nearly over.
+const ABANDON_AFTER_ROUND = 12;
 
 // Same shape as the definition registered in src/cards/band_c.rs (occupation,
 // no cost, 0 points, C151SowInstructor interrupt; `post_play` defaults to the
@@ -250,10 +251,15 @@ async function probeSeed(api, seed, deal, stats, deadline) {
     if (usedThisRound) {
       stats.sowUses++;
       sawSowUse = true;
+      if (stats.useRounds.length < 6) stats.useRounds.push(next.public.round);
     }
+    if (next.public.round > stats.highestRound) stats.highestRound = next.public.round;
     const nextGrants = c151Grants(next);
     if (nextGrants > grants) {
       stats.grantsArrived++;
+      if (stats.grantRounds.length < 4) {
+        stats.grantRounds.push(`${next.public.round}:${space}/${detail === "None" ? "simple" : "detail"}`);
+      }
       const settled = await settle(api, next, stats);
       if (!settled) return null;
       if (!usedThisRound) {
@@ -359,7 +365,8 @@ test("C151: 4-player Web grants Sow after another seat's Grain Utilization, huma
   const stats = {
     seeds: 0, harvestErrors: [], deals: 0, plays: 0, dealMiss: 0, decisions: 0,
     noAction: 0, grantsArrived: 0, rejections: [], lateReveal: 0, exhausted: 0,
-    sowUses: 0, boundaries: 0, strictHits: 0, fallbacks: 0, foundRound: 0,
+    sowUses: 0, useRounds: [], grantRounds: [], highestRound: 0,
+    boundaries: 0, strictHits: 0, fallbacks: 0, foundRound: 0,
     dealErrors: [], playErrors: [],
   };
   try {
