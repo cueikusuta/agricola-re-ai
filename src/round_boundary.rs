@@ -552,7 +552,9 @@ pub(crate) fn start_opening_offers(
         let Some(played_order) = player.played_cards.iter().position(|id| id == "C143") else {
             continue;
         };
-        if player.supply.get(Good::Food) < 2 {
+        if player.supply.get(Good::Food) < 2
+            || game.public.card_uses.get("C143").copied().unwrap_or(0) > 0
+        {
             continue;
         }
         queue.enqueue(RoundBoundaryOffer {
@@ -827,11 +829,22 @@ pub(crate) fn resolve_opening_offer(
         );
     }
     if offer.card_id == "C143" {
+        if matches!(resolution, RoundBoundaryResolution::AcceptExchange)
+            && game.public.card_uses.get("C143").copied().unwrap_or(0) > 0
+        {
+            return Err("C143 purchase already used this round".into());
+        }
         let player = &mut game.public.players[offer.player];
         if !player.played_cards.iter().any(|id| id == "C143") {
             return Err("stale C143 purchase".into());
         }
-        apply_offer_resolution(player, offer, &resolution)?;
+        let record = apply_offer_resolution(player, offer, &resolution)?;
+        // A declined opening offer does not consume the recurring purchase.
+        // A paid opening offer and the owner's later anytime action share
+        // the existing round-use ledger (cleared in Game::start_round).
+        if record.accepted {
+            game.public.card_uses.insert("C143".into(), 1);
+        }
         return Ok(());
     }
     if offer.card_id == "B114" {
@@ -1404,5 +1417,139 @@ mod tests {
         .expect("accepting the C143 purchase resolves");
         assert_eq!(game.public.players[0].supply.food, 0);
         assert_eq!(game.public.players[0].supply.stone, 1);
+    }
+
+    #[test]
+    fn c143_actual_deal_later_purchase_and_opening_share_round_quota() {
+        use crate::engine::action_grant_tests::{draft, roundtrip, take};
+        use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
+
+        let buy = FreeAction::CardAnytime {
+            card_id: "C143".into(),
+            effect_index: 2,
+            payload: AnytimePayload::Quantity(1),
+        };
+        // Three independent ordinary deals: no food at opening, declined
+        // opening, and accepted opening. All later food is taken on the board.
+        for (on_play_accept, opening_accept) in
+            [(true, None), (false, Some(false)), (false, Some(true))]
+        {
+            let mut game = draft("C143", 3);
+            let initial = game.clone();
+            let Transition::Paused(on_play) = game
+                .apply_with_decisions(Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "C143".into(),
+                    },
+                })
+                .unwrap()
+            else {
+                panic!("the printed on-play purchase must be optional");
+            };
+            assert!(matches!(
+                on_play.kind,
+                PendingKind::SpendResource { ref source_card, .. } if source_card == "C143"
+            ));
+            game.resolve_pending_and_resume(PendingResolution::SpendResource {
+                option_index: on_play_accept.then_some(0),
+            })
+            .unwrap();
+            assert_eq!(
+                game.public.players[0].played_card_rounds.get("C143"),
+                Some(&1)
+            );
+            for space in [Space::Fishing, Space::Forest] {
+                take(&mut game, space);
+            }
+            assert_eq!(game.public.active_player, 0);
+            assert!(!game.legal_anytime_actions(0).contains(&buy));
+            assert!(game.apply_free(0, buy.clone()).is_err());
+            for space in [Space::ClayPit, Space::ReedBank] {
+                take(&mut game, space);
+            }
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            if let Some(accept) = opening_accept {
+                let Transition::Paused(pending) = transition else {
+                    panic!("affordable opening should offer C143");
+                };
+                assert_eq!(opening_offer(&pending).unwrap().card_id, "C143");
+                game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::to_value(if accept {
+                        RoundBoundaryResolution::AcceptExchange
+                    } else {
+                        RoundBoundaryResolution::Decline
+                    })
+                    .unwrap(),
+                })
+                .unwrap();
+            } else {
+                assert!(matches!(transition, Transition::Completed));
+            }
+            assert_eq!(game.public.round, 2);
+            assert!(game.pending.is_none());
+            for space in [Space::DayLaborer, Space::Fishing, Space::Forest] {
+                take(&mut game, space);
+            }
+            assert_eq!(game.public.active_player, 0);
+            assert!(game.public.players[0].supply.food >= 2);
+            if opening_accept == Some(true) {
+                assert_eq!(game.public.card_uses.get("C143"), Some(&1));
+                assert!(!game.legal_anytime_actions(0).contains(&buy));
+            } else {
+                assert!(game.legal_anytime_actions(0).contains(&buy));
+                let before = game.public.clone();
+                game.apply_free(0, buy.clone()).unwrap();
+                assert_eq!(
+                    game.public.players[0].supply.food,
+                    before.players[0].supply.food - 2
+                );
+                assert_eq!(
+                    game.public.players[0].supply.stone,
+                    before.players[0].supply.stone + 1
+                );
+                assert_eq!(game.public.workers_placed, before.workers_placed);
+                assert_eq!(game.public.work_quota, before.work_quota);
+                assert_eq!(game.public.active_player, 0);
+                assert_eq!(game.public.card_uses.get("C143"), Some(&1));
+                assert!(!game.legal_anytime_actions(0).contains(&buy));
+            }
+            let hash = game.integrity_hash();
+            assert!(game.apply_free(0, buy.clone()).is_err());
+            assert_eq!(game.integrity_hash(), hash);
+            roundtrip(initial.clone(), &game);
+
+            // Open the next round using actual worker placements. A declined
+            // optional opening does not use the new round's quota.
+            for space in [Space::ClayPit, Space::ReedBank] {
+                take(&mut game, space);
+            }
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            if let Transition::Paused(pending) = transition {
+                assert_eq!(opening_offer(&pending).unwrap().card_id, "C143");
+                game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::to_value(RoundBoundaryResolution::Decline).unwrap(),
+                })
+                .unwrap();
+            }
+            assert_eq!(game.public.round, 3);
+            assert_eq!(game.public.card_uses.get("C143"), None);
+            for space in [Space::DayLaborer, Space::Fishing, Space::Forest] {
+                take(&mut game, space);
+            }
+            assert!(game.legal_anytime_actions(0).contains(&buy));
+            game.apply_free(0, buy.clone()).unwrap();
+            roundtrip(initial, &game);
+        }
     }
 }
