@@ -10960,6 +10960,13 @@ impl Session {
         let human_player = &self.game.public.players[0];
         let free_action_hints = if human_turn {
             let mut hints = json!(crate::hints::free_action_hints(human_player));
+            // D024 is a turn declaration, not a resource exchange.
+            // The engine owns all eligibility and remaining-worker checks.
+            if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "D024")
+            }) {
+                hints["d024_simultaneous"] = json!(action);
+            }
             let exchanges: Vec<_> = self
                 .game
                 .legal_anytime_actions(0)
