@@ -271,11 +271,10 @@ pub struct FeedingPlan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e134_store_newborn: Option<crate::model::Animal>,
     /// E091 畑作り (Plow Builder): when Joinery was used at harvest, the
-    /// owner may pay 1 food to plow 1 field. `true` accepts the optional
-    /// plow, `false` declines. Executed plan-driven in `feed`; resolved once
-    /// per harvest and frozen against replans like the sibling choices.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub e091_plow: bool,
+    /// owner may pay 1 food to plow the chosen legal farm cell.
+    /// None declines; the choice settles in feeding, after actual workshop use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e091_plow: Option<usize>,
     /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
     /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
     /// maps `card_id -> chosen option index`. Omitted entries decline.
@@ -347,7 +346,7 @@ impl Default for FeedingPlan {
             e132_exchange: false,
             e134_store_crop: None,
             e134_store_newborn: None,
-            e091_plow: false,
+            e091_plow: None,
             spend_choices: BTreeMap::new(),
             d113_vegetables: 0,
             e058_skip_field_and_breeding: false,
@@ -372,6 +371,9 @@ impl FeedingPlan {
             })
         {
             return Err("extra crafting must list each owned workshop at most once".into());
+        }
+        if self.e091_plow.is_some_and(|cell| cell >= FARM_CELLS) {
+            return Err("E091 plow cell out of bounds".into());
         }
         if self.a118_wood_buys > A118_MAX_WOOD_BUYS {
             return Err("a118 wood buys exceed the printed cap of 2".into());
@@ -2856,7 +2858,6 @@ impl Game {
                         || frozen.c105_basket_carrier_purchase != plan.c105_basket_carrier_purchase
                         || frozen.e149_midnight_fence_building != plan.e149_midnight_fence_building
                         || frozen.b165_grain_fields != plan.b165_grain_fields
-                        || frozen.e091_plow != plan.e091_plow
                         || frozen.e134_store_crop != plan.e134_store_crop
                         || frozen.e134_store_newborn != plan.e134_store_newborn
                         || frozen.e058_skip_field_and_breeding != plan.e058_skip_field_and_breeding
@@ -3376,19 +3377,33 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
         use_food(p, &mut owed, produced);
         used_workshops.insert(*card);
     }
-    // E091 畑作り: when Joinery was used at harvest, the owner may pay 1 food
-    // to plow 1 field. `e091_plow` is the accept/decline choice; a decline,
-    // an unaffordable cost, or no legal field cell leaves nothing. `plow_field`
-    // only plows empty cells, so a repeat harvest pass does not plow twice.
-    let joinery_used = used_workshops.contains(&Improvement::Joinery)
-        || plan.extra_crafting.contains(&Improvement::Joinery);
-    if plan.e091_plow
-        && joinery_used
-        && p.played_cards.iter().any(|card_id| card_id == "E091")
-        && p.supply.food >= 1
-        && p.plow_field().is_ok()
-    {
-        let _ = p.supply.pay(Good::Food, 1);
+    // E091 is an optional owner decision after actual Joinery use, not
+    // merely ownership of the workshop. Charge the printed payment and
+    // any C037 tile cost before applying exactly the selected legal site.
+    if let Some(cell) = plan.e091_plow {
+        if !used_workshops.contains(&Improvement::Joinery)
+            || !p.played_cards.iter().any(|card_id| card_id == "E091")
+        {
+            return Err("E091 requires the owner to use Joinery this harvest".into());
+        }
+        let mut chosen = p.clone();
+        chosen.supply.pay(Good::Food, 1)?;
+        if !crate::sow_hooks::valid_plow_sites_for_player(&chosen).contains(&cell) {
+            return Err("E091 requires an affordable legal plow cell".into());
+        }
+        chosen.pay_field_tile_food_cost()?;
+        chosen.farm[cell].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        crate::field_sow_special_ops::dispatch_field_gained(
+            &mut chosen,
+            crate::field_sow_special_ops::FieldGainedEvent {
+                source: crate::field_sow_special_ops::FieldGainSource::Other,
+                fields_gained: 1,
+            },
+        );
+        *p = chosen;
     }
     p.begging += owed;
     Ok(())

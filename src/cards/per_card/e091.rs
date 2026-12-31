@@ -24,8 +24,9 @@ use crate::model::Improvement;
 ///    `major_via_minor_allowed`, the same foundation D131 uses.
 /// 2. At harvest, when Joinery was used, the owner may pay 1 food to plow 1
 ///    field. This is executed plan-driven in `harvest::feed` through
-///    `FeedingPlan::e091_plow`: accepting plows 1 field and pays 1 food;
-///    declining, insufficient food, or no legal field cell leaves nothing.
+///    `FeedingPlan::e091_plow`: accepting names the owner's chosen legal cell
+///    and pays 1 food; declining omits the choice. Invalid or unaffordable
+///    accepted positions are rejected without committing the harvest.
 ///
 /// Spec: data/bga-card-specs/E091.json; contract: data/bga-card-tests/E091.json.
 pub fn card_definition() -> CardDefinition {
