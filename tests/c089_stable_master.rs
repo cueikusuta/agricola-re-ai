@@ -42,20 +42,24 @@ fn config(seed: u64) -> Config {
     }
 }
 
-/// The first seed whose normal 2-player deal puts C089 in seat 0's hand. The
-/// search runs once per test binary; every test then starts from that ordinary
-/// deal, so the whole game replays from its seed (no hand edits).
+/// The first seed whose normal 2-player deal puts C089 in seat 0's hand and
+/// whose drawn starting player is seat 0. `Game` draws the starter from the
+/// deal seed (`rng.round.gen_range(0..players)`), so the drawn starter is a
+/// seed property like the hand: main added cards to the dealt pools, which
+/// shifts both for the same seed, so the search must pin both. The search
+/// runs once per test binary; every test then starts from that ordinary deal,
+/// so the whole game replays from its seed (no hand edits).
 fn c089_seed() -> u64 {
     static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *SEED.get_or_init(|| {
-        for seed in 1..=600u64 {
+        for seed in 1..=2000u64 {
             let game = Game::with_cards(config(seed), card_set_for_game(2, true))
                 .expect("the implemented pool deals a legal 2-player game");
-            if game.cards.hands[0].iter().any(|id| id == CARD) {
+            if game.public.start_player == 0 && game.cards.hands[0].iter().any(|id| id == CARD) {
                 return seed;
             }
         }
-        panic!("no seed deals {CARD} to seat 0");
+        panic!("no seed deals {CARD} to seat 0 with seat 0 as the drawn starter");
     })
 }
 
