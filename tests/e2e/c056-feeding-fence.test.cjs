@@ -38,8 +38,7 @@ async function saveText(ctx) {
   return saved.save_text;
 }
 
-async function playC056(ctx) {
-  const view = ctx.view;
+async function playC056(ctx, view) {
   assert.ok(view.hand.includes("C056"), "C056 was dealt to the human hand");
   assert.ok(view.legal.includes("meeting_place"));
   assert.ok(owner(view).supply.wood >= 1, "the printed wood cost is affordable");
@@ -61,7 +60,7 @@ async function makeCheckpoints(ctx) {
       return quiet(v);
     }, 240);
   assert.ok(view.hand.includes("C056"));
-  view = await playC056(ctx);
+  view = await playC056(ctx, view);
   if (view.harvest) view = await finishHarvestApi(api, view);
   assert.equal(view.decision, null, "playing C056 has no hidden pending choice");
 
