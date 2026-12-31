@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, advanceUntil, apiFor, dealWithCards, finishHarvestApi, idleAction,
   fillPasture, openSpace, owner, placeWithUi, playOccupationWithUi, reload,
@@ -20,7 +20,7 @@ test("D144 Water Worker: base action bonuses, actual R4 revealed space and repea
   timeout: 360000,
 }, async t => {
   const chrome = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
   });
   t.after(() => browser.close());

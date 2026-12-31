@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, BUILDING_SPACES, advanceUntil, apiFor, dealWithCards, finishHarvestApi,
   idleAction, owner, placeWithUi, playOccupationWithUi, reload, state,
@@ -23,7 +23,7 @@ const actionOwner = view => (view.harvest?.preview ?? view.public).players[0];
 test("D146 Porter: actual Web accumulation threshold and canonical replay", {
   timeout: 360000,
 }, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });
