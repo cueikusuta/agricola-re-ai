@@ -276,8 +276,7 @@ fn e127_real_two_seat_wood_room_receipt_pays_e049_once_and_replays() {
         seed: 127,
         additional_action_space_enabled: false,
     };
-    let mut game =
-        Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
     let work = |game: &mut Game, seat, space, detail| {
         assert_eq!(game.public.active_player, seat);
         assert!(game.legal_spaces().contains(&space));
