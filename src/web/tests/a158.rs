@@ -351,15 +351,21 @@ fn a158_web_wheat_exchange_matches_view_and_replays() {
 }
 
 /// A158-sheep: 1 sheep from a legal farm location -> 5 food; the animal leaves
-/// the farm (not the supply) and every other seat's food is untouched.
+/// the farm (not the supply), the actor keeps their Traveling Players food,
+/// and the exchange itself leaves every other seat's food untouched.
 #[test]
 fn a158_web_sheep_exchange_consumes_farm_animal() {
     let mut game = a158_sheep_ready(159);
-    let other_food_before: Vec<u32> = (1..4)
-        .map(|seat| game.public.players[seat].supply.get(Good::Food))
-        .collect();
+    let actor_food_before_trigger = game.public.players[1].supply.get(Good::Food);
     let transition = other_traveling_players(&mut game);
     assert!(matches!(transition, crate::pending::Transition::Paused(_)));
+    assert!(
+        game.public.players[1].supply.get(Good::Food) > actor_food_before_trigger,
+        "the actor collects their Traveling Players food before the offer"
+    );
+    let other_food_at_offer: Vec<u32> = (1..4)
+        .map(|seat| game.public.players[seat].supply.get(Good::Food))
+        .collect();
     let mut session = session_from_game(game);
     let view = a158_offer_view(&session);
     let id = view["decision_id"].as_u64().unwrap();
@@ -390,7 +396,7 @@ fn a158_web_sheep_exchange_consumes_farm_animal() {
     for seat in 1..4 {
         assert_eq!(
             session.game.public.players[seat].supply.get(Good::Food),
-            other_food_before[seat - 1],
+            other_food_at_offer[seat - 1],
             "seat {seat} does not pay or receive the exchange"
         );
     }
