@@ -218,14 +218,13 @@ mod renovation_engine_unit_tests {
             "the relative reed discount applies on top of D121's base"
         );
         let quotes = serde_json::to_value(work_renovation_quotes(&p, &set)).expect("quotes");
-        let ordinary = quotes
+        let clay = quotes
             .as_array()
-            .and_then(|list| {
-                list.iter()
-                    .find(|quote| quote["target"] == serde_json::json!("clay"))
-            })
-            .map(|quote| &quote["ordinary"])
+            .expect("quotes is a list")
+            .iter()
+            .find(|quote| quote["target"] == serde_json::json!("clay"))
             .expect("clay renovation quote");
+        let ordinary = &clay["ordinary"];
         assert_eq!(ordinary["material"], serde_json::json!("clay"));
         assert_eq!(ordinary["amount"], serde_json::json!(1));
         assert_eq!(
