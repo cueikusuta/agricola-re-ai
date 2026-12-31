@@ -2188,7 +2188,7 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{}),...(b165.length?{b165_grain_fields:b165.filter(cell=>checked("b165BeforeC098_"+cell))}:{})});
    $("actions").append(b);
   }
- }else if(decision.type==="build_rooms"){
+ }else if(decision.type==="build_rooms"||decision.type==="a150_build_rooms"){
   const roomSource=decision.source_card==="D130"?"日曜大工":decision.source_card==="D014"?"ハンマー破砕機":decision.source_card==="A150"?"舞台の裏方":"塗装美術家";
   $("notice").textContent=roomSource+"："+(decision.source_card==="D130"?"通常の費用で部屋を建てるか、辞退できます。":decision.source_card==="D014"?"石の家への改築前に部屋を建てるか、辞退できます。":"部屋を建てるか、辞退できます。");
   const b=document.createElement("button");b.textContent=roomSource+"：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
@@ -3664,7 +3664,7 @@ function openDwellingPlan(){
 const woodRoomSites=new Set();
 function openBuildRooms(){
  const decision=state?.decision;
- if(!decision||decision.type!=="build_rooms")return;
+ if(!decision||!["build_rooms","a150_build_rooms"].includes(decision.type))return;
  const player=state.public.players[decision.player];
  if(!player)return;
  roomBuildSelection=[];woodRoomSites.clear();

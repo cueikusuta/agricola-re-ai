@@ -22904,7 +22904,7 @@ fn a150_web_real_rival_owner_choice_and_native_save() {
         .resolve_decision(&json!({"decision_id":id,"choice":"build_rooms"}))
         .unwrap();
     let view = branch.view()["decision"].clone();
-    assert_eq!(view["type"], "build_rooms");
+    assert_eq!(view["type"], "a150_build_rooms");
     assert_eq!(view["source_card"], "A150");
     let target = view["valid_sites"][0].as_u64().unwrap() as usize;
     let child_id = view["decision_id"].as_u64().unwrap();
@@ -22913,7 +22913,7 @@ fn a150_web_real_rival_owner_choice_and_native_save() {
         .unwrap();
     assert!(matches!(
         branch.game.public.players[0].farm[target].tile,
-        Tile::Room
+        crate::model::Tile::Room
     ));
     assert_eq!(
         branch.game.public.players[0].supply.wood,

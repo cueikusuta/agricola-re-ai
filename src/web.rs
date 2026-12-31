@@ -10566,6 +10566,11 @@ impl Session {
                 PendingKind::WorkPhaseEndSowOffer { .. }
                     if pending.player == 0 && crate::e026_sundial::is_offer(pending) =>
                     e026_sow_view(&self.game, pending).unwrap_or(Value::Null),
+                PendingKind::BuildRooms { .. }
+                    if a150_rooms_offer(&self.game, pending, pending.id).is_some() =>
+                {
+                    a150_rooms_offer(&self.game, pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::BuildRooms {
                     source_card,
                     valid_sites,
