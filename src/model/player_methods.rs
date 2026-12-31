@@ -1316,14 +1316,14 @@ impl Player {
         let occupied =
             u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
         // C089 厩の親方: exactly one unfenced stable may hold up to 3 same-species
-        // animals (base E012 capacity 1, raised to 3). The enhanced cell is decided
-        // live by placement (`c089_enhanced_stable_cell` needs stable_extra > 0), so
-        // while no cell is enhanced yet every same-species/empty unfenced stable cell
-        // must report capacity 3, otherwise the second animal cannot be placed at all.
-        let capacity = if self.c089_stable_master {
+        // animals (base E012 capacity 1, raised to 3). The enhanced cell is the one
+        // already holding animals (`stable_animal.is_some()`); an empty cell reports
+        // base capacity 1 so the first animal can go there, and only one cell may be
+        // enhanced (enforced by `validate_player_state`).
+        let capacity = if self.c089_stable_master && stable.stable_animal.is_some() {
             self.unfenced_stable_capacity().max(3)
         } else {
-            self.unfenced_stable_cell_capacity(cell)
+            self.unfenced_stable_capacity()
         };
         capacity.saturating_sub(occupied)
     }

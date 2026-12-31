@@ -412,6 +412,15 @@ pub fn validate_player_state_with_granted_persons(
             return Err("unfenced stable over capacity".into());
         }
     }
+    // C089 厩の親方: at most one unfenced stable may hold extra animals
+    // (stable_extra > 0). Two or more enhanced cells is invalid even if each
+    // is individually within capacity.
+    if player.c089_stable_master {
+        let enhanced_count = player.farm.iter().filter(|c| c.stable_extra > 0).count();
+        if enhanced_count > 1 {
+            return Err("C089: only one unfenced stable may hold extra animals".into());
+        }
+    }
     Ok(())
 }
 
