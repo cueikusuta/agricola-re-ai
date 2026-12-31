@@ -587,12 +587,30 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - マージ後の実測（run 52972828555、13:26:08Z、4 shard すべて success）: D002 **13,444.98ms**、D003 **11,390.57ms**。変更前の `scripts/e2e-durations.json` 中央値は D002 14,960ms、D003 16,627ms で、D003 の約 −31%、D002 の −10% が再現した。
 - 教訓: 同一ファイル内で複数サブテストがページを作り直す E2E は、ページ共有と `load()` による状態適用だけで数割短くなる。残りのページ生成も `tests/e2e` 内で同じ形に直せる。
 
+## 2027-01-01: 残りのサブテスト別ページ生成を共有ページへ（#4667）
+
+- サブテストごとに `browser.newPage()` + `page.goto()` を繰り返していた残りのファイルを D002/D003 と同じ形にした: `e017-skimmer-plow`（5 サブテスト）、`a017-reclamation-plow`（5 サブテスト）、`d099-final-harvest`（`cpuLastSave` と 3 サブテスト）。`web-view-missing-batch` はテストごとにブラウザ接続を張り直し、実装済みカード定義マップも毎回取得していたため、1 ページ共有とプロセス内キャッシュにまとめた。アサーション・操作・フィクスチャ・検証内容は不変。
+- 実測（full dispatch 4 shard、before run 53051860240 = main `6c126f6bc` → after run 53052455864 = PR head `10a380d77`、どちらも success）:
+  - e017-skimmer-plow 9,125.6ms → **5,451.3ms（−40%）**、a017-reclamation-plow 12,230.3ms → **6,465.9ms（−47%）**、d099-final-harvest 10,768.9ms → 12,137.1ms（別の selected run 53051857850 では 8,416ms。run 間変動の範囲）、web-view-missing-batch 16,287.6ms → **15,011.6ms（−8%）**。
+  - 全テスト duration 合計 1667.6s → 1418.8s、16 worker の壁時間合計は最大 132.5s → 107.0s、最長 shard の worker pool wall 140.5s → 107.9s（いずれも runner 速度差を含む）。
+- `scripts/e2e-durations.json` の上記 4 ファイルの値を after run の実測値に更新した（他ファイルは従来の 3 run 中央値のまま）。
+- 教訓: ページ生成を毎回やり直すのは `goto` 1 回あたり約 0.6s の実費。API 側の状態変更だけで済むテストでも、ブラウザ接続とカード定義取得はファイル単位で共有できる。
+
 ## 2026-12-31: duration テーブル更新と card-batch1-web のページ再利用（#4609）
 
 - 計測: 最新 main（6b9c84d10）のフル web-e2e dispatch run 52946081872 / 52947747827 / 52949241512（いずれも success）の worker ログから `node scripts/update-e2e-durations.cjs` 相当でファイル別 duration の中央値を再生成（764 → 767 ファイル、合計 1576.7s → 1475.6s）。テーブル更新のモデル予測（4 shard × 4 worker、Full Game 38s on shard 4）: 最長列 129.8s → **122.8s（−5.4%）**、worker 最大負荷 101.4s → **94.2s**、shard 別テスト合計 405/405/404/366s → 377/377/376/339s。
 - 変更（`tests/e2e` と duration データのみ）: `card-batch1-web.test.cjs` は 16 サブテストがそれぞれ `browser.newPage()` + `page.goto()` でページを作っていたため、1 ファイル内で 1 ページを共有し、サブテスト開始時の `reload()` で状態を適用する形に変更した。アサーション・API/UI 操作・検証内容は不変。
 - 結果: before run 52946081872 → after run 52950665819（fe34039e2、4 shard すべて success）で、card-batch1-web の test duration は 20205ms → **9825ms（−51%、−10.4s）**。全テスト duration 合計は 1502.4s → 1502.3s で、他ファイルの run 間変動（B145 48s → 59s など）に埋もれた。同一 runner 上の worker 偏り（最遅 ÷ 平均）は before 1.05 / 1.06 / 1.03 / 1.04、after 1.07 / 1.04 / 1.06 / 1.02。shard 間の wall 差（after 97 / 124 / 104 / 90s）は runner 速度差が支配的。
 - 教訓: shard 間の偏りは個別シードの固定割り当てでは制御できず、実測 duration テーブルが効くのは worker 内の偏りとファイル単体の占有。duration テーブルはファイル構成の変更やページ再利用の最適化後、3 run の中央値で再生成する。card-batch1-web のように `newPage()` + `goto()` をサブテストごとに繰り返すテストはページ再利用だけで約半分になる。
+
+## 2027-01-01: duration テーブル再生成と Full Game shard の重み付け修正
+
+- 計測: main 系で完走したフル web-e2e dispatch 5 run（52969997278 / 52970005345 / 52966353845 / 52978762684 / 53047182423、すべて success、0b0dbeb82 以降の HEAD）の worker ログから `scripts/update-e2e-durations.cjs` でファイル別中央値を再生成。777 ファイル、合計 1425.7s（旧テーブルは 767 ファイル・1465.2s、新規ファイル 10 本は未計測だった）。
+- モデル（4 shard × 4 worker、Full Game 38s を shard 4、`scripts/e2e-schedule.cjs`）: 旧テーブル・旧配分は最長列 **123s**（shard 別テスト合計 379/379/379/341s）。新テーブル・旧配分は **120s**（shard 4 は worker 最大 82s + Full Game 38s）。
+- 原因: `assignShards` は Full Game の 38s を shard 全体の負荷として 1 回だけ足していたが、実際はその shard のテスト壁（合計 ÷ worker 数）に 38s が直列加算される。worker 数倍（4 倍）に見積もらないと Full Game shard にテストを割り当てすぎる。Full Game 重みを `fullGameMs × workerCount` にすると、新テーブルで最長列 **99s**（shard 別テスト 395/395/395/243s、worker 最大 99/99/99/61 + Full Game = 99s）、旧配分から −21s（−17.5%）。
+- shard 数比較（新テーブル、修正後の重み付け、Full Game 38s、worker 4）: 4 shard **99s**、3 shard **132s**、2 shard **198s**。テスト総量 ÷ worker 数 + Full Game は約 356 + 38s で shard 数によらず、shard あたりの固定費（checkout・node・フォント apt-get で実測 13〜24s を含む約 25〜30s）は 4→3 で約 30 runner 秒減るだけ。最長列 +33s と引き換えなので 4 shard を維持する。
+- 実測のばらつき: 同一 run 内でも shard 4 の 4 worker が揃って 1.6 倍遅い run（53047182423、shard 4 テスト壁 131s + Full Game 46s）があり、通常は shard 4 テスト壁 75〜86s。Full Game ステップは 34〜46s（38s は妥当な中央値）。予測の最長列は runner 速度差で上下するため、5 run 中央値のテーブルとモデル差で評価する。
+- 変更: `scripts/e2e-durations.json` を上記 5 run 中央値で更新し、`assignShards` に worker 数引数を追加して Full Game のシード負荷を `fullGameMs × workerCount` に修正。`scripts/run-web-e2e-workers.cjs` は shard 割り当て前に worker 数を渡す。回帰テスト `test_full_game_weight_scales_with_workers` を追加。
 
 ## 2026-12-31: ci-test / ci-test-unit の codegen-units を 4 / 16 に見直し（AGRI-136 以降の続き）
 
@@ -622,3 +640,21 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - 最初の PR run（[52949439017](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52949439017)、依存キャッシュが新キーで cold）: integration 1/2 build 150s（lib 107.5s + bundle 2 本 32.8s + 依存 55.1s）/ run 38s、2/2 build 164s（lib 116.6s + bundle 36.2s + 依存 62.8s）/ run 47s。依存 49 クレートの再コンパイル分を含む値で、冷キャッシュでも旧構成の 164〜215s と同程度以下だった。
 - マージ後（#4608、11:28:46Z 以降）の integration 1/2 `[build-timings]`（units=31、warm）: 139.2s / 139.7s / 140.4s / 156.1s / 179.7s / 182.1s（run 52961359483 / 52958988175 / 52960029173 / 52969996310 / 52968589244 / 52965753147）。変更前の同時刻帯（cgu=32、units=31）は 119.7s と 190.5s で、runner 間の速度差が大きく、この非 paired の比較では −5〜8% を独立に確認できない。根拠は上記の paired 比較とする。
 - 依存キャッシュの `shared-key` v2 化により、マージ後最初の PR run（[52956814078](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52956814078)、11:31Z）は units=80（依存の再コンパイル込み）で integration 1/2 build 195.1s。11:47Z 以降の run は units=31 に戻った。
+
+## Browser UI E2E shard の固定費（フォント取得）削減（2027-01-01）
+
+`browser-ui` の各 shard は `apt-get update -qq` と `apt-get install fonts-noto-cjk fonts-noto-color-emoji` で日本語フォントを入れていた。run [53051936178](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53051936178) のジョブ別ログでは、フォントステップ 11〜28 秒のうち約 16 秒が `apt-get update`、約 6 秒が dpkg のステータスデータベース読み込みで、パッケージ取得自体（61.2MB）は 1.6 秒、`fonts-noto-color-emoji` はランナーイメージに導入済みだった。
+
+変更: ランナーイメージ同梱の apt パッケージリストから `apt-get download fonts-noto-cjk` で .deb を取得し、`dpkg-deb -x` で展開して `NotoSansCJK-*.ttc` だけを `~/.local/share/fonts` に置く。パッケージリストが参照できず取得に失敗した場合だけ `apt-get update` と再取得へフォールバックする。絵文字フォントが欠けている場合も同様に apt で入れる。ワークフローの job 構成・shard 数・テスト対象は変えていない。
+
+計測（full dispatch。shard 1〜4 の「テスト以外のステップ合計」とフォントステップ）:
+
+| run | shard 1 | shard 2 | shard 3 | shard 4 |
+| --- | --- | --- | --- | --- |
+| 変更前 [53051860240](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53051860240) | 22s（フォント 15s） | 21s（14s） | 19s（13s） | 18s（11s） |
+| 変更前 [53051936178](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53051936178) | 45s（28s） | 29s（15s） | 34s（19s） | 23s（13s） |
+| 変更後 [53053043093](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53053043093) | 15s（6s） | 16s（6s） | 13s（6s） | 17s（7s） |
+
+- フォントステップは 6〜7 秒で固定（apt-get download 約 2s、dpkg-deb 展開 約 4s）。既存の apt 依存は 1 秒未満で済む。
+- shard あたり固定費は中央値 20 秒前後から 13〜17 秒へ。4 shard 合計で約 25〜35 ランナー秒/run の削減、critical path も最も重い shard で 5〜10 秒短くなる。テスト本体の壁（85〜140 秒）は run ごとのランナー速度差が大きく、固定費を除いた比較で確認した。
+- ログ確認: フォントステップは `apt-get update` を一度も実行せず、`fc-match 'Noto Sans CJK JP'` が `Noto Sans CJK JP` を返し、全 4 shard のテストと Full Game が成功した。
