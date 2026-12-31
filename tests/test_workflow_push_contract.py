@@ -79,6 +79,33 @@ class WorkflowPushContract(unittest.TestCase):
         self.assertIn("      actions: write\n", ci)
         self.assertIn("secrets: inherit\n", ci)
 
+    def test_lint_autofix_applies_machine_applicable_clippy_fixes(self):
+        text = (WORKFLOW_DIR / "rustfmt-autofix.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features",
+            text,
+        )
+        self.assertIn("cargo fmt --all -- --check >/dev/null 2>&1", text)
+        fix_step = text.split("Apply rustfmt or clippy fixes")[1].split(
+            "Commit and push lint fixes"
+        )[0]
+        self.assertLess(
+            fix_step.index("cargo fmt --all"),
+            fix_step.index("cargo clippy --fix"),
+        )
+        self.assertIn(
+            "git commit -m 'chore(clippy): apply clippy fixes [skip ci]'",
+            text,
+        )
+        self.assertIn("FIX_KIND: ${{ steps.fmt.outputs.kind }}", text)
+        self.assertIn(
+            'if [ "$FIX_KIND" = "fmt" ] && git log -1 --format=%s | grep -q \'^chore(fmt): apply rustfmt\'; then',
+            text,
+        )
+        self.assertIn(
+            'if [ "$FIX_KIND" = "clippy" ] && git log -1 --format=%s | grep -q \'^chore(clippy): apply clippy fixes\'; then',
+            text,
+        )
 
     def test_rust_ci_defers_draft_prs_until_ready_for_review(self):
         ci = (WORKFLOW_DIR / "ci.yml").read_text(encoding="utf-8")
