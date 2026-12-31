@@ -28,7 +28,7 @@ async function api(path, data) {
   } catch {
     view = null;
   }
-  return {ok: response.ok(), status: response.status, text, view};
+  return {ok: response.ok, status: response.status, text, view};
 }
 
 const filler = (kind, i) => ({id: "F_" + kind + "_" + i, kind, cost: [], points: 0, effects: []});
