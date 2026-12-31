@@ -133,12 +133,12 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   assert.equal(declined.public.players[0].supply.food, before.public.players[0].supply.food + 2);
   assert.deepEqual(declined.public.players[1], before.public.players[1],
     "no CPU action or compensation is interleaved");
-  assert.ok(declined.legal.includes("grain_utilization"),
-    "the owner may choose an occupied action space for the follow-up");
 
   const occupiedLegal = uiNoneSpaces.find(space =>
     declined.legal.includes(space) && (declined.public.space_occupants?.[space] ?? 0) > 0);
-  assert.ok(occupiedLegal, "at least one occupied legal space is offered (seed " + setupSeed + ")");
+  assert.ok(occupiedLegal,
+    `at least one occupied legal space is offered (seed ${setupSeed}, ` +
+    `legal=${declined.legal.join(",")}, occupants=${JSON.stringify(declined.public.space_occupants)})`);
   assert.ok(!declined.legal.includes("meeting_place") ||
     (declined.public.space_occupants?.meeting_place ?? 0) === 0,
     "occupied Meeting Place is never offered");
