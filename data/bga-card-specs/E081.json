@@ -122,7 +122,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-26",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Implemented in src/cards/per_card/e081.rs (Issue #3733) as a shared card action space Space::AlchemistsLab with CardSpaceEffect::OneEachPresentBuildingResource and a 1-food non-owner toll, mirroring the A039/B042 typed card-space protocol. Eligibility is yes for 2/3/4 players because the card is an action space for all players. BQ-13 resolution: non-owner users must pay 1 food first; if they cannot pay, the space cannot be used (no waiver exists in the printed text or the Norge Compendium). Sources: ledger/BGA wiki ?p=2672 and EN cardlist (third-party), Agricola Norge Compendium G5 (unofficial). Not official Lookout verification."
   }
