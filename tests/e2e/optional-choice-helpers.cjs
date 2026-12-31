@@ -18,6 +18,12 @@ const feed = {
 let sharedSession = null;
 let sharedPage = null;
 
+const profile = {api: 0, apiMs: 0, reload: 0, reloadMs: 0, uiPost: 0, uiPostMs: 0,
+  openSpace: 0, openSpaceMs: 0, seedCalls: 0, seedMs: 0, defMap: 0, defMapMs: 0};
+process.on("exit", () => {
+  process.stderr.write(`PROFILE ${JSON.stringify(profile)}\n`);
+});
+
 async function getSharedSession() {
   if (!sharedSession) {
     sharedSession = (async () => {
@@ -72,17 +78,21 @@ function client(page) {
     return postRequest(...args);
   };
   async function api(path, data) {
+    const __t = Date.now();
     const response = await page.request.post(new URL(path, base).href, {data});
+    profile.api++; profile.apiMs += Date.now() - __t;
     const text = await response.text();
     assert.equal(response.ok(), true, `${path}: ${text}`);
     dirty = true;
     return JSON.parse(text);
   }
   async function uiPost(path, act) {
+    const __t = Date.now();
     const [response] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === "POST"),
       act(),
     ]);
+    profile.uiPost++; profile.uiPostMs += Date.now() - __t;
     const text = await response.text();
     if (response.ok()) {
       await page.waitForFunction(() => typeof busy === "undefined" || !busy).catch(() => {});
@@ -91,6 +101,7 @@ function client(page) {
     return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};
   }
   async function openSpace(space) {
+    const __t = Date.now();
     const tile = page.locator(`#actions button[data-space="${space}"]`);
     for (let i = 0; i < 15 && !await tile.isVisible(); i++) {
       const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
@@ -99,8 +110,10 @@ function client(page) {
     }
     assert.equal(await tile.isVisible(), true, `${space} should be offered`);
     await tile.click();
+    profile.openSpace++; profile.openSpaceMs += Date.now() - __t;
   }
   async function reload() {
+    const __t = Date.now();
     if (page.url() === "about:blank") {
       await page.goto(base);
     } else if (dirty) {
@@ -110,6 +123,7 @@ function client(page) {
     }
     await page.waitForFunction(() => !!state && !busy);
     dirty = false;
+    profile.reload++; profile.reloadMs += Date.now() - __t;
   }
   return {api, uiPost, openSpace, reload};
 }
@@ -130,19 +144,23 @@ function makeSet(extras, players) {
 }
 
 async function definitionMap(page, players = 4) {
+  const __t = Date.now();
   const response = await page.request.post(new URL("/api/new", base).href, {
     data: {players, seed: 1, budget: 1, preset: "implemented"},
   });
   const text = await response.text();
   assert.equal(response.ok(), true, text);
   const defs = JSON.parse(text).card_definitions;
+  profile.defMap++; profile.defMapMs += Date.now() - __t;
   return Object.fromEntries(defs.map(card => [card.id, card]));
 }
 
 async function findSeed(api, players, cardSet, wanted) {
+  const __t = Date.now();
   for (let seed = 1; seed <= 160; seed++) {
     const view = await api("/api/new", {players, seed, budget: 1, card_set: cardSet});
-    if (wanted.every(id => view.hand.includes(id))) return {seed, view};
+    profile.seedCalls++;
+    if (wanted.every(id => view.hand.includes(id))) { profile.seedMs += Date.now() - __t; return {seed, view}; }
   }
   throw new Error(`no seed deals ${wanted.join(", ")} to the human hand`);
 }
