@@ -40,13 +40,16 @@ for(const exchanges of [[["wood","clay"],["wood","reed"],["stone","clay"],["reed
   v=await driveUntil(ctx.api,v,x=>x.legal.includes("meeting_place")&&x.public.active_player===0&&
     x.public.workers_placed[0]+1<x.public.work_quota[0]&&!x.decision&&!x.harvest&&x.hand.includes("E078"),idle,700);
   const initial=owner(v).supply;
+  // Meeting Place grants the actual accumulated food (zero when no pile),
+  // not an unconditional food. The exchange itself is free.
+  const meetingFood=v.public.accumulations?.meeting_place??0;
   v=await playMinor(ctx,"E078");
   assert.ok(owner(v).played_cards.includes("E078"));
   assert.equal(v.decision?.source_card,"E078");
   assert.equal(v.decision?.action,"building_resource_exchange");
   const before=owner(v).supply;
   for(const good of ["wood","clay","reed","stone"])assert.equal(before[good],initial[good]);
-  assert.equal(before.food,initial.food+1);
+  assert.equal(before.food,initial.food+meetingFood);
   await reject(ctx,v,Array.from({length:5},()=>["wood","clay"]));
   await reject(ctx,v,[["food","stone"]]);
   await reject(ctx,v,[["wood","wood"]]);
