@@ -29,11 +29,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          set +e
           {
             echo "## D001 debug run (temporary workflow)"
             echo "exit=${cargo_exit:-unknown} sha=$(git rev-parse --short HEAD)"
-            echo '```'
-            grep -E "^test .* \.\.\.|panicked|failures:|test result:|FAILED|assertion|left:|right:" "$RUNNER_TEMP/d001.log" | tail -120
+            echo '```text'
+            ls -la "$RUNNER_TEMP" || true
+            grep -E "^test |panicked|failures:|test result:|FAILED|assertion|left:|right:|^error" "$RUNNER_TEMP/d001.log" | tail -150 || true
+            echo '--- tail ---'
+            tail -n 80 "$RUNNER_TEMP/d001.log" || true
             echo '```'
           } > "$RUNNER_TEMP/comment.md"
-          gh pr comment 4623 --body-file "$RUNNER_TEMP/comment.md" || true
+          gh pr comment 4623 --body-file "$RUNNER_TEMP/comment.md"
+          echo "comment_exit=$?"
