@@ -1,0 +1,70 @@
+name: clippy bench (scratch)
+
+on: workflow_dispatch
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [split, base, inc, dbg0]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: clippy
+      - name: Offline probe
+        run: |
+          if cargo fetch --locked --offline > /tmp/probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+          fi
+      - name: Run variant
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -uo pipefail
+          run() {
+            local label="$1"; shift
+            local t0=$(date +%s)
+            "$@" > "/tmp/$label.log" 2>&1 || { echo "FAILED $label"; tail -20 "/tmp/$label.log"; }
+            local t1=$(date +%s)
+            echo "BENCH $VARIANT $label $((t1 - t0))s"
+          }
+          case "$VARIANT" in
+            split)
+              export CARGO_TARGET_DIR=target/split
+              run cold_all cargo clippy --locked --all-targets --all-features -- -D warnings
+              touch src/lib.rs
+              run lib_after_lib_touch cargo clippy --locked --lib --all-features -- -D warnings
+              touch src/lib.rs
+              run tests_after_lib_touch cargo clippy --locked --tests --all-features -- -D warnings
+              touch tests/a006_storage_barn.rs
+              run tests_after_test_touch cargo clippy --locked --tests --all-features -- -D warnings
+              ;;
+            base)
+              export CARGO_TARGET_DIR=target/base
+              run cold_all cargo clippy --locked --all-targets --all-features -- -D warnings
+              touch src/lib.rs
+              run warm_all cargo clippy --locked --all-targets --all-features -- -D warnings
+              ;;
+            inc)
+              export CARGO_TARGET_DIR=target/inc
+              export CARGO_INCREMENTAL=1
+              run cold_all cargo clippy --locked --all-targets --all-features -- -D warnings
+              touch src/lib.rs
+              run inc_all cargo clippy --locked --all-targets --all-features -- -D warnings
+              touch tests/a006_storage_barn.rs
+              run inc_test_touch cargo clippy --locked --all-targets --all-features -- -D warnings
+              ;;
+            dbg0)
+              export CARGO_TARGET_DIR=target/dbg0
+              export CARGO_PROFILE_DEV_DEBUG=0
+              export CARGO_PROFILE_DEV_CODEGEN_UNITS=16
+              run cold_all cargo clippy --locked --all-targets --all-features -- -D warnings
+              touch src/lib.rs
+              run dbg0_all cargo clippy --locked --all-targets --all-features -- -D warnings
+              ;;
+          esac
