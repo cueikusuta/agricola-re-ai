@@ -330,11 +330,13 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     assert_eq!(similar.game.public.players[0].supply.grain, 1);
     assert_session_replay(&mut similar);
 
-    // Cultivation (stage 5, round 9): decline a plow-only action, then accept
-    // a purchase whose grain is immediately sown by the same action.
+    // Cultivation (stage 5, so rounds 12-13): decline a plow-only action, then
+    // accept a purchase whose grain is immediately sown by the same action.
+    // Round 13 guarantees both stage-5 cards are revealed, so the scenario does
+    // not depend on which of the two the shuffled deck places in round 12.
     let mut cultivation = c112_session(seed, 0);
     play_c112_from_hand(&mut cultivation);
-    advance_quietly(&mut cultivation, 9, false);
+    advance_quietly(&mut cultivation, 13, false);
     assert!(cultivation
         .game
         .public
@@ -367,7 +369,7 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
         .play(&json!({
             "space": Space::Cultivation,
             "detail": Detail::Cultivate {
-                plow: Some(3),
+                plow: Some(4),
                 plantings: vec![Plant { cell: 4, crop: Crop::Grain, extra: false }],
             },
         }))
