@@ -414,7 +414,7 @@ fn a090_headless_default_declines_without_paying_or_plowing() {
 
 #[test]
 fn a090_organic_stone_house_offer_replays_through_canonical_load_json() {
-    let mut game = a090_organic_stone_house_pending();
+    let game = a090_organic_stone_house_pending();
     let pending = game.pending().expect("A090 offer queued at round 4");
     let PendingKind::RoundSpace { round, entries } = &pending.kind else {
         panic!("A090 offer must be a round-space owner choice");
