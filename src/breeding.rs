@@ -749,7 +749,10 @@ fn special_breed_destination(player: &Player, species: Animal) -> Option<BirthDe
         return Some(BirthDestination::Pasture(pasture.id));
     }
     if let Some(index) = player.farm.iter().enumerate().find_map(|(index, cell)| {
-        (cell.stable && matches!(cell.tile, Tile::Empty) && player.unfenced_stable_free_for(index, species) > 0).then_some(index)
+        (cell.stable
+            && matches!(cell.tile, Tile::Empty)
+            && player.unfenced_stable_free_for(index, species) > 0)
+            .then_some(index)
     }) {
         return Some(BirthDestination::Stable(index));
     }

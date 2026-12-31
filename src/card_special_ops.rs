@@ -177,7 +177,9 @@ fn find_round_end_housing_destination(
         let available = if a165_c089 {
             crate::breeding::normal_birth_stable_free_space(player, index, species) > 0
         } else {
-            cell.stable && matches!(cell.tile, Tile::Empty) && player.unfenced_stable_free_for(index, species) > 0
+            cell.stable
+                && matches!(cell.tile, Tile::Empty)
+                && player.unfenced_stable_free_for(index, species) > 0
         };
         available.then_some(index)
     }) {
