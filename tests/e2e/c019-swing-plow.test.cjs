@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 // Checked-in save keeps the browser gate free of a Rust test-profile build.
 // Regenerate with AGRICOLA_C019_FIXTURE_DIR=<dir> cargo test c019_fixture_for_browser
@@ -34,7 +34,7 @@ function c019Tiles(view) {
 test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => {
   // Preserve 64-bit seeds by embedding the engine save text without parsing it in JS.
   const fixture = Buffer.from(`{"format":"agricola-web-save","schema_version":1,"game":${fixtures.before_plow}}`);
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });

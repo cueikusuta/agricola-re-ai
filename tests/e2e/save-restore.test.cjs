@@ -14,7 +14,7 @@ const net = require("node:net");
 const http = require("node:http");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const PORT = Number(process.env.AGRICOLA_SAVE_TEST_PORT || 8799);
 const baseUrl = "http://127.0.0.1:" + PORT + "/";
@@ -244,7 +244,7 @@ async function loadFile(page, filePath) {
 
 test("Issue #92 / M9: save, restart the server, restore and finish", async (t) => {
   let server = await startServer("first");
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(async () => {
     await browser.close();
     await server.stop();

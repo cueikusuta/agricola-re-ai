@@ -6,7 +6,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE,
   BUILDING_SPACES,
@@ -42,7 +42,7 @@ const GOOD_OF_SPACE = {
 };
 
 test("card batch1 web acceptance", {timeout: 900000}, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });

@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -29,7 +29,7 @@ const gather = [...woodSpaces, "day_laborer", "fishing", "clay_pit", "reed_bank"
 const idle = ["day_laborer", "fishing", "clay_pit", "reed_bank", "meeting_place", "grain_seeds", "farmland", "lessons", "forest", "copse", "grove", "hollow", "major_improvement"];
 
 test("B149: playing it in the browser removes 3 stables, pays 2 wood and builds a 2-space pasture", {timeout: 120000}, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
   });
   t.after(() => browser.close());

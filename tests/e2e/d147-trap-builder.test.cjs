@@ -1,7 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 const {test}=require("node:test");
-const {chromium}=require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {BASE,advanceUntil,apiFor,dealWithCards,finishHarvestApi,idleAction,
   owner,placeWithUi,playOccupationWithUi,reload,setupOccupation,state}=require("./support/card-batch1.cjs");
 const id="D147",setup="E2E_SETUP_D147";
@@ -13,7 +13,7 @@ test("D147 Trap Builder: real laborer schedule food/food/boar, legal pet capacit
   timeout:360000,
 },async t=>{
   const chrome=process.env.AGRICOLA_CHROME_BIN;
-  const browser=await chromium.launch({...(chrome?{executablePath:chrome}:{channel:"chrome"}),headless:true});
+  const browser=await connectBrowser({...(chrome?{executablePath:chrome}:{channel:"chrome"}),headless:true});
   t.after(()=>browser.close());
   const page=await browser.newPage({locale:"ja-JP",viewport:{width:1280,height:850}});
   const errors=[];

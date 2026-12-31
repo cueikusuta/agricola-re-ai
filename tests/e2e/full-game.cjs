@@ -6,7 +6,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const simpleActions = [
@@ -760,7 +760,7 @@ async function runGame(page, options) {
 }
 
 test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const games = [
     { seed: 42, extra: false, players: 2, cards: "implemented" },

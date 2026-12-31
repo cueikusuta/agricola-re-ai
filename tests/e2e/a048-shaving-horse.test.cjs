@@ -1,14 +1,14 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
 const url = path => new URL(path, base).href;
 
 test("A048: Shaving Horse presents optional wood-to-food exchange in the browser", { timeout: 120000 }, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? { executablePath: chrome } : { channel: "chrome" }),
     headless: true,
   });

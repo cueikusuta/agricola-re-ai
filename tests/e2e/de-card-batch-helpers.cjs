@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const h = require("./support/card-batch1.cjs");
 
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -418,7 +418,7 @@ const scenarios = {
 async function runCase(id) {
   const scenario = scenarios[id];
   assert.ok(scenario, `unknown batch card ${id}`);
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });
