@@ -113,7 +113,8 @@ fn fill_one_resolving(game: &mut Game, avoid: &[Space]) {
                 match trial.pending().cloned() {
                     None => break,
                     Some(p) if p.player != 0 => match p.headless_default_resolution() {
-                        Some(answer) if trial.resolve_pending_and_resume(answer).is_ok() => {}
+                        Some(answer)
+                            if trial.resolve_pending_and_resume(answer.clone()).is_ok() => {}
                         _ => {
                             settled = false;
                             break;
