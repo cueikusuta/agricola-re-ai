@@ -86,6 +86,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-19",
     "implementation_status": "tested",
+    "web_test_status": "failed",
+    "simulator_test_status": "passed",
     "notes": "Each time you sow in a field orthogonally adjacent to a pasture, you may place 1 additional good of the planted type on that field. Cost free; prereq 1 cattle; 1 printed point."
   }
 }

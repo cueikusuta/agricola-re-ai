@@ -7439,7 +7439,7 @@ fn c066_grain_five_capped() {
 }
 
 #[test]
-fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
+fn d064_round_end_scan_does_not_auto_bake() {
     let (set, mut players, mut cards) = setup_game();
     let mut set = set;
     set.definitions.push(
@@ -7448,19 +7448,14 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
             .expect("D064 is available in two-player games")
             .clone(),
     );
-    let cases = [
-        (1, None, 3, 3, 0, 0),
-        (1, Some(Improvement::ClayOven), 0, 0, 0, 0),
-        (1, Some(Improvement::ClayOven), 3, 2, 5, 1),
-        (1, Some(Improvement::StoneOven), 3, 1, 8, 1),
-        (1, Some(Improvement::Hearth4), 3, 0, 9, 1),
-        (4, Some(Improvement::ClayOven), 3, 3, 0, 0),
-    ];
-    for (round, oven, grain, grain_left, food_gained, uses) in cases {
+    // D064 is optional: the owner's Bake Bread choice is offered by the
+    // resumable round-end queue, so the non-pausing scan leaves the supplies
+    // untouched for both a non-harvest and a harvest round.
+    for round in [1u8, 4u8] {
         let mut player = Player::new(0, 0);
         player.played_cards.push("D064".into());
-        player.improvements.extend(oven);
-        player.supply.grain = grain;
+        player.improvements.push(Improvement::ClayOven);
+        player.supply.grain = 3;
         let initial_food = player.supply.food;
         players[0] = player;
 
@@ -7476,8 +7471,6 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
                 &mut BTreeMap::new(),
                 round,
                 &BTreeSet::new(),
-                // D064's bake effect reads no board condition; the empty
-                // ledger is only the required shape here.
                 &mut BTreeMap::new(),
                 &mut budget,
                 &mut card_uses,
@@ -7488,9 +7481,9 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
             .unwrap(),
             Transition::Completed
         );
-        assert_eq!(players[0].supply.grain, grain_left);
-        assert_eq!(players[0].supply.food, initial_food + food_gained);
-        assert_eq!(card_uses.values().sum::<u32>(), uses);
+        assert_eq!(players[0].supply.grain, 3);
+        assert_eq!(players[0].supply.food, initial_food);
+        assert_eq!(card_uses.values().sum::<u32>(), 0);
     }
 }
 
@@ -7850,6 +7843,11 @@ fn dispatch_c151_for_test(actor: usize, space: Space) -> Vec<Player> {
     };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("C151".into());
+    players[0].farm[1].tile = crate::model::Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    players[0].supply.set(Good::Grain, 1);
 
     let mut cards = crate::cards::CardState::default();
     let mut market = vec![];
@@ -7970,10 +7968,73 @@ fn dispatch_a160_for_test(actor: usize, space: Space, owner_food: u32) -> Vec<Pl
 #[test]
 fn c151_grants_sow_to_owner_when_another_player_uses_grain_utilization() {
     // Contract: after another player uses GrainUtilization, the owner earns a
-    // Sow action once per such use.
+    // Sow action once per such use, and it becomes spendable as a free Sow.
     let players = dispatch_c151_for_test(1, Space::GrainUtilization);
     assert_eq!(players[0].granted_sow_actions, 1);
     assert_eq!(players[1].granted_sow_actions, 0);
+    assert!(players[0]
+        .granted_actions
+        .iter()
+        .any(|action| action.kind == "sow" && action.source_card == "C151"));
+}
+
+#[test]
+fn c151_granted_sow_action_is_spent_by_the_free_sow_and_decrements_the_earned_count() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::FreeAction;
+    use crate::engine::Plant;
+    use crate::model::{Config, Crop, Game};
+
+    let mut set = card_set_for_game(4, true);
+    if set.definition("C151").is_none() {
+        let c151 = crate::cards::verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C151")
+            .expect("C151 definition");
+        set.definitions.push(c151);
+    }
+    let mut game = Game::with_cards(
+        Config {
+            players: 4,
+            seed: 151,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    game.public.players[0].played_cards.push("C151".into());
+    game.public.players[0].farm[1].tile = crate::model::Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[0].supply.set(Good::Grain, 1);
+    game.public.players[0].granted_sow_actions = 1;
+    game.public.players[0]
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".into(),
+            source_card: "C151".into(),
+        });
+    game.apply_free(
+        0,
+        FreeAction::Sow {
+            plantings: vec![Plant {
+                cell: 1,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        },
+    )
+    .unwrap();
+    assert_eq!(game.public.players[0].granted_sow_actions, 0);
+    assert!(game.public.players[0].granted_actions.is_empty());
+    assert!(matches!(
+        game.public.players[0].farm[1].tile,
+        crate::model::Tile::Field {
+            crop: Some(Crop::Grain),
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -8302,10 +8363,9 @@ fn e026_definition_matches_print_text() {
             round_max,
             allowed_rounds,
         } => {
-            // The printed 「種をまく」 action is the full sow action: up to
-            // two plantings with the optional Bake Bread.
-            assert_eq!(*max_plantings, 2);
-            assert!(*allow_bake);
+            // Sow is unrestricted; Bake Bread is a separate action.
+            assert_eq!(*max_plantings, u32::MAX);
+            assert!(!*allow_bake);
             assert!(round_min.is_none());
             assert!(round_max.is_none());
             // Printed rounds 7 and 9 ONLY — the set, never the range.

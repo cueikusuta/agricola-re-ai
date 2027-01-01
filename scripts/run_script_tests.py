@@ -26,9 +26,11 @@ CARD_PROFILE = (
     "card_catalog_validator",
     "card_impl_diff",
     "card_inventory_report",
+    "card_progress_projection",
     "card_reachability",
     "card_spec_diff",
     "card_status_drift",
+    "card_test_statuses",
     "card_verification_blockers",
     "card_zone_vocabulary_contract",
     "ci_data_specs_unit_tests",
@@ -57,9 +59,13 @@ CARD_PROFILE = (
 # profile fails closed until the module is classified.
 FULL_ONLY_REASONS = {
     "ci_adaptive_shards": "CI shard planner tooling (scripts/ci_adaptive_shards.py)",
+    "ci_arena_ordering": "arena/* CI ordering gate workflow contract",
     "ci_main_batch": "CI scheduled main-batch guard",
+    "ci_main_batch_gate": "main push Rust CI 4-hour bucket gate (scripts/ci_main_batch_gate.py)",
     "ci_metrics": "CI metrics aggregation (scripts/ci_metrics.py)",
     "ci_nightly_fallback": "nightly Gates fallback dispatcher tooling",
+    "e2e_schedule": "web E2E duration-aware shard scheduling",
+    "e2e_selection_inventory": "web E2E selection and duration table inventory",
     "episode_dataset": "episode dataset scripts",
     "eval_ablation": "AI evaluation ablation reporting",
     "eval_compare": "AI evaluation comparison reporting",
@@ -78,6 +84,7 @@ FULL_ONLY_REASONS = {
     "script_collection": "script-test collection contract itself",
     "script_tests_profile": "script-tests profile selection itself",
     "web_decision_types": "web decision serde conversion",
+    "web_e2e_selection": "web E2E test selection tooling",
 }
 
 

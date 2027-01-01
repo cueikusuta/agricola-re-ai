@@ -1,3 +1,4 @@
+pub mod a144_milestone;
 pub mod accum_hetero_ops;
 pub mod accum_space_ops;
 pub mod accumulation_mixed_pile;
@@ -41,6 +42,7 @@ pub mod draft_persistence_ops;
 pub mod draft_pool_gate_ops;
 pub mod draft_save_restore_ops;
 pub mod draft_timeout_harness;
+pub mod e026_sundial;
 pub mod e040_bee_statue_ops;
 pub mod engine;
 pub mod episode_data;

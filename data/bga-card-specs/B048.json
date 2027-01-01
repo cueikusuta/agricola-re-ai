@@ -181,6 +181,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check / AI source comparison",
     "checked_on": "2026-12-28",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3209): 1 VP, prerequisite 1 occupation, OR cost 2 wood / 1 stone recorded as V08 play.cost_expr. Places 2 food from supply on card on play; each wood accumulation space (Forest/Copse/Grove) moves 1 food from card to supply (0 if empty); each stone accumulation space (Western Quarry/Eastern Quarry) adds 2 food from supply to card. Both earlier blockers are closed in main: V08 PlayCost handles the OR cost (`CardEffect::PlayCost`, V08 foundation tests) and V07 card-local food storage landed with Issue #595 (PR #876). Implemented in src/cards/counter_cards.rs and pinned by tests/b048_forest_stone.rs."
   }
 }

@@ -124,6 +124,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "解釈確定（Compendium v4.1）: プレイ時、所有する羊の数と同じ数だけ次の連続するラウンドスペース（最大R14まで、選択不可）に食料1を置き、各ラウンド開始時に獲得する。実装は src/cards/per_card/d045.rs の OnPlayPlaceOnRoundSpaces（RoundSpaceTargets::DynamicNextN / RoundCountSource::SheepOwned）と StartRoundCollectOwnRoundSpace。post_play.destination は played_area（Issue #715, 2026-12-13）。"
   }
 }

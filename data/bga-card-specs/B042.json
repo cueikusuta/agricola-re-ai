@@ -195,6 +195,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/b042.rs` が `CardEffect::CardActionSpace` で ForestInn を全員使用可・常時利用可とし、非所有者に食料1の `NonOwnerToll` を設定する。`CardSpaceEffect::ChoiceExchange` に木材5/7/9→木材8+食料2/4/7の3択を持ち、`src/card_action_space_ops.rs` が利用料の事前徴収、3択の選択、占有・原子的拒否を処理する。テストは `src/cards/per_card/b042.rs` の単体・実エンジンテストおよび `src/card_action_space_ops.rs` の B042 テスト。解釈根拠: 台帳 card_text、Unofficial Compendium v4.1（3択はプレイヤー数依存ではなく実行者が選び、非所有者は先に食料1を支払う）。"
   }
 }

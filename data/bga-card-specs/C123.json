@@ -127,6 +127,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Confirmed via Compendium v4.1: mutually exclusive 2-room clay/stone house bonus at start of each work phase (after preparation/accumulation, before first placement). See docs/rule-decisions.md."
   }
 }

@@ -1,12 +1,16 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {gunzipSync} = require("node:zlib");
+const {connectBrowser} = require("./support/browser.cjs");
+
+// Checked-in saves keep the browser gate free of a Rust test-profile build.
+// Regenerate with AGRICOLA_C016_FIXTURE_DIR=<dir> cargo test --lib c016_web_live_offer_can_decline_or_build_and_replay
+// and pack normal.json/final.json into this fixture.
+const fixtures = JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures/c016-web-saves.json.gz"))));
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -22,9 +26,9 @@ async function postFrom(page, route, action) {
   return view;
 }
 
-function load(page, fixture) {
+function load(page, saveText) {
   return postFrom(page, "/api/load", () => page.locator("#loadGame").setInputFiles({
-    name: "c016.json", mimeType: "application/json", buffer: fs.readFileSync(fixture),
+    name: "c016.json", mimeType: "application/json", buffer: Buffer.from(saveText),
   }));
 }
 
@@ -59,18 +63,7 @@ async function harvest(page, view) {
 }
 
 test("C016: choose or decline immediate field-adjacent fencing in Chromium", async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agricola-c016-e2e-"));
-  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
-  // Run the issue's targeted Rust gate in GitHub Actions, then use the real
-  // saved legal positions it produces for the browser interaction below.
-  execFileSync("cargo", ["test", "c016"], {
-    cwd: path.resolve(__dirname, "../.."),
-    env: {...process.env, AGRICOLA_C016_FIXTURE_DIR: dir},
-    stdio: "inherit", timeout: 240_000,
-  });
-  const browser = await chromium.launch({
-    ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
 
   for (const final of [false, true]) for (const accepted of [false, true]) {
@@ -78,8 +71,7 @@ test("C016: choose or decline immediate field-adjacent fencing in Chromium", asy
       const page = await browser.newPage({locale: "ja-JP", viewport: {width: 410, height: 760}});
       try {
         await page.goto(base);
-        const fixture = path.join(dir, final ? "final.json" : "normal.json");
-        const initial = await load(page, fixture);
+        const initial = await load(page, fixtures[final ? "final" : "normal"]);
         assert.equal(initial.public.players[0].farm[2].tile.Field !== undefined, true);
         const initialWood = wood(initial);
         assert.equal(initialWood, final ? 9 : 3);
