@@ -266,7 +266,7 @@ jobs:
   test:
     name: cargo test
     needs: [changes, lint]
-    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
     runs-on: ubuntu-24.04
     env:
       # Parallelize the rustc frontend (expansion, type check, borrow check,
@@ -340,7 +340,7 @@ jobs:
   test-unit:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
     needs: [changes, lint]
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split') }}
     runs-on: ubuntu-24.04
     env:
       # Parallelize the rustc frontend (expansion, type check, borrow check,
@@ -551,7 +551,7 @@ jobs:
   build-integration-lib:
     name: build shared ci-test library
     needs: [changes, lint]
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -606,7 +606,7 @@ jobs:
   build-unit-archive:
     name: build shared unit test archive
     needs: [changes, lint]
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -716,7 +716,7 @@ jobs:
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: [changes, lint]
-    if: ${{ needs.changes.outputs.benchmark == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.benchmark == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -817,6 +817,8 @@ jobs:
         run: |
           set -euo pipefail
           MAIN_VERIFY_DUE="${MAIN_VERIFY_DUE:-true}"
+          LINT="${LINT:-skipped}"
+          LINT_PARALLEL="${LINT_PARALLEL:-skipped}"
           if [[ "$MAIN_PUSH" == true && "$RUST" == true ]]; then
             if [[ "$MAIN_VERIFY_DUE" == false ]]; then
               validation_scope=main-batch-skipped

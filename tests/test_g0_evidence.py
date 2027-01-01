@@ -208,7 +208,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
             content,
         )
         self.assertIn(
-            "group: web-e2e-${{ github.event.pull_request.number || github.ref }}",
+            "group: web-e2e-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.ref }}",
             content,
         )
         self.assertIn("cancel-in-progress: true", content)
