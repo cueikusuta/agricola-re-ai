@@ -726,7 +726,8 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
                     game.public.active_player
                 );
             };
-            a129_use_space(&mut game, game.public.active_player, space, Detail::None);
+            let seat = game.public.active_player;
+            a129_use_space(&mut game, seat, space, Detail::None);
         }
     }
     assert_eq!(game.public.round, 4);
