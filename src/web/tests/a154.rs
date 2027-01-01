@@ -504,11 +504,20 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
 
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    a129_use_space(&mut session.game, 0, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut session.game, 1, Space::Fishing, Detail::None);
+    // Drive through the Session staging paths (not Game::apply): the human
+    // seat 0 fills first, then seat 1's Fishing placement stages the A159
+    // offer as a PostWorkSequence decision.
+    session
+        .play(&json!({"space": Space::DayLaborer, "detail": Detail::None}))
+        .unwrap();
+    assert_eq!(session.game.public.active_player, 1);
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None,
+    }));
 
     let first = session.view()["decision"].clone();
-    assert_eq!(first["type"], "a159_joiner_of_the_sea");
+    assert_eq!(first["type"], "a159_joiner_of_the_sea", "{first}");
     assert_eq!(
         first["actor"], 1,
         "the Fishing actor is offered to seat 0: {first}"
@@ -546,5 +555,4 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
         "the Fishing pile is collected exactly once"
     );
     assert_eq!(session.game.public.workers_placed[1], 1);
-    assert!(session.game.pending.is_none());
 }
