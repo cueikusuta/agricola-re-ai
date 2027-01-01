@@ -108,13 +108,12 @@ fn a090_organic_hands(set: &CardSet, with_d091: bool) -> Vec<Vec<String>> {
         hands[0].push("D091".to_owned());
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut remaining = set
-            .definitions
-            .iter()
-            .filter(|card| {
-                card.kind == kind && card.id != "A090" && card.id != SETUP_ID
-                    && (!with_d091 || card.id != "D091")
-            });
+        let mut remaining = set.definitions.iter().filter(|card| {
+            card.kind == kind
+                && card.id != "A090"
+                && card.id != SETUP_ID
+                && (!with_d091 || card.id != "D091")
+        });
         for hand in hands.iter_mut() {
             let already = hand
                 .iter()
@@ -563,7 +562,6 @@ fn a090_web_session_presents_human_choice_rejects_invalid_answers_and_roundtrips
     assert!(loaded.pending().is_none());
 }
 
-
 /// Starting from a genuine controlled hand, play D091 on R3 (reservations in
 /// R7/10/13) and renovate legally to stone. Earlier single-card offers are
 /// resolved normally with their headless declines until both actual entries
@@ -580,7 +578,8 @@ fn a090_d091_organic_joint_pending() -> Game {
         set,
         hands,
         0,
-    ).unwrap();
+    )
+    .unwrap();
     let renovate = Detail::Renovate {
         bonus_improvement: None,
         instant_bake: 0,
@@ -591,13 +590,16 @@ fn a090_d091_organic_joint_pending() -> Game {
         if let Some(pending) = game.pending() {
             if matches!(&pending.kind, PendingKind::RoundSpace { entries, .. }
                 if entries.iter().any(|entry| entry.card_id == "A090")
-                    && entries.iter().any(|entry| entry.card_id == "D091")) {
+                    && entries.iter().any(|entry| entry.card_id == "D091"))
+            {
                 assert_eq!(pending.player, 0);
                 assert_eq!(game.public.players[0].house, House::Stone);
                 assert!([7, 10, 13].contains(&game.public.round));
                 return game;
             }
-            let answer = pending.headless_default_resolution().expect("ordinary earlier offer default");
+            let answer = pending
+                .headless_default_resolution()
+                .expect("ordinary earlier offer default");
             game.resolve_pending_and_resume(answer).unwrap();
             continue;
         }
@@ -615,20 +617,30 @@ fn a090_d091_organic_joint_pending() -> Game {
                 if legal.contains(&Space::Lessons) {
                     action = Some(Action {
                         space: Space::Lessons,
-                        detail: Detail::PlayOccupation { card_id: id.to_owned() },
+                        detail: Detail::PlayOccupation {
+                            card_id: id.to_owned(),
+                        },
                     });
                     stage += 1;
                 }
-            } else if (stage == 3 || stage == 4)
-                && legal.contains(&Space::HouseRedevelopment) {
-                assert_eq!(game.public.players[0].house,
-                    if stage == 3 { House::Wood } else { House::Clay });
-                action = Some(Action { space: Space::HouseRedevelopment, detail: renovate.clone() });
+            } else if (stage == 3 || stage == 4) && legal.contains(&Space::HouseRedevelopment) {
+                assert_eq!(
+                    game.public.players[0].house,
+                    if stage == 3 { House::Wood } else { House::Clay }
+                );
+                action = Some(Action {
+                    space: Space::HouseRedevelopment,
+                    detail: renovate.clone(),
+                });
                 stage += 1;
             }
         }
-        let action = action.unwrap_or_else(|| Action { space: idle_space(&game), detail: Detail::None });
-        game.apply_with_decisions(action).expect("joint fixture uses only ordinary legal actions");
+        let action = action.unwrap_or_else(|| Action {
+            space: idle_space(&game),
+            detail: Detail::None,
+        });
+        game.apply_with_decisions(action)
+            .expect("joint fixture uses only ordinary legal actions");
     }
     panic!("did not reach a real joint A090/D091 round-start decision");
 }
@@ -646,7 +658,10 @@ fn a090_d091_joint_web_paid_plow_routes_the_presented_entry_and_replays() {
     let initial_save = initial.export_save().unwrap();
     let first = initial.view()["decision"].clone();
     assert_eq!(first["type"], "d091_plow");
-    assert!(first["source_card"].is_null(), "D091 retains display precedence");
+    assert!(
+        first["source_card"].is_null(),
+        "D091 retains display precedence"
+    );
     assert_eq!(first["cost"], 1);
     let first_cell = first["cells"][0].as_u64().unwrap();
     let food = game.public.players[0].supply.food;
@@ -658,20 +673,40 @@ fn a090_d091_joint_web_paid_plow_routes_the_presented_entry_and_replays() {
             let mut session = Session::new(game.config.clone()).unwrap();
             session.import_save(&initial_save).unwrap();
             assert_eq!(session.view()["decision"], first);
-            let answer = if accept_d091 { json!(first_cell) } else { serde_json::Value::Null };
-            session.resolve_decision(&json!({"decision_id":first["decision_id"], "d091_cell":answer})).unwrap();
+            let answer = if accept_d091 {
+                json!(first_cell)
+            } else {
+                serde_json::Value::Null
+            };
+            session
+                .resolve_decision(&json!({"decision_id":first["decision_id"], "d091_cell":answer}))
+                .unwrap();
             let mid_save = session.export_save().unwrap();
             let mid = Game::load_json(&mid_save["game"].to_string()).unwrap();
-            let pending = mid.pending().expect("A090 must remain after answering D091");
+            let pending = mid
+                .pending()
+                .expect("A090 must remain after answering D091");
             let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
                 panic!("expected the remaining A090 reservation");
             };
             assert_eq!(entries.len(), 1);
-            assert_eq!(entries[0].card_id, "A090", "the displayed D091 alone was consumed");
-            assert_eq!(mid.public.players[0].supply.food, food - u32::from(accept_d091));
-            assert_eq!(mid.public.players[0].fields(), fields + usize::from(accept_d091));
+            assert_eq!(
+                entries[0].card_id, "A090",
+                "the displayed D091 alone was consumed"
+            );
+            assert_eq!(
+                mid.public.players[0].supply.food,
+                food - u32::from(accept_d091)
+            );
+            assert_eq!(
+                mid.public.players[0].fields(),
+                fields + usize::from(accept_d091)
+            );
             if accept_d091 {
-                assert!(matches!(mid.public.players[0].farm[first_cell as usize].tile, Tile::Field { .. }));
+                assert!(matches!(
+                    mid.public.players[0].farm[first_cell as usize].tile,
+                    Tile::Field { .. }
+                ));
             }
             let second = session.view()["decision"].clone();
             assert_eq!(second["source_card"], "A090");
@@ -679,28 +714,47 @@ fn a090_d091_joint_web_paid_plow_routes_the_presented_entry_and_replays() {
             assert_eq!(second["cost"], 1);
             let second_cell = second["cells"][0].as_u64().unwrap();
             if accept_d091 {
-                assert_ne!(first_cell, second_cell, "already plowed field cannot be picked again");
+                assert_ne!(
+                    first_cell, second_cell,
+                    "already plowed field cannot be picked again"
+                );
             }
             let mut restored = Session::new(game.config.clone()).unwrap();
             restored.import_save(&mid_save).unwrap();
             assert_eq!(restored.view()["decision"], second);
-            assert!(restored.resolve_decision(&json!({"decision_id":second["decision_id"], "d091_cell":99})).is_err());
+            assert!(restored
+                .resolve_decision(&json!({"decision_id":second["decision_id"], "d091_cell":99}))
+                .is_err());
             assert_eq!(restored.export_save().unwrap(), mid_save);
-            let answer = if accept_a090 { json!(second_cell) } else { serde_json::Value::Null };
-            restored.resolve_decision(&json!({"decision_id":second["decision_id"], "d091_cell":answer})).unwrap();
+            let answer = if accept_a090 {
+                json!(second_cell)
+            } else {
+                serde_json::Value::Null
+            };
+            restored
+                .resolve_decision(&json!({"decision_id":second["decision_id"], "d091_cell":answer}))
+                .unwrap();
             let final_save = restored.export_save().unwrap();
             let final_game = Game::load_json(&final_save["game"].to_string()).unwrap();
             assert!(final_game.pending().is_none());
-            assert_eq!(final_game.public.players[0].supply.food,
-                food - u32::from(accept_d091) - u32::from(accept_a090));
-            assert_eq!(final_game.public.players[0].fields(),
-                fields + usize::from(accept_d091) + usize::from(accept_a090));
+            assert_eq!(
+                final_game.public.players[0].supply.food,
+                food - u32::from(accept_d091) - u32::from(accept_a090)
+            );
+            assert_eq!(
+                final_game.public.players[0].fields(),
+                fields + usize::from(accept_d091) + usize::from(accept_a090)
+            );
             if accept_a090 {
-                assert!(matches!(final_game.public.players[0].farm[second_cell as usize].tile, Tile::Field { .. }));
+                assert!(matches!(
+                    final_game.public.players[0].farm[second_cell as usize].tile,
+                    Tile::Field { .. }
+                ));
             }
             assert_eq!(final_game.public.players[1].supply, other.supply);
             assert_eq!(final_game.public.players[1].fields(), other.fields());
-            assert!(!final_game.public.players[0].round_space_deliveries
+            assert!(!final_game.public.players[0]
+                .round_space_deliveries
                 .contains_key(&game.public.round));
             let mut reloaded = Session::new(game.config.clone()).unwrap();
             reloaded.import_save(&final_save).unwrap();

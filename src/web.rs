@@ -1506,7 +1506,13 @@ fn paid_round_plow_offer(game: &Game) -> Option<PaidRoundPlowOffer> {
     let (source, (id, entry, cost, cells)) = d091_offer(game)
         .map(|offer| (PaidRoundPlowSource::D091, offer))
         .or_else(|| a090_offer(game).map(|offer| (PaidRoundPlowSource::A090, offer)))?;
-    Some(PaidRoundPlowOffer { source, id, entry, cost, cells })
+    Some(PaidRoundPlowOffer {
+        source,
+        id,
+        entry,
+        cost,
+        cells,
+    })
 }
 
 // A096 受注生産職人 (Task Artisan): the granted Minor Improvement action
@@ -15014,10 +15020,11 @@ impl Session {
                 None => return Err(format!("{name}の耕作か辞退を指定してください。")),
             };
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::RoundSpace {
-                entry: offer.entry,
-                detail,
-            })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry: offer.entry,
+                    detail,
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
