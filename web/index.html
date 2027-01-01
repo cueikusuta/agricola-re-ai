@@ -1328,6 +1328,16 @@ if(decision.type==="sow_one_field"){
    const b=document.createElement("button");b.type="button";b.id=confirmed?"c107BakeAccept":"c107BakeDecline";b.textContent=confirmed?"パンを焼く":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});$("actions").append(b);
   }
+ }else if(decision.type==="c153_pattern_maker_exchange"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：他のプレイヤーの改築後、木材2を小麦1・食料1・ボーナス点1と交換できます。交換するか、辞退してください。";
+  for(const [id,label,confirmed] of [
+   ["c153ExchangeAccept","交換する",true],
+   ["c153ExchangeDecline","辞退する",false],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a037_renovation_exchange"){
   $("notice").textContent="木材1を支払い、小麦1とボーナス点1を得られます。";
   for(const confirmed of [true,false]){

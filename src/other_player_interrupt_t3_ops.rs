@@ -424,10 +424,28 @@ pub fn c153_exchange_on_other_renovation(
     if actor_seat == owner_seat {
         return Err("C153 triggers only when another player renovates".to_string());
     }
-    owner.supply.pay(Good::Wood, 2)?;
-    owner.supply.gain(Good::Grain, 1);
-    owner.supply.gain(Good::Food, 1);
-    owner.bonus_points += 1;
+    // Commit only after every printed step succeeds. In particular, an
+    // unaffordable payment or an overflow must leave the owner untouched.
+    let mut next = owner.clone();
+    next.supply.pay(Good::Wood, 2)?;
+    let grain = next
+        .supply
+        .get(Good::Grain)
+        .checked_add(1)
+        .ok_or("C153 grain overflow")?;
+    let food = next
+        .supply
+        .get(Good::Food)
+        .checked_add(1)
+        .ok_or("C153 food overflow")?;
+    let bonus_points = next
+        .bonus_points
+        .checked_add(1)
+        .ok_or("C153 bonus-point overflow")?;
+    next.supply.set(Good::Grain, grain);
+    next.supply.set(Good::Food, food);
+    next.bonus_points = bonus_points;
+    *owner = next;
     Ok(())
 }
 

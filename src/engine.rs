@@ -5156,6 +5156,7 @@ impl Game {
                 };
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
+                        || pending.is_human_renovation_owner_choice()
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || crate::returning_home::is_d102_return_stable_offer(pending)
                         || crate::returning_home::is_d102_minor_child(pending)
@@ -5282,6 +5283,7 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
+                    || pending.is_human_renovation_owner_choice()
                     || (pending.player == 0
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
