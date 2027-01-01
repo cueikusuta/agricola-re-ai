@@ -57,6 +57,11 @@ function purchase(view) {
           && amount(owner(view), "clay") >= clay) return {id, clay};
     }
   }
+  if (d.op.space === "fencing" && owner(view).pastures.length === 0
+      && amount(owner(view), "wood") >= 4) {
+    const cell = owner(view).farm.findIndex(c => c.tile === "Empty" && !c.stable);
+    if (cell >= 0) return {fenceCell: cell};
+  }
   if (d.op.space === "sheep_market" && owner(view).pet == null
       && (view.public.animal_accumulations.sheep_market ?? 0) > 0) {
     return {sheep: view.public.animal_accumulations.sheep_market};
@@ -78,7 +83,7 @@ function selectAction(view, order) {
         plantings: [{cell: field, crop: "grain", extra: false}], bake: 0,
       }}};
     }
-    if (legal.includes("fencing") && p.pastures.length === 0
+    if (order === 0 && legal.includes("fencing") && p.pastures.length === 0
         && emptyCell >= 0 && amount(p, "wood") >= 4) {
       return {space: "fencing", detail: {Fence: {pastures: [[emptyCell]]}}};
     }
@@ -91,6 +96,10 @@ function selectAction(view, order) {
       }}};
     }
   } else {
+    if (order !== 0 && amount(p, "wood") < 4) {
+      const space = ["forest", "copse", "grove"].find(id => legal.includes(id));
+      if (space) return {space, detail: "None"};
+    }
     if (legal.includes("farmland") && emptyCell >= 0 && field < 0) {
       return {space: "farmland", detail: {Plow: {cell: emptyCell}}};
     }
@@ -190,6 +199,8 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
         await ctx.page.locator("#buyKind").selectOption("major");
         await ctx.page.locator("#buy").selectOption(chosen.id);
         await ctx.page.locator("#mode").selectOption("Pay");
+      } else if (chosen.fenceCell !== undefined) {
+        await ctx.page.locator("#pastures").fill(String(chosen.fenceCell));
       } else {
         await ctx.page.locator("#pet").check();
         await ctx.page.locator("#discard").fill(String(chosen.sheep - 1));
@@ -206,6 +217,8 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
     else if (chosen.id) {
       assert.equal(payload.returning_home_response?.BuyWithMode?.improvement, chosen.id);
       assert.equal(payload.returning_home_response?.BuyWithMode?.mode, "Pay");
+    } else if (chosen.fenceCell !== undefined) {
+      assert.deepEqual(payload.returning_home_response, {Fence: {pastures: [[chosen.fenceCell]]}});
     } else {
       assert.equal(payload.returning_home_response?.Animals?.pet, true);
       assert.equal(payload.returning_home_response?.Animals?.discard, chosen.sheep - 1);
@@ -220,6 +233,11 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
       assert.equal(preview.improvements.includes(chosen.id), accept);
       assert.equal(amount(preview, "clay"),
         amount(owner(before), "clay") - (accept ? chosen.clay : 0));
+    } else if (chosen.fenceCell !== undefined) {
+      assert.equal(preview.pastures.length, accept ? 1 : 0);
+      if (accept) assert.deepEqual(preview.pastures[0].cells, [chosen.fenceCell]);
+      assert.equal(amount(preview, "wood"),
+        amount(owner(before), "wood") - (accept ? 4 : 0));
     } else {
       assert.equal(preview.pet ?? null, accept ? "sheep" : null);
     }
