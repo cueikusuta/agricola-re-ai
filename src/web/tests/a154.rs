@@ -91,11 +91,15 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
 
 /// Filler spaces that trigger none of the played interrupt cards (A154:
 /// Fishing / Traveling Players, A159: Fishing / Reed Bank, A156: Reed Bank /
-/// Quarries / animal markets) and whose plain `Detail::None` apply always
-/// commits: pure accumulation or unconditional plow spaces. Grain Seeds can
-/// trigger only the unplayed E095 Miller. Meeting Place is excluded because
-/// it would reorder the seats, and Day Laborer because the seat-0 branches
-/// reserve it for harvest food.
+/// Quarries / animal markets) and that commit with a deterministic detail:
+/// pure accumulation spaces use `Detail::None`, and Farmland uses a
+/// deterministic first-legal-cell `Detail::Plow` (its plain `Detail::None`
+/// apply always fails with "plow details required", which would leave the
+/// rounds before the round-4 harvest with exactly one usable filler per open
+/// slot and no slack for any rejected candidate). Grain Seeds can trigger
+/// only the unplayed E095 Miller. Meeting Place is excluded because it would
+/// reorder the seats, and Day Laborer because the seat-0 branches reserve it
+/// for harvest food.
 const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::Forest,
     Space::ClayPit,
@@ -107,21 +111,46 @@ const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::GrainSeeds,
 ];
 
-/// Plays one filler placement for the active seat from `spaces`, the first
-/// listed legal space whose plain apply commits without opening any
-/// decision. Callers pass only spaces that trigger none of the played
-/// interrupt cards, so the loop can neither open an unresolvable offer nor
-/// starve behind one.
+/// First farm cell that a plain Farmland placement may plow for `seat`,
+/// probed with the same engine legality rule the web layer uses for plow
+/// offers (empty, unstabled cell adjacent to an existing field once any
+/// exists, C037 food cost and future-site locks included).
+fn first_legal_plow_cell(game: &Game, seat: usize) -> Option<usize> {
+    let player = &game.public.players[seat];
+    (0..crate::model::FARM_CELLS)
+        .find(|&cell| crate::engine::plow_at(&mut player.clone(), cell, true).is_ok())
+}
+
+/// Deterministic placement detail for a filler space: Farmland needs an
+/// explicit plow cell, every other entry commits with `Detail::None`.
+fn filler_detail(game: &Game, space: &Space) -> Option<Detail> {
+    match space {
+        Space::Farmland => {
+            let seat = game.public.active_player;
+            first_legal_plow_cell(game, seat).map(|cell| Detail::Plow { cell })
+        }
+        _ => Some(Detail::None),
+    }
+}
+
+/// Plays one filler placement for the active seat from `spaces`: the first
+/// listed legal space whose deterministic detail apply commits without
+/// opening any decision. Callers pass only spaces that trigger none of the
+/// played interrupt cards, so the loop can neither open an unresolvable
+/// offer nor starve behind one.
 fn fill_one_from(game: &mut Game, spaces: &[Space]) {
     for space in spaces {
         if !game.legal_spaces().contains(space) {
             continue;
         }
+        let Some(detail) = filler_detail(game, space) else {
+            continue;
+        };
         let mut trial = game.clone();
         if trial
             .apply(Action {
                 space: *space,
-                detail: Detail::None,
+                detail,
             })
             .is_ok()
             && trial.pending().is_none()
