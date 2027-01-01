@@ -455,9 +455,19 @@ fn pay_or_decline_after_immediate_and_deferred_minors() {
             turn(&mut g, take(ClayPit));
             turn(&mut g, take(ReedBank));
         }
-        let t = g
+        let mut t = g
             .apply_with_decisions(minor(id))
             .unwrap_or_else(|e| panic!("{id}: {e}"));
+        if id == "B003" {
+            assert!(
+                matches!(&t, Transition::Paused(p) if matches!(&p.kind, PendingKind::Custom { source_card, .. } if source_card == "B003"))
+            );
+            t = g
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"type": "b003_moonshine", "choice": "pass"}),
+                })
+                .unwrap();
+        }
         if matches!(id, "D002" | "D003") {
             let Transition::Paused(p) = t else {
                 panic!("expected prior pause {id}")
@@ -573,7 +583,16 @@ fn reservation_queue_with_travelling_cards() {
     };
     for first in ["B003", "D003", "D002"] {
         let mut h = Game::load_json(&initial).unwrap();
-        let t = h.resolve_pending_and_resume(rs(first)).unwrap();
+        let mut t = h.resolve_pending_and_resume(rs(first)).unwrap();
+        if first == "B003"
+            && matches!(&t, Transition::Paused(p) if matches!(&p.kind, PendingKind::Custom { source_card, .. } if source_card == "B003"))
+        {
+            t = h
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"type": "b003_moonshine", "choice": "pass"}),
+                })
+                .unwrap();
+        }
         expect_offer(&h, &t, MajorImprovement, first);
         assert!(h.cards.hands[1].iter().any(|x| x == first));
         assert!(!h.public.players[0].played_cards.iter().any(|x| x == first));
@@ -801,4 +820,67 @@ fn a020_and_e018_before_the_first_harvest_replay_without_double_plowing() {
         );
         replay(&h);
     }
+}
+
+#[test]
+fn d080_explicit_cost_preserves_e018_after_minor_offer() {
+    // Ordinary four-player setup, all four prerequisite occupations and
+    // E018 actually played; D080 is dealt, not injected.
+    for space in [MeetingPlace, MajorImprovement] {
+        let mut g = setup_with_minor(false, Some("D080"));
+        assert!(g.public.players[0].supply.food >= 2);
+        let action = Action {
+            space,
+            detail: Detail::PlayMinorCostOption {
+                card_id: "D080".into(),
+                cost_option: 1,
+            },
+        };
+        let food_before = g.public.players[0].supply.food;
+        let t = g.apply_with_decisions(action).unwrap();
+        assert!(g.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D080"));
+        assert_eq!(g.public.players[0].supply.food, food_before - 1);
+        verify_choice(&g, &t, space, "D080");
+    }
+}
+
+#[test]
+fn d080_explicit_cost_after_family_growth_preserves_e018() {
+    let mut g = setup_with_minor(false, Some("D080"));
+    turn(&mut g, take(Forest));
+    turn(&mut g, take(ReedBank));
+    turn(&mut g, take(Forest));
+    let room = (0..15)
+        .map(|i| Action {
+            space: FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![i],
+                stables: vec![],
+            },
+        })
+        .find(|a| g.validate_action(a).is_ok())
+        .expect("legal room");
+    turn(&mut g, room);
+    assert_eq!(g.public.round, 7);
+    let supply = &g.public.players[0].supply;
+    assert!(supply.food >= 1);
+    let option = usize::from(supply.food >= 2);
+    if option == 0 {
+        assert!(supply.wood >= 1);
+    }
+    let old_family = g.public.players[0].family;
+    let t = g
+        .apply_with_decisions(Action {
+            space: FamilyGrowthWithRoom,
+            detail: Detail::PlayMinorCostOption {
+                card_id: "D080".into(),
+                cost_option: option,
+            },
+        })
+        .unwrap();
+    assert_eq!(g.public.players[0].family, old_family + 1);
+    verify_choice(&g, &t, FamilyGrowthWithRoom, "D080");
 }

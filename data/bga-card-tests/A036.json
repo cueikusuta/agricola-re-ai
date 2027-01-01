@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "card_id": "A036",
+  "cases": [
+    {
+      "id": "A036-normal",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3,
+        "completed_harvests": 5
+      },
+      "action": {
+        "exchange": 3
+      },
+      "expected": {
+        "food_delta": -3,
+        "points_delta": 3
+      }
+    },
+    {
+      "id": "A036-capped",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3,
+        "completed_harvests": 2
+      },
+      "action": {
+        "exchange": 3
+      },
+      "expected": {
+        "food_delta": -2,
+        "points_delta": 2
+      }
+    },
+    {
+      "id": "A036-timing-before-first-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3,
+        "round": 4
+      },
+      "action": {
+        "exchange": 3
+      },
+      "expected": {
+        "food_delta": 0,
+        "points_delta": 0
+      },
+      "notes": "Round 4's harvest has not ended yet, so the cap is 0."
+    },
+    {
+      "id": "A036-timing-after-first-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3,
+        "round": 5
+      },
+      "action": {
+        "exchange": 3
+      },
+      "expected": {
+        "food_delta": -1,
+        "points_delta": 1
+      },
+      "notes": "The finished round-4 harvest opens exactly one exchange unit."
+    },
+    {
+      "id": "A036-boundary-equal",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "completed_harvests": 2
+      },
+      "action": {
+        "exchange": 2
+      },
+      "expected": {
+        "food_delta": -2,
+        "points_delta": 2
+      },
+      "notes": "food == completed harvests: the cap is inclusive, nothing remains."
+    },
+    {
+      "id": "A036-boundary-cap-plus-one",
+      "scope": "effect_only",
+      "setup": {
+        "food": 5,
+        "completed_harvests": 4
+      },
+      "action": {
+        "exchange": 4
+      },
+      "expected": {
+        "food_delta": -4,
+        "points_delta": 4
+      },
+      "notes": "One food above the cap stays in the supply."
+    },
+    {
+      "id": "A036-declined",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0,
+        "completed_harvests": 5
+      },
+      "action": {
+        "exchange": 0
+      },
+      "expected": {
+        "food_delta": 0,
+        "points_delta": 0
+      },
+      "notes": "No food to spend: the optional exchange does not fire."
+    },
+    {
+      "id": "A036-owner-only",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3,
+        "neighbor_food": 4,
+        "completed_harvests": 2
+      },
+      "action": {
+        "exchange": 2
+      },
+      "expected": {
+        "food_delta": -2,
+        "points_delta": 2,
+        "neighbor_food_delta": 0,
+        "neighbor_points_delta": 0
+      },
+      "notes": "The exchange targets the owner only."
+    },
+    {
+      "id": "A036-play-cost",
+      "scope": "legal_play",
+      "setup": {
+        "clay": 2,
+        "card_in_hand": "A036"
+      },
+      "action": {
+        "play": "A036",
+        "via": "meeting_place"
+      },
+      "expected": {
+        "play_allowed": true,
+        "clay_delta": -2,
+        "printed_points": 0,
+        "post_play": "played_area"
+      }
+    }
+  ]
+}

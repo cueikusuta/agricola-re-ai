@@ -87,6 +87,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Printed text and Compendium confirm four players in the supported table sizes and one food before each placement at eight wood across accumulation spaces. The food can pay the upcoming action; wood added to a different accumulation space counts, and an action without a person does not."
   }
 }

@@ -111,6 +111,79 @@ fn d080_play_cost_is_one_wood_or_one_food() {
 }
 
 #[test]
+fn d080_explicit_cost_option_selects_branch_and_works_on_growth_and_major() {
+    let opt = |cost_option| Detail::PlayMinorCostOption {
+        card_id: "D080".into(),
+        cost_option,
+    };
+
+    // Meeting Place: explicit wood (0) and food (1) when both are affordable.
+    for (cost_option, expected_wood, expected_food) in [(0, 0, 2), (1, 1, 1)] {
+        let mut s = Scenario::new(2);
+        s.set_round(1).give_hand_card(0, "D080");
+        s.set_good(0, Good::Wood, 1).set_good(0, Good::Food, 2);
+        let stone_before = s.good(0, Good::Stone);
+        s.must_apply(Space::MeetingPlace, opt(cost_option));
+        assert!(s.player(0).played_cards.iter().any(|id| id == "D080"));
+        assert_eq!(s.good(0, Good::Wood), expected_wood);
+        assert_eq!(s.good(0, Good::Food), expected_food);
+        assert_eq!(s.good(0, Good::Stone), stone_before);
+    }
+
+    // Unpayable selected option or out-of-range index fails closed with no state change.
+    for (wood, food, cost_option) in [(1, 0, 1), (0, 1, 0), (1, 1, 2)] {
+        let mut s = Scenario::new(2);
+        s.set_round(1).give_hand_card(0, "D080");
+        s.set_good(0, Good::Wood, wood).set_good(0, Good::Food, food);
+        let before = s.game.save_json().expect("serialize");
+        assert!(s.apply(Space::MeetingPlace, opt(cost_option)).is_err());
+        assert_eq!(s.game.save_json().expect("serialize"), before);
+    }
+
+    // Family growth with room accepts explicit food branch for D080.
+    let mut s = Scenario::new(2);
+    s.set_round(8)
+        .reveal_round_card(RoundCard::FamilyGrowthWithRoom)
+        .set_rooms(0, 3)
+        .give_hand_card(0, "D080")
+        .set_good(0, Good::Wood, 1)
+        .set_good(0, Good::Food, 2);
+    let stone_before = s.good(0, Good::Stone);
+    s.must_apply(Space::FamilyGrowthWithRoom, opt(1));
+    assert_eq!(s.player(0).family, 3);
+    assert!(s.player(0).played_cards.iter().any(|id| id == "D080"));
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert_eq!(s.good(0, Good::Food), 1);
+    assert_eq!(s.good(0, Good::Stone), stone_before);
+
+    // Unpayable explicit option during growth rolls back growth and supplies.
+    let mut s = Scenario::new(2);
+    s.set_round(8)
+        .reveal_round_card(RoundCard::FamilyGrowthWithRoom)
+        .set_rooms(0, 3)
+        .give_hand_card(0, "D080")
+        .set_good(0, Good::Wood, 1)
+        .set_good(0, Good::Food, 0);
+    let before = s.game.save_json().expect("serialize");
+    assert!(s.apply(Space::FamilyGrowthWithRoom, opt(1)).is_err());
+    assert_eq!(s.game.save_json().expect("serialize"), before);
+
+    // Major Improvement space accepts explicit food branch for minor D080.
+    let mut s = Scenario::new(2);
+    s.set_round(4)
+        .reveal_round_card(RoundCard::MajorImprovement)
+        .give_hand_card(0, "D080")
+        .set_good(0, Good::Wood, 1)
+        .set_good(0, Good::Food, 2);
+    let stone_before = s.good(0, Good::Stone);
+    s.must_apply(Space::MajorImprovement, opt(1));
+    assert!(s.player(0).played_cards.iter().any(|id| id == "D080"));
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert_eq!(s.good(0, Good::Food), 1);
+    assert_eq!(s.good(0, Good::Stone), stone_before);
+}
+
+#[test]
 fn d080_minor_with_two_printed_clay_grants_one_stone() {
     let mut s = Scenario::with_extra_cards(2, vec![plain_minor(CLAY_TWO, vec![(Good::Clay, 2)])]);
     s.set_round(1).place_played_card(0, "D080");

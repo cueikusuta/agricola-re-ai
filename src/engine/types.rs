@@ -403,6 +403,12 @@ pub enum Detail {
     /// serialized details stay unchanged.
     #[serde(rename = "substitute_bake_bread", alias = "SubstituteBakeBread")]
     SubstituteBakeBread,
+    /// D026 大工の敷地 (Carpenter's Yard): build Joinery and Well together
+    /// with one Major Improvement action, paying both printed costs at once.
+    /// Appended at the enum tail so existing serialized details are unchanged.
+    BuyPair {
+        improvements: [Improvement; 2],
+    },
 }
 
 impl Detail {
@@ -432,6 +438,12 @@ pub enum ConstructionPayment {
         #[serde(default)]
         with_wood: bool,
     },
+    /// A123 梁打ち (Frame Builder): explicit choice to pay 1 wood instead of
+    /// 2 clay/2 stone on the renovation.
+    RenovationFrameBuilder,
+    RenovationToFrameBuilder {
+        target: RenovationTarget,
+    },
     /// B150 大規模農家 (Large-Scale Farmer): after the first action on the
     /// Farm Expansion / Major Improvement space resolves, pay 1 food, move
     /// the same person onto the other (empty) space, and execute `second`
@@ -453,6 +465,25 @@ pub enum ConstructionPayment {
     /// tail so existing serialized payments stay unchanged.
     JobContractUseLessons {
         second: Box<Action>,
+    },
+    /// C056 給餌柵 (Feed Fence): the owner's explicit once-per-build alternate
+    /// stable payment (1 clay instead of 2 wood). `use_clay == false` records
+    /// the deliberate wood payment so the engine does not re-offer it.
+    C056StablePayment {
+        #[serde(default)]
+        use_clay: bool,
+    },
+    /// D015 クレイ・サポート (Clay Supports): the owner's explicit choice to
+    /// pay the printed substitute bundle (clay 2 + wood 1 + reed 1) for each
+    /// listed clay-room site instead of the standard clay-room cost. Optional
+    /// per room; unlisted rooms still use the standard bundle or a normal
+    /// discount. Appended at the enum tail so existing serialized payments
+    /// stay unchanged.
+    RoomsWithTenders {
+        #[serde(default)]
+        wood_sites: Vec<usize>,
+        #[serde(default)]
+        clay_supports_sites: Vec<usize>,
     },
 }
 
@@ -544,6 +575,8 @@ pub struct DetailHints {
     pub improvements: Vec<Improvement>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renovation_targets: Vec<RenovationTarget>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub day_laborer_gains: Vec<(Good, u32)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnimalLocation {
@@ -649,8 +682,14 @@ impl ActionWindow {
                 Self::HarvestFeeding { .. },
                 crate::cards::AnytimeWindowKind::HarvestFeeding
             ) | (
+                Self::FeedingPhase { .. },
+                crate::cards::AnytimeWindowKind::HarvestFeeding
+            ) | (
                 Self::HarvestBeforeBreeding { .. },
                 crate::cards::AnytimeWindowKind::HarvestBeforeBreeding
+            ) | (
+                Self::RoundBoundary { .. },
+                crate::cards::AnytimeWindowKind::RoundStartAfterSetup
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup

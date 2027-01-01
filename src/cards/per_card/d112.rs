@@ -56,7 +56,8 @@ mod tests {
     };
     use crate::card_events::dispatch_after_worker_with_previous;
     use crate::model::{Config, Game, Good, Space};
-    use crate::pending::Transition;
+    use crate::pending::{PendingKind, Transition};
+    use crate::turn_flow_ops::GrantedActionKind;
 
     const CARD: &str = "D112";
     const SPEC: &str = include_str!(concat!(
@@ -158,7 +159,7 @@ mod tests {
             &mut game.public.card_uses_game,
             &game.card_use_limits,
             &mut game.pending,
-            false,
+            true,
             &mut game.public.well_food_schedule,
             Some(previous),
             None,
@@ -232,19 +233,24 @@ mod tests {
             "D112 grants 1 grain on Major Improvement use"
         );
         assert!(
-            game.public.players[0]
-                .granted_actions
-                .iter()
-                .any(|a| a.kind == "sow" && a.source_card == CARD),
-            "D112 must grant an optional sow action"
+            matches!(
+                game.pending.as_ref().map(|p| &p.kind),
+                Some(PendingKind::GrantedAction {
+                    source_card,
+                    action: GrantedActionKind::Sow,
+                    optional: true,
+                    ..
+                }) if source_card == CARD
+            ),
+            "D112 must offer the optional sow action as a decision"
         );
-        // The grant stays stored until the owner chooses to use it.
-        assert_eq!(game.public.players[0].granted_actions.len(), 1);
+        assert!(game.public.players[0].granted_actions.is_empty());
 
         // A different space does not trigger either effect.
+        game.pending = None;
         let grain_before = game.public.players[0].supply.grain;
         dispatch_after_worker(&mut game, 0, Space::DayLaborer, 1);
         assert_eq!(game.public.players[0].supply.grain, grain_before);
-        assert_eq!(game.public.players[0].granted_actions.len(), 1);
+        assert!(game.pending.is_none());
     }
 }

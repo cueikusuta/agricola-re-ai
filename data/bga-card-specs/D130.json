@@ -101,6 +101,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-28",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Occupation. Resolved semantics: optional (decision_owner=owner), once per round at after_work_phase. If the owner did not use Meeting Place during that work phase, they may take a normal Build Rooms action (paying usual room costs for their current house material) without placing a person. Archway interaction: a D130 played by a worker moved via Archway at ReturningHomeStart does not trigger that round, because the work-phase-end D130 window has already passed (Compendium v4.1; BGA #196177). Implemented by work-phase-end dispatch plus the D130 offer, with tests covering the normal offer, Meeting Place exclusion, and last-worker occupation play."
   }
 }

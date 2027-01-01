@@ -17,8 +17,9 @@
 // Mechanism (existing vocabulary only, no engine changes):
 // - `CardEffect::AfterWorkerSpacePlaceOnRoundSpaces` over the action spaces
 //   whose own effect grants wood — `Space::Forest` (3 wood), `Space::Copse`
-//   (1), `Space::Grove` (2), plus A162 森の監督者's `Space::ForestClayGap`
-//   (its reward is 2 clay + 3 wood) — with `RoundSpaceTargets::Offsets([1])`
+//   (1), `Space::Grove` (2), A162 森の監督者's `Space::ForestClayGap`
+//   (2 clay + 3 wood), and C162 森林所有者's `Space::ForestOwner` (4 wood for
+//   owner, 3 wood for visitor) — with `RoundSpaceTargets::Offsets([1])`
 //   places 1 food on the next round space. The trigger is space membership,
 //   not a stock diff: wood a CARD grants during a work turn does not count
 //   as "from an action space" (BGG ruling quoted below), and these spaces
@@ -32,6 +33,14 @@
 //   so a round-14 gain places nothing.
 //
 // Known boundaries (recorded, not guessed):
+// - When another player visits C162 森林所有者 (`Space::ForestOwner`), the
+//   owner passively receives 1 wood from the general supply without placing
+//   a worker; that passive share is not dispatched as the owner's
+//   `WorkerPlaced` action-space use (recorded boundary).
+// - B042 森の宿屋 (`Space::ForestInn`) exchanges 5/7/9 wood for 8 wood plus
+//   food (net +3/+1/-1 wood), and C104 コレクター (`Space::Collector`) lets
+//   the owner pick wood optionally among 10 goods; neither is tracked by
+//   space membership alone.
 // - D116 樹木検査人's owner-only +1 wood/round space is registered in
 //   `card_action_spaces` but has no reachable `Action` in the engine (no
 //   construction site for `Detail::UseCardActionSpace` outside the typed
@@ -77,6 +86,7 @@ pub fn card_definition() -> CardDefinition {
                     Space::Copse,
                     Space::Grove,
                     Space::ForestClayGap,
+                    Space::ForestOwner,
                 ],
                 targets: RoundSpaceTargets::Offsets(vec![1]),
                 payloads: vec![RoundSpacePayload::Good {
@@ -183,6 +193,7 @@ mod tests {
                         Space::Copse,
                         Space::Grove,
                         Space::ForestClayGap,
+                        Space::ForestOwner,
                     ],
                     targets: RoundSpaceTargets::Offsets(vec![1]),
                     payloads: vec![RoundSpacePayload::Good {
@@ -488,5 +499,158 @@ mod tests {
             owner.round_space_deliveries.is_empty(),
             "no round 15 exists, so no food is placed"
         );
+    }
+
+    /// Four-player game with C162 森林所有者 in seat 0's hand and E047
+    /// already played by `e047_seat`, matching the hand-construction idiom
+    /// in `src/cards/per_card/c162.rs`.
+    fn c162_game_with_e047(e047_seat: usize) -> Game {
+        let set = card_set_for_game(4, true);
+        assert!(
+            set.definition("C162").is_some(),
+            "C162 must be in the 4-player deal pool"
+        );
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(); 4];
+        hands[0].push("C162".to_owned());
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck: Vec<String> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "C162")
+                .map(|card| card.id.clone())
+                .collect();
+            deck.sort();
+            let mut deck = deck.into_iter();
+            for hand in &mut hands {
+                let fixed = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(deck.by_ref().take(7 - fixed));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 4710,
+                ..Config::default()
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("valid C162 + E047 four-player game");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != CARD);
+        }
+        game.cards.undealt.retain(|id| id != CARD);
+        let owner = &mut game.public.players[e047_seat];
+        owner.played_cards.push(CARD.to_owned());
+        owner.card_points += card_definition().points;
+        game
+    }
+
+    fn play_c162(game: &mut Game) {
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C162".to_owned(),
+            },
+        })
+        .expect("C162 is a free first occupation on Lessons");
+        assert_eq!(
+            game.public.card_action_spaces.space_for_card("C162"),
+            Some(Space::ForestOwner)
+        );
+    }
+
+    /// Using C162 森林所有者 (`Space::ForestOwner`) grants wood from an
+    /// action space (4 wood for the owner, 3 wood for a visitor), so the
+    /// acting player's E047 must place 1 food on round 2. The C162 owner's
+    /// passive +1 wood share when another player visits does not trigger
+    /// the owner's E047.
+    #[test]
+    fn e047_forest_owner_space_places_one_food_on_next_round_space() {
+        // Owner uses ForestOwner -> +4 wood and 1 E047 food on round 2.
+        let mut owner_game = c162_game_with_e047(0);
+        play_c162(&mut owner_game);
+        let owner_wood = owner_game.public.players[0].supply.wood;
+        for space in [Space::DayLaborer, Space::Fishing, Space::ReedBank] {
+            owner_game
+                .apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .expect("ordinary turn before ForestOwner");
+        }
+        assert_eq!(owner_game.public.active_player, 0);
+        owner_game
+            .apply(Action {
+                space: Space::ForestOwner,
+                detail: Detail::None,
+            })
+            .expect("owner uses ForestOwner");
+        owner_game.validate().expect("valid game state");
+        let owner = &owner_game.public.players[0];
+        assert_eq!(owner.supply.wood, owner_wood + 4);
+        let deliveries = owner
+            .round_space_deliveries
+            .get(&2)
+            .expect("round 2 must carry the E047 food from ForestOwner");
+        assert_eq!(deliveries.len(), 1);
+        assert_eq!(deliveries[0].card_id, CARD);
+        assert_eq!(
+            deliveries[0].payload,
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1,
+            }
+        );
+
+        // Visitor with E047 uses ForestOwner -> +3 wood and 1 E047 food on round 2.
+        let mut visitor_game = c162_game_with_e047(1);
+        play_c162(&mut visitor_game);
+        assert_eq!(visitor_game.public.active_player, 1);
+        let visitor_wood = visitor_game.public.players[1].supply.wood;
+        visitor_game
+            .apply(Action {
+                space: Space::ForestOwner,
+                detail: Detail::None,
+            })
+            .expect("visitor uses ForestOwner");
+        visitor_game.validate().expect("valid game state");
+        let visitor = &visitor_game.public.players[1];
+        assert_eq!(visitor.supply.wood, visitor_wood + 3);
+        let visitor_deliveries = visitor
+            .round_space_deliveries
+            .get(&2)
+            .expect("round 2 must carry the visitor's E047 food");
+        assert_eq!(visitor_deliveries.len(), 1);
+        assert_eq!(visitor_deliveries[0].card_id, CARD);
+        assert_eq!(
+            visitor_deliveries[0].payload,
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1,
+            }
+        );
+
+        // C162 owner with E047 receives passive +1 wood when seat 1 visits,
+        // which is recorded as outside WorkerPlaced space membership.
+        let mut passive_game = c162_game_with_e047(0);
+        play_c162(&mut passive_game);
+        let passive_owner_wood = passive_game.public.players[0].supply.wood;
+        passive_game
+            .apply(Action {
+                space: Space::ForestOwner,
+                detail: Detail::None,
+            })
+            .expect("visitor uses ForestOwner");
+        passive_game.validate().expect("valid game state");
+        assert_eq!(
+            passive_game.public.players[0].supply.wood,
+            passive_owner_wood + 1
+        );
+        assert!(passive_game.public.players[0].round_space_deliveries.is_empty());
     }
 }

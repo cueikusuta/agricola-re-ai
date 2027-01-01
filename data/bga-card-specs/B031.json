@@ -11,16 +11,36 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3226", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3226",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [ { "predicate": "has_pottery_or_upgrade", "params": {}, "negate": false } ],
+    "prerequisites": [
+      {
+        "predicate": "has_pottery_or_upgrade",
+        "params": {},
+        "negate": false
+      }
+    ],
     "printed_points": 1,
     "alternative_cost_notes": null
   },
@@ -32,7 +52,10 @@
         {
           "operation": "gain_resource",
           "target": "owner",
-          "params": { "good": "bonus_points", "amount": 2 }
+          "params": {
+            "good": "bonus_points",
+            "amount": 2
+          }
         }
       ],
       "optional": false,
@@ -44,14 +67,22 @@
       "notes": "At scoring: if 2+ adjacent unused farm spaces, gain 2 bonus points"
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area"
+  },
   "review": {
-    "status": "needs_resolution",
+    "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B031-adjacent-spaces", "B031-no-adjacent-spaces"],
+    "test_case_ids": [
+      "B031-adjacent-spaces",
+      "B031-no-adjacent-spaces"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
     "implementation_status": "tested",
-    "notes": "印刷本文と spec・台帳は一致（コスト無し、前提 製陶所(またはその改良進歩)、印刷1点、得点計算時に隣接する未使用の農場スペースが2つ以上ならボーナス2点、未使用スペースのマイナス点は据え置き）。実装は CardRequirement::HasImprovementAnyOf { improvements: vec![Improvement::Pottery, Improvement::LargePottery] } + ScoreBonusRule::UnusedFarmAdjacentPair（Issue #3111 で src/cards/band_b.rs から src/cards/per_card/B031.rs へ移行、定義は同ファイル。src/cards/mod.rs 得点配線）。未使用・隣接は farm_geometry::has_adjacent_unused_pair（Tile::Empty かつ厩なし、辺共有のみ）。テストは b031_* を src/cards/per_card/B031.rs の tests モジュールに置く（Issue #3111。tests/ は保護対象のため追加しない）。前提の改良進歩ブランチ（大製陶所 D060 = Improvement::LargePottery）は CardRequirement::HasImprovementAnyOf でOR表現・接続済み（Issue #2435 解消）。Ported from PR #754。"
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "印刷本文と spec・台帳は一致（コスト無し、前提 製陶所(またはその改良進歩)、印刷1点、得点計算時に隣接する未使用の農場スペースが2つ以上ならボーナス2点、未使用スペースのマイナス点は据え置き）。実装は CardRequirement::HasImprovementAnyOf { improvements: vec![Improvement::Pottery, Improvement::LargePottery] } + ScoreBonusRule::UnusedFarmAdjacentPair（Issue #3111 で src/cards/band_b.rs から src/cards/per_card/B031.rs へ移行、定義は同ファイル。src/cards/mod.rs 得点配線）。未使用・隣接は farm_geometry::has_adjacent_unused_pair（Tile::Empty かつ厩なし、辺共有のみ）。テストは b031_* を src/cards/per_card/B031.rs の tests モジュールに置く（Issue #3111。tests/ は保護対象のため追加しない）。前提の改良進歩ブランチ（大製陶所 D060 = Improvement::LargePottery）は CardRequirement::HasImprovementAnyOf でOR表現・接続済み（Issue #2435 解消）。Ported from PR #754。 2026-12-29: the former needs_resolution hold had no open items; the definition and tests also live in src/cards/per_card/B031.rs."
   }
 }

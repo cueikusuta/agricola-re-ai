@@ -80,6 +80,8 @@
     "checked_by": "Japanese printed card face and actual engine actions",
     "checked_on": "2026-12-18",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "The reward is once per actual own growth action, not tied to the space. Declining a granted action or another player's growth does not grant it."
   }
 }

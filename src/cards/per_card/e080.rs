@@ -48,7 +48,8 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, CardKind, IndexedCardSet, PostPlayDestination,
+        all_per_card_definitions, card_set_for_game, CardKind, CardSet, IndexedCardSet,
+        PostPlayDestination,
     };
 
     const CARD: &str = "E080";
@@ -60,6 +61,226 @@ mod tests {
         env!("CARGO_MANIFEST_DIR"),
         "/data/bga-card-tests/E080.json"
     ));
+
+    struct E080NormalGame {
+        config: crate::model::Config,
+        set: CardSet,
+        hands: Vec<Vec<String>>,
+        game: crate::model::Game,
+    }
+
+    fn e080_new_normal_game(seed: u64) -> E080NormalGame {
+        use crate::model::{Config, Game};
+
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec![CARD.to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let dealt = usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(pool.by_ref().take(7 - dealt).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed,
+            additional_action_space_enabled: false,
+        };
+        let game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        E080NormalGame {
+            config,
+            set,
+            hands,
+            game,
+        }
+    }
+
+    fn e080_replay_matches(setup: &E080NormalGame, game: &crate::model::Game) {
+        let replay = crate::model::Game::replay_with_setup_and_start_player(
+            setup.config.clone(),
+            setup.set.clone(),
+            Some(setup.hands.clone()),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+    }
+
+    /// Pick the first legal filler work space for a throwaway placement.
+    /// The basic accumulation spaces (Forest, ClayPit, Fishing, ReedBank,
+    /// TravelingPlayers, Copse, Grove, Hollow) and DayLaborer all resolve
+    /// with `Detail::None` and grant only resources/food, so they are safe
+    /// to burn. The list is broad because a round only allows one use per
+    /// space, so the three most obvious spaces (Forest, DayLaborer,
+    /// ClayPit) can all be used up within a single round and leave the
+    /// other seat without a legal filler.
+    fn e080_filler_space(game: &crate::model::Game) -> crate::model::Space {
+        use crate::model::Space;
+        const FILLERS: [Space; 9] = [
+            Space::Forest,
+            Space::DayLaborer,
+            Space::ClayPit,
+            Space::Fishing,
+            Space::ReedBank,
+            Space::TravelingPlayers,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+        ];
+        FILLERS
+            .iter()
+            .copied()
+            .find(|space| game.legal_spaces().contains(space))
+            .unwrap_or_else(|| panic!("no filler space available"))
+    }
+
+    /// Burn filler placements until the current round's placements are
+    /// exhausted and the engine opens the next round (or ends the game on
+    /// round 14). Each action space takes one worker per round
+    /// (`public.used`), so the helper rotates through distinct detail-free
+    /// spaces via `e080_filler_space`; the same space is never burned twice
+    /// within one round. Completing a harvest round this way fires its
+    /// field phase (the E080 harvest).
+    fn e080_complete_round(game: &mut crate::model::Game) {
+        use crate::engine::{Action, Detail};
+
+        let start_round = game.public.round;
+        let mut guard = 0;
+        while !game.public.finished && game.public.round == start_round {
+            assert!(guard < 20, "round did not complete in time");
+            guard += 1;
+            let space = e080_filler_space(game);
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+
+    /// Play filler actions until the current round completes and a fresh
+    /// HARVEST round starts with no worker placed yet. The field phase
+    /// only fires on the harvest rounds (`HARVEST_ROUNDS`), so the
+    /// caller must begin on one for the sow/harvest assertions below.
+    fn e080_advance_to_fresh_harvest_round(game: &mut crate::model::Game) {
+        use crate::engine::{Action, Detail};
+        use crate::model::HARVEST_ROUNDS;
+
+        let mut guard = 0;
+        while !(HARVEST_ROUNDS.contains(&game.public.round)
+            && game
+                .public
+                .workers_placed
+                .iter()
+                .all(|&placed| placed == 0))
+        {
+            assert!(guard < 60, "no fresh harvest round in time");
+            guard += 1;
+            let space = e080_filler_space(game);
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+
+    /// Play filler placements until it is player 0's turn again. Worker
+    /// placements alternate between the seats, so player-0-targeted
+    /// actions (quarry takes, sows) must wait for player 0's turn.
+    fn e080_to_player_0_turn(game: &mut crate::model::Game) {
+        use crate::engine::{Action, Detail};
+
+        let mut guard = 0;
+        while game.public.active_player != 0 {
+            assert!(guard < 8, "active player did not return to 0");
+            guard += 1;
+            let space = e080_filler_space(game);
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+
+    /// Follow the board to acquire at least `need` stone for player 0.
+    /// The Western/Eastern Quarry are round cards whose reveal round is
+    /// shuffled, and their stone accumulation grows by one per round, so
+    /// each revealed quarry is taken only once its accumulated stone
+    /// covers the remaining need (taking it in its reveal round would
+    /// yield just the single stone accumulated so far). Quarry takes and
+    /// filler placements alternate between the seats, so the takes wait
+    /// for player 0's turn and the other player's turns burn filler.
+    fn e080_acquire_stone(game: &mut crate::model::Game, need: u32) {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let quarries = [Space::WesternQuarry, Space::EasternQuarry];
+        let mut guard = 0;
+        while game.public.players[0].supply.stone < need {
+            assert!(guard < 200, "no quarry accumulated enough stone in time");
+            guard += 1;
+            if game.public.active_player != 0 {
+                e080_to_player_0_turn(game);
+                continue;
+            }
+            // Each work placement consumes the acting player's turn, so at
+            // most ONE quarry may be taken per turn: taking a second one in
+            // the same loop would credit the second take to player 1 and
+            // leave player 0 short of the target. Pick the revealed quarry
+            // with the largest accumulated stone that covers the remaining
+            // need, take it, and yield the turn.
+            let remaining = need - game.public.players[0].supply.stone;
+            let best = quarries
+                .iter()
+                .filter(|quarry| {
+                    let accumulated = game
+                        .public
+                        .accumulations
+                        .get(quarry)
+                        .copied()
+                        .unwrap_or(0);
+                    accumulated >= remaining && game.legal_spaces().contains(quarry)
+                })
+                .max_by_key(|quarry| game.public.accumulations.get(quarry).copied().unwrap_or(0));
+            if let Some(quarry) = best {
+                game.apply(Action {
+                    space: *quarry,
+                    detail: Detail::None,
+                })
+                .unwrap();
+                continue;
+            }
+            // No quarry covers the remaining need on player 0's turn:
+            // burn a filler placement to advance the round so the
+            // accumulations (and any newly revealed quarry) keep growing.
+            let space = e080_filler_space(game);
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+
+    fn e080_slot_remaining(player: &crate::model::Player) -> Vec<Option<u8>> {
+        player.card_fields[0]
+            .slots
+            .iter()
+            .map(|slot| slot.map(|planting| planting.remaining))
+            .collect()
+    }
 
     // ---------------- definition / spec / contract ----------------
 
@@ -154,40 +375,16 @@ mod tests {
         }
     }
 
+    // ---------------- normal play (Game::apply + replay + save/load) ----------------
+
     #[test]
     fn e080_stone_only_sow_and_two_harvests_replay_in_normal_play() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, Space};
+        use crate::engine::{card_field_sow_cell, Action, Detail};
+        use crate::model::{Game, Space};
         use crate::policy::{DetailPolicy, SimpleDetails};
 
-        let set = card_set_for_game(2, true);
-        let mut hands = vec![vec![CARD.to_owned()], vec![]];
-        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-            let mut pool = set
-                .definitions
-                .iter()
-                .filter(|card| card.kind == kind && card.id != CARD);
-            for (seat, hand) in hands.iter_mut().enumerate() {
-                let dealt = usize::from(seat == 0 && kind == CardKind::MinorImprovement);
-                hand.extend(pool.by_ref().take(7 - dealt).map(|card| card.id.clone()));
-            }
-        }
-        let config = Config {
-            players: 2,
-            seed: 80,
-            additional_action_space_enabled: false,
-        };
-        let mut game = Game::with_cards_and_hands_with_start_player(
-            config.clone(),
-            set.clone(),
-            hands.clone(),
-            0,
-        )
-        .unwrap();
-        let plain = |space| Action {
-            space,
-            detail: Detail::None,
-        };
+        let setup = e080_new_normal_game(80);
+        let mut game = setup.game.clone();
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -196,65 +393,531 @@ mod tests {
         })
         .unwrap();
         assert_eq!(game.public.players[0].card_fields[0].spec.card_id, CARD);
-        for space in [Space::Forest, Space::DayLaborer, Space::Fishing] {
-            game.apply(plain(space)).unwrap();
-        }
-        // The stage II quarry has accumulated at least three stone by round 9.
-        let routine = [
-            Space::DayLaborer,
-            Space::Forest,
-            Space::Fishing,
-            Space::ClayPit,
-        ];
-        for _ in 2..9 {
-            for space in routine {
-                game.apply(plain(space)).unwrap();
-            }
-        }
-        assert_eq!(game.public.round, 9);
+        // With no stone, grain, vegetable or baking card in play, the Sow
+        // action is not reachable yet and no stone-field hint is offered.
         assert!(!game.legal_spaces().contains(&Space::GrainUtilization));
-        game.apply(plain(Space::WesternQuarry)).unwrap();
-        game.apply(plain(Space::Forest)).unwrap();
+        assert!(game
+            .detail_hints(Space::GrainUtilization)
+            .sow_stone_fields
+            .is_empty());
+
+        e080_acquire_stone(&mut game, 3);
         let supply = &game.public.players[0].supply;
-        let stone = supply.stone;
-        assert!(stone >= 3);
+        assert!(supply.stone >= 3);
         assert_eq!((supply.grain, supply.vegetable), (0, 0));
+
+        // Start a fresh HARVEST round with no worker placed yet so the
+        // three-slot sow is the round's first placement and completing the
+        // round fires its field phase.
+        e080_advance_to_fresh_harvest_round(&mut game);
+        e080_to_player_0_turn(&mut game);
+        let stone = game.public.players[0].supply.stone;
         assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        assert_eq!(
+            game.detail_hints(Space::GrainUtilization).sow_stone_fields,
+            vec![
+                card_field_sow_cell(0, 0),
+                card_field_sow_cell(0, 1),
+                card_field_sow_cell(0, 2),
+            ]
+        );
         let sow = SimpleDetails
             .produce(&game.observation(0).unwrap(), Space::GrainUtilization)
             .unwrap();
         game.apply(sow).unwrap();
+
         let check = |game: &Game, expected, remaining| {
             let owner = &game.public.players[0];
             assert_eq!(owner.supply.stone, expected);
-            let slots = &owner.card_fields[0].slots;
-            assert_eq!(slots.len(), 3);
-            for slot in slots {
-                assert_eq!(slot.map(|stack| stack.remaining), remaining);
-            }
+            assert_eq!(owner.fields(), 1);
+            assert_eq!(owner.farm_fields(), 0);
+            assert_eq!(e080_slot_remaining(owner), vec![remaining; 3]);
             assert!(game.public.players[1].card_fields.is_empty());
             assert_eq!(game.public.players[1].supply.stone, 0);
-            let replay = Game::replay_with_setup_and_start_player(
-                config.clone(),
-                set.clone(),
-                Some(hands.clone()),
-                Some(0),
-                &game.log.events,
-            )
-            .unwrap();
-            assert_eq!(replay.public, game.public);
+            e080_replay_matches(&setup, game);
         };
         check(&game, stone - 3, Some(2));
-        game.apply(plain(Space::ClayPit)).unwrap();
-        assert_eq!(game.public.round, 10);
+        // Completing the current harvest round with distinct legal filler
+        // spaces fires the field phase (1 stone harvested per slot).
+        e080_complete_round(&mut game);
         check(&game, stone, Some(1));
-        for _ in 10..=11 {
-            for space in routine {
-                game.apply(plain(space)).unwrap();
+        // Advance to the next fresh harvest round and complete it the same
+        // way: the second harvest takes the last stone from each slot.
+        e080_advance_to_fresh_harvest_round(&mut game);
+        e080_complete_round(&mut game);
+        check(&game, stone + 3, None);
+
+        let saved = game.save_json().expect("save_json");
+        let loaded = Game::load_json(&saved).expect("load_json");
+        assert_eq!(loaded.public, game.public);
+    }
+
+    #[test]
+    fn e080_normal_play_two_slot_sow_two_harvests_and_save_load() {
+        use crate::engine::{card_field_sow_cell, Action, Detail, Plant};
+        use crate::model::{Game, Space};
+
+        let setup = e080_new_normal_game(80);
+        let mut game = setup.game.clone();
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        e080_acquire_stone(&mut game, 3);
+        e080_advance_to_fresh_harvest_round(&mut game);
+        e080_to_player_0_turn(&mut game);
+        let stone = game.public.players[0].supply.stone;
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+
+        // Partial sow of 2 of the 3 slots in a single Sow action (each
+        // action space allows one worker per round).
+        let sow_two = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![
+                    Plant::stone(card_field_sow_cell(0, 0)).expect("stone planting"),
+                    Plant::stone(card_field_sow_cell(0, 1)).expect("stone planting"),
+                ],
+                bake: 0,
+            },
+        };
+        game.apply(sow_two).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone - 2);
+        assert_eq!(e080_slot_remaining(owner), vec![Some(2), Some(2), None]);
+        // After sowing it is player 1's turn, so check player 0's cells
+        // directly; `detail_hints` is scoped to `active_player`.
+        assert_eq!(
+            crate::engine::stone_sow_cells(owner).collect::<Vec<_>>(),
+            vec![card_field_sow_cell(0, 2)]
+        );
+        e080_replay_matches(&setup, &game);
+
+        // First harvest yields 1 stone per occupied slot (2 total).
+        e080_complete_round(&mut game);
+        e080_to_player_0_turn(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone);
+        assert_eq!(e080_slot_remaining(owner), vec![Some(1), Some(1), None]);
+        assert_eq!(
+            game.detail_hints(Space::GrainUtilization).sow_stone_fields,
+            vec![card_field_sow_cell(0, 2)]
+        );
+
+        let saved = game.save_json().expect("save_json");
+        let loaded = Game::load_json(&saved).expect("load_json");
+        assert_eq!(loaded.public, game.public);
+        e080_replay_matches(&setup, &game);
+
+        // Second harvest depletes both occupied slots.
+        e080_advance_to_fresh_harvest_round(&mut game);
+        e080_complete_round(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone + 2);
+        assert_eq!(e080_slot_remaining(owner), vec![None, None, None]);
+        e080_replay_matches(&setup, &game);
+    }
+
+    #[test]
+    fn e080_normal_play_single_slot_sow_and_two_harvests() {
+        use crate::engine::{card_field_sow_cell, Action, Detail, Plant};
+        use crate::model::{Game, Space};
+
+        let setup = e080_new_normal_game(80);
+        let mut game = setup.game.clone();
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        e080_acquire_stone(&mut game, 2);
+        e080_advance_to_fresh_harvest_round(&mut game);
+        e080_to_player_0_turn(&mut game);
+        let stone = game.public.players[0].supply.stone;
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+
+        // 0-slot sow without baking is rejected without changing state.
+        let before = game.public.clone();
+        let empty = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![],
+                bake: 0,
+            },
+        };
+        assert!(game.apply(empty).is_err());
+        assert_eq!(game.public, before);
+
+        // Separate game from the 2-slot test: sow exactly 1 slot.
+        let sow_one = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant::stone(card_field_sow_cell(0, 0)).expect("stone planting")],
+                bake: 0,
+            },
+        };
+        game.apply(sow_one).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone - 1);
+        assert_eq!(e080_slot_remaining(owner), vec![Some(2), None, None]);
+        assert_eq!(
+            crate::engine::stone_sow_cells(owner).collect::<Vec<_>>(),
+            vec![card_field_sow_cell(0, 1), card_field_sow_cell(0, 2)]
+        );
+        let saved = game.save_json().expect("save_json");
+        assert_eq!(Game::load_json(&saved).expect("load_json").public, game.public);
+        e080_replay_matches(&setup, &game);
+
+        e080_complete_round(&mut game);
+        e080_to_player_0_turn(&mut game);
+        assert_eq!(game.public.players[0].supply.stone, stone);
+        assert_eq!(
+            e080_slot_remaining(&game.public.players[0]),
+            vec![Some(1), None, None]
+        );
+        assert_eq!(
+            game.detail_hints(Space::GrainUtilization).sow_stone_fields,
+            vec![card_field_sow_cell(0, 1), card_field_sow_cell(0, 2)]
+        );
+        e080_advance_to_fresh_harvest_round(&mut game);
+        e080_complete_round(&mut game);
+        assert_eq!(game.public.players[0].supply.stone, stone + 1);
+        assert_eq!(
+            e080_slot_remaining(&game.public.players[0]),
+            vec![None, None, None]
+        );
+        e080_replay_matches(&setup, &game);
+    }
+
+    #[test]
+    fn e080_normal_play_rejects_grain_and_vegetable_while_farm_field_accepts_them() {
+        use crate::card_field::CardFieldCrop;
+        use crate::engine::{card_field_sow_cell, Action, Detail, Plant};
+        use crate::model::{Crop, Space, Tile};
+
+        let setup = e080_new_normal_game(80);
+        let mut game = setup.game.clone();
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+
+        // Plow one real farmyard field and collect real grain while
+        // player 0 still holds 0 stone.
+        e080_to_player_0_turn(&mut game);
+        let field_cell = game.detail_hints(Space::Farmland).plow_cells[0];
+        game.apply(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: field_cell },
+        })
+        .unwrap();
+        let mut guard = 0;
+        while game.public.players[0].supply.grain == 0 {
+            assert!(guard < 40, "did not acquire grain in time");
+            guard += 1;
+            if game.public.active_player != 0 {
+                e080_to_player_0_turn(&mut game);
+                continue;
+            }
+            if game.legal_spaces().contains(&Space::GrainSeeds) {
+                game.apply(Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            } else {
+                let space = e080_filler_space(&game);
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
             }
         }
-        assert_eq!(game.public.round, 12);
-        check(&game, stone + 3, None);
+        e080_to_player_0_turn(&mut game);
+        // GrainUtilization is a Stage 1 round card (rounds 1-4), so it may
+        // not be revealed yet right after taking GrainSeeds on round 2.
+        // Re-take GrainSeeds if a harvest feeding spent the seed while we
+        // waited for the round card.
+        let mut reveal_guard = 0;
+        while !(game.public.players[0].supply.grain >= 1
+            && game.legal_spaces().contains(&Space::GrainUtilization))
+        {
+            assert!(reveal_guard < 40, "GrainUtilization was not revealed in time");
+            reveal_guard += 1;
+            if game.public.players[0].supply.grain == 0
+                && game.legal_spaces().contains(&Space::GrainSeeds)
+            {
+                game.apply(Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            } else {
+                let space = e080_filler_space(&game);
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            e080_to_player_0_turn(&mut game);
+        }
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        assert!(game.public.players[0].supply.grain >= 1);
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        assert!(game
+            .detail_hints(Space::GrainUtilization)
+            .sow_stone_fields
+            .is_empty());
+        let before_no_stone = game.public.clone();
+        assert!(game
+            .apply(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![
+                        Plant::stone(card_field_sow_cell(0, 0)).expect("stone planting"),
+                    ],
+                    bake: 0,
+                },
+            })
+            .is_err());
+        assert_eq!(game.public, before_no_stone);
+
+        // Acquire real vegetable (Stage 3) and real stone (Stage 2/4) so
+        // player 0 simultaneously holds grain, vegetable, stone, an empty
+        // farmyard field, and empty E080 slots.
+        let quarries = [Space::WesternQuarry, Space::EasternQuarry];
+        let mut guard = 0;
+        while game.public.active_player != 0
+            || game.public.players[0].supply.grain == 0
+            || game.public.players[0].supply.vegetable == 0
+            || game.public.players[0].supply.stone == 0
+        {
+            assert!(
+                guard < 200,
+                "did not acquire grain, vegetable, and stone in time"
+            );
+            guard += 1;
+            if game.public.active_player != 0 {
+                e080_to_player_0_turn(&mut game);
+                continue;
+            }
+            if game.public.players[0].supply.grain == 0
+                && game.legal_spaces().contains(&Space::GrainSeeds)
+            {
+                game.apply(Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                })
+                .unwrap();
+                continue;
+            }
+            if game.public.players[0].supply.vegetable == 0
+                && game.legal_spaces().contains(&Space::VegetableSeeds)
+            {
+                game.apply(Action {
+                    space: Space::VegetableSeeds,
+                    detail: Detail::None,
+                })
+                .unwrap();
+                continue;
+            }
+            if game.public.players[0].supply.stone == 0 {
+                if let Some(quarry) = quarries.iter().find(|quarry| {
+                    game.public
+                        .accumulations
+                        .get(quarry)
+                        .copied()
+                        .unwrap_or(0)
+                        >= 1
+                        && game.legal_spaces().contains(quarry)
+                }) {
+                    game.apply(Action {
+                        space: *quarry,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                    continue;
+                }
+            }
+            let space = e080_filler_space(&game);
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        e080_to_player_0_turn(&mut game);
+        if !game.legal_spaces().contains(&Space::GrainUtilization) {
+            e080_complete_round(&mut game);
+            e080_to_player_0_turn(&mut game);
+        }
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        let expected_cells = vec![
+            card_field_sow_cell(0, 0),
+            card_field_sow_cell(0, 1),
+            card_field_sow_cell(0, 2),
+        ];
+        assert_eq!(
+            game.detail_hints(Space::GrainUtilization).sow_stone_fields,
+            expected_cells
+        );
+        assert_eq!(
+            game.detail_hints(Space::Cultivation).sow_stone_fields,
+            expected_cells
+        );
+
+        let before = game.public.clone();
+        let before_supply = before.players[0].supply.clone();
+        assert!(before_supply.grain >= 1);
+        assert!(before_supply.vegetable >= 1);
+        assert!(before_supply.stone >= 1);
+
+        // Positive control: the exact same player state can sow BOTH grain
+        // and vegetable onto the normal farmyard field.
+        let mut with_grain = game.clone();
+        with_grain
+            .apply(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: field_cell,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            })
+            .unwrap();
+        assert_eq!(
+            with_grain.public.players[0].supply.grain,
+            before_supply.grain - 1
+        );
+        assert_eq!(
+            with_grain.public.players[0].farm[field_cell].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3,
+            }
+        );
+
+        let mut with_veg = game.clone();
+        with_veg
+            .apply(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: field_cell,
+                        crop: Crop::Vegetable,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            })
+            .unwrap();
+        assert_eq!(
+            with_veg.public.players[0].supply.vegetable,
+            before_supply.vegetable - 1
+        );
+        assert_eq!(
+            with_veg.public.players[0].farm[field_cell].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 2,
+            }
+        );
+
+        // Mixed sow: sowing grain on the normal field and stone on E080
+        // in one action keeps field counts separate and never inflates
+        // crop counts with stone.
+        let mut mixed = game.clone();
+        mixed
+            .apply(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![
+                        Plant {
+                            cell: field_cell,
+                            crop: Crop::Grain,
+                            extra: false,
+                        },
+                        Plant::stone(card_field_sow_cell(0, 0)).expect("stone planting"),
+                    ],
+                    bake: 0,
+                },
+            })
+            .unwrap();
+        let mixed_owner = &mixed.public.players[0];
+        assert_eq!(mixed_owner.farm_fields(), 1);
+        assert_eq!(mixed_owner.fields(), 2);
+        assert_eq!(mixed_owner.supply.grain, before_supply.grain - 1);
+        assert_eq!(mixed_owner.supply.stone, before_supply.stone - 1);
+        assert_eq!(mixed_owner.total_crop(Crop::Grain), before_supply.grain + 2);
+        assert_eq!(
+            mixed_owner.total_crop(Crop::Vegetable),
+            before_supply.vegetable
+        );
+        assert_eq!(
+            mixed_owner.card_fields[0].slots[0].map(|slot| (slot.crop, slot.remaining)),
+            Some((CardFieldCrop::Stone, 2))
+        );
+        e080_replay_matches(&setup, &mixed);
+
+        // Negative control: from the exact same legal state, grain and
+        // vegetable plantings on E080 are rejected and mutate nothing.
+        for crop in [Crop::Grain, Crop::Vegetable] {
+            let illegal = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: card_field_sow_cell(0, 0),
+                        crop,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            };
+            assert!(
+                game.apply(illegal).is_err(),
+                "{crop:?} on the stone card field must be rejected"
+            );
+            assert_eq!(game.public, before);
+        }
+
+        // External JSON decoding rejects the reserved internal stone slot
+        // tagged as a vegetable, while internal `engine::sow` rejects a
+        // mismatched carrier crop (non-vegetable) on the stone slot.
+        // (`Plant { cell: stone_raw, crop: Crop::Vegetable, extra: false }`
+        // itself is the internal representation of `Plant::stone`.)
+        let stone_raw = card_field_sow_cell(0, 0) + 4;
+        assert!(serde_json::from_value::<Plant>(serde_json::json!({
+            "cell": stone_raw,
+            "crop": "vegetable"
+        }))
+        .is_err());
+        assert!(game
+            .apply(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: stone_raw,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            })
+            .is_err());
+        assert_eq!(game.public, before);
     }
 
     // ---------------- play registration ----------------
@@ -263,7 +926,6 @@ mod tests {
     fn e080_play_registers_one_stone_card_field_with_three_slots() {
         use crate::card_field::{CardFieldCrop, SowHarvestLike};
         use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
-        use crate::cards::CardSet;
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
@@ -421,10 +1083,44 @@ mod tests {
         assert_eq!(p.supply.stone, 1);
     }
 
+    #[test]
+    fn e080_c071_sow_options_include_stone_while_d115_excludes_it() {
+        use crate::card_field::CardFieldSpec;
+        use crate::engine::{card_field_sow_cell, Plant};
+        use crate::model::Player;
+
+        let mut p = Player::new(0, 0);
+        crate::card_field::register_card_field(
+            &mut p,
+            CardFieldSpec::stone_like_vegetable("E080", 1, 3),
+        )
+        .unwrap();
+        assert!(!crate::cards::per_card_generated::c071::sow_options(&p)
+            .iter()
+            .any(Plant::is_stone));
+        assert!(!crate::cards::per_card_generated::d115::sow_options(&p)
+            .iter()
+            .any(Plant::is_stone));
+
+        p.supply.stone = 1;
+        let c071_stone: Vec<Plant> = crate::cards::per_card_generated::c071::sow_options(&p)
+            .into_iter()
+            .filter(Plant::is_stone)
+            .collect();
+        assert_eq!(
+            c071_stone,
+            (0..3)
+                .map(|slot| Plant::stone(card_field_sow_cell(0, slot)).unwrap())
+                .collect::<Vec<_>>()
+        );
+        assert!(!crate::cards::per_card_generated::d115::sow_options(&p)
+            .iter()
+            .any(Plant::is_stone));
+    }
+
     // ---------------- harvest (contract: E080-harvest-stone) ----------------
 
     fn e080_game() -> crate::model::Game {
-        use crate::cards::CardSet;
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
@@ -492,7 +1188,12 @@ mod tests {
         game.harvest_fields().unwrap();
         let p = &game.public.players[0];
         assert_eq!(p.supply.stone, 1, "one stone harvested, one remains");
-        assert_eq!(p.card_fields[0].slots[0].expect("stone remains").remaining, 1);
+        assert_eq!(
+            p.card_fields[0].slots[0]
+                .expect("stone remains")
+                .remaining,
+            1
+        );
 
         game.harvest_fields().unwrap();
         let p = &game.public.players[0];

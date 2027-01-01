@@ -49,6 +49,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -95,19 +96,41 @@ def test_names(code: str) -> list[str]:
     return TEST_ITEM.findall(code)
 
 
-def _repository_definition_ids() -> set[str]:
+def _content_digest(file_texts: dict[str, str]) -> str:
+    digest = hashlib.sha256()
+    for name in sorted(file_texts):
+        digest.update(name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(file_texts[name].encode("utf-8"))
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+_DEFINITION_ID_CACHE: dict[str, frozenset[str]] = {}
+_SCAN_CACHE: dict[tuple[str, str], tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]] = {}
+
+
+def _repository_definition_ids(src_digest: str) -> frozenset[str]:
     """Card ids that ``card_impl_diff`` parses as actual ``CardDefinition`` values.
 
     A literal id in an ops or helper file is not a card definition; only the
-    parsed definitions count as definition evidence.
+    parsed definitions count as definition evidence. The result depends only on
+    the ``src`` texts, so it is memoized by their content digest; a changed
+    source tree misses the cache and is re-parsed.
     """
+    cached = _DEFINITION_ID_CACHE.get(src_digest)
+    if cached is not None:
+        return cached
     root = str(ROOT)
     if root not in sys.path:
         sys.path.insert(0, root)
     from scripts.card_impl_diff import collect_sources, index_cards
 
     definitions, _registry = index_cards(collect_sources())
-    return {definition["card_id"] for definition in definitions}
+    ids = frozenset(definition["card_id"] for definition in definitions)
+    _DEFINITION_ID_CACHE.clear()
+    _DEFINITION_ID_CACHE[src_digest] = ids
+    return ids
 
 
 class SourceIndex:
@@ -133,35 +156,73 @@ class SourceIndex:
             text = path.read_text(encoding="utf-8")
             file_texts[scan_key] = text
             rel_keys[scan_key] = relative
-        test_only = _analyze_module().find_out_of_line_cfg_test_paths(file_texts)
-        allowed: set[str] | None = None
-        if src.resolve() == SRC.resolve():
-            allowed = _repository_definition_ids()
-        for scan_key, text in file_texts.items():
-            relative = rel_keys[scan_key]
-            if scan_key not in test_only:
-                for card_id in sorted(set(CARD_ID_LITERAL.findall(production_code(text)))):
-                    if allowed is None or card_id in allowed:
-                        self.defined[card_id].append(relative)
-            for name in test_names(text):
-                match = OWNING_TEST.match(name)
-                if match:
-                    self.tested[match.group(1).upper()].append(f"{relative}::{name}")
+        digest = _content_digest(file_texts)
+        cache_key = (src.resolve().as_posix(), digest)
+        cached = _SCAN_CACHE.get(cache_key)
+        if cached is None:
+            test_only = _analyze_module().find_out_of_line_cfg_test_paths(file_texts)
+            allowed: frozenset[str] | None = None
+            if src.resolve() == SRC.resolve():
+                allowed = _repository_definition_ids(digest)
+            defined: defaultdict[str, list[str]] = defaultdict(list)
+            tested: defaultdict[str, list[str]] = defaultdict(list)
+            for scan_key, text in file_texts.items():
+                relative = rel_keys[scan_key]
+                if scan_key not in test_only:
+                    for card_id in sorted(set(CARD_ID_LITERAL.findall(production_code(text)))):
+                        if allowed is None or card_id in allowed:
+                            defined[card_id].append(relative)
+                for name in test_names(text):
+                    match = OWNING_TEST.match(name)
+                    if match:
+                        tested[match.group(1).upper()].append(f"{relative}::{name}")
+            cached = (
+                {card_id: tuple(sites) for card_id, sites in defined.items()},
+                {card_id: tuple(names) for card_id, names in tested.items()},
+            )
+            if len(_SCAN_CACHE) >= 8:
+                _SCAN_CACHE.clear()
+            _SCAN_CACHE[cache_key] = cached
+        for card_id, sites in cached[0].items():
+            self.defined[card_id].extend(sites)
+        for card_id, names in cached[1].items():
+            self.tested[card_id].extend(names)
 
     def _scan_integration(self, integration: Path) -> None:
         # tests/card_scenarios/ のシナリオテストも所有テストとして数える。
-        for path in sorted(integration.rglob("*.rs")) if integration.is_dir() else []:
+        if not integration.is_dir():
+            return
+        file_texts: dict[str, str] = {}
+        rel_keys: dict[str, str] = {}
+        for path in sorted(integration.rglob("*.rs")):
             try:
                 relative = path.relative_to(ROOT).as_posix()
             except ValueError:
                 relative = path.relative_to(integration.parent).as_posix()
-            for name in test_names(path.read_text(encoding="utf-8")):
-                match = OWNING_TEST.match(name)
+            file_texts[path.relative_to(integration).as_posix()] = path.read_text(
+                encoding="utf-8"
+            )
+            rel_keys[path.relative_to(integration).as_posix()] = relative
+        digest = _content_digest(file_texts)
+        cache_key = (integration.resolve().as_posix(), digest)
+        cached = _SCAN_CACHE.get(cache_key)
+        if cached is None:
+            tested: defaultdict[str, list[str]] = defaultdict(list)
+            for scan_key, text in file_texts.items():
+                relative = rel_keys[scan_key]
+                for name in test_names(text):
+                    match = OWNING_TEST.match(name)
+                    if match:
+                        tested[match.group(1).upper()].append(f"{relative}::{name}")
+                match = OWNING_FILE.match(Path(scan_key).stem)
                 if match:
-                    self.tested[match.group(1).upper()].append(f"{relative}::{name}")
-            match = OWNING_FILE.match(path.stem)
-            if match:
-                self.tested[match.group(1).upper()].append(f"{relative}::<file>")
+                    tested[match.group(1).upper()].append(f"{relative}::<file>")
+            cached = ({}, {card_id: tuple(names) for card_id, names in tested.items()})
+            if len(_SCAN_CACHE) >= 8:
+                _SCAN_CACHE.clear()
+            _SCAN_CACHE[cache_key] = cached
+        for card_id, names in cached[1].items():
+            self.tested[card_id].extend(names)
 
 
 # --- records ----------------------------------------------------------------

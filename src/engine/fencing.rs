@@ -661,8 +661,11 @@ fn build_pastures_inner(
                     if animal.is_some() && animal != Some(species) {
                         return Err("stable animal species conflict".into());
                     }
+                    // An unfenced stable may hold several animals of one
+                    // species (E012 / C089); fencing takes all of them into the
+                    // new pasture, not just the first.
                     animal = Some(species);
-                    quantity += 1;
+                    quantity += 1 + p.farm[i].stable_extra;
                 }
             }
         }
@@ -676,7 +679,12 @@ fn build_pastures_inner(
     for pasture in &updated {
         for &i in &pasture.cells {
             p.farm[i].tile = Tile::Pasture { id: pasture.id };
+            // The stable keeps standing inside the new pasture, but its animals
+            // now count against the pasture, so both the species and the extra
+            // head count must be cleared (`stable_extra` without a species is an
+            // invalid layout).
             p.farm[i].stable_animal = None;
+            p.farm[i].stable_extra = 0;
         }
     }
     p.pastures = unchanged.into_iter().chain(updated).collect();

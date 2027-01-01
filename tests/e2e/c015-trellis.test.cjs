@@ -1,12 +1,16 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {gunzipSync} = require("node:zlib");
+const {connectBrowser} = require("./support/browser.cjs");
+
+// Checked-in saves keep the browser gate free of a Rust test-profile build.
+// Regenerate with AGRICOLA_C015_FIXTURE_DIR=<dir> cargo test --lib c015_write_browser_fixtures
+// and pack normal.json/final.json into this fixture.
+const fixtures = JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures/c015-web-saves.json.gz"))));
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -22,9 +26,9 @@ async function postFrom(page, route, action) {
   return view;
 }
 
-function load(page, fixture) {
+function load(page, saveText) {
   return postFrom(page, "/api/load", () => page.locator("#loadGame").setInputFiles({
-    name: "c015.json", mimeType: "application/json", buffer: fs.readFileSync(fixture),
+    name: "c015.json", mimeType: "application/json", buffer: Buffer.from(saveText),
   }));
 }
 
@@ -45,11 +49,7 @@ async function play(page, amount) {
   return postFrom(page,"/api/play",()=>page.locator("#confirm").click());
 }
 test("C015: build and select the new pasture in Chromium", async t => {
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"agricola-c015-e2e-"));
-  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
-  execFileSync("cargo",["test","c015"],{cwd:path.resolve(__dirname,"../.."),
-    env:{...process.env,AGRICOLA_C015_FIXTURE_DIR:dir},stdio:"inherit",timeout:240000});
-  const browser=await chromium.launch({...(chrome?{executablePath:chrome}:{channel:"chrome"}),headless:true});
+  const browser=await connectBrowser();
   t.after(()=>browser.close());
   for(const final of [false,true]) {
     await t.test(final?"final worker":"ordinary worker",async()=>{
@@ -57,7 +57,7 @@ test("C015: build and select the new pasture in Chromium", async t => {
       try {
         await page.goto(base);
         await page.waitForFunction(() => state !== null && !busy);
-        const initial=await load(page,path.join(dir,final?"final.json":"normal.json"));
+        const initial=await load(page,fixtures[final?"final":"normal"]);
         const wood=initial.public.players[0].supply.wood;
         const amount=initial.public.animal_accumulations.pig_market;
         const offer=await play(page,amount);
