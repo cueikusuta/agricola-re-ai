@@ -343,7 +343,9 @@ fn c153_web_after_a037_and_c146_normal_and_final_worker() {
                         .ok()?
                         {
                             crate::engine::RecordedAction::PendingResolution {
-                                player, resolution, ..
+                                player,
+                                resolution,
+                                ..
                             } => match resolution {
                                 PendingResolution::RenovationExchange { .. } => {
                                     Some((player, "A037"))
@@ -378,7 +380,9 @@ fn c153_free_renovation_ready() -> (Game, FreeAction) {
 
     let mut cards = card_set_for_game(4, true);
     assert!(cards.definition("C153").is_none());
-    cards.definitions.push(crate::cards::card_definition("C153").unwrap());
+    cards
+        .definitions
+        .push(crate::cards::card_definition("C153").unwrap());
     let extra_minor = "A037";
 
     let ids = ["D081", "B016", "E013", "D111", extra_minor];
@@ -529,7 +533,6 @@ fn c153_free_renovation_ready() -> (Game, FreeAction) {
     (game, free)
 }
 
-
 #[test]
 fn c153_free_renovation_after_a037_and_stable_decline_replays() {
     use crate::model::House;
@@ -559,9 +562,7 @@ fn c153_free_renovation_after_a037_and_stable_decline_replays() {
             PendingKind::RenovationExchange { .. }
         ));
         let step = trial
-            .resolve_pending_and_resume(PendingResolution::RenovationExchange {
-                confirmed: true,
-            })
+            .resolve_pending_and_resume(PendingResolution::RenovationExchange { confirmed: true })
             .unwrap();
         assert!(matches!(step, Transition::Paused(_)));
         let stable = trial.pending().unwrap();
@@ -569,7 +570,9 @@ fn c153_free_renovation_after_a037_and_stable_decline_replays() {
             &stable.kind,
             PendingKind::AfterRenovationBuildStable { .. }
         ));
-        let decline = stable.headless_default_resolution().expect("stable decline");
+        let decline = stable
+            .headless_default_resolution()
+            .expect("stable decline");
         let step = trial.resolve_pending_and_resume(decline).unwrap();
         assert!(matches!(step, Transition::Paused(_)));
         let offer = trial.pending().unwrap();
