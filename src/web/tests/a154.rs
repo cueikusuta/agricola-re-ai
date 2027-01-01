@@ -107,6 +107,21 @@ const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::GrainSeeds,
 ];
 
+/// Spaces a filler must never take: they either trip an interrupt card already
+/// played in these scenarios (A154 on Fishing/TravelingPlayers, A159 on
+/// Fishing/Reed Bank), need a non-empty `Detail` to resolve, or are reserved for
+/// another seat by the driving loop. The final-worker assertions also depend on
+/// the first three staying open.
+const FILLER_DENY: &[Space] = &[
+    Space::Fishing,
+    Space::TravelingPlayers,
+    Space::ReedBank,
+    Space::DayLaborer,
+    Space::MeetingPlace,
+    Space::Lessons,
+    Space::ExtraLessons,
+];
+
 /// Plays one filler placement for the active seat from `spaces`, the first
 /// listed legal space whose plain apply commits without opening any
 /// decision. Callers pass only spaces that trigger none of the played
@@ -121,6 +136,27 @@ fn fill_one_from(game: &mut Game, spaces: &[Space]) {
         if trial
             .apply(Action {
                 space: *space,
+                detail: Detail::None,
+            })
+            .is_ok()
+            && trial.pending().is_none()
+        {
+            *game = trial;
+            return;
+        }
+    }
+    // The preferred safe list is finite: a space can be occupied this round,
+    // illegal for this seat, or open a pending decision. Rather than starving
+    // the last seat of the round, fall back to any other legal space that still
+    // commits with `Detail::None` and leaves no pending behind.
+    for space in game.legal_spaces() {
+        if spaces.contains(&space) || FILLER_DENY.contains(&space) {
+            continue;
+        }
+        let mut trial = game.clone();
+        if trial
+            .apply(Action {
+                space,
                 detail: Detail::None,
             })
             .is_ok()
