@@ -1200,3 +1200,29 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - 計測: 最新 main のフル web-e2e dispatch 2 run（[53173962901](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53173962901) main `c65f4afe0`、1,289.0s / 787 ファイル、[53180872780](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53180872780) main `3d6cb80b4`、1,448.3s / 790 ファイル、いずれも success・4 shard）の worker ログから `node scripts/update-e2e-durations.cjs --run 53180872780 --run 53173962901 --fill-missing` でファイル別中央値を再生成。790 ファイル、合計 1,376.3s、中央値 786ms（旧テーブル 790 ファイル・1,504.8s・中央値 950ms）。新規ファイル `c064-corn-schnapps-distillery` は両 run のログに計測値がなかったため中央値で補完した。
 - モデル（4 shard × 4 worker、Full Game 20s を shard 4、`scripts/e2e-schedule.cjs`）: 最長列 **99.3s**（shard 3 の worker 列）→ **91.1s**（shard 3 の worker 列、−8.2%）。shard 別テスト合計 396.6/396.6/396.8/316.8s → 364.0/364.2/364.1/284.0s、worker 最大負荷 99.2/99.3/99.3/79.3s → 91.1/91.1/91.1/71.1s、Full Game shard の列は 99.3s → 91.1s（71.1s + Full Game 20s）で最長列と並ぶ。4 shard × 4 worker の構成はそのまま維持する。
 - 教訓: 2 run 中央値でも LPT 割り当ては worker 間を 0.2s 以内に揃えられる。run 合計はランナー速度差で ±12%（1,289s / 1,448s）変動するため、テーブル更新の評価は絶対値ではなくモデル上の最長列で行う。
+
+### 2027-01-02: #4761 後の最遅 E2E 10 ファイルとテスト側の次レバー
+
+`scripts/e2e-durations.json`（#4786、main 2 dispatch の中央値）の上位 10 ファイルと、既存の計測からの内訳推定。内訳の「API 応答待ち」は `/api/load`・`/api/save` など HTTP 往復の包含時間（サーバー処理を含む）で、「ブラウザ操作」は DOM クリック・ページ遷移・`evaluate`・待機の時間。
+
+| 順位 | ファイル | 表の値 | API 応答待ち（主に load / save） | ブラウザ操作・その他 | 根拠 |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 1 | b145-brushwood-collector | 45.8s | 約 27s（load 34 回・save 66 回） | 約 18s | #4736 probe（load −46ms/回で補正） |
+| 2 | e018-seed-almanac | 35.8s | 約 20s（load 32 回・save 54 回） | 約 16s | #4736 probe（同上） |
+| 3 | c098-cube-cutter | 20.0s | 約 9s（load 20 回・save 24 回） | 約 11s | #4736 probe（同上） |
+| 4 | a016-fence-payment | 18.4s | 約 13s（load 17 回・save 38 回） | 約 5s | #4736 probe（同上） |
+| 5 | web-view-missing-batch | 15.4s | 約 2s（`/api/new` の deal 探索） | 約 13s のうち **12.4s は B041 の todo テストが応答の来ない `/api/play` を既定 12s 待っているだけ** | run 53180872780 の subtest ログ |
+| 6 | d002-dwelling-plan | 14.2s | 約 7s | 約 7s | 7 subtest × (load 1〜2 回 + save 2〜3 回 + UI 操作) のコード読解 |
+| 7 | a139-hollow-warden | 12.6s | 約 5.5s | 約 7s | 6 subtest の同型（load 1〜2 回 + save 2〜3 回 + 決済 UI） |
+| 8 | draft.test | 12.1s | 約 1〜2s（`/api/draft/*` のみ） | 約 10s（うち `page.goto` 6 回 ≈ 3.6s） | コード読解 + subtest ログ |
+| 9 | d032-external-verification | 11.3s | 約 6s（4 ケースで計 ~150 回の play/harvest、save/load 各 2〜3 回） | 約 5s | コード読解 + subtest ログ |
+| 10 | save-restore | 11.2s | 約 3s（load 3 回 + save 数回 + サーバー再起動 2 回） | 約 8s（全 14 ラウンドの DOM 操作） | コード読解 |
+
+上位 4 ファイルは #4761 で `/api/load` のサーバー処理が −44%（約 46ms/回）になった後も、残りの時間の大半は「1 subtest = 1 回の初期化 load + 操作 + 保存/再読込の正準検証」という構造そのもの（保存・再読込の検証は省略できない）で、テスト側の余剰は少ない。一方、5 位以降はテスト側の余剰が目立つ。
+
+テスト側の次レバー（候補）:
+
+1. **B041 の todo 待機を打ち切る（実装済み）**: `web-view-missing-batch` の B041 は既知の todo 不具合（Web が `/api/play` を送らない）を 12 秒待って失敗する。応答待ちのタイムアウトだけを 2 秒に短縮し、失敗理由・アサーションは不変。選択 E2E run [53215415381](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53215415381) で B041 12,441ms → 2,155ms、ファイル 15,407ms → 6,578ms（`scripts/e2e-durations.json` も更新）。
+2. **draft.test のページ再利用と DOM 往復のバッチ化**: 6 シナリオが毎回 `page.goto`（合計約 3.6s）しており、`#draftReset` と 1 回の `goto` に置き換えられる。あわせて `playToCompletion` のピック操作（1 ラウンド 5〜7 往復）を 1 回の `evaluate` にまとめると（バッチ 9 と同型）、2〜4 秒の削減見込み。
+3. **save-restore の `chooseAction` バッチ化**: 14 ラウンドを DOM 経由で再生する `chooseAction` はページ送りと `allTextContents` で 1 手あたり数往復しており、1 回の `evaluate` にまとめると（バッチ 9 の `openSpace` と同型）ブラウザ操作 8 秒のうち 3 割前後の削減見込み。検証内容は不変。
+
