@@ -82,6 +82,12 @@ class WebE2eArenaOrderingContract(unittest.TestCase):
         self.assertIn("arena draft PR runs its browser gate after ready_for_review", self.workflow)
         self.assertIn("arena PR does not touch web-e2e paths", self.workflow)
 
+    def test_build_server_skips_arena_pull_request_runs(self):
+        self.assertIn(
+            "if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) }}",
+            self.workflow,
+        )
+
     def test_concurrency_groups_workflow_run_by_pr_number(self):
         self.assertIn(
             "group: web-e2e-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.ref }}",

@@ -160,7 +160,7 @@ jobs:
     # the selector instead of after it: waiting for select added the selector's
     # own 19-24s plus the queue wait for the build runner to every run
     # (measured 22-100s of critical path). Only the shard job waits for both.
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+    if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) }}
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
