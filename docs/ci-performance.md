@@ -741,6 +741,7 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 - `select` は 19s → 6s（−13s）。`build-server` のビルドステップは 68s → 52〜57s（−11〜16s）。合わせて critical path の直列区間が約 24〜29s 短くなり、1 run あたり約 0.5 ランナー分の削減。
 - 参考: 同じ時間帯の release ビルド（`capy/e2e-release-server`、run [53054449775](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53054449775)）は 161s で、debug ビルドの 2.4 倍。debuginfo を落とした debug ビルドは release より大幅に速い。
 - 残る直列区間は `select`（6s）→ `build-server`（75s、うちビルド 52〜57s）。`build-server` が `select` を待つ待ち時間とランナー待ち（実測 0〜41s）は残る。`select` と `build-server` を1ジョブに統合する案は job 構成の変更になるため、これらの計測を添えて別途承認を仰ぐ。
+- 2027-01-01: 統合ではなく `build-server` の `needs: select` を外して並列化し、`browser-ui` が両方を待つ形にした（PR #4678、上節「Browser UI E2E の選択実行の内訳と select・ビルドの並列化」）。
 
 
 ## 2027-01-01: 整形ゲートの `changes` 統合（#4670）
