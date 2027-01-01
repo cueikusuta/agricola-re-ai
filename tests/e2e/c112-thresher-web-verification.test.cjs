@@ -80,11 +80,18 @@ function expectOffer(view, {cancellable}) {
   return view.decision.decision_id;
 }
 
-async function checkSaveReplay(send, view) {
+async function checkSaveReplay(send, page, view) {
   const saved = (await send("/api/save", {})).save_text;
   assert.ok(saved, "/api/save must return a canonical save");
-  const response = await send("/api/load", saved);
-  assert.deepEqual(response.public, view.public, "loaded public state matches");
+  // /api/load requires the save text with an application/json content type.
+  const response = await page.request.post(h.endpoint("/api/load"), {
+    headers: {"content-type": "application/json"},
+    data: saved,
+  });
+  const text = await response.text();
+  assert.ok(response.ok(), `/api/load: ${text}`);
+  const loaded = JSON.parse(text);
+  assert.deepEqual(loaded.public, view.public, "loaded public state matches");
   assert.equal((await send("/api/save", {})).save_text, saved,
     "save -> reload -> event replay is byte-identical");
 }
@@ -190,7 +197,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   assert.deepEqual(h.player(view).farm[1].tile.Field, {crop: null, remaining: 0},
     "the declined plow still plows cell 1");
   assert.equal(view.public.round, 2);
-  await checkSaveReplay(send, view);
+  await checkSaveReplay(send, page, view);
 
   // Grain Utilization: with 0 grain and 1 food, buying the grain must happen
   // BEFORE the same action's sow consumes it.
@@ -216,7 +223,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
     "the purchased grain was sown on cell 1");
   assert.equal(view.public.workers_placed[0], 1);
   assert.equal(view.public.round, 2);
-  await checkSaveReplay(send, view);
+  await checkSaveReplay(send, page, view);
 
   // Second purchase spends the last food; the bought grain persists into the
   // next round because no harvest intervenes.
@@ -228,14 +235,14 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   assert.equal(h.player(view).supply.grain, 1);
   assert.deepEqual(h.player(view).farm[2].tile.Field, {crop: null, remaining: 0});
   assert.equal(view.public.round, 3);
-  await checkSaveReplay(send, view);
+  await checkSaveReplay(send, page, view);
 
   view = (await uiPlayChecked(page, "farmland",
     p => p.locator("#cell").fill("3"))).view;
   assert.equal(view.decision, null, "food 0 never offers the purchase");
   assert.equal(h.player(view).supply.food, 0);
   assert.equal(h.player(view).supply.grain, 1);
-  await checkSaveReplay(send, view);
+  await checkSaveReplay(send, page, view);
 
   // A similar grain-related space (Grain Seeds) is outside the printed three.
   // The CPU may have taken it on an intervening turn; the Rust Session test
@@ -308,7 +315,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   assert.ok(declinedView.harvest, "harvest still follows after declining");
   view = await h.resolveHarvest(send, declinedView);
   assert.equal(view.public.round, roundBefore + 1);
-  await checkSaveReplay(send, view);
+  await checkSaveReplay(send, page, view);
 
   assert.deepEqual(errors, [], "no browser page errors");
 });
