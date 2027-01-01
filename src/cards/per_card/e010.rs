@@ -681,36 +681,35 @@ mod tests {
                     } else {
                         SeatPolicies {seats:[&eval,&random]}
                     };
-                    let mut obs_cache = None;
                     for _ in 0..320 {
                         if game.public.finished {
                             break;
                         }
                         let actor = game.public.active_player;
-                        let obs = game.observation_cached(actor, &mut obs_cache).unwrap();
+                        let obs = game.observation(actor).unwrap();
                         let legal = game.legal_spaces();
                         let mut rng = ChaCha8Rng::seed_from_u64(
                             game.log.action_seed
                                 ^ (game.log.events.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
                         );
-                        let decision = resolve_decision(
+                        let action = match resolve_decision(
                             &obs, &legal, &seats, &details, &mut rng, None,
-                        );
-                        game.recycle_observation_definitions(obs, &mut obs_cache);
-                        let action = match decision {
+                        ) {
                             Ok((action, _)) => action,
                             Err(error) => {
                                 failures.push(format!("{label} seed={seed} swapped={swapped} R{} seat={actor}: {error}", game.public.round));
                                 break;
                             }
                         };
-                        let round = game.public.round;
-                        let played = game.public.players.iter().map(|p| p.played_cards.clone()).collect::<Vec<_>>();
-                        let hand = game.cards.hands[actor].clone();
+                        let trace = format!("{label} seed={seed} swapped={swapped} R{} seat={actor} action={action:?} initial_hands={initial_hands:?} played={:?} hand={:?}",
+                            game.public.round,
+                            game.public.players.iter().map(|p| &p.played_cards).collect::<Vec<_>>(),
+                            game.cards.hands[actor]
+                        );
                         if let Err(error) = apply_policy_action(
-                            &mut game, action.clone(), &crate::harvest::SimpleHarvestDetails,
+                            &mut game, action, &crate::harvest::SimpleHarvestDetails,
                         ) {
-                            failures.push(format!("{label} seed={seed} swapped={swapped} R{round} seat={actor} action={action:?} initial_hands={initial_hands:?} played={played:?} hand={hand:?}: {error}"));
+                            failures.push(format!("{trace}: {error}"));
                             break;
                         }
                     }
