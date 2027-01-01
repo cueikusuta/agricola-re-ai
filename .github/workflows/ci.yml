@@ -327,6 +327,12 @@ jobs:
     needs: [changes]
     if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
+    env:
+      # Parallelize the rustc frontend (expansion, type check, borrow check,
+      # crate metadata) across the 4 vCPUs. Paired same-runner measurement of
+      # the ci-test lib compile: 150s -> 127s and 136s -> 129s with threads=4.
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: "-Z threads=4"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # Replace GNU ld with mold to dramatically cut link time across test binaries.
@@ -338,7 +344,7 @@ jobs:
       # match yet leaves `target/ci-test` empty and every dependency rebuilds.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v3
+          shared-key: ci-test-deps-v4
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -395,6 +401,12 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split') }}
     runs-on: ubuntu-24.04
+    env:
+      # Parallelize the rustc frontend (expansion, type check, borrow check,
+      # crate metadata) across the 4 vCPUs. Paired same-runner measurement of
+      # the ci-test lib compile: 150s -> 127s and 136s -> 129s with threads=4.
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: "-Z threads=4"
     strategy:
       fail-fast: false
       matrix:
@@ -408,7 +420,7 @@ jobs:
       # without uploading 245 MB of workspace crates per PR.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-fast-deps-v2
+          shared-key: ci-test-fast-deps-v3
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -450,6 +462,12 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
+    env:
+      # Parallelize the rustc frontend (expansion, type check, borrow check,
+      # crate metadata) across the 4 vCPUs. Paired same-runner measurement of
+      # the ci-test lib compile: 150s -> 127s and 136s -> 129s with threads=4.
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: "-Z threads=4"
     strategy:
       # Cancel the sibling shard as soon as one shard fails: the run is red
       # anyway and the sibling's remaining minutes are waste (measured 12.5
@@ -463,7 +481,7 @@ jobs:
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v3
+          shared-key: ci-test-deps-v4
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -526,13 +544,19 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # Parallelize the rustc frontend (expansion, type check, borrow check,
+      # crate metadata) across the 4 vCPUs. Paired same-runner measurement of
+      # the ci-test lib compile: 150s -> 127s and 136s -> 129s with threads=4.
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: "-Z threads=4"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Setup mold linker
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-fast-deps-v2
+          shared-key: ci-test-fast-deps-v3
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'

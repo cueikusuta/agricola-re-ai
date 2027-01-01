@@ -942,3 +942,34 @@ Full Game（`tests/e2e/full-game.cjs`）のブラウザ自動化は 1 操作ご�
 - 実行時間: 変更前の比較 run [53081861174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53081861174)（split3）は run 壁 232s、unit archive ビルド 99s、unit shard 82s / 74s。検証 run は run 壁 239s、unit archive ビルド 103s、unit shard 92s / 91s、cleanup 3s で、差はランナー変動の範囲。e2e の build-server は 68s、shard は 114〜151s で、受け渡し先のキー変更による時間差は見られない。
 - 削除の権限: `gh api -X DELETE .../actions/caches?key=<key>` はキー完全一致で消え、既存 stale 46 件の削除でも到達を確認した（46/46 成功）。既存分の一括掃除は今回一度だけ実施している。
 - 残る増加: ソースハッシュ付きの `web-e2e-server-src-v1-*` は Rust ソースが変わった PR ごとに 1 件 10 MB 増える（内容アドレスキーで再利用は効く）。必要なら古いハッシュのエントリを同様に間引く余地がある。
+
+## ci-test lib コンパイルの内訳と rustc 並列フロントエンド（2027-01-01）
+
+integration シャードの critical path の大半を占める `lib (ci-test)`（143〜145s）について、rustc の `-Z time-passes` で内訳を取得し、並列フロントエンド `-Z threads=4` を paired 計測した。
+
+内訳（probe run [53085730244](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53085730244)、`passes` variant、rustc 1.100.1、4 vCPU、`ci-test` = opt-level 1 / codegen-units 4 / debug 0、lib 単体の rustc total 93.8s）:
+
+| パス | 時間 | 備考 |
+| --- | ---: | --- |
+| `finish_ongoing_codegen`（バックエンド合計） | 46.2s | 4 CGU 並列。内訳は `LLVM_passes` 24.5s、`LLVM_thinlto` 36.6s、`codegen_crate` 15.4s（重複計上を含む） |
+| `MIR_borrow_checking` | 10.3s | frontend、単一スレッド |
+| `type_check_crate` | 7.5s | frontend、単一スレッド |
+| `generate_crate_metadata` | 7.2s | frontend、単一スレッド |
+| `monomorphization_collector_graph_walk` | 3.1s | |
+| `codegen_to_LLVM_IR` | 4.5s | |
+| `expand_crate` | 1.7s | |
+| `coherence_checking` / `resolve_crate` / lints ほか | 各 0.3〜1.4s | |
+
+- frontend（型検査・借用検査・メタデータ・単相化収集など）は単一スレッドで合計 35〜40s、backend は codegen-units=4 で並列化済み。プロファイル変更（opt-level / codegen-units / incremental / debug）は 2026-12-31 の sweep で測定済みで、残る未測定のレバーは frontend の並列化だった。
+- 変更: `test` / `test-unit` / `test-integration` / `build-unit-archive` の 4 ジョブに job env `RUSTC_BOOTSTRAP: "1"` と `RUSTFLAGS: "-Z threads=4"` を追加した。`-Z threads` は experimental な rustc フラグで、stable rustc では `RUSTC_BOOTSTRAP=1` が必要。コード生成設定・テスト範囲・ジョブ構成は変えていない。
+- 依存キャッシュ: `RUSTFLAGS` が変わると依存 crate のフィンガープリントも変わるため、`ci-test-deps-v3` → `v4`、`ci-test-fast-deps-v2` → `v3` に更新した（immutable キーのままだと既存ブランチが毎回依存を再ビルドするため）。各ブランチの初回 run で依存（約 29 crate、16〜23s）が 1 度だけ再ビルドされる。
+
+paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile ci-test`、run [53086048125](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53086048125)。各値は `RUSTC_BOOTSTRAP` 変更に伴う依存再ビルド約 5.5s を含むため、lib 単体は表の値から 5.5s を引いたもの）:
+
+| ランナー | 順序 | baseline | threads=4 | 差 |
+| --- | --- | ---: | ---: | ---: |
+| A | threads=4 → baseline | 149.5s | 127.0s | −22.5s |
+| B | baseline → threads=4 | 136.3s | 128.8s | −7.5s（threads 側は依存再ビルド 5.5s 込み） |
+
+- 単発（別ランナー、run [53085730244](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53085730244)）では baseline 150.7s、threads=2 145.8s、threads=4 109.1s だったが、ランナー間の速度差が ±30% あるため paired の値（−8〜−23s、概ね −10〜15%）を根拠とする。
+- リスク: `-Z threads` は rustc の experimental 機能で、将来の toolchain 更新で仕様が変わる可能性がある。失敗した場合は該当 4 ジョブの env 2 行を外すだけで元に戻る。テスト実行時間・テスト範囲は変わらない（フロントエンドの並列化のみ）。
