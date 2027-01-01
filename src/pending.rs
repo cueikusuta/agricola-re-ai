@@ -77,7 +77,7 @@ pub enum BeforeWorkStage {
 
 /// Where the post-work chain paused: which dispatcher step, which phase
 /// inside that step, and the effect position to resume strictly after.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PostWorkResume {
     pub step: ChainStep,
     pub phase: TriggerPhase,

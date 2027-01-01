@@ -1533,7 +1533,7 @@ impl Game {
                     crate::pending::ChainStep::AfterWorker,
                     &completion,
                     next_cursor,
-                    tail_eligible,
+                    Some(tail_eligible),
                 );
             }
         }
