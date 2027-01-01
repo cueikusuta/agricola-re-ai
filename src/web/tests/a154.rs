@@ -11,6 +11,12 @@ use crate::cards::{card_definition, card_set_for_game, CardKind};
 use crate::harvest::FeedSource;
 
 fn a154_web_game(owner_seat: usize) -> Game {
+    a154_web_game_with_start(owner_seat, 0)
+}
+
+/// Same controlled supplemental deal with an explicit start player, so a
+/// test can place a chosen seat last within every round.
+fn a154_web_game_with_start(owner_seat: usize, start_player: usize) -> Game {
     let mut set = card_set_for_game(4, true);
     // The pool hold remains in force; only this test deal adds A154.
     assert!(
@@ -42,7 +48,7 @@ fn a154_web_game(owner_seat: usize) -> Game {
         },
         set,
         hands,
-        0,
+        start_player,
     )
     .unwrap()
 }
@@ -83,56 +89,51 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
     panic!("no filler placement for seat {}", game.public.active_player);
 }
 
-/// Plays one filler placement for the active seat, resolving any
-/// CPU-owned pause it opens with headless defaults; spaces that pause for
-/// the human or cannot be defaulted are rejected. Tries spaces outside
-/// `avoid` first, then any space except Meeting Place (which would reorder
-/// the seats).
-fn fill_one_resolving(game: &mut Game, avoid: &[Space]) {
-    for pass in 0..2 {
-        for space in game.legal_spaces() {
-            if space == Space::MeetingPlace {
-                continue;
-            }
-            if pass == 0 && avoid.contains(&space) {
-                continue;
-            }
-            let mut trial = game.clone();
-            let Ok(step) = trial.apply_with_decisions(Action {
-                space,
+/// Filler spaces that trigger none of the played interrupt cards (A154:
+/// Fishing / Traveling Players, A159: Fishing / Reed Bank, A156: Reed Bank /
+/// Quarries / animal markets) and whose plain `Detail::None` apply always
+/// commits: pure accumulation or unconditional plow spaces. Grain Seeds can
+/// trigger only the unplayed E095 Miller. Meeting Place is excluded because
+/// it would reorder the seats, and Day Laborer because the seat-0 branches
+/// reserve it for harvest food.
+const NON_TRIGGER_FILLERS: &[Space] = &[
+    Space::Forest,
+    Space::ClayPit,
+    Space::Hollow,
+    Space::ResourceMarket,
+    Space::Copse,
+    Space::Grove,
+    Space::Farmland,
+    Space::GrainSeeds,
+];
+
+/// Plays one filler placement for the active seat from `spaces`, the first
+/// listed legal space whose plain apply commits without opening any
+/// decision. Callers pass only spaces that trigger none of the played
+/// interrupt cards, so the loop can neither open an unresolvable offer nor
+/// starve behind one.
+fn fill_one_from(game: &mut Game, spaces: &[Space]) {
+    for space in spaces {
+        if !game.legal_spaces().contains(space) {
+            continue;
+        }
+        let mut trial = game.clone();
+        if trial
+            .apply(Action {
+                space: *space,
                 detail: Detail::None,
-            }) else {
-                continue;
-            };
-            if matches!(step, crate::pending::Transition::Completed) && trial.pending().is_none() {
-                *game = trial;
-                return;
-            }
-            let mut settled = true;
-            for _ in 0..64 {
-                match trial.pending().cloned() {
-                    None => break,
-                    Some(p) if p.player != 0 => match p.headless_default_resolution() {
-                        Some(answer)
-                            if trial.resolve_pending_and_resume(answer.clone()).is_ok() => {}
-                        _ => {
-                            settled = false;
-                            break;
-                        }
-                    },
-                    _ => {
-                        settled = false;
-                        break;
-                    }
-                }
-            }
-            if settled && trial.pending().is_none() {
-                *game = trial;
-                return;
-            }
+            })
+            .is_ok()
+            && trial.pending().is_none()
+        {
+            *game = trial;
+            return;
         }
     }
-    panic!("no filler placement for seat {}", game.public.active_player);
+    panic!(
+        "no filler from the safe list for seat {}",
+        game.public.active_player
+    );
 }
 
 /// Round 1: owner gains 1 grain at Grain Seeds; round 2: owner plays A154 at
@@ -616,11 +617,14 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
 #[test]
 fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // Shared-tail P1 (mixed owners) through the real Web Session path:
-    // seat 0 (human) owns A159, seat 2 (CPU) owns A156, seat 1 uses the
-    // Reed Bank. The human's A159 answer must be presented, and the CPU's
-    // following A156 offer must be auto-declined by `advance_cpu_turns`
-    // instead of stranding the session on a decision nobody can answer.
-    let mut game = a154_web_game(0);
+    // seat 0 (human) owns A159, seat 2 (CPU) owns A156, and seat 1's Reed
+    // Bank use is the final worker of round 4 (the round starts from seat 2,
+    // so seat 1 places last). The human's A159 answer must be presented, and
+    // the CPU's following A156 offer must be auto-declined by the staged
+    // sequence instead of stranding the session on a decision nobody can
+    // answer. Rolling the round into the manual harvest keeps every session
+    // step deterministic: no session-CPU placement has to be predicted.
+    let mut game = a154_web_game_with_start(0, 2);
     // Direct installs like the chained-decisions test above (A159/A156
     // are not Lessons-playable in round 1) on the proven seed-154 deal;
     // seat 2 is given the 1 food the Buyer offer requires below.
@@ -628,11 +632,16 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     assert!(game.card_set.definition("A159").is_some());
     game.public.players[0].played_cards = vec!["A159".to_string()];
     game.public.players[2].played_cards = vec!["A156".to_string()];
-    let avoid = [Space::Fishing, Space::TravelingPlayers, Space::ReedBank];
-    for _ in 0..5 {
-        fill_one_resolving(&mut game, &avoid);
+    while !(game.public.round == 4 && game.will_harvest_after_work()) {
+        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
+            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        } else {
+            fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+        }
     }
+    assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 1);
+    assert!(game.will_harvest_after_work());
     game.public.players[0].supply.wood = 1;
     game.public.players[2].supply.food = 1;
     let owner_before = game.public.players[0].supply.clone();
@@ -660,7 +669,6 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
         session.game.pending().is_none(),
         "the CPU A156 offer must be auto-declined, not left pending"
     );
-    assert!(session.pending.is_none());
     let players = &session.game.public.players;
     assert_eq!(players[0].supply.get(Good::Wood), owner_before.wood - 1);
     assert_eq!(
@@ -676,6 +684,11 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
         players[2].supply.get(Good::Reed),
         a156_before.reed,
         "the declined A156 grants no reed"
+    );
+    // The final-worker placement rolls the round into the manual harvest.
+    assert!(
+        matches!(&session.pending, Some(PendingHarvest::Feeding(_))),
+        "manual feeding expected after the final-worker Reed Bank tail"
     );
 }
 
@@ -712,22 +725,7 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
         } else {
-            let space = [
-                Space::Forest,
-                Space::ClayPit,
-                Space::Hollow,
-                Space::ResourceMarket,
-            ]
-            .into_iter()
-            .find(|space| game.legal_spaces().contains(space));
-            let Some(space) = space else {
-                panic!(
-                    "no deterministic filler for seat {}",
-                    game.public.active_player
-                );
-            };
-            let seat = game.public.active_player;
-            a129_use_space(&mut game, seat, space, Detail::None);
+            fill_one_from(&mut game, NON_TRIGGER_FILLERS);
         }
     }
     assert_eq!(game.public.round, 4);
