@@ -80,9 +80,9 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("if: ${{ steps.fmt_gate.outputs.needed == 'true' }}", changes)
         self.assertNotIn("\n  format-check:\n", self.workflow)
         for name in ("test", "test-unit", "benchmark"):
-            self.assertIn("needs: [changes]", self.job_block(name))
+            self.assertIn("needs: [changes, lint]", self.job_block(name))
         integration = self.job_block("test-integration")
-        self.assertIn("needs: [changes, build-integration-lib]", integration)
+        self.assertIn("needs: [changes, build-integration-lib, lint]", integration)
         self.assertIn("needs.changes.result == 'success'", integration)
 
     def test_split3_shares_the_integration_library_build(self):
