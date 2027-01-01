@@ -107,32 +107,116 @@ const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::GrainSeeds,
 ];
 
-/// Plays one filler placement for the active seat from `spaces`, the first
-/// listed legal space whose plain apply commits without opening any
-/// decision. Callers pass only spaces that trigger none of the played
-/// interrupt cards, so the loop can neither open an unresolvable offer nor
-/// starve behind one.
-fn fill_one_from(game: &mut Game, spaces: &[Space]) {
-    for space in spaces {
-        if !game.legal_spaces().contains(space) {
-            continue;
-        }
-        let mut trial = game.clone();
-        if trial
-            .apply(Action {
-                space: *space,
-                detail: Detail::None,
-            })
-            .is_ok()
-            && trial.pending().is_none()
-        {
-            *game = trial;
-            return;
+/// Why a candidate space was rejected by [`fill_one_safe`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FillFailure {
+    NotLegal,
+    ApplyError,
+    OpenedPending,
+}
+
+/// Probes whether `space` can be used as a filler: it must be legal right now,
+/// apply cleanly with `Detail::None`, and commit without opening any pending
+/// decision. Returns the post-apply game on success.
+fn probe_fill(game: &Game, space: Space) -> Result<Game, FillFailure> {
+    if !game.legal_spaces().contains(&space) {
+        return Err(FillFailure::NotLegal);
+    }
+    let mut trial = game.clone();
+    if trial
+        .apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .is_err()
+    {
+        return Err(FillFailure::ApplyError);
+    }
+    if trial.pending().is_some() {
+        return Err(FillFailure::OpenedPending);
+    }
+    Ok(trial)
+}
+
+/// Common filler exclusions plus the trigger spaces of the interrupt cards
+/// actually played in the test.
+///
+/// Day Laborer is reserved for seat 0's branch; Lessons / ExtraLessons /
+/// Meeting Place change the turn or demand a card choice; Fishing /
+/// ReedBank / TravelingPlayers are the final-worker spaces that no filler may
+/// consume. The per-test trigger additions come from the cards the test puts
+/// into `played_cards` (A154: Fishing / TravelingPlayers; A159: Fishing /
+/// ReedBank; A156: ReedBank / both Quarries / SheepMarket / PigMarket).
+///
+/// `FILLER_AVOID` (used by the untouched `fill_one`) and this list intentionally
+/// overlap on `GrainSeeds` but serve different purposes: `FILLER_AVOID` is an
+/// exclusion list for the legacy helper, while this list guards the final
+/// worker spaces and interrupt triggers for `fill_one_safe`.
+fn filler_forbidden(extra: &[Space]) -> Vec<Space> {
+    let mut base = vec![
+        Space::DayLaborer,
+        Space::Lessons,
+        Space::ExtraLessons,
+        Space::MeetingPlace,
+    ];
+    base.extend_from_slice(extra);
+    base
+}
+
+/// Plays one filler placement for the active seat.
+///
+/// Candidate order, both deterministic:
+/// 1. `NON_TRIGGER_FILLERS` minus `forbidden` (the known-good static list).
+/// 2. `game.legal_spaces()` minus `forbidden` and already-tried, in engine
+///    order, so a round that exhausts the static list can still fall back to
+///    any other harmless space.
+///
+/// Only spaces whose plain `Detail::None` apply commits without opening a
+/// decision are accepted, mirroring the previous `fill_one_from`. `forbidden`
+/// holds the final-worker spaces and every space whose trigger is owned by a
+/// played interrupt card, plus the turn-changing / choice spaces and Day
+/// Laborer.
+///
+/// The panic carries the round, active seat, forbidden set and each failure
+/// reason so a future exhaustion is immediately attributable to either an
+/// undersized candidate set or a missed trigger exclusion.
+fn fill_one_safe(game: &mut Game, forbidden: &[Space]) {
+    // Phase 1: known-good static list, minus forbidden.
+    let phase1: Vec<Space> = NON_TRIGGER_FILLERS
+        .iter()
+        .copied()
+        .filter(|s| !forbidden.contains(s))
+        .collect();
+    // Phase 2: engine-legal spaces, minus forbidden and already tried.
+    let phase2: Vec<Space> = game
+        .legal_spaces()
+        .into_iter()
+        .filter(|s| !forbidden.contains(s) && !phase1.contains(s))
+        .collect();
+
+    let mut tried: Vec<Space> = Vec::new();
+    let mut failures: Vec<(Space, FillFailure)> = Vec::new();
+
+    for space in phase1.into_iter().chain(phase2) {
+        match probe_fill(game, space) {
+            Ok(trial) => {
+                *game = trial;
+                return;
+            }
+            Err(reason) => {
+                tried.push(space);
+                failures.push((space, reason));
+            }
         }
     }
+
     panic!(
-        "no filler from the safe list for seat {}",
-        game.public.active_player
+        "no filler from the safe list for seat {} (round {}); forbidden={:?}; tried={:?}; failures={:?}",
+        game.public.active_player,
+        game.public.round,
+        forbidden,
+        tried,
+        failures,
     );
 }
 
@@ -632,16 +716,29 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     assert!(game.card_set.definition("A159").is_some());
     game.public.players[0].played_cards = vec!["A159".to_string()];
     game.public.players[2].played_cards = vec!["A156".to_string()];
+    let forbidden = filler_forbidden(&[
+        Space::Fishing,
+        Space::ReedBank,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+        Space::SheepMarket,
+        Space::PigMarket,
+    ]);
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
         } else {
-            fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+            fill_one_safe(&mut game, &forbidden);
         }
     }
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 1);
     assert!(game.will_harvest_after_work());
+    // Reed Bank is seat 1's final-worker space; no filler may have consumed it.
+    assert!(
+        game.legal_spaces().contains(&Space::ReedBank),
+        "Reed Bank must remain available for the final worker"
+    );
     game.public.players[0].supply.wood = 1;
     game.public.players[2].supply.food = 1;
     let owner_before = game.public.players[0].supply.clone();
@@ -721,16 +818,26 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
         },
     );
 
+    let forbidden = filler_forbidden(&[
+        Space::Fishing,
+        Space::TravelingPlayers,
+        Space::ReedBank,
+    ]);
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
         } else {
-            fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+            fill_one_safe(&mut game, &forbidden);
         }
     }
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 3);
     assert!(game.will_harvest_after_work());
+    // Fishing is seat 3's final-worker space; no filler may have consumed it.
+    assert!(
+        game.legal_spaces().contains(&Space::Fishing),
+        "Fishing must remain available for the final worker"
+    );
     // The CPU A159 prefix must actually open (owner holds wood) and the
     // human A154 must be affordable (owner holds grain).
     game.public.players[2].supply.wood = 1;
