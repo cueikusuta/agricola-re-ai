@@ -1143,3 +1143,11 @@ Full Game（[#4687](https://github.com/cueikusuta/agricola-re-ai/pull/4687)）�
 - 呼び出し回数が全ヘルパーで完全に一致したことは、操作回数・検証内容が変わっていないことの確認になる。`submit` の `#editor` close 待ちは同じ evaluate 内で最大 12 秒ポーリングし、閉じなければアサーションで失敗する（従来の waitFor hidden のタイムアウトと同じ判定）。
 - 選択 run の e2e 合計 wall は 89.4s → 97.9s（4 worker、`a020-double-turn-plow-almanac` のファイル時間 12.8s → 12.0s）。ランナー差が支配的で、全体への寄与は上のヘルパー差分（4 worker で約 4.1s）で見る。
 - 残るレバー: `a020.load`・`confirmHarvestUi` の /api 応答待ちはサーバー側再生コスト。`verify-b-batch`/`verify-batch15` の `reload`・`openSpace` はバッチ 9 で削減済みの共通実装を使う。
+
+## 2027-01-01: `/api/load` の内訳計測と再再生の境界ハッシュ統合（AGRI-216）
+
+- 計測（一時プローブ、選択 E2E run [53140868226](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53140868226) の `a020.load` 19 回、`/api/load` 応答のプローブ endpoint とヘルパー計時）: E2E サーバーは debug ビルド（`opt-level=0`、依存も 0）。36 イベント・171KB の load の例では `parse`（本文 `Value` 化）19ms、`import_save` 358ms、`view` 11ms。`import_save` の支配要因はログ再再生で、状態ハッシュ 1 回が 0.8〜3.0ms、イベント 1 件あたり 2 回（前イベントの `after` と次イベントの `before`）計算されていた。クライアント側は `waitForFunction`・`setInputFiles`・render で 100〜500ms の固定費。
+- 単位計測（一時テスト、run [53139036378](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53139036378)。lib は `ci-test-unit` の opt-level 0、依存は opt-level 3）: 36 イベントで deserialize 3.0ms・validate 0.4ms・初期状態 1.5ms・replay 124ms（cold）/ 33ms（warm）・post 0.4ms、応答 JSON 生成 3.5ms・serialize 1.2ms。依存を opt-level 0 にすると replay が数倍遅くなる。
+- 判定: 再再生の省略は行わない。`integrity_hash` / `state_hash` は鍵なしハッシュで、改ざん保存は自己整合的に再計算できるため、再再生とイベント前後ハッシュの照合が唯一の「記録済みアクションから到達可能な状態」の証明になっている（`load_value` の改ざん拒否テストが依存）。同一内容の再読込を内容アドレスでキャッシュする案は安全だが、`a020.load` 19 回のうち同一内容の再読込は 3 件（136KB の `normal` フィクスチャ）だけで、削減は全体の 1〜2% にとどまり採用しない。
+- 変更（#4750）: `validate_loaded` の再再生ループで境界ハッシュを 1 回だけ計算し、`after` と次イベントの `before` の両方に照合する（`apply_recorded_at` / `apply_recorded` は従来どおり前後を検証する wrapper とし、検証済み境界用の `apply_recorded_at_verified` を追加）。初回イベントの `before` は初期状態ハッシュの計算を再利用する。検査内容・順序・エラーメッセージは不変。
+- 見込み: イベント数 × 状態ハッシュ 1 回分（36 イベントで約 65ms、`a020.load` の約 7%）. E2E サーバーを依存最適化プロファイルで build すると再再生全体が 2〜3 倍速くなる見込みだが、workflow の構造変更のため未実施（Captain 承認待ち）。
