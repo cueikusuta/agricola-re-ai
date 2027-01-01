@@ -92,10 +92,12 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
 /// Filler spaces that trigger none of the played interrupt cards (A154:
 /// Fishing / Traveling Players, A159: Fishing / Reed Bank, A156: Reed Bank /
 /// Quarries / animal markets) and whose plain `Detail::None` apply always
-/// commits: pure accumulation or unconditional plow spaces. Grain Seeds can
-/// trigger only the unplayed E095 Miller. Meeting Place is excluded because
-/// it would reorder the seats, and Day Laborer because the seat-0 branches
-/// reserve it for harvest food.
+/// commits: pure accumulation spaces. Grain Seeds can trigger only the
+/// unplayed E095 Miller. Farmland is excluded because its `Detail::None`
+/// apply always fails (it needs `Detail::Plow`), so listing it only masks
+/// real exhaustion. Meeting Place is excluded because it would reorder the
+/// seats, and Day Laborer because the seat-0 branches reserve it for
+/// harvest food.
 const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::Forest,
     Space::ClayPit,
@@ -103,15 +105,34 @@ const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::ResourceMarket,
     Space::Copse,
     Space::Grove,
-    Space::Farmland,
     Space::GrainSeeds,
 ];
 
-/// Plays one filler placement for the active seat from `spaces`, the first
-/// listed legal space whose plain apply commits without opening any
-/// decision. Callers pass only spaces that trigger none of the played
-/// interrupt cards, so the loop can neither open an unresolvable offer nor
-/// starve behind one.
+/// Spaces `fill_one_from` may only reach through its fallback scan: they
+/// would reorder the seats, play an occupation, or grow the family (and so
+/// change the work quota and the final-worker determinism). The interrupt
+/// spaces (Fishing, Traveling Players, Reed Bank, Quarries, animal markets)
+/// need no entry: their placements pause for the played cards and are
+/// rejected unless the opened decision belongs to a CPU seat.
+const FILLER_FALLBACK_AVOID: &[Space] = &[
+    Space::MeetingPlace,
+    Space::Lessons,
+    Space::ExtraLessons,
+    Space::FamilyGrowthWithRoom,
+    Space::FamilyGrowthNoRoom,
+    Space::ModestFamilyGrowth,
+];
+
+/// Plays one filler placement for the active seat. The preferred scan takes
+/// the first listed legal space from `spaces` whose plain apply commits
+/// without opening any decision; callers pass only spaces that trigger none
+/// of the played interrupt cards. If that safe list is exhausted for the
+/// round (each round needs one placement per worker, so a single unusable
+/// candidate can starve the last filler seat), a fallback scan takes any
+/// other legal space outside `FILLER_FALLBACK_AVOID` that commits; a
+/// CPU-owned interrupt offer it opens is resolved headlessly, while a
+/// human-owned one (or any unresolvable pause) rejects the trial, so the
+/// final-worker spaces stay free for the tests' endgame moves.
 fn fill_one_from(game: &mut Game, spaces: &[Space]) {
     for space in spaces {
         if !game.legal_spaces().contains(space) {
@@ -130,10 +151,36 @@ fn fill_one_from(game: &mut Game, spaces: &[Space]) {
             return;
         }
     }
-    panic!(
-        "no filler from the safe list for seat {}",
-        game.public.active_player
-    );
+    for space in game.legal_spaces() {
+        if FILLER_FALLBACK_AVOID.contains(&space) {
+            continue;
+        }
+        let mut trial = game.clone();
+        let Ok(step) = trial.apply_with_decisions(Action { space, detail: Detail::None }) else {
+            continue;
+        };
+        let mut settled =
+            matches!(step, crate::pending::Transition::Completed) && trial.pending().is_none();
+        for _ in 0..64 {
+            if settled {
+                break;
+            }
+            match trial.pending().cloned() {
+                Some(p) if p.player != 0 => match p.headless_default_resolution() {
+                    Some(answer) if trial.resolve_pending_and_resume(answer.clone()).is_ok() => {
+                        settled = trial.pending().is_none();
+                    }
+                    _ => break,
+                },
+                _ => break,
+            }
+        }
+        if settled && trial.pending().is_none() {
+            *game = trial;
+            return;
+        }
+    }
+    panic!("no filler placement for seat {}", game.public.active_player);
 }
 
 /// Round 1: owner gains 1 grain at Grain Seeds; round 2: owner plays A154 at
