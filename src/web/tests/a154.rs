@@ -92,10 +92,16 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
 /// Filler spaces that trigger none of the played interrupt cards (A154:
 /// Fishing / Traveling Players, A159: Fishing / Reed Bank, A156: Reed Bank /
 /// Quarries / animal markets) and whose plain `Detail::None` apply always
-/// commits: pure accumulation or unconditional plow spaces. Grain Seeds can
-/// trigger only the unplayed E095 Miller. Meeting Place is excluded because
-/// it would reorder the seats, and Day Laborer because the seat-0 branches
-/// reserve it for harvest food.
+/// commits: pure accumulation spaces plus Resource Market and Grain Seeds.
+/// Grain Seeds can trigger only the unplayed E095 Miller. Farmland is
+/// excluded because its apply requires `Detail::Plow` — a plain
+/// `Detail::None` always fails with "plow details required", so it could
+/// never serve as a filler. Traveling Players is excluded from the filler
+/// list because a non-owner use would trigger the owner's A154; the seat-0
+/// loop branches below use it as an owner self-use instead, which never
+/// opens an offer. Meeting Place is excluded because it would reorder the
+/// seats, and Day Laborer because the seat-0 branches reserve it for
+/// harvest food.
 const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::Forest,
     Space::ClayPit,
@@ -103,7 +109,6 @@ const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::ResourceMarket,
     Space::Copse,
     Space::Grove,
-    Space::Farmland,
     Space::GrainSeeds,
 ];
 
@@ -633,8 +638,25 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     game.public.players[0].played_cards = vec!["A159".to_string()];
     game.public.players[2].played_cards = vec!["A156".to_string()];
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
-        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
-            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        if game.public.active_player == 0 {
+            // Seat 0 spends both of its workers on controlled spaces:
+            // Day Laborer for the harvest food the feeding plan needs,
+            // then Traveling Players as an owner self-use — Traveling
+            // Players triggers neither seat 0's A159 (Fishing / Reed
+            // Bank) nor seat 2's A156 (Reed Bank / Quarries / animal
+            // markets) — and is not needed by the final worker (seat 1's
+            // Reed Bank). With those two placements off the filler path,
+            // the six remaining filler turns keep a one-space margin
+            // under the safe list instead of the old zero margin (rounds
+            // 2-3 demand seven filler placements), where any stumbled
+            // space starved the last seat to place each round.
+            if game.legal_spaces().contains(&Space::DayLaborer) {
+                a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+            } else if game.legal_spaces().contains(&Space::TravelingPlayers) {
+                a129_use_space(&mut game, 0, Space::TravelingPlayers, Detail::None);
+            } else {
+                fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+            }
         } else {
             fill_one_from(&mut game, NON_TRIGGER_FILLERS);
         }
@@ -704,9 +726,12 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     // (A154 played at Lessons in round 2), plus a direct A159 install for
     // seat 2 (its definition is in this supplemental set). Fillers take
     // only spaces that trigger none of the played interrupt cards (A154:
-    // Fishing/Traveling Players, A159: Fishing/Reed Bank), so Reed Bank,
-    // Fishing and Traveling Players stay untouched and the loop cannot
-    // starve behind a human-owned offer a filler must not answer.
+    // Fishing/Traveling Players, A159: Fishing/Reed Bank), so Reed Bank
+    // and Fishing stay untouched for the final worker and the loop cannot
+    // starve behind a human-owned offer a filler must not answer. Seat 0
+    // spends its second worker on Traveling Players (an owner self-use
+    // never triggers its own A154), which drops the filler demand one
+    // below the safe list instead of exactly at it.
     game.public.players[2].played_cards = vec!["A159".to_string()];
     a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
@@ -722,8 +747,23 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     );
 
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
-        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
-            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        if game.public.active_player == 0 {
+            // Seat 0 spends both of its workers on controlled spaces:
+            // Day Laborer for the harvest food the feeding plan needs,
+            // then Traveling Players as an owner self-use, which never
+            // triggers seat 0's own A154 and is not needed by the final
+            // worker (seat 3's Fishing). With those two placements off
+            // the filler path, the six remaining filler turns keep a
+            // one-space margin under the safe list instead of the old
+            // zero margin (rounds 2-3 demand seven filler placements)
+            // that starved seat 3 at the last placement of the round.
+            if game.legal_spaces().contains(&Space::DayLaborer) {
+                a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+            } else if game.legal_spaces().contains(&Space::TravelingPlayers) {
+                a129_use_space(&mut game, 0, Space::TravelingPlayers, Detail::None);
+            } else {
+                fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+            }
         } else {
             fill_one_from(&mut game, NON_TRIGGER_FILLERS);
         }
