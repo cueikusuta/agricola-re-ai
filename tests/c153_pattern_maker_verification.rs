@@ -12,9 +12,7 @@
 //! 4-player card set, verify accept/decline accounting, and verify that the
 //! one-shot human path cannot silently consume the choice.
 
-use agricola_re_ai::cards::{
-    CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
-};
+use agricola_re_ai::cards::{CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, House, Space, Tile};
 use agricola_re_ai::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
@@ -219,7 +217,8 @@ fn finish_renovation(g: &mut Game, action: Action, owner_answer: Option<bool>) -
                     assert_eq!(pending.player, 0, "C153 belongs to the card owner");
                     assert!(!saw_c153, "one renovation offers C153 only once");
                     saw_c153 = true;
-                    let confirmed = owner_answer.expect("an other-seat renovation requires an answer");
+                    let confirmed =
+                        owner_answer.expect("an other-seat renovation requires an answer");
                     transition = g
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: serde_json::json!({"confirmed": confirmed}),
@@ -293,17 +292,13 @@ fn advance_to_c153(g: &mut Game, action: Action) -> agricola_re_ai::pending::Pen
 fn ready_for_other_seat_renovation() -> Game {
     let mut g = c153_game();
     play_c153(&mut g);
-    drive_until(
-        &mut g,
-        Goal::OtherSeatRenovation,
-        |g| {
-            g.public.active_player == 1
-                && g.legal_spaces().contains(&Space::HouseRedevelopment)
-                && g.public.players[1].supply.get(Good::Clay) >= 2
-                && g.public.players[1].supply.get(Good::Reed) >= 1
-                && g.public.players[0].supply.get(Good::Wood) >= 2
-        },
-    );
+    drive_until(&mut g, Goal::OtherSeatRenovation, |g| {
+        g.public.active_player == 1
+            && g.legal_spaces().contains(&Space::HouseRedevelopment)
+            && g.public.players[1].supply.get(Good::Clay) >= 2
+            && g.public.players[1].supply.get(Good::Reed) >= 1
+            && g.public.players[0].supply.get(Good::Wood) >= 2
+    });
     g
 }
 
@@ -382,17 +377,13 @@ fn forged_or_unpresented_c153_answers_are_rejected_atomically() {
 fn other_seat_renovation_offers_owner_accept_and_decline_4p() {
     let mut g = c153_game();
     play_c153(&mut g);
-    drive_until(
-        &mut g,
-        Goal::OtherSeatRenovation,
-        |g| {
-            g.public.active_player == 1
-                && g.legal_spaces().contains(&Space::HouseRedevelopment)
-                && g.public.players[1].supply.get(Good::Clay) >= 2
-                && g.public.players[1].supply.get(Good::Reed) >= 1
-                && g.public.players[0].supply.get(Good::Wood) >= 2
-        },
-    );
+    drive_until(&mut g, Goal::OtherSeatRenovation, |g| {
+        g.public.active_player == 1
+            && g.legal_spaces().contains(&Space::HouseRedevelopment)
+            && g.public.players[1].supply.get(Good::Clay) >= 2
+            && g.public.players[1].supply.get(Good::Reed) >= 1
+            && g.public.players[0].supply.get(Good::Wood) >= 2
+    });
 
     let owner_before = g.public.players[0].supply.clone();
     let bonus_before = g.public.players[0].bonus_points;
@@ -406,15 +397,25 @@ fn other_seat_renovation_offers_owner_accept_and_decline_4p() {
         finish_renovation(&mut accepted, action.clone(), Some(true)),
         "the other seat's renovation must open C153"
     );
-    assert_eq!(accepted.public.players[1].house, House::Clay, "actor renovated");
+    assert_eq!(
+        accepted.public.players[1].house,
+        House::Clay,
+        "actor renovated"
+    );
     let owner = &accepted.public.players[0];
     assert_eq!(
         owner.supply.get(Good::Wood),
         owner_before.get(Good::Wood) - 2,
         "accepting pays exactly 2 wood"
     );
-    assert_eq!(owner.supply.get(Good::Grain), owner_before.get(Good::Grain) + 1);
-    assert_eq!(owner.supply.get(Good::Food), owner_before.get(Good::Food) + 1);
+    assert_eq!(
+        owner.supply.get(Good::Grain),
+        owner_before.get(Good::Grain) + 1
+    );
+    assert_eq!(
+        owner.supply.get(Good::Food),
+        owner_before.get(Good::Food) + 1
+    );
     assert_eq!(owner.bonus_points, bonus_before + 1);
     assert_eq!(
         accepted.public.players[2].supply, bystander_before,
@@ -437,7 +438,11 @@ fn other_seat_renovation_offers_owner_accept_and_decline_4p() {
         finish_renovation(&mut declined, action, Some(false)),
         "declining must use the same owner offer"
     );
-    assert_eq!(declined.public.players[1].house, House::Clay, "actor still renovated");
+    assert_eq!(
+        declined.public.players[1].house,
+        House::Clay,
+        "actor still renovated"
+    );
     assert_eq!(declined.public.players[0].supply, owner_before);
     assert_eq!(declined.public.players[0].bonus_points, bonus_before);
     assert_eq!(declined.public.players[2].supply, bystander_before);
@@ -480,17 +485,13 @@ fn headless_default_declines_a_valid_continued_offer_4p() {
 fn one_shot_headless_c153_decline_is_atomic_4p() {
     let mut g = c153_game();
     play_c153(&mut g);
-    drive_until(
-        &mut g,
-        Goal::OtherSeatRenovation,
-        |g| {
-            g.public.active_player == 1
-                && g.legal_spaces().contains(&Space::HouseRedevelopment)
-                && g.public.players[1].supply.get(Good::Clay) >= 2
-                && g.public.players[1].supply.get(Good::Reed) >= 1
-                && g.public.players[0].supply.get(Good::Wood) >= 2
-        },
-    );
+    drive_until(&mut g, Goal::OtherSeatRenovation, |g| {
+        g.public.active_player == 1
+            && g.legal_spaces().contains(&Space::HouseRedevelopment)
+            && g.public.players[1].supply.get(Good::Clay) >= 2
+            && g.public.players[1].supply.get(Good::Reed) >= 1
+            && g.public.players[0].supply.get(Good::Wood) >= 2
+    });
 
     let owner_before = g.public.players[0].supply.clone();
     let bonus_before = g.public.players[0].bonus_points;
@@ -509,17 +510,13 @@ fn one_shot_headless_c153_decline_is_atomic_4p() {
 fn interactive_c153_choice_survives_paused_save_and_replay_4p() {
     let mut g = c153_game();
     play_c153(&mut g);
-    drive_until(
-        &mut g,
-        Goal::OtherSeatRenovation,
-        |g| {
-            g.public.active_player == 1
-                && g.legal_spaces().contains(&Space::HouseRedevelopment)
-                && g.public.players[1].supply.get(Good::Clay) >= 2
-                && g.public.players[1].supply.get(Good::Reed) >= 1
-                && g.public.players[0].supply.get(Good::Wood) >= 2
-        },
-    );
+    drive_until(&mut g, Goal::OtherSeatRenovation, |g| {
+        g.public.active_player == 1
+            && g.legal_spaces().contains(&Space::HouseRedevelopment)
+            && g.public.players[1].supply.get(Good::Clay) >= 2
+            && g.public.players[1].supply.get(Good::Reed) >= 1
+            && g.public.players[0].supply.get(Good::Wood) >= 2
+    });
 
     let offer = advance_to_c153(&mut g, renovation_action());
     assert_eq!(offer.player, 0, "the pending choice belongs to the owner");
@@ -563,18 +560,13 @@ fn interactive_c153_choice_survives_paused_save_and_replay_4p() {
 fn owner_own_renovation_does_not_fire_the_exchange_4p() {
     let mut g = c153_game();
     play_c153(&mut g);
-    drive_until(
-        &mut g,
-        Goal::OwnerRenovation,
-        |g| {
-            g.public.active_player == 0
-                && g.legal_spaces().contains(&Space::HouseRedevelopment)
-                && g.public.players[0].house == House::Wood
-                && g.public.players[0].supply.get(Good::Clay)
-                    >= rooms_of(&g.public.players[0])
-                && g.public.players[0].supply.get(Good::Reed) >= 1
-        },
-    );
+    drive_until(&mut g, Goal::OwnerRenovation, |g| {
+        g.public.active_player == 0
+            && g.legal_spaces().contains(&Space::HouseRedevelopment)
+            && g.public.players[0].house == House::Wood
+            && g.public.players[0].supply.get(Good::Clay) >= rooms_of(&g.public.players[0])
+            && g.public.players[0].supply.get(Good::Reed) >= 1
+    });
 
     let owner_before = g.public.players[0].supply.clone();
     let bonus_before = g.public.players[0].bonus_points;

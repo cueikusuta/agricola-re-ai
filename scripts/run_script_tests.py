@@ -59,11 +59,13 @@ CARD_PROFILE = (
 # profile fails closed until the module is classified.
 FULL_ONLY_REASONS = {
     "ci_adaptive_shards": "CI shard planner tooling (scripts/ci_adaptive_shards.py)",
+    "ci_arena_ordering": "arena/* CI ordering gate workflow contract",
     "ci_main_batch": "CI scheduled main-batch guard",
     "ci_main_batch_gate": "main push Rust CI 4-hour bucket gate (scripts/ci_main_batch_gate.py)",
     "ci_metrics": "CI metrics aggregation (scripts/ci_metrics.py)",
     "ci_nightly_fallback": "nightly Gates fallback dispatcher tooling",
     "e2e_schedule": "web E2E duration-aware shard scheduling",
+    "e2e_selection_inventory": "web E2E selection and duration table inventory",
     "episode_dataset": "episode dataset scripts",
     "eval_ablation": "AI evaluation ablation reporting",
     "eval_compare": "AI evaluation comparison reporting",

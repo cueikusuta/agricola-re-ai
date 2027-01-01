@@ -1310,9 +1310,9 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        // Use a generous 2 second budget to accommodate slow CI runners while
+        // Use a generous 600 ms budget to accommodate slow CI runners while
         // still verifying the budget (not the cap) controls the search.
-        let budget = std::time::Duration::from_millis(2000);
+        let budget = std::time::Duration::from_millis(600);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -1336,12 +1336,12 @@ mod tests {
             "a budgeted search must report that the deadline ended it"
         );
         assert!(
-            outcome.elapsed_ms >= 1500,
+            outcome.elapsed_ms >= 400,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );
         assert!(
-            outcome.overshoot_ms <= 2_000,
+            outcome.overshoot_ms <= 600,
             "overshoot must stay within roughly one simulation, got {}ms",
             outcome.overshoot_ms
         );
@@ -1378,8 +1378,8 @@ mod tests {
         };
         // Use generous budgets to avoid flakiness on loaded CI runners.
         // The test only asserts monotonicity (long >= short), not absolute counts.
-        let short = measure(1000);
-        let long = measure(3000);
+        let short = measure(250);
+        let long = measure(700);
         assert!(short > 0 && long > 0);
         assert!(
             long >= short,

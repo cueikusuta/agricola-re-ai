@@ -13,7 +13,6 @@ const owner = view => view.public.players[0];
 // (mixed species allowed).
 test("E086: the free-action menu offers placing 1 wood on the card for animal capacity", {
   timeout: 300000,
-  todo: "Web の自由操作フォームに E086 の木材をカードへ置く操作 (PlaceWoodOnCard) がなく、カード上に家畜を収容できない",
 }, async t => {
   const ctx = await start(t, {
     players: 2,
@@ -40,7 +39,9 @@ test("E086: the free-action menu offers placing 1 wood on the card for animal ca
     els.map(option => `${option.value}:${option.textContent}`));
   assert.ok(options.some(option => option.includes("E086")),
     `the free-action menu offers E086 (options: ${options.join(", ")})`);
+  await page.locator("#freeKind").selectOption("e086-place-wood");
   const placed = await ctx.uiPost("/api/free", () => page.locator("#confirm").click());
+  assert.equal(placed.ok, true, placed.text);
   assert.equal(owner(placed.view).supply.wood, woodBefore - 1, "1 wood leaves the supply");
   void saveReload;
   assert.deepEqual(errors, []);

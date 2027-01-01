@@ -35,7 +35,8 @@ pub fn card_definition() -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![CardEffect::OtherPlayerInterruptCard {
-            kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C153PatternMaker,
+            kind:
+                crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C153PatternMaker,
         }],
         post_play: PostPlayDestination::PlayedArea,
     }
@@ -52,7 +53,7 @@ mod tests {
     use crate::other_player_interrupt_t3_ops::c153_exchange_on_other_renovation;
     use crate::registry::build_default_registry;
     use crate::renovation_reaction_ops::{
-        apply_renovation_reactions, collect_renovation_reactions, c153_pattern_maker_rule,
+        apply_renovation_reactions, c153_pattern_maker_rule, collect_renovation_reactions,
         RenovationReactionEffect, RenovationReactionRule,
     };
     use crate::trigger_phase::{
@@ -85,7 +86,9 @@ mod tests {
 
     #[test]
     fn c153_is_registered_but_remains_pool_held() {
-        assert!(all_per_card_definitions().iter().any(|card| card.id == C153));
+        assert!(all_per_card_definitions()
+            .iter()
+            .any(|card| card.id == C153));
         assert!(verified_band_c_cards().iter().any(|card| card.id == C153));
         let registry = build_default_registry().expect("default registry must build");
         assert!(registry.card_id(C153).is_some());
@@ -105,7 +108,10 @@ mod tests {
         assert_eq!(r.spec.actor_scope, ActorScope::OtherPlayerOnly);
         assert_eq!(r.spec.condition.renovation_target, None);
         assert_eq!(r.spec.frequency, TriggerFrequency::Unlimited);
-        assert_eq!(r.spec.effective_snapshot_timing(), TriggerSnapshotTiming::AfterEvent);
+        assert_eq!(
+            r.spec.effective_snapshot_timing(),
+            TriggerSnapshotTiming::AfterEvent
+        );
         assert_eq!(
             r.effect,
             RenovationReactionEffect::PayWoodGainGrainFoodAndPoints { wood_cost: 2 }
@@ -125,7 +131,12 @@ mod tests {
     #[test]
     fn c153_is_not_an_automatic_renovation_reaction() {
         let card_set = c153_set();
-        let mut players = vec![Player::new(0, 4), Player::new(1, 4), Player::new(2, 4), Player::new(3, 4)];
+        let mut players = vec![
+            Player::new(0, 4),
+            Player::new(1, 4),
+            Player::new(2, 4),
+            Player::new(3, 4),
+        ];
         players[0].supply.set(Good::Wood, 2);
         players[0].played_cards.push(C153.to_string());
         assert!(collect_renovation_reactions(&card_set, &players).is_empty());
@@ -134,13 +145,8 @@ mod tests {
         // silent payment path either.
         let rules = vec![c153_pattern_maker_rule(0)];
         let before = players.clone();
-        let outcomes = apply_renovation_reactions(
-            &mut players,
-            &rules,
-            1,
-            House::Wood,
-            House::Clay,
-        );
+        let outcomes =
+            apply_renovation_reactions(&mut players, &rules, 1, House::Wood, House::Clay);
         assert_eq!(outcomes.len(), 1);
         assert!(!outcomes[0].applied);
         assert_eq!(players, before);
@@ -181,6 +187,7 @@ mod tests {
     #[test]
     fn c153_definition_round_trips_through_card_set_validation() {
         let set = c153_set();
-        set.validate(4).expect("4-player custom card set with C153 is valid");
+        set.validate(4)
+            .expect("4-player custom card set with C153 is valid");
     }
 }

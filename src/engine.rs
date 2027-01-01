@@ -1634,6 +1634,7 @@ impl Game {
         &mut self,
         player: usize,
         card_id: &str,
+        play_space: Option<Space>,
     ) -> Result<()> {
         let Some(card) = self.card_set.definition(card_id).cloned() else {
             return Ok(());
@@ -1709,6 +1710,7 @@ impl Game {
                         .map(Some)
                 }
                 Some(_) => None,
+                None if play_space == Some(Space::MeetingPlace) => None,
                 None => Some(None),
             };
             if let Some(from_space) = offer_from_space {
@@ -2237,6 +2239,16 @@ impl Game {
             | Detail::WithConstructionPayment { detail, .. } => detail.as_ref(),
             detail => detail,
         };
+        // Typed baking on 「穀物活用」 is the same bake-only decline of the
+        // printed Sow as `Sow`/`SowDetailed` with empty plantings: the Web
+        // editor offers this route whenever a registered oven is owned, and
+        // the engine accepts it as a standalone bake without any sowing.
+        if action.space == Space::GrainUtilization
+            && matches!(detail, Detail::BakeWithSources { baking } if !baking.is_empty())
+        {
+            self.note_a094_declined_sow(player);
+            return;
+        }
         let plantings = match (action.space, detail) {
             (Space::GrainUtilization, Detail::Sow { plantings, .. })
             | (Space::GrainUtilization, Detail::SowDetailed { plantings, .. })
@@ -5286,6 +5298,11 @@ impl Game {
                             crate::pending::PendingKind::Custom { payload, .. }
                                 if payload["type"] == "before_worker_gain_or_exchange"
                         ))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
+                        ))
                     // E148 怠け者: the human's on-play reservation is an
                     // optional choice Web renders, so keep it live instead of
                     // resolving it with the headless first-candidates default.
@@ -5661,7 +5678,8 @@ impl Game {
         let decision_id = self.next_decision_id;
         self.next_decision_id += 1;
         pending.id = decision_id;
-        pending.state_hash_before = self.state_hash();
+        let paused_hash = self.state_hash();
+        pending.state_hash_before = paused_hash.clone();
         // Build continuation from the pause context (card index, effect index)
         // and the work completion data needed to finish the action.
         let after = pending
@@ -5748,7 +5766,7 @@ impl Game {
                 kind: "work".into(),
                 payload,
                 before,
-                after: self.state_hash(),
+                after: paused_hash,
             });
         }
         Ok(Transition::Paused(pending))
@@ -5792,7 +5810,8 @@ impl Game {
         let decision_id = self.next_decision_id;
         self.next_decision_id += 1;
         pending.id = decision_id;
-        pending.state_hash_before = self.state_hash();
+        let paused_hash = self.state_hash();
+        pending.state_hash_before = paused_hash.clone();
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
             previous_player,
@@ -5828,7 +5847,7 @@ impl Game {
                 kind: "work".into(),
                 payload,
                 before,
-                after: self.state_hash(),
+                after: paused_hash,
             });
         }
         Ok(Transition::Paused(pending))

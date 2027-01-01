@@ -12,11 +12,17 @@
 // Usage:
 //   node scripts/update-e2e-durations.cjs --run 52920744473 [--run ...] [--out path]
 //   node scripts/update-e2e-durations.cjs --log ~/run.log
+//   node scripts/update-e2e-durations.cjs --fill-missing
+//
+// --fill-missing registers every tests/e2e/*.test.cjs file that the table does
+// not cover yet at the table's median duration (the same value
+// scripts/e2e-schedule.cjs falls back to for unknown files), so a new E2E test
+// can satisfy tests/test_e2e_selection_inventory.py without a full run.
 
 const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const {DEFAULT_DURATIONS_PATH} = require("./e2e-schedule.cjs");
+const {DEFAULT_DURATIONS_PATH, FALLBACK_DURATION_MS} = require("./e2e-schedule.cjs");
 
 const MARKER = "# e2e-file-durations ";
 
@@ -63,16 +69,40 @@ function buildTable(samples, existing = {}) {
 }
 
 function parseArgs(argv) {
-  const args = {runs: [], logs: [], out: DEFAULT_DURATIONS_PATH};
+  const args = {runs: [], logs: [], out: DEFAULT_DURATIONS_PATH, fillMissing: false};
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
     if (flag === "--run") args.runs.push(value), i++;
     else if (flag === "--log") args.logs.push(value), i++;
     else if (flag === "--out") args.out = value, i++;
+    else if (flag === "--fill-missing") args.fillMissing = true;
     else throw new Error(`unknown argument: ${flag}`);
   }
   return args;
+}
+
+function testFiles() {
+  return fs.readdirSync(path.join(__dirname, "..", "tests", "e2e"))
+    .filter(name => name.endsWith(".test.cjs"))
+    .sort()
+    .map(name => `tests/e2e/${name}`);
+}
+
+// Adds a median-value entry for every test file the table does not cover yet.
+function fillMissing(files, candidates) {
+  const sorted = new Map(Object.entries(files));
+  const fallback = Math.round(median([...sorted.values()])) || FALLBACK_DURATION_MS;
+  const added = [];
+  for (const file of candidates) {
+    const current = Number(sorted.get(file));
+    if (Number.isFinite(current) && current > 0) continue;
+    sorted.set(file, fallback);
+    added.push(file);
+  }
+  const table = {};
+  for (const file of [...sorted.keys()].sort()) table[file] = sorted.get(file);
+  return {files: table, added, fallback};
 }
 
 function main() {
@@ -86,7 +116,7 @@ function main() {
   }
   for (const log of args.logs) texts.push(fs.readFileSync(log, "utf8"));
   const samples = texts.flatMap(parseDurationSamples);
-  if (!samples.length) {
+  if (!samples.length && !args.fillMissing) {
     throw new Error("no e2e-file-durations lines found in the given runs/logs");
   }
   let existing = {};
@@ -95,13 +125,20 @@ function main() {
   } catch {
     existing = {};
   }
-  const files = buildTable(samples, existing);
-  const table = {source_runs: args.runs.map(String), files};
+  let files = samples.length ? buildTable(samples, existing) : {...(existing.files || {})};
+  let added = [];
+  if (args.fillMissing) ({files, added} = fillMissing(files, testFiles()));
+  const sourceRuns = args.runs.length ? args.runs.map(String) : (existing.source_runs || []);
+  const table = {source_runs: sourceRuns, files};
   fs.writeFileSync(args.out, `${JSON.stringify(table, null, 2)}\n`);
   const count = Object.keys(files).length;
-  process.stdout.write(`wrote ${count} file durations from ${samples.length} worker samples to ${args.out}\n`);
+  const shown = added.slice(0, 5).join(", ") + (added.length > 5 ? ", ..." : "");
+  const filled = added.length ? `, filled ${added.length} missing file(s): ${shown}` : "";
+  process.stdout.write(
+    `wrote ${count} file durations from ${samples.length} worker samples to ${args.out}${filled}\n`,
+  );
 }
 
 if (require.main === module) main();
 
-module.exports = {buildTable, median, parseDurationSamples};
+module.exports = {buildTable, fillMissing, median, parseDurationSamples};

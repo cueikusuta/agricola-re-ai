@@ -31,9 +31,7 @@ VIEW_SOURCES = (
 VIEW_SOURCE_GLOBS = ("src/web/*.rs",)
 SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
-UNHANDLED_ALLOWLIST = {
-    "apiary_sow": "existing unhandled view",
-}
+UNHANDLED_ALLOWLIST = {}
 UNHANDLED_PENDING_ALLOWLIST = {
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
@@ -52,7 +50,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "wolf_take_top": "E103: existing custom pending without a Web view; tracked in E103.json unresolved_fields",
 }
 PENDING_KIND_ALLOWLIST = {
-    "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
@@ -66,7 +63,7 @@ RETURNING_HOME_OP_ALLOWLIST = {}
 # missing reference. Report the limited scope while the entry still exists.
 TRACKED_VIEWS = {"apiary_sow": "E023: allowlist removal owned by #4106"}
 PARTIAL_PENDING_KINDS = {
-    "BuildStable": "player 0, C089 on-play offer + D016 pre-space; unresolved: A015, D089 (#3919, #3967)",
+    "BuildStable": "player 0, C089 on-play offer + D016 pre-space; A015 and D089 post-work; human seat only",
     "ChooseAnimalPlacement": "player 0, C147 amount=1 only; unresolved: A167 (#3920, #4081)",
     "RenovationPayment": "ordinary=true path covered via renovate_offer_view; unresolved: ordinary=false payment choice",
 }

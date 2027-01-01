@@ -1558,8 +1558,17 @@ impl Game {
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
         }
-        if card_id == "E062" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
-            return self.declare_e062(id);
+        if card_id == "E062" && effect_index == 0 {
+            match payload {
+                AnytimePayload::Simple => return self.declare_e062(id),
+                AnytimePayload::ActionDetail(detail) => {
+                    if let Detail::BakeWithSources { baking } = detail.as_ref() {
+                        return self.declare_e062_with_baking(id, baking);
+                    }
+                }
+                _ => {}
+            }
+            return Err("E062 requires a registered baking source allocation".into());
         }
         let window = self.anytime_window_for(id, card_id);
         if window == ActionWindow::Closed {

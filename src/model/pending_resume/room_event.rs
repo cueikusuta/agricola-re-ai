@@ -589,12 +589,15 @@ impl Game {
                         PendingKind::DiscountedImprovementAction { source_card, .. }
                             if source_card == "E130"
                     );
+                    // A132 Publican's before-sow offer precedes the Web
+                    // final-worker harvest the same way (BeforeWork continuation).
+                    let a132_preview = pending.a132_publican_offer().is_some();
                     match self.resume_before_work(
                         player, stage, next_owner, next_card_index, completion,
                         match room_source {
                             RoomEventSource::PostWorkBeforeHarvest(space)
                                 if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
-                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview || e130_preview =>
+                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview || e130_preview || a132_preview =>
                             { Some(space) }
                             _ => None,
                         },

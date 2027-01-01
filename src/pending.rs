@@ -1518,6 +1518,23 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    /// A154 主計官: `Some((source_card, offer))` when this decision is the
+    /// owner's accept/decline offer for another player's food accumulation
+    /// space use (Fishing / Traveling Players).
+    pub(crate) fn a154_paymaster_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A154" && payload["type"] == "a154_paymaster" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
     /// A159 海の指物師: `Some((source_card, offer))` when this decision is the owner's
     /// accept/decline offer for another player's Fishing / Reed Bank use.
     pub(crate) fn a159_joiner_offer(&self) -> Option<(&String, &serde_json::Value)> {
@@ -1581,6 +1598,23 @@ impl PendingDecision {
         } else {
             None
         }
+    }
+
+    /// A132 居酒屋の店主 (Publican): `Some((source_card, offer))` when this
+    /// decision is the owner's accept/decline offer for another player's
+    /// unconditional Sow.
+    pub(crate) fn a132_publican_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A132" && payload["type"] == "a132_publican" {
+            return Some((source_card, payload));
+        }
+        None
     }
 
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
@@ -2453,6 +2487,19 @@ impl PendingKind {
                     payload: serde_json::json!({"accept": false}),
                 })
             }
+            // A154 主計官: the printed 「渡せば」 is optional, so the one-shot
+            // headless path DECLINES it (never spending the owner's grain
+            // without their decision). Interactive callers still receive the
+            // owner's accept/decline offer, and the decline travels as a real
+            // `pending_resolution` event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A154" && payload["type"] == "a154_paymaster" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
             // A027 窯置き場: the printed optional oven build takes the first
             // offered payable oven on the one-shot headless path (the
             // pre-interactive deterministic policy); interactive callers
@@ -2509,6 +2556,16 @@ impl PendingKind {
                 source_card,
                 payload,
             } if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A132 居酒屋の店主: the printed 「してもよい」 is optional, so the
+            // one-shot default declines and the sow proceeds unchanged.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A132" && payload["type"] == "a132_publican" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })
