@@ -38,7 +38,7 @@ const feed = {
   priorities: ["stored_food", "joinery", "pottery", "basketry", "vegetables", "grain", "sheep", "boar", "cattle"],
   preserve_pairs_first: false,
 };
-const typedBake = {
+const majorBake = {
   BakeWithSources: {
     baking: [{source: {major: "fireplace2"}, grain: 1}],
   },
@@ -47,11 +47,19 @@ const safeNoneSpaces = ["forest", "clay_pit", "reed_bank", "fishing", "grain_see
 // Spaces whose Web editor submits Detail::None verbatim (no extra form fields).
 const uiNoneSpaces = ["forest", "clay_pit", "reed_bank", "fishing", "grain_seeds", "meeting_place"];
 
-test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupied-space follow-up", {
-  timeout: 120000,
+for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual minor-only bake editor" : "Web typed-source major bake-only") + " Sow decline keeps the turn for an occupied-space follow-up", {
+  timeout: 240000,
 }, async t => {
   const {page} = await openBrowser(t);
   const ui = client(page);
+  let deal = card_set;
+  if (minorMode) {
+    const standard = await ui.api("/api/new", {players: 2, seed: 1, budget: 1, preset: "implemented"});
+    const oven = standard.card_definitions.find(card => card.id === "E064");
+    assert.ok(oven, "real registered minor oven");
+    deal = {definitions: [...card_set.definitions, oven]};
+  }
+  const typedBake = minorMode ? {BakeWithSources: {baking: [{source: {minor: "simple_oven"}, grain: 1}]}} : majorBake;
   const postRaw = async (path, data) => {
     const response = await page.request.post(new URL(path, page.url()).href, {data});
     const text = await response.text();
@@ -66,20 +74,26 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   let lastTrace = "";
   for (let seed = 1; seed <= 300 && !view; seed++) {
     let candidate = await ui.api("/api/new", {
-      players: 2, seed, budget: 1, extra: false, card_set,
+      players: 2, seed, budget: 1, extra: false, card_set: deal,
     });
-    if (!candidate.hand.includes("A094")) continue;
+    if (!candidate.hand.includes("A094") || (minorMode && !candidate.hand.includes("E064"))) continue;
     for (let step = 0; step < 30; step++) {
       if (candidate.harvest) {
         candidate = await ui.api("/api/harvest",
           candidate.harvest.phase === "feeding" ? {feeding: feed} : {breeding: {births: []}});
         continue;
       }
-      if (candidate.decision) break;
+      if (candidate.decision) {
+        if (minorMode && candidate.decision.type === "registered_bake_grant" && candidate.decision.source_card === "E064") {
+          candidate = await ui.api("/api/decision", {decision_id: candidate.decision.decision_id, baking_sources: null});
+          continue;
+        }
+        break;
+      }
       const me = candidate.public.players[0];
       const clay = me.supply.clay ?? 0;
       const grain = me.supply.grain ?? 0;
-      const hasOven = me.improvements.includes("fireplace2");
+      const hasOven = minorMode ? me.played_cards.includes("E064") : me.improvements.includes("fireplace2");
       const played = me.played_cards.includes("A094");
       lastTrace = `seed=${seed} step=${step} round=${candidate.public.round} revealed=${candidate.public.revealed.join(",")} ` +
         `played=${played} oven=${hasOven} clay=${clay} grain=${grain} ` +
@@ -99,7 +113,9 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
         action = {space: "grain_seeds", detail: "None"};
       } else if (candidate.legal.includes("clay_pit") && clay < 2) {
         action = {space: "clay_pit", detail: "None"};
-      } else if (candidate.legal.includes("major_improvement") && !hasOven && clay >= 2) {
+      } else if (minorMode && !hasOven && clay >= 2 && ["meeting_place", "major_improvement"].some(id => candidate.legal.includes(id))) {
+        action = {space: candidate.legal.includes("meeting_place") ? "meeting_place" : "major_improvement", detail: {PlayMinor: {card_id: "E064"}}};
+      } else if (!minorMode && candidate.legal.includes("major_improvement") && !hasOven && clay >= 2) {
         action = {
           space: "major_improvement",
           detail: {BuyWithMode: {improvement: "fireplace2", instant_baking: [], mode: "Pay"}},
@@ -114,9 +130,19 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   }
   assert.ok(view, `a legal seed reaches A094 + oven + grain with Grain Utilization available (${lastTrace})`);
   assert.ok(view.public.players[0].played_cards.includes("A094"));
-  assert.ok(view.public.players[0].improvements.includes("fireplace2"));
+  if (minorMode) {
+    assert.ok(view.public.players[0].played_cards.includes("E064"));
+    assert.deepEqual(view.public.players[0].improvements, [], "minor-only");
+  } else assert.ok(view.public.players[0].improvements.includes("fireplace2"));
 
   const before = view;
+  let declined;
+  if (!minorMode) {
+    const preview = await postRaw("/api/preview", {kind: "work", space: "grain_utilization", detail: typedBake});
+    assert.equal(preview.ok, true, preview.text);
+    assert.equal(preview.view.legal, true);
+    declined = await ui.api("/api/play", {space: "grain_utilization", detail: typedBake});
+  } else {
   // Previous regression used the typed BakeWithSources API directly.
   // Exercise the actual ordinary Grain Utilization form now, including
   // its source checkbox/quantity and preview payload.
@@ -125,8 +151,8 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   await page.locator("#typedBakingMode").selectOption("sources");
   const sources = before.baking_source_hints;
   assert.ok(Array.isArray(sources));
-  const ovenIndex = sources.findIndex(s => s.source.major === "fireplace2");
-  assert.ok(ovenIndex >= 0, "actual owned Fireplace source is rendered");
+  const ovenIndex = sources.findIndex(s => s.source.minor === "simple_oven");
+  assert.ok(ovenIndex >= 0, "actual owned Simple Oven source is rendered");
   await page.locator("#typedBake"+ovenIndex).fill("1");
   const beforeBakeSave = (await ui.api("/api/save", {})).save_text;
   const [previewResponse] = await Promise.all([
@@ -160,13 +186,14 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   assert.equal(bakePayload.space, "grain_utilization");
   assert.deepEqual(bakePayload.detail, typedBake);
   assert.equal(bakeResponse.ok(), true, await bakeResponse.text());
-  const declined = await bakeResponse.json();
+  declined = await bakeResponse.json();
+  }
   assert.equal(declined.public.active_player, 0, "the owner keeps the turn for the follow-up");
   assert.equal(declined.public.a094_followup_stage?.[0], 2,
     "A094 follow-up placement stage is open");
   assert.equal(declined.decision, null, "no pending decision replaces the immediate placement");
   assert.equal(declined.public.players[0].supply.grain, before.public.players[0].supply.grain - 1);
-  assert.equal(declined.public.players[0].supply.food, before.public.players[0].supply.food + 2);
+  assert.equal(declined.public.players[0].supply.food, before.public.players[0].supply.food + (minorMode ? 3 : 2));
   assert.deepEqual(declined.public.players[1], before.public.players[1],
     "no CPU action or compensation is interleaved");
 
