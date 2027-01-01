@@ -2597,6 +2597,7 @@ pub(crate) fn is_fee_zero_free_occupation_offer(pending: &PendingDecision) -> bo
 /// a harvest is planned.
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
     is_night_school_offer(pending)
+        || is_copy_offer(pending)
         || is_curator_offer(pending)
         || is_paid_farmland_offer(pending)
         || is_apiary_sow_offer(pending)
@@ -2624,6 +2625,7 @@ pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
                             matches!(
                                 effect,
                                 CardEffect::ReturningHomeApiarySowOneField
+                                    | CardEffect::ReturningHomeCopyEffect { .. }
                                     | CardEffect::ReturningHomePaidFarmlandUse { .. }
                                     | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
                                     | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }

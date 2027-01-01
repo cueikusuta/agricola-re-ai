@@ -1,12 +1,20 @@
 """Regression tests for the Phase 1 *_ops.rs audit."""
 
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.audit_ops_modules import CATEGORIES, ROOT, audit, check_ledger, split_tests, strip_literals
+from scripts.audit_ops_modules import (
+    CATEGORIES,
+    ROOT,
+    audit,
+    check_ledger,
+    main,
+    split_tests,
+    strip_literals,
+)
 
 LEDGER = "docs/audit/ops-modules-classification-2026-12-25.md"
 
@@ -172,13 +180,12 @@ class LedgerTests(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertEqual(counts["production_wired"], 1)
 
-        result = subprocess.run(
-            [sys.executable, "scripts/audit_ops_modules.py", "--summary"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("modules=", result.stdout)
-        self.assertIn("example_refs=", result.stdout)
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = main(["--summary"])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("modules=", out.getvalue())
+        self.assertIn("example_refs=", out.getvalue())
 
 
 if __name__ == "__main__":

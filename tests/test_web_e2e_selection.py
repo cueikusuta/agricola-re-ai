@@ -196,6 +196,36 @@ class SelectE2eTestsTest(unittest.TestCase):
         self.assertIn("non-PR event", outputs["reason"])
         self.assertIn("full suite requested", result.stdout)
 
+    def test_two_dot_diff_used_when_merge_base_is_unavailable(self):
+        def git(*args):
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                cwd=self.repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo,
+                              check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+        git("checkout", "-q", "--orphan", "other")
+        write(self.repo / "tests" / "e2e" / "smoke.test.cjs", '"use strict";\n// changed\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "orphan head")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo,
+                              check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+        output_file = self.repo / "github-output.txt"
+        subprocess.run(
+            ["node", str(SCRIPT), "--root", str(self.repo), "--base", base, "--head", head,
+             "--github-output", str(output_file)],
+            cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            check=True,
+        )
+        outputs = parse_outputs(output_file.read_text(encoding="utf-8"))
+        self.assertEqual(outputs["mode"], "selected")
+        self.assertNotIn("fell back", outputs["reason"])
+        self.assertIn("tests/e2e/smoke.test.cjs", outputs["files"].splitlines())
+
     def test_invalid_base_falls_back_to_full_suite(self):
         output_file = self.repo / "github-output.txt"
         result = subprocess.run(

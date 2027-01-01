@@ -1602,6 +1602,25 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             return Ok(Transition::Paused(Box::new(decision)));
         }
     }
+    // A154 主計官 (Paymaster): another player's food accumulation space use
+    // (Fishing / Traveling Players) lets the owner hand that player 1 grain
+    // from their supply for 1 bonus point. The owner's accept/decline decision
+    // opens after the actor's own chain completed, mirroring the A156/A159
+    // cross-player scans, and only when the 1-grain cost is affordable.
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(decision) = dispatch_a154_paymaster_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
     if matches!(interrupt_result, Transition::Completed) && space == Space::TravelingPlayers {
         if let Some(decision) = dispatch_a158_culinary_artist_offer(
             card_set,
@@ -1670,6 +1689,68 @@ fn dispatch_a158_culinary_artist_offer(
                         "actor": actor,
                         "space": space,
                         "options": options,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
+}
+
+/// A154 主計官 (Paymaster): when another player uses a food accumulation space
+/// (Fishing / Traveling Players), the owner may give that player 1 grain from
+/// their supply to earn 1 bonus point. Declining or lacking grain opens no
+/// decision. This scan is dedicated to A154's printed condition and does not
+/// generalize A132's before-sow grant or other interrupt kinds.
+fn dispatch_a154_paymaster_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    if !matches!(space, Space::Fishing | Space::TravelingPlayers) {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_paymaster = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::A154Quartermaster
+                )
+            });
+            if !is_paymaster || players[owner].supply.get(Good::Grain) < 1 {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "a154_paymaster",
+                        "actor": actor,
+                        "space": space,
                     }),
                 },
                 String::new(),
