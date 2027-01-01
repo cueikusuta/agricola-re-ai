@@ -17,6 +17,16 @@ fn a154_web_game(owner_seat: usize) -> Game {
 /// Same controlled supplemental deal with an explicit start player, so a
 /// test can place a chosen seat last within every round.
 fn a154_web_game_with_start(owner_seat: usize, start_player: usize) -> Game {
+    a154_web_game_deal(owner_seat, start_player, None)
+}
+
+/// Same deal with A159 also dealt into a chosen seat's hand (instead of
+/// resting in the undealt pool), so a test can play it at Lessons through
+/// the engine. Out-of-band `played_cards` installs break the save's replay
+/// verification (the reconstructed prestate differs from the mutated
+/// state), so tests that end in `assert_session_replay` must move cards
+/// only through logged placements.
+fn a154_web_game_deal(owner_seat: usize, start_player: usize, a159_owner: Option<usize>) -> Game {
     let mut set = card_set_for_game(4, true);
     // The pool hold remains in force; only this test deal adds A154.
     assert!(
@@ -27,11 +37,18 @@ fn a154_web_game_with_start(owner_seat: usize, start_player: usize) -> Game {
 
     let mut hands = vec![Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     hands[owner_seat].push("A154".to_owned());
+    if let Some(seat) = a159_owner {
+        hands[seat].push("A159".to_owned());
+    }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
             .definitions
             .iter()
-            .filter(|card| card.kind == kind && card.id != "A154");
+            .filter(|card| {
+                card.kind == kind
+                    && card.id != "A154"
+                    && a159_owner.is_none_or(|seat| card.id != "A159")
+            });
         for hand in hands.iter_mut() {
             let have = hand
                 .iter()
@@ -760,23 +777,18 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     // of the round. The staging must record the CPU A159 decline and still
     // present the human's A154 decision before the manual harvest, instead
     // of dropping it into the ordinary harvest queue.
-    let mut game = a154_web_game(0);
+    let mut game = a154_web_game_deal(0, 0, Some(2));
     // Same proven opening as `a154_web_final_work_before_manual_harvest`
-    // (A154 played at Lessons in round 2), plus a direct A159 install for
-    // seat 2 (its definition is in this supplemental set). Fillers take
-    // only spaces that trigger none of the played interrupt cards (A154:
-    // Fishing/Traveling Players, A159: Fishing/Reed Bank), so Reed Bank,
-    // Fishing and Traveling Players stay untouched and the loop cannot
-    // starve behind a human-owned offer a filler must not answer.
-    // Same partition reason as the Reed Bank test below: the direct A159
-    // install must move the card out of its dealt zone (hands/undealt), or
-    // the duplicated id breaks the card partition invariant and every
-    // round-boundary apply fails with "card missing, duplicate or unknown".
-    game.cards.undealt.retain(|card| card != "A159");
-    for hand in &mut game.cards.hands {
-        hand.retain(|card| card != "A159");
-    }
-    game.public.players[2].played_cards = vec!["A159".to_string()];
+    // (A154 played at Lessons in round 2), with A159 dealt straight into
+    // seat 2's hand and played at Lessons in round 2 below. Out-of-band
+    // state edits (played_cards installs, supply writes) are avoided
+    // entirely: this test ends in `assert_session_replay`, whose save
+    // import replays the event log from the dealt prestate and rejects any
+    // unlogged divergence with "replay prestate hash mismatch". Fillers
+    // take only spaces that trigger none of the played interrupt cards
+    // (A154: Fishing/Traveling Players, A159: Fishing/Reed Bank), so Reed
+    // Bank, Fishing and Traveling Players stay untouched and the loop
+    // cannot starve behind a human-owned offer a filler must not answer.
     a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 2, Space::Forest, Detail::None);
@@ -807,6 +819,23 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
             } else {
                 fill_one_from(&mut game, NON_TRIGGER_FILLERS);
             }
+        } else if game.public.active_player == 2
+            && !game.public.players[2].played_cards.contains(&"A159".to_string())
+            && game.legal_spaces().contains(&Space::Lessons)
+        {
+            // Round 2's first seat-2 turn plays the dealt A159 at Lessons:
+            // A159 costs nothing and is an ordinary occupation, the engine
+            // moves it hand -> played (logged, replay-consistent, and the
+            // card partition stays valid), and the owner-scan of every
+            // offer excludes the actor, so seat 2's own play opens nothing.
+            a129_use_space(
+                &mut game,
+                2,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A159".into(),
+                },
+            );
         } else {
             fill_one_from(&mut game, NON_TRIGGER_FILLERS);
         }
@@ -815,9 +844,13 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     assert_eq!(game.public.active_player, 3);
     assert!(game.will_harvest_after_work());
     // The CPU A159 prefix must actually open (owner holds wood) and the
-    // human A154 must be affordable (owner holds grain).
-    game.public.players[2].supply.wood = 1;
-    game.public.players[0].supply.grain = 1;
+    // human A154 must be affordable (owner holds grain): the loop's fills
+    // gave seat 2 two Copse placements (wood) and the round-1 Grain Seeds
+    // setup gave seat 0 one grain, all through logged placements. Snapshot
+    // seat 2's supply before staging so the decline assert reads "wood
+    // kept" without an out-of-band supply write (which the save's replay
+    // verification would reject).
+    let a159_owner_before = game.public.players[2].supply.clone();
 
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -849,7 +882,7 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     );
     assert_eq!(
         session.game.public.players[2].supply.get(Good::Wood),
-        1,
+        a159_owner_before.wood,
         "the CPU A159 prefix was declined exactly once (wood kept)"
     );
     session
