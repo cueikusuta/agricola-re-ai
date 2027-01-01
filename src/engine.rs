@@ -5671,7 +5671,8 @@ impl Game {
         let decision_id = self.next_decision_id;
         self.next_decision_id += 1;
         pending.id = decision_id;
-        pending.state_hash_before = self.state_hash();
+        let paused_hash = self.state_hash();
+        pending.state_hash_before = paused_hash.clone();
         // Build continuation from the pause context (card index, effect index)
         // and the work completion data needed to finish the action.
         let after = pending
@@ -5758,7 +5759,7 @@ impl Game {
                 kind: "work".into(),
                 payload,
                 before,
-                after: self.state_hash(),
+                after: paused_hash,
             });
         }
         Ok(Transition::Paused(pending))
@@ -5802,7 +5803,8 @@ impl Game {
         let decision_id = self.next_decision_id;
         self.next_decision_id += 1;
         pending.id = decision_id;
-        pending.state_hash_before = self.state_hash();
+        let paused_hash = self.state_hash();
+        pending.state_hash_before = paused_hash.clone();
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
             previous_player,
@@ -5838,7 +5840,7 @@ impl Game {
                 kind: "work".into(),
                 payload,
                 before,
-                after: self.state_hash(),
+                after: paused_hash,
             });
         }
         Ok(Transition::Paused(pending))
