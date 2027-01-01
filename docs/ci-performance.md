@@ -6,6 +6,8 @@ CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run�
 
 赤いチェックからの復旧手順は [ci-runbook.md](ci-runbook.md) を参照してください。
 
+`arena/*` PR の 24h 計測と順序ゲート（fail-fast ordering）の設計は [ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md) にあります（実装は承認後）。
+
 
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
@@ -163,6 +165,29 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - 選択の契約テストは `tests/test_web_e2e_selection.py`（19 件）。`CI required`・既存の必須チェック・PR の paths フィルタ・main/nightly/dispatch の全件実行は変更していない。
 - 2027-01-01 計測（2026-12-30T12:00Z〜2026-12-31T18:30Z の web-e2e PR run 119 件・select ジョブのログから全数）: 変更前は full 91 / selected 28。`full` の阻害理由のうち 44 件は今回追加した「選択を広げないパス」だけが最後の阻害理由で、その PR の変更パスで再判定すると 12 件が selected、6 件が none、残り 26 件は本番ソース変更のため full のまま（PR の現在の差分で再判定）。24h 換算で約 −12 件 full→selected・−6 件 full→none。報告済みの平均 runner 分（full 10.4 分、selected 1.98 分）で約 −200 分/日（選択 run の分数とテスト網羅は不変で、実行対象は減らないが full で走っていたケースが選択に変わる）。
 - 24時間計測（2026-12-30T01:19Z〜2026-12-31T01:19Z）: `web-e2e` は 547 run / 7,631 分。PR 起点は 439 run / 6,573 分・107 ブランチ。当時の PR ファイル一覧に選択器を適用すると 69 ブランチが全件（5,426 分）、38 ブランチが選択（1,141 分）、1 ブランチが判定不能（13 分）。選択ブランチは 4 shard→1 shard かつ対象テスト限定になるため、全件実行の 3 割程度（約 800 分/24時間、全体の約 10%）の削減見込み。共有 Web コードを触る修正 PR は従来どおり全件で、`src/web.rs` 等を含む PR の削減はこの変更では行わない。連続 push のキャンセル（AGRI-126）と併用すると選択対象ブランチの重複実行も減る。
+
+## Browser UI E2E の選択実行の内訳と select・ビルドの並列化（2027-01-01）
+
+`web-e2e` の選択実行（1 shard・1/1）のどこに時間がかかっているかを jobs/steps API で計測した（2026-12-31T22:53Z〜2027-01-01T00:02Z の 28 run、PR・dispatch・schedule を含む）。選択経路と全件経路は `select`・`build-server`・ブラウザ job のセットアップまで完全に共通で、差はブラウザ job のテストステップだけだった。
+
+| 区間 | 選択（1/1） | 全件（1/4〜4/4） |
+| --- | ---: | ---: |
+| `select` job | 19〜24 秒（うち checkout 12〜16 秒） | 同じ |
+| `build-server` job | 64〜88 秒（checkout 2〜4・rust-cache 2〜8・cargo build 51〜73・キャッシュ保存 1〜3） | 同じ |
+| ブラウザ job のテスト以外 | 22〜33 秒（セットアップ・checkout・Node 8〜12・フォント 12〜20・npm 1〜3・サーバー復元 2〜3） | 同じ |
+| ブラウザ job のテストステップ | 4〜34 秒（worker 起動の固定費 1〜10 秒＋最長ファイル 16〜24 秒） | 93〜152 秒＋ Full Game 36〜42 秒（shard 4） |
+| ブラウザ job 合計 | 26〜68 秒 | 122〜172 秒 |
+| run 壁時計（run 作成から最後の job 完了） | 176〜252 秒 | 255〜467 秒 |
+
+- 選択が有利な場面: 選択ファイルが数本（観測は 1〜4 本）のとき。テストステップが 4〜34 秒で、4 shard の 93〜152 秒＋ Full Game より 60〜120 秒短く、ランナーも 3 job 少ない。
+- 選択が不利になり得る場面: 選択ファイルが 30〜40 本を超えるとき。1 shard は 4 worker なので壁時計は「合計時間 ÷ 4」、全件は 16 worker 相当の「合計時間 ÷ 16」になり、共通の固定費を払った上でテストステップだけが 4 倍差で伸びる。現時点の選択対象はカード 1 枚・変更テスト数本単位なのでこの領域には入っていない。
+- 選択経路でテスト本体より固定費が大きいこと: 1〜4 本の選択ではテストステップ（4〜34 秒）よりブラウザ job のテスト以外（22〜33 秒）が大きい。さらに `select` は直列に置かれていたため、選択の確定（19〜24 秒）と build job のランナー割当待ち（実測 1〜62 秒）が毎回壁時計に乗っていた（`select` 開始から build 開始まで: 中央値 27 秒・平均 33 秒・最小 10 秒・最大 86 秒、28 run）。
+
+変更（`build-server` の `needs: select` を外し、build を select と並列に開始し、`browser-ui` が両方を待つ）:
+
+- 変更後（PR #4678、dispatch run 53063891191・53064406941、run 53061389331 は混雑時の PR run）: `select` 開始から build 開始までが −8 秒（build が select より先に開始）・+1 秒・−115 秒。before の中央値 27 秒は丸ごと消え、build job の前に `select` を待つ区間は無くなった。run 壁時計は 248 秒（select 12 秒・build 73 秒・ブラウザ 155 秒）と 231 秒（select 8 秒・build 72 秒・ブラウザ 152 秒）で、どちらも `select` の所要と割当待ちの分だけ旧構成より短い。
+- 検証範囲は不変。`mode=none` の PR だけは shard を起動しない代わりに build 1 job（約 80 秒・ランナー時間のみ）を払う。2027-01-01 の計測では `mode=none` は 24 時間で 6 件程度。
+- 残っている固定費（この計測時点）: フォント導入 6〜12 秒/ブラウザ job、`select` の checkout 12〜16 秒、build の cargo build 51〜73 秒。フォントはその後の JP サブセット OTF 取得（上の節）で数秒に、build はソースハッシュキャッシュ（同節）で同一 Rust ソースなら 8〜12 秒に短縮されている。並列化はそのどちらとも独立で、効果は `select` の直列区間に限られる。
 
 ## Browser UI E2E のテストファイル間状態隔離（2026-12-31）
 
@@ -718,6 +743,7 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 - `select` は 19s → 6s（−13s）。`build-server` のビルドステップは 68s → 52〜57s（−11〜16s）。合わせて critical path の直列区間が約 24〜29s 短くなり、1 run あたり約 0.5 ランナー分の削減。
 - 参考: 同じ時間帯の release ビルド（`capy/e2e-release-server`、run [53054449775](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53054449775)）は 161s で、debug ビルドの 2.4 倍。debuginfo を落とした debug ビルドは release より大幅に速い。
 - 残る直列区間は `select`（6s）→ `build-server`（75s、うちビルド 52〜57s）。`build-server` が `select` を待つ待ち時間とランナー待ち（実測 0〜41s）は残る。`select` と `build-server` を1ジョブに統合する案は job 構成の変更になるため、これらの計測を添えて別途承認を仰ぐ。
+- 2027-01-01: 統合ではなく `build-server` の `needs: select` を外して並列化し、`browser-ui` が両方を待つ形にした（PR #4678、上節「Browser UI E2E の選択実行の内訳と select・ビルドの並列化」）。
 
 
 ## 2027-01-01: 整形ゲートの `changes` 統合（#4670）
@@ -918,3 +944,34 @@ Full Game（`tests/e2e/full-game.cjs`）のブラウザ自動化は 1 操作ご�
 - 実行時間: 変更前の比較 run [53081861174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53081861174)（split3）は run 壁 232s、unit archive ビルド 99s、unit shard 82s / 74s。検証 run は run 壁 239s、unit archive ビルド 103s、unit shard 92s / 91s、cleanup 3s で、差はランナー変動の範囲。e2e の build-server は 68s、shard は 114〜151s で、受け渡し先のキー変更による時間差は見られない。
 - 削除の権限: `gh api -X DELETE .../actions/caches?key=<key>` はキー完全一致で消え、既存 stale 46 件の削除でも到達を確認した（46/46 成功）。既存分の一括掃除は今回一度だけ実施している。
 - 残る増加: ソースハッシュ付きの `web-e2e-server-src-v1-*` は Rust ソースが変わった PR ごとに 1 件 10 MB 増える（内容アドレスキーで再利用は効く）。必要なら古いハッシュのエントリを同様に間引く余地がある。
+
+## ci-test lib コンパイルの内訳と rustc 並列フロントエンド（2027-01-01）
+
+integration シャードの critical path の大半を占める `lib (ci-test)`（143〜145s）について、rustc の `-Z time-passes` で内訳を取得し、並列フロントエンド `-Z threads=4` を paired 計測した。
+
+内訳（probe run [53085730244](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53085730244)、`passes` variant、rustc 1.100.1、4 vCPU、`ci-test` = opt-level 1 / codegen-units 4 / debug 0、lib 単体の rustc total 93.8s）:
+
+| パス | 時間 | 備考 |
+| --- | ---: | --- |
+| `finish_ongoing_codegen`（バックエンド合計） | 46.2s | 4 CGU 並列。内訳は `LLVM_passes` 24.5s、`LLVM_thinlto` 36.6s、`codegen_crate` 15.4s（重複計上を含む） |
+| `MIR_borrow_checking` | 10.3s | frontend、単一スレッド |
+| `type_check_crate` | 7.5s | frontend、単一スレッド |
+| `generate_crate_metadata` | 7.2s | frontend、単一スレッド |
+| `monomorphization_collector_graph_walk` | 3.1s | |
+| `codegen_to_LLVM_IR` | 4.5s | |
+| `expand_crate` | 1.7s | |
+| `coherence_checking` / `resolve_crate` / lints ほか | 各 0.3〜1.4s | |
+
+- frontend（型検査・借用検査・メタデータ・単相化収集など）は単一スレッドで合計 35〜40s、backend は codegen-units=4 で並列化済み。プロファイル変更（opt-level / codegen-units / incremental / debug）は 2026-12-31 の sweep で測定済みで、残る未測定のレバーは frontend の並列化だった。
+- 変更: `test` / `test-unit` / `test-integration` / `build-unit-archive` の 4 ジョブに job env `RUSTC_BOOTSTRAP: "1"` と `RUSTFLAGS: "-Z threads=4"` を追加した。`-Z threads` は experimental な rustc フラグで、stable rustc では `RUSTC_BOOTSTRAP=1` が必要。コード生成設定・テスト範囲・ジョブ構成は変えていない。
+- 依存キャッシュ: `RUSTFLAGS` が変わると依存 crate のフィンガープリントも変わるため、`ci-test-deps-v3` → `v4`、`ci-test-fast-deps-v2` → `v3` に更新した（immutable キーのままだと既存ブランチが毎回依存を再ビルドするため）。各ブランチの初回 run で依存（約 29 crate、16〜23s）が 1 度だけ再ビルドされる。
+
+paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile ci-test`、run [53086048125](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53086048125)。各値は `RUSTC_BOOTSTRAP` 変更に伴う依存再ビルド約 5.5s を含むため、lib 単体は表の値から 5.5s を引いたもの）:
+
+| ランナー | 順序 | baseline | threads=4 | 差 |
+| --- | --- | ---: | ---: | ---: |
+| A | threads=4 → baseline | 149.5s | 127.0s | −22.5s |
+| B | baseline → threads=4 | 136.3s | 128.8s | −7.5s（threads 側は依存再ビルド 5.5s 込み） |
+
+- 単発（別ランナー、run [53085730244](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53085730244)）では baseline 150.7s、threads=2 145.8s、threads=4 109.1s だったが、ランナー間の速度差が ±30% あるため paired の値（−8〜−23s、概ね −10〜15%）を根拠とする。
+- リスク: `-Z threads` は rustc の experimental 機能で、将来の toolchain 更新で仕様が変わる可能性がある。失敗した場合は該当 4 ジョブの env 2 行を外すだけで元に戻る。テスト実行時間・テスト範囲は変わらない（フロントエンドの並列化のみ）。
