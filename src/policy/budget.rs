@@ -414,3 +414,152 @@ pub(crate) fn resolve_decision_with_clock(
         },
     ))
 }
+
+#[cfg(test)]
+mod hotpath_ab_tmp {
+    use super::*;
+    use crate::benchmark::SeatPolicies;
+    use crate::cards::card_set_for_game;
+    use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
+    use std::time::Instant;
+
+    #[test]
+    fn hotpath_ab_compare() {
+        let set = card_set_for_game(2, true);
+        let details = CardChoiceDetails;
+        let eval = DetailAwareEvaluationPolicy {
+            weights: WeightedEvaluationPolicy {
+                prior_weight: 0.5,
+                state_weight: 2.0,
+            },
+            details: &details,
+        };
+        let greedy = GreedyPolicy;
+
+        let mut clone_ns = 0u64;
+        let mut clone_count = 0u64;
+        let mut a_ns = 0u64;
+        let mut b_ns = 0u64;
+        let mut c_ns = 0u64;
+        let mut recycle_ns = 0u64;
+        let mut recycle_count = 0u64;
+        for seed in 901..905u64 {
+            for swapped in [false, true] {
+                let config = Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                };
+                let seats = |swapped: bool| -> SeatPolicies<'_> {
+                    if swapped {
+                        SeatPolicies {
+                            seats: [&greedy, &eval],
+                        }
+                    } else {
+                        SeatPolicies {
+                            seats: [&eval, &greedy],
+                        }
+                    }
+                };
+                let mut game = Game::with_cards(config.clone(), set.clone()).unwrap();
+                let t = Instant::now();
+                for _ in 0..320 {
+                    if game.public.finished {
+                        break;
+                    }
+                    let actor = game.public.active_player;
+                    let obs = game.observation(actor).unwrap();
+                    let legal = game.legal_spaces();
+                    let mut rng = ChaCha8Rng::seed_from_u64(
+                        game.log.action_seed
+                            ^ (game.log.events.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                    );
+                    let (action, _) =
+                        resolve_decision(&obs, &legal, &seats(swapped), &details, &mut rng, None)
+                            .unwrap();
+                    apply_policy_action(&mut game, action, &SimpleHarvestDetails).unwrap();
+                }
+                a_ns += t.elapsed().as_nanos() as u64;
+
+                let mut game = Game::with_cards(config.clone(), set.clone()).unwrap();
+                let mut cache = None;
+                let t = Instant::now();
+                for _ in 0..320 {
+                    if game.public.finished {
+                        break;
+                    }
+                    let actor = game.public.active_player;
+                    let obs = game.observation_cached(actor, &mut cache).unwrap();
+                    let legal = game.legal_spaces();
+                    let mut rng = ChaCha8Rng::seed_from_u64(
+                        game.log.action_seed
+                            ^ (game.log.events.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                    );
+                    let (action, _) =
+                        resolve_decision(&obs, &legal, &seats(swapped), &details, &mut rng, None)
+                            .unwrap();
+                    let tr = Instant::now();
+                    game.recycle_observation_definitions(obs, &mut cache);
+                    recycle_ns += tr.elapsed().as_nanos() as u64;
+                    recycle_count += 1;
+                    apply_policy_action(&mut game, action, &SimpleHarvestDetails).unwrap();
+                }
+                b_ns += t.elapsed().as_nanos() as u64;
+
+                let mut game = Game::with_cards(config, set.clone()).unwrap();
+                let mut cache = None;
+                let t = Instant::now();
+                for _ in 0..320 {
+                    if game.public.finished {
+                        break;
+                    }
+                    let actor = game.public.active_player;
+                    let obs = game.observation_cached(actor, &mut cache).unwrap();
+                    let legal = game.legal_spaces();
+                    let mut rng = ChaCha8Rng::seed_from_u64(
+                        game.log.action_seed
+                            ^ (game.log.events.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                    );
+                    let shared = Some(game.card_set.card_set());
+                    let producible: Vec<Space> = legal
+                        .iter()
+                        .copied()
+                        .filter(|&space| {
+                            SimpleDetails
+                                .produce_with_card_set(&obs, space, shared)
+                                .is_some()
+                        })
+                        .collect();
+                    let filtered: &[Space] = if producible.len() < legal.len() {
+                        &producible
+                    } else {
+                        &legal
+                    };
+                    let chosen = seats(swapped)
+                        .select_with_deadline(&obs, filtered, &mut rng, None)
+                        .unwrap();
+                    let action = details.produce_with_deadline(&obs, chosen, None).unwrap();
+                    game.recycle_observation_definitions(obs, &mut cache);
+                    apply_policy_action(&mut game, action, &SimpleHarvestDetails).unwrap();
+                }
+                c_ns += t.elapsed().as_nanos() as u64;
+
+                let t = Instant::now();
+                let copy = game.clone();
+                std::hint::black_box(&copy);
+                clone_ns += t.elapsed().as_nanos() as u64;
+                clone_count += 1;
+            }
+        }
+        let ms = |ns: u64| ns as f64 / 1e6;
+        panic!(
+            "HOTPATH_AB clone_avg_us={:.1} A_old_ms={:.1} B_obscache_ms={:.1} C_shared_ms={:.1} recycle_ms={:.1} recycle_avg_us={:.1}",
+            clone_ns as f64 / clone_count as f64 / 1000.0,
+            ms(a_ns),
+            ms(b_ns),
+            ms(c_ns),
+            ms(recycle_ns),
+            recycle_ns as f64 / recycle_count as f64 / 1000.0,
+        );
+    }
+}
