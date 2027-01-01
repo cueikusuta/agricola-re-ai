@@ -264,7 +264,9 @@ fn finish_harvest(session: &mut Session) {
 }
 
 fn quiet_space(session: &Session) -> Option<Space> {
-    QUIET_NO_GRAIN.into_iter().find(|candidate| legal_contains(session, *candidate))
+    QUIET_NO_GRAIN
+        .into_iter()
+        .find(|candidate| legal_contains(session, *candidate))
 }
 
 /// Advance with legal no-detail worker placements that never grant grain and
@@ -335,11 +337,27 @@ fn drive_canonical_purchase_path(session: &mut Session, strict: bool) -> Option<
     let plow_2 = json!({"space": Space::Farmland, "detail": Detail::Plow { cell: 2 }});
     let plow_3 = json!({"space": Space::Farmland, "detail": Detail::Plow { cell: 3 }});
 
-    drive_step(session.play(&play_lessons), "Lessons accepts the dealt C112", strict)?;
-    check_fact(played_c112(&session.game.public.players[0]), "C112 in play", strict)?;
+    drive_step(
+        session.play(&play_lessons),
+        "Lessons accepts the dealt C112",
+        strict,
+    )?;
+    check_fact(
+        played_c112(&session.game.public.players[0]),
+        "C112 in play",
+        strict,
+    )?;
 
-    check_fact(legal_contains(session, Space::Farmland), "Farmland free for plow 1", strict)?;
-    drive_step(session.play(&plow_1), "Farmland accepts the first plow", strict)?;
+    check_fact(
+        legal_contains(session, Space::Farmland),
+        "Farmland free for plow 1",
+        strict,
+    )?;
+    drive_step(
+        session.play(&plow_1),
+        "Farmland accepts the first plow",
+        strict,
+    )?;
     let Some(id) = c112_offer_id(session) else {
         return skip_reason("the first plow pauses", strict);
     };
@@ -351,19 +369,35 @@ fn drive_canonical_purchase_path(session: &mut Session, strict: bool) -> Option<
         assert_eq!(expect_c112_offer(session, false), id);
         reject_bad_answers(session, id);
     }
-    drive_step(session.resolve_decision(&decline(id)), "the plow purchase declines", strict)?;
+    drive_step(
+        session.resolve_decision(&decline(id)),
+        "the plow purchase declines",
+        strict,
+    )?;
     let owner = &session.game.public.players[0];
-    check_fact(plowed(&owner.farm[1].tile), "the declined plow stands", strict)?;
+    check_fact(
+        plowed(&owner.farm[1].tile),
+        "the declined plow stands",
+        strict,
+    )?;
     let unchanged = owner.supply.food == 2 && owner.supply.grain == 0;
     check_fact(unchanged, "decline pays nothing", strict)?;
-    check_fact(session.view()["decision"].is_null(), "no stale decision", strict)?;
+    check_fact(
+        session.view()["decision"].is_null(),
+        "no stale decision",
+        strict,
+    )?;
 
     check_fact(
         legal_contains(session, Space::GrainUtilization),
         "Grain Utilization revealed and free",
         strict,
     )?;
-    drive_step(session.play(&sow_grain_1), "Grain Utilization accepts the funded sow", strict)?;
+    drive_step(
+        session.play(&sow_grain_1),
+        "Grain Utilization accepts the funded sow",
+        strict,
+    )?;
     let Some(id) = c112_offer_id(session) else {
         return skip_reason("the funded sow pauses", strict);
     };
@@ -382,26 +416,46 @@ fn drive_canonical_purchase_path(session: &mut Session, strict: bool) -> Option<
         let declined = session.resolve_decision(&decline(id));
         check_fact(declined.is_err(), "the funded sow must not decline", strict)?;
     }
-    drive_step(session.resolve_decision(&accept(id)), "accepting funds the sow", strict)?;
+    drive_step(
+        session.resolve_decision(&accept(id)),
+        "accepting funds the sow",
+        strict,
+    )?;
     let owner = &session.game.public.players[0];
     let settled = owner.supply.food == 1 && owner.supply.grain == 0;
     check_fact(settled, "the funded sow settled", strict)?;
-    check_fact(sown_grain(&owner.farm[1].tile), "cell 1 sown with grain", strict)?;
+    check_fact(
+        sown_grain(&owner.farm[1].tile),
+        "cell 1 sown with grain",
+        strict,
+    )?;
     if strict {
         assert_eq!(session.game.public.workers_placed[0], 1);
         assert_eq!(session.game.public.round, 2);
         assert_session_replay(session);
     }
 
-    check_fact(legal_contains(session, Space::Farmland), "Farmland free for plow 2", strict)?;
-    drive_step(session.play(&plow_2), "Farmland accepts the second plow", strict)?;
+    check_fact(
+        legal_contains(session, Space::Farmland),
+        "Farmland free for plow 2",
+        strict,
+    )?;
+    drive_step(
+        session.play(&plow_2),
+        "Farmland accepts the second plow",
+        strict,
+    )?;
     let Some(id) = c112_offer_id(session) else {
         return skip_reason("the second plow pauses", strict);
     };
     if strict {
         assert_eq!(expect_c112_offer(session, false), id);
     }
-    drive_step(session.resolve_decision(&accept(id)), "the second purchase is accepted", strict)?;
+    drive_step(
+        session.resolve_decision(&accept(id)),
+        "the second purchase is accepted",
+        strict,
+    )?;
     let owner = &session.game.public.players[0];
     let banked = owner.supply.food == 0 && owner.supply.grain == 1;
     check_fact(banked, "plow 2 purchase banked", strict)?;
@@ -411,9 +465,21 @@ fn drive_canonical_purchase_path(session: &mut Session, strict: bool) -> Option<
         assert_session_replay(session);
     }
 
-    check_fact(legal_contains(session, Space::Farmland), "Farmland free for plow 3", strict)?;
-    drive_step(session.play(&plow_3), "Farmland accepts the food-0 plow", strict)?;
-    check_fact(session.view()["decision"].is_null(), "food 0 never offers", strict)?;
+    check_fact(
+        legal_contains(session, Space::Farmland),
+        "Farmland free for plow 3",
+        strict,
+    )?;
+    drive_step(
+        session.play(&plow_3),
+        "Farmland accepts the food-0 plow",
+        strict,
+    )?;
+    check_fact(
+        session.view()["decision"].is_null(),
+        "food 0 never offers",
+        strict,
+    )?;
     if strict {
         let owner = &session.game.public.players[0];
         assert_eq!(owner.supply.food, 0);
@@ -479,7 +545,10 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     similar
         .play(&json!({"space": Space::GrainSeeds, "detail": Detail::None}))
         .expect("Grain Seeds is legal");
-    assert!(similar.view()["decision"].is_null(), "Grain Seeds must not offer");
+    assert!(
+        similar.view()["decision"].is_null(),
+        "Grain Seeds must not offer"
+    );
     let owner = &similar.game.public.players[0];
     assert_eq!(owner.supply.food, 2);
     assert_eq!(owner.supply.grain, 1);
@@ -495,16 +564,24 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
         advance_to_placement(&mut cultivation, 12, false, Space::Cultivation, true),
         "Cultivation must become available with food for the exchange"
     );
-    assert!(cultivation.game.public.revealed.contains(&RoundCard::Cultivation));
+    assert!(cultivation
+        .game
+        .public
+        .revealed
+        .contains(&RoundCard::Cultivation));
     assert_eq!(cultivation.game.public.players[0].supply.grain, 0);
     let plow_only = json!({
         "space": Space::Cultivation,
         "detail": Detail::Cultivate { plow: Some(1), plantings: vec![] },
     });
-    cultivation.play(&plow_only).expect("Cultivation plow is legal");
+    cultivation
+        .play(&plow_only)
+        .expect("Cultivation plow is legal");
     let id = expect_c112_offer(&cultivation, false);
     let food_before = cultivation.game.public.players[0].supply.food;
-    cultivation.resolve_decision(&decline(id)).expect("declining a plow-only action is legal");
+    cultivation
+        .resolve_decision(&decline(id))
+        .expect("declining a plow-only action is legal");
     let owner = &cultivation.game.public.players[0];
     assert_eq!(owner.supply.food, food_before);
     assert_eq!(owner.supply.grain, 0);
@@ -532,16 +609,22 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
         let not_final = !cultivation.game.will_harvest_after_work();
         let fed = cultivation.game.public.players[0].supply.food >= 1;
         let open = legal_contains(&cultivation, Space::Cultivation);
-        if pending && quiet_harvest && not_final && fed && open {
-            if cultivation.play(&plow_sow).is_ok() {
-                funded = Some(expect_c112_offer(&cultivation, false));
-                break;
-            }
+        if pending
+            && quiet_harvest
+            && not_final
+            && fed
+            && open
+            && cultivation.play(&plow_sow).is_ok()
+        {
+            funded = Some(expect_c112_offer(&cultivation, false));
+            break;
         }
         let Some(quiet) = quiet_space(&cultivation) else {
             break;
         };
-        cultivation.play(&json!({"space": quiet, "detail": Detail::None})).expect("quiet legal");
+        cultivation
+            .play(&json!({"space": quiet, "detail": Detail::None}))
+            .expect("quiet legal");
         assert!(
             cultivation.view()["decision"].is_null(),
             "quiet spaces must not offer C112"
@@ -549,7 +632,9 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     }
     let id = funded.expect("the funded Cultivation plow + sow must pause on the offer");
     let food_before = cultivation.game.public.players[0].supply.food;
-    cultivation.resolve_decision(&accept(id)).expect("accepting funds the Cultivation sow");
+    cultivation
+        .resolve_decision(&accept(id))
+        .expect("accepting funds the Cultivation sow");
     let owner = &cultivation.game.public.players[0];
     assert_eq!(owner.supply.food, food_before - 1);
     assert_eq!(owner.supply.grain, 0);
@@ -600,7 +685,9 @@ fn c112_web_other_seat_effect_is_owner_only_and_cpu_default_never_becomes_human_
         let Some(space) = quiet_space(&session) else {
             break;
         };
-        session.play(&json!({"space": space, "detail": Detail::None})).expect("quiet action");
+        session
+            .play(&json!({"space": space, "detail": Detail::None}))
+            .expect("quiet action");
         let decision = session.view()["decision"].clone();
         assert!(
             decision.is_null() || decision["player"] == 0,
@@ -624,7 +711,13 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
             "detail": Detail::PlayOccupation { card_id: CARD.to_string() },
         }))
         .expect("Lessons must accept the dealt C112 occupation");
-    assert!(advance_to_placement(&mut session, 4, true, Space::Farmland, true));
+    assert!(advance_to_placement(
+        &mut session,
+        4,
+        true,
+        Space::Farmland,
+        true
+    ));
     assert!(session.game.will_harvest_after_work());
     assert!(session.game.public.round >= 4);
     let round_before = session.game.public.round;
@@ -647,10 +740,18 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
     ] {
         assert!(session.resolve_decision(&bad).is_err(), "must reject {bad}");
     }
-    session.resolve_decision(&accept(id)).expect("accept must settle before harvest");
-    assert_eq!(session.game.public.players[0].supply.food, food_at_offer - 1);
+    session
+        .resolve_decision(&accept(id))
+        .expect("accept must settle before harvest");
+    assert_eq!(
+        session.game.public.players[0].supply.food,
+        food_at_offer - 1
+    );
     assert_eq!(session.game.public.players[0].supply.grain, 1);
-    assert!(session.view()["harvest"].is_object(), "harvest follows the exchange");
+    assert!(
+        session.view()["harvest"].is_object(),
+        "harvest follows the exchange"
+    );
     finish_harvest(&mut session);
     assert_eq!(session.game.public.round, round_before + 1);
     assert!(session.view()["decision"].is_null());
@@ -659,5 +760,8 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&saved).unwrap();
     assert_eq!(restored.game.state_hash(), session.game.state_hash());
-    assert_eq!(restored.game.integrity_hash(), session.game.integrity_hash());
+    assert_eq!(
+        restored.game.integrity_hash(),
+        session.game.integrity_hash()
+    );
 }
