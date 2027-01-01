@@ -446,9 +446,22 @@ fn a154_web_final_work_before_manual_harvest() {
             i32::from(accept),
             "bonus point is committed before the harvest preview"
         );
+        // FeedingPlan::validate requires every feed source exactly once, so
+        // the owner's stored-food-then-grain intent is expressed as the head
+        // of a full nine-source plan (canonical FeedSource::ALL order).
         branch
             .harvest(&json!({"feeding":FeedingPlan {
-                priorities: vec![FeedSource::StoredFood, FeedSource::Grain],
+                priorities: vec![
+                    FeedSource::StoredFood,
+                    FeedSource::Grain,
+                    FeedSource::Joinery,
+                    FeedSource::Pottery,
+                    FeedSource::Basketry,
+                    FeedSource::Vegetables,
+                    FeedSource::Sheep,
+                    FeedSource::Boar,
+                    FeedSource::Cattle,
+                ],
                 preserve_pairs_first: false,
                 ..FeedingPlan::default()
             }}))

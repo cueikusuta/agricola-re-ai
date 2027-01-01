@@ -74,6 +74,15 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
     view = await api("/api/play", {space: grainStep[0], detail: grainStep[1] ?? "None"});
   }
   view = await playOccupationWhenReady(ctx, view, "A154", safe);
+  // The canonical Web path stages the round's final work together with the
+  // following harvest: the session view keeps pre-work state (`public` and
+  // `hand` always render the unstaged game) and the played card becomes
+  // visible only after the staged harvest is answered. Drive that staged
+  // sequence before reading the played card.
+  for (let step = 0; step < 6 && !view.public.players[0].played_cards.includes("A154"); step++) {
+    assert.ok(view.harvest, "the staged final work vanished without a harvest to answer");
+    view = await finishHarvest(api, view);
+  }
   assert.ok(view.public.players[0].played_cards.includes("A154"));
   assert.ok(view.public.players[0].supply.grain >= 1, "the owner can pay 1 grain");
 
