@@ -83,11 +83,12 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
     panic!("no filler placement for seat {}", game.public.active_player);
 }
 
-/// Like `fill_one`, but only accepts placements that complete without
-/// pausing (a paused filler would leave a dangling decision for later
-/// turns). Falls back to the avoided spaces — Meeting Place excluded, it
-/// would reorder the seats — when nothing else completes.
-fn fill_one_completed(game: &mut Game, avoid: &[Space]) {
+/// Plays one filler placement for the active seat, resolving any
+/// CPU-owned pause it opens with headless defaults; spaces that pause for
+/// the human or cannot be defaulted are rejected. Tries spaces outside
+/// `avoid` first, then any space except Meeting Place (which would reorder
+/// the seats).
+fn fill_one_resolving(game: &mut Game, avoid: &[Space]) {
     for pass in 0..2 {
         for space in game.legal_spaces() {
             if space == Space::MeetingPlace {
@@ -97,19 +98,40 @@ fn fill_one_completed(game: &mut Game, avoid: &[Space]) {
                 continue;
             }
             let mut trial = game.clone();
-            if let Ok(crate::pending::Transition::Completed) = trial.apply_with_decisions(Action {
+            let Ok(step) = trial.apply_with_decisions(Action {
                 space,
                 detail: Detail::None,
-            }) {
+            }) else {
+                continue;
+            };
+            if matches!(step, crate::pending::Transition::Completed) && trial.pending().is_none() {
+                *game = trial;
+                return;
+            }
+            let mut settled = true;
+            for _ in 0..64 {
+                match trial.pending().cloned() {
+                    None => break,
+                    Some(p) if p.player != 0 => match p.headless_default_resolution() {
+                        Some(answer) if trial.resolve_pending_and_resume(answer).is_ok() => {}
+                        _ => {
+                            settled = false;
+                            break;
+                        }
+                    },
+                    _ => {
+                        settled = false;
+                        break;
+                    }
+                }
+            }
+            if settled && trial.pending().is_none() {
                 *game = trial;
                 return;
             }
         }
     }
-    panic!(
-        "no completed filler placement for seat {}",
-        game.public.active_player
-    );
+    panic!("no filler placement for seat {}", game.public.active_player);
 }
 
 /// Round 1: owner gains 1 grain at Grain Seeds; round 2: owner plays A154 at
@@ -590,41 +612,6 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
     // counters); the engine-path tests assert the +1 placement count.
 }
 
-fn a159_a156_web_game() -> Game {
-    let mut set = card_set_for_game(4, true);
-    for id in ["A159", "A156"] {
-        if set.definition(id).is_none() {
-            set.definitions.push(card_definition(id).unwrap());
-        }
-    }
-    let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-    hands[0].push("A159".to_owned());
-    hands[2].push("A156".to_owned());
-    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == kind && card.id != "A159" && card.id != "A156");
-        for hand in hands.iter_mut() {
-            let have = hand
-                .iter()
-                .filter(|id| set.definition(id).is_some_and(|def| def.kind == kind))
-                .count();
-            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
-        }
-    }
-    Game::with_cards_and_hands_with_start_player(
-        Config {
-            players: 4,
-            seed: 154,
-            additional_action_space_enabled: false,
-        },
-        set,
-        hands,
-        0,
-    )
-    .unwrap()
-}
 
 #[test]
 fn a159_a156_web_reedbank_cpu_after_human_a159() {
@@ -633,15 +620,16 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // Reed Bank. The human's A159 answer must be presented, and the CPU's
     // following A156 offer must be auto-declined by `advance_cpu_turns`
     // instead of stranding the session on a decision nobody can answer.
-    let mut game = a159_a156_web_game();
-    // Direct install like the chained-decisions test above (A159/A156 are
-    // not Lessons-playable in round 1); definitions are in the test set.
+    let mut game = a154_web_game(0);
+    // Direct installs like the chained-decisions test above (A159/A156
+    // are not Lessons-playable in round 1) on the proven seed-154 deal.
+    assert!(game.card_set.definition("A156").is_some());
+    assert!(game.card_set.definition("A159").is_some());
     game.public.players[0].played_cards = vec!["A159".to_string()];
     game.public.players[2].played_cards = vec!["A156".to_string()];
-    let mut avoid = FILLER_AVOID.to_vec();
-    avoid.push(Space::ReedBank);
+    let avoid = [Space::Fishing, Space::TravelingPlayers, Space::ReedBank];
     for _ in 0..5 {
-        fill_one(&mut game, &avoid);
+        fill_one_resolving(&mut game, &avoid);
     }
     assert_eq!(game.public.active_player, 1);
     game.public.players[0].supply.wood = 1;
@@ -723,7 +711,7 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
         } else {
-            fill_one_completed(&mut game, &avoid);
+            fill_one_resolving(&mut game, &avoid);
         }
     }
     assert_eq!(game.public.round, 4);
