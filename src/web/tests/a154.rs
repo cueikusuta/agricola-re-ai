@@ -764,7 +764,7 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
         panic!("manual breeding expected after feeding");
     };
-    let projected = work.preview(&session.game, Some(feeding.clone())).unwrap();
+    let projected = work.preview(&session.game, Some(feeding)).unwrap();
     session
         .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
         .unwrap();
