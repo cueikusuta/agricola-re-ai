@@ -2036,7 +2036,6 @@ fn preferred_card(
             // in hand has a producible detail. Require the detail too.
             let detail = card_play_detail_with(
                 obs,
-                space,
                 id.clone(),
                 kind == crate::cards::CardKind::Occupation,
                 fee,
@@ -2049,7 +2048,7 @@ fn preferred_card(
                 detail,
             ))
         })
-        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
 }
 
 /// Deterministic major-improvement buy on MeetingPlace via played

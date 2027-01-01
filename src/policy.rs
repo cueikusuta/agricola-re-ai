@@ -392,15 +392,7 @@ pub(super) fn card_play_detail(
     );
     let context =
         crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
-    card_play_detail_with(
-        obs,
-        space,
-        card_id,
-        occupation,
-        fee,
-        payer.as_ref(),
-        context,
-    )
+    card_play_detail_with(obs, card_id, occupation, fee, payer.as_ref(), context)
 }
 
 /// Same as card_play_detail with the already-resolved canonical placement
@@ -410,7 +402,6 @@ pub(super) fn card_play_detail(
 /// card.
 pub(super) fn card_play_detail_with(
     obs: &Observation,
-    space: Space,
     card_id: String,
     occupation: bool,
     fee: u32,
