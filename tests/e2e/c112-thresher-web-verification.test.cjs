@@ -108,6 +108,9 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   const samples = [];
   for (let seed = 1; seed <= 200 && !found; seed++) {
     let probe = await startMcts(seed);
+    // Seat 0 must be the start player so the owner begins with 2 food (the
+    // non-starting seat gets 3), which the zero-food negative below relies on.
+    if (probe.public.start_player !== 0) continue;
     if (!probe.hand.includes(CARD) || !probe.legal.includes("lessons")) continue;
     probe = await h.play(send, "lessons", {PlayOccupation: {card_id: CARD}});
     if (samples.length < 8) {
@@ -243,20 +246,23 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   }
 
   // --- Phase 2: final worker of a harvest round (PostWorkSequence) ---
-  // The round-final placement only falls to seat 0 when the CPU opened the
-  // round from Meeting Place; search for such a seed, then replay the same
-  // deterministic walk before driving the offer through the UI.
+  // The 2p work quota is 2 workers per seat, so seat 0's second placement is
+  // round-final only when the CPU seat opened the round; search for such a
+  // seed, then replay the same deterministic walk before driving the offer
+  // through the UI.
   const quiet = ["day_laborer", "grain_seeds", "forest", "clay_pit", "reed_bank", "fishing"];
   const walkToFinalWorker = async seed2 => {
     let walk = await startMcts(seed2);
+    if (walk.public.start_player !== 1) return null;
     if (!walk.hand.includes(CARD) || !walk.legal.includes("lessons")) return null;
     walk = await h.play(send, "lessons", {PlayOccupation: {card_id: CARD}});
+    if (walk.decision) return null;
     for (let guard = 0; guard < 60; guard++) {
       if (walk.harvest) {
         walk = await h.resolveHarvest(send, walk);
         continue;
       }
-      if (walk.decision || walk.public.finished) return null;
+      if (walk.public.finished) return null;
       if (walk.public.round >= 4 && walk.public.active_player === 0 &&
           isFinalWorkerTurn(walk) && walk.legal.includes("farmland") &&
           h.player(walk).supply.food >= 1) {
@@ -270,7 +276,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
     return null;
   };
   let finalSeed = null;
-  for (let candidate = seed; candidate <= seed + 40 && finalSeed === null; candidate++) {
+  for (let candidate = seed; candidate <= seed + 80 && finalSeed === null; candidate++) {
     if (await walkToFinalWorker(candidate) !== null) finalSeed = candidate;
   }
   assert.ok(finalSeed !== null,
