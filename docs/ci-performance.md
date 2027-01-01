@@ -1048,3 +1048,23 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
   - または `scripts/e2e-durations.json` の `files` に `"tests/e2e/<name>.test.cjs": <ms>` を 1 行足す（未計測なら 950 などの中央値）。
 - 実測値は後から `node scripts/update-e2e-durations.cjs --run <id>...` でまとめて中央値に更新すればよい。未登録のまま放置すると実行時は中央値フォールバックで動いてしまうため、実行計画に差は出ないが、テーブルの見た目と実測がずれる。
 - 契約テストの失敗メッセージに上記コマンドを表示するので、赤になった場合はメッセージの 1 行コマンドをそのまま実行すれば緑になる。fail-closed は維持し、警告扱いには緩めていない。
+
+## 2027-01-01: split3 integration 2 シャードの lib ビルド共有（AGRI-194）
+
+split3 の integration 2 シャードは同じ `lib (ci-test)` をそれぞれビルドしており、これが split3 の追加費用の大半（AGRI-193 の再計測で 2 シャード合計 +190s）だった。`lib (ci-test)` を 1 ジョブ（`build-integration-lib`）でビルドし、成果物を Actions キャッシュで 2 シャードへ渡す方式を試作して計測した。
+
+計測（2027-01-01）:
+
+| 項目 | before（split3 の通常 PR run 18 シャード / 9 run、03:06–04:48Z） | after（計測 workflow run 53096835354） |
+| --- | ---: | ---: |
+| lib コンパイル | 中央値 117.7s（75.3–146.6s、build step 155s の 55%） | 共有ビルド 122s（ジョブ 134s） |
+| シャードのビルド | build step 中央値 155s（102–199s） | 28s / 44s（lib は fresh、bundle・bins のみ） |
+| テスト実行 | 中央値 38.5s（25–57s） | 33s / 48s |
+| シャードのジョブ合計 | 中央値 215s（143–275s） | 75s / 110s |
+| integration のランナー時間 | 2 シャード計 約 430s | 134 + 75 + 110 = 319s（**−111s、−26%**） |
+| critical path（integration 経路） | 215s | 134 + 110 = 244s（**+約 15–30s**） |
+
+- キャッシュ: 成果物は非圧縮 236 MB（`libagricola_re_ai.rlib` 159 MB、build script 出力 78 MB、`.d` 40 KB）で、圧縮後 **57 MB**。保存 1〜2s（約 60 MB/s）、シャード側の復元は各 1〜3s。per-run キーは `cleanup-unit-archive` が run 終了後に削除する（unit archive と同じ方式）。
+- Cargo は workspace クレートのソースを mtime で fingerprint するため、成果物を復元するだけではシャードが lib を再ビルドする（復元 1〜3s で成功しても build 108〜126s、`Dirty ...: the file src/cards/per_card has changed` が理由）。両ジョブのチェックアウト直後に tracked file とディレクトリの mtime を固定値（`touch -d '2020-01-01T00:00:00Z'`）へ揃えることで fresh と判定され、シャードのビルドは 28s / 44s に下がった。
+- この Cargo バージョンのレイアウトは `target/ci-test/libagricola_re_ai.rlib` と `target/ci-test/build/agricola-re-ai/<hash>/fingerprint`（`.fingerprint`・`deps` ディレクトリは無い）。キャッシュ対象はこの 3 パスに限定した。
+- 残る検討: critical path の増加要因は共有ビルドジョブの直列化（セットアップ + ティアダウン + handoff で約 15〜30s）。runner 分数は 1 run あたり約 2 分減り、split3 の選択率（約 25〜45%）から **約 150〜250 ランナー分/日** の削減見込み。テスト範囲は不変。

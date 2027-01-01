@@ -79,8 +79,26 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("cargo fmt --all -- --check", changes)
         self.assertIn("if: ${{ steps.fmt_gate.outputs.needed == 'true' }}", changes)
         self.assertNotIn("\n  format-check:\n", self.workflow)
-        for name in ("test", "test-unit", "test-integration", "benchmark"):
+        for name in ("test", "test-unit", "benchmark"):
             self.assertIn("needs: [changes]", self.job_block(name))
+        integration = self.job_block("test-integration")
+        self.assertIn("needs: [changes, build-integration-lib]", integration)
+        self.assertIn("needs.changes.result == 'success'", integration)
+
+    def test_split3_shares_the_integration_library_build(self):
+        build = self.job_block("build-integration-lib")
+        self.assertIn("build_mode == 'split3'", build)
+        self.assertIn("cargo build --lib --profile ci-test --locked", build)
+        self.assertIn("rust-ci-integration-lib-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", build)
+        # Cargo fingerprints workspace sources by mtime; both jobs pin the same
+        # timestamp so the restored library counts as fresh in the shards.
+        self.assertIn("touch -d '2020-01-01T00:00:00Z'", build)
+        integration = self.job_block("test-integration")
+        self.assertIn("Restore the shared ci-test library", integration)
+        self.assertIn("rust-ci-integration-lib-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", integration)
+        self.assertIn("touch -d '2020-01-01T00:00:00Z'", integration)
+        cleanup = self.job_block("cleanup-unit-archive")
+        self.assertIn("LIB_CACHE_KEY: rust-ci-integration-lib-v1", cleanup)
 
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
