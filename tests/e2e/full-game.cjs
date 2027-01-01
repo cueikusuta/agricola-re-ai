@@ -24,6 +24,17 @@ const traffic = {
   journal: []
 };
 
+const probeNow = () => Number(process.hrtime.bigint()) / 1e6;
+const probe = {};
+async function withProbe(name, fn) {
+  const start = probeNow();
+  try {
+    return await fn();
+  } finally {
+    probe[name] = (probe[name] || 0) + (probeNow() - start);
+  }
+}
+
 function watchTraffic(page) {
   page.on("request", request => {
     if (request.method() !== "POST") return;
@@ -60,7 +71,7 @@ async function captureState(page) {
   };
 }
 
-async function visibleFingerprint(page) {
+async function visibleFingerprintInner(page) {
   // Every rendered seat, not only the human's, so a four-player reload cannot
   // silently lose another player's public farm or expose a hidden hand.
   const tabs = page.locator("#tabs button");
@@ -91,7 +102,7 @@ function writeArtifact(name, payload) {
   return path;
 }
 
-async function chooseAction(page, priorities) {
+async function chooseActionInner(page, priorities) {
   // Canceling a dialog does not reset the active action-page index.
   const previous = page.locator("#actionNav").getByRole("button", { name: "前へ", exact: true });
   while (await previous.count() > 0 && await previous.isEnabled()) await previous.click();
@@ -133,7 +144,7 @@ async function chooseAction(page, priorities) {
   return null;
 }
 
-async function playAndObserveResponse(page) {
+async function playAndObserveResponseInner(page) {
   // Observing the result is allowed; submitting the move still uses the actual UI.
   const responsePromise = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/play"
@@ -147,7 +158,7 @@ async function playAndObserveResponse(page) {
   return response.ok();
 }
 
-async function submitAndRequireSuccess(page, purpose) {
+async function submitAndRequireSuccessInner(page, purpose) {
   traffic.submits++;
   noteAction("confirm:" + purpose);
   await page.locator("#confirm").click();
@@ -158,7 +169,7 @@ async function submitAndRequireSuccess(page, purpose) {
   }
 }
 
-async function submitAndRequireError(page, purpose) {
+async function submitAndRequireErrorInner(page, purpose) {
   const before = await page.locator("#editorHint").innerText();
   const turn = await page.locator("#turn").innerText();
   const history = await page.locator("#history").innerText();
@@ -174,7 +185,7 @@ async function submitAndRequireError(page, purpose) {
   assert.equal(await page.locator("#history").innerText(), history, purpose + ": history unchanged");
 }
 
-async function manuallyPlow(page, verifyInvalid) {
+async function manuallyPlowInner(page, verifyInvalid) {
   if (!await chooseAction(page, ["畑"])) return false;
   if (verifyInvalid) {
     await page.locator("#cell").fill("-1");
@@ -190,7 +201,7 @@ async function manuallyPlow(page, verifyInvalid) {
     + await page.locator("#editorHint").innerText());
 }
 
-async function attemptOccupation(page) {
+async function attemptOccupationInner(page) {
   if (!await chooseAction(page, ["職業", "職業（追加）"])) return false;
   const cardIds = await page.locator("#occupation option").evaluateAll(options =>
     options.map(option => option.value).filter(Boolean));
@@ -207,7 +218,7 @@ async function attemptOccupation(page) {
   return false;
 }
 
-async function verifyPrivateHand(page) {
+async function verifyPrivateHandInner(page) {
   // Every seat other than the human's own must be hidden, not just seat 2.
   const seats = await page.locator("#tabs button").count();
   for (let seat = 1; seat < seats; seat++) {
@@ -254,7 +265,7 @@ async function verifyMultiplayerCardsAreDealt(page) {
   }
 }
 
-async function doHarvest(page, coverage) {
+async function doHarvestInner(page, coverage) {
   await page.locator("#actions").getByRole("button", { name: "収穫の詳細を指定" }).click();
   await page.locator("#editor").waitFor({ state: "visible" });
   const title = await page.locator("#editorTitle").innerText();
@@ -274,7 +285,7 @@ async function doHarvest(page, coverage) {
   await submitAndRequireSuccess(page, "harvest: " + title);
 }
 
-async function inspectAvailableEditors(page, coverage) {
+async function inspectAvailableEditorsInner(page, coverage) {
   // This checks only field rendering and cancel behavior, not legality of an
   // actual room/fence/animal transaction. Report coverage accordingly.
   const editors = {
@@ -326,7 +337,7 @@ async function readSupply(page) {
 // Issue #92: actually *submit* the detail operations that the dialog-only
 // coverage used to skip. Every attempt is a real UI submission; an illegal
 // attempt is cancelled and the turn falls back to a simple action.
-async function attemptManualOperations(page, coverage, roomAndHearthFallback = false) {
+async function attemptManualOperationsInner(page, coverage, roomAndHearthFallback = false) {
   const once = key => (coverage[key] || 0) === 0;
   const note = message => {
     coverage.notes = coverage.notes || [];
@@ -759,6 +770,50 @@ async function runGame(page, options) {
     + "Reached rounds: " + [...visitedRounds].join(","));
 }
 
+async function visibleFingerprint(...args) {
+  return withProbe("visibleFingerprint", () => visibleFingerprintInner(...args));
+}
+
+async function chooseAction(...args) {
+  return withProbe("chooseAction", () => chooseActionInner(...args));
+}
+
+async function playAndObserveResponse(...args) {
+  return withProbe("playAndObserveResponse", () => playAndObserveResponseInner(...args));
+}
+
+async function submitAndRequireSuccess(...args) {
+  return withProbe("submitAndRequireSuccess", () => submitAndRequireSuccessInner(...args));
+}
+
+async function submitAndRequireError(...args) {
+  return withProbe("submitAndRequireError", () => submitAndRequireErrorInner(...args));
+}
+
+async function manuallyPlow(...args) {
+  return withProbe("manuallyPlow", () => manuallyPlowInner(...args));
+}
+
+async function attemptOccupation(...args) {
+  return withProbe("attemptOccupation", () => attemptOccupationInner(...args));
+}
+
+async function verifyPrivateHand(...args) {
+  return withProbe("verifyPrivateHand", () => verifyPrivateHandInner(...args));
+}
+
+async function doHarvest(...args) {
+  return withProbe("doHarvest", () => doHarvestInner(...args));
+}
+
+async function inspectAvailableEditors(...args) {
+  return withProbe("inspectAvailableEditors", () => inspectAvailableEditorsInner(...args));
+}
+
+async function attemptManualOperations(...args) {
+  return withProbe("attemptManualOperations", () => attemptManualOperationsInner(...args));
+}
+
 test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
   const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(() => browser.close());
@@ -786,7 +841,7 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
       + (options.cards === "implemented" ? "verified cards" : "no cards")
       + ", additional tile " + (options.extra ? "ON" : "OFF");
     await t.test(label, async () => {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
+      const page = await withProbe("newPage", () => browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" }));
       const browserErrors = [];
       const consoleErrors = [];
       page.on("pageerror", error => browserErrors.push(error.message));
@@ -798,8 +853,14 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
       traffic.api = { play: 0, free: 0, harvest: 0, decision: 0 };
       traffic.journal = [];
       const prefix = "full-game-seed-" + options.seed;
+      const probeBefore = { ...probe };
       try {
-        const coverage = await runGame(page, options);
+        const coverage = await withProbe("gameTotal", () => runGame(page, options));
+        const deltas = {};
+        for (const key of new Set([...Object.keys(probeBefore), ...Object.keys(probe)])) {
+          deltas[key] = Math.round(((probe[key] || 0) - (probeBefore[key] || 0)) * 10) / 10;
+        }
+        console.log("full_game_probe=" + JSON.stringify({ seed: options.seed, ...deltas }));
         assert.deepEqual(browserErrors, [], "no uncaught JavaScript exceptions");
         writeArtifact(prefix + "-coverage", {
           schema_version: 1,
