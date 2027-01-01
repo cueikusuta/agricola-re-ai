@@ -185,7 +185,7 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 - 変更後（PR #4678、dispatch run 53063891191・53064406941、run 53061389331 は混雑時の PR run）: `select` 開始から build 開始までが −8 秒（build が select より先に開始）・+1 秒・−115 秒。before の中央値 27 秒は丸ごと消え、build job の前に `select` を待つ区間は無くなった。run 壁時計は 248 秒（select 12 秒・build 73 秒・ブラウザ 155 秒）と 231 秒（select 8 秒・build 72 秒・ブラウザ 152 秒）で、どちらも `select` の所要と割当待ちの分だけ旧構成より短い。
 - 検証範囲は不変。`mode=none` の PR だけは shard を起動しない代わりに build 1 job（約 80 秒・ランナー時間のみ）を払う。2027-01-01 の計測では `mode=none` は 24 時間で 6 件程度。
-- 残っている固定費（今回は未変更）: フォント導入 6〜12 秒/ブラウザ job、`select` の checkout 12〜16 秒、build の cargo build 51〜73 秒。
+- 残っている固定費（この計測時点）: フォント導入 6〜12 秒/ブラウザ job、`select` の checkout 12〜16 秒、build の cargo build 51〜73 秒。フォントはその後の JP サブセット OTF 取得（上の節）で数秒に、build はソースハッシュキャッシュ（同節）で同一 Rust ソースなら 8〜12 秒に短縮されている。並列化はそのどちらとも独立で、効果は `select` の直列区間に限られる。
 
 ## Browser UI E2E のテストファイル間状態隔離（2026-12-31）
 
