@@ -807,3 +807,24 @@ Full Game（`tests/e2e/full-game.cjs`）のブラウザ自動化は 1 操作ご�
 | サーバー応答待ち（`playAndObserveResponse` 146 回 + `submitAndRequireSuccess` 86 回） | 20.69s | 21.77s（ほぼ不変） |
 
 - 削減はブラウザ自動化側だけで、サーバー応答待ちは変わらない。probe run のテスト本体は 17.77s → 11.97s だが、両 run のランナー速度が違う（shard 4 の Playwright 壁が 73〜77s と 63〜67s）ため、公式の before/after には上の非 probe の表を使う。
+
+## Rust CI 依存キャッシュのプロファイル別キー分離（2027-01-01、PR #4689）
+
+計測（2027-01-01 02:50〜03:03Z の成功 PR run 5 本）: `test-integration`（`--cargo-profile ci-test`）は `Swatinem/rust-cache` を `Restored from cache key ... full match: true` で復元していたのに、依存 29 クレート（`proc-macro2` `syn` `serde` `serde_json` `thiserror` `rand` ほか）を毎回再コンパイルしていた（最初の `Compiling` から最後の依存まで 16〜23 秒、build 全体 153〜229 秒）。
+
+原因: キー `v0-rust-ci-test-deps-v2-Linux-x64-55590f80-be07a30f` の main エントリは `ci-test-unit` プロファイルで作られた成果物（`target/ci-test-unit`）しか持たず、`ci-test` をビルドする integration ジョブは restore こそ成功するが `target/ci-test/deps` が欠けていて全依存を再ビルドする。rust-cache のキーハッシュは `Cargo.lock` と rustc から作られ `[profile.*]` を含まないため、immutable キーのまま `Cache up-to-date.` で上書きもされない恒久状態だった。同じ `.github/workflows/ci.yml` 内でも `ci-test-unit` 用の `ci-test-fast-deps-v2`、clippy 用の `clippy`、benchmark 用の `release-benchmark-mold-v1` は正常（依存ヒットで workspace のみコンパイル）。
+
+変更: `test` と `test-integration` の `shared-key` を `ci-test-deps-v2` → `ci-test-deps-v3` に更新（ステップ内の `with:` のみ）。キー名にプロファイルを含め、別プロファイルの成果物と衝突しないようにした。
+
+計測（PR #4689）:
+
+| run | 状況 | integration の復元 | コンパイル | 依存のコンパイル窓 | build |
+| --- | --- | --- | ---: | ---: | ---: |
+| before [53079014951](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53079014951) | full match（v2） | 別プロファイルの中身 | 30（依存29+ws） | 16.1s | 169s |
+| before [53074116548](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53074116548) | full match（v2） | 同上 | 30 | 約16s | 153s / 164s |
+| after 初回 [53079928927](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53079928927) | miss→新キーを保存 | — | 30 | 22.2s / 23.1s | 193s / 198s |
+| after 2 回目 [53080550503](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53080550503) | full match（v3） | ci-test の依存 | **1（workspace のみ）** | **0s** | 151s / 187s |
+
+- 初回は新キー作成のため従来どおり 29 依存をコンパイルする（save は約 39.5 MB、integration shard の 1 本が保存し他方は reserve 競合でスキップ）。同じ PR の再プッシュからは 100% ヒットし、依存コンパイル（16〜23 秒/ジョブ）が消える。ステップ所要は restore 約 2 秒のまま。
+- 残課題: main push は `ci-test-unit` プロファイルしかビルドしないため、`ci-test-deps-v3` は main に種が無く、新規 PR の初回プッシュは毎回 miss になる（PR ブランチのキャッシュは他 PR から参照できない）。cross-PR でヒットさせるには main 側で `ci-test` の依存を温めるステップ／ジョブが必要（構造変更のため要承認）。
+- 副次観測: リポジトリのキャッシュ使用量は 9.4 GB／上限 10 GB で、うち `clippy-incremental-v1-*` が 19 エントリ 6.4 GB（1 件約 360 MB、run ごとに新キー保存）を占める。LRU 退避で依存キャッシュが押し出されるリスクがある。
