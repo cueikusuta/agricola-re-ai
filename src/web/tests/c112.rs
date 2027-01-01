@@ -243,14 +243,16 @@ const QUIET_NO_GRAIN: [Space; 5] = [
 fn finish_harvest(session: &mut Session) {
     for _ in 0..12 {
         let view = session.view();
-        let Some(harvest) = view.get("harvest") else {
+        // The observation always carries "harvest" (null between harvests);
+        // only a string phase opens a feeding/breeding choice.
+        let Some(phase) = view["harvest"]["phase"].as_str() else {
             return;
         };
-        match harvest["phase"].as_str() {
-            Some("feeding") => session
+        match phase {
+            "feeding" => session
                 .harvest(&json!({"feeding": FeedingPlan::default()}))
                 .expect("feeding plan must be accepted"),
-            Some("breeding") => session
+            "breeding" => session
                 .harvest(&json!({"breeding": BreedingPlan {
                     births: vec![],
                     before_birth: None,
@@ -539,9 +541,21 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     assert_eq!(session.game.public.players[0].supply.grain, 0);
     assert_eq!(drive_canonical_purchase_path(&mut session, true), None);
 
-    // A similar grain space is outside the printed three.
+    // A similar grain space is outside the printed three. Grain Seeds is a
+    // later-stage round card, so the quiet walk waits for its reveal before
+    // playing it.
     let mut similar = c112_session(seed, 0);
     play_c112_from_hand(&mut similar);
+    let quiet_food = similar.game.public.players[0].supply.food;
+    let quiet_grain = similar.game.public.players[0].supply.grain;
+    let reached = advance_to_placement(
+        &mut similar,
+        4,
+        false,
+        Space::GrainSeeds,
+        false,
+    );
+    assert!(reached, "Grain Seeds must become legal for a seat-0 turn");
     similar
         .play(&json!({"space": Space::GrainSeeds, "detail": Detail::None}))
         .expect("Grain Seeds is legal");
@@ -550,8 +564,8 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
         "Grain Seeds must not offer"
     );
     let owner = &similar.game.public.players[0];
-    assert_eq!(owner.supply.food, 2);
-    assert_eq!(owner.supply.grain, 1);
+    assert_eq!(owner.supply.food, quiet_food);
+    assert_eq!(owner.supply.grain, quiet_grain + 1);
     assert_session_replay(&mut similar);
 
     // Cultivation (stage 5, so rounds 12-13): decline a plow-only action, then
