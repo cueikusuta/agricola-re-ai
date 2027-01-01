@@ -22,9 +22,9 @@ pub use construction::{
 };
 pub(crate) use construction::{
     dispatch_clay_construction_phases, dispatch_other_player_renovation,
-    dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
+    dispatch_other_player_renovation_owner_choice, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions,
-    dispatch_stable_build_rewards,
+    dispatch_stable_build_rewards, RenovationOwnerChoiceSuppression,
 };
 pub(crate) use harvest_and_bake::{
     c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer,

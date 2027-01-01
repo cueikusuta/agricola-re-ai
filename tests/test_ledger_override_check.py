@@ -166,7 +166,13 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("--scope-rc \"$scope_rc\"", text)
         self.assertIn("--gate-exit-rc \"$gate_exit_rc\"", text)
         self.assertIn("--base-advanced-policy fail", text)
-        self.assertIn("fetch-depth: 0", text)
+        self.assertIn("ref: ${{ github.sha }}", text)
+        self.assertIn("fetch-depth: 1", text)
+        self.assertNotIn("fetch-depth: 0", text)
+        self.assertIn(
+            'git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"', text
+        )
+        self.assertNotIn("refs/pull/", text)
         self.assertIn("--gate-output \"$RUNNER_TEMP/ledger-gate.out\"", text)
         self.assertIn("--head-sha \"$HEAD_SHA\"", text)
         self.assertIn("--base-sha \"$BASE_SHA\"", text)

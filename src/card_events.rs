@@ -90,11 +90,11 @@ pub use dispatch::{
 pub(crate) use dispatch::{
     c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer,
     dispatch_after_worker_with_board_spaces_and_accumulations_from,
-    dispatch_other_player_renovation, dispatch_other_player_renovation_claim_pair,
-    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
-    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
-    trigger_claypit_owner_for_new_improvements, trigger_claypit_owner_improvement,
-    wares_salesman_work_offer,
+    dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
+    dispatch_other_player_renovation_owner_choice, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
+    trigger_claypit_owner_improvement, wares_salesman_work_offer, RenovationOwnerChoiceSuppression,
 };
 pub(crate) use dispatch::{
     dispatch_after_worker_cross_player_tail, dispatch_clay_construction_phases,

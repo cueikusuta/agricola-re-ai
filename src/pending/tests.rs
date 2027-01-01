@@ -1950,6 +1950,47 @@ fn bundle_gain_decline_uses_context_for_any_card() {
         })
     );
 }
+#[test]
+fn c153_headless_decline_is_separate_from_the_web_human_guard() {
+    let decision = |player| {
+        PendingDecision::new(
+            1,
+            player,
+            PendingKind::Custom {
+                source_card: "C153".into(),
+                payload: serde_json::json!({
+                    "type": "c153_pattern_maker_exchange",
+                    "actor_seat": 2,
+                    "from_house": "wood",
+                    "to_house": "clay"
+                }),
+            },
+            "hash".into(),
+            serde_json::json!({}),
+        )
+    };
+    let decline = PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": false}),
+    };
+
+    // A native game has no Web human-seat marker. Its one-shot policy must
+    // still converge even when seat 0 is a CPU; the Web layer explicitly
+    // preserves seat 0's interactive offer before using this policy.
+    for player in 0..=1 {
+        let decision = decision(player);
+        assert_eq!(
+            decision.headless_default_resolution(),
+            Some(decline.clone())
+        );
+        decision.validate_resolution(&decline).unwrap();
+    }
+    assert!(decision(0).cpu_renovation_owner_choice_default().is_none());
+    assert_eq!(
+        decision(1).cpu_renovation_owner_choice_default(),
+        Some(decline)
+    );
+}
+
 mod chained_interrupt {
     use super::*;
     use crate::cards::{CardEffect, CardKind};

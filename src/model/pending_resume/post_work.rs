@@ -24,6 +24,7 @@ impl Game {
         keep_fencing_actor: bool,
         c025_parent: Option<(crate::pending::PostWorkResume, Option<serde_json::Value>)>,
         relocated: bool,
+        owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
     ) -> Result<Transition, String> {
         let orig_space_applied = resume.space_applied;
         self.resume_post_work_with_origin(
@@ -35,6 +36,7 @@ impl Game {
             c025_parent,
             orig_space_applied,
             relocated,
+            owner_choice_suppressed,
         )
     }
 
@@ -49,6 +51,7 @@ impl Game {
         c025_parent: Option<(crate::pending::PostWorkResume, Option<serde_json::Value>)>,
         orig_space_applied: bool,
         relocated: bool,
+        owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -940,6 +943,7 @@ impl Game {
                             None,
                             true,
                             relocated,
+                            owner_choice_suppressed.clone(),
                         )?;
                         if !relocated && stop_before_harvest.is_none() {
                             if orig_space_applied {
@@ -1176,47 +1180,39 @@ impl Game {
                             resume.optional_tail_eligible.clone(),
                         );
                     }
-                    // C146 工房の助手: the fresh pass offers the pair claim
-                    // at the end of `dispatch_clay_construction_phases`,
-                    // after the actor's scans. When this step resumed from
-                    // a scan pause, that end-of-phases call never ran, so
-                    // offer it now that the scans have completed — unless
-                    // the pause being resumed IS the claim itself (the
-                    // past-the-end sentinel position), which must not be
-                    // offered a second time.
-                    let claim_already_offered = is_paused_step
-                        && resume.phase == crate::card_events::TriggerPhase::Interrupt
-                        && after.is_some_and(|a| a.card_index >= played_cards.len());
-                    if !claim_already_offered {
-                        let claim =
-                            crate::card_events::dispatch_other_player_renovation_claim_pair(
-                                &card_set,
-                                player,
-                                &completion.previous_player,
-                                &mut players,
-                                &mut next.public.card_storage,
-                                &mut event_budget,
-                                true,
-                            )?;
-                        if let Transition::Paused(p) = claim {
-                            next.public.players = players;
-                            next.cards = cards;
-                            next.public.improvement_market = improvement_market;
-                            next.delayed_well = delayed_well;
-                            next.public.well_food_schedule = well_food_schedule;
-                            next.event_budget = event_budget;
-                            next.public.card_uses = card_uses;
-                            next.public.card_uses_game = card_uses_game;
-                            return self.commit_second_pause(
-                                next,
-                                p.as_ref(),
-                                player,
-                                step,
-                                &completion,
-                                resume.optional_tail_next,
-                                resume.optional_tail_eligible.clone(),
-                            );
-                        }
+                    // C146 and C153 owner choices are offered at the end of
+                    // the actor's scans. The answered-owner state travels in
+                    // the pending context, so the current choice is suppressed
+                    // without hiding an independent sibling choice.
+                    let owner_choice =
+                        crate::card_events::dispatch_other_player_renovation_owner_choice(
+                            &card_set,
+                            player,
+                            &completion.previous_player,
+                            &mut players,
+                            &mut next.public.card_storage,
+                            &mut event_budget,
+                            true,
+                            &owner_choice_suppressed,
+                        )?;
+                    if let Transition::Paused(p) = owner_choice {
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                            resume.optional_tail_next,
+                            resume.optional_tail_eligible.clone(),
+                        );
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
@@ -1905,10 +1901,8 @@ impl Game {
                 // (scan-pause path) would stamp the actor as decider and
                 // the claim could never move a pair out of the owner's
                 // storage.
-                || matches!(
-                    &p.kind,
-                    crate::pending::PendingKind::ClaimPlacedResourcePair { .. }
-                )
+                || p.is_c146_claim_offer()
+                || p.c153_pattern_maker_offer().is_some()
                 || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
             {
                 p.player
