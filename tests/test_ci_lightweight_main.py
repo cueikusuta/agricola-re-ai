@@ -89,16 +89,22 @@ class LightweightMainCiContractTests(unittest.TestCase):
         build = self.job_block("build-integration-lib")
         self.assertIn("build_mode == 'split3'", build)
         self.assertIn("cargo build --lib --profile ci-test --locked", build)
-        self.assertIn("rust-ci-integration-lib-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", build)
+        self.assertIn("rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", build)
         # Cargo fingerprints workspace sources by mtime; both jobs pin the same
         # timestamp so the restored library counts as fresh in the shards.
         self.assertIn("touch -d '2020-01-01T00:00:00Z'", build)
+        # The handoff must carry the unit's fingerprint and deps artifacts, or
+        # Cargo treats the restored rlib as unbuilt and recompiles the lib.
+        self.assertIn("target/ci-test/deps/libagricola_re_ai-*", build)
+        self.assertIn("target/ci-test/.fingerprint/agricola-re-ai-*", build)
         integration = self.job_block("test-integration")
         self.assertIn("Restore the shared ci-test library", integration)
-        self.assertIn("rust-ci-integration-lib-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", integration)
+        self.assertIn("rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", integration)
         self.assertIn("touch -d '2020-01-01T00:00:00Z'", integration)
+        self.assertIn("target/ci-test/deps/libagricola_re_ai-*", integration)
+        self.assertIn("target/ci-test/.fingerprint/agricola-re-ai-*", integration)
         cleanup = self.job_block("cleanup-unit-archive")
-        self.assertIn("LIB_CACHE_KEY: rust-ci-integration-lib-v1", cleanup)
+        self.assertIn("LIB_CACHE_KEY: rust-ci-integration-lib-v2", cleanup)
 
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
@@ -346,8 +352,13 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("needs.changes.outputs.main_verify_due == 'true'", warm)
         self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", warm)
         self.assertNotIn("pull_request", warm)
-        self.assertIn("shared-key: ci-test-deps-v4", integration)
-        self.assertIn("shared-key: ci-test-deps-v4", warm)
+        self.assertIn("shared-key: ci-test-deps-v5", integration)
+        self.assertIn("shared-key: ci-test-deps-v5", warm)
+        # Cargo records Cargo.toml/Cargo.lock mtimes in every unit fingerprint,
+        # so the seeder must pin them like the integration shards do.
+        self.assertIn("Normalize source mtimes", warm)
+        self.assertIn("touch -d '2020-01-01T00:00:00Z'", warm)
+        self.assertIn("Normalize source mtimes", self.job_block("test"))
         self.assertIn("add-job-id-key: 'false'", warm)
         self.assertIn("cache-workspace-crates: 'false'", warm)
         self.assertIn("cargo build --lib --profile ci-test --locked", warm)
