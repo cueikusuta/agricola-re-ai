@@ -658,3 +658,10 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - フォントステップは 6〜7 秒で固定（apt-get download 約 2s、dpkg-deb 展開 約 4s）。既存の apt 依存は 1 秒未満で済む。
 - shard あたり固定費は中央値 20 秒前後から 13〜17 秒へ。4 shard 合計で約 25〜35 ランナー秒/run の削減、critical path も最も重い shard で 5〜10 秒短くなる。テスト本体の壁（85〜140 秒）は run ごとのランナー速度差が大きく、固定費を除いた比較で確認した。
 - ログ確認: フォントステップは `apt-get update` を一度も実行せず、`fc-match 'Noto Sans CJK JP'` が `Noto Sans CJK JP` を返し、全 4 shard のテストと Full Game が成功した。
+
+## Script test suites の静的解析結果キャッシュ（2027-01-01）
+
+- 背景（実測 2026-12-31）: `Python unittest discovery` の直近成功 run [53056837746](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53056837746) は job 1 分 17 秒（プロファイル選択 4 秒、テスト実行 64 秒。`-v` の 849 テストを 62.7 秒で実行）。12-31 の Script test suites は 332 run / 465.1 runner 分（前日 12-30 は 503 run / 1,070.2 分）。無作為に抜いた 65 run のログでは 63 run が `full` プロファイル、2 run だけが `card` だった。フル実行でも約 60% の時間は、`validate_bga_card_specs.run()` の反復（全テストで約 14 回）が占め、1 回ごとに `SourceIndex` が 2 個作られ `index_cards(collect_sources())` が 2 回走っていた。
+- 変更パスによる対象絞り込みの検討（採用せず）: カード系モジュールは `src/**` の本番 Rust と `tests/*.rs`、`tests/e2e/**`（`check_card_test_status.web_test_evidence`）も読むため、Rust 変更だけの PR からカードデータ系モジュールを外すことは網羅性を落とす。full 専用モジュールのうち Rust 変更で不要と言えるのは 25 モジュール約 15 秒分だけで、`card` allowlist に `tests/e2e/**` を足しても 12-31 のサンプル 62 PR のうち `card` に移るのは 2→16 件と限定的だった（`src/engine.rs` など `src/` 本体の変更が最多の阻害要因）。
+- 実装: リポジトリの静的解析を内容キーのメモ化にした（`scripts/card_impl_diff.py` の `index_cards`、`scripts/check_bga_card_status_consistency.py` の `SourceIndex._scan_src` / `_scan_integration` と `_repository_definition_ids`）。キーはファイル名と本文の SHA-256 で、ソースが変われば必ずキャッシュミスになる。テストは同じリポジトリ状態で複数回 validator を回すため、2 回目以降は解析結果を使い回す。ワークフロー YAML は変更しない。
+- ローカル実測（Windows、同じ worktree を変更前後で使って計測、`scripts/run_script_tests.py`）: `--profile full` 849 テスト 78.5 秒 → 852 テスト 43.4 秒（−45%、テスト +3 は本変更の回帰テスト）、`--profile card` 426 テスト 53.0 秒 → 429 テスト 35.0 秒（−34%）。CI のテストステップ 62.7 秒は同じ比率なら約 35 秒になる見込み（マージ後に Actions の実測で確認する）。
