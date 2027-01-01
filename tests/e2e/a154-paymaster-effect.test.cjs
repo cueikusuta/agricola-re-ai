@@ -55,12 +55,24 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
   assert.ok(ctx.view.card_definitions.some(card => card.id === "A154"));
 
   // Gain at least 1 grain first, then play A154 through the normal Web UI.
+  // The deal draws the start player from the seed, so rivals may move before
+  // the owner and take Grain Seeds in round 1; keep taking it whenever it is
+  // legal until the owner actually holds 1 grain.
   let view = ctx.view;
-  const grainStep = view.legal.includes("grain_seeds")
-    ? ["grain_seeds", "None"]
-    : safe(view);
-  assert.ok(grainStep, "a grain source is legal in the opening round");
-  view = await api("/api/play", {space: grainStep[0], detail: grainStep[1] ?? "None"});
+  for (let step = 0; view.public.players[0].supply.grain < 1; step++) {
+    assert.ok(step < 600, "the owner could not secure 1 grain before playing A154");
+    assert.ok(!view.decision,
+      `unexpected decision ${view.decision?.type} before A154 is played`);
+    if (view.harvest) {
+      view = await finishHarvest(api, view);
+      continue;
+    }
+    const grainStep = view.legal.includes("grain_seeds")
+      ? ["grain_seeds", "None"]
+      : safe(view);
+    assert.ok(grainStep, "no legal action while securing 1 grain");
+    view = await api("/api/play", {space: grainStep[0], detail: grainStep[1] ?? "None"});
+  }
   view = await playOccupationWhenReady(ctx, view, "A154", safe);
   assert.ok(view.public.players[0].played_cards.includes("A154"));
   assert.ok(view.public.players[0].supply.grain >= 1, "the owner can pay 1 grain");
