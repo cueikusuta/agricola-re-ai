@@ -12613,8 +12613,7 @@ impl Session {
         }
         // Stamp the live state through the engine's canonical save path,
         // rather than copying a possibly stale stamp from the imported log.
-        let game: Value =
-            serde_json::from_str(&self.game.save_json()?).map_err(|error| error.to_string())?;
+        let game: Value = self.game.save_value()?;
         let mut session = serde_json::Map::new();
         session.insert("mcts".into(), json!(self.mcts));
         session.insert("budget".into(), json!(self.budget));
@@ -12719,11 +12718,10 @@ impl Session {
         let game = save
             .get("game")
             .ok_or("保存ファイルにゲーム状態がありません")?;
-        let text = serde_json::to_string(game).map_err(|error| error.to_string())?;
         // Reuses the engine's own validator: version/config/card-set metadata,
         // the initial state snapshot and every event hash are re-checked.
         let game =
-            Game::load_json(&text).map_err(|error| format!("保存データが不正です: {error}"))?;
+            Game::load_value(game).map_err(|error| format!("保存データが不正です: {error}"))?;
         let session = save.get("session").cloned().unwrap_or(Value::Null);
         let mcts = session
             .get("mcts")
