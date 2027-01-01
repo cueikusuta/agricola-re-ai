@@ -661,7 +661,7 @@ jobs:
   test-unit-archive:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
     needs: [changes, build-unit-archive]
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.build-unit-archive.result == 'success' && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' }}
     runs-on: ubuntu-24.04
     strategy:
       # Cancel the other unit shard after a failure (measured 16.4
