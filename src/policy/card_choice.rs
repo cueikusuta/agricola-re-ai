@@ -2090,6 +2090,7 @@ impl CardChoiceDetails {
         space: Space,
         shared_card_set: Option<&crate::cards::CardSet>,
     ) -> Option<Action> {
+        let _hp_guard = crate::hotpath_profile::guard("card_choice_details");
         use crate::cards::CardKind;
         match space {
             Space::Lessons | Space::ExtraLessons => {

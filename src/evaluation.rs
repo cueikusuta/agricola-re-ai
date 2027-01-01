@@ -158,6 +158,7 @@ pub fn evaluate_player(p: &Player, round: u8) -> Evaluation {
 
 /// Same heuristic with an explicit feature variant (see [`EvaluationVariant`]).
 pub fn evaluate_player_with(p: &Player, round: u8, variant: EvaluationVariant) -> Evaluation {
+    let _hp_guard = crate::hotpath_profile::guard("evaluate_player");
     let remaining = (15u8.saturating_sub(round)) as f64;
     let next_harvest = HARVEST_ROUNDS
         .iter()
@@ -485,6 +486,7 @@ fn project_action_with_card_set(
     action: &Action,
     shared_card_set: Option<&crate::cards::CardSet>,
 ) -> Option<ActionProjection> {
+    let _hp_guard = crate::hotpath_profile::guard("project_action");
     let input = crate::score::scoring_input_for_observer(obs).ok()?;
     let mut hand_len = input.hand_len();
     let candidates = crate::engine::candidate_placement_payers(
@@ -937,6 +939,7 @@ fn score_projected_action(
     variant: EvaluationVariant,
     shared_card_set: Option<&crate::cards::CardSet>,
 ) -> Option<(f64, Action)> {
+    let _hp_guard = crate::hotpath_profile::guard("score_projected");
     let after = project_action_with_card_set(obs, &action, shared_card_set)?;
     let mut value = evaluate_player_with(&after.player, obs.public.round, variant).total() - before;
     // Card end-game bonuses are intentionally not included in score(Player)
@@ -1845,6 +1848,7 @@ impl WeightedEvaluationPolicy {
         variant: EvaluationVariant,
         deadline: Option<std::time::Instant>,
     ) -> Option<Space> {
+        let _hp_guard = crate::hotpath_profile::guard("select_total");
         let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
         if expired() {
             return None;

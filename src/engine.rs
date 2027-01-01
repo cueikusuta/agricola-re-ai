@@ -4416,6 +4416,7 @@ impl Game {
         policy: &dyn HarvestDetailPolicy,
         resolution: WorkResolution,
     ) -> std::result::Result<Transition, String> {
+        let _hp_guard = crate::hotpath_profile::guard("apply_total");
         let (allow_pause, offer_trigger_order) = match resolution {
             WorkResolution::Live { allow_pause } => (allow_pause, allow_pause),
             WorkResolution::ReplayPaused {
@@ -4505,7 +4506,12 @@ impl Game {
         {
             return Err("cultivation details required".into());
         }
+        let hp_clone_start = std::time::Instant::now();
         let mut next = self.clone();
+        crate::hotpath_profile::record(
+            "apply_clone",
+            hp_clone_start.elapsed().as_nanos() as u64,
+        );
         let record = self.record_events;
         let before = if record {
             self.state_hash()

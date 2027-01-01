@@ -641,6 +641,7 @@ impl SimpleDetails {
         space: Space,
         shared_card_set: Option<&crate::cards::CardSet>,
     ) -> Option<Action> {
+        let _hp_guard = crate::hotpath_profile::guard("simple_details");
         if space.is_card_action_space() {
             let card_id = space.card_action_space_id()?;
             if obs.public.used.contains(&space)

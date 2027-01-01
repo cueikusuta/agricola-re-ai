@@ -62,6 +62,7 @@ pub enum Verdict {
 /// Use at every trust boundary: save/load, replay, external data ingestion,
 /// strict/debug tests, and as the arbiter for layer-1 `Unsure` verdicts.
 pub fn check_full(game: &Game) -> Result<(), String> {
+    let _hp_guard = crate::hotpath_profile::guard("check_full");
     game.validate()
 }
 
@@ -96,6 +97,7 @@ pub fn check_full(game: &Game) -> Result<(), String> {
 /// validator arbitrates. A `Pass` is never reachable from a post state that
 /// `check_full` rejects.
 pub fn check_incremental(post: &Game, pre: &Game) -> Verdict {
+    let _hp_guard = crate::hotpath_profile::guard("check_incremental");
     if pre.public.round == post.public.round && flail_passed_left(pre, post) {
         return check_flail_placement(pre, post);
     }
@@ -1084,10 +1086,17 @@ pub(crate) fn check_stock_protector_followup(
 }
 
 pub fn check_incremental_or_full(post: &Game, pre: &Game) -> Result<(), String> {
+    let _hp_guard = crate::hotpath_profile::guard("validate_total");
     match check_incremental(post, pre) {
-        Verdict::Pass => Ok(()),
+        Verdict::Pass => {
+            crate::hotpath_profile::record("validate_pass", 0);
+            Ok(())
+        }
         Verdict::Fail(e) => Err(e),
-        Verdict::Unsure => check_full(post),
+        Verdict::Unsure => {
+            crate::hotpath_profile::record("validate_unsure", 0);
+            check_full(post)
+        }
     }
 }
 

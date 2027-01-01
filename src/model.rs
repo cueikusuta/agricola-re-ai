@@ -2390,6 +2390,7 @@ impl Game {
     }
 
     pub fn state_hash(&self) -> String {
+        let _hp_guard = crate::hotpath_profile::guard("state_hash");
         // Event log is intentionally omitted; this is the full game state, including hidden cards and RNG.
         // LOG_VERSION=5 compatibility: the hash tuple MUST stay identical to the
         // v5 format (7 fields, tests/fixtures/v5/*). New bookkeeping fields

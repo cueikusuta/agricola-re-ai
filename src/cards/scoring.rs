@@ -311,6 +311,7 @@ pub fn end_game_bonus_for_definitions(
     definitions: &[CardDefinition],
     input: ScoringInput<'_>,
 ) -> i32 {
+    let _hp_guard = crate::hotpath_profile::guard("end_game_bonus");
     let player = input.player();
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
     let base: i32 = player

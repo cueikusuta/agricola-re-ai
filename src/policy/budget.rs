@@ -142,8 +142,14 @@ pub fn play_to_end_with_budget(
             return Ok(());
         }
         let acting = game.public.active_player;
-        let obs = game.observation_cached(acting, &mut obs_definitions)?;
-        let legal = game.legal_spaces();
+        let obs = {
+            let _hp = crate::hotpath_profile::guard("observation");
+            game.observation_cached(acting, &mut obs_definitions)?
+        };
+        let legal = {
+            let _hp = crate::hotpath_profile::guard("legal_spaces");
+            game.legal_spaces()
+        };
         if legal.is_empty() {
             return Err(format!(
                 "no legal move in round {} for player {}",
@@ -175,8 +181,11 @@ pub fn play_to_end_with_budget(
         on_decision(outcome);
         let chosen = action.space;
         game.recycle_observation_definitions(obs, &mut obs_definitions);
-        apply_policy_action(game, action, harvest_policy)
-            .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
+        {
+            let _hp = crate::hotpath_profile::guard("apply_phase");
+            apply_policy_action(game, action, harvest_policy)
+                .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
+        }
     }
     if game.public.finished {
         Ok(())
@@ -232,7 +241,12 @@ pub(crate) fn apply_policy_action(
 
     // Commit only if the entire action can be resolved without another
     // player's input. Interactive and strict one-shot APIs remain unchanged.
+    let hp_clone_start = std::time::Instant::now();
     let mut next = game.clone();
+    crate::hotpath_profile::record(
+        "policy_clone",
+        hp_clone_start.elapsed().as_nanos() as u64,
+    );
     let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
     for _ in 0..DEFAULT_EVENT_BUDGET {
         let Transition::Paused(ref decision) = step else {
@@ -341,6 +355,7 @@ fn resolve_decision_with_clock_and_set(
     shared_card_set: Option<&crate::cards::CardSet>,
 ) -> Result<(Action, DecisionOutcome), String> {
     let decision_start = Instant::now();
+    let _hp_decision = crate::hotpath_profile::guard("decision_total");
     // A manual D066 bake is a real action, but its optional exchange is not
     // a guaranteed source of grain for the automatic detail policy. The same
     // holds for Cultivation when the engine's legality (`can_sow` also
@@ -354,15 +369,18 @@ fn resolve_decision_with_clock_and_set(
     // hand have no producible detail): stay out of the automatic choice
     // instead of failing the whole game with "detail policy declined".
     // The space itself remains legal for explicit details.
-    let producible: Vec<Space> = legal
-        .iter()
-        .copied()
-        .filter(|&space| {
-            SimpleDetails
-                .produce_with_card_set(obs, space, shared_card_set)
-                .is_some()
-        })
-        .collect();
+    let producible: Vec<Space> = {
+        let _hp = crate::hotpath_profile::guard("candidate_filter");
+        legal
+            .iter()
+            .copied()
+            .filter(|&space| {
+                SimpleDetails
+                    .produce_with_card_set(obs, space, shared_card_set)
+                    .is_some()
+            })
+            .collect()
+    };
 
     // D023 開拓者の魂 (Pioneering Spirit): the owner-only space stays listed
     // for its whole R3-5 window, but its only action is the plain Renovation,
@@ -382,12 +400,15 @@ fn resolve_decision_with_clock_and_set(
         return Err("no legal move".into());
     }
     let acting = obs.player_id;
-    let selected = space_policy.select_with_deadline(
-        obs,
-        legal,
-        rng,
-        budget.map(|budget| budget.search_deadline()),
-    );
+    let selected = {
+        let _hp = crate::hotpath_profile::guard("select");
+        space_policy.select_with_deadline(
+            obs,
+            legal,
+            rng,
+            budget.map(|budget| budget.search_deadline()),
+        )
+    };
     let selection_fallback = selected.is_none();
     let chosen = match selected {
         Some(space) => space,
@@ -408,6 +429,7 @@ fn resolve_decision_with_clock_and_set(
         // policy run past the ceiling.
         None
     } else {
+        let _hp = crate::hotpath_profile::guard("detail");
         detail_policy.produce_with_deadline(obs, chosen, budget.map(|budget| budget.deadline()))
     };
     let detail_fallback = produced.is_none();
@@ -446,4 +468,83 @@ fn resolve_decision_with_clock_and_set(
             budget_exhausted_before_details,
         },
     ))
+}
+
+#[cfg(test)]
+mod hotpath_profile_tmp {
+    use super::*;
+
+    struct SeatSwitch<'a> {
+        focus: &'a dyn SpacePolicy,
+        other: &'a dyn SpacePolicy,
+    }
+
+    impl SpacePolicy for SeatSwitch<'_> {
+        fn select(&self, obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
+            if obs.player_id == 0 {
+                self.focus.select(obs, legal, rng)
+            } else {
+                self.other.select(obs, legal, rng)
+            }
+        }
+    }
+
+    #[test]
+    fn hotpath_phase_profile() {
+        let card_details = crate::policy::CardChoiceDetails;
+        let focus = crate::evaluation::DetailAwareEvaluationPolicy {
+            weights: crate::evaluation::WeightedEvaluationPolicy {
+                prior_weight: 0.5,
+                state_weight: 2.0,
+            },
+            details: &card_details,
+        };
+        let other = crate::policy::GreedyPolicy;
+        let seats = SeatSwitch {
+            focus: &focus,
+            other: &other,
+        };
+        let set = crate::cards::verified_basic_card_set(2).expect("two-player card set");
+        let harvest = crate::harvest::SimpleHarvestDetails;
+        let mut decisions = 0u64;
+        let mut games = 0u64;
+        let _ = crate::hotpath_profile::take();
+        let started = std::time::Instant::now();
+        for n in 0..8u64 {
+            let config = crate::model::Config {
+                players: 2,
+                seed: 9100 + n,
+                additional_action_space_enabled: false,
+            };
+            let mut game = crate::model::Game::with_cards(config, set.clone()).expect("game");
+            play_to_end_with_budget(
+                &mut game,
+                &seats,
+                &card_details,
+                &harvest,
+                None,
+                |_outcome| decisions += 1,
+            )
+            .expect("play");
+            games += 1;
+        }
+        let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let mut stats = crate::hotpath_profile::take();
+        stats.sort_by(|a, b| b.2.cmp(&a.2));
+        let mut out = format!(
+            "HOTPATH_PROFILE games={games} decisions={decisions} wall_ms={wall_ms:.1}"
+        );
+        for (label, calls, nanos) in stats {
+            let total_ms = nanos as f64 / 1e6;
+            let avg_us = if calls > 0 {
+                nanos as f64 / calls as f64 / 1e3
+            } else {
+                0.0
+            };
+            out.push_str(&format!(
+                "\nHOTPATH {label}: calls={calls} total_ms={total_ms:.1} avg_us={avg_us:.1}"
+            ));
+        }
+        panic!("{out}");
+    }
 }

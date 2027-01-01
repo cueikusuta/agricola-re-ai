@@ -70,6 +70,7 @@ pub mod game_clock;
 pub mod gumbel_root;
 pub mod gumbel_sequential_halving;
 pub mod harvest;
+pub mod hotpath_profile;
 pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
 pub mod harvest_window_and_adjacency;

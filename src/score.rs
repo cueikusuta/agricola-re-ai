@@ -480,6 +480,7 @@ pub fn scoring_inputs_for_observation(
 pub fn scoring_input_for_observer(
     obs: &Observation,
 ) -> Result<ScoringInput<'_>, ScoringInputError> {
+    let _hp_guard = crate::hotpath_profile::guard("scoring_input");
     let players = &obs.public.players;
     let hand_counts = &obs.hand_counts;
     if players.len() != hand_counts.len() {
