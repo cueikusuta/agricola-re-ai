@@ -700,7 +700,7 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 | `select` ジョブ | 12〜29s（中央値 19s）。内訳は `actions/checkout` の `fetch-depth: 0` が大半（11〜13s、全ブランチとタグを取得） |
 | `build-server` ジョブ | 64〜102s（中央値 80s）。`cargo build --locked` が 53〜87s（中央値 68s）、`Swatinem/rust-cache` restore 1〜8s、checkout 3〜6s |
 | `build-server` の待ち | `select` の完了を待つため、run 開始から `build-server` の開始まで直列に 18〜30s |
-| shard のサーバー取得 | Actions キャッシュ `web-e2e-server-v1-<os>-<sha>` は同一 run の `build-server` が保存したものを 4 shard が復元（命中率は実質 100%、1〜3s） |
+| shard のサーバー取得 | Actions キャッシュ `web-e2e-server-v1-<os>-<sha>` は同一 run の `build-server` が保存したものを 4 shard が復元（命中率は実質 100%、1〜3s）。2027-01-01 の容量対策で、この受け渡しはソースハッシュキー `web-e2e-server-src-v1-<os>-<hash>` の再利用に置き換えた |
 
 変更（job 構成・shard 数・トリガーは不変）:
 
@@ -751,7 +751,7 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 | [53069013037](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53069013037) | ソースハッシュ命中 | 0s | 1s | skipped | skipped | **8s** |
 
 - `--bin` 限定と `rust-cache` 更新だけで build ステップは中央値 57s → 52s（約 −5s）。ワークスペースの lib コンパイル（約 48s）が大半で、残りは 12 本のバイナリのビルドと毎回の依存再コンパイルだった。
-- ソースハッシュ命中時は build-server が 75s → 8s（−67s）。ミス時もハッシュ計算と保存で +2〜3s のみ。ブラウザ shard は従来どおり同じバイナリ（`web-e2e-server-v1-<os>-<sha>`）を復元する。
+- ソースハッシュ命中時は build-server が 75s → 8s（−67s）。ミス時もハッシュ計算と保存で +2〜3s のみ。ブラウザ shard は同じバイナリを復元する（2027-01-01 の容量対策でキーは `web-e2e-server-src-v1-<os>-<hash>` に統一した）。
 - ログ確認: 命中 run では `Restore a server built from identical Rust sources` が命中し、`Build local web server` と `Swatinem/rust-cache` は skipped、全 4 shard と Full Game が成功した。
 
 ## Browser UI E2E の Full Game を 4 サーバーで並列実行（2027-01-01）
@@ -853,3 +853,26 @@ Full Game（`tests/e2e/full-game.cjs`）のブラウザ自動化は 1 操作ご�
 - 容量: 古い v1 エントリ 20 件（7.24 GB）を削除した後で 82 エントリ・3.60 GB（削除前 101 件・10.65 GB）。clippy 分は 7.60 GB → 0.36 GB で、以降は週 1 件ペース。
 - 運用注意: 週次エントリは exact hit で保存しないので、その週の main は同じスナップショットを再利用し続ける（週の後半は種が古くなり cold 側へ寄る）。新規 PR の初回 clippy は main の種に依存し、種が無ければ従来どおり 68s。
 - 残る per-run 増加: `rust-ci-unit-archive-v1-*`（25 件 600 MB。同一 run の build→shard 受け渡し専用で次 run には不要）、`web-e2e-server-v1-*`（21 件 230 MB）。`v0-rust-release-benchmark-mold-v1` はブランチ単位で 11 枝 1.91 GB。次に容量を空けるなら unit archive をアーティファクト等の run 内受け渡しに替えるのが効く。
+
+## run 内受け渡しキャッシュの蓄積対策（2027-01-01、PR #4693）
+
+計測（2027-01-01 03:42〜03:56Z）: リポジトリの Actions キャッシュは 82 エントリ・3429 MB で、うち同一 run の受け渡し専用キーが `rust-ci-unit-archive-v1-*` 25 件 572 MB と `web-e2e-server-v1-*` 21 件 219 MB を占めていた。どちらも per-run / per-sha キーで次の run からは参照されないまま残る。PR ワークフローの artifact アップロードは `tests/test_pre_pr_gate.py` が禁止しているため、キャッシュを使い続けたまま残らない形にした。
+
+変更:
+
+- `ci.yml`: `cleanup-unit-archive` ジョブを追加（`needs: [changes, build-unit-archive, test-unit-archive]`、`if: always()`、権限は `actions: write` のみ）。shards 完了後に `DELETE /repos/{owner}/{repo}/actions/caches?key=rust-ci-unit-archive-v1-<os>-<run_id>-<sha>` で受け渡しエントリを消す。削除できない場合（フォーク PR の読み取り専用トークンなど）はログを残して継続し、CI の判定は変えない。gate の `needs`・ジョブ構成・テスト範囲は不変。
+- `web-e2e.yml`: ソースハッシュ付きの既存エントリ `web-e2e-server-src-v1-<os>-<hash>` を run 内受け渡しにも使う。`build-server` は `outputs.server_hash` を公開し、`Share the built server with the E2E shards` ステップ（`web-e2e-server-v1-<os>-<sha>` への `actions/cache` 保存）を削除。`browser-ui` の 4 shard は同じ src キーを `actions/cache/restore` で復元する。
+
+計測:
+
+| 項目 | before | after |
+| --- | --- | --- |
+| キャッシュ全体 | 82 件・3429 MB | 既存 stale 46 件を削除して 36 件・2638 MB。検証 run 後も 37 件・2648 MB（+1 件はソースハッシュ付き `web-e2e-server-src-v1-Linux-46377663613b3638` 10 MB） |
+| unit archive 受け渡し | 1 run ごとに 1 件 22.9 MB が残る | run 後に削除され残らない |
+| e2e サーバー受け渡し | 1 run ごとに 1 件 10 MB が残る | per-run エントリを作らず src キー 1 件を共用 |
+
+- 検証 run [53083983987](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53083983987)（PR #4693、head `951715bdb`、split3）: `Delete the shared unit test archive cache` が 3s で成功し、ログに `deleted cache entry rust-ci-unit-archive-v1-Linux-53083983987-93094882c09123862bcf7233d64ebe493962c748`。cleanup は gate と並走で critical path に乗らない。unit shard 復元は従来どおり。
+- e2e run [53083983930](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53083983930)（同 PR）: 4 shard すべてが `Cache restored from key: web-e2e-server-src-v1-Linux-46377663613b3638` で復元し、Full Game を含め全ジョブ成功。`web-e2e-server-v1-*` の新規エントリは作られなかった。
+- 実行時間: 変更前の比較 run [53081861174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53081861174)（split3）は run 壁 232s、unit archive ビルド 99s、unit shard 82s / 74s。検証 run は run 壁 239s、unit archive ビルド 103s、unit shard 92s / 91s、cleanup 3s で、差はランナー変動の範囲。e2e の build-server は 68s、shard は 114〜151s で、受け渡し先のキー変更による時間差は見られない。
+- 削除の権限: `gh api -X DELETE .../actions/caches?key=<key>` はキー完全一致で消え、既存 stale 46 件の削除でも到達を確認した（46/46 成功）。既存分の一括掃除は今回一度だけ実施している。
+- 残る増加: ソースハッシュ付きの `web-e2e-server-src-v1-*` は Rust ソースが変わった PR ごとに 1 件 10 MB 増える（内容アドレスキーで再利用は効く）。必要なら古いハッシュのエントリを同様に間引く余地がある。
