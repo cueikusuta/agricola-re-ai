@@ -191,3 +191,88 @@
   E2E チェックの出現が遅れる分だけ待ち時間が伸びる（E2E が赤のときも同様）。
 - clippy gate により green run の critical path が約 1.7 分伸びる。60 秒目標からは遠ざかるが、
   1 日 409 分の削減と引き換えに選択した。
+
+## マージ後実測（2027-01-02 JST）
+
+`#4732`（2027-01-01T10:08:59Z）と `#4739`（2027-01-01T10:38:43Z）のマージ後、`#4688` の
+fail-fast も含めて Actions API（workflow runs / jobs）の読み取りだけで再集計した。
+分数は設計時と同じくジョブごとの start→complete を 1 分単位で切り上げて加算している。
+
+- **post-gate**: `2027-01-01T10:40:00Z〜2027-01-01T23:41:01Z`（13.0h）
+- **pre-gate**: `2026-12-31T23:41:01Z〜2027-01-01T10:40:00Z`（11.0h、同じ直近 24h の前半）
+- **直近 24h**: `2026-12-31T23:41:01Z〜2027-01-01T23:41:01Z`
+- 設計時の before は本文冒頭の 24h（`2027-01-01T04:07Z` 直近 24h）。
+- `workflow_run` 経由の `web-e2e.yml` は run の `head_branch` が `main` になるため、
+  branch ではなくトリガ元（arena）で帰属させて arena 分に合算した。
+
+### arena/* 合計
+
+| 期間 | arena runs | billed 分 | 24h 換算 | うち Rust CI | うち E2E | うちその他 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 設計時 before 24h（本文） | 1,144 | 6,182 | 6,182 | 3,381 | 2,019 | 782 |
+| pre-gate 11.0h | 349 | 1,938 | 4,236 | 1,211 | 526 | 201 |
+| post-gate 13.0h | 214 | 661 | **1,219** | 534 | 27 | 100 |
+| 直近 24h | 563 | 2,599 | 2,599 | 1,745 | 553 | 301 |
+
+- post-gate 13h の実測は 661 分で、24h 換算 1,219 分。設計時の見込み（6,182 → 4,743 分）を
+  大きく下回った。
+- ただし活動量も落ちている（arena ブランチ数 pre-gate 11/11h → post-gate 6/13h、runs/h
+  31.7 → 16.4、設計時 before は 28 PR/24h・47.7 runs/h）。1 run あたりでは
+  5.40 分（before）→ 5.55 分（pre-gate）→ **3.09 分（post-gate、−44%）**、
+  1 ブランチあたり 221 分 → 176 分 → **110 分**。総量差の全部をゲートに帰属はできない。
+
+### 無駄の内訳（ゲートが直接消した分）
+
+| 現象 | 設計時の見込み | pre-gate 11h 実測 | post-gate 13h 実測 |
+| --- | ---: | --- | --- |
+| clippy / lint が落ちた run の heavy 並走（arena PR） | 409 分/24h | 8 run / 129 heavy 分（24h 換算 281 分） | **0 run / 0 分** |
+| 同一 HEAD の Rust CI が success でない E2E（arena PR） | 1,030 分/24h | 28 run / 306 分（24h 換算 668 分） | **0 run / 0 分** |
+
+- post-gate の arena `pull_request` Rust CI は 30 run。lint 失敗の 17 run は lint で停止し
+  （run 壁 7〜10 分、heavy 10〜11 ジョブはすべて skip）、heavy 並走は 0 run。
+  lint が success だった 12 run のうち 5 run が success、6 run は heavy 側で failure、
+  1 run は途中キャンセルだった。
+- arena `pull_request` の E2E は 30 run すべてで job が skip（0 分）。ゲート前は Rust CI が
+  非 success の SHA でも 28 run / 306 分走っていた。
+- 新しく増えた `workflow_run` E2E は post-gate に 35 run / 14 分。green な arena Rust CI 6 run
+  （`10:38:48Z` 作成の 1 本を含む）のそれぞれに 1 本ずつ起動し、うち 6 run は select + build-server
+  だけ実行して browser shard を skip した（web パス非該当のため mode=none、約 2〜3 分/run）。
+  失敗 Rust CI に対する 29 run は全 job skip で 0 分。
+- ゲート対象外の `workflow_dispatch` の arena Rust CI が post-gate に 12 run / 171 分
+  （arena 消費の 26%）あり、設計どおり lint と heavy は並列のまま。12 run はすべて failure。
+
+### 失敗 run の消費（全ブランチ、Rust CI + E2E）
+
+| 期間 | failed run 数 | 失敗 run 消費（分） | 24h 換算 |
+| --- | ---: | ---: | ---: |
+| 設計時 before 24h（AGRI-183） | 251 | 2,735.5 | 2,735.5 |
+| pre-gate 11.0h | 88 | 1,251 | 2,734 |
+| post-gate 13.0h | 71 | 752 | **1,387** |
+| 直近 24h | 159 | 2,003 | 2,003 |
+
+- 直近 24h の CI + E2E 総消費は 6,923 分（CI 5,236 + E2E 1,687）で、設計時窓の 9,917.3 分から
+  −30%。失敗 run 消費は 2,735.5 分から −27%、post-gate 換算では −49%。
+- 失敗 run 消費のうち arena 分は直近 24h で 1,415 分（70.6%）、post-gate 換算で 767 分/24h。
+- `#4688` の matrix fail-fast は post-gate でも動いている。`#4688` マージ後
+  （`2027-01-01T04:07:28Z`〜`23:41:01Z`、19.6h）の失敗 run 28 件で、兄弟 shard 40 ジョブが
+  cancelled され **84 分**（24h 換算 103 分）。設計時の見込み −105.5 分/24h とほぼ一致した。
+  E2E 4 shard の兄弟キャンセルが 8 run（45 分）、split3 の unit 2 shard が 19 run（38 分）、
+  integration 2 shard が 1 run（1 分）。`Full Game` の停止パスはジョブ API では判別できないため
+  今回も未検証。
+
+### 検証計画の結果
+
+1. **24h 再集計**: 上記。13h の post-gate 窓と直近 24h を before と並べた。
+2. **`CI required` の意味**: post-gate の arena PR Rust CI 30 run すべてで `CI required` が生成され、
+   run が failure の 23 run と cancelled の 2 run では `CI required` も failure、success 5 run では
+   success だった。draft / skip で欠ける run は無い。
+3. **green な arena PR の E2E**: green になった arena Rust CI 6 run すべてで `workflow_run` の E2E が
+   完了から 2〜3 秒後に 1 本ずつ起動した（取りこぼしなし）。対象 PR は web パスを触っておらず select が
+   mode=none と判定して browser shard を skip した。別途手動 dispatch 1 run は full 4 shard success。
+   green な arena PR で browser shard まで走る例はこの窓では発生しなかった。
+4. **PR critical path**: post-gate 窓の `python scripts/ci_metrics.py` では対象 9 PR（完了 3）。
+   中央値 4.3 分・p90 6.0 分で悪化の兆候は無い。サンプルが小さいため、設計時の見込み +1〜2 分の
+   影響は判定できていない。
+5. **dispatch / nightly / merge_group**: arena の `workflow_dispatch` は CI 12 run / E2E 1 run が
+   通常どおり実行された。`merge_group` は窓内で発火なし。nightly fallback は通常どおり。
+   通常 PR（非 arena）は `lint-parallel` のまま並列で走っている。
