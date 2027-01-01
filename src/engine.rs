@@ -4083,6 +4083,29 @@ impl Game {
                 .chain(wood_sow_cells(me))
                 .collect();
             hints.sow_stone_fields = stone_sow_cells(me).collect();
+            // D025's existing standard field role can take grain or vegetables.
+            // Expose only that field here; the other virtual-field contracts
+            // and the wood/stone hint channels remain unchanged.
+            hints.sow_d025_fields = me
+                .card_fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| {
+                    field.spec.card_id == "D025"
+                        && (me.supply.grain > 0
+                            && field.allows_crop(crate::card_field::CardFieldCrop::Grain)
+                            || me.supply.vegetable > 0
+                                && field.allows_crop(crate::card_field::CardFieldCrop::Vegetable))
+                })
+                .flat_map(|(index, field)| {
+                    field
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, slot)| slot.is_none())
+                        .map(move |(slot, _)| card_field_sow_cell(index, slot))
+                })
+                .collect();
         }
         let occupations = me
             .played_cards
