@@ -755,8 +755,7 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
     // harvest completes, so the live supply still shows the pre-exchange food;
     // the exchange's pay and gain stay covered by the live canonical drive.
     assert_eq!(
-        session.game.public.players[0].supply.food,
-        food_at_offer,
+        session.game.public.players[0].supply.food, food_at_offer,
         "the staged answer defers the exchange to the harvest commit"
     );
     assert!(
