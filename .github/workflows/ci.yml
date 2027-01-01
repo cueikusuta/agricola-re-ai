@@ -451,7 +451,10 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
-      fail-fast: false
+      # Cancel the sibling shard as soon as one shard fails: the run is red
+      # anyway and the sibling's remaining minutes are waste (measured 12.5
+      # runner-min/24h, split3 only). Green runs still execute both shards.
+      fail-fast: true
       matrix:
         shard: ${{ fromJson(needs.changes.outputs.integration_shards) }}
     steps:
@@ -572,7 +575,9 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' }}
     runs-on: ubuntu-24.04
     strategy:
-      fail-fast: false
+      # Cancel the other unit shard after a failure (measured 16.4
+      # runner-min/24h, split3 only). Green runs still execute both shards.
+      fail-fast: true
       matrix:
         shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}
     steps:

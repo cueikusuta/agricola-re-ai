@@ -167,7 +167,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      # Cancel sibling shards as soon as one shard fails: the run is red
+      # anyway and the siblings' remaining minutes are waste (measured 63.6
+      # runner-min/24h). Green runs still execute every shard, so coverage is
+      # unchanged. The Full Game step below also stops after a failed shard.
+      fail-fast: true
       matrix:
         shard: ${{ fromJSON(needs.select.outputs.shards) }}
     steps:
@@ -244,7 +248,10 @@ jobs:
         run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
-        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' }}
+        # Skip the 14-round run when this shard's Playwright step already
+        # failed: the run is red, and the game costs ~40 s per occurrence
+        # (12.9 runner-min/24h). Green shards still run it unchanged.
+        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' && steps.chromium_tests.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail

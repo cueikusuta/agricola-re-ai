@@ -782,6 +782,48 @@ Full Game ステップ（4 シナリオの 14 ラウンド対戦 + 配布確認�
 - 並列化で 1 シナリオあたりの時間は 8〜9.5s から 14.5〜16.5s に伸びる（4 vCPU を 4 サーバー + Chrome + Node で共有するため）が、4 本の合計は半分になる。
 - ログ確認: 4 シナリオすべてが同時に開始し、coverage の内容（`uiSubmits` 49/55/71/61、手動操作・ダイアログ観測・最終順位）は before と一致した。追加起動したサーバーのログは `artifacts/full-game-server-{2,3,4}.log` に残る。
 
+## 失敗 run の早期終了: matrix fail-fast と Full Game 停止（AGRI-183、2027-01-01）
+
+`reports/AGRI-181.md` の「直近 6h の失敗 run が総消費の 32%」を受けて、失敗 run の内訳を job 単位の開始・終了時刻で分類し、成功時の待ち時間を変えない範囲で効くレバーを実装した。対象は 2026-12-31T20:03:11Z〜2027-01-01T02:03:11Z（6h、run 1,111）と同 24h 窓（run 2,756、job 付き run 999 / 2,421）の Actions jobs API スナップショット。
+
+### 失敗 run の内訳（Rust CI + Browser UI E2E の失敗のみ）
+
+| 指標（runner 分） | 6h | 24h |
+| --- | ---: | ---: |
+| 全消費 | 3,684.5 | 9,917.3 |
+| 失敗 run の消費（run 数） | 1,183.2（119） | 2,735.5（251） |
+| うち失敗した job 自身 | 296.8 | 733.7 |
+| うち最初の失敗より前に完了した並走 job | 374.0 | 821.4 |
+| うち最初の失敗後に走り続けた他 job | 284.0 | 663.5 |
+| └ matrix 内の兄弟 shard（早期終了の対象） | 39.9 | 92.5 |
+| └ 別 job の並走（cross-job、対象外） | 182.7 | 449.6 |
+| └ rustfmt autofix など失敗後の後処理（無駄ではない） | 61.9 | 121.4 |
+| うち失敗した shard に続けて走った Full Game ステップ | 1.4 | 12.9 |
+
+- 失敗 run の消費の約 3 割は「失敗確定後に並走 job が走り続けている」時間だった。残りの大半は失敗より前に完了した並走 job で、成功時の待ち時間と引き換えにしか削れない。
+- 失敗した job 自体は速い（`cargo nextest` は既定で最初の失敗テストで打ち切るため、unit のテスト実行ステップは平均 1.6〜2.3 分）。`--no-fail-fast` は付いておらず、nextest 側の追加変更は不要だった。
+- 失敗の発生源は `arena/*` ブランチが多く（24h の失敗 run 消費 2,735.5 分のうち 1,506.3 分 = 55.1%）、E2E 失敗 101 run の 70 run が `arena/*`、Rust CI 失敗 150 run の 82 run が `arena/*` だった。
+
+### 検討した案（24h 換算）
+
+| 案 | 削減見込み | 成功時の待ち時間 | 判断 |
+| --- | ---: | --- | --- |
+| matrix fail-fast（E2E shard 4 本、split3 の unit/integration 2 本）+ 失敗 shard の Full Game 停止 | **105.5 分**（全体 −1.1%、失敗 run の −3.9%） | 変化なし（成功 run は全 shard 実行のまま） | **実装** |
+| Rust の別ジョブ間 fail-fast（lint・unit・integration・benchmark を 1 つの matrix にまとめて fail-fast: true、または失敗時に他 job を止める仕組み） | 最大 449.6 分（全体 −4.5%） | 変化なし | workflow 構造の変更。承認待ち |
+| 重い job を lint の後ろに直列化（`needs: lint`） | 471.3 分（lint 先頭失敗 50 run の重い job 全量） | **+約 1.35 分/run**（成功時 lint の中央値） | 成功時が遅くなるため不採用 |
+| `arena/*` の WIP ブランチで E2E / benchmark を draft 扱いにする | 対象は 24h で `arena/*` 全体 4,015.8 分（40.5%）、うち失敗 1,506.3 分 | 変化なし | 運用判断。ユーザー承認待ち |
+
+### 実装した変更
+
+- `.github/workflows/web-e2e.yml` の `browser-ui` matrix を `fail-fast: true` にし、Full Game ステップの条件へ `steps.chromium_tests.outcome == 'success'` を追加した。
+- `.github/workflows/ci.yml` の split3 で 2 shard になる `test-unit-archive` と `test-integration` の matrix を `fail-fast: true` にした（`test-unit` は split 時は 1 shard なので変更しない）。
+- 成功 run のジョブ構成・実行テスト・時間は変えていない。失敗 run でのみ、失敗確定後に残る兄弟 shard と失敗 shard 上の Full Game を打ち切る（同じ run の他の失敗は隠れることがあるが、赤い run の次回再実行で網羅される）。
+
+### 見込み（同一 24h 窓のリプレイ）
+
+- 6h: 3,684.5 → 3,643.2 分（−41.3 分、−1.1%）。24h: 9,917.3 → 9,811.8 分（−105.5 分、−1.1%）。失敗 run 消費は 24h で 2,735.5 → 2,630.0 分（−3.9%）。
+- 実測の after はマージ後に失敗 run が再発生してから `python scripts/ci_metrics.py --hours 24` で確認する。
+- 残る最大の上乗せは cross-job の 449.6 分/24h（全体の 4.5%）。次に `arena/*` の扱い（40.5%）。
 ## Full Game の自動化往復削減（2027-01-01）
 
 Full Game（`tests/e2e/full-game.cjs`）のブラウザ自動化は 1 操作ごとに複数の CDP 往復をしていた。`chooseAction` はアクションボードのページ送りとボタン探索を Playwright の locator 呼び出しで行い（`#actions button` の `allTextContents`、件数の `count`、一致するまでの各ボタンの `innerText`、クリック、`#editor` の表示待ち）、`inspectAvailableEditors` はエディタごとにフィールド id を 1 件ずつ `count` し、キャンセルと非表示待ちを別々に往復していた。どちらも DOM 走査とクリックを 1 回の `page.evaluate` にまとめる。`openEditor` は `showModal()`、`#cancel` は `close()` で同期的に状態が変わるため、`#editor` が既に開いていれば表示待ちの往復も省く。クリックは同じ描画ボタンへの実 DOM クリックで、検証内容・アサーション・成果物は変えていない。
