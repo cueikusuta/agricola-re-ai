@@ -91,7 +91,9 @@ class DurationTableCoverageTest(unittest.TestCase):
         missing = [name for name in test_files() if name not in self.files]
         self.assertEqual(
             missing, [],
-            "tests/e2e file missing from scripts/e2e-durations.json: %s" % missing,
+            "tests/e2e file missing from scripts/e2e-durations.json: %s\n"
+            "register them at the table median with "
+            "`node scripts/update-e2e-durations.cjs --fill-missing`" % missing,
         )
 
     def test_duration_table_lists_no_deleted_test_file(self):

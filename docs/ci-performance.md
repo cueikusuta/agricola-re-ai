@@ -1030,3 +1030,12 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 | `contextual-ui.test.cjs` | 2793 ms | 2847 ms | +54 ms（ノイズ範囲） |
 
 - after は 1 サンプルずつで run 自体も 3 ファイルのみの選択実行のため絶対値は目安。合計では約 2 秒/フル run の短縮で、主にフルページの PNG 2 枚を書く 2 本に効いた。ランナー時間の削減は小さいが、CI で誰も読まないファイルを作らない状態になった。
+
+## E2E duration テーブルの契約テストと新規 E2E ファイル追加手順（2027-01-01）
+
+- `tests/test_e2e_selection_inventory.py` の `test_every_e2e_test_file_has_a_duration_entry` は、`tests/e2e/*.test.cjs` と `scripts/e2e-durations.json` の対応を fail-closed で検査する（未登録があると `Python unittest discovery` が赤になる）。#4713 / #4714 で追加された 3 本が未登録のまま main に入り赤になったため、#4726 で 950ms（テーブル中央値）を登録して復旧した。
+- 新規の E2E テストファイルを追加する PR では、同じ PR の中で次のどちらかを実行してから push する:
+  - `node scripts/update-e2e-durations.cjs --fill-missing` を実行し、未登録ファイルをテーブル中央値で登録する（既存の値と `source_runs` は変えず、値が 0 の未計測エントリも中央値に直す）。
+  - または `scripts/e2e-durations.json` の `files` に `"tests/e2e/<name>.test.cjs": <ms>` を 1 行足す（未計測なら 950 などの中央値）。
+- 実測値は後から `node scripts/update-e2e-durations.cjs --run <id>...` でまとめて中央値に更新すればよい。未登録のまま放置すると実行時は中央値フォールバックで動いてしまうため、実行計画に差は出ないが、テーブルの見た目と実測がずれる。
+- 契約テストの失敗メッセージに上記コマンドを表示するので、赤になった場合はメッセージの 1 行コマンドをそのまま実行すれば緑になる。fail-closed は維持し、警告扱いには緩めていない。
