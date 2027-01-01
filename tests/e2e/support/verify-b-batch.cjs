@@ -71,15 +71,17 @@ async function revealActionButton(ctx, space) {
   return null;
 }
 
+const {track} = require("./e2e-helper-probe.cjs");
+
 module.exports = {
   ...batch2,
   advanceUntil,
-  buildRoomViaUi,
-  buyMajorViaUi,
+  buildRoomViaUi: track("b.buildRoomViaUi", buildRoomViaUi),
+  buyMajorViaUi: track("b.buyMajorViaUi", buyMajorViaUi),
   fieldCount,
   owner,
   readSavedGame,
-  revealActionButton,
+  revealActionButton: track("b.revealActionButton", revealActionButton),
   roomCount,
   safeIdle,
 };

@@ -39,13 +39,15 @@ async function playOccupationAt(ctx, cardId, space = "lessons") {
   return playOccupation(ctx, cardId, space);
 }
 
+const {track} = require("./e2e-helper-probe.cjs");
+
 module.exports = {
   ...batch11,
   advanceUntil,
   playOccupation,
   playOccupationAt,
   readGame,
-  revealActionButton,
+  revealActionButton: track("b12.revealActionButton", revealActionButton),
   driveUntil,
   finishHarvest,
   idle,
