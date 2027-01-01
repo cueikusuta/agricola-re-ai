@@ -828,3 +828,28 @@ Full Game（`tests/e2e/full-game.cjs`）のブラウザ自動化は 1 操作ご�
 - 初回は新キー作成のため従来どおり 29 依存をコンパイルする（save は約 39.5 MB、integration shard の 1 本が保存し他方は reserve 競合でスキップ）。同じ PR の再プッシュからは 100% ヒットし、依存コンパイル（16〜23 秒/ジョブ）が消える。ステップ所要は restore 約 2 秒のまま。
 - 残課題: main push は `ci-test-unit` プロファイルしかビルドしないため、`ci-test-deps-v3` は main に種が無く、新規 PR の初回プッシュは毎回 miss になる（PR ブランチのキャッシュは他 PR から参照できない）。cross-PR でヒットさせるには main 側で `ci-test` の依存を温めるステップ／ジョブが必要（構造変更のため要承認）。
 - 副次観測: リポジトリのキャッシュ使用量は 9.4 GB／上限 10 GB で、うち `clippy-incremental-v1-*` が 19 エントリ 6.4 GB（1 件約 360 MB、run ごとに新キー保存）を占める。LRU 退避で依存キャッシュが押し出されるリスクがある。
+
+## clippy incremental キャッシュの容量上限（2027-01-01、PR #4690）
+
+計測（2027-01-01 03:22Z）: リポジトリの Actions キャッシュは 101 エントリ・10.65 GB（上限 10 GB）で、`clippy-incremental-v1-*` が 21 エントリ 7.60 GB（1 件 345〜362 MB）を占めていた。キーが `github.run_id` / `run_attempt` を含むため clippy を実行する run ごとに 1 件増える（run [53080550503](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53080550503): restore 345 MB → `Finished dev profile in 25.08s` → `Cache saved with key: clippy-incremental-v1-Linux-53080550503-1` 361 MB）。PR 由来のキャッシュは他の PR から参照できないので、この保存は容量を減らさず増やすだけだった。
+
+変更（`lint` ジョブ内のステップのみ、権限・ジョブ構成・テスト範囲は不変）:
+
+- `actions/cache/restore` で `clippy-incremental-v2-<OS>-<ISO週>`（+ `restore-keys: clippy-incremental-v2-<OS>-`）から復元する。
+- `actions/cache/save` は `github.ref == 'refs/heads/main'` かつ完全一致ヒットでないときだけ実行し、同じ週キーで保存する。週キーは `date -u +%G-week%V`。
+- PR は main スコープのエントリを読むだけ（Actions のキャッシュ検索はカレントブランチで当たらなければ既定ブランチも探す）。週が変われば main の最初の clippy が前週エントリへフォールバックして新しい週キーを保存するので、種は切れない。アクセスの無い古い週は GitHub 側の失効に任せる。
+
+計測:
+
+| run | 状況 | clippy | lint ジョブ wall | キャッシュ |
+| --- | --- | ---: | ---: | --- |
+| before（初回 push） [53081861174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53081861174) | 新方式 v2 miss（cold） | 1m 08s | 100s | 保存なし（PR） |
+| before（同一 PR 再 push・旧方式） [53080550503](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53080550503) | v1 を前回 run から復元 | 25.08s | 67s | 361 MB 保存 |
+| after（main の種作成） [53082308431](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53082308431) | v2 miss → `clippy-incremental-v2-Linux-2026-week53` 保存 | 1m 08s | 100s | 360.9 MB / 1 件 |
+| after（main 再実行） [53082678818](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53082678818) | v2 exact hit、保存なし | 33.24s | 68s | 変化なし |
+| after（PR 復元） [53083272077](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53083272077) | main の週次エントリを復元（344 MB / 約 5s） | 43.05s | 72s | 保存なし（PR） |
+
+- 速度: 冷たい 68s に対し PR で 43s（−37%）、lint ジョブ wall は 100s → 72s。旧方式の自己復元（25s / 67s）と比べた代償はジョブ wall +5s 程度で、テスト並走の非クリティカルパス。
+- 容量: 古い v1 エントリ 20 件（7.24 GB）を削除した後で 82 エントリ・3.60 GB（削除前 101 件・10.65 GB）。clippy 分は 7.60 GB → 0.36 GB で、以降は週 1 件ペース。
+- 運用注意: 週次エントリは exact hit で保存しないので、その週の main は同じスナップショットを再利用し続ける（週の後半は種が古くなり cold 側へ寄る）。新規 PR の初回 clippy は main の種に依存し、種が無ければ従来どおり 68s。
+- 残る per-run 増加: `rust-ci-unit-archive-v1-*`（25 件 600 MB。同一 run の build→shard 受け渡し専用で次 run には不要）、`web-e2e-server-v1-*`（21 件 230 MB）。`v0-rust-release-benchmark-mold-v1` はブランチ単位で 11 枝 1.91 GB。次に容量を空けるなら unit archive をアーティファクト等の run 内受け渡しに替えるのが効く。
