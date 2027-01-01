@@ -3742,7 +3742,7 @@ fn optional_tail_cpu_default(pending: &PendingDecision) -> Option<PendingResolut
     a159_cpu_default(pending)
         .or_else(|| a156_cpu_default(pending))
         .or_else(|| a154_cpu_default(pending))
-        .or_else(|| {
+        .or({
             if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
                 Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
             } else {
