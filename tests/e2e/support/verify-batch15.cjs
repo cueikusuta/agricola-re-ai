@@ -25,13 +25,21 @@ async function reachFeeding(api, view, choose, maxSteps = 600) {
 async function openHarvestEditor(page) {
   await page.reload();
   await page.waitForFunction(() => state?.harvest?.phase === "feeding" && !busy);
-  const opened = await page.evaluate(() => {
-    const button = [...document.querySelectorAll("#actions button")]
-      .find(candidate => candidate.textContent.trim() === "収穫の詳細を指定");
-    if (!button) return false;
-    button.click();
-    return document.querySelector("#editor").open;
-  });
+  const opened = await page.evaluate(() => new Promise(resolve => {
+    const started = performance.now();
+    const tick = () => {
+      const button = [...document.querySelectorAll("#actions button")]
+        .find(candidate => candidate.textContent.trim() === "収穫の詳細を指定");
+      if (button) {
+        button.click();
+        resolve(document.querySelector("#editor").open);
+        return;
+      }
+      if (performance.now() - started > 12000) return resolve(false);
+      setTimeout(tick, 5);
+    };
+    tick();
+  }));
   assert.ok(opened, "the harvest detail editor should open");
   return page.locator("#editor");
 }
