@@ -71,7 +71,7 @@ for(const [source,target,last] of [["joinery","pottery",false],["pottery","baske
   test("D027: real "+source+" to "+target+" after "+(last?"harvest-final":"ordinary")+
     " renovation, accept/decline and canonical replay",{timeout:360000},async t=>{
     const ctx=await start(t,{players:2,cardIds:[CARD,SETUP],
-      definitions:{[SETUP]:richOccupation(SETUP,[],{food:40,wood:10,clay:10,stone:10,reed:10})}});
+      definitions:{[SETUP]:richOccupation(SETUP,[],{food:30,wood:10,clay:10,stone:10,reed:10})}});
     const reset=seed=>ctx.api("/api/new",{players:2,seed,budget:1,card_set:ctx.deal.card_set});
     let seed=null;
     for(let trial=ctx.seed;trial<ctx.seed+64;trial++){
