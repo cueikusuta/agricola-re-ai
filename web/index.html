@@ -3169,7 +3169,7 @@ if(hints.swagman&&["farm_expansion","grain_seeds"].includes(space)){
  buildWorkFields(hints);
  return;
 }
-const none=["forest_clay_gap","forest","clay_pit","reed_bank","fishing","grain_seeds","vegetable_seeds","western_quarry","eastern_quarry","copse","grove","hollow","traveling_players","family_growth_no_room","forest_owner","tree_inspector","alchemists_lab","elder_baker"];
+const none=["forest_clay_gap","forest","clay_pit","reed_bank","fishing","grain_seeds","vegetable_seeds","western_quarry","eastern_quarry","copse","grove","hollow","traveling_players","family_growth_no_room","forest_owner","tree_inspector","alchemists_lab","elder_baker","archway"];
 if(none.includes(space)){add("追加の指定はありません","nothing","text","None").disabled=true;return;}
 switch(space){
 case "collector":if(mode==="work")collectorFields();else add("追加の指定はありません","nothing","text","None").disabled=true;break;
@@ -3531,6 +3531,7 @@ case "collector":return mode==="work"?collectorDetail():"None";
 case "forest_owner":return "None";
 case "alchemists_lab":return "None";
 case "elder_baker":return "None";
+case "archway":return "None";
 case "tree_inspector":return "None";
 case "hardworking_man":{
  const rooms=cells("hwRooms");const improvement=val("hwBuy")||null;

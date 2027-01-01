@@ -41,6 +41,7 @@ for (const accept of [true, false]) {
     const beforeUse = view;
     await ctx.reload();
     await ctx.openSpace("archway");
+    assert.equal(await ctx.page.locator("#nothing").isDisabled(), true, "Archway needs no extra selection");
     const placed = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
     assert.equal(placed.ok, true, placed.text);
     view = placed.view;
