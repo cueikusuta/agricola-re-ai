@@ -45,6 +45,16 @@ const MAX_PROBE_ACTIONS = 32;
 // rounds (measured: 5 uses across 60 whole games, none in games cut at round 9),
 // so a seed is only dropped once the round is nearly over.
 const ABANDON_AFTER_ROUND = 12;
+// The sweep used to start at seed 1 and found its first grant at seed 35, after
+// 804 played turns across 34 rejected seeds (52-53s of the file's duration).
+// The deal and the CPU policy are deterministic, so seed 35 is tried first and
+// the sweep remains as the fallback if a rule change moves the grant elsewhere.
+const PINNED_PROBE_SEED = 35;
+const PROBE_SEEDS = [
+  PINNED_PROBE_SEED,
+  ...Array.from({length: MAX_PROBE_SEEDS}, (_, index) => index + 1)
+    .filter(seed => seed !== PINNED_PROBE_SEED),
+];
 
 // Same shape as the definition registered in src/cards/band_c.rs (occupation,
 // no cost, 0 points, C151SowInstructor interrupt; `post_play` defaults to the
@@ -321,7 +331,7 @@ async function probe(api, stats) {
   const hardDeadline = started + PROBE_BUDGET_MS;
   const strictDeadline = started + STRICT_PROBE_MS;
   let fallback = null;
-  for (let seed = 1; seed <= MAX_PROBE_SEEDS; seed++) {
+  for (const seed of PROBE_SEEDS) {
     if (Date.now() > hardDeadline || (fallback && Date.now() > strictDeadline)) {
       stats.timedOut = Date.now() > hardDeadline;
       break;
