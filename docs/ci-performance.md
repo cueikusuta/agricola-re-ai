@@ -6,6 +6,8 @@ CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run�
 
 赤いチェックからの復旧手順は [ci-runbook.md](ci-runbook.md) を参照してください。
 
+`arena/*` PR の 24h 計測と順序ゲート（fail-fast ordering）の設計は [ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md) にあります（実装は承認後）。
+
 
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
