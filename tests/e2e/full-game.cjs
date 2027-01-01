@@ -5,7 +5,9 @@
 // requests and no access to page-global game state are used in the test.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+const path = require("node:path");
 const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
@@ -18,13 +20,15 @@ const simpleActions = [
 // rendered control. Counting POSTed game mutations and comparing them with the
 // number of confirmed dialogs makes a hidden fetch() / direct API shortcut fail
 // the run instead of silently passing it.
-const traffic = {
-  submits: 0,
-  api: { play: 0, free: 0, harvest: 0, decision: 0 },
-  journal: []
-};
+function createTraffic() {
+  return {
+    submits: 0,
+    api: { play: 0, free: 0, harvest: 0, decision: 0 },
+    journal: []
+  };
+}
 
-function watchTraffic(page) {
+function watchTraffic(page, traffic) {
   page.on("request", request => {
     if (request.method() !== "POST") return;
     const path = new URL(request.url()).pathname;
@@ -35,7 +39,7 @@ function watchTraffic(page) {
   });
 }
 
-function noteAction(label) {
+function noteAction(traffic, label) {
   traffic.journal.push({ at: new Date().toISOString(), label });
   if (traffic.journal.length > 400) traffic.journal.shift();
 }
@@ -133,13 +137,13 @@ async function chooseAction(page, priorities) {
   return null;
 }
 
-async function playAndObserveResponse(page) {
+async function playAndObserveResponse(page, traffic) {
   // Observing the result is allowed; submitting the move still uses the actual UI.
   const responsePromise = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/play"
       && response.request().method() === "POST", { timeout: 15000 });
   traffic.submits++;
-  noteAction("confirm:play");
+  noteAction(traffic, "confirm:play");
   await page.locator("#confirm").click();
   const response = await responsePromise;
   if (response.ok()) await page.locator("#editor").waitFor({ state: "hidden", timeout: 15000 });
@@ -147,9 +151,9 @@ async function playAndObserveResponse(page) {
   return response.ok();
 }
 
-async function submitAndRequireSuccess(page, purpose) {
+async function submitAndRequireSuccess(page, traffic, purpose) {
   traffic.submits++;
-  noteAction("confirm:" + purpose);
+  noteAction(traffic, "confirm:" + purpose);
   await page.locator("#confirm").click();
   try {
     await page.locator("#editor").waitFor({ state: "hidden", timeout: 15000 });
@@ -158,12 +162,12 @@ async function submitAndRequireSuccess(page, purpose) {
   }
 }
 
-async function submitAndRequireError(page, purpose) {
+async function submitAndRequireError(page, traffic, purpose) {
   const before = await page.locator("#editorHint").innerText();
   const turn = await page.locator("#turn").innerText();
   const history = await page.locator("#history").innerText();
   traffic.submits++;
-  noteAction("confirm-expected-error:" + purpose);
+  noteAction(traffic, "confirm-expected-error:" + purpose);
   await page.locator("#confirm").click();
   await page.waitForFunction(previous => {
     const current = document.querySelector("#editorHint")?.textContent || "";
@@ -174,30 +178,30 @@ async function submitAndRequireError(page, purpose) {
   assert.equal(await page.locator("#history").innerText(), history, purpose + ": history unchanged");
 }
 
-async function manuallyPlow(page, verifyInvalid) {
+async function manuallyPlow(page, verifyInvalid, traffic) {
   if (!await chooseAction(page, ["畑"])) return false;
   if (verifyInvalid) {
     await page.locator("#cell").fill("-1");
-    await submitAndRequireError(page, "invalid farmland cell -1");
+    await submitAndRequireError(page, traffic, "invalid farmland cell -1");
   }
   const tiles = await page.locator("#farm .cell").allTextContents();
   const emptyCells = tiles.map((s, index) => s.includes("空き") ? index : -1).filter(n => n >= 0);
   for (const cell of emptyCells) {
     await page.locator("#cell").fill(String(cell));
-    if (await playAndObserveResponse(page)) return true;
+    if (await playAndObserveResponse(page, traffic)) return true;
   }
   throw new Error("No UI-entered empty farm cell was accepted: "
     + await page.locator("#editorHint").innerText());
 }
 
-async function attemptOccupation(page) {
+async function attemptOccupation(page, traffic) {
   if (!await chooseAction(page, ["職業", "職業（追加）"])) return false;
   const cardIds = await page.locator("#occupation option").evaluateAll(options =>
     options.map(option => option.value).filter(Boolean));
   assert.ok(cardIds.length > 0, "verified-card mode offers occupation cards in the UI");
   for (const id of cardIds) {
     await page.locator("#occupation").selectOption(id);
-    if (await playAndObserveResponse(page)) {
+    if (await playAndObserveResponse(page, traffic)) {
       console.log("browser_card_play_success=" + id);
       return true;
     }
@@ -233,9 +237,9 @@ async function verifyRanking(page, players) {
   }
 }
 
-async function verifyMultiplayerCardsAreDealt(page) {
+async function verifyMultiplayerCardsAreDealt(page, url) {
   for (const players of [3, 4]) {
-    await page.goto(baseUrl);
+    await page.goto(url);
     await page.waitForFunction(() => !!state && !busy);
     await page.locator("#players").selectOption(String(players));
     await page.locator("#cards").selectOption("implemented");
@@ -254,7 +258,7 @@ async function verifyMultiplayerCardsAreDealt(page) {
   }
 }
 
-async function doHarvest(page, coverage) {
+async function doHarvest(page, coverage, traffic) {
   await page.locator("#actions").getByRole("button", { name: "収穫の詳細を指定" }).click();
   await page.locator("#editor").waitFor({ state: "visible" });
   const title = await page.locator("#editorTitle").innerText();
@@ -271,7 +275,7 @@ async function doHarvest(page, coverage) {
   } else {
     throw new Error("Unexpected harvest editor: " + title);
   }
-  await submitAndRequireSuccess(page, "harvest: " + title);
+  await submitAndRequireSuccess(page, traffic, "harvest: " + title);
 }
 
 async function inspectAvailableEditors(page, coverage) {
@@ -311,8 +315,8 @@ async function cancelEditor(page) {
   }
 }
 
-async function submitOrCancel(page, purpose) {
-  if (await playAndObserveResponse(page)) return true;
+async function submitOrCancel(page, purpose, traffic) {
+  if (await playAndObserveResponse(page, traffic)) return true;
   await cancelEditor(page);
   return false;
 }
@@ -326,7 +330,7 @@ async function readSupply(page) {
 // Issue #92: actually *submit* the detail operations that the dialog-only
 // coverage used to skip. Every attempt is a real UI submission; an illegal
 // attempt is cancelled and the turn falls back to a simple action.
-async function attemptManualOperations(page, coverage, roomAndHearthFallback = false) {
+async function attemptManualOperations(page, coverage, traffic, roomAndHearthFallback = false) {
   const once = key => (coverage[key] || 0) === 0;
   const note = message => {
     coverage.notes = coverage.notes || [];
@@ -339,7 +343,7 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
   const gather = async (spaceName, purpose) => {
     const names = Array.isArray(spaceName) ? spaceName : [spaceName];
     if (!await chooseAction(page, names)) return false;
-    if (await submitOrCancel(page, purpose)) {
+    if (await submitOrCancel(page, purpose, traffic)) {
       coverage.manualResource = (coverage.manualResource || 0) + 1;
       return true;
     }
@@ -377,7 +381,7 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
         note("fence:explicit-wood");
       }
     }
-    if (chosen && await submitOrCancel(page, "manual fence")) {
+    if (chosen && await submitOrCancel(page, "manual fence", traffic)) {
       coverage.manualFence++;
       return true;
     }
@@ -398,7 +402,7 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
       const room = (hint.match(/部屋を建てられるマス: ([0-9,]+)/) || [])[1];
       if (room) {
         await page.locator("#rooms").fill(room.split(",")[0]);
-        if (await submitOrCancel(page, "manual room")) {
+        if (await submitOrCancel(page, "manual room", traffic)) {
           coverage.manualRoom++;
           return true;
         }
@@ -414,7 +418,7 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
     if (!await chooseAction(page, ["改築"])) {
       note("renovation:unavailable");
     } else {
-      if (await submitOrCancel(page, "manual renovation")) {
+      if (await submitOrCancel(page, "manual renovation", traffic)) {
         coverage.manualRenovation++;
         return true;
       }
@@ -440,7 +444,7 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
         await page.locator("#plants").fill(fields.split(",")[0] + ":野菜");
         planted = true;
       }
-      if (planted && await submitOrCancel(page, "manual sow")) {
+      if (planted && await submitOrCancel(page, "manual sow", traffic)) {
         coverage.manualSow++;
         return true;
       }
@@ -464,7 +468,7 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
       } else {
         await page.locator("#animalPastures").fill("0:1");
         if (accumulated > 1) await page.locator("#discard").fill(String(accumulated - 1));
-        if (await playAndObserveResponse(page)) {
+        if (await playAndObserveResponse(page, traffic)) {
           coverage.manualAnimal++;
           return true;
         }
@@ -476,9 +480,9 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
 
   if (once("manualImprovement")) {
     const opened = await chooseAction(page, ["改善"]);
-    if (!opened) noteAction("improvement-space-unavailable");
+    if (!opened) noteAction(traffic, "improvement-space-unavailable");
     if (opened) {
-    noteAction("improvement-dialog-open");
+    noteAction(traffic, "improvement-dialog-open");
     await page.locator("#buyKind").selectOption("major");
     let bought = false;
     let needsHearthClay = false;
@@ -491,18 +495,18 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
       // A rejected purchase keeps the dialog open, so the next candidate can be
       // tried without reopening it (submitOrCancel would close it).
       if (!await page.locator("#buy").isVisible()) {
-        noteAction("improvement-buy-hidden");
+        noteAction(traffic, "improvement-buy-hidden");
         break;
       }
       await page.locator("#buy").selectOption(choice);
-      if (await playAndObserveResponse(page)) {
-        noteAction("improvement-bought-" + choice);
+      if (await playAndObserveResponse(page, traffic)) {
+        noteAction(traffic, "improvement-bought-" + choice);
         coverage.manualImprovement++;
         bought = true;
         break;
       }
       const reason = await page.locator("#editorHint").innerText().catch(() => "");
-      noteAction("improvement-rejected-" + choice + ":" + reason);
+      noteAction(traffic, "improvement-rejected-" + choice + ":" + reason);
       // A remaining Hearth 5 is still a purchase target after the CPUs take
       // the cheaper upgrades. The payment error does not name a resource.
       if (roomAndHearthFallback && choice === "hearth5" && supply.clay < 5
@@ -532,10 +536,10 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
   return false;
 }
 
-async function runGame(page, options) {
+async function runGame(page, options, traffic, url) {
   const players = options.players || 2;
   const cards = options.cards || (players === 2 ? "implemented" : "none");
-  await page.goto(baseUrl);
+  await page.goto(url);
   await page.locator("#players").selectOption(String(players));
   await page.locator("#cards").selectOption(cards);
   await page.locator("#ai").selectOption("eval");
@@ -585,16 +589,16 @@ async function runGame(page, options) {
   await page.locator("#freeKind").selectOption("DiscardGood");
   await page.locator("#good").selectOption("food");
   await page.locator("#quantity").fill("1");
-  await submitAndRequireSuccess(page, "discard one starting food");
+  await submitAndRequireSuccess(page, traffic, "discard one starting food");
   coverage.freeAction = true;
 
   // First human field placement: an invalid value must not advance the game.
-  coverage.manualPlow = await manuallyPlow(page, true);
+  coverage.manualPlow = await manuallyPlow(page, true, traffic);
   coverage.invalidInputRejected = coverage.manualPlow;
   coverage.workerActions++;
 
   // Occupation is attempted only through the UI, subject to game legality.
-  coverage.cardPlayed = await attemptOccupation(page);
+  coverage.cardPlayed = await attemptOccupation(page, traffic);
   if (coverage.cardPlayed) coverage.workerActions++;
 
   const visitedRounds = new Set([1]);
@@ -654,7 +658,7 @@ async function runGame(page, options) {
         // the process restart are exercised by tests/e2e/save-restore.test.cjs;
         // this check stays because a reload is a different failure mode.
         const before = await visibleFingerprint(page);
-        noteAction("reload-at-round-7");
+        noteAction(traffic, "reload-at-round-7");
         await page.reload();
         await page.waitForFunction(expected =>
           document.querySelector("#turn")?.textContent === expected, before.turn);
@@ -668,7 +672,7 @@ async function runGame(page, options) {
       }
     }
     if (turn.includes("収穫の詳細")) {
-      await doHarvest(page, coverage);
+      await doHarvest(page, coverage, traffic);
       continue;
     }
     if (turn === "追加アクションの選択") {
@@ -679,7 +683,7 @@ async function runGame(page, options) {
           new URL(item.url()).pathname === "/api/decision"
           && item.request().method() === "POST", { timeout: 15000 });
         traffic.submits++;
-        noteAction("confirm:D091-plow-decline");
+        noteAction(traffic, "confirm:D091-plow-decline");
         await actions.getByRole("button", { name: "辞退する", exact: true }).click();
         const result = await response;
         assert.equal(result.request().postDataJSON().d091_cell, null);
@@ -694,7 +698,7 @@ async function runGame(page, options) {
           new URL(item.url()).pathname === "/api/decision"
           && item.request().method() === "POST", { timeout: 15000 });
         traffic.submits++;
-        noteAction(d097 ? "confirm:D097-occupation-decline" : "confirm:C016-fences-decline");
+        noteAction(traffic, d097 ? "confirm:D097-occupation-decline" : "confirm:C016-fences-decline");
         await actions.getByRole("button", { name: "辞退する", exact: true }).click();
         const result = await response;
         assert.equal(result.request().postDataJSON()[d097 ? "occupation" : "detail"], null);
@@ -718,7 +722,7 @@ async function runGame(page, options) {
             new URL(item.url()).pathname === "/api/decision"
             && item.request().method() === "POST", { timeout: 15000 });
           traffic.submits++;
-          noteAction("confirm:D107-returning-home-decline");
+          noteAction(traffic, "confirm:D107-returning-home-decline");
           await actions.getByRole("button", { name: "辞退する", exact: true }).click();
           const result = await response;
           const answer = result.request().postDataJSON();
@@ -736,7 +740,7 @@ async function runGame(page, options) {
         + "; controls: " + buttons.join(", "));
     }
     assert.match(turn, /^ラウンド \d+\/14・1Pの手番$/, "UI remains on human turn");
-    if (await attemptManualOperations(page, coverage, options.roomAndHearthFallback)) {
+    if (await attemptManualOperations(page, coverage, traffic, options.roomAndHearthFallback)) {
       coverage.workerActions++;
       continue;
     }
@@ -745,11 +749,11 @@ async function runGame(page, options) {
       "スタート", "家族増員", "家族を増やす", "追加家族増員"
     ]);
     if (action) {
-      await submitAndRequireSuccess(page, "worker action: " + action);
+      await submitAndRequireSuccess(page, traffic, "worker action: " + action);
       coverage.workerActions++;
       continue;
     }
-    if (await manuallyPlow(page, false)) {
+    if (await manuallyPlow(page, false, traffic)) {
       coverage.workerActions++;
       continue;
     }
@@ -759,7 +763,74 @@ async function runGame(page, options) {
     + "Reached rounds: " + [...visitedRounds].join(","));
 }
 
-test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
+const root = path.resolve(__dirname, "..", "..");
+
+function startServer(bin, logPath) {
+  const logStream = fs.createWriteStream(logPath);
+  const child = spawn(bin, ["--web"], {
+    cwd: root,
+    env: { ...process.env, AGRICOLA_WEB_PORT: "0" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  const capture = chunk => {
+    const text = chunk.toString();
+    log += text;
+    if (log.length > 8000) log = log.slice(-8000);
+    logStream.write(chunk);
+  };
+  child.stdout.on("data", capture);
+  child.stderr.on("data", capture);
+  child.on("exit", () => logStream.end());
+  return { child, getLog: () => log };
+}
+
+function waitForServer(server, timeoutMs) {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = error => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    const tick = () => {
+      if (settled) return;
+      if (server.child.exitCode !== null) {
+        fail(new Error(`server exited with code ${server.child.exitCode}\n${server.getLog().slice(-4000)}`));
+        return;
+      }
+      const match = /Agricola local UI: (http:\/\/127\.0\.0\.1:\d+\/)/.exec(server.getLog());
+      if (!match) {
+        if (Date.now() - started > timeoutMs) {
+          fail(new Error(`server did not print its URL within ${timeoutMs}ms\n${server.getLog().slice(-4000)}`));
+          return;
+        }
+        setTimeout(tick, 25);
+        return;
+      }
+      fetch(match[1]).then(response => {
+        if (settled) return;
+        if (response.ok) {
+          settled = true;
+          resolve(match[1]);
+          return;
+        }
+        throw new Error(`status ${response.status}`);
+      }).catch(() => {
+        if (settled) return;
+        if (Date.now() - started > timeoutMs) {
+          fail(new Error(`server did not become ready within ${timeoutMs}ms\n${server.getLog().slice(-4000)}`));
+          return;
+        }
+        setTimeout(tick, 50);
+      });
+    };
+    tick();
+  });
+}
+
+test("Issue #92 / M9: actual Chromium UI completes 14 rounds", { concurrency: 4 }, async (t) => {
   const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const games = [
@@ -772,20 +843,47 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
     // cheap fireplaces, so it needs a different route through the same UI.
     { seed: 45, extra: false, players: 4, cards: "none", roomAndHearthFallback: true }
   ];
+
+  // The server serves one game session at a time, so each concurrent game
+  // needs its own server process. The workflow already serves the first game
+  // on AGRICOLA_WEB_URL; the remaining games get a server on a free port.
+  // Without a server binary the games fall back to the single URL serially.
+  const urls = [baseUrl];
+  const servers = [];
+  const bin = process.env.AGRICOLA_WEB_BIN
+    || path.join(root, "target", "debug", `agricola-re-ai${process.platform === "win32" ? ".exe" : ""}`);
+  if (fs.existsSync(bin)) {
+    fs.mkdirSync("artifacts", { recursive: true });
+    for (let index = 1; index < games.length; index++) {
+      const server = startServer(bin, path.join("artifacts", `full-game-server-${index + 1}.log`));
+      servers.push(server);
+      try {
+        urls.push(await waitForServer(server, 30000));
+      } catch (error) {
+        for (const started of servers) if (started.child.exitCode === null) started.child.kill();
+        throw error;
+      }
+    }
+  }
+  t.after(() => {
+    for (const server of servers) if (server.child.exitCode === null) server.child.kill();
+  });
+
   await t.test("three and four players deal from the shared pool", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
     try {
-      await verifyMultiplayerCardsAreDealt(page);
+      await verifyMultiplayerCardsAreDealt(page, urls[0]);
     } finally {
       await page.close();
     }
   });
 
-  for (const options of games) {
+  const runScenario = (options, index) => {
     const label = options.players + " players, "
       + (options.cards === "implemented" ? "verified cards" : "no cards")
       + ", additional tile " + (options.extra ? "ON" : "OFF");
-    await t.test(label, async () => {
+    return t.test(label, async () => {
+      const url = urls[index] || baseUrl;
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
       const browserErrors = [];
       const consoleErrors = [];
@@ -793,18 +891,16 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
       page.on("console", message => {
         if (message.type() === "error") consoleErrors.push(message.text());
       });
-      watchTraffic(page);
-      traffic.submits = 0;
-      traffic.api = { play: 0, free: 0, harvest: 0, decision: 0 };
-      traffic.journal = [];
+      const traffic = createTraffic();
+      watchTraffic(page, traffic);
       const prefix = "full-game-seed-" + options.seed;
       try {
-        const coverage = await runGame(page, options);
+        const coverage = await runGame(page, options, traffic, url);
         assert.deepEqual(browserErrors, [], "no uncaught JavaScript exceptions");
         writeArtifact(prefix + "-coverage", {
           schema_version: 1,
           kind: "browser-14-round-coverage",
-          url: baseUrl,
+          url,
           seed: options.seed,
           players: options.players,
           cards: options.cards,
@@ -812,7 +908,7 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
           coverage,
           browser_errors: browserErrors,
           console_errors: consoleErrors,
-          reproduce: "AGRICOLA_WEB_URL=" + baseUrl + " node --test tests/e2e/full-game.cjs",
+          reproduce: "AGRICOLA_WEB_URL=" + url + " node --test tests/e2e/full-game.cjs",
           created_at: new Date().toISOString()
         });
       } catch (error) {
@@ -822,7 +918,7 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
         const failure = writeArtifact(prefix + "-failure", {
           schema_version: 1,
           kind: "browser-14-round-failure",
-          url: baseUrl,
+          url,
           seed: options.seed,
           players: options.players,
           cards: options.cards,
@@ -836,7 +932,7 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
           posted_game_mutations: { ...traffic.api },
           last_ui_actions: traffic.journal.slice(-25),
           screenshot: "artifacts/" + prefix + ".png",
-          reproduce: "AGRICOLA_WEB_URL=" + baseUrl + " node --test tests/e2e/full-game.cjs --test-name-pattern=\"" + options.players + " players\"",
+          reproduce: "AGRICOLA_WEB_URL=" + url + " node --test tests/e2e/full-game.cjs --test-name-pattern=\"" + options.players + " players\"",
           created_at: new Date().toISOString()
         });
         console.error("browser_14_round_failure=" + failure);
@@ -845,5 +941,13 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
         await page.close();
       }
     });
+  };
+
+  if (urls.length === games.length) {
+    await Promise.all(games.map((options, index) => runScenario(options, index)));
+  } else {
+    for (let index = 0; index < games.length; index++) {
+      await runScenario(games[index], index);
+    }
   }
 });

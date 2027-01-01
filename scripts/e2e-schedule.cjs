@@ -17,7 +17,7 @@ const path = require("node:path");
 const DEFAULT_DURATIONS_PATH = path.join(__dirname, "e2e-durations.json");
 const FALLBACK_DURATION_MS = 1500;
 const FULL_GAME_SHARD = 4;
-const FULL_GAME_MS = 38000;
+const FULL_GAME_MS = 20000;
 
 function normalizeKey(file) {
   return String(file).replace(/\\/g, "/").replace(/^\.\//, "");
