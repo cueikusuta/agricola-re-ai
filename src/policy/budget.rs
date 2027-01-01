@@ -447,3 +447,129 @@ fn resolve_decision_with_clock_and_set(
         },
     ))
 }
+
+#[cfg(test)]
+mod hotpath_profile_tmp {
+    use super::*;
+    use crate::benchmark::SeatPolicies;
+    use crate::cards::card_set_for_game;
+    use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
+    use std::time::Instant;
+
+    #[test]
+    fn profile_play_loop_breakdown() {
+        let set = card_set_for_game(2, true);
+        let details = CardChoiceDetails;
+        let eval = DetailAwareEvaluationPolicy {
+            weights: WeightedEvaluationPolicy {
+                prior_weight: 0.5,
+                state_weight: 2.0,
+            },
+            details: &details,
+        };
+        let greedy = GreedyPolicy;
+        let mut obs_ns = 0u64;
+        let mut legal_ns = 0u64;
+        let mut fallback_ns = 0u64;
+        let mut select_ns = 0u64;
+        let mut detail_ns = 0u64;
+        let mut apply_ns = 0u64;
+        let mut decisions = 0u64;
+        let mut clone_ns = 0u64;
+        let mut clone_count = 0u64;
+        let mut whole_ns = 0u64;
+        let mut obs_definitions: Option<(
+            std::sync::Arc<crate::cards::IndexedCardSet>,
+            Vec<crate::cards::CardDefinition>,
+        )> = None;
+
+        for seed in 901..905u64 {
+            for swapped in [false, true] {
+                let config = Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                };
+                let mut game = Game::with_cards(config, set.clone()).unwrap();
+                let seats = if swapped {
+                    SeatPolicies {
+                        seats: [&greedy, &eval],
+                    }
+                } else {
+                    SeatPolicies {
+                        seats: [&eval, &greedy],
+                    }
+                };
+                let t_whole = Instant::now();
+                for _ in 0..320 {
+                    if game.public.finished {
+                        break;
+                    }
+                    let actor = game.public.active_player;
+                    let t = Instant::now();
+                    let obs = game
+                        .observation_cached(actor, &mut obs_definitions)
+                        .unwrap();
+                    obs_ns += t.elapsed().as_nanos() as u64;
+                    let t = Instant::now();
+                    let legal = game.legal_spaces();
+                    legal_ns += t.elapsed().as_nanos() as u64;
+                    let t = Instant::now();
+                    let shared = Some(game.card_set.card_set());
+                    let producible: Vec<Space> = legal
+                        .iter()
+                        .copied()
+                        .filter(|&space| {
+                            SimpleDetails
+                                .produce_with_card_set(&obs, space, shared)
+                                .is_some()
+                        })
+                        .collect();
+                    fallback_ns += t.elapsed().as_nanos() as u64;
+                    let filtered_legal: &[Space] = if producible.len() < legal.len() {
+                        &producible
+                    } else {
+                        &legal
+                    };
+                    let decision_index = game.log.events.len() as u64;
+                    let mut rng = ChaCha8Rng::seed_from_u64(
+                        game.log.action_seed ^ decision_index.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                    );
+                    let t = Instant::now();
+                    let chosen = seats
+                        .select_with_deadline(&obs, filtered_legal, &mut rng, None)
+                        .unwrap();
+                    select_ns += t.elapsed().as_nanos() as u64;
+                    let t = Instant::now();
+                    let action = details.produce_with_deadline(&obs, chosen, None).unwrap();
+                    detail_ns += t.elapsed().as_nanos() as u64;
+                    game.recycle_observation_definitions(obs, &mut obs_definitions);
+                    let t = Instant::now();
+                    apply_policy_action(&mut game, action, &SimpleHarvestDetails).unwrap();
+                    apply_ns += t.elapsed().as_nanos() as u64;
+                    decisions += 1;
+                    let t = Instant::now();
+                    let copy = game.clone();
+                    std::hint::black_box(&copy);
+                    clone_ns += t.elapsed().as_nanos() as u64;
+                    clone_count += 1;
+                }
+                whole_ns += t_whole.elapsed().as_nanos() as u64;
+            }
+        }
+        let ms = |ns: u64| ns as f64 / 1e6;
+        panic!(
+            "HOTPATH_PROFILE decisions={} obs_ms={:.1} legal_ms={:.1} fallback_ms={:.1} select_ms={:.1} detail_ms={:.1} apply_ms={:.1} clone_ms={:.1} clone_avg_us={:.1} whole_ms={:.1}",
+            decisions,
+            ms(obs_ns),
+            ms(legal_ns),
+            ms(fallback_ns),
+            ms(select_ns),
+            ms(detail_ns),
+            ms(apply_ns),
+            ms(clone_ns),
+            clone_ns as f64 / clone_count as f64 / 1000.0,
+            ms(whole_ns),
+        );
+    }
+}
