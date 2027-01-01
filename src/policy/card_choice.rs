@@ -1956,14 +1956,19 @@ fn preferred_card(
     if obs.hand.is_empty() {
         return None;
     }
-    let candidates = crate::engine::candidate_placement_payers(
-        &obs.card_definitions,
-        obs.public.players.get(obs.player_id)?,
-        &obs.public,
-        space,
-    );
-    let play_context =
-        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
+    let candidates = {
+        let _hp = crate::hotpath_profile::guard("pref_payers");
+        crate::engine::candidate_placement_payers(
+            &obs.card_definitions,
+            obs.public.players.get(obs.player_id)?,
+            &obs.public,
+            space,
+        )
+    };
+    let play_context = {
+        let _hp = crate::hotpath_profile::guard("pref_play_context");
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id)
+    };
     let owned_set;
     let set = match shared_card_set {
         Some(shared) => {
@@ -1999,9 +2004,13 @@ fn preferred_card(
                 } else {
                     payer.as_ref()
                 };
-                if card.kind == kind
-                    && crate::cards::can_play_in_context(set, card, player, play_context, fee)
-                {
+                let can_play = {
+                    let _hp = crate::hotpath_profile::guard("pref_can_play");
+                    card.kind == kind
+                        && crate::cards::can_play_in_context(set, card, player, play_context, fee)
+                };
+                if can_play {
+                    let _hp = crate::hotpath_profile::guard("pref_player_clone");
                     Some(std::borrow::Cow::Owned(player.clone()))
                 } else {
                     None
@@ -2034,14 +2043,21 @@ fn preferred_card(
             // make the whole detail policy decline for the chosen space
             // ("detail policy declined") even though another playable card
             // in hand has a producible detail. Require the detail too.
-            card_play_detail(
-                obs,
-                space,
-                id.clone(),
-                kind == crate::cards::CardKind::Occupation,
-                fee,
-            )?;
-            Some((id, card_priority(set, card, player, fee, play_context)?))
+            {
+                let _hp = crate::hotpath_profile::guard("pref_detail");
+                card_play_detail(
+                    obs,
+                    space,
+                    id.clone(),
+                    kind == crate::cards::CardKind::Occupation,
+                    fee,
+                )?;
+            }
+            let priority = {
+                let _hp = crate::hotpath_profile::guard("pref_priority");
+                card_priority(set, card, player, fee, play_context)?
+            };
+            Some((id, priority))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
         .map(|(id, priority)| (id.clone(), priority))
