@@ -384,19 +384,36 @@ pub(super) fn card_play_detail(
     occupation: bool,
     fee: u32,
 ) -> Option<Detail> {
-    use crate::cards::{CardEffect, RoundSpaceTargets};
-    use crate::model::RoundSpacePayload;
-    let card = obs
-        .card_definitions
-        .iter()
-        .find(|card| card.id == card_id)?;
     let payer = crate::engine::placement_payer(
         &obs.card_definitions,
         &obs.public.players[obs.player_id],
         &obs.public,
         Some(space),
     );
-    let player = payer.as_ref();
+    let context =
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
+    card_play_detail_with(obs, card_id, occupation, fee, payer.as_ref(), context)
+}
+
+/// Same as card_play_detail with the already-resolved canonical placement
+/// payer and CardPlayContext supplied by the caller. The result is identical
+/// to the recomputing form; card-space candidate scoring reuses one
+/// payer/context across the whole hand instead of rebuilding them for every
+/// card.
+pub(super) fn card_play_detail_with(
+    obs: &Observation,
+    card_id: String,
+    occupation: bool,
+    fee: u32,
+    player: &Player,
+    context: crate::cards::CardPlayContext<'_>,
+) -> Option<Detail> {
+    use crate::cards::{CardEffect, RoundSpaceTargets};
+    use crate::model::RoundSpacePayload;
+    let card = obs
+        .card_definitions
+        .iter()
+        .find(|card| card.id == card_id)?;
     if !occupation {
         if let Some(first_payload) = card.effects.iter().find_map(|effect| match effect {
             CardEffect::OnPlayPlaceAlternatingPayloads { first, .. } => Some(*first),
@@ -413,7 +430,7 @@ pub(super) fn card_play_detail(
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
+        context,
         None,
     )
     .ok()?;
