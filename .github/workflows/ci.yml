@@ -319,9 +319,13 @@ jobs:
       # Replace GNU ld with mold to dramatically cut link time across test binaries.
       - name: Setup mold linker
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      # Shared keys must name the Cargo profile they were built with: the key
+      # hash covers Cargo.lock and rustc but not [profile.*] settings, so a
+      # cache written by another profile (`ci-test-unit`) is restored as a full
+      # match yet leaves `target/ci-test` empty and every dependency rebuilds.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v2
+          shared-key: ci-test-deps-v3
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -443,7 +447,7 @@ jobs:
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v2
+          shared-key: ci-test-deps-v3
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
