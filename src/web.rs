@@ -17563,8 +17563,6 @@ fn json_content_type(value: Option<&str>) -> bool {
         .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/json"))
 }
 
-static LOAD_PROBE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
 fn response(stream: &mut TcpStream, status: &str, mime: &str, content: &str) -> Result<(), String> {
     let bytes = content.as_bytes();
     let head = format!(
@@ -17733,34 +17731,9 @@ fn handle(
             }))
         }
         ("POST", "/api/load") => {
-            let probe_t0 = std::time::Instant::now();
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-            let probe_parse = probe_t0.elapsed().as_micros();
-            let probe_t1 = std::time::Instant::now();
             session.import_save(&value)?;
-            let probe_import = probe_t1.elapsed().as_micros();
-            let probe_hash0 = std::time::Instant::now();
-            for _ in 0..5 {
-                let _ = session.game.state_hash();
-            }
-            let probe_hash = probe_hash0.elapsed().as_micros() / 5;
-            let probe_events = session.game.log.events.len();
-            let probe_t2 = std::time::Instant::now();
-            let view = web_view(session, store);
-            let probe_view = probe_t2.elapsed().as_micros();
-            *LOAD_PROBE.lock().unwrap() = Some(format!(
-                "{{\"parse_us\":{probe_parse},\"import_us\":{probe_import},\"view_us\":{probe_view},\"hash_us\":{probe_hash},\"events\":{probe_events},\"body_in\":{}}}",
-                bytes.len()
-            ));
-            Ok(view)
-        }
-        ("GET", "/api/load_probe") => {
-            let text = LOAD_PROBE
-                .lock()
-                .unwrap()
-                .clone()
-                .unwrap_or_else(|| "{}".to_string());
-            Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+            Ok(web_view(session, store))
         }
         ("POST", "/api/new")
         | ("POST", "/api/play")

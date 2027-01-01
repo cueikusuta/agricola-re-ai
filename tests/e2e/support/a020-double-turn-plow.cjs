@@ -25,24 +25,16 @@ async function exportSave(page) {
 }
 
 async function load(page, name, isText = false) {
-  const t0 = Date.now();
   await page.waitForFunction(() => state !== null && !busy);
-  const t1 = Date.now();
   const sent = waitPost(page, "/api/load");
   const bytes = isText ? Buffer.from(name) : Buffer.from(fixtures[name]);
   await page.locator("#loadGame").setInputFiles({
     name: "fixture.json", mimeType: "application/json", buffer: bytes});
-  const t2 = Date.now();
   const r = await sent;
-  const t3 = Date.now();
   assert.ok(r.ok(), await r.text());
-  const body = await r.json();
   await page.waitForFunction(() =>
     document.querySelector("#saveStatus").textContent.startsWith("読み込みました"));
-  const t4 = Date.now();
-  const probe = await (await page.request.get(endpoint("/api/load_probe"))).text();
-  console.log(`::notice::E2E_LOAD_PROBE wait=${t1 - t0} upload=${t2 - t1} post=${t3 - t2} render=${t4 - t3} bytes=${bytes.length} srv=${probe}`);
-  return body;
+  return r.json();
 }
 
 async function openCard(page, id = "A020", space = "meeting_place") {
