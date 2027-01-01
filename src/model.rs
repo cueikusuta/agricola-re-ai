@@ -3074,8 +3074,9 @@ impl Game {
             }
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
         };
+        let initial_state_hash = initial.state_hash();
         if result.log.start_player != initial.public.start_player
-            || result.log.initial_state_hash != initial.state_hash()
+            || result.log.initial_state_hash != initial_state_hash
             || result.log.round_seed != initial.log.round_seed
             || result.log.action_seed != initial.log.action_seed
         {
@@ -3102,6 +3103,9 @@ impl Game {
             p.alternative_action_rules.is_empty() && p.played_cards.iter().any(|id| id == "C140")
         });
         let mut moonshine_seat = None;
+        // Each boundary state hash is computed once: its `after` check and the
+        // next event's `before` check share the same value.
+        let mut boundary_hash = initial_state_hash;
         for index in 0..result.log.events.len() {
             if moonshine_seat.is_none() {
                 moonshine_seat = legacy_owner.filter(|&seat| {
@@ -3110,7 +3114,15 @@ impl Game {
                     })
                 });
             }
-            replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
+            let event = &result.log.events[index];
+            if event.before != boundary_hash {
+                return Err("replay prestate hash mismatch".into());
+            }
+            replayed.apply_recorded_at_verified(&result.log.events, index, expect_pause_at_end)?;
+            boundary_hash = replayed.state_hash();
+            if boundary_hash != event.after {
+                return Err("replay poststate hash mismatch".into());
+            }
             if let Some(seat) = moonshine_seat {
                 let owner = &mut replayed.public.players[seat];
                 if !replayed.cards.hands[seat].iter().any(|id| id == "B003")
@@ -3121,6 +3133,7 @@ impl Game {
                         .retain(|r| r.card_id != "C140");
                     legacy_owner = None;
                     moonshine_seat = None;
+                    boundary_hash = replayed.state_hash();
                 }
             }
         }

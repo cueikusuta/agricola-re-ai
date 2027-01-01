@@ -853,180 +853,138 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
         .unwrap();
 }
 
-/// Issue #3907 / PR #4220 review (fixture authenticity): a genuine A151 play
-/// path end to end. A real seeded four-player game reaches the returning-home
-/// phase of round 4 with exactly one of the first four revealed round spaces
-/// empty: the deck builds the round deck stage by stage, so rounds 1-4 reveal
-/// exactly the four stage-1 spaces (MajorImprovement, Fencing, GrainUtilization,
-/// SheepMarket — never the stage-2 WesternQuarry), the other three are used by
-/// real worker placements, and MajorImprovement stays the single empty space.
-/// The engine's own `copy_offers` then schedules the `CopyRoundSpace` offer for
-/// player 0 (the A151 owner) at ReturningHomeStart, and the web editor path
-/// answers it with the detail the play editor builds.
-///
-/// A151 is pool-held (`has_unwired_gameplay_effect` keeps it out of the
-/// CardPool, so it is never dealt and `web_test_status` stays `not_run`), so
-/// ownership enters through the standard `played_cards` test idiom; its
-/// definition is merged into a full four-player-valid card set because the
-/// final commit runs `check_full`, whose seven-cards-per-kind count the tiny
-/// round-start-only set used by the engine-side fixture would fail.
-///
-/// The workerless / no-slot invariance is observed on a clone at the offer
-/// point through the same resolution function the web path runs:
-/// `resolve_decision` continues the returning-home pipeline into the round-4
-/// harvest and the round tail, so `used` / `workers_placed` afterwards no
-/// longer describe the offer's round.
+/// A151 remains outside ordinary deal eligibility. Give it a legal test
+/// opening hand in a complete card set before creating the game, then reach
+/// the real R4 returning-home offer entirely through recorded placements.
 #[test]
-fn a151_copy_round_space_genuine_play_web_accept_decline() {
-    use crate::cards::{card_definition, card_set_for_game, CardSet};
+fn a151_copy_round_space_genuine_play_web_round_trip() {
+    use crate::cards::{card_definition, card_set_for_game, CardKind};
     use crate::engine::{Action, AnimalPlan, Detail, Plant};
-    use crate::model::{Animal, Cell, Config, Crop, Game, Good, Space, Tile};
+    use crate::model::{Animal, Config, Crop, Game, Space, Tile};
     use crate::pending::Transition;
     use crate::returning_home::{
         apply_returning_home_resolution, is_copy_offer, returning_home_effect, ReturningHomeOp,
         ReturningHomeResolution,
     };
 
-    // Farm grid: 5 columns x 3 rows, row-major; cells 0 and 5 are rooms.
-    fn first_empty(farm: &[Cell]) -> usize {
-        farm.iter()
-            .position(|cell| matches!(cell.tile, Tile::Empty))
-            .expect("an empty farm cell exists")
-    }
-    fn first_empty_next_to_field(farm: &[Cell]) -> usize {
-        let adjacent_field = |i: usize| {
-            let x = i % 5;
-            let y = i / 5;
-            [
-                if x > 0 { Some(i - 1) } else { None },
-                if x < 4 { Some(i + 1) } else { None },
-                if y > 0 { Some(i - 5) } else { None },
-                if y < 2 { Some(i + 5) } else { None },
-            ]
-            .into_iter()
-            .flatten()
-            .any(|j| matches!(farm[j].tile, Tile::Field { .. }))
-        };
-        farm.iter()
-            .enumerate()
-            .find(|(i, cell)| matches!(cell.tile, Tile::Empty) && adjacent_field(*i))
-            .map(|(i, _)| i)
-            .expect("an empty cell next to a field exists")
-    }
-    fn first_unsown_field(farm: &[Cell]) -> usize {
-        farm.iter()
-            .position(|cell| {
-                matches!(
-                    cell.tile,
-                    Tile::Field {
-                        crop: None,
-                        remaining: 0
-                    }
-                )
-            })
-            .expect("an unsown field exists")
-    }
-
-    // The a126-test market take: keep whatever the market holds as the pet
-    // and discard the rest (the engine validates the whole plan; an empty
-    // market takes nothing).
-    fn sheep_market_detail(game: &Game) -> Detail {
-        let sheep = game
-            .public
-            .animal_accumulations
-            .get(&Space::SheepMarket)
-            .copied()
-            .unwrap_or(0);
-        Detail::Animals(if sheep > 0 {
-            AnimalPlan {
-                animal: Animal::Sheep,
-                pet: true,
-                discard: sheep - 1,
-                cook: 0,
-                to_cards: vec![],
-                to_pastures: vec![],
-                to_stables: vec![],
-            }
-        } else {
-            AnimalPlan::discard_all(Animal::Sheep, 0)
-        })
-    }
-
-    fn place(session: &mut Session, space: Space, detail: Detail) -> Transition {
-        session
-            .game
-            .apply_with_decisions(Action { space, detail })
-            .unwrap()
-    }
-
-    // --- Setup: a real seeded four-player game with real dealt hands. ---
-    let config = Config {
-        players: 4,
-        seed: 4220,
-        additional_action_space_enabled: false,
-    };
-    let mut session = Session::new(config.clone()).unwrap();
-    session.game = Game::with_cards(config.clone(), card_set_for_game(4, true)).unwrap();
-    // A151 is not in the canonical dealt pool set (the round-start chapter's
-    // registry review is not Verified), so merge it into the set for the
-    // played-area ownership idiom. The merge desynchronizes log.card_set from
-    // the game card set, and the played-area/supply fixture below is rigged
-    // after construction — both are correctly rejected by the save loader as
-    // states normal play cannot reproduce, so this test performs no save
-    // round trip; that contract is covered by legal-play tests such as the
-    // C092 returning-home save test.
-    let mut definitions = card_set_for_game(4, true).definitions;
-    definitions.push(card_definition("A151").expect("A151 is in the registry"));
-    session.game.replace_card_set(CardSet::new(definitions));
-    session.game.public.players[0]
-        .played_cards
-        .push("A151".into());
-    // Simulate accumulated stock for the legal actions below; the engine-side
-    // A151 fixture sets supply directly as well.
-    for player in session.game.public.players.iter_mut() {
-        for good in [
-            Good::Wood,
-            Good::Clay,
-            Good::Reed,
-            Good::Stone,
-            Good::Grain,
-            Good::Food,
-            Good::Vegetable,
-        ] {
-            player.supply.set(good, 10);
+    let mut set = card_set_for_game(4, true);
+    assert!(set.definition("A151").is_none(), "ordinary deal hold");
+    set.definitions.push(card_definition("A151").unwrap());
+    let mut hands = vec![vec!["A151".to_owned()], vec![], vec![], vec![]];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "A151");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = usize::from(seat == 0 && kind == CardKind::Occupation);
+            hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
         }
     }
+    // Select a real seeded opening where the first stage-1 space is Sheep
+    // Market. It can be used in R1 without hypothetical starting resources.
+    let game = (1..=128)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 4,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            (Space::from(game.public.revealed[0]) == Space::SheepMarket).then_some(game)
+        })
+        .expect("a real R1 Sheep Market opening");
+    let config = game.config.clone();
+    let mut session = Session::new(config.clone()).unwrap();
+    session.game = game;
 
-    let pl = session.game.public.start_player;
-    let x1 = Space::from(session.game.public.revealed[0]);
-
-    // --- Round 1: plough a field, use the single revealed stage-1 space, and
-    // fill the rest with accumulation spaces. X1 used => zero empty among
-    // revealed.take(4) => no A151 offer at the round-1 returning-home phase.
-    let plow_cell = first_empty(&session.game.public.players[pl].farm);
-    assert!(matches!(
-        place(
-            &mut session,
-            Space::Farmland,
-            Detail::Plow { cell: plow_cell }
-        ),
-        Transition::Completed
-    ));
-    for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+    fn place(session: &mut Session, seat: usize, space: Space, detail: Detail) {
+        assert_eq!(session.game.public.active_player, seat);
         assert!(matches!(
-            place(&mut session, space, Detail::None),
+            session
+                .game
+                .apply_with_decisions(Action { space, detail })
+                .unwrap(),
             Transition::Completed
         ));
     }
-    let x1_detail = match x1 {
-        Space::MajorImprovement => Detail::Buy {
-            improvement: session.game.public.improvement_market[0],
-            instant_bake: 0,
+    // R1: actually play A151 and collect clay; take the revealed market so
+    // zero of the first four currently revealed spaces are unused.
+    place(
+        &mut session,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A151".to_owned(),
         },
-        Space::Fencing => Detail::Fence {
-            pastures: vec![vec![first_empty(&session.game.public.players[pl].farm)]],
-        },
-        Space::GrainUtilization => Detail::Sow {
+    );
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A151"));
+    place(&mut session, 1, Space::Forest, Detail::None);
+    let sheep = session.game.public.animal_accumulations[&Space::SheepMarket];
+    place(
+        &mut session,
+        2,
+        Space::SheepMarket,
+        Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, sheep)),
+    );
+    place(&mut session, 3, Space::Fishing, Detail::None);
+    place(&mut session, 0, Space::ClayPit, Detail::None);
+    place(&mut session, 1, Space::Copse, Detail::None);
+    place(&mut session, 2, Space::ReedBank, Detail::None);
+    place(&mut session, 3, Space::DayLaborer, Detail::None);
+    assert_eq!(session.game.public.round, 2);
+    // R2-3: no round-card spaces used, so neither round has exactly one
+    // unused revealed round-card space. Collect grain, clay, and fence wood.
+    let plow_cell = session.game.public.players[0]
+        .farm
+        .iter()
+        .position(|cell| cell.tile == Tile::Empty)
+        .unwrap();
+    place(
+        &mut session,
+        0,
+        Space::Farmland,
+        Detail::Plow { cell: plow_cell },
+    );
+    for (seat, space) in [
+        (1, Space::Forest),
+        (2, Space::ClayPit),
+        (3, Space::Fishing),
+        (0, Space::GrainSeeds),
+        (1, Space::Copse),
+        (2, Space::ReedBank),
+        (3, Space::DayLaborer),
+    ] {
+        place(&mut session, seat, space, Detail::None);
+    }
+    assert_eq!(session.game.public.round, 3);
+    for (seat, space) in [
+        (0, Space::ClayPit),
+        (1, Space::Forest),
+        (2, Space::ReedBank),
+        (3, Space::Fishing),
+        (0, Space::DayLaborer),
+        (1, Space::Copse),
+        (2, Space::Grove),
+        (3, Space::Hollow),
+    ] {
+        place(&mut session, seat, space, Detail::None);
+    }
+    assert_eq!(session.game.public.round, 4);
+
+    place(
+        &mut session,
+        0,
+        Space::GrainUtilization,
+        Detail::Sow {
             plantings: vec![Plant {
                 cell: plow_cell,
                 crop: Crop::Grain,
@@ -1034,117 +992,47 @@ fn a151_copy_round_space_genuine_play_web_accept_decline() {
             }],
             bake: 0,
         },
-        Space::SheepMarket => sheep_market_detail(&session.game),
-        other => panic!("round 1 revealed a non-stage-1 space {other:?}"),
-    };
+    );
+    let fence_cell = session.game.public.players[1]
+        .farm
+        .iter()
+        .position(|cell| cell.tile == Tile::Empty)
+        .unwrap();
+    place(
+        &mut session,
+        1,
+        Space::Fencing,
+        Detail::Fence {
+            pastures: vec![vec![fence_cell]],
+        },
+    );
+    let sheep = session.game.public.animal_accumulations[&Space::SheepMarket];
+    place(
+        &mut session,
+        2,
+        Space::SheepMarket,
+        Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, sheep)),
+    );
+    for (seat, space) in [
+        (3, Space::Fishing),
+        (0, Space::DayLaborer),
+        (1, Space::Forest),
+        (2, Space::ClayPit),
+    ] {
+        place(&mut session, seat, space, Detail::None);
+    }
+    assert_eq!(session.game.public.active_player, 3);
+    assert!(session.game.will_harvest_after_work());
     assert!(matches!(
-        place(&mut session, x1, x1_detail),
-        Transition::Completed
+        session
+            .game
+            .apply_with_decisions(Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            })
+            .unwrap(),
+        Transition::Paused(_)
     ));
-    for space in [Space::Fishing, Space::DayLaborer, Space::Copse] {
-        assert!(matches!(
-            place(&mut session, space, Detail::None),
-            Transition::Completed
-        ));
-    }
-
-    // --- Rounds 2-3: base spaces only (two empty among revealed.take(4) in
-    // round 2, three in round 3 => no offer); round 2 also ploughs a second
-    // field so the round-4 sowing has an unsown field even when round 1 sowed.
-    for round in 2..=3 {
-        let mut pl_first_done = false;
-        let mut bases = [
-            Space::Forest,
-            Space::ClayPit,
-            Space::ReedBank,
-            Space::Fishing,
-            Space::DayLaborer,
-            Space::Copse,
-            Space::Grove,
-            Space::Hollow,
-        ]
-        .into_iter();
-        for _ in 0..8 {
-            let actor = session.game.public.active_player;
-            let (space, detail) = if actor == pl && !pl_first_done {
-                pl_first_done = true;
-                if round == 2 {
-                    let cell = first_empty_next_to_field(&session.game.public.players[pl].farm);
-                    (Space::Farmland, Detail::Plow { cell })
-                } else {
-                    (bases.next().unwrap(), Detail::None)
-                }
-            } else {
-                (bases.next().unwrap(), Detail::None)
-            };
-            assert!(matches!(
-                place(&mut session, space, detail),
-                Transition::Completed
-            ));
-        }
-    }
-
-    // --- Round 4: the three non-target stage-1 spaces are used by real
-    // placements (sow by the ploughing player, fence and market take by other
-    // players), MajorImprovement stays the single empty space. The last
-    // placement ends the work phase and the engine pauses on the A151 copy
-    // offer at ReturningHomeStart.
-    let mut pl_sowed = false;
-    let mut fenced = false;
-    let mut sheep_taken = false;
-    let mut bases = [
-        Space::Forest,
-        Space::ClayPit,
-        Space::ReedBank,
-        Space::Fishing,
-        Space::DayLaborer,
-    ]
-    .into_iter();
-    for step in 0..8 {
-        let actor = session.game.public.active_player;
-        let (space, detail) = if actor == pl {
-            if !pl_sowed {
-                pl_sowed = true;
-                let cell = first_unsown_field(&session.game.public.players[pl].farm);
-                (
-                    Space::GrainUtilization,
-                    Detail::Sow {
-                        plantings: vec![Plant {
-                            cell,
-                            crop: Crop::Grain,
-                            extra: false,
-                        }],
-                        bake: 0,
-                    },
-                )
-            } else {
-                (bases.next().unwrap(), Detail::None)
-            }
-        } else if !fenced {
-            fenced = true;
-            let cell = first_empty(&session.game.public.players[actor].farm);
-            (
-                Space::Fencing,
-                Detail::Fence {
-                    pastures: vec![vec![cell]],
-                },
-            )
-        } else if !sheep_taken {
-            sheep_taken = true;
-            (Space::SheepMarket, sheep_market_detail(&session.game))
-        } else {
-            (bases.next().unwrap(), Detail::None)
-        };
-        let transition = place(&mut session, space, detail);
-        if step == 7 {
-            assert!(
-                matches!(transition, Transition::Paused(_)),
-                "round 4 must pause on the A151 copy offer"
-            );
-        } else {
-            assert!(matches!(transition, Transition::Completed));
-        }
-    }
 
     // --- The engine-generated offer: owner player 0, A151, the single empty
     // stage-1 space, at the returning-home start stage.
@@ -1211,53 +1099,60 @@ fn a151_copy_round_space_genuine_play_web_accept_decline() {
         }
     }
 
-    // --- The web editor path: accept with the Buy detail the editor builds,
-    // then the save round-trip, then decline on a clone of the offer state.
-    let session_at_offer = session.clone();
+    // --- Real paused-save round trip before answering either branch.
+    let saved = session.export_save().unwrap();
     let decision_id = session.game.pending.as_ref().unwrap().id;
     let improvement = session.game.public.improvement_market[0];
     let supply_before = session.game.public.players[0].supply.clone();
-    session
-        .resolve_decision(&json!({
-            "decision_id": decision_id,
-            "returning_home_response": {
-                "Buy": {
-                    "improvement": serde_json::to_value(improvement).unwrap(),
-                    "instant_bake": 0,
-                }
-            }
-        }))
-        .unwrap();
-    let owner = &session.game.public.players[0];
-    assert!(
-        owner.improvements.contains(&improvement),
-        "the web accept buys the copied improvement"
-    );
-    for (good, amount) in improvement.cost() {
-        assert_eq!(
-            owner.supply.get(good),
-            supply_before.get(good) - amount,
-            "the web accept pays the copied cost {good:?}"
-        );
-    }
-    // No save round trip here: see the fixture note above — the loader would
-    // rightly reject this rigged state, so only the web accept/decline path is
-    // exercised.
-    let mut decline = session_at_offer.clone();
-    decline
-        .resolve_decision(&json!({
-            "decision_id": decision_id,
-            "returning_home_response": Value::Null
-        }))
-        .unwrap();
-    let declined_owner = &decline.game.public.players[0];
-    assert!(!declined_owner.improvements.contains(&improvement));
-    for (good, _) in improvement.cost() {
-        assert_eq!(
-            declined_owner.supply.get(good),
-            supply_before.get(good),
-            "the web decline pays nothing"
-        );
+    for accept in [false, true] {
+        let mut restored = Session::new(config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.view()["decision"], view);
+        assert_eq!(restored.game.state_hash(), session.game.state_hash());
+        assert_eq!(restored.export_save().unwrap(), saved);
+        let response = if accept {
+            serde_json::to_value(Detail::Buy {
+                improvement,
+                instant_bake: 0,
+            })
+            .unwrap()
+        } else {
+            Value::Null
+        };
+        restored
+            .resolve_decision(&json!({
+                "decision_id": decision_id,
+                "returning_home_response": response,
+            }))
+            .unwrap();
+        let owner = &restored.game.public.players[0];
+        assert_eq!(owner.improvements.contains(&improvement), accept);
+        for (good, amount) in improvement.cost() {
+            assert_eq!(
+                owner.supply.get(good),
+                supply_before.get(good) - if accept { amount } else { 0 }
+            );
+        }
+        // A returning-home copy must not bypass the user's actual R4
+        // manual feeding and breeding. R5 alone would hide auto-harvest.
+        assert_eq!(restored.game.public.round, 4);
+        assert_eq!(restored.view()["harvest"]["phase"], "feeding");
+        restored
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &restored.pending else {
+            panic!("manual breeding must follow A151 feeding");
+        };
+        let projected = work.preview(&restored.game, Some(feeding)).unwrap();
+        let breeding = BreedingPlan::simple(&projected.players[0]);
+        restored.harvest(&json!({"breeding": breeding})).unwrap();
+        assert_eq!(restored.game.public.round, 5);
+        let final_save = restored.export_save().unwrap();
+        let mut replayed = Session::new(config.clone()).unwrap();
+        replayed.import_save(&final_save).unwrap();
+        assert_eq!(replayed.game.public, restored.game.public);
+        assert_eq!(replayed.game.state_hash(), restored.game.state_hash());
+        assert_eq!(replayed.export_save().unwrap(), final_save);
     }
 }
 
@@ -20315,6 +20210,160 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         let mut restored = session.clone();
         restored.import_save(&saved).unwrap();
         assert_eq!(restored.game.public, branch.game.public);
+    }
+}
+
+// E138 家畜の専門家 (Livestock Expert): the printed effect forces the owner
+// to pick one species and gain that many again, so the Web offer has no
+// decline path, and the final worker's choice has to be replayed before the
+// manual feeding editor opens (Issue #3915).
+fn e138_before_play(last_harvest_worker: bool) -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    use crate::model::RoundCard;
+
+    let cards = card_set_for_game(2, true);
+    let mut hands = vec![vec!["E138".to_owned()], Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "E138");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = usize::from(seat == 0 && kind == CardKind::Occupation);
+            hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                cards.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            let mut opening = game.public.revealed.clone();
+            opening.extend(game.hidden_round_deck.iter().rev().take(2).copied());
+            (opening[..2].contains(&RoundCard::Fencing)
+                && opening.contains(&RoundCard::SheepMarket))
+            .then_some(game)
+        })
+        .expect("Fencing by R2 and Sheep Market by R3");
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    for (round, second, detail) in [
+        (1, Space::DayLaborer, Detail::None),
+        (
+            2,
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![6]],
+            },
+        ),
+    ] {
+        assert_eq!(game.public.round, round);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, second, detail);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.round, 3);
+    let amount = game.public.animal_accumulations[&Space::SheepMarket];
+    let pasture = game.public.players[0].pastures[0].id;
+    let mut take = AnimalPlan::discard_all(Animal::Sheep, amount - 1);
+    take.to_pastures = vec![(pasture, 1)];
+    work(&mut game, 0, Space::SheepMarket, Detail::Animals(take));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    if last_harvest_worker {
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::MeetingPlace, Detail::None);
+        assert_eq!(game.public.round, 4);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+    assert_eq!(game.will_harvest_after_work(), last_harvest_worker);
+    game
+}
+
+#[test]
+fn e138_web_mandatory_species_choice_before_harvest_and_replay() {
+    for last in [false, true] {
+        let game = e138_before_play(last);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        session
+            .play(&json!({"space":Space::Lessons, "detail":Detail::PlayOccupation {card_id:"E138".into()}}))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "e138_animal_double");
+        assert_eq!(decision["source_card"], "E138");
+        assert_eq!(decision["options"], json!([[Animal::Sheep, 1]]));
+        let id = decision["decision_id"].as_u64().unwrap();
+        for bad in [
+            json!({"decision_id":id + 1,"e138_option":0}),
+            json!({"decision_id":id,"e138_option":1}),
+            json!({"decision_id":id,"cancel":true}),
+            json!({"decision_id":id,"e138_option":0,"amount":99}),
+        ] {
+            assert!(session.resolve_decision(&bad).is_err());
+            assert_eq!(session.view()["decision"], decision);
+        }
+        if !last {
+            // The non-final play keeps the choice on the game itself, so the
+            // canonical save round-trips it before the answer.
+            let saved = session.export_save().unwrap();
+            let mut restored = Session::new(session.game.config.clone()).unwrap();
+            restored.import_save(&saved).unwrap();
+            assert_eq!(restored.view()["decision"], decision);
+            assert_eq!(restored.export_save().unwrap(), saved);
+        }
+        let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
+        session
+            .resolve_decision(&json!({"decision_id":id,"e138_option":0}))
+            .unwrap();
+        if last {
+            let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+                panic!("E138 must precede manual feeding");
+            };
+            let HarvestWork::PostWorkSequence { answers, .. } = work else {
+                panic!("the E138 choice must be staged before the harvest");
+            };
+            // The mandatory species choice is answered, not declined.
+            assert!(answers.iter().any(|answer| matches!(
+                answer,
+                PendingResolution::ChooseAnimalDouble {
+                    animal: Animal::Sheep,
+                    ..
+                }
+            )));
+            // E138's receipt is the only sheep gain before the harvest
+            // preview: the chosen species gains its amount again (1→2).
+            let preview = work.preview(&session.game, None).unwrap();
+            assert_eq!(preview.players[0].animal_count(Animal::Sheep), 2);
+            e132_finish_web_harvest(&mut session, false);
+            // The same R4 breeding then adds one more sheep (2→3).
+            assert_eq!(
+                session.game.public.players[0].animal_count(Animal::Sheep),
+                3
+            );
+        } else {
+            // The non-final play commits the gain on the game itself.
+            assert_eq!(
+                session.game.public.players[0].animal_count(Animal::Sheep),
+                2
+            );
+            assert_eq!(session.view()["decision"], Value::Null);
+        }
+        replay::assert_session_replay(&mut session);
     }
 }
 

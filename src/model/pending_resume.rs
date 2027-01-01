@@ -232,6 +232,33 @@ impl Game {
         )
     }
 
+    /// E138 家畜の専門家 (Livestock Expert): the mandatory species choice is
+    /// queued after the play turn's work, so the Web final-worker harvest has
+    /// to replay it before the feeding editor opens (Issue #3915).
+    pub(crate) fn preview_resume_livestock_double(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::ChooseAnimalDouble { source_card, .. } if source_card == "E138"
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, player, .. }
+                    if completion.action.space == space && *player == pending.player
+            )
+        }) || !matches!(&resolution, PendingResolution::ChooseAnimalDouble { .. })
+        {
+            return Err("expected the recorded E138 choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// E130's discounted improvement offer precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_e130_discounted(
         &mut self,
