@@ -83,9 +83,10 @@ async function openSpace(page, space) {
   await tile.click();
 }
 
-async function confirm(page, endpoint) {
+async function confirm(page, endpoint, timeout) {
   const sent = page.waitForResponse(r =>
-    new URL(r.url()).pathname === endpoint && r.request().method() === "POST");
+    new URL(r.url()).pathname === endpoint && r.request().method() === "POST",
+    timeout ? {timeout} : undefined);
   await page.locator("#confirm").click();
   const response = await sent;
   const text = await response.text();
@@ -236,7 +237,9 @@ test("B041: playing from the Web offers the alternating first-good choice", {
   await loadUi(page);
   await openSpace(page, "meeting_place");
   await page.locator("#minor").selectOption("B041");
-  const result = await confirm(page, "/api/play");
+  // The known todo failure is that the Web sends no /api/play request at all;
+  // wait just long enough to notice a real response instead of the 12s default.
+  const result = await confirm(page, "/api/play", 2000);
   assert.equal(result.ok, true, "B041 should let the player choose wood-first or boar-first: " + result.text);
 });
 
