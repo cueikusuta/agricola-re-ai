@@ -2620,7 +2620,7 @@ fn action_may_renovate(action: &Action) -> bool {
 }
 
 fn human_renovation_owner_choice_available(game: &Game) -> bool {
-    let Some(human) = game.public.players.get(0) else {
+    let Some(human) = game.public.players.first() else {
         return false;
     };
     let has_c146 = human.played_cards.iter().any(|id| id == "C146")
