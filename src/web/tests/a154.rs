@@ -746,17 +746,6 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     );
     session
         .harvest(&json!({"feeding": FeedingPlan {
-            priorities: vec![
-                FeedSource::StoredFood,
-                FeedSource::Grain,
-                FeedSource::Joinery,
-                FeedSource::Pottery,
-                FeedSource::Basketry,
-                FeedSource::Vegetables,
-                FeedSource::Sheep,
-                FeedSource::Boar,
-                FeedSource::Cattle,
-            ],
             preserve_pairs_first: false,
             ..FeedingPlan::default()
         }}))

@@ -1945,6 +1945,97 @@ fn dispatch_a159_joiner_offer(
     Ok(None)
 }
 
+/// One scan of the canonical after-worker optional-tail order at `idx`,
+/// evaluated against the CURRENT state. Returns the opened offer, if any.
+#[allow(clippy::too_many_arguments)]
+fn scan_optional_tail_at(
+    idx: u8,
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    cards: &mut crate::cards::CardState,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    previous_accumulations: Option<&BTreeMap<Space, u32>>,
+    miller_resumed: bool,
+) -> Result<Option<PendingDecision>, String> {
+    Ok(match idx {
+        TAIL_E148 => dispatch_e148_reserved_stable_trigger(
+            card_set,
+            actor,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?,
+        TAIL_CORD_MAKER => cord_maker_offer(card_set, players, space, previous_accumulations),
+        TAIL_C152 => dispatch_c152_puppeteer_interrupt(
+            card_set,
+            actor,
+            space,
+            cards,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            round,
+            used_spaces,
+        )?,
+        // A150 slot: dispatch lands with PR #4649's wiring.
+        TAIL_A150 => None,
+        TAIL_E095 => {
+            if miller_resumed {
+                None
+            } else {
+                crate::card_events::e095_miller_offer(
+                    card_set,
+                    actor,
+                    space,
+                    players,
+                    event_budget,
+                    card_uses,
+                    card_use_limits,
+                )?
+            }
+        }
+        TAIL_A159 => dispatch_a159_joiner_offer(
+            card_set,
+            actor,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?,
+        TAIL_A156 => dispatch_a156_buyer_offer(
+            card_set,
+            actor,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?,
+        // A158 slot: dispatch lands with PR #4655's wiring.
+        TAIL_A158 => None,
+        TAIL_A154 => dispatch_a154_paymaster_offer(
+            card_set,
+            actor,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?,
+        _ => None,
+    })
+}
+
 /// Resume-side continuation of the after-worker optional tail. Called from
 /// `resume_post_work` after the actor's remaining After/Interrupt phases
 /// complete. Starting at `cursor` (the first scan not yet opened for this
@@ -1992,91 +2083,29 @@ pub(crate) fn dispatch_optional_tail_from(
     miller_resumed: bool,
 ) -> Result<Option<(PendingDecision, u8, crate::pending::OptionalTailEligibility)>, String> {
     let eligible = eligible.unwrap_or_else(|| capture_optional_tail_eligibility(players));
-    let saved_played_cards: Vec<Vec<String>> = players
-        .iter()
-        .map(|player| player.played_cards.clone())
-        .collect();
+    let saved_played_cards: Vec<Vec<String>> =
+        players.iter().map(|player| player.played_cards.clone()).collect();
     for idx in cursor..crate::pending::OPTIONAL_TAIL_DONE {
         for (seat, player) in players.iter_mut().enumerate() {
             player
                 .played_cards
                 .retain(|id| eligible.contains(&(seat, id.clone())));
         }
-        let scan = (|| -> Result<Option<PendingDecision>, String> {
-            Ok(match idx {
-                TAIL_E148 => dispatch_e148_reserved_stable_trigger(
-                    card_set,
-                    actor,
-                    space,
-                    players,
-                    event_budget,
-                    card_uses,
-                    card_use_limits,
-                )?,
-                TAIL_CORD_MAKER => {
-                    cord_maker_offer(card_set, players, space, previous_accumulations)
-                }
-                TAIL_C152 => dispatch_c152_puppeteer_interrupt(
-                    card_set,
-                    actor,
-                    space,
-                    cards,
-                    players,
-                    event_budget,
-                    card_uses,
-                    card_use_limits,
-                    round,
-                    used_spaces,
-                )?,
-                // A150 slot: dispatch lands with PR #4649's wiring.
-                TAIL_A150 => None,
-                TAIL_E095 => {
-                    if miller_resumed {
-                        None
-                    } else {
-                        crate::card_events::e095_miller_offer(
-                            card_set,
-                            actor,
-                            space,
-                            players,
-                            event_budget,
-                            card_uses,
-                            card_use_limits,
-                        )?
-                    }
-                }
-                TAIL_A159 => dispatch_a159_joiner_offer(
-                    card_set,
-                    actor,
-                    space,
-                    players,
-                    event_budget,
-                    card_uses,
-                    card_use_limits,
-                )?,
-                TAIL_A156 => dispatch_a156_buyer_offer(
-                    card_set,
-                    actor,
-                    space,
-                    players,
-                    event_budget,
-                    card_uses,
-                    card_use_limits,
-                )?,
-                // A158 slot: dispatch lands with PR #4655's wiring.
-                TAIL_A158 => None,
-                TAIL_A154 => dispatch_a154_paymaster_offer(
-                    card_set,
-                    actor,
-                    space,
-                    players,
-                    event_budget,
-                    card_uses,
-                    card_use_limits,
-                )?,
-                _ => None,
-            })
-        })();
+        let scan = scan_optional_tail_at(
+            idx,
+            card_set,
+            actor,
+            space,
+            players,
+            cards,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            round,
+            used_spaces,
+            previous_accumulations,
+            miller_resumed,
+        );
         for (player, saved) in players.iter_mut().zip(saved_played_cards.iter()) {
             player.played_cards.clone_from(saved);
         }
