@@ -159,9 +159,11 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   assert.equal(view.public.workers_placed[0], 1,
     "only Lessons counts; the plow's worker is placed after the offer resolves");
   await page.locator("#notice").waitFor({state: "visible"});
-  assert.match(await page.locator("#notice").textContent(), /脱穀者/);
-  assert.match(await page.locator("#notice").textContent(), /食料1/);
-  assert.match(await page.locator("#notice").textContent(), /小麦1/);
+  assert.equal(
+    await page.locator("#notice").textContent(),
+    "C112：食料1を払って麦1を得ますか？",
+    "the notice names the card and both exchange terms",
+  );
   await page.locator("#c112ExchangeAccept").waitFor({state: "visible"});
   await page.locator("#c112ExchangeDecline").waitFor({state: "visible"});
 
