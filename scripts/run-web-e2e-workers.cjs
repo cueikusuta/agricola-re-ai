@@ -108,16 +108,48 @@ function startServer(bin, port, logPath) {
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
+  const probeLines = [];
+  let lineBuffer = "";
   const capture = chunk => {
     const text = chunk.toString();
     log += text;
     if (log.length > 8000) log = log.slice(-8000);
     logStream.write(chunk);
+    lineBuffer += text;
+    const lines = lineBuffer.split("\n");
+    lineBuffer = lines.pop();
+    for (const line of lines) {
+      if (line.includes("LOAD_PROBE ")) probeLines.push(line);
+    }
   };
   child.stdout.on("data", capture);
   child.stderr.on("data", capture);
   child.on("exit", () => logStream.end());
-  return {child, getLog: () => log};
+  return {child, getLog: () => log, getProbeLines: () => probeLines};
+}
+
+function reportProbeLines(lines, workerLabel) {
+  let count = 0;
+  const sums = new Map();
+  for (const line of lines) {
+    const at = line.indexOf("LOAD_PROBE ");
+    if (at < 0) continue;
+    const tokens = line.slice(at + "LOAD_PROBE ".length).trim().split(/\s+/);
+    let any = false;
+    for (const token of tokens) {
+      const [label, raw] = token.split("=");
+      const value = Number(raw);
+      if (!label || !Number.isFinite(value)) continue;
+      any = true;
+      sums.set(label, (sums.get(label) || 0) + value);
+    }
+    if (any) count += 1;
+  }
+  if (!count) return;
+  const parts = [...sums.entries()].map(([label, sum]) => `${label}=${(sum / count).toFixed(1)}`);
+  process.stdout.write(
+    `::notice::LOAD_PROBE_SUMMARY worker=${workerLabel} n=${count} ${parts.join(" ")}\n`,
+  );
 }
 
 function prefixLines(stream, target, prefix) {
@@ -243,6 +275,7 @@ async function run() {
       });
       const wallMs = Date.now() - started;
       process.stdout.write(`${label} files=${bucket.length} wall_ms=${wallMs} exit=${exitCode}\n`);
+      reportProbeLines(server.getProbeLines(), index + 1);
       return {index, files: bucket.length, wallMs, exitCode};
     } finally {
       if (browserServer) await browserServer.close().catch(() => {});
