@@ -447,3 +447,158 @@ fn resolve_decision_with_clock_and_set(
         },
     ))
 }
+
+#[cfg(test)]
+mod hotpath_select_measure {
+    use super::*;
+    use std::cell::Cell;
+
+    struct TimedDetails<'a> {
+        inner: &'a dyn DetailPolicy,
+        nanos: Cell<u128>,
+        calls: Cell<u64>,
+    }
+
+    impl DetailPolicy for TimedDetails<'_> {
+        fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+            let start = Instant::now();
+            let out = self.inner.produce(obs, space);
+            self.nanos
+                .set(self.nanos.get() + start.elapsed().as_nanos());
+            self.calls.set(self.calls.get() + 1);
+            out
+        }
+
+        fn produce_with_deadline(
+            &self,
+            obs: &Observation,
+            space: Space,
+            deadline: Option<Instant>,
+        ) -> Option<Action> {
+            let start = Instant::now();
+            let out = self.inner.produce_with_deadline(obs, space, deadline);
+            self.nanos
+                .set(self.nanos.get() + start.elapsed().as_nanos());
+            self.calls.set(self.calls.get() + 1);
+            out
+        }
+    }
+
+    struct TimedSpace<'a> {
+        inner: &'a dyn SpacePolicy,
+        nanos: Cell<u128>,
+        calls: Cell<u64>,
+    }
+
+    impl SpacePolicy for TimedSpace<'_> {
+        fn select(
+            &self,
+            obs: &Observation,
+            legal: &[Space],
+            rng: &mut ChaCha8Rng,
+        ) -> Option<Space> {
+            let start = Instant::now();
+            let out = self.inner.select(obs, legal, rng);
+            self.nanos
+                .set(self.nanos.get() + start.elapsed().as_nanos());
+            self.calls.set(self.calls.get() + 1);
+            out
+        }
+
+        fn select_with_deadline(
+            &self,
+            obs: &Observation,
+            legal: &[Space],
+            rng: &mut ChaCha8Rng,
+            deadline: Option<Instant>,
+        ) -> Option<Space> {
+            let start = Instant::now();
+            let out = self.inner.select_with_deadline(obs, legal, rng, deadline);
+            self.nanos
+                .set(self.nanos.get() + start.elapsed().as_nanos());
+            self.calls.set(self.calls.get() + 1);
+            out
+        }
+    }
+
+    struct Seats<'a> {
+        left: &'a dyn SpacePolicy,
+        right: &'a dyn SpacePolicy,
+    }
+
+    impl SpacePolicy for Seats<'_> {
+        fn select(
+            &self,
+            obs: &Observation,
+            legal: &[Space],
+            rng: &mut ChaCha8Rng,
+        ) -> Option<Space> {
+            if obs.player_id == 0 {
+                self.left.select(obs, legal, rng)
+            } else {
+                self.right.select(obs, legal, rng)
+            }
+        }
+    }
+
+    #[test]
+    fn hotpath_select_measure() {
+        let card_details = crate::policy::CardChoiceDetails;
+        let timed_details = TimedDetails {
+            inner: &card_details,
+            nanos: Cell::new(0),
+            calls: Cell::new(0),
+        };
+        let focus = crate::evaluation::DetailAwareEvaluationPolicy {
+            weights: crate::evaluation::WeightedEvaluationPolicy {
+                prior_weight: 0.5,
+                state_weight: 2.0,
+            },
+            details: &timed_details,
+        };
+        let timed_focus = TimedSpace {
+            inner: &focus,
+            nanos: Cell::new(0),
+            calls: Cell::new(0),
+        };
+        let greedy = crate::policy::GreedyPolicy;
+        let seats = Seats {
+            left: &timed_focus,
+            right: &greedy,
+        };
+        let set = crate::cards::verified_basic_card_set(2).expect("card set");
+        let harvest = crate::harvest::SimpleHarvestDetails;
+        let mut decisions = 0u64;
+        let started = Instant::now();
+        for n in 0..8u64 {
+            let config = crate::model::Config {
+                players: 2,
+                seed: 9100 + n,
+                additional_action_space_enabled: false,
+            };
+            let mut game = crate::model::Game::with_cards(config, set.clone()).expect("game");
+            play_to_end_with_budget(
+                &mut game,
+                &seats,
+                &card_details,
+                &harvest,
+                None,
+                |_outcome| decisions += 1,
+            )
+            .expect("play");
+        }
+        let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let msg = format!(
+            "HOTPATH_SELECT games=8 decisions={decisions} wall_ms={wall_ms:.1} \
+             select_calls={} select_ms={:.1} select_share_pct={:.1} \
+             card_details_calls={} card_details_ms={:.1} card_details_share_pct={:.1}",
+            timed_focus.calls.get(),
+            timed_focus.nanos.get() as f64 / 1e6,
+            timed_focus.nanos.get() as f64 / 1e6 / wall_ms * 100.0,
+            timed_details.calls.get(),
+            timed_details.nanos.get() as f64 / 1e6,
+            timed_details.nanos.get() as f64 / 1e6 / wall_ms * 100.0,
+        );
+        panic!("{msg}");
+    }
+}
