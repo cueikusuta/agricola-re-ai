@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -45,7 +45,7 @@ function takeView(view) {
 }
 
 test("D091: choose paid plowing or decline at the live round boundary", async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });

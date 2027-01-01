@@ -114,6 +114,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Fishing gives 1 extra wood; Forest gives 1 extra food; Copse and Grove do not."
   }
 }

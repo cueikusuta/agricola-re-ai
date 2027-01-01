@@ -442,3 +442,26 @@ fn d126_stack_survives_save_load_with_integrity() {
     assert_eq!(stack.len(), 6);
     assert_eq!(stack.peek().unwrap(), &CardStackToken::Good(Good::Clay));
 }
+
+#[test]
+fn d126_real_saved_stack_must_match_logged_replay() {
+    let mut game = game_with_d126();
+    play_d126(&mut game);
+    let stack = stack_of(&game, 0).expect("real occupation play creates the stack");
+    assert_eq!(stack.len(), 7);
+    assert_eq!(stack.peek().unwrap(), &CardStackToken::Good(Good::Wood));
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+
+    let mut forged = game.clone();
+    let stack = crate::card_stack::get_stack_mut(&mut forged.public.card_stacks, 0, "D126")
+        .expect("played stack");
+    assert_eq!(stack.pop().unwrap(), CardStackToken::Good(Good::Wood));
+    stack.push(CardStackToken::Good(Good::Stone)).unwrap();
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved D126 stack"), "{error}");
+}

@@ -38,9 +38,10 @@ C帯を含む各JSONの出典は `bga.references` にカード単位で記録す
   番号 `010` 以降はすべて `played_area`（所有者の前）であり、`scripts/validate_bga_card_specs.py` がこの範囲を検査して
   `left_neighbor_hand` をエラーにする（Issue #715）。
 - `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
-- `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。
+- `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。`implemented`→`tested` の受入条件は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) を参照。
 - `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。
-- `review.implementation_status` は台帳 `data/bga-card-base-ledger.csv` の同名列と同じ値でなければならない。判定方法、CIゲート、移行経緯は [`docs/rust-effect-migration.md`](rust-effect-migration.md) を参照。
+- `review.web_test_status` / `review.simulator_test_status`: カードごとの Web テストとシミュレータ（Rust エンジン）テストの実施状況。値は `not_run` / `passed` / `failed` / `not_applicable` の4種で、台帳 `data/bga-card-base-ledger.csv` の同名列入と一致させる。`passed` は証拠があるカードだけに付ける（Web: `tests/e2e/` のカード別 E2E ファイルまたは `src/web/tests.rs`・`src/web/tests/` のカード別テスト関数。シミュレータ: `scripts/check_bga_card_status_consistency.py` の `SourceIndex` が検出する専用の Rust テスト）。根拠の検査は `scripts/check_card_test_status.py` が行う。
+- `review.implementation_status` は台帳 `data/bga-card-base-ledger.csv` の同名列と同じ値でなければならない。機械的整合の判定方法、CIゲート、移行経緯は [`docs/rust-effect-migration.md`](rust-effect-migration.md)、`tested` 受入の条件は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) を参照。
 
 `bga_checked` は「BGA向けWikiの仕様データとして手作業で内容確認済み」を意味し、**Lookout公式照合済み `verified` とは別**。この状態だけで既存の `verified_eligible_pool` を通してはならない。BGA実験プールを追加する場合は、明示的なオプトインの専用モードを #105 側で設けること。
 

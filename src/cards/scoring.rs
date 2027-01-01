@@ -76,6 +76,7 @@ pub(super) fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) ->
         // A136 監督官: the highest reached tier (1/2/3+ of each building
         // resource -> 1/3/5 points) bounds the effect sanity check.
         AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
+        AllPlayerScoreBonusRule::AllAnimalThresholds => 5,
     }
 }
 
@@ -274,6 +275,22 @@ pub fn all_player_end_game_bonuses_for_definitions(
                             ))
                         })
                         .collect(),
+                    AllPlayerScoreBonusRule::AllAnimalThresholds => players
+                        .iter()
+                        .map(|p| {
+                            let min_count = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                                .iter()
+                                .map(|animal| p.animal_count(*animal))
+                                .min()
+                                .unwrap_or(0);
+                            match min_count {
+                                0..=1 => 0,
+                                2 => 1,
+                                3 => 3,
+                                _ => 5,
+                            }
+                        })
+                        .collect(),
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
                     *slot += add;
@@ -300,8 +317,8 @@ pub fn end_game_bonus_for_definitions(
         .played_cards
         .iter()
         .filter_map(definition)
-        .flat_map(|card| card.effects.iter())
-        .map(|effect| match effect {
+        .flat_map(|card| card.effects.iter().map(move |effect| (card, effect)))
+        .map(|(card, effect)| match effect {
             CardEffect::EndGameBonus { rule } => match rule {
                 ScoreBonusRule::PastureArea => {
                     let squares = player.pastures.iter().map(|p| p.cells.len()).sum::<usize>();
@@ -745,15 +762,42 @@ pub fn end_game_bonus_for_definitions(
                 ScoreBonusRule::CattleOnFarmSpaceWithCattle => {
                     // C134 牛の王子 (Prince of the Ox): at scoring, 1 bonus
                     // point per farm space (including rooms) that has at least
-                    // 1 cattle in its stable. A "space with cattle" is a farm
-                    // cell where stable_animal == Some(Animal::Cattle).
-                    player
+                    // 1 cattle. Cattle live in fenced pastures (one pasture
+                    // counts once regardless of its size) or in a stable.
+                    let mut pastured_cells = std::collections::BTreeSet::new();
+                    let mut pastured = 0i32;
+                    for pasture in &player.pastures {
+                        if pasture.animal == Some(Animal::Cattle) && pasture.quantity > 0 {
+                            pastured += 1;
+                            pastured_cells.extend(pasture.cells.iter().copied());
+                        }
+                    }
+                    let stabled = player
                         .farm
                         .iter()
-                        .filter(|cell| cell.stable_animal == Some(Animal::Cattle))
-                        .count() as i32
+                        .enumerate()
+                        .filter(|(index, cell)| {
+                            cell.stable_animal == Some(Animal::Cattle)
+                                && !pastured_cells.contains(index)
+                        })
+                        .count() as i32;
+                    pastured + stabled
                 }
             },
+            CardEffect::EndGameScoreFromCard {
+                good,
+                exclude_counts,
+                points_per,
+            } => {
+                // E038 skips ordinal tokens 1/4/7/10. The public reserve
+                // is separate from personal supply and event-time points.
+                let count = input.card_counter(&card.id, *good);
+                let excluded = exclude_counts
+                    .iter()
+                    .filter(|&&position| position > 0 && position <= count)
+                    .count() as u32;
+                count.saturating_sub(excluded).saturating_mul(*points_per) as i32
+            }
             _ => 0,
         })
         .sum();

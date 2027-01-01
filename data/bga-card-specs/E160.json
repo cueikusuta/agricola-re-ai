@@ -93,6 +93,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Another player uses Fishing: that player gains 1 extra food, you gain 1 vegetable. Third-party BGA wiki cross-check only; not official Lookout verification. 2026-12-27 (Issue #3984): the acting-player recipient is registered as target: acting_player in docs/bga-card-effect-vocabulary.md and implemented through CardEffect::OtherPlayerReactionCard { kind: E160KelpGatherer } in src/cards/band_e.rs with other_player_reactions::e160_kelp_gatherer_rules; unresolved_fields cleared and implementation_status set to tested."
   }
 }

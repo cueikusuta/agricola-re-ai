@@ -61,6 +61,12 @@ SPECS_DIR = ROOT / "data" / "bga-card-specs"
 REGISTRY_RS = ROOT / "src" / "registry.rs"
 
 SPEC_STATUS_RE = re.compile(r'("implementation_status"\s*:\s*")([a-z_]+)(")')
+TEST_STATUS_FIELDS = ("web_test_status", "simulator_test_status")
+TEST_STATUSES = frozenset({"not_run", "passed", "failed", "not_applicable"})
+SPEC_TEST_STATUS_RE = {
+    field: re.compile(r'("%s"\s*:\s*")([a-z_]+)(")' % field)
+    for field in TEST_STATUS_FIELDS
+}
 
 
 def _snake_case(name: str) -> str:
@@ -307,9 +313,16 @@ def status_only_csv(before: bytes, after: bytes) -> bool:
         ids = [row["card_id"] for row in rows]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate ledger IDs")
-        statuses = [row.pop("implementation_status") for row in rows]
-        if any(status not in _STATUS_RANK for status in statuses):
-            raise ValueError("invalid ledger status")
+        status_columns = ["implementation_status"] + [
+            field for field in TEST_STATUS_FIELDS if field in columns
+        ]
+        statuses: dict[str, list[str]] = {}
+        for field in status_columns:
+            values = [row.pop(field) for row in rows]
+            allowed = _STATUS_RANK if field == "implementation_status" else TEST_STATUSES
+            if any(value not in allowed for value in values):
+                raise ValueError(f"invalid ledger {field}")
+            statuses[field] = values
         return columns, rows, statuses
 
     left_columns, left_rows, left_statuses = contents(before)
@@ -325,16 +338,26 @@ def status_only_spec(before: bytes, after: bytes) -> bool:
     def contents(raw: bytes):
         text = raw.decode("utf-8")
         spec = json.loads(text)
-        statuses = SPEC_STATUS_RE.findall(text)
-        status = spec["review"]["implementation_status"]
-        if status not in _STATUS_RANK or len(statuses) != 1 or statuses[0][1] != status:
-            raise ValueError("invalid spec status")
-        # Existing generator preserves all spec formatting and other fields.
-        return SPEC_STATUS_RE.sub(lambda m: f"{m.group(1)}STATUS{m.group(3)}", text), status
+        statuses: dict[str, str] = {}
+        for field in ("implementation_status",) + TEST_STATUS_FIELDS:
+            if field not in spec["review"]:
+                if field != "implementation_status":
+                    continue
+                raise ValueError(f"invalid spec {field}")
+            pattern = SPEC_STATUS_RE if field == "implementation_status" else SPEC_TEST_STATUS_RE[field]
+            hits = pattern.findall(text)
+            status = spec["review"][field]
+            allowed = _STATUS_RANK if field == "implementation_status" else TEST_STATUSES
+            if status not in allowed or len(hits) != 1 or hits[0][1] != status:
+                raise ValueError(f"invalid spec {field}")
+            statuses[field] = status
+            # Existing generator preserves all spec formatting and other fields.
+            text = pattern.sub(lambda m: f"{m.group(1)}STATUS{m.group(3)}", text, count=1)
+        return text, statuses
 
-    old, old_status = contents(before)
-    new, new_status = contents(after)
-    return old == new and old_status != new_status
+    old, old_statuses = contents(before)
+    new, new_statuses = contents(after)
+    return old == new and old_statuses != new_statuses
 
 
 def verify_generated_commit(commit_sha: str) -> None:
@@ -517,7 +540,17 @@ def parse_card_scope(values: list[str] | None) -> tuple[str, ...] | None:
     return tuple(tokens)
 
 
-def sync(*, check: bool, report_only: bool, cards: tuple[str, ...] | None = None) -> int:
+def sync(
+    *,
+    check: bool,
+    report_only: bool,
+    cards: tuple[str, ...] | None = None,
+    json_output: bool = False,
+) -> int:
+    if json_output and not report_only:
+        print("--json requires --report", file=sys.stderr)
+        return 2
+    emit = (lambda *args, **kwargs: None) if json_output else print
     if cards is not None:
         if not cards:
             print("--cards: at least one card id is required", file=sys.stderr)
@@ -543,6 +576,11 @@ def sync(*, check: bool, report_only: bool, cards: tuple[str, ...] | None = None
     if "implementation_status" not in fieldnames:
         print("ledger has no implementation_status column", file=sys.stderr)
         return 2
+    present_test_fields = [field for field in TEST_STATUS_FIELDS if field in fieldnames]
+    if present_test_fields and len(present_test_fields) != len(TEST_STATUS_FIELDS):
+        print("ledger has an incomplete test status column set", file=sys.stderr)
+        return 2
+    has_test_status_columns = len(present_test_fields) == len(TEST_STATUS_FIELDS)
     try:
         specs = load_spec_statuses()
     except ValueError as exc:
@@ -559,11 +597,12 @@ def sync(*, check: bool, report_only: bool, cards: tuple[str, ...] | None = None
         if unknown:
             print(f"--cards: unknown card id(s): {', '.join(unknown)}", file=sys.stderr)
             return 2
-        print(f"スコープ: {', '.join(cards)}（スコープ外カードは判定しない）")
+        emit(f"スコープ: {', '.join(cards)}（スコープ外カードは判定しない）")
 
     transitions: Counter = Counter()
     changed: list[tuple[str, str, str]] = []
     spec_changed: list[tuple[str, str, str]] = []
+    test_status_changed: list[tuple[str, str, str, str]] = []
     derived_counts: Counter = Counter()
     review_queue: list[tuple[str, str, str]] = []
     for row in rows:
@@ -574,6 +613,16 @@ def sync(*, check: bool, report_only: bool, cards: tuple[str, ...] | None = None
         spec = specs[card_id]
         try:
             review = json.loads(spec[1])["review"]
+            if has_test_status_columns:
+                for field in TEST_STATUS_FIELDS:
+                    ledger_value = row.get(field, "")
+                    if ledger_value not in TEST_STATUSES:
+                        raise ValueError(f"invalid ledger {field} {ledger_value!r}")
+                    spec_value = review.get(field)
+                    if spec_value not in TEST_STATUSES:
+                        raise ValueError(f"invalid spec {field} {spec_value!r}")
+                    if spec_value != ledger_value:
+                        test_status_changed.append((card_id, field, spec_value, ledger_value))
             definitions_for_card = by_card.get(card_id, [])
             diagnostic = derive_status(card_id, definitions_for_card, rule, evidence)
             derived, reason = accepted_sync_status(
@@ -614,41 +663,74 @@ def sync(*, check: bool, report_only: bool, cards: tuple[str, ...] | None = None
         if any(d.get("in_default_registry") for d in defs)
         and not is_unwired(card_id, defs, rule)
     )
-    print(f"静的診断: 定義あり {defined} / 登録候補 {registered} / 配布候補 {dispatchable}（runtime未確認）")
-    print(f"受入要確認: {len(review_queue)}件（静的診断はtested昇格の証拠にしない）")
+    emit(f"静的診断: 定義あり {defined} / 登録候補 {registered} / 配布候補 {dispatchable}（runtime未確認）")
+    emit(f"受入要確認: {len(review_queue)}件（静的診断はtested昇格の証拠にしない）")
     for card_id, diagnostic, reason in review_queue:
-        print(f"  要確認 {card_id}: static={diagnostic} reason={reason}")
-    print("同期後の状態: " + ", ".join(f"{k} {derived_counts[k]}" for k in sorted(derived_counts)))
+        emit(f"  要確認 {card_id}: static={diagnostic} reason={reason}")
+    emit("同期後の状態: " + ", ".join(f"{k} {derived_counts[k]}" for k in sorted(derived_counts)))
     if transitions:
-        print("台帳の遷移:")
+        emit("台帳の遷移:")
         for (before, after), count in sorted(transitions.items()):
-            print(f"  {before} -> {after}: {count}")
+            emit(f"  {before} -> {after}: {count}")
     else:
-        print("台帳の遷移なし（台帳は実態と一致）")
-    print(f"仕様JSONの更新: {len(spec_changed)}件")
+        emit("台帳の遷移なし（台帳は実態と一致）")
+    emit(f"仕様JSONの更新: {len(spec_changed)}件")
 
     if report_only:
+        if json_output:
+            payload = {
+                "ledger": [
+                    {"card_id": card_id, "before": before, "after": after}
+                    for card_id, before, after in changed
+                ],
+                "spec": [
+                    {"card_id": card_id, "before": before, "after": after}
+                    for card_id, before, after in spec_changed
+                ],
+                "test_status": [
+                    {"card_id": card_id, "field": field, "before": before, "after": after}
+                    for card_id, field, before, after in test_status_changed
+                ],
+                "review_queue": len(review_queue),
+            }
+            print(json.dumps(payload, ensure_ascii=False))
+            return 0
         for card_id, before, after in changed:
-            print(f"  台帳 {card_id}: {before} -> {after}")
+            emit(f"  台帳 {card_id}: {before} -> {after}")
         for card_id, before, after in spec_changed:
-            print(f"  仕様 {card_id}: {before} -> {after}")
+            emit(f"  仕様 {card_id}: {before} -> {after}")
+        for card_id, field, before, after in test_status_changed:
+            emit(f"  仕様 {field} {card_id}: {before} -> {after}")
         return 0
     if check:
-        return 1 if (changed or spec_changed) else 0
+        return 1 if (changed or spec_changed or test_status_changed) else 0
     if changed:
         buffer = io.StringIO()
         writer = csv.DictWriter(buffer, fieldnames=fieldnames, lineterminator=newline)
         writer.writeheader()
         writer.writerows(rows)
         LEDGER.write_bytes(buffer.getvalue().encode("utf-8"))
-        print(f"{LEDGER} を更新した（{len(changed)}行）")
+        emit(f"{LEDGER} を更新した（{len(changed)}行）")
+    spec_updates: dict[str, str] = {}
     for card_id, _before, after in spec_changed:
         path, raw, _current = specs[card_id]
         text = raw.decode("utf-8")
-        updated = SPEC_STATUS_RE.sub(lambda m: f"{m.group(1)}{after}{m.group(3)}", text, count=1)
-        path.write_bytes(updated.encode("utf-8"))
-    if spec_changed:
-        print(f"仕様JSONを更新した（{len(spec_changed)}件）")
+        spec_updates[card_id] = SPEC_STATUS_RE.sub(
+            lambda m: f"{m.group(1)}{after}{m.group(3)}", text, count=1
+        )
+    for card_id, field, _before, after in test_status_changed:
+        path, raw, _current = specs[card_id]
+        text = spec_updates.get(card_id, raw.decode("utf-8"))
+        updated = SPEC_TEST_STATUS_RE[field].sub(
+            lambda m: f"{m.group(1)}{after}{m.group(3)}", text, count=1
+        )
+        if updated == text:
+            raise ValueError(f"{card_id}: spec {field} not found")
+        spec_updates[card_id] = updated
+    for card_id, updated in spec_updates.items():
+        specs[card_id][0].write_bytes(updated.encode("utf-8"))
+    if spec_changed or test_status_changed:
+        emit(f"仕様JSONを更新した（{len(spec_updates)}件）")
     return 0
 
 
@@ -656,6 +738,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="差分があれば exit 1")
     parser.add_argument("--report", action="store_true", help="内訳と変更カードを表示するだけ")
+    parser.add_argument("--json", action="store_true", help="with --report, emit normalized diff JSON")
     parser.add_argument(
         "--cards",
         action="append",
@@ -677,6 +760,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.cards is not None and non_sync_modes:
         parser.error("--cards can only be combined with --check, --report, or the default sync mode")
+    if args.json and not args.report:
+        parser.error("--json can only be combined with --report")
     if args.verify_generated_pr_body is not None:
         if not generated_pr_body_is_safe(args.verify_generated_pr_body.read_text(encoding="utf-8")):
             print("existing PR body is not a known generated body; preserve it", file=sys.stderr)
@@ -710,7 +795,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"--cards: {exc}", file=sys.stderr)
         return 2
     try:
-        return sync(check=args.check, report_only=args.report, cards=cards)
+        return sync(
+            check=args.check,
+            report_only=args.report,
+            cards=cards,
+            json_output=args.json,
+        )
     except Exception as exc:
         print(f"ledger sync failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2

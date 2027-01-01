@@ -20,14 +20,23 @@ use agricola_re_ai::episode_data::{inspect_dataset, record_self_play, EpisodeMet
 use agricola_re_ai::evaluation::EvaluationPolicy;
 use agricola_re_ai::model::Config;
 use agricola_re_ai::policy::SimpleDetails;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, OnceLock};
 
 fn meta(players: usize) -> EpisodeMeta {
     EpisodeMeta::new("test-sha", "none", vec!["eval".to_string(); players])
 }
 
 fn record(players: usize, seed: u64) -> EpisodeRecord {
-    record_self_play(
+    static CACHE: OnceLock<Mutex<HashMap<(usize, u64), EpisodeRecord>>> = OnceLock::new();
+    let mut cache = CACHE
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .expect("record cache");
+    if let Some(record) = cache.get(&(players, seed)) {
+        return record.clone();
+    }
+    let recorded = record_self_play(
         Config {
             players,
             seed,
@@ -38,7 +47,9 @@ fn record(players: usize, seed: u64) -> EpisodeRecord {
         &EvaluationPolicy,
         &SimpleDetails,
     )
-    .expect("self-play recording")
+    .expect("self-play recording");
+    cache.insert((players, seed), recorded.clone());
+    recorded
 }
 
 /// Seeds 100..=101 train, 110 validation, and a wide locked test *range* so an

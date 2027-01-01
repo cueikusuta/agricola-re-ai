@@ -788,7 +788,7 @@ C125 夜間労働者 (Nightworker) の「各作業フェイズ開始時」の任
 
 ## 2026-12-11追補：B5 V05/V10（いつでも・フリーアクション窓 / 手番フロー）の仕様語彙
 
-PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（`src/turn_flow.rs` ほか）は PR #681 では未統合であり、Issue #714 で管理する。
+PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（当時のターンフロー基盤。現在は再編済み）は PR #681 では未統合であり、Issue #714 で管理する。
 
 ### `effects[].trigger` の語彙整理
 
@@ -1114,3 +1114,9 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `spec` の `operation: other` / `minor_baking_slot`（`name: earth_oven`, `grain_to_food: 2`, `unlimited_grain: true`, `counts_as_baking_improvement: true`）が対応する。
 - D059 の定義（`src/cards/per_card/d059.rs`）に `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven) }` を追加し、`quote_baking` の `BakingSource::Minor` 経路に載せた。
 - E063/E064 は MinorBakingSlot の登録・quote・on-play grant が main に揃っているが、registry の通常配布 hold と保護 fixture の整理は別スコープとして維持。
+
+## 2026-12-28追補：E063 鉄窯・E064 簡易窯 — 配布 hold の解除
+
+- `MinorBakingSlot::IronOven`（E063）と `MinorBakingSlot::SimpleOven`（E064）は、通常の「パンを焼く」アクションとプレイ時の即時「パンを焼く」で `BakingSource::Minor` として引用される live 経路が揃ったため、registry の `has_unwired_gameplay_effect` による配布 hold を解除した（`src/registry.rs`、Issue #4134）。
+- 保護 fixture（`src/baking_capability.rs`・`src/web/tests.rs`）が E063/E064 を手動で追加していた箇所は、通常セットに含まれる前提へ更新した。
+- spec / 台帳: E063・E064 は `bga_checked`・`unresolved_fields: []`・`implementation_status: tested`、台帳は `tested`。

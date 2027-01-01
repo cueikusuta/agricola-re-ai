@@ -538,6 +538,12 @@ fn dispatch_after_worker_any_player(
                         if c151_grants_sow_action(actor, card_owner, space) {
                             let owner = &mut players[card_owner];
                             owner.granted_sow_actions = owner.granted_sow_actions.saturating_add(1);
+                            if crate::engine::can_sow(owner) {
+                                owner.granted_actions.push(crate::model::GrantedAction {
+                                    kind: "sow".to_string(),
+                                    source_card: "C151".to_string(),
+                                });
+                            }
                         }
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {
@@ -573,16 +579,79 @@ fn dispatch_after_worker_any_player(
     Ok(())
 }
 
+/// The non-immediate all-owner scan runs exactly once after the actor's
+/// After phase completes and before its Interrupt phase begins. A pause
+/// inside After defers this tail to the existing PostWork continuation.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_after_worker_cross_player_tail(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    trigger: &PhaseTriggerData,
+    previous_accumulations: Option<&BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&BTreeMap<Space, u32>>,
+    defer_cord_maker: bool,
+    round: u8,
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<(), String> {
+    // Cross-player worker effects scan ALL players' cards (not just the
+    // actor's), including A142's any-player Reed Bank trigger. We do this after
+    // the actor's own effects so ChooseTriggerOrder pause only applies to the
+    // active player's effects.
+    dispatch_after_worker_any_player(
+        card_set,
+        player,
+        space,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        trigger,
+        previous_accumulations,
+        false,
+        defer_cord_maker,
+        round,
+        card_accumulations,
+        card_uses_game,
+    )?;
+
+    // C081 資源拠点: resolve AfterAnyTakeGainFromCardStack for all owners
+    // (see dispatch_after_any_take_card_stacks). Same position as the
+    // cross-player scan — before the Interrupt phase.
+    dispatch_after_any_take_card_stacks(
+        card_set,
+        space,
+        previous_accumulations,
+        players,
+        card_stacks,
+        event_budget,
+    )?;
+
+    // C163 素材運び: any-player accumulation take threshold tiers.
+    dispatch_after_any_take_accumulation_count_gain(
+        card_set,
+        space,
+        previous_accumulations,
+        previous_animal_accumulations,
+        players,
+        event_budget,
+    )?;
+
+    Ok(())
+}
+
 /// C081 資源拠点 (Material Hub): resolve `AfterAnyTakeGainFromCardStack`
 /// effects for ALL players. Called from the after-worker dispatcher right
 /// after the cross-player scan, in the same position relative to this
 /// action's chain (before the Interrupt phase): an Interrupt pause can
-/// neither skip nor replay it. Like the cross-player scan itself, an
-/// After-phase ChooseTriggerOrder pause of the actor's own effects returns
-/// before this pass (the resume contract re-resolves only the actor's
-/// After/Interrupt phases) — the same pre-existing limitation the
-/// `dispatch_after_worker_any_player` scan carries, not a C081-specific
-/// behavior.
+/// neither skip nor replay it. An After-phase pause defers this pass to
+/// PostWork resumption after all actor After effects have completed.
 ///
 /// Whenever ANY player's worker action (the owner included) takes at least
 /// the threshold of a good, the owner takes 1 matching token from the
@@ -1117,6 +1186,88 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     // to its owner.
     card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<Transition, String> {
+    dispatch_after_worker_with_board_spaces_and_accumulations_from(
+        card_set,
+        player,
+        space,
+        worker_detail,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        used_by_player,
+        round_history,
+        player_count,
+        additional_enabled,
+        accumulations,
+        animal_accumulations,
+        space_extra_goods,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        well_food_schedule,
+        previous_player,
+        previous_accumulations,
+        previous_animal_accumulations,
+        worker_ordinal,
+        all_accumulated_animals_accommodated,
+        worker_is_last,
+        revealed_round_cards,
+        card_stacks,
+        None,
+    )
+}
+
+/// Resume an already-started AfterWorker scan strictly after an actual
+/// paused effect. Ordinary callers keep the original entry point.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    worker_detail: Option<Detail>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    used_by_player: &[std::collections::BTreeSet<Space>],
+    round_history: Option<&crate::worker_relocation::RoundPlacementHistory>,
+    player_count: usize,
+    additional_enabled: bool,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    previous_player: Option<Player>,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    worker_ordinal: u8,
+    all_accumulated_animals_accommodated: bool,
+    worker_is_last: bool,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
+    // C081 資源拠点: the on-card multiset registry, threaded read-write so
+    // the dedicated after-worker scan can move a marker from the played card
+    // to its owner.
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+    resume_after: Option<crate::pending::ChainPosition>,
+) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues.
     // E131 reads a runtime owner-history snapshot; the actual players and their
     // saved history are not changed before the placement commit.
@@ -1151,18 +1302,22 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         // This predicate is consumed only by E131. Missing owner history
         // suppresses the offer instead of falling back to the global set.
         worker_is_last: worker_is_last && owner_history_available,
+        d074_wood_paid: players[player].special_ops.d074_wood_paid_this_turn,
+        d074_qualifying: players[player].special_ops.d074_qualifying_this_turn,
     };
 
-    if matches!(
-        space,
-        Space::PigMarket
-            | Space::Forest
-            | Space::Grove
-            | Space::ReedBank
-            | Space::TravelingPlayers
-            | Space::WesternQuarry
-            | Space::EasternQuarry
-    ) {
+    if resume_after.is_none()
+        && matches!(
+            space,
+            Space::PigMarket
+                | Space::Forest
+                | Space::Grove
+                | Space::ReedBank
+                | Space::TravelingPlayers
+                | Space::WesternQuarry
+                | Space::EasternQuarry
+        )
+    {
         dispatch_after_worker_any_player(
             card_set,
             player,
@@ -1214,22 +1369,33 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         space_extra_goods: Some(space_extra_goods),
         player_count,
     };
-    if let Transition::Paused(p) = resolve_phase(
-        &mut ctx,
-        player,
-        TriggerPhase::After,
-        &trigger,
-        &all_players,
-        allow_choose_trigger_order_pause,
-    )? {
+    let after_result = if let Some(after) = resume_after {
+        let played_cards = ctx.player.played_cards.clone();
+        resolve_phase_from(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &played_cards,
+            Some(after),
+            &all_players,
+            allow_choose_trigger_order_pause,
+        )?
+    } else {
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            allow_choose_trigger_order_pause,
+        )?
+    };
+    if let Transition::Paused(p) = after_result {
         return Ok(Transition::Paused(p));
     }
 
-    // Cross-player worker effects scan ALL players' cards (not just the
-    // actor's), including A142's any-player Reed Bank trigger. We do this after
-    // the actor's own effects so ChooseTriggerOrder pause only applies to the
-    // active player's effects.
-    dispatch_after_worker_any_player(
+    dispatch_after_worker_cross_player_tail(
         card_set,
         player,
         space,
@@ -1239,33 +1405,12 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         card_use_limits,
         &trigger,
         previous_accumulations,
-        false,
+        previous_animal_accumulations,
         allow_choose_trigger_order_pause,
         round,
         card_accumulations,
         card_uses_game,
-    )?;
-
-    // C081 資源拠点: resolve AfterAnyTakeGainFromCardStack for all owners
-    // (see dispatch_after_any_take_card_stacks). Same position as the
-    // cross-player scan — before the Interrupt phase.
-    dispatch_after_any_take_card_stacks(
-        card_set,
-        space,
-        previous_accumulations,
-        players,
         card_stacks,
-        event_budget,
-    )?;
-
-    // C163 素材運び: any-player accumulation take threshold tiers.
-    dispatch_after_any_take_accumulation_count_gain(
-        card_set,
-        space,
-        previous_accumulations,
-        previous_animal_accumulations,
-        players,
-        event_budget,
     )?;
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
@@ -1314,6 +1459,8 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         worker_gain,
         all_accumulated_animals_accommodated,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -1455,8 +1602,89 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
             return Ok(Transition::Paused(Box::new(decision)));
         }
     }
+    // A154 主計官 (Paymaster): another player's food accumulation space use
+    // (Fishing / Traveling Players) lets the owner hand that player 1 grain
+    // from their supply for 1 bonus point. The owner's accept/decline decision
+    // opens after the actor's own chain completed, mirroring the A156/A159
+    // cross-player scans, and only when the 1-grain cost is affordable.
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(decision) = dispatch_a154_paymaster_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
 
     Ok(interrupt_result)
+}
+
+/// A154 主計官 (Paymaster): when another player uses a food accumulation space
+/// (Fishing / Traveling Players), the owner may give that player 1 grain from
+/// their supply to earn 1 bonus point. Declining or lacking grain opens no
+/// decision. This scan is dedicated to A154's printed condition and does not
+/// generalize A132's before-sow grant or other interrupt kinds.
+fn dispatch_a154_paymaster_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    if !matches!(space, Space::Fishing | Space::TravelingPlayers) {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_paymaster = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::A154Quartermaster
+                )
+            });
+            if !is_paymaster || players[owner].supply.get(Good::Grain) < 1 {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "a154_paymaster",
+                        "actor": actor,
+                        "space": space,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
 }
 
 /// A156 買い付け人 (Buyer): when another player uses Reed Bank, a Quarry,

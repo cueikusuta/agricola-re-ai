@@ -1,4 +1,5 @@
 """Fail-closed scoped evaluation for sync_card_ledger.py --cards."""
+import contextlib
 import csv
 import importlib.util
 import io
@@ -68,6 +69,30 @@ class SyncCardLedgerScopeTests(unittest.TestCase):
         self.assertEqual(_run_main(["--check", "--cards", "A001"], rows), 0)
         self.assertEqual(_run_main(["--check", "--cards", "B002"], rows), 1)
         self.assertEqual(_run_main(["--check"], rows), 1)
+
+    def test_report_with_cards_is_allowed_and_read_only(self):
+        rows = [{"card_id": "A001", "implementation_status": "in_progress"}]
+        self.assertEqual(_run_main(["--report", "--cards", "A001"], rows), 0)
+
+    def test_report_json_emits_normalized_entries(self):
+        rows = [{"card_id": "A001", "implementation_status": "in_progress"}]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = _run_main(["--report", "--json"], rows)
+        self.assertEqual(rc, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(
+            payload["ledger"],
+            [{"card_id": "A001", "before": "in_progress", "after": "not_started"}],
+        )
+        self.assertEqual(payload["spec"], [])
+        self.assertEqual(payload["review_queue"], 0)
+
+    def test_json_requires_report_mode(self):
+        rows = [{"card_id": "A001", "implementation_status": "in_progress"}]
+        with self.assertRaises(SystemExit) as raised:
+            _run_main(["--check", "--json"], rows)
+        self.assertEqual(raised.exception.code, 2)
 
     def test_cards_rejected_with_non_sync_modes(self):
         cases = [
