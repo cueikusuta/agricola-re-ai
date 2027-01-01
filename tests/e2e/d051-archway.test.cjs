@@ -17,7 +17,7 @@ const idle = v => {
 const ready = (v, space) => v.public.active_player === 0 && !v.decision && !v.harvest && v.legal.includes(space);
 
 for (const accept of [true, false]) {
-  test("D051: real Archway action and R4 " + (accept ? "same-worker Farmland relocation" : "owner decline") +
+  test("D051: real Archway action and R4 " + (accept ? "same-worker vacant-space relocation" : "owner decline") +
     " before manual harvest and replay", {timeout: 180000}, async t => {
     // Production D051 definition, normal legal deal; only setup resources
     // come from a test occupation. No farm, pending or replay-state injection.
@@ -59,11 +59,20 @@ for (const accept of [true, false]) {
     assert.equal(view.harvest, null, "the move is offered before field/feeding harvest");
     assert.equal(view.public.workers_placed[0], 2);
     const offer = view.decision;
-    const optionIndex = offer.options.findIndex(o => o.space === "farmland" && o.detail?.Plow);
-    assert.ok(optionIndex >= 0, "a genuine vacant Farmland can be selected");
-    const cell = offer.options[optionIndex].detail.Plow.cell;
-    assert.equal(owner(view).farm[cell].tile, "Empty");
-    assert.equal(view.public.space_occupants?.farmland ?? 0, 0);
+    // CPU may legally occupy Farmland first; choose an independently
+    // verified vacant resource action instead of forcing a particular cell.
+    const resourceGood = {forest: "wood", clay_pit: "clay", reed_bank: "reed",
+      grain_seeds: "grain", fishing: "food", day_laborer: "food"};
+    const optionIndex = offer.options.findIndex(o => Object.hasOwn(resourceGood, o.space)
+      && o.detail === "None" && (o.space === "grain_seeds" || o.space === "day_laborer"
+        || (view.public.accumulations[o.space] ?? 0) > 0));
+    assert.ok(optionIndex >= 0, "a genuine vacant resource action can be selected: " + JSON.stringify(offer.options));
+    const chosen = offer.options[optionIndex].space;
+    const good = resourceGood[chosen];
+    const amount = chosen === "grain_seeds" ? 1 : chosen === "day_laborer" ? 2 : view.public.accumulations[chosen];
+    assert.ok(amount > 0);
+    const beforeResource = owner(view).supply[good] ?? 0;
+    assert.equal(view.public.space_occupants?.[chosen] ?? 0, 0);
     const allWorkers = [...view.public.workers_placed];
     assert.ok(offer.options.every(o => (view.public.space_occupants?.[o.space] ?? 0) === 0),
       "only unoccupied action spaces offered");
@@ -88,16 +97,23 @@ for (const accept of [true, false]) {
     }
 
     await ctx.reload();
-    const name = accept ? new RegExp("：マス" + cell + "を耕す$") : "辞退する";
-    const answer = ctx.page.locator("#actions").getByRole("button", {name, ...(accept ? {} : {exact: true})});
+    const answer = accept ? ctx.page.locator("#actions button").nth(optionIndex)
+      : ctx.page.locator("#actions").getByRole("button", {name: "辞退する", exact: true});
     assert.equal(await answer.count(), 1);
-    const response = await ctx.uiPost("/api/decision", () => answer.click());
-    assert.equal(response.ok, true, response.text);
-    let next = response.view;
+    const [response] = await Promise.all([
+      ctx.page.waitForResponse(r => new URL(r.url()).pathname === "/api/decision" && r.request().method() === "POST"),
+      answer.click(),
+    ]);
+    const payload = response.request().postDataJSON();
+    assert.equal(payload.decision_id, offer.decision_id);
+    assert.equal(payload.d051_archway, accept ? optionIndex : null);
+    assert.equal(response.ok(), true, await response.text());
+    let next = await response.json();
     assert.equal(next.harvest?.phase, "feeding", "ordinary manual harvest remains due");
     assert.deepEqual(next.public.workers_placed, allWorkers, "no extra worker placed");
-    assert.equal(!!owner(next).farm[cell].tile.Field, accept, "only accepted relocation actually plows");
-    assert.equal(next.public.space_occupants?.farmland ?? 0, accept ? 1 : 0);
+    assert.equal(owner(next).supply[good] ?? 0, beforeResource + (accept ? amount : 0),
+      "only accepted relocation receives the actual board resource");
+    assert.equal(next.public.space_occupants?.[chosen] ?? 0, accept ? 1 : 0);
     assert.equal(next.public.space_occupants?.archway ?? 0, accept ? 0 : 1);
     const foodBeforeFeeding = next.harvest.preview.players[0].supply.food;
     assert.ok(foodBeforeFeeding >= 4);
@@ -107,8 +123,9 @@ for (const accept of [true, false]) {
     next = await finishHarvest(ctx.api, fed.view);
     assert.equal(next.harvest, null);
     assert.equal(next.public.round, 5);
-    assert.equal(!!owner(next).farm[cell].tile.Field, accept);
     assert.equal(owner(next).supply.food, foodBeforeFeeding - 4);
+    if (good !== "food" && good !== "grain") assert.equal(owner(next).supply[good] ?? 0,
+      beforeResource + (accept ? amount : 0));
     const saved = (await ctx.api("/api/save", {})).save_text;
     await saveReload(ctx, loaded => assert.deepEqual(loaded.public, next.public));
     assert.equal((await ctx.api("/api/save", {})).save_text, saved, "canonical replay and identical re-save");

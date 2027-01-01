@@ -534,6 +534,7 @@
     "tests/e2e/d048-civic-facade.test.cjs": 830,
     "tests/e2e/d049-bookshelf.test.cjs": 1159,
     "tests/e2e/d050-foreign-aid.test.cjs": 1764,
+    "tests/e2e/d051-archway.test.cjs": 950,
     "tests/e2e/d052-rolling-pin.test.cjs": 801,
     "tests/e2e/d053-teahouse.test.cjs": 1585,
     "tests/e2e/d054-external-verification.test.cjs": 950,
