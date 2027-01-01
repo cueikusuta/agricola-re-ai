@@ -10,17 +10,17 @@ const lastWorker = view => view.public.workers_placed.reduce((a,b)=>a+b,0) + 1 =
   view.public.work_quota.reduce((a,b)=>a+b,0);
 
 async function reach(send, view, last) {
-  for (let i=0; i<32; i++) {
-    if (view.decision || view.public.finished || view.public.round > 4) return null;
+  for (let i=0; i<(last ? 85 : 32); i++) {
+    if (view.decision || view.public.finished || view.public.round > (last ? 11 : 4)) return null;
     if (view.harvest) {
-      if (view.public.round >= 4) return null;
+      if (!last || view.public.round >= 11) return null;
       view = await h.resolveHarvest(send, view);
       continue;
     }
     const owner = h.player(view);
     if (view.public.active_player === 0 && view.legal.includes("lessons") &&
         count(view) === 1 && owner.pastures.length === 1 && owner.pet == null &&
-        (last ? view.public.round === 4 && lastWorker(view) && (owner.supply.food ?? 0) >= 4
+        (last ? [4,7,9,11].includes(view.public.round) && lastWorker(view) && (owner.supply.food ?? 0) >= 2*owner.family
               : view.public.round < 4)) return view;
     if (owner.pastures.length === 0 && view.legal.includes("fencing") && (owner.supply.wood ?? 0) >= 4) {
       view = await h.play(send,"fencing",{Fence:{pastures:[[6]]}});
@@ -34,6 +34,30 @@ async function reach(send, view, last) {
         pet:false, discard:pile-1, cook:0, to_cards:[],
       }});
       continue;
+    }
+    // A 2p seed need not let the rival take starting player before R4.
+    // If not, build and grow by ordinary legal actions, so the third person
+    // can be the actual final worker even when the human starts the round.
+    if (last && owner.pastures.length === 1 && owner.family < 3) {
+      const rooms=owner.farm.filter(c=>c.tile==="Room").length;
+      const cells=view.detail_hints?.farm_expansion?.room_cells ?? [];
+      if (rooms < 3 && view.legal.includes("farm_expansion") && cells.length &&
+          (owner.supply.wood ?? 0) >= 5 && (owner.supply.reed ?? 0) >= 2) {
+        view=await h.play(send,"farm_expansion",{Build:{rooms:[cells[0]],stables:[]}});
+        continue;
+      }
+      if (rooms > owner.family && view.legal.includes("family_growth_with_room")) {
+        view=await h.play(send,"family_growth_with_room");
+        continue;
+      }
+      if (rooms < 3 && view.public.round < 10) {
+        const good=(owner.supply.wood ?? 0)<5 ? "forest" :
+          (owner.supply.reed ?? 0)<2 ? "reed_bank" : null;
+        if (good && view.legal.includes(good)) {
+          view=await h.play(send,good);
+          continue;
+        }
+      }
     }
     const choices = owner.pastures.length === 0 && (owner.supply.wood ?? 0) < 4
       ? ["forest","day_laborer","fishing","clay_pit","reed_bank","grain_seeds","meeting_place"]
@@ -64,7 +88,7 @@ for (const last of [false,true]) {
     const {page,send,errors}=await h.openPage(t);
     const cardSet=await h.cardSetFor(send,2,[CARD]);
     let seed=null;
-    for(let trial=1;trial<=80;trial++){
+    for(let trial=1;trial<= (last ? 160 : 80);trial++){
       const initial=await h.startGame(send,2,cardSet,trial,false);
       if (!initial.hand.includes(CARD)) continue;
       if (await reach(send,initial,last)) {seed=trial;break;}
@@ -111,7 +135,7 @@ for (const last of [false,true]) {
       const destination=sheep.destinations.find(d=>d.destination!=="Discard"&&d.free_space>=1);
       assert.ok(destination,"newborn has a legal destination");
       final=await send("/api/harvest",{breeding:{births:[{species:"sheep",destination:destination.destination}],before_birth:null}});
-      assert.equal(final.public.round,5);
+      assert.equal(final.public.round,view.public.round+1);
       assert.equal(count(final),3,"separate ordinary breeding produces one sheep");
     } else {
       assert.equal(count(final),2);
