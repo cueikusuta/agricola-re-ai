@@ -126,6 +126,6 @@
     "implementation_status": "tested",
     "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=3033 / BGA Forum t=27818）: コスト木1・印刷点0・前提なし。厩を新規建設するたび食料1（最後の厩なら代わりに食料3）、また厩建設アクションごとにちょうど1棟まで木材2の代わりにレンガ1で建設できる（旧spec/testの木材1誤記を修正）。残課題は V02（stable_ordinal_built / is_last_stable 述語および C054 露店併用時の「最後の厩」判定：4棟目固定か残サプライ0か、BGAフォーラム t=50603 は開発者未確認）と V04（build_stable_alternate_cost のエンジン支払選択配線）。 Web実証: #4599 exact f78e7e69e33b45315b2841d14e5b9da33d323202、Hosted Chromium job163913275661。実カードの合法制御配札・通常資材取得・集会所と農場拡張の本人UI、同一保存から木/レンガの支払選択、1棟/4棟の精算と食料1+1+1+3、1棟だけレンガ、資材不足・他席拒否、preview/commitと保存再演一致。C054露店の最後の厩裁定・V02/V04共有語彙/保留・通常全実装デッキ未証明は維持。"
+    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=3033 / BGA Forum t=27818）: コスト木1・印刷点0・前提なし。厩を新規建設するたび食料1（最後の厩なら代わりに食料3）、また厩建設アクションごとにちょうど1棟まで木材2の代わりにレンガ1で建設できる（旧spec/testの木材1誤記を修正）。残課題は V02（stable_ordinal_built / is_last_stable 述語および C054 露店併用時の「最後の厩」判定：4棟目固定か残サプライ0か、BGAフォーラム t=50603 は開発者未確認）と V04（build_stable_alternate_cost のエンジン支払選択配線）。"
   }
 }
