@@ -2407,20 +2407,42 @@ impl Game {
         // aggregated fields by `integrity_hash` below.
         let mut hasher = Sha256Writer::new();
         hasher.write_raw(b"[");
-        serde_json::to_writer(&mut hasher, &self.config).expect("state serialization");
+        {
+            let _hp = crate::hotpath_profile::guard("sh_config");
+            serde_json::to_writer(&mut hasher, &self.config).expect("state serialization");
+        }
         hasher.write_raw(b",");
-        serde_json::to_writer(&mut hasher, &self.public.hash_material_v5())
-            .expect("state serialization");
+        {
+            let _hp = crate::hotpath_profile::guard("sh_public");
+            serde_json::to_writer(&mut hasher, &self.public.hash_material_v5())
+                .expect("state serialization");
+        }
         hasher.write_raw(b",");
-        serde_json::to_writer(&mut hasher, &self.hidden_round_deck).expect("state serialization");
+        {
+            let _hp = crate::hotpath_profile::guard("sh_deck");
+            serde_json::to_writer(&mut hasher, &self.hidden_round_deck)
+                .expect("state serialization");
+        }
         hasher.write_raw(b",");
-        serde_json::to_writer(&mut hasher, &self.rng).expect("state serialization");
+        {
+            let _hp = crate::hotpath_profile::guard("sh_rng");
+            serde_json::to_writer(&mut hasher, &self.rng).expect("state serialization");
+        }
         hasher.write_raw(b",");
-        serde_json::to_writer(&mut hasher, &self.delayed_well).expect("state serialization");
+        {
+            let _hp = crate::hotpath_profile::guard("sh_delayed");
+            serde_json::to_writer(&mut hasher, &self.delayed_well).expect("state serialization");
+        }
         hasher.write_raw(b",");
-        with_cached_card_set_json(&self.card_set, |bytes| hasher.write_raw(bytes));
+        {
+            let _hp = crate::hotpath_profile::guard("sh_cardset");
+            with_cached_card_set_json(&self.card_set, |bytes| hasher.write_raw(bytes));
+        }
         hasher.write_raw(b",");
-        serde_json::to_writer(&mut hasher, &self.cards).expect("state serialization");
+        {
+            let _hp = crate::hotpath_profile::guard("sh_cards");
+            serde_json::to_writer(&mut hasher, &self.cards).expect("state serialization");
+        }
         hasher.write_raw(b"]");
         // Replay compares state_hash at event boundaries. Every integrity_hash
         // tuple starts with it, so saves cover the same windows exactly once.

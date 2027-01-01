@@ -1952,6 +1952,7 @@ fn preferred_card(
     after_family_growth: bool,
     shared_card_set: Option<&crate::cards::CardSet>,
 ) -> Option<(String, i64)> {
+    let _hp_guard = crate::hotpath_profile::guard("preferred_card");
     if obs.hand.is_empty() {
         return None;
     }
@@ -1970,6 +1971,7 @@ fn preferred_card(
             shared
         }
         None => {
+            let _hp = crate::hotpath_profile::guard("preferred_clone");
             owned_set = crate::cards::CardSet {
                 definitions: obs.card_definitions.clone(),
             };

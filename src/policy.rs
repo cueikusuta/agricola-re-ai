@@ -384,6 +384,7 @@ pub(super) fn card_play_detail(
     occupation: bool,
     fee: u32,
 ) -> Option<Detail> {
+    let _hp_guard = crate::hotpath_profile::guard("card_play_detail");
     use crate::cards::{CardEffect, RoundSpaceTargets};
     use crate::model::RoundSpacePayload;
     let card = obs
@@ -408,15 +409,22 @@ pub(super) fn card_play_detail(
             });
         }
     }
-    let mut supply = crate::cards::projected_card_supply(
-        &obs.card_definitions,
-        card,
-        player,
-        fee,
-        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
-        None,
-    )
-    .ok()?;
+    let mut supply = {
+        let _hp = crate::hotpath_profile::guard("projected_card_supply");
+        crate::cards::projected_card_supply(
+            &obs.card_definitions,
+            card,
+            player,
+            fee,
+            crate::cards::CardPlayContext::for_seat(
+                &obs.card_definitions,
+                &obs.public,
+                obs.player_id,
+            ),
+            None,
+        )
+        .ok()?
+    };
     if !occupation {
         if let Some(maximum) = card.effects.iter().find_map(|effect| match effect {
             CardEffect::OnPlayPlowUpTo { maximum, .. } => Some(*maximum),
@@ -726,6 +734,7 @@ impl SimpleDetails {
                 debug_assert_eq!(shared.definitions, obs.card_definitions);
                 shared
             } else {
+                let _hp = crate::hotpath_profile::guard("simple_clone");
                 owned.get_or_insert_with(|| crate::cards::CardSet {
                     definitions: obs.card_definitions.clone(),
                 })

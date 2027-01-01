@@ -1216,6 +1216,7 @@ impl<'a> CardPlayContext<'a> {
         public: &'a crate::model::PublicState,
         seat: usize,
     ) -> Self {
+        let _hp_guard = crate::hotpath_profile::guard("card_play_context");
         let max_cards_in_front = max_cards_in_front_any_player(definitions, &public.players);
         let unplaced_people = public
             .work_quota
