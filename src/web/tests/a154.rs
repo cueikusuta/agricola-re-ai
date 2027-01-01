@@ -509,7 +509,7 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
 
     let first = session.view()["decision"].clone();
     assert_eq!(first["type"], "a159_joiner_of_the_sea");
-    assert_eq!(first["player"], 0);
+    assert_eq!(first["actor"], 1, "the Fishing actor is offered to seat 0: {first}");
     let first_id = first["decision_id"].as_u64().unwrap();
     session
         .resolve_decision(&json!({"decision_id": first_id, "accept": true}))
