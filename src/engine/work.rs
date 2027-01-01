@@ -837,7 +837,7 @@ impl Game {
             && !self.public.card_uses.contains_key("E062")
             && (0..self.public.players.len())
                 .all(|seat| self.public.workers_placed[seat] < self.public.work_quota[seat])
-            && crate::engine::can_bake_bread(&self.public.players[player])
+            && crate::engine::can_bake_registered(&self.card_set, &self.public.players[player])
     }
 
     pub(crate) fn can_declare_e062(&self, player: usize) -> bool {
@@ -850,7 +850,7 @@ impl Game {
             return Err("E062 skip unavailable".into());
         }
         self.public.card_uses.insert("E062".to_owned(), 1);
-        crate::engine::bake_bread_max(&mut self.public.players[player])?;
+        crate::engine::bake_registered_max(&self.card_set, &mut self.public.players[player])?;
         self.next_worker_or_round(None, None)
     }
 
