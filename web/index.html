@@ -1529,6 +1529,10 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:option.index});
    $("actions").append(b);
   }
+  const decline=document.createElement("button");decline.type="button";decline.id="d027Decline";
+  decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+  $("actions").append(decline);
  
 }else if(decision.type==="c112_exchange"){
   $("notice").textContent=cardLabel(decision.source_card)+"："+(goods[decision.give]||decision.give)+decision.give_amount+"を払って"+(goods[decision.receive]||decision.receive)+decision.receive_amount+"を得ますか？";
