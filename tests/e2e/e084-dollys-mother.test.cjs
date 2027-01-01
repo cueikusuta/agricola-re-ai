@@ -3,11 +3,13 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  animalCount, driveUntil, finishHarvest, idle, playMinor, playOccupation, richOccupation,
-  saveReload, start,
+  animalCount, driveUntil, idle, playMinor, playOccupation, richOccupation, start,
 } = require("./support/verify-batch24.cjs");
 
+const {BASE, loadSaveText} = require("./support/verify-batch2.cjs");
 const owner = view => view.public.players[0];
+const holding = p => p.card_animal_holdings.find(h=>h.card_id==="E084");
+const url = p=>new URL(p,BASE).href;
 const FEED = {
   priorities: ["stored_food", "joinery", "pottery", "basketry", "vegetables", "grain", "sheep", "boar", "cattle"],
   preserve_pairs_first: false,
@@ -19,7 +21,6 @@ const FEED = {
 // and this card can hold 1 sheep.
 test("E084: one sheep can breed and the newborn can be placed on the card", {
   timeout: 300000,
-  todo: "繁殖フェーズの Web フォーム (#birth_sheep) に E084 カードへ収容する選択肢がなく、カードの1頭収容を使えない",
 }, async t => {
   const ctx = await start(t, {
     players: 2,
@@ -54,32 +55,84 @@ test("E084: one sheep can breed and the newborn can be placed on the card", {
   assert.equal(view.standings.scores[0].categories.cards, 1, "printed 1 point");
   assert.equal(owner(view).sheep_breeding_requirement, 1, "one sheep is enough to breed");
 
-  for (let step = 0; step < 120 && !view.harvest; step++) {
-    if (view.decision) throw new Error(`unexpected decision ${view.decision.type}`);
-    const action = idle(view);
-    assert.ok(action, `a filler action exists at round ${view.public.round}`);
-    view = await api("/api/play", {space: action[0], detail: "None"});
+  async function reachBreeding(v){
+    for(let step=0;step<120&&!v.harvest;step++){
+      assert.equal(v.decision,null);
+      assert.equal(v.public.finished,false);
+      const space=["day_laborer","fishing","forest","clay_pit","grain_seeds","reed_bank","resource_market",
+        "western_quarry","eastern_quarry"].find(x=>v.legal.includes(x));
+      assert.ok(space,"legal non-animal pacing action");
+      v=await api("/api/play",{space,detail:"None"});
+    }
+    assert.equal(v.harvest?.phase,"feeding");
+    const next=await api("/api/harvest",{feeding:FEED});
+    assert.equal(next.harvest?.phase,"breeding");
+    return next;
   }
-  let current = view;
-  while (current.harvest && current.harvest.phase !== "breeding") {
-    current = await api("/api/harvest", {feeding: FEED});
+  async function openBreeding(){
+    await ctx.reload();
+    await page.waitForFunction(()=>state?.harvest?.phase==="breeding"&&!busy);
+    await page.getByRole("button",{name:"収穫の詳細を指定",exact:true}).click();
+    return page.locator("#birth_sheep");
   }
-  assert.equal(current.harvest?.phase, "breeding", "the breeding phase is reached");
-  const hint = current.breeding_hints?.eligible?.find(entry => entry.species === "sheep");
-  assert.ok(hint, "the single sheep is eligible to breed");
-  assert.ok(hint.destinations.some(entry => entry.destination?.Card === "E084"),
-    "the engine offers the E084 card as a destination");
+  async function stateView(){
+    const response=await page.request.get(url("/api/state"));
+    assert.ok(response.ok(),await response.text());return response.json();
+  }
+  async function commitBirth(selector,destination){
+    await page.locator("#birth_sheep").selectOption(selector);
+    const [request,result]=await Promise.all([
+      page.waitForRequest(r=>new URL(r.url()).pathname==="/api/harvest"&&r.method()==="POST"),
+      ctx.uiPost("/api/harvest",()=>page.locator("#confirm").click()),
+    ]);
+    assert.equal(result.ok,true,result.text);
+    assert.deepEqual(request.postDataJSON().breeding.births,[{species:"sheep",destination}]);
+    return result.view;
+  }
+  async function replay(v){
+    const saved=(await api("/api/save",{})).save_text;
+    const loaded=await loadSaveText(ctx,saved);
+    assert.deepEqual(loaded.public,v.public);
+    assert.equal((await api("/api/save",{})).save_text,saved,"identical canonical re-save");
+  }
 
-  await ctx.reload();
-  await page.waitForFunction(() => state?.harvest?.phase === "breeding" && !busy);
-  await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
-  const options = await page.locator("#birth_sheep option").allTextContents();
-  assert.ok(options.some(text => text.includes("ドリーの母")),
-    `the breeding form offers the E084 card destination (options: ${options.join(", ")})`);
-  const finished = await finishHarvest(api, current);
-  await saveReload(ctx, loaded => {
-    assert.ok(loaded.public.players[0].played_cards.includes("E084"));
-  });
-  void finished;
+  let current=await reachBreeding(view);
+  const before=current.harvest.preview.players[0];
+  assert.equal(animalCount(before,"sheep"),1,"exactly one sheep before real breeding");
+  assert.deepEqual(holding(before).animals,[]);
+  const hint=current.breeding_hints.eligible.find(entry=>entry.species==="sheep");
+  assert.ok(hint,"one sheep qualifies");
+  assert.ok(hint.destinations.some(entry=>entry.destination?.Card==="E084"&&entry.free_space===1));
+  const field=await openBreeding();
+  assert.equal(await field.locator('option[value="Card:E084"]').count(),1);
+  assert.match(await field.locator('option[value="Card:E084"]').textContent(),/ドリーの母|E084/);
+  let finished=await commitBirth("Card:E084",{Card:"E084"});
+  assert.equal(finished.public.round,current.public.round+1);
+  assert.equal(animalCount(owner(finished),"sheep"),2);
+  assert.deepEqual(holding(owner(finished)).animals,["sheep"],"newborn is actually kept on E084");
+  await replay(finished);
+
+  // The next harvest has two sheep, but the card's capacity is already full.
+  // The actual hint and rendered choice must both omit it, and an injected
+  // full-card birth must be rejected without changing the staged state.
+  current=await reachBreeding(finished);
+  assert.equal(animalCount(current.harvest.preview.players[0],"sheep"),2);
+  assert.deepEqual(holding(current.harvest.preview.players[0]).animals,["sheep"]);
+  assert.ok(!current.breeding_hints.eligible.find(e=>e.species==="sheep")
+    .destinations.some(d=>d.destination?.Card==="E084"));
+  const full=await openBreeding();
+  assert.equal(await full.locator('option[value="Card:E084"]').count(),0);
+  const old=await stateView();
+  const invalid=await page.request.post(url("/api/harvest"),{data:{
+    breeding:{births:[{species:"sheep",destination:{Card:"E084"}}],before_birth:null},
+  }});
+  assert.equal(invalid.ok(),false);
+  assert.match(await invalid.text(),/cannot place newborn on card E084|card.*capacity|カード.*収容/i);
+  assert.deepEqual(await stateView(),old,"full card rejection is atomic");
+  finished=await commitBirth("Discard","Discard");
+  assert.equal(finished.public.round,current.public.round+1);
+  assert.equal(animalCount(owner(finished),"sheep"),2);
+  assert.deepEqual(holding(owner(finished)).animals,["sheep"]);
+  await replay(finished);
   assert.deepEqual(errors, []);
 });

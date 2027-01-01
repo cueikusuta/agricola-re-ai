@@ -47,7 +47,7 @@
    - **現在 HEAD ガード**: `repos/{repo}/git/ref/heads/main` の SHA が `github.sha` と違えば skip（追い越された push を起動しない）。
    - **バケット確認**: UTC 4 時間バケット `refs/tags/ci-main-batch/<YYYY-MM-DD>T<00|04|08|12|16|20>` が既に存在すれば skip。無ければ `main_verify_due=true` にする。
    - `changes` の既存 outputs（`rust` / `runtime`）に `main_verify_due` を AND で足し、`lint`・`cargo test (unit)`・`CI required` が従来どおり実行される。
-3. バケットタグの記録は `CI required` 成功後の `record-main-batch` ジョブが `contents: write` で行う（`nightly-gates-fallback.yml` の UTC tag claim と同じ方式）。キャンセル・失敗した run はタグを記録しないため、同じバケットの次の push が再試行する。
+3. バケットタグの記録は `CI required`（`gate`）ジョブの最後のステップが、検証成功後に `contents: write` で行う。キャンセル・失敗した run はタグを記録しないため、同じバケットの次の push が再試行する。
 4. 手動の即時検証は従来どおり `gh workflow run ci.yml --ref main`（`workflow_dispatch`）。
 
 ### 代替案との比較
@@ -101,7 +101,7 @@
 ## 5. 実装内容（2026-12-31）
 
 - `.github/workflows/ci.yml`: main push の `changes` に `Main push batch gate`（HEAD ガード + UTC 4 時間バケットタグの確認）を追加した。`format-check` / `lint` / `test-unit` の実行条件に `main_verify_due` を AND で追加。`workflow_dispatch` と PR / `merge_group` 経路は対象外。`CI required` はバッチ skip を `validation_scope=main-batch-skipped` として受け入れる（全ジョブ skipped のときだけ成功）。
-- タグは `gate`（`CI required`）成功後に `record-main-batch` ジョブが `contents: write` で記録する。初回実装ではゲート時点で claim していたが、検証中に次の push でキャンセルされた run がバケットを消費して検証が失われる挙動を main push で確認したため、成功後に記録する方式へ変更した。キャンセル・失敗した run は同じバケットの次の push が再試行する。
+- タグは `gate`（`CI required`）ジョブの最後のステップが検証成功後に `contents: write` で記録する（`gate` ジョブだけに `contents: write` を付与）。初回実装ではゲート時点で claim していたが、検証中に次の push でキャンセルされた run がバケットを消費して検証が失われる挙動を main push で確認したため、成功後に記録する方式へ変更した。別ジョブ `record-main-batch` では job-level `if` が常に skip されたため、`gate` 内のステップに移した。キャンセル・失敗した run は同じバケットの次の push が再試行する。
 - `scripts/ci_main_batch_gate.py`: ゲート処理（`--record` でタグ記録）。追い越された push は lookup せず skip、検証済みバケットは skip、API 失敗時は fail-open で検証を実行する。
 - `tests/test_ci_main_batch_gate.py` / `tests/test_ci_lightweight_main.py`: バケット境界・追い越し・検証済みバケット・成功後のタグ記録・fail-open・workflow の契約と、`main-batch-skipped` の gate 判定をテストする。
 - `docs/ci-performance.md`: 仕様表と main push のセクションを更新。

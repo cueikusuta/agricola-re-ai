@@ -19,11 +19,13 @@ const ready = (v, space) => v.public.active_player === 0 && v.public.workers_pla
 const fieldCrop = (p, cell) => p.farm[cell].tile.Field?.crop;
 const countGrain = p => p.farm.filter(c => c.tile.Field?.crop === "grain" && c.tile.Field.remaining > 0).length;
 
-for (const positive of [true, false]) {
-  test("D061: real Web " + (positive ? "three grain fields grants two food" : "two grain and one vegetable field grants zero") +
+for (const [positive, cardField] of [[true, false], [false, false], [true, true], [false, true]]) {
+  test("D061: real Web " + (cardField
+    ? (positive ? "two farm grain fields and a planted D025 field grant two food" : "two farm grain fields and an empty D025 field grant zero")
+    : (positive ? "three grain fields grants two food" : "two grain and one vegetable field grants zero")) +
     " before feeding, ordinary harvest and replay", {timeout: 360000}, async t => {
-    // Only supply setup; all three fields are plowed and sown via actual UI.
-    const ctx = await start(t, {players: 2, cardIds: [CARD, setup],
+    // Only supply setup; every farm field and the optional card slot use actual UI.
+    const ctx = await start(t, {players: 2, cardIds: [CARD, setup, ...(cardField ? ["D025"] : [])],
       definitions: {[setup]: setupOccupation(setup, {food: 30, grain: 3, vegetable: 1})}});
     let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
     view = await playOccupation(ctx, setup);
@@ -35,8 +37,21 @@ for (const positive of [true, false]) {
     assert.equal(owner(view).supply.food, beforePlay.food + meetingFood, "no immediate card food");
     assert.equal(countGrain(owner(view)), 0);
 
+    // D025 is the production deal projection; only its existing standard
+    // field role is used here. Its other roles and pool/eligibility rulings
+    // are independent and deliberately not changed.
+    if (cardField) {
+      view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place") && v.hand.includes("D025"), quiet);
+      view = await playMinor(ctx, "D025");
+      assert.ok(owner(view).played_cards.includes("D025"));
+      assert.equal(owner(view).card_fields.length, 1);
+      assert.equal(owner(view).card_fields[0].spec.card_id, "D025");
+      assert.equal(owner(view).card_fields[0].spec.counts_as_fields, 1);
+      assert.deepEqual(owner(view).card_fields[0].slots, [null]);
+    }
+    const fieldCount = cardField ? 2 : 3;
     const cells = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < fieldCount; i++) {
       view = await driveUntil(ctx.api, view, v => ready(v, "farmland") &&
         (v.detail_hints?.farmland?.plow_cells ?? []).length > 0, quiet);
       const cell = view.detail_hints.farmland.plow_cells[0];
@@ -50,39 +65,67 @@ for (const positive of [true, false]) {
       assert.ok(owner(view).farm[cell].tile.Field);
       cells.push(cell);
     }
-    assert.equal(cells.length, 3);
+    assert.equal(cells.length, fieldCount);
     view = await driveUntil(ctx.api, view, v => ready(v, "grain_utilization"), quiet);
     const grainBefore = owner(view).supply.grain;
     const vegBefore = owner(view).supply.vegetable;
     await ctx.reload();
     await ctx.openSpace("grain_utilization");
-    await ctx.page.locator("#plants").fill(cells.map((cell, i) => cell + ":" +
-      (!positive && i === 2 ? "野菜" : "小麦")).join(","));
+    const cardCell = cardField
+      ? view.detail_hints.grain_utilization.sow_d025_fields?.[0]
+      : null;
+    if (cardField) {
+      assert.ok(Number.isInteger(cardCell) && cardCell >= 15, "the legal sow hint includes the real D025 card slot");
+      assert.match(await ctx.page.locator("#detailHint").textContent(),
+        new RegExp("魔女の踊り場（小麦/野菜）: " + cardCell), "the real editor labels the card slot as crop, not wood");
+    }
+    const plants = cells.map((cell, i) => cell + ":" +
+      (!cardField && !positive && i === 2 ? "野菜" : "小麦"));
+    if (cardField && positive) plants.push(cardCell + ":小麦");
+    await ctx.page.locator("#plants").fill(plants.join(","));
     const sown = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
     assert.equal(sown.ok, true, sown.text);
     view = sown.view;
-    assert.equal(countGrain(owner(view)), positive ? 3 : 2);
-    assert.equal(fieldCrop(owner(view), cells[2]), positive ? "grain" : "vegetable");
+    const farmGrain = !cardField && positive ? 3 : 2;
+    assert.equal(countGrain(owner(view)), farmGrain);
+    if (!cardField) assert.equal(fieldCrop(owner(view), cells[2]), positive ? "grain" : "vegetable");
+    if (cardField) {
+      assert.deepEqual(owner(view).card_fields[0].slots,
+        positive ? [{crop: "grain", remaining: 3}] : [null], "actual card-field sow or deliberate empty control");
+    }
     assert.equal(owner(view).supply.grain, grainBefore - (positive ? 3 : 2));
-    assert.equal(owner(view).supply.vegetable, vegBefore - (positive ? 0 : 1));
+    assert.equal(owner(view).supply.vegetable, vegBefore - (!cardField && !positive ? 1 : 0));
 
     // Next harvest from ordinary non-food actions; preview shows the actual
     // pre-feeding food gain, not a later guessed public delta.
+    let finalStepBefore = null;
+    let finalStepOffset = null;
     for (let i = 0; i < 120 && !view.harvest; i++) {
       assert.equal(view.decision, null);
       assert.equal(view.public.finished, false);
       const action = quiet(view);
       assert.ok(action);
+      finalStepBefore = view.public;
+      finalStepOffset = JSON.parse((await ctx.api("/api/save", {})).save_text).game.log.events.length;
       view = await ctx.api("/api/play", {space: action[0], detail: action[1]});
     }
     assert.equal(view.harvest?.phase, "feeding");
-    assert.equal(countGrain(owner(view)), positive ? 3 : 2);
+    assert.ok(finalStepBefore && Number.isInteger(finalStepOffset));
+    assert.equal(countGrain(owner(view)), farmGrain);
+    if (cardField) assert.deepEqual(owner(view).card_fields[0].slots,
+      positive ? [{crop: "grain", remaining: 3}] : [null]);
     const preview = view.harvest.preview.players[0];
+    if (cardField) assert.deepEqual(preview.card_fields[0].slots,
+      positive ? [{crop: "grain", remaining: 2}] : [null], "field harvest removes exactly one card-field grain");
     const expected = positive ? 2 : 0;
     assert.equal(preview.supply.food - owner(view).supply.food, expected,
       "D061 counts standing grain fields at start of harvest, not vegetables");
-    assert.equal(view.harvest.preview.players[1].supply.food - view.public.players[1].supply.food, 0,
-      "the other seat does not get D061 food");
+    // A last CPU placement can be included only in the harvest preview.
+    // Independently account for the board reward from the recorded Work
+    // below, rather than interpreting every CPU food increase as D061.
+    const cpuBefore = finalStepBefore.players[1].supply.food;
+    const cpuPreview = view.harvest.preview.players[1].supply.food;
+    assert.ok(!view.harvest.preview.players[1].played_cards.includes(CARD));
     const owed = preview.family * 2;
     assert.ok(preview.supply.food >= owed);
     await openHarvestEditor(ctx.page);
@@ -94,6 +137,30 @@ for (const positive of [true, false]) {
       "received food is available for this same harvest's feeding");
     const raw = JSON.parse((await ctx.api("/api/save", {})).save_text);
     assert.ok(raw.game.log.integrity_hash);
+    const works = raw.game.log.events.slice(finalStepOffset)
+      .filter(event => event.kind === "work");
+    const remaining = finalStepBefore.work_quota.reduce((a, b) => a+b, 0)
+      - finalStepBefore.workers_placed.reduce((a, b) => a+b, 0);
+    assert.ok(remaining > 0 && works.length >= remaining, "all last-round placements are in the canonical log");
+    const finalWorks = works.slice(0, remaining);
+    let cpuBoardFood = 0;
+    // In this controlled two-player deal the opponent has no playable
+    // card effects. Only the listed ordinary food actions affect its stock.
+    for (const event of finalWorks.filter(event => event.player === 1)) {
+      const space = event.payload.Work.action.space;
+      if (space === "fishing" || space === "meeting_place") {
+        cpuBoardFood += finalStepBefore.accumulations[space] ?? 0;
+      } else if (space === "day_laborer") {
+        cpuBoardFood += 2;
+      } else {
+        assert.ok(["forest", "clay_pit", "reed_bank", "grain_seeds", "western_quarry", "eastern_quarry",
+          "farmland", "grain_utilization", "farm_expansion", "fencing", "major_improvement",
+          "family_growth_with_room", "vegetable_seeds", "house_redevelopment", "farm_redevelopment"].includes(space),
+          "unexpected CPU final action: " + space);
+      }
+    }
+    assert.equal(cpuPreview - cpuBefore, cpuBoardFood,
+      "only independently recorded ordinary board food reaches the other seat; no D061 food");
     await saveReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public));
     const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
     assert.equal(after.game.log.integrity_hash, raw.game.log.integrity_hash);
