@@ -16680,7 +16680,7 @@ impl Session {
                     }
                 }
                 ReturningHomeOp::CopyRoundSpace { .. } => {
-                    if response.is_null() {
+                    let mut choice = if response.is_null() {
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
                     } else {
@@ -16692,7 +16692,11 @@ impl Session {
                             .map_err(|e| e.to_string())?;
                         p["detail"] = serde_json::to_value(detail).map_err(|e| e.to_string())?;
                         p
-                    }
+                    };
+                    // A151 answers before the harvest. Keep the Web user's
+                    // manual feeding/breeding just as for C092's home offer.
+                    choice["manual_harvest"] = json!(true);
+                    choice
                 }
                 ReturningHomeOp::OptionalPayment { .. } => {
                     let accept = response.as_bool().ok_or("支払うか、辞退してください。")?;
