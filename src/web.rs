@@ -1071,6 +1071,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || livestock_double_options(p).is_some()
                             || e130_discounted_pending(p, 0)
                             || p.a159_joiner_offer().is_some()
                             || p.a132_publican_offer().is_some()
@@ -2214,6 +2215,12 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| p.is_d093_return_placed_person_home_offer())
     {
         return game.preview_resume_d093_return(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| livestock_double_options(p).is_some())
+    {
+        return game.preview_resume_livestock_double(choice, space);
     }
     if game
         .pending()
@@ -5309,6 +5316,51 @@ fn before_worker_gain_or_exchange_answer(
     })
 }
 
+// E138 家畜の専門家 (Livestock Expert): the printed effect is a mandatory
+// species choice, and E138 is the only producer of `ChooseAnimalDouble`
+// today. The owner cannot decline, so the offer carries no decline path.
+fn livestock_double_options(pending: &PendingDecision) -> Option<&[(Animal, u32)]> {
+    match &pending.kind {
+        PendingKind::ChooseAnimalDouble {
+            source_card,
+            options,
+        } if source_card == "E138" => Some(options),
+        _ => None,
+    }
+}
+
+fn livestock_double_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    let options = livestock_double_options(pending)?;
+    Some(json!({"type":"e138_animal_double", "decision_id":id,
+        "source_card":"E138", "options":options}))
+}
+
+fn livestock_double_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if pending.player != 0
+        || !input
+            .as_object()
+            .is_some_and(|object| object.len() == 2 && object.contains_key("e138_option"))
+    {
+        return Err("現在の家畜の専門家の選択ではありません。".into());
+    }
+    let index = input["e138_option"]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or("家畜を選んでください。")?;
+    let (animal, _) = livestock_double_options(pending)
+        .and_then(|options| options.get(index))
+        .ok_or("選べない家畜です。")?;
+    Ok(PendingResolution::ChooseAnimalDouble {
+        animal: *animal,
+        animal_plan: None,
+    })
+}
+
 fn a159_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -5428,6 +5480,9 @@ fn c022_first_person_offer(pending: &crate::pending::PendingDecision, id: u64) -
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(view) = livestock_double_view(decision, id) {
+        return Some(view);
+    }
     if let Some(entry) = a096_entry(decision) {
         return Some(a096_view(game, entry, id));
     }
@@ -5944,6 +5999,12 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
+            if game
+                .pending()
+                .is_some_and(|p| livestock_double_options(p).is_some())
+            {
+                return Err("家畜を1種類選んでください。".into());
+            }
             if game.pending().is_some_and(|p| {
                 p.a159_joiner_offer().is_some()
                     || p.c153_pattern_maker_offer().is_some()
@@ -5987,6 +6048,11 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("e138_animal_double") => livestock_double_answer(
+                input,
+                game.pending().ok_or("家畜の専門家の選択がありません。")?,
+                *id,
+            )?,
             Some("a159_joiner_of_the_sea") => a159_answer(
                 input,
                 game.pending().ok_or("海の指物師の選択がありません。")?,
@@ -11049,6 +11115,11 @@ impl Session {
                         "source_card":source_card,"animal":animal,"amount":amount,
                         "options":c147_animal_options(&self.game,pending).unwrap_or_default()})
                 }
+                PendingKind::ChooseAnimalDouble { .. }
+                    if pending.player == 0 && livestock_double_options(pending).is_some() =>
+                {
+                    livestock_double_view(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::BeforeWorkPhaseWorkerPlacement {source_card,options}
                     if pending.player==0 && crate::round_boundary::is_c125_night_placement(pending) =>
                     json!({"type":"c125_night_placement","decision_id":pending.id,"source_card":source_card,"options":options}),
@@ -13347,6 +13418,26 @@ impl Session {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                     return Err("ペーパーナイフの抽選を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| p.player == 0 && livestock_double_options(p).is_some())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("家畜の専門家の選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -16912,6 +17003,11 @@ impl Session {
             }
             PendingKind::MajorOrMinorImprovementAction { .. } => {
                 major_or_minor_improvement_answer(input, pending)?
+            }
+            PendingKind::ChooseAnimalDouble { .. }
+                if livestock_double_options(pending).is_some() =>
+            {
+                livestock_double_answer(input, pending, pending.id)?
             }
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
