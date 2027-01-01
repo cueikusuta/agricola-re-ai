@@ -242,6 +242,9 @@ impl Game {
                                                     after: pos,
                                                     space_applied: resume.space_applied,
                                                     optional_tail_next: resume.optional_tail_next,
+                                                    optional_tail_eligible: resume
+                                                        .optional_tail_eligible
+                                                        .clone(),
                                                 },
                                                 completion: Box::new(completion),
                                             };
@@ -292,6 +295,9 @@ impl Game {
                                                 after: pos,
                                                 space_applied: true,
                                                 optional_tail_next: resume.optional_tail_next,
+                                                optional_tail_eligible: resume
+                                                    .optional_tail_eligible
+                                                    .clone(),
                                             },
                                             completion: Box::new(completion),
                                         };
@@ -345,6 +351,9 @@ impl Game {
                                                 after: pos,
                                                 space_applied: true,
                                                 optional_tail_next: resume.optional_tail_next,
+                                                optional_tail_eligible: resume
+                                                    .optional_tail_eligible
+                                                    .clone(),
                                             },
                                             completion: Box::new(completion),
                                         };
@@ -402,6 +411,7 @@ impl Game {
                                             step,
                                             &completion,
                                             resume.optional_tail_next,
+                                        resume.optional_tail_eligible.clone(),
                                         );
                                     }
                                 }
@@ -460,6 +470,7 @@ impl Game {
                                         step,
                                         &completion,
                                         resume.optional_tail_next,
+                                    resume.optional_tail_eligible.clone(),
                                     );
                                 }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
@@ -504,6 +515,9 @@ impl Game {
                                                 after: pos,
                                                 space_applied: true,
                                                 optional_tail_next: resume.optional_tail_next,
+                                                optional_tail_eligible: resume
+                                                    .optional_tail_eligible
+                                                    .clone(),
                                             },
                                             completion: Box::new(completion),
                                         };
@@ -576,6 +590,7 @@ impl Game {
                                             step,
                                             &completion,
                                             resume.optional_tail_next,
+                                        resume.optional_tail_eligible.clone(),
                                         );
                                     }
                                 }
@@ -601,6 +616,7 @@ impl Game {
                             step,
                             &completion,
                             resume.optional_tail_next,
+                        resume.optional_tail_eligible.clone(),
                         );
                     }
                     if let Some(dec) =
@@ -629,6 +645,7 @@ impl Game {
                             step,
                             &completion,
                             resume.optional_tail_next,
+                        resume.optional_tail_eligible.clone(),
                         );
                     }
                     // E054 密輸品: the same resume path offers the pay-1-
@@ -665,6 +682,7 @@ impl Game {
                                 step,
                                 &completion,
                                 resume.optional_tail_next,
+                            resume.optional_tail_eligible.clone(),
                             );
                         }
                     }
@@ -791,6 +809,7 @@ impl Game {
                                 step,
                                 &completion,
                                 resume.optional_tail_next,
+                            resume.optional_tail_eligible.clone(),
                             );
                         }
                         // Interrupt phase (resume only for an Interrupt-phase pause).
@@ -854,6 +873,7 @@ impl Game {
                                 step,
                                 &completion,
                                 resume.optional_tail_next,
+                            resume.optional_tail_eligible.clone(),
                             );
                         }
                     }
@@ -1058,6 +1078,7 @@ impl Game {
                             step,
                             &completion,
                             resume.optional_tail_next,
+                        resume.optional_tail_eligible.clone(),
                         );
                     }
                     // The After phase's context is dead by now, so its borrow of
@@ -1152,6 +1173,7 @@ impl Game {
                             step,
                             &completion,
                             resume.optional_tail_next,
+                        resume.optional_tail_eligible.clone(),
                         );
                     }
                     // C146 工房の助手: the fresh pass offers the pair claim
@@ -1192,6 +1214,7 @@ impl Game {
                                 step,
                                 &completion,
                                 resume.optional_tail_next,
+                            resume.optional_tail_eligible.clone(),
                             );
                         }
                     }
@@ -1335,6 +1358,7 @@ impl Game {
                             step,
                             &completion,
                             resume.optional_tail_next,
+                        resume.optional_tail_eligible.clone(),
                         );
                     }
                     // A pause in the actor's After phase stopped the original
@@ -1443,6 +1467,7 @@ impl Game {
                             step,
                             &completion,
                             resume.optional_tail_next,
+                        resume.optional_tail_eligible.clone(),
                         );
                     }
                 }
@@ -1483,7 +1508,8 @@ impl Game {
             && next.public.card_uses.contains_key("E095:WorkerPlaced");
         let optional_tail_cursor = crate::pending::OPTIONAL_TAIL_DONE;
         if next.pending.is_none() {
-            if let Some((offer, next_cursor)) = crate::card_events::dispatch_optional_tail_from(
+            if let Some((offer, next_cursor, tail_eligible)) =
+                crate::card_events::dispatch_optional_tail_from(
                 &next.card_set,
                 player,
                 space,
@@ -1496,6 +1522,7 @@ impl Game {
                 &next.public.used,
                 completion.placement.as_ref().map(|p| &p.accumulations),
                 resume.optional_tail_next,
+                resume.optional_tail_eligible.clone(),
                 miller_resumed,
             )? {
                 return self.commit_second_pause(
@@ -1505,6 +1532,7 @@ impl Game {
                     crate::pending::ChainStep::AfterWorker,
                     &completion,
                     next_cursor,
+                tail_eligible,
                 );
             }
         }
@@ -1526,6 +1554,7 @@ impl Game {
                         crate::pending::ChainStep::AfterWorker,
                         &completion,
                         optional_tail_cursor,
+                    resume.optional_tail_eligible.clone(),
                     );
                 }
             }
@@ -1547,6 +1576,7 @@ impl Game {
                     crate::pending::ChainStep::FinishPlacement,
                     &completion,
                     optional_tail_cursor,
+                resume.optional_tail_eligible.clone(),
                 );
             }
             // A092 養父母: a child offer granted by the placement (for example
@@ -1562,6 +1592,7 @@ impl Game {
                     crate::pending::ChainStep::FinishPlacement,
                     &completion,
                     optional_tail_cursor,
+                resume.optional_tail_eligible.clone(),
                 );
             }
             // E053 ボアスピア: the conversion offer rides the same
@@ -1576,6 +1607,7 @@ impl Game {
                     crate::pending::ChainStep::FinishPlacement,
                     &completion,
                     optional_tail_cursor,
+                resume.optional_tail_eligible.clone(),
                 );
             }
             // E103 Wolf: the top-good take rides the same FinishPlacement
@@ -1595,6 +1627,7 @@ impl Game {
                     crate::pending::ChainStep::FinishPlacement,
                     &completion,
                     optional_tail_cursor,
+                resume.optional_tail_eligible.clone(),
                 );
             }
         }
@@ -1616,6 +1649,7 @@ impl Game {
                         crate::pending::ChainStep::FinishPlacement,
                         &completion,
                         optional_tail_cursor,
+                    resume.optional_tail_eligible.clone(),
                     );
                 }
             }
@@ -1650,6 +1684,7 @@ impl Game {
                     crate::pending::ChainStep::FinishPlacement,
                     &completion,
                     optional_tail_cursor,
+                resume.optional_tail_eligible.clone(),
                 );
             }
         }
@@ -1681,6 +1716,7 @@ impl Game {
                     crate::pending::ChainStep::FinishPlacement,
                     &completion,
                     optional_tail_cursor,
+                resume.optional_tail_eligible.clone(),
                 );
             }
         }
@@ -1796,6 +1832,7 @@ impl Game {
         step: crate::pending::ChainStep,
         completion: &crate::pending::WorkCompletion,
         optional_tail_next: u8,
+        optional_tail_eligible: Option<crate::pending::OptionalTailEligibility>,
     ) -> Result<Transition, String> {
         let after_pos = p
             .context
@@ -1842,6 +1879,7 @@ impl Game {
             after: after_pos,
             space_applied: true,
             optional_tail_next,
+            optional_tail_eligible,
         };
         let continuation = crate::pending::Continuation::PostWork {
             player,

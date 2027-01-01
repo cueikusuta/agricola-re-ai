@@ -108,6 +108,30 @@ pub struct PostWorkResume {
     /// no cursor and may re-scan from the start on its next resume.
     #[serde(default)]
     pub optional_tail_next: u8,
+    /// `(seat, card_id)` pairs held in played areas when this placement's
+    /// optional tail was first reached. Scans after a resume only open
+    /// offers for these pairs: a card that ENTERS a played area during this
+    /// same placement (e.g. played for free by an accepted C152 interrupt)
+    /// must not retroactively trigger on the placement that was already in
+    /// progress; it fires from the next placement on. `None` (the serde
+    /// default for older saves) means no snapshot has been captured yet;
+    /// the runner captures one lazily at its first scan. Current-state
+    /// legality (resources, hands, targets) is still re-evaluated per scan.
+    #[serde(default)]
+    pub optional_tail_eligible: Option<OptionalTailEligibility>,
+}
+
+/// Trigger-time eligibility snapshot for the optional tail (see
+/// `PostWorkResume::optional_tail_eligible`).
+pub type OptionalTailEligibility = Vec<(usize, String)>;
+
+/// Read `optional_tail_eligible` stamped into a decision context by
+/// `stamp_optional_tail`, if present.
+pub(crate) fn optional_tail_eligibility_from_context(
+    context: &serde_json::Value,
+) -> Option<OptionalTailEligibility> {
+    let value = context.get("optional_tail_eligible")?;
+    serde_json::from_value(value.clone()).ok()
 }
 
 /// Index one past the last scan of the canonical after-worker optional-tail
@@ -1595,6 +1619,23 @@ impl PendingDecision {
             return None;
         };
         if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// A156 買い付け人 (Buyer): `Some((source_card, offer))` when this
+    /// decision is the owner's buy offer for another player's Reed Bank /
+    /// Quarry / Sheep Market / Pig Market use.
+    pub(crate) fn a156_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A156" && payload["type"] == "a156_buyer" {
             return Some((source_card, payload));
         }
         None

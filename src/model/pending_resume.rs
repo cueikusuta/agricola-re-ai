@@ -137,6 +137,7 @@ impl Game {
                         after: position,
                         space_applied: false,
                         optional_tail_next: 0,
+                        optional_tail_eligible: None,
                     },
                     completion: completion.clone(),
                 },
@@ -852,6 +853,25 @@ impl Game {
                     if completion.action.space == space)
         }) {
             return Err("expected an A159 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Resolve the actual A156 owner answer on a disposable final-work projection.
+    pub(crate) fn preview_resume_a156_buyer(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a156_buyer_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A156 worker continuation".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -3662,6 +3682,7 @@ impl Game {
                     after: after_pos,
                     space_applied: parent_resume.space_applied,
                     optional_tail_next: parent_resume.optional_tail_next,
+                    optional_tail_eligible: parent_resume.optional_tail_eligible.clone(),
                 },
                 completion: completion.clone(),
             };

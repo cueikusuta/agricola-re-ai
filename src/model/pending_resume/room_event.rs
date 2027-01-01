@@ -834,6 +834,9 @@ impl Game {
                                     .get("optional_tail_next")
                                     .and_then(|v| v.as_u64())
                                     .unwrap_or(0) as u8,
+                                optional_tail_eligible: crate::pending::optional_tail_eligibility_from_context(
+                                    &child.context,
+                                ),
                             },
                             completion: Box::new(completion),
                         };

@@ -9279,3 +9279,77 @@ fn optional_tail_actor_after_pause_then_a159_a154() {
     );
     assert_eq!(game.public.workers_placed[0], 1);
 }
+
+#[test]
+fn optional_tail_c152_newly_played_a154_does_not_retrofire_same_placement() {
+    use crate::pending::{PendingResolution, Transition};
+
+    // The C152 owner starts with A154 in hand (not played). Accepting C152
+    // plays A154 for free during THIS Traveling Players placement; the
+    // A154 scan later in the same tail must not retroactively fire on the
+    // placement that was already in progress (trigger-time eligibility).
+    let mut game = tail_test_game(&["TAIL_ACTOR_MINOR"], &["C152"], Some("A154"));
+    game.public.players[1].supply.food = 1;
+    game.public.players[1].supply.grain = 1;
+
+    let step = tail_apply(&mut game, Space::TravelingPlayers);
+    assert!(matches!(step, Transition::Paused(_)), "{step:?}");
+    let (source, owner, _after, cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("C152"));
+    assert_eq!((owner, cursor), (1, 3));
+
+    let step = game
+        .resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt {
+            detail: Some(crate::engine::Detail::PlayOccupation {
+                card_id: "A154".to_string(),
+            }),
+        })
+        .expect("C152 accept resolves");
+    assert_eq!(
+        step,
+        Transition::Completed,
+        "A154 played by C152 must not retro-fire on the same placement"
+    );
+    assert!(game.pending.is_none());
+    assert_eq!(
+        game.public.players[1]
+            .played_cards
+            .iter()
+            .filter(|id| id.as_str() == "A154")
+            .count(),
+        1,
+        "C152 played A154 exactly once"
+    );
+    assert_eq!(
+        game.public.players[1].supply.get(Good::Grain),
+        1,
+        "no A154 gift on the placement that produced the card"
+    );
+    assert_eq!(game.public.players[1].bonus_points, 0);
+
+    // The NEXT placement by another player does fire A154 normally.
+    assert_eq!(game.public.active_player, 1);
+    let step = tail_apply(&mut game, Space::DayLaborer);
+    assert_eq!(step, Transition::Completed, "seat 1 filler: {step:?}");
+    let step = tail_apply(&mut game, Space::Fishing);
+    assert!(
+        matches!(step, Transition::Paused(_)),
+        "A154 must fire on the next real Fishing use, got {step:?}"
+    );
+    let (source, owner, _after, cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("A154"));
+    assert_eq!((owner, cursor), (1, 9));
+
+    let step = game
+        .resolve_pending_and_resume(tail_accept(true))
+        .expect("A154 resolves");
+    assert_eq!(step, Transition::Completed);
+    assert_eq!(game.public.players[1].supply.get(Good::Grain), 0);
+    assert_eq!(
+        game.public.players[2].supply.get(Good::Grain),
+        1,
+        "the acting player receives the gift on the next use"
+    );
+    assert_eq!(game.public.players[1].bonus_points, 1);
+    assert_eq!(game.public.workers_placed[2], 1);
+}

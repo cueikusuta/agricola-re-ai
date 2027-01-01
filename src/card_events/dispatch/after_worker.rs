@@ -154,7 +154,27 @@ const TAIL_A154: u8 = 8;
 /// declined). Also repairs offers built without a chain position (C152,
 /// Cord Maker), whose `(0, 0)` default would re-run the actor's Interrupt
 /// phase on resume.
-fn stamp_optional_tail(decision: &mut PendingDecision, actor_played_len: usize, next: u8) {
+fn capture_optional_tail_eligibility(
+    players: &[Player],
+) -> crate::pending::OptionalTailEligibility {
+    players
+        .iter()
+        .enumerate()
+        .flat_map(|(seat, player)| {
+            player
+                .played_cards
+                .iter()
+                .map(move |id| (seat, id.clone()))
+        })
+        .collect()
+}
+
+fn stamp_optional_tail(
+    decision: &mut PendingDecision,
+    actor_played_len: usize,
+    next: u8,
+    eligible: &crate::pending::OptionalTailEligibility,
+) {
     if let Some(ctx) = decision.context.as_object_mut() {
         ctx.insert(
             "card_index".to_string(),
@@ -163,6 +183,10 @@ fn stamp_optional_tail(decision: &mut PendingDecision, actor_played_len: usize, 
         ctx.insert("effect_index".to_string(), serde_json::json!(0));
         ctx.insert("phase".to_string(), serde_json::json!("Interrupt"));
         ctx.insert("optional_tail_next".to_string(), serde_json::json!(next));
+        ctx.insert(
+            "optional_tail_eligible".to_string(),
+            serde_json::json!(eligible),
+        );
     }
 }
 
@@ -1534,6 +1558,12 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         }
     }
 
+    // Freeze trigger-time eligibility for every optional-tail scan below:
+    // cards entering a played area during this placement's interrupts
+    // (e.g. played for free by an accepted C152) must not retroactively
+    // fire on the placement that was already in progress.
+    let tail_eligible = capture_optional_tail_eligibility(players);
+
     // E148: other-player reserved-stable trigger, after the actor's own
     // After/Interrupt phases (skipped while the actor's chain is paused).
     if matches!(interrupt_result, Transition::Completed) {
@@ -1551,6 +1581,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
                 &mut decision,
                 players[player].played_cards.len(),
                 TAIL_E148 + 1,
+                &tail_eligible,
             );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
@@ -1564,6 +1595,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
                 &mut offer,
                 players[player].played_cards.len(),
                 TAIL_CORD_MAKER + 1,
+                &tail_eligible,
             );
             *pending = Some(offer.clone());
             return Ok(Transition::Paused(Box::new(offer)));
@@ -1596,6 +1628,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
                 &mut decision,
                 players[player].played_cards.len(),
                 TAIL_C152 + 1,
+                &tail_eligible,
             );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
@@ -1624,6 +1657,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
                 &mut decision,
                 players[player].played_cards.len(),
                 TAIL_E095 + 1,
+                &tail_eligible,
             );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
@@ -1648,6 +1682,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
                 &mut decision,
                 players[player].played_cards.len(),
                 TAIL_A159 + 1,
+                &tail_eligible,
             );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
@@ -1668,6 +1703,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
                 &mut decision,
                 players[player].played_cards.len(),
                 TAIL_A156 + 1,
+                &tail_eligible,
             );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
@@ -1693,6 +1729,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
                 &mut decision,
                 players[player].played_cards.len(),
                 TAIL_A154 + 1,
+                &tail_eligible,
             );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
@@ -1925,6 +1962,17 @@ fn dispatch_a159_joiner_offer(
 /// FinishPlacement tail. At most one offer opens per call, and the scan
 /// order is finite, so chained resumes always terminate.
 ///
+/// Eligibility is frozen at the trigger: `eligible` is the snapshot of
+/// `(seat, card_id)` played pairs captured when this placement first
+/// reached the tail (or captured here, before the first scan, for saves
+/// paused before the snapshot existed). Each scan runs with ineligible
+/// cards temporarily removed from the played areas, so a card played
+/// during this placement (e.g. by an accepted C152) cannot retroactively
+/// trigger on it, while its other current-state legality (resources,
+/// hands, targets) is still re-evaluated. The played areas are restored
+/// after every scan; mutations the scan itself makes (card-use charges,
+/// the E148 reservation removal) persist.
+///
 /// This does NOT re-run the placement, the any-player pre-scan, the
 /// cross-player passive tail, or the actor's phases: those already ran (or
 /// re-ran from their cursors) in the steps loop of `resume_post_work`, and
@@ -1945,83 +1993,107 @@ pub(crate) fn dispatch_optional_tail_from(
     used_spaces: &std::collections::BTreeSet<Space>,
     previous_accumulations: Option<&BTreeMap<Space, u32>>,
     cursor: u8,
+    eligible: Option<crate::pending::OptionalTailEligibility>,
     miller_resumed: bool,
-) -> Result<Option<(PendingDecision, u8)>, String> {
+) -> Result<
+    Option<(PendingDecision, u8, crate::pending::OptionalTailEligibility)>,
+    String,
+> {
+    let eligible = eligible.unwrap_or_else(|| capture_optional_tail_eligibility(players));
+    let saved_played_cards: Vec<Vec<String>> =
+        players.iter().map(|player| player.played_cards.clone()).collect();
     for idx in cursor..crate::pending::OPTIONAL_TAIL_DONE {
-        let offer = match idx {
-            TAIL_E148 => dispatch_e148_reserved_stable_trigger(
-                card_set,
-                actor,
-                space,
-                players,
-                event_budget,
-                card_uses,
-                card_use_limits,
-            )?,
-            TAIL_CORD_MAKER => cord_maker_offer(card_set, players, space, previous_accumulations),
-            TAIL_C152 => dispatch_c152_puppeteer_interrupt(
-                card_set,
-                actor,
-                space,
-                cards,
-                players,
-                event_budget,
-                card_uses,
-                card_use_limits,
-                round,
-                used_spaces,
-            )?,
-            // A150 slot: dispatch lands with PR #4649's wiring.
-            TAIL_A150 => None,
-            TAIL_E095 => {
-                if miller_resumed {
-                    None
-                } else {
-                    crate::card_events::e095_miller_offer(
-                        card_set,
-                        actor,
-                        space,
-                        players,
-                        event_budget,
-                        card_uses,
-                        card_use_limits,
-                    )?
+        for (seat, player) in players.iter_mut().enumerate() {
+            player
+                .played_cards
+                .retain(|id| eligible.contains(&(seat, id.clone())));
+        }
+        let scan = (|| -> Result<Option<PendingDecision>, String> {
+            Ok(match idx {
+                TAIL_E148 => dispatch_e148_reserved_stable_trigger(
+                    card_set,
+                    actor,
+                    space,
+                    players,
+                    event_budget,
+                    card_uses,
+                    card_use_limits,
+                )?,
+                TAIL_CORD_MAKER => {
+                    cord_maker_offer(card_set, players, space, previous_accumulations)
                 }
-            }
-            TAIL_A159 => dispatch_a159_joiner_offer(
-                card_set,
-                actor,
-                space,
-                players,
-                event_budget,
-                card_uses,
-                card_use_limits,
-            )?,
-            TAIL_A156 => dispatch_a156_buyer_offer(
-                card_set,
-                actor,
-                space,
-                players,
-                event_budget,
-                card_uses,
-                card_use_limits,
-            )?,
-            // A158 slot: dispatch lands with PR #4655's wiring.
-            TAIL_A158 => None,
-            TAIL_A154 => dispatch_a154_paymaster_offer(
-                card_set,
-                actor,
-                space,
-                players,
-                event_budget,
-                card_uses,
-                card_use_limits,
-            )?,
-            _ => None,
-        };
-        if let Some(mut decision) = offer {
-            stamp_optional_tail(&mut decision, players[actor].played_cards.len(), idx + 1);
-            return Ok(Some((decision, idx + 1)));
+                TAIL_C152 => dispatch_c152_puppeteer_interrupt(
+                    card_set,
+                    actor,
+                    space,
+                    cards,
+                    players,
+                    event_budget,
+                    card_uses,
+                    card_use_limits,
+                    round,
+                    used_spaces,
+                )?,
+                // A150 slot: dispatch lands with PR #4649's wiring.
+                TAIL_A150 => None,
+                TAIL_E095 => {
+                    if miller_resumed {
+                        None
+                    } else {
+                        crate::card_events::e095_miller_offer(
+                            card_set,
+                            actor,
+                            space,
+                            players,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?
+                    }
+                }
+                TAIL_A159 => dispatch_a159_joiner_offer(
+                    card_set,
+                    actor,
+                    space,
+                    players,
+                    event_budget,
+                    card_uses,
+                    card_use_limits,
+                )?,
+                TAIL_A156 => dispatch_a156_buyer_offer(
+                    card_set,
+                    actor,
+                    space,
+                    players,
+                    event_budget,
+                    card_uses,
+                    card_use_limits,
+                )?,
+                // A158 slot: dispatch lands with PR #4655's wiring.
+                TAIL_A158 => None,
+                TAIL_A154 => dispatch_a154_paymaster_offer(
+                    card_set,
+                    actor,
+                    space,
+                    players,
+                    event_budget,
+                    card_uses,
+                    card_use_limits,
+                )?,
+                _ => None,
+            })
+        })();
+        for (player, saved) in players.iter_mut().zip(saved_played_cards.iter()) {
+            player.played_cards.clone_from(saved);
+        }
+        if let Some(mut decision) = scan? {
+            stamp_optional_tail(
+                &mut decision,
+                players[actor].played_cards.len(),
+                idx + 1,
+                &eligible,
+            );
+            return Ok(Some((decision, idx + 1, eligible)));
         }
     }
     Ok(None)

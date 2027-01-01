@@ -36,6 +36,7 @@ use crate::engine::{Action, Detail};
                 after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
                 space_applied: false,
                 optional_tail_next: 0,
+                optional_tail_eligible: None,
             };
             game.pending = Some(crate::pending::PendingDecision {
                 id: 1,
@@ -160,6 +161,7 @@ use crate::engine::{Action, Detail};
             after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
             space_applied: false,
             optional_tail_next: 0,
+            optional_tail_eligible: None,
         };
         game.pending = Some(crate::pending::PendingDecision {
             id: 1,
@@ -906,6 +908,7 @@ fn p1_2_atomicity_extended_error_paths() {
             after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
             space_applied: false,
             optional_tail_next: 0,
+            optional_tail_eligible: None,
         };
         game.pending = Some(crate::pending::PendingDecision {
             id: 1,
@@ -1032,6 +1035,7 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
         after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
         space_applied: false,
         optional_tail_next: 0,
+        optional_tail_eligible: None,
     };
     game.pending = Some(crate::pending::PendingDecision {
         id: 1,
