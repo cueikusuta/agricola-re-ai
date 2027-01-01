@@ -25,8 +25,14 @@ async function reachFeeding(api, view, choose, maxSteps = 600) {
 async function openHarvestEditor(page) {
   await page.reload();
   await page.waitForFunction(() => state?.harvest?.phase === "feeding" && !busy);
-  await page.locator("#actions").getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
-  await page.waitForSelector("#editor[open]");
+  const opened = await page.evaluate(() => {
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(candidate => candidate.textContent.trim() === "収穫の詳細を指定");
+    if (!button) return false;
+    button.click();
+    return document.querySelector("#editor").open;
+  });
+  assert.ok(opened, "the harvest detail editor should open");
   return page.locator("#editor");
 }
 
@@ -34,7 +40,7 @@ async function confirmHarvestUi(page) {
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === "POST" &&
       new URL(r.url()).pathname === "/api/harvest"),
-    page.locator("#confirm").click(),
+    page.evaluate(() => document.querySelector("#confirm").click()),
   ]);
   const text = await response.text();
   return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};

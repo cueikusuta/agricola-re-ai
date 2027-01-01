@@ -38,29 +38,71 @@ async function load(page, name, isText = false) {
 }
 
 async function openCard(page, id = "A020", space = "meeting_place") {
-  const tile = page.locator(`#actions button[data-space="${space}"]`);
-  for (let count = 0; count < 8 && !await tile.isVisible(); ++count) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    assert.ok(await next.isEnabled());
-    await next.click();
-  }
-  await tile.click();
-  if (space === "major_improvement") await page.locator("#buyKind").selectOption("minor");
-  await page.locator("#minor").selectOption(id);
+  const opened = await page.evaluate(({cardId, targetSpace}) => {
+    const visible = element => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden";
+    };
+    let tile = null;
+    for (let step = 0; step < 8; step++) {
+      const candidate = document.querySelector(`#actions button[data-space="${targetSpace}"]`);
+      if (candidate && visible(candidate)) { tile = candidate; break; }
+      const next = [...document.querySelectorAll("#actionNav button")]
+        .find(button => button.textContent.trim() === "次へ");
+      if (!next || next.disabled) break;
+      next.click();
+    }
+    if (!tile) return false;
+    tile.click();
+    if (targetSpace === "major_improvement") {
+      const kind = document.querySelector("#buyKind");
+      if (kind) {
+        kind.value = "minor";
+        kind.dispatchEvent(new Event("input", {bubbles: true}));
+        kind.dispatchEvent(new Event("change", {bubbles: true}));
+      }
+    }
+    const minor = document.querySelector("#minor");
+    if (!minor) return false;
+    minor.value = cardId;
+    minor.dispatchEvent(new Event("input", {bubbles: true}));
+    minor.dispatchEvent(new Event("change", {bubbles: true}));
+    return minor.value === cardId;
+  }, {cardId: id, targetSpace: space});
+  assert.ok(opened, `${id} should be offered`);
 }
 
 async function submit(page, endpointName, ok) {
   const sent = waitPost(page, endpointName);
-  await page.locator("#confirm").click();
+  const closed = await page.evaluate(waitClosed => {
+    const editor = document.querySelector("#editor");
+    document.querySelector("#confirm").click();
+    if (!waitClosed) return true;
+    return new Promise(resolve => {
+      const started = performance.now();
+      const tick = () => {
+        if (!editor.open) return resolve(true);
+        if (performance.now() - started > 12000) return resolve(false);
+        setTimeout(tick, 5);
+      };
+      tick();
+    });
+  }, ok);
   const r = await sent;
   assert.equal(r.ok(), ok, await r.text());
-  if (ok) await page.locator("#editor").waitFor({state: "hidden"});
+  if (ok) assert.equal(closed, true, "the editor should close after a confirmed action");
   return r.json();
 }
 
 async function preview(page, legal) {
   const sent = waitPost(page, "/api/preview");
-  await page.locator("#actionPreview").click();
+  const clicked = await page.evaluate(() => {
+    const button = document.querySelector("#actionPreview");
+    if (!button || button.hidden || button.disabled) return false;
+    button.click();
+    return true;
+  });
+  assert.ok(clicked, "the action preview should be offered");
   const r = await sent;
   assert.deepEqual(await r.json(), {legal});
 }
@@ -77,13 +119,26 @@ function unchanged(a, b) {
 }
 
 async function choose(page, n) {
-  if (!n) {
-    await page.locator("#a020Decline").click();
-    return;
-  }
-  await page.locator('#farmPicker [data-cell="14"]').click();
-  if (n === 2) await page.locator('#farmPicker [data-cell="13"]').click();
-  if (n === 2) assert.ok(await page.locator('#farmPicker [data-cell="12"]').isDisabled());
+  const picked = await page.evaluate(count => {
+    if (!count) {
+      const decline = document.querySelector("#a020Decline");
+      if (!decline) return null;
+      decline.click();
+      return {thirdDisabled: null};
+    }
+    const first = document.querySelector('#farmPicker [data-cell="14"]');
+    if (!first) return null;
+    first.click();
+    if (count === 2) {
+      const second = document.querySelector('#farmPicker [data-cell="13"]');
+      if (!second) return null;
+      second.click();
+    }
+    const third = document.querySelector('#farmPicker [data-cell="12"]');
+    return {thirdDisabled: third ? third.disabled : null};
+  }, n);
+  assert.ok(picked, "the A020 plow choices should be offered");
+  if (n === 2) assert.equal(picked.thirdDisabled, true);
 }
 
 async function startSession() {

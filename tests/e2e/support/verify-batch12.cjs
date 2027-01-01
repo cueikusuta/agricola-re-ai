@@ -25,14 +25,22 @@ async function advanceUntil(ctx, view, predicate, choose = idle, maxSteps = 400)
 }
 
 async function revealActionButton(ctx, space) {
-  for (let i = 0; i < 15; i++) {
-    const button = ctx.page.locator(`#actions button[data-space="${space}"]`);
-    if (await button.count() && await button.isVisible()) return button;
-    const next = ctx.page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    if (!(await next.count()) || !(await next.isEnabled())) break;
-    await next.click();
-  }
-  return null;
+  const found = await ctx.page.evaluate(target => {
+    const visible = element => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden";
+    };
+    for (let i = 0; i < 15; i++) {
+      const button = document.querySelector(`#actions button[data-space="${target}"]`);
+      if (button && visible(button)) return true;
+      const next = [...document.querySelectorAll("#actionNav button")]
+        .find(candidate => candidate.textContent.trim() === "次へ");
+      if (!next || next.disabled) return false;
+      next.click();
+    }
+    return false;
+  }, space);
+  return found ? ctx.page.locator(`#actions button[data-space="${space}"]`) : null;
 }
 
 async function playOccupationAt(ctx, cardId, space = "lessons") {

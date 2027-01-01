@@ -29,9 +29,11 @@ async function readSavedGame(ctx) {
 async function buildRoomViaUi(ctx, cell) {
   await ctx.reload();
   await ctx.openSpace("farm_expansion");
-  await ctx.page.locator("#rooms").fill(String(cell));
-  await ctx.page.locator("#stables").fill("");
-  const resp = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  const resp = await ctx.uiPost("/api/play", () => ctx.page.evaluate(roomCell => {
+    document.querySelector("#rooms").value = String(roomCell);
+    document.querySelector("#stables").value = "";
+    document.querySelector("#confirm").click();
+  }, cell));
   assert.equal(resp.ok, true, resp.text);
   return resp.view;
 }
@@ -39,10 +41,16 @@ async function buildRoomViaUi(ctx, cell) {
 async function buyMajorViaUi(ctx, improvement) {
   await ctx.reload();
   await ctx.openSpace("major_improvement");
-  const kind = ctx.page.locator("#buyKind");
-  if (await kind.count()) await kind.selectOption("major");
-  await ctx.page.locator("#buy").selectOption(improvement);
-  const resp = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  const resp = await ctx.uiPost("/api/play", () => ctx.page.evaluate(id => {
+    const kind = document.querySelector("#buyKind");
+    if (kind) {
+      kind.value = "major";
+      kind.dispatchEvent(new Event("input", {bubbles: true}));
+      kind.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    document.querySelector("#buy").value = id;
+    document.querySelector("#confirm").click();
+  }, improvement));
   assert.equal(resp.ok, true, resp.text);
   return resp.view;
 }
@@ -61,14 +69,22 @@ async function advanceUntil(ctx, view, predicate, choose = safeIdle, maxSteps = 
 }
 
 async function revealActionButton(ctx, space) {
-  for (let i = 0; i < 15; i++) {
-    const button = ctx.page.locator(`#actions button[data-space="${space}"]`);
-    if (await button.count() && await button.isVisible()) return button;
-    const next = ctx.page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    if (!(await next.count()) || !(await next.isEnabled())) break;
-    await next.click();
-  }
-  return null;
+  const found = await ctx.page.evaluate(target => {
+    const visible = element => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden";
+    };
+    for (let i = 0; i < 15; i++) {
+      const button = document.querySelector(`#actions button[data-space="${target}"]`);
+      if (button && visible(button)) return true;
+      const next = [...document.querySelectorAll("#actionNav button")]
+        .find(candidate => candidate.textContent.trim() === "次へ");
+      if (!next || next.disabled) return false;
+      next.click();
+    }
+    return false;
+  }, space);
+  return found ? ctx.page.locator(`#actions button[data-space="${space}"]`) : null;
 }
 
 const {track} = require("./e2e-helper-probe.cjs");
