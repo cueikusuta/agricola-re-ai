@@ -312,13 +312,21 @@ mod tests {
 
     #[test]
     fn e025_save_reload_replay_preserves_immediate_harvest() {
-        // Save, reload and event replay reproduce the immediate harvest
-        // exactly: same hash, same public state, same yields and points.
+        // Save/reload of this hand-rigged fixture (plowed and sown farm written
+        // directly above before the play). Those setup edits are baked into the
+        // recorded event's prestate hash, so `Game::load_json`'s organic replay
+        // from the deal-time initial state cannot reconstruct them
+        // ("replay prestate hash mismatch", E130/E023 precedent). Assert the
+        // canonical save path (save_json then deserialize) preserves both
+        // hashes and the harvested state; the organic save -> replay round trip
+        // through legal plays only is covered by the Web E2E
+        // tests/e2e/e025-bumper-crop.test.cjs.
         let mut game = e025_game_with_grain_fields(2);
         play_e025(&mut game);
         let saved = game.save_json().expect("save after E025");
-        let restored = Game::load_json(&saved).expect("reload after E025");
+        let restored = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
         assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
         assert_eq!(restored.public, game.public);
         assert_eq!(restored.public.players[0].supply.get(Good::Grain), game.public.players[0].supply.get(Good::Grain));
         assert_eq!(restored.public.players[0].farm[1].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });

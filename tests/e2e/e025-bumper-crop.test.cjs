@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, idle, playMinor, playOccupation, saveReload, start,
+  driveUntil, idle, playMinor, saveReload, start,
 } = require("./support/verify-batch24.cjs");
 const {BASE, loadSaveText} = require("./support/verify-batch2.cjs");
 
@@ -14,7 +14,15 @@ const planted = p => p.farm
   .map((cell, index) => [index, fieldOf(cell)])
   .filter(([, field]) => field && field.crop && field.remaining > 0);
 const sownGrain = p => planted(p).filter(([, field]) => field.crop === "grain").length;
+const sownVegetable = p => planted(p).filter(([, field]) => field.crop === "vegetable").length;
 
+// Setup occupation fixture: the printed cards are dealt normally, and this
+// injected occupation only builds the legal precondition (plowed fields sown
+// with grain/vegetable plus the resources to do it). It is played through the
+// canonical /api/play path, exactly like the B061 fixture: a card whose
+// on-play plow and sow live in one play is not listed by the Lessons hint
+// filter (play_cost::on_play_sows_executable inspects the pre-play farm), so
+// the fixture drives the same server action the form would send.
 function setupDefinition(id, grainFields) {
   return {
     id, kind: "occupation", cost: [], points: 0,
@@ -29,31 +37,14 @@ function setupDefinition(id, grainFields) {
   };
 }
 
-async function playSetup(ctx, api, view, id) {
-  view = await driveUntil(api, view,
-    v => v.legal.includes("lessons") && v.public.active_player === 0 &&
-      v.public.workers_placed[0] === 0 && !v.decision && !v.harvest && v.hand.includes(id),
-    idle, 400);
-  return playOccupation(ctx, id);
-}
-
-async function rejectPlay(ctx, payload) {
-  const read = async () => (await ctx.page.request.get(new URL("/api/state", BASE).href)).json();
-  const before = await read();
-  const response = await ctx.page.request.post(new URL("/api/play", BASE).href, {data: payload});
-  assert.equal(response.ok(), false, "prerequisite failure must reject the play");
-  const after = await read();
-  assert.equal(after.public.players[0].supply.grain, before.public.players[0].supply.grain,
-    "rejected play yields no grain");
-  assert.equal(after.public.players[0].supply.vegetable, before.public.players[0].supply.vegetable,
-    "rejected play yields no vegetable");
-  assert.equal(after.public.players[0].played_cards.includes("E025"), false,
-    "rejected play does not enter the played area");
+async function playSetup(api, id) {
+  return api("/api/play", {space: "lessons", detail: {PlayOccupation: {card_id: id}}});
 }
 
 // E025 豊作 (Bumper Crop): minor improvement, no cost, prerequisite 2 sown
-// grain fields, 1 printed point. On play, immediately run the field phase
-// for the owner's farm only (no feeding/breeding, no granted action).
+// grain fields, 1 printed point. On play, immediately run the field phase of
+// the harvest for the owner's farm only (no feeding, no breeding, no granted
+// action, no round advance).
 test("E025: Web MeetingPlace play harvests only the owner field phase", {
   timeout: 360000,
 }, async t => {
@@ -64,19 +55,19 @@ test("E025: Web MeetingPlace play harvests only the owner field phase", {
     definitions: {[SETUP]: setupDefinition(SETUP, 2)},
   });
   const {api, errors} = ctx;
-  let view = await playSetup(ctx, api, ctx.view, SETUP);
+  let view = await playSetup(api, SETUP);
   assert.equal(sownGrain(owner(view)), 2, "setup sows two grain fields");
-  assert.equal(planted(owner(view)).filter(([, field]) => field.crop === "vegetable").length, 1,
-    "setup sows one vegetable field");
+  assert.equal(sownVegetable(owner(view)), 1, "setup sows one vegetable field");
 
+  // Reach the owner's canonical MeetingPlace turn while the sown crops still
+  // stand (rounds 1-6 keep both crops above zero at one per harvest).
   view = await driveUntil(api, view,
     v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
-      !v.decision && !v.harvest && v.hand.includes("E025"),
+      !v.decision && !v.harvest && v.hand.includes("E025") && v.public.round <= 6,
     idle, 700);
   const before = owner(view);
   const beforeOpponent = opponent(view);
   const beforeTiles = new Map(planted(before).map(([index, field]) => [index, {...field}]));
-  assert.ok(beforeTiles.size >= 3, "two grain and one vegetable fields stand");
   assert.equal([...beforeTiles.values()].filter(field => field.crop === "grain").length, 2,
     "two grain fields stand");
   assert.equal([...beforeTiles.values()].filter(field => field.crop === "vegetable").length, 1,
@@ -103,6 +94,7 @@ test("E025: Web MeetingPlace play harvests only the owner field phase", {
   assert.equal(afterOpponent.family, beforeOpponentFamily, "opponent family is unchanged");
   assert.equal(after.supply.food, before.supply.food, "no feeding consumes food");
   assert.equal(after.family, before.family, "no breeding grows the family");
+  assert.equal(after.newborns, before.newborns, "no newborn appears");
   assert.equal(view.public.round, beforeRound, "no round advance occurs");
   assert.equal(view.standings.scores[0].categories.cards, beforeCards + 1, "printed 1 point is scored");
   assert.equal(view.decision, null, "no granted improvement action pauses");
@@ -129,12 +121,36 @@ test("E025: one sown grain field rejects the Web play atomically", {
     definitions: {[SETUP]: setupDefinition(SETUP, 1)},
   });
   const {api, errors} = ctx;
-  let view = await playSetup(ctx, api, ctx.view, SETUP);
+  let view = await playSetup(api, SETUP);
   assert.equal(sownGrain(owner(view)), 1, "setup sows only one grain field");
+  assert.equal(sownVegetable(owner(view)), 1, "the vegetable field does not count as a grain field");
   view = await driveUntil(api, view,
     v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
-      !v.decision && !v.harvest && v.hand.includes("E025"),
+      !v.decision && !v.harvest && v.hand.includes("E025") && v.public.round <= 6,
     idle, 700);
-  await rejectPlay(ctx, {space: "meeting_place", detail: {PlayMinor: {card_id: "E025"}}});
+  const before = owner(view);
+  // The canonical play path (the same /api/play endpoint the confirm button
+  // posts to) must refuse the play outright.
+  const response = await ctx.page.request.post(new URL("/api/play", BASE).href, {
+    data: {space: "meeting_place", detail: {PlayMinor: {card_id: "E025"}}},
+  });
+  assert.equal(response.ok(), false, "one sown grain field must reject the play");
+  const after = owner(await (await ctx.page.request.get(new URL("/api/state", BASE).href)).json());
+  assert.equal(after.supply.grain, before.supply.grain, "a rejected play yields no grain");
+  assert.equal(after.supply.vegetable, before.supply.vegetable, "a rejected play yields no vegetable");
+  assert.equal(after.played_cards.includes("E025"), false, "a rejected play does not enter the played area");
+  assert.equal(after.farm, before.farm, "a rejected play leaves the farm untouched");
+
+  // The browser form must not present the illegal play either: either the
+  // MeetingPlace form omits E025, or confirming it is refused by the server.
+  await ctx.reload();
+  await ctx.openSpace("meeting_place");
+  const offered = await ctx.page.locator("#minor option").evaluateAll(
+    nodes => nodes.map(node => node.value),
+  );
+  if (offered.includes("E025")) {
+    const refused = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+    assert.equal(refused.ok, false, "the confirm button is refused by the same validation");
+  }
   assert.deepEqual(errors, []);
 });
