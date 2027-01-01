@@ -1091,6 +1091,31 @@ split3 の integration 2 シャードは同じ `lib (ci-test)` をそれぞれ�
 - 結果: C151 53,461ms → **4,520ms**（フル dispatch run [53125377534](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53125377534)、4 shard すべて success。`::notice::C151 E2E fixture seed=35 grantRound=11 mode=ui-trigger trigger=day_laborer prefixActions=21 probePlays=22 seeds=1` で従来と同一の fixture）。選択 PR run [53124810697](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53124810697) でも 5,771ms。`scripts/e2e-durations.json` の C151 を 51,962 → 4,520 に更新した。
 - フル run の全テスト duration 合計は 1,619.9s（before run 53087711512、780 ファイル）→ 1,359.2s（after run 53125377534、786 ファイル）だが、この間に別 PR の改善・6 本の新規ファイル・ランナー速度差が含まれるため、C151 以外をこの変更に帰属させない。
 
+## 2027-01-01: 共通 E2E ヘルパーの往復削減（バッチ 9）
+
+Full Game（[#4687](https://github.com/cueikusuta/agricola-re-ai/pull/4687)）と同じ「DOM 操作を 1 回の `page.evaluate` にまとめる」を、カードテストが共有する共通ヘルパーへ広げた。対象は `tests/e2e/optional-choice-helpers.cjs`、`tests/e2e/support/card-batch1.cjs`、`tests/e2e/support/web-card-batch.cjs`、`tests/e2e/support/verify.cjs`、`tests/e2e/support/verify-batch2.cjs`。
+
+- `openSpace`（action タイルを開く）: これまでは「ボタン矩形の取得（evaluate）→ `page.mouse.click`」の 2 往復、`card-batch1` ではさらに `#editor` 表示待ちの 3 往復だった。押す DOM ボタンの探索・スクロール・実 DOM クリックを 1 回の `page.evaluate` にまとめ、エディタが開いたかは同じ評価の戻り値で確認する（`openEditor` は `showModal()` で同期的に開くため）。
+- `playOccupation` / `playMinor` 系（`verify.cjs`・`verify-batch2.cjs`・`card-batch1.cjs`・`web-card-batch.cjs`）: `selectOption` と `#confirm` クリックの 2 往復を、select の値を設定して `#confirm.click()` する 1 回の evaluate にまとめた。`editorPayload()` は select の `value` を読むだけで change イベントに依存しない。`#buyKind`（change リスナーあり）は従来どおり `selectOption`。
+- `applyView` / `reload`: `applyView` は `state` と `busy` を evaluate の中で同期的に設定して `render()` するため、直後の `waitForFunction` を削除した。各 `reload` の末尾にあった `waitForFunction` は `page.goto` / `page.reload` の経路だけに残した。
+- アサーション・検証内容・保存/再読込の検証・UI 操作は変えていない。
+
+計測: 共有ヘルパーの呼び出し回数と包含時間を出力する一時プローブ（`::notice::E2E_HELPER_METRICS`）を入れた full `workflow_dispatch` 2 回（before = main `dbbff713b` + probe の run [53130187115](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53130187115)、after = この変更 + probe の run [53130684969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53130684969)。両方とも 4 shard + Full Game success）。値は 16 worker の合計と 1 回あたり。
+
+| ヘルパー（呼び出し数、両 run 同一） | before | after |
+| --- | ---: | ---: |
+| `client.reload`（3,619） | 113.8s / 31.4ms | **74.4s / 20.5ms（−35%）** |
+| `batch2.playOccupation`（1,093） | 151.3s / 138.4ms | **110.3s / 100.9ms（−27%）** |
+| `batch2.playMinor`（356） | 52.6s / 147.8ms | **34.7s / 97.5ms（−34%）** |
+| `verify.playOccupation`（66） | 8.5s / 128.6ms | **6.0s / 91.3ms（−29%）** |
+| `batch1.placeWithUi`（54） | 7.5s / 138.7ms | **5.7s / 104.6ms（−25%）** |
+| `choice.applyView`（283） | 11.5s / 40.7ms | **8.1s / 28.5ms（−30%）** |
+| `client.openSpace`（1,905） | 38.4s / 20.1ms | 40.7s / 21.3ms（+6%） |
+| `client.uiPost`（2,088） | 184.8s / 88.5ms | 164.0s / 78.5ms（−11%） |
+
+- 参考（HTTP 待ちが支配的なヘルパー、after のランナーが遅い）: `client.api`（10,727 回）20.6ms → 25.1ms（+22%）、`batch2.saveReload`（570 回）167.2ms → 180.3ms（+8%）、`choice.openBrowser`（800 回）22.7ms → 36.2ms（+59%）。after の run はネットワーク待ちが 1〜2 割遅いランナーだったため、往復削減の効果は上の差分より大きいとみられる。
+- テストファイル duration 合計は before 1,273.2s → after 1,373.7s（両 run とも 786 ファイル、worker 平均 76.0s → 82.3s）。after のランナー速度差（`b145-brushwood-collector` だけで +25.5s）が支配的で、全ファイル合計からは帰属できない。呼び出し回数が全ヘルパーで完全に一致したことは、操作回数・検証内容が変わっていないことの確認になる。
+
 ## 2027-01-01: main push 検証の unit を split3 の build-once 経路へ
 
 main push の検証（UTC 4 時間バケットに 1 回）は `cargo test (unit 1/1)` 1 ジョブで 5,055 件の unit テストを実行しており、critical path（changes 20 秒 → unit → `CI required` 5 秒）のほぼ全部がこのジョブだった。split3 の unit build-once 経路（`build-unit-archive` → 2 シャード）を main push にも使うようにした。
