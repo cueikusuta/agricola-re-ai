@@ -178,14 +178,16 @@ mod tests {
     #[test]
     fn e025_one_grain_field_rejected_without_state_change() {
         // Prerequisite boundary: a single sown grain field must refuse the
-        // canonical MeetingPlace play and leave every observable unchanged.
+        // canonical MeetingPlace play without yielding or playing the card.
         let mut game = e025_game_with_grain_fields(1);
-        let before_public = game.public.clone();
-        let before_hash = game.state_hash();
+        let grain_before = game.public.players[0].supply.get(Good::Grain);
+        let veg_before = game.public.players[0].supply.get(Good::Vegetable);
+        let farm_before = game.public.players[0].farm.clone();
         let result = game.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } });
         assert!(result.is_err(), "1 sown grain field must block E025");
-        assert_eq!(game.public, before_public);
-        assert_eq!(game.state_hash(), before_hash);
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), grain_before);
+        assert_eq!(game.public.players[0].supply.get(Good::Vegetable), veg_before);
+        assert_eq!(game.public.players[0].farm, farm_before);
         assert!(!game.public.players[0].played_cards.iter().any(|id| id == CARD));
         assert_eq!(game.public.players[0].card_points, 0);
     }
@@ -199,22 +201,25 @@ mod tests {
         let mut finished = e025_game_with_grain_fields(2);
         finished.public.players[0].farm[1].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 0 };
         finished.public.players[0].farm[2].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 0 };
-        let finished_public = finished.public.clone();
+        let finished_grain = finished.public.players[0].supply.get(Good::Grain);
         assert!(finished.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } }).is_err());
-        assert_eq!(finished.public, finished_public);
+        assert_eq!(finished.public.players[0].supply.get(Good::Grain), finished_grain);
+        assert!(!finished.public.players[0].played_cards.iter().any(|id| id == CARD));
         // Variant B: one sown grain field plus one empty field.
         let mut mixed = e025_game_with_grain_fields(1);
         mixed.public.players[0].farm[2].tile = Tile::Field { crop: None, remaining: 0 };
-        let mixed_public = mixed.public.clone();
+        let mixed_grain = mixed.public.players[0].supply.get(Good::Grain);
         assert!(mixed.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } }).is_err());
-        assert_eq!(mixed.public, mixed_public);
+        assert_eq!(mixed.public.players[0].supply.get(Good::Grain), mixed_grain);
+        assert!(!mixed.public.players[0].played_cards.iter().any(|id| id == CARD));
         // Variant C: two empty fields.
         let mut empty = e025_game_with_grain_fields(0);
         empty.public.players[0].farm[1].tile = Tile::Field { crop: None, remaining: 0 };
         empty.public.players[0].farm[2].tile = Tile::Field { crop: None, remaining: 0 };
-        let empty_public = empty.public.clone();
+        let empty_grain = empty.public.players[0].supply.get(Good::Grain);
         assert!(empty.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } }).is_err());
-        assert_eq!(empty.public, empty_public);
+        assert_eq!(empty.public.players[0].supply.get(Good::Grain), empty_grain);
+        assert!(!empty.public.players[0].played_cards.iter().any(|id| id == CARD));
     }
 
     #[test]

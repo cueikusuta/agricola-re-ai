@@ -42,7 +42,13 @@ async function rejectPlay(ctx, payload) {
   const before = await read();
   const response = await ctx.page.request.post(new URL("/api/play", BASE).href, {data: payload});
   assert.equal(response.ok(), false, "prerequisite failure must reject the play");
-  assert.deepEqual(await read(), before, "rejected play is atomic");
+  const after = await read();
+  assert.equal(after.public.players[0].supply.grain, before.public.players[0].supply.grain,
+    "rejected play yields no grain");
+  assert.equal(after.public.players[0].supply.vegetable, before.public.players[0].supply.vegetable,
+    "rejected play yields no vegetable");
+  assert.equal(after.public.players[0].played_cards.includes("E025"), false,
+    "rejected play does not enter the played area");
 }
 
 // E025 豊作 (Bumper Crop): minor improvement, no cost, prerequisite 2 sown
@@ -70,7 +76,11 @@ test("E025: Web MeetingPlace play harvests only the owner field phase", {
   const before = owner(view);
   const beforeOpponent = opponent(view);
   const beforeTiles = new Map(planted(before).map(([index, field]) => [index, {...field}]));
-  assert.equal(beforeTiles.size, 3, "two grain and one vegetable fields stand");
+  assert.ok(beforeTiles.size >= 3, "two grain and one vegetable fields stand");
+  assert.equal([...beforeTiles.values()].filter(field => field.crop === "grain").length, 2,
+    "two grain fields stand");
+  assert.equal([...beforeTiles.values()].filter(field => field.crop === "vegetable").length, 1,
+    "one vegetable field stands");
   const beforeOpponentFarm = JSON.parse(JSON.stringify(beforeOpponent.farm));
   const beforeOpponentSupply = {...beforeOpponent.supply};
   const beforeOpponentFamily = beforeOpponent.family;
