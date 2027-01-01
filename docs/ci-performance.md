@@ -660,6 +660,22 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - shard あたり固定費は中央値 20 秒前後から 13〜17 秒へ。4 shard 合計で約 25〜35 ランナー秒/run の削減、critical path も最も重い shard で 5〜10 秒短くなる。テスト本体の壁（85〜140 秒）は run ごとのランナー速度差が大きく、固定費を除いた比較で確認した。
 - ログ確認: フォントステップは `apt-get update` を一度も実行せず、`fc-match 'Noto Sans CJK JP'` が `Noto Sans CJK JP` を返し、全 4 shard のテストと Full Game が成功した。
 
+### JP サブセット OTF の直接取得（2027-01-01 追加）
+
+前段の変更後も、フォントステップは shard あたり 5〜11 秒（直近の full dispatch 10 本では 5〜34 秒）残っていた。run [53064406941](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53064406941) のジョブ別ログの内部時刻では、61.2MB の `fonts-noto-cjk` .deb の取得・展開・`fc-cache` が 3.5〜5 秒、開始前の `fc-list : family`（fontconfig キャッシュが冷たい）と `apt-get download` の初期化が 1.3〜2 秒だった。
+
+- actions/cache でフォントを配る案は見送り: 復元対象が .deb 相当の 61MB 前後になり、復元だけで取得（2.8〜4.8 秒）と同程度、初回は 4 shard 分の保存も走る。
+- 採用手順: notofonts/noto-cjk の固定タグ `Sans2.004` から JP サブセットの `NotoSansJP-Regular.otf`（4.5MB）と `NotoSansJP-Bold.otf`（4.7MB）を `curl` で取得し、SHA-256 を検証して `~/.local/share/fonts` に置く。取得失敗またはハッシュ不一致なら従来の `apt-get download fonts-noto-cjk` 経路へフォールバックする。開始時の `fc-list` 2 回は `dpkg -s fonts-noto-color-emoji` とファイル有無の確認に置き換え、fontconfig のコールドスキャンを 1 回（末尾の `fc-match 'Noto Sans JP'`）に減らした。ワークフローの job 構成・shard 数・テスト対象は変えていない。
+
+| run | shard 1 | shard 2 | shard 3 | shard 4 |
+| --- | --- | --- | --- | --- |
+| 変更前 [53064406941](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53064406941) | 5s | 6s | 5s | 11s |
+| 変更前 [53063891191](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53063891191) | 8s | 8s | 7s | 10s |
+| 変更後 [53066210471](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53066210471) | 3s | 3s | 3s | 3s |
+
+- 変更後は全 4 shard が 3 秒（ステップ内の自己計測も `Font setup finished in 3s`）。`fc-match 'Noto Sans JP'` が `Noto Sans JP` を返し、apt フォールバックは未実行、全 shard と Full Game が成功した。
+- shard あたり 2〜8 秒（中央値で約 3 秒）の短縮。4 shard 合計で 10〜15 ランナー秒/run。残る 3 秒は `curl` 2 本・`sha256sum`・`fc-cache`・冷たい fontconfig の初回ロード。
+
 ## Script test suites の静的解析結果キャッシュ（2027-01-01）
 
 - 背景（実測 2026-12-31）: `Python unittest discovery` の直近成功 run [53056837746](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53056837746) は job 1 分 17 秒（プロファイル選択 4 秒、テスト実行 64 秒。`-v` の 849 テストを 62.7 秒で実行）。12-31 の Script test suites は 332 run / 465.1 runner 分（前日 12-30 は 503 run / 1,070.2 分）。無作為に抜いた 65 run のログでは 63 run が `full` プロファイル、2 run だけが `card` だった。フル実行でも約 60% の時間は、`validate_bga_card_specs.run()` の反復（全テストで約 14 回）が占め、1 回ごとに `SourceIndex` が 2 個作られ `index_cards(collect_sources())` が 2 回走っていた。
