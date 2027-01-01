@@ -108,16 +108,53 @@ function startServer(bin, port, logPath) {
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
+  const probeLines = [];
+  let lineBuffer = "";
   const capture = chunk => {
     const text = chunk.toString();
     log += text;
     if (log.length > 8000) log = log.slice(-8000);
     logStream.write(chunk);
+    lineBuffer += text;
+    const lines = lineBuffer.split("\n");
+    lineBuffer = lines.pop();
+    for (const line of lines) {
+      if (line.includes("HARVEST_PROBE ")) probeLines.push(line);
+    }
   };
   child.stdout.on("data", capture);
   child.stderr.on("data", capture);
   child.on("exit", () => logStream.end());
-  return {child, getLog: () => log};
+  return {child, getLog: () => log, getProbeLines: () => probeLines};
+}
+
+function reportProbeLines(lines, workerLabel) {
+  const groups = new Map();
+  for (const line of lines) {
+    const at = line.indexOf("HARVEST_PROBE ");
+    if (at < 0) continue;
+    const tokens = line.slice(at + "HARVEST_PROBE ".length).trim().split(/\s+/);
+    const path = tokens[0].replace(/^path=/, "");
+    if (!groups.has(path)) groups.set(path, {count: 0, labels: new Map()});
+    const group = groups.get(path);
+    group.count += 1;
+    for (const token of tokens.slice(1)) {
+      const [label, raw] = token.split(":");
+      const value = Number(raw);
+      if (!label || !Number.isFinite(value)) continue;
+      const cur = group.labels.get(label) || {sum: 0, n: 0};
+      cur.sum += value;
+      cur.n += 1;
+      group.labels.set(label, cur);
+    }
+  }
+  for (const [path, group] of groups) {
+    const parts = [...group.labels.entries()]
+      .map(([label, s]) => `${label}=${(s.sum / s.n).toFixed(1)}`);
+    process.stdout.write(
+      `::notice::HARVEST_PROBE_SUMMARY worker=${workerLabel} path=${path} n=${group.count} ${parts.join(" ")}\n`,
+    );
+  }
 }
 
 function prefixLines(stream, target, prefix) {
@@ -243,6 +280,7 @@ async function run() {
       });
       const wallMs = Date.now() - started;
       process.stdout.write(`${label} files=${bucket.length} wall_ms=${wallMs} exit=${exitCode}\n`);
+      reportProbeLines(server.getProbeLines(), index + 1);
       return {index, files: bucket.length, wallMs, exitCode};
     } finally {
       if (browserServer) await browserServer.close().catch(() => {});

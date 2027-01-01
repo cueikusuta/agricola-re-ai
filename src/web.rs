@@ -10224,6 +10224,7 @@ impl Session {
     }
 
     pub fn view(&self) -> Value {
+        probe_mark("v_enter");
         let human_turn = self.human_turn();
         let decision = match &self.pending {
             Some(PendingHarvest::PaidPlow(offer))=>offer.view(),
@@ -11221,6 +11222,7 @@ impl Session {
                 _ => json!({"type": "unsupported"}),
             }),
         };
+        probe_mark("v_harvest_begin");
         let harvest = match &self.pending {
             None
             | Some(
@@ -11397,12 +11399,15 @@ impl Session {
                 "preview": work.preview(&self.game, Some(feeding)).expect("validated plans"),
             }),
         };
+        probe_mark("v_harvest_end");
+        probe_mark("v_offer_begin");
         let decision = match decision {
             None => self
                 .harvest_spend_offer()
                 .or_else(|| self.c064_plan_offer()),
             other => other,
         };
+        probe_mark("v_offer_end");
         let straw_hat_owner = self.game.pending().is_some_and(|pending| {
             pending.player == 0 && crate::returning_home::is_straw_hat_offer(pending)
         });
@@ -11852,6 +11857,7 @@ impl Session {
                     .feeding_preview_with_receipts(&self.game)
                     .ok()
                     .map(|(preview, c070_receipt, vegetable_receipt)| {
+                        probe_mark("v_hints_preview");
                         let owner = &preview.players[0];
                         let mut hints = feeding_hints_for_owner(owner);
                         if let Some(pre_field) = pre_field_owner.as_ref() {
@@ -12067,6 +12073,7 @@ impl Session {
         if let Some(PendingHarvest::CubeCutter(stage)) = &self.pending {
             view["cube_cutter_id"] = json!(stage.id);
         }
+        probe_mark("v_end");
         view
     }
 
@@ -14330,7 +14337,9 @@ impl Session {
     /// A human approves food/workshop choices first, then sees the exact
     /// post-feeding state before choosing animal births. CPU uses its default.
     pub fn harvest(&mut self, input: &Value) -> Result<(), String> {
+        probe_mark("h_enter");
         let mut next = self.clone();
+        probe_mark("h_cloned");
         let pending = next.pending.take().ok_or("harvest is not pending")?;
         let cube_cutter = input.get("cube_cutter");
         let matching_kind = if matches!(&pending, PendingHarvest::CubeCutter(_)) {
@@ -14488,6 +14497,7 @@ impl Session {
                 let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                 plans[0] = plan;
                 let preview = action.preview(&next.game, Some(&plans))?;
+                probe_mark("h_feed_preview");
                 let field_bonus_offer = next.has_cube_cutter_rule()
                     || crate::harvest::field_bonus_exchange_rule(&next.game.card_set, "B101")
                         .is_some()
@@ -14550,6 +14560,7 @@ impl Session {
                 )
                 .map_err(|e| e.to_string())?;
                 let preview = action.preview(&next.game, Some(&feeding))?;
+                probe_mark("h_breed_preview");
                 let e058_skipped = feeding
                     .first()
                     .is_some_and(|plan| plan.e058_skip_field_and_breeding);
@@ -14575,6 +14586,7 @@ impl Session {
                     feeding: feeding.clone(),
                     breeding: breeding.clone(),
                 };
+                probe_mark("h_apply_begin");
                 let transition = match action {
                     HarvestWork::NightSchool(_) => {
                         let transition =
@@ -14667,6 +14679,7 @@ impl Session {
                         }
                     }
                 };
+                probe_mark("h_apply_end");
                 finish_cpu_final_bonus(&mut next.game)?;
                 next.pending = None;
                 next.harvest_spend_choices.clear();
@@ -14722,6 +14735,7 @@ impl Session {
             }
         }
         *self = next;
+        probe_mark("h_done");
         Ok(())
     }
 
@@ -17753,12 +17767,53 @@ fn response(stream: &mut TcpStream, status: &str, mime: &str, content: &str) -> 
         .map_err(|e| e.to_string())?;
     stream.write_all(bytes).map_err(|e| e.to_string())
 }
+static HARVEST_PROBE: std::sync::Mutex<Vec<(&'static str, u128)>> =
+    std::sync::Mutex::new(Vec::new());
+static HARVEST_PROBE_T0: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+fn probe_reset() {
+    if let Ok(mut t0) = HARVEST_PROBE_T0.lock() {
+        *t0 = Some(std::time::Instant::now());
+    }
+    if let Ok(mut events) = HARVEST_PROBE.lock() {
+        events.clear();
+    }
+}
+
+fn probe_mark(label: &'static str) {
+    let us = HARVEST_PROBE_T0
+        .lock()
+        .ok()
+        .and_then(|t0| t0.map(|at| at.elapsed().as_micros()))
+        .unwrap_or(0);
+    if let Ok(mut events) = HARVEST_PROBE.lock() {
+        events.push((label, us));
+    }
+}
+
+fn probe_emit(path: &str) {
+    let Ok(mut events) = HARVEST_PROBE.lock() else {
+        return;
+    };
+    if events.is_empty() {
+        return;
+    }
+    let mut line = format!("HARVEST_PROBE path={path}");
+    for (label, us) in events.iter() {
+        line.push_str(&format!(" {label}:{:.1}", *us as f64 / 1000.0));
+    }
+    eprintln!("{line}");
+    events.clear();
+}
+
 fn web_view(session: &Session, store: Option<&DraftCheckpointStore>) -> Value {
+    probe_mark("view_begin");
     let mut view = session.view();
     view["draft_checkpoint"] = json!({
         "enabled": store.is_some(),
         "can_restore": store.is_some() && session.can_restore_draft(),
     });
+    probe_mark("view_end");
     view
 }
 
@@ -17853,6 +17908,7 @@ fn handle(
             eprintln!("match clock timeout: {error}");
         }
     }
+    probe_reset();
     let result: Result<Value, String> = (|| match (method, path) {
         ("GET", "/api/state") => Ok(web_view(session, store)),
         ("POST", "/api/preview") | ("POST", "/api/action_details/preview") => {
@@ -17921,6 +17977,7 @@ fn handle(
         | ("POST", "/api/decision")
         | ("POST", "/api/action_details/commit") => {
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            probe_mark("parsed");
             if path == "/api/new" {
                 session.reset(&value)?;
             } else if path == "/api/play" {
@@ -17931,6 +17988,7 @@ fn handle(
                 session.commit_action_details(&value, now_millis())?;
             } else if path == "/api/harvest" {
                 session.harvest(&value)?;
+                probe_mark("harvest_end");
             } else {
                 session.resolve_decision(&value)?;
             }
@@ -17944,12 +18002,20 @@ fn handle(
         }
     }
     match result {
-        Ok(value) => response(
-            &mut stream,
-            "200 OK",
-            "application/json; charset=utf-8",
-            &value.to_string(),
-        ),
+        Ok(value) => {
+            probe_mark("handled");
+            let body = value.to_string();
+            probe_mark("serialized");
+            if matches!(path, "/api/harvest" | "/api/state" | "/api/load") {
+                probe_emit(path);
+            }
+            response(
+                &mut stream,
+                "200 OK",
+                "application/json; charset=utf-8",
+                &body,
+            )
+        }
         Err(error) if error == STALE_TIMED_WORK || error == TIMED_OUT_WORK => response(
             &mut stream,
             "409 Conflict",
