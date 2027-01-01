@@ -12,8 +12,6 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -501,8 +499,11 @@ class GeneratedReportTests(unittest.TestCase):
         cls.json_path = cls.output / "report.json"
         cls.md_path = cls.output / "report.md"
         cls.cli_args = ["--json", str(cls.json_path), "--markdown", str(cls.md_path)]
-        cls.cli = [sys.executable, "scripts/card_impl_diff.py", *cls.cli_args]
-        subprocess.run(cls.cli, cwd=ROOT, check=True)
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = main(cls.cli_args)
+        if code != 0:
+            raise RuntimeError(f"card_impl_diff failed ({code}): {err.getvalue()}")
 
     def test_default_paths_are_under_target(self):
         output = ROOT / "target" / "card-audit"
@@ -570,13 +571,7 @@ class GeneratedReportTests(unittest.TestCase):
                     self.assertNotEqual(stale, fresh[path])
                     path.write_bytes(stale)
                     if path == json_path:
-                        result = subprocess.run(
-                            [sys.executable, "scripts/card_impl_diff.py", *check],
-                            cwd=ROOT,
-                            capture_output=True,
-                            text=True,
-                        )
-                        code, err = result.returncode, result.stderr
+                        code, _, err = self._run_cli(check)
                     else:
                         code, _, err = self._run_cli(check, report=shared_report())
                     self.assertEqual(code, 1, err)
@@ -595,13 +590,8 @@ class GeneratedReportTests(unittest.TestCase):
             self.assertEqual(json_path.read_bytes(), fresh[json_path])
 
     def test_check_mode_passes_on_the_real_tree(self):
-        result = subprocess.run(
-            [sys.executable, "scripts/card_impl_diff.py", "--check", "--stdout"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        code, _, err = self._run_cli(["--check", "--stdout"])
+        self.assertEqual(code, 0, err)
 
 
 class RuntimeReportTests(unittest.TestCase):

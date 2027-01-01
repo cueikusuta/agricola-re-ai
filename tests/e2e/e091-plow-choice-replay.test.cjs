@@ -1,8 +1,10 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {FEED, driveQuiet, openHand, playOccupation, richOccupation, start} =
-  require("./support/verify-batch25.cjs");
+const {
+  driveQuiet, openHand, playOccupation, richOccupation, setupOccupation, start,
+} = require("./support/verify-batch25.cjs");
+const {FEED} = require("./support/verify-batch7.cjs");
 const {BASE, loadSaveText} = require("./support/verify-batch2.cjs");
 
 const SETUP = "E2E_SETUP_E091_REAL";
@@ -88,3 +90,46 @@ for (const accept of [true, false]) {
     assert.deepEqual(ctx.errors, []);
   });
 }
+
+test("E091: food shortage and double Joinery use reject the plow", {timeout: 360000}, async t => {
+  const poor = "E2E_SETUP_E091_LOW_FOOD";
+  const ctx = await start(t, {
+    players: 2, cardIds: ["E091", poor],
+    definitions: {[poor]: setupOccupation(poor, {wood: 10, stone: 10})},
+  });
+  // Keep the setup to food-free spaces so the exact food shortage is controlled.
+  const foodFree = x => {
+    const space = ["clay_pit", "reed_bank", "resource_market", "western_quarry",
+      "eastern_quarry", "hollow", "copse", "grove", "forest"]
+      .find(id => x.legal.includes(id));
+    if (!space) {
+      throw new Error(`no food-free quiet space at round ${x.public.round}: ${x.legal.join(",")}`);
+    }
+    return [space, "None"];
+  };
+  let v = await openHand(ctx, poor, "E091");
+  v = await playOccupation(ctx, "E091");
+  v = await driveQuiet(ctx.api, v, x => x.legal.includes("meeting_place") &&
+    x.public.active_player === 0 && x.public.workers_placed[0] < x.public.work_quota[0], foodFree);
+  v = await ctx.api("/api/play", {space: "meeting_place", detail: {
+    Buy: {improvement: "joinery", instant_bake: 0},
+  }});
+  assert.ok(owner(v).improvements.includes("joinery"));
+  v = await driveQuiet(ctx.api, v, x => x.harvest?.phase === "feeding", foodFree);
+  const before = owner(v);
+  const sites = v.feeding_hints.e091_plow_sites;
+  assert.ok(sites.length >= 1);
+  const owed = v.feeding_hints.owed_food;
+  assert.ok(before.supply.food <= 2, "no food gains during the food-free setup");
+  assert.equal(owed, 4, "two adults owe four food");
+  // Joinery's 2 food from 1 wood exactly covers the deficit, leaving 0 food
+  // for the printed 1 food plow payment.
+  await reject(ctx, {feeding: {...FEED, extra_crafting: ["joinery"], e091_plow: sites[0]}});
+  // Joinery may not process twice in the same harvest, so a priority use plus
+  // extra_crafting cannot unlock a second E091 plow.
+  const joineryFirst = ["joinery", ...FEED.priorities.filter(s => s !== "joinery")];
+  await reject(ctx, {feeding: {
+    ...FEED, priorities: joineryFirst, extra_crafting: ["joinery"], e091_plow: sites[0],
+  }});
+  assert.deepEqual(ctx.errors, []);
+});

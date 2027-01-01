@@ -22,6 +22,12 @@ perf-count-alloc = []
 
 [dev-dependencies]
 
+[profile.dev.package."*"]
+# E2E server build: keep workspace crates at dev opt-level 0 while compiling
+# dependencies (serde_json, sha2, ...) optimized. Measured in the E2E workflow
+# for /api/load (docs/ci-performance.md).
+opt-level = 2
+
 [profile.ci-test]
 # Fast CI test build profile: keep dependencies fully optimized (cached once),
 # while compiling workspace + bundled test targets at opt-level=1.
