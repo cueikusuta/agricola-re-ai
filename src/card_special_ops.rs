@@ -987,8 +987,20 @@ mod tests {
         use crate::cards::card_set_for_game;
         use crate::engine::{Action, AnimalPlan, Detail};
 
+        use crate::cards::CardState;
+
         let set = card_set_for_game(4, true);
+        let projected = set.projected_for_players(4).unwrap();
+        let has_both = |hand: &[String]| {
+            hand.iter().any(|id| id == "C089") && hand.iter().any(|id| id == "A165")
+        };
         let mut game = (1..=50000)
+            .filter(|&seed| {
+                CardState::deal(&projected, seed, 4)
+                    .hands
+                    .iter()
+                    .any(|hand| has_both(hand))
+            })
             .find_map(|seed| {
                 let game = Game::with_cards(
                     Config {
@@ -999,9 +1011,7 @@ mod tests {
                     set.clone(),
                 )
                 .unwrap();
-                let hand = &game.cards.hands[game.public.start_player];
-                (hand.iter().any(|id| id == "C089") && hand.iter().any(|id| id == "A165"))
-                    .then_some(game)
+                has_both(&game.cards.hands[game.public.start_player]).then_some(game)
             })
             .expect("ordinary four-player starting hand containing C089 and A165");
         let owner = game.public.start_player;
