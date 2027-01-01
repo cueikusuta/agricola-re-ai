@@ -1194,3 +1194,9 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - build-server: cold（依存もコンパイル）は `Build local web server` 64s・job 85s。定常状態（v2-rust full match）は `Build local web server` 38s（`cargo build` 37.3s、ワークスペースのみ）・job 47s で、before の 50〜57s（job 64〜88s）と比べて悪化はない。追加コストはキャッシュ生成時の 1 回だけ。
 - フルスイートのテスト時間（`# e2e-file-durations` 合計、787 ファイル、16 worker）: 1,289s。before のプローブ run 1,415s より −126s、同日 main 起点フルスイート 6 run の平均 1,310s より −21s。after の 3 run は 1,159〜1,276s（平均 1,225s）で、main run はその上端近く。ファイル別 duration の中央値比でランナー速度を補正すると、main run は after 3 run の走者より 8.8% 遅く、補正後は約 1,185s（before は 1,415s / 補正後 約 1,253s、−5%）。生値の差が小さいのはランナー差（同日観測で ±10%）によるもので、削減方向は再現した。
 - 判定: キャッシュは main に seed され、定常 build は悪化せず、フルスイート時間は before より短い。以後の PR E2E は main の v2 キャッシュとビルド済みサーバーをそのまま復元できる。
+
+### 2027-01-02: duration テーブル再生成（#4761 後の main 2 run）
+
+- 計測: 最新 main のフル web-e2e dispatch 2 run（[53173962901](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53173962901) main `c65f4afe0`、1,289.0s / 787 ファイル、[53180872780](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53180872780) main `3d6cb80b4`、1,448.3s / 790 ファイル、いずれも success・4 shard）の worker ログから `node scripts/update-e2e-durations.cjs --run 53180872780 --run 53173962901 --fill-missing` でファイル別中央値を再生成。790 ファイル、合計 1,376.3s、中央値 786ms（旧テーブル 790 ファイル・1,504.8s・中央値 950ms）。新規ファイル `c064-corn-schnapps-distillery` は両 run のログに計測値がなかったため中央値で補完した。
+- モデル（4 shard × 4 worker、Full Game 20s を shard 4、`scripts/e2e-schedule.cjs`）: 最長列 **99.3s**（shard 3 の worker 列）→ **91.1s**（shard 3 の worker 列、−8.2%）。shard 別テスト合計 396.6/396.6/396.8/316.8s → 364.0/364.2/364.1/284.0s、worker 最大負荷 99.2/99.3/99.3/79.3s → 91.1/91.1/91.1/71.1s、Full Game shard の列は 99.3s → 91.1s（71.1s + Full Game 20s）で最長列と並ぶ。4 shard × 4 worker の構成はそのまま維持する。
+- 教訓: 2 run 中央値でも LPT 割り当ては worker 間を 0.2s 以内に揃えられる。run 合計はランナー速度差で ±12%（1,289s / 1,448s）変動するため、テーブル更新の評価は絶対値ではなくモデル上の最長列で行う。
