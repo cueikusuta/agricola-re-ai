@@ -11886,94 +11886,98 @@ impl Session {
                 }
                 hints
             }
-            Some(PendingHarvest::Feeding(_)) => feeding_stage.as_ref().map(|stage| {
-                let pre_field_owner = stage.pre_harvest.players.first().cloned();
-                let preview = &stage.preview;
-                let c070_receipt = stage.c070_receipt;
-                let vegetable_receipt = stage.vegetable_receipt;
-                let owner = &preview.players[0];
-                let mut hints = feeding_hints_for_owner(owner);
-                if let Some(pre_field) = pre_field_owner.as_ref() {
-                    if let Some(quote) = d113_field_quote(pre_field, &self.game.card_set) {
-                        hints["d113_grain_quote"] = quote;
-                    }
-                    if self.game.card_set.definition("C063").is_some()
-                        && pre_field.played_cards.iter().any(|id| id == "C063")
-                        && !pre_field.c108_next_harvest_skip.armed
-                        && pre_field.supply.grain >= 1
-                        && pre_field.farm.iter().any(|cell| {
-                            matches!(
-                                &cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    remaining
-                                } if *remaining > 0
-                            )
-                        })
-                    {
-                        hints["c063_brew_available"] = json!(true);
-                    }
-                }
-                if c070_receipt > 0 {
-                    hints["c070_harvested_vegetables"] = json!(c070_receipt);
-                }
-                if self.game.card_set.definition("A059").is_some()
-                    && owner.played_cards.iter().any(|id| id == "A059")
-                    && !owner.c108_next_harvest_skip.armed
-                {
-                    use crate::harvest_conversion_ops::PotatoRidgerDecision;
-                    match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
-                        vegetable_receipt,
-                        owner.supply.vegetable,
-                    ) {
-                        PotatoRidgerDecision::Optional { .. } => {
-                            hints["a059_exchange_optional"] = json!(true);
+            Some(PendingHarvest::Feeding(_)) => feeding_stage
+                .as_ref()
+                .map(|stage| {
+                    let pre_field_owner = stage.pre_harvest.players.first().cloned();
+                    let preview = &stage.preview;
+                    let c070_receipt = stage.c070_receipt;
+                    let vegetable_receipt = stage.vegetable_receipt;
+                    let owner = &preview.players[0];
+                    let mut hints = feeding_hints_for_owner(owner);
+                    if let Some(pre_field) = pre_field_owner.as_ref() {
+                        if let Some(quote) = d113_field_quote(pre_field, &self.game.card_set) {
+                            hints["d113_grain_quote"] = quote;
                         }
-                        PotatoRidgerDecision::Mandatory { .. } => {
-                            hints["a059_exchange_mandatory"] = json!(true);
+                        if self.game.card_set.definition("C063").is_some()
+                            && pre_field.played_cards.iter().any(|id| id == "C063")
+                            && !pre_field.c108_next_harvest_skip.armed
+                            && pre_field.supply.grain >= 1
+                            && pre_field.farm.iter().any(|cell| {
+                                matches!(
+                                    &cell.tile,
+                                    crate::model::Tile::Field {
+                                        crop: Some(crate::model::Crop::Grain),
+                                        remaining
+                                    } if *remaining > 0
+                                )
+                            })
+                        {
+                            hints["c063_brew_available"] = json!(true);
                         }
-                        PotatoRidgerDecision::NotEligible => {}
                     }
-                }
-                if crate::harvest::a061_winnowing_fan_terms(owner, &self.game.card_set).is_some() {
-                    hints["a061_bake_available"] = json!(true);
-                }
-                // A166's purchase is settled before the field phase,
-                // so quote it against the pre-field owner rather than
-                // the post-harvest preview.
-                if let Some(a166) = pre_field_owner
-                    .as_ref()
-                    .and_then(|owner| web_a166_cattle_buy_options(owner, &self.game.card_set))
-                {
-                    hints["a166_cattle_buy_cost"] = a166["cost"].clone();
-                    hints["a166_cattle_buy_options"] = a166["options"].clone();
-                }
-                if let Some(owner) = pre_field_owner.as_ref().filter(|owner| {
-                    owner.played_cards.iter().any(|id| id == "B165")
+                    if c070_receipt > 0 {
+                        hints["c070_harvested_vegetables"] = json!(c070_receipt);
+                    }
+                    if self.game.card_set.definition("A059").is_some()
+                        && owner.played_cards.iter().any(|id| id == "A059")
                         && !owner.c108_next_harvest_skip.armed
-                }) {
-                    let fields: Vec<usize> = owner
-                        .farm
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, cell)| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    remaining,
-                                } if remaining >= 1
-                            )
-                        })
-                        .map(|(index, _)| index)
-                        .collect();
-                    if !fields.is_empty() {
-                        hints["b165_grain_fields"] = json!(fields);
+                    {
+                        use crate::harvest_conversion_ops::PotatoRidgerDecision;
+                        match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
+                            vegetable_receipt,
+                            owner.supply.vegetable,
+                        ) {
+                            PotatoRidgerDecision::Optional { .. } => {
+                                hints["a059_exchange_optional"] = json!(true);
+                            }
+                            PotatoRidgerDecision::Mandatory { .. } => {
+                                hints["a059_exchange_mandatory"] = json!(true);
+                            }
+                            PotatoRidgerDecision::NotEligible => {}
+                        }
                     }
-                }
-                hints
-            })
-            .unwrap_or(Value::Null),
+                    if crate::harvest::a061_winnowing_fan_terms(owner, &self.game.card_set)
+                        .is_some()
+                    {
+                        hints["a061_bake_available"] = json!(true);
+                    }
+                    // A166's purchase is settled before the field phase,
+                    // so quote it against the pre-field owner rather than
+                    // the post-harvest preview.
+                    if let Some(a166) = pre_field_owner
+                        .as_ref()
+                        .and_then(|owner| web_a166_cattle_buy_options(owner, &self.game.card_set))
+                    {
+                        hints["a166_cattle_buy_cost"] = a166["cost"].clone();
+                        hints["a166_cattle_buy_options"] = a166["options"].clone();
+                    }
+                    if let Some(owner) = pre_field_owner.as_ref().filter(|owner| {
+                        owner.played_cards.iter().any(|id| id == "B165")
+                            && !owner.c108_next_harvest_skip.armed
+                    }) {
+                        let fields: Vec<usize> = owner
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, cell)| {
+                                matches!(
+                                    cell.tile,
+                                    crate::model::Tile::Field {
+                                        crop: Some(crate::model::Crop::Grain),
+                                        remaining,
+                                    } if remaining >= 1
+                                )
+                            })
+                            .map(|(index, _)| index)
+                            .collect();
+                        if !fields.is_empty() {
+                            hints["b165_grain_fields"] = json!(fields);
+                        }
+                    }
+                    hints
+                })
+                .unwrap_or(Value::Null),
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
