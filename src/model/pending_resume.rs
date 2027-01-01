@@ -801,6 +801,25 @@ impl Game {
         )
     }
 
+    /// Resolve the actual A154 owner answer on a disposable final-work projection.
+    pub(crate) fn preview_resume_a154_paymaster(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a154_paymaster_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A154 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the actual A159 owner answer on a disposable final-work projection.
     pub(crate) fn preview_resume_a159_joiner(
         &mut self,
@@ -2394,7 +2413,7 @@ impl Game {
                 // An E097 minor has the same actual on-play engine hooks as a
                 // normally purchased minor (card spaces and worker retrieval).
                 // This is not a second worker placement.
-                self.apply_post_play_engine_effects(owner, card_id)?;
+                self.apply_post_play_engine_effects(owner, card_id, None)?;
                 if paper_knife {
                     // The existing child stamps the original E097 work
                     // continuation, does its own genuine draw and passes
@@ -3287,6 +3306,69 @@ impl Game {
             .ok_or("decision ID overflow")
             .ok()?;
         Some(child)
+    }
+
+    /// A154 主計官 (Paymaster): resolve the owner's accept/decline answer for
+    /// another player's food accumulation space use. Accepting gives the actor
+    /// 1 grain from the owner's supply and awards the owner 1 bonus point;
+    /// declining changes nothing. Every accepted step is re-validated against
+    /// the live state (played A154, trigger space, distinct seats, grain).
+    fn apply_a154_paymaster_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let accept = answer
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("A154 answer must be {\"accept\": bool}")?;
+        if !accept {
+            return Ok(());
+        }
+        let Some((source_card, offer)) = pending.a154_paymaster_offer() else {
+            return Err("A154 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A154 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            offer
+                .get("space")
+                .cloned()
+                .ok_or("A154 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "A154 offer names an unknown trigger space".to_string())?;
+        if !matches!(space, Space::Fishing | Space::TravelingPlayers) {
+            return Err("A154 triggers only on Fishing or Traveling Players".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A154 triggers only when another player uses the space".into());
+        }
+        if !self
+            .public
+            .players
+            .get(owner_seat)
+            .is_some_and(|owner| owner.played_cards.iter().any(|id| id == source_card))
+        {
+            return Err("A154 owner no longer holds the card".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A154 acting player {actor} is not a valid player"));
+        }
+        let (owner_slot, actor_slot) = if owner_seat < actor {
+            let (left, right) = self.public.players.split_at_mut(actor);
+            (&mut left[owner_seat], &mut right[0])
+        } else {
+            let (left, right) = self.public.players.split_at_mut(owner_seat);
+            (&mut right[0], &mut left[actor])
+        };
+        crate::other_player_interrupt_t3_ops::a154_on_other_food_accumulation(
+            owner_slot, actor_slot, actor, owner_seat, space,
+        )?;
+        Ok(())
     }
 
     /// A159 海の指物師 (Joiner of the Sea): resolve the owner's accept/decline
@@ -4255,6 +4337,14 @@ impl Game {
                 if pending.a132_publican_offer().is_some() =>
             {
                 self.apply_a132_publican_offer(pending, payload)
+            }
+            // A154 主計官: the owner's accept/decline answer to another
+            // player's Fishing / Traveling Players use. `{"accept": false}` is
+            // the printed "may" declined and changes nothing.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.a154_paymaster_offer().is_some() =>
+            {
+                self.apply_a154_paymaster_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
                 if crate::cards::per_card_generated::e087::is_order_offer(pending) =>

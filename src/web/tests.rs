@@ -6,6 +6,7 @@ mod a048;
 mod a081;
 mod a129;
 mod a131;
+mod a154;
 mod after_worker;
 mod b167;
 mod c056;

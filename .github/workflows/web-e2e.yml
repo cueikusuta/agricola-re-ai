@@ -58,7 +58,13 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+      - name: Fetch the PR base commit
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha != '' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -92,25 +98,62 @@ jobs:
 
   build-server:
     # One Rust build feeds every shard; the debug binary is handed to the test
-    # jobs through the Actions cache (PR workflows upload no artifacts) so the
-    # test jobs do not each restore the Rust cache and compile.
+    # jobs through the source-hash Actions cache entry (PR workflows upload no
+    # artifacts) so the test jobs do not each restore the Rust cache and
+    # compile. Reusing that content-addressed entry for the in-run handoff
+    # avoids a second, per-run cache entry that would never be hit again.
     needs: select
     if: ${{ needs.select.outputs.mode != 'none' }}
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      server_hash: ${{ steps.rust_sources.outputs.hash }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: web-e2e
-      - name: Build local web server
-        run: cargo build --locked
-      - name: Share the built server with the E2E shards
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Hash the server's Rust sources
+        id: rust_sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The server binary depends only on these inputs. Keying a prebuilt
+          # copy on them lets a PR that changes only web assets or e2e tests
+          # reuse the binary built from identical Rust sources and skip cargo.
+          hash=$(
+            {
+              printf '%s\n' Cargo.toml Cargo.lock build.rs .cargo/config.toml
+              find src tests_harness -type f
+            } | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-16
+          )
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+      - name: Restore a server built from identical Rust sources
+        id: prebuilt_server
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+          key: web-e2e-server-src-v1-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        with:
+          # v1-rust: the previous v0-rust cache was saved before the debuginfo
+          # drop below and stayed an immutable full-key hit, so Cargo
+          # recompiled every dependency on every run instead of reusing it.
+          prefix-key: v1-rust
+          shared-key: web-e2e
+      - name: Build local web server
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        env:
+          # The E2E shards only execute the server binary; dropping debuginfo
+          # shortens compilation, linking, and the cache transfer.
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        # Only the server, not the 11 analysis binaries under src/bin.
+        run: cargo build --locked --bin agricola-re-ai
+      - name: Cache the server by its Rust sources
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-src-v1-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
 
   browser-ui:
     needs: [select, build-server]
@@ -124,7 +167,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      # Cancel sibling shards as soon as one shard fails: the run is red
+      # anyway and the siblings' remaining minutes are waste (measured 63.6
+      # runner-min/24h). Green runs still execute every shard, so coverage is
+      # unchanged. The Full Game step below also stops after a failed shard.
+      fail-fast: true
       matrix:
         shard: ${{ fromJSON(needs.select.outputs.shards) }}
     steps:
@@ -133,17 +180,51 @@ jobs:
         with:
           node-version: '24'
       - name: Install Japanese UI fonts for screenshot evidence
+        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-color-emoji
-          fc-match 'Noto Sans CJK JP' -f '%{family}\n'
+          set -euo pipefail
+          # The runner image ships neither Noto CJK faces nor a warm fontconfig
+          # cache, and asking fc-list first costs 1-2s per shard. Fetch the
+          # Japanese subset OTFs straight from a pinned tag (about 9MB in total
+          # versus the 61MB fonts-noto-cjk .deb) and fall back to the apt
+          # package, which still ships in the image's apt lists, when the
+          # download fails or the hashes differ.
+          font_dir="$HOME/.local/share/fonts"
+          mkdir -p "$font_dir"
+          if ! [[ -f "$font_dir/NotoSansJP-Regular.otf" && -f "$font_dir/NotoSansJP-Bold.otf" ]]; then
+            base_url="https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/JP"
+            if ! {
+              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Regular.otf" "$base_url/NotoSansJP-Regular.otf" &&
+              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Bold.otf" "$base_url/NotoSansJP-Bold.otf" &&
+              (cd "$font_dir" && printf '%s  %s\n' \
+                dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073 NotoSansJP-Regular.otf \
+                1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f NotoSansJP-Bold.otf \
+                | sha256sum --check --quiet -)
+            }; then
+              rm -f "$font_dir"/NotoSansJP-*.otf
+              deb_dir="$HOME/.cache/noto-cjk-deb"
+              mkdir -p "$deb_dir"
+              if ! (cd "$deb_dir" && apt-get download fonts-noto-cjk); then
+                sudo apt-get update -qq
+                (cd "$deb_dir" && apt-get download fonts-noto-cjk)
+              fi
+              dpkg-deb -x "$deb_dir"/fonts-noto-cjk_*.deb "$deb_dir/extract"
+              cp "$deb_dir"/extract/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$font_dir"/
+            fi
+            fc-cache -f "$font_dir"
+          fi
+          if ! dpkg -s fonts-noto-color-emoji > /dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+          fi
+          fc-match 'Noto Sans JP' -f '%{family}\n'
+          echo "Font setup finished in ${SECONDS}s"
       - name: Install pinned browser driver (use runner's Chrome)
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Restore the built server
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+          key: web-e2e-server-src-v1-${{ runner.os }}-${{ needs.build-server.outputs.server_hash }}
       - name: Make the downloaded server executable
         run: chmod +x target/debug/agricola-re-ai
       - name: Launch server and wait for readiness
@@ -167,7 +248,10 @@ jobs:
         run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
-        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' }}
+        # Skip the 14-round run when this shard's Playwright step already
+        # failed: the run is red, and the game costs ~40 s per occurrence
+        # (12.9 runner-min/24h). Green shards still run it unchanged.
+        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' && steps.chromium_tests.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
