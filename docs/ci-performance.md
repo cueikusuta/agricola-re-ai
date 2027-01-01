@@ -1017,6 +1017,15 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 - #4695（`-Z threads=4`）: PR run の build ステップ中央値（マージ前 02:00〜04:19:56Z vs 後 04:19:56〜07:07Z、計測用ブランチ除外）。`build shared unit test archive` 86s → **69s**（n=21/14、−17s）、unit shard build 84s → **66.5s**（n=8/6、−17.5s）で、paired 計測の −8〜−23s と整合する。integration shard build は 153s → 155s で変化なし。v4 キーは main に種が無く、新規 PR ブランチの初回は依存 29 crate の再ビルド（16〜23s）が上乗せされて lib の短縮を相殺している（#4689 の残課題のとおり）。
 - #4689（`ci-test-deps-v3`）: 04:18:32Z の run [53087481028](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53087481028) の integration で `Restored from cache key "...ci-test-deps-v3..." full match: true`、`Compiling` は `agricola-re-ai` のみを確認（意図どおり）。ただし v3 キーは 57 分後の #4695 で v4 へ更新され、プロファイル別キーの設計はそのまま v4 に引き継がれた。
 
+## main push で ci-test 依存キャッシュ（v4）を温める（2027-01-01）
+
+`ci-test-deps-v4` は main に種が無く、新規 PR ブランチの初回 push ごとに依存 29 クレートを再ビルドしていた（#4689 の残課題）。main の 4 時間バケット検証に `warm-ci-test-deps` ジョブを追加し、PR の integration / single テストが復元する v4 キーの種を main 側で作る。
+
+- 計測（2027-01-01T07:12Z 時点の直近 24 時間、Actions API の読み取りのみ、新規 run なし）: `pull_request` の Rust CI run 367 件・head ブランチ 123 本。初回 run に `ci-test` ビルド（integration シャードまたは single の `test`）があったのは 91 本・137 ジョブ（平均 1.51 ジョブ/本）。依存再ビルドは 1 ジョブあたり実測 20.0s（run [53100639344](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53100639344) の `Compiling` 06:28:44→06:29:04、AGRI-184 の 5 run は 16〜23s）。したがって削減見込みは 137 × 約 20s ≒ **約 46 ランナー分/日**（初回 push の critical path も同程度短くなる）。#4708（split3 の lib 共有）がマージされると依存ビルドは run あたり 1 回（共有ライブラリビルダー）になるため、91 × 約 20s ≒ 約 30 ランナー分/日 に縮むが、正味は残る。
+- コスト: バケット検証は 4 時間あたり最大 1 回（バッチング統合後の実測: 00:16Z / 04:07Z / 04:11Z の 3 回/6.9h ≒ 6〜7 回/日）。定常状態では rust-cache の `cache-hit` が true ならビルドをスキップするので、ジョブは checkout とキャッシュ復元のみの約 10〜15s（約 1〜1.5 ランナー分/日）。`Cargo.lock` や rustc の変更・キャッシュ退避で main に exact エントリが無いときだけビルドする（依存 20s + workspace lib 約 110s + セットアップ ≒ 約 2.5 分、発生は週数回以下）。`cache-on-failure` は既定 false のままにして、途中失敗したキャッシュを種にしない。
+- 設計メモ: Cargo は「依存だけ」をビルドする手段を提供しない（`cargo check` は `.rmeta` のみで `cargo build`/nextest の rlib に再利用されない）。そのため初回の種作りは workspace lib のコンパイル（ci-test、約 110s）を含むが、成果物は `cache-workspace-crates: 'false'` で保存対象から外れ、キャッシュ内容は PR の integration が保存するもの（依存のみ、約 40 MB）と同じになる。既存の `test-unit` ジョブに相乗りさせないのは、v3 キャッシュ（`ci-test-fast-deps-v3`）に `target/ci-test` の成果物が混入して main エントリが約 2 倍（80 MB 前後）になり、全 unit シャードの復元を重くするため。独立ジョブにして v4 キーだけを書き換える。キーの材料（`Cargo.lock`・rustc・RUSTFLAGS）は `test-integration` と同じ条件で、両ジョブとも job 環境（`RUSTC_BOOTSTRAP`・`RUSTFLAGS: -Z threads=4`）と `add-job-id-key: 'false'` を揃えている。
+- ゲートには含めない（`gate` の `needs` に追加しない）。キャッシュ・ウォームの失敗で `CI required` を赤にしないため。
+
 ## web-e2e の成果物アップロード計測と成功時スクリーンショットの停止（2027-01-01）
 
 - 計測: `web-e2e.yml` には成果物アップロードのステップが無い。PR ワークフローは artifact を上げない規約（`tests/test_pre_pr_gate.py` の `test_no_pr_artifact_uploads`）で、Actions API の artifacts は成功 run（[53110803994](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53110803994)）と失敗 run（[53101507206](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53101507206)）のどちらも 0 件、サイズ 0 B・アップロード時間 0 秒だった。成功時に不要な成果物を上げている状態でも、失敗時に上げすぎている状態でもない。失敗時のスクリーンショットとログはランナー内の `artifacts/` に書かれるだけで外には出ない（失敗証跡を残すには規約側の見直しが要る）。
@@ -1030,3 +1039,32 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 | `contextual-ui.test.cjs` | 2793 ms | 2847 ms | +54 ms（ノイズ範囲） |
 
 - after は 1 サンプルずつで run 自体も 3 ファイルのみの選択実行のため絶対値は目安。合計では約 2 秒/フル run の短縮で、主にフルページの PNG 2 枚を書く 2 本に効いた。ランナー時間の削減は小さいが、CI で誰も読まないファイルを作らない状態になった。
+
+## E2E duration テーブルの契約テストと新規 E2E ファイル追加手順（2027-01-01）
+
+- `tests/test_e2e_selection_inventory.py` の `test_every_e2e_test_file_has_a_duration_entry` は、`tests/e2e/*.test.cjs` と `scripts/e2e-durations.json` の対応を fail-closed で検査する（未登録があると `Python unittest discovery` が赤になる）。#4713 / #4714 で追加された 3 本が未登録のまま main に入り赤になったため、#4726 で 950ms（テーブル中央値）を登録して復旧した。
+- 新規の E2E テストファイルを追加する PR では、同じ PR の中で次のどちらかを実行してから push する:
+  - `node scripts/update-e2e-durations.cjs --fill-missing` を実行し、未登録ファイルをテーブル中央値で登録する（既存の値と `source_runs` は変えず、値が 0 の未計測エントリも中央値に直す）。
+  - または `scripts/e2e-durations.json` の `files` に `"tests/e2e/<name>.test.cjs": <ms>` を 1 行足す（未計測なら 950 などの中央値）。
+- 実測値は後から `node scripts/update-e2e-durations.cjs --run <id>...` でまとめて中央値に更新すればよい。未登録のまま放置すると実行時は中央値フォールバックで動いてしまうため、実行計画に差は出ないが、テーブルの見た目と実測がずれる。
+- 契約テストの失敗メッセージに上記コマンドを表示するので、赤になった場合はメッセージの 1 行コマンドをそのまま実行すれば緑になる。fail-closed は維持し、警告扱いには緩めていない。
+
+## 2027-01-01: split3 integration 2 シャードの lib ビルド共有（AGRI-194）
+
+split3 の integration 2 シャードは同じ `lib (ci-test)` をそれぞれビルドしており、これが split3 の追加費用の大半（AGRI-193 の再計測で 2 シャード合計 +190s）だった。`lib (ci-test)` を 1 ジョブ（`build-integration-lib`）でビルドし、成果物を Actions キャッシュで 2 シャードへ渡す方式を試作して計測した。
+
+計測（2027-01-01）:
+
+| 項目 | before（split3 の通常 PR run 18 シャード / 9 run、03:06–04:48Z） | after（計測 workflow run 53096835354） |
+| --- | ---: | ---: |
+| lib コンパイル | 中央値 117.7s（75.3–146.6s、build step 155s の 55%） | 共有ビルド 122s（ジョブ 134s） |
+| シャードのビルド | build step 中央値 155s（102–199s） | 28s / 44s（lib は fresh、bundle・bins のみ） |
+| テスト実行 | 中央値 38.5s（25–57s） | 33s / 48s |
+| シャードのジョブ合計 | 中央値 215s（143–275s） | 75s / 110s |
+| integration のランナー時間 | 2 シャード計 約 430s | 134 + 75 + 110 = 319s（**−111s、−26%**） |
+| critical path（integration 経路） | 215s | 134 + 110 = 244s（**+約 15–30s**） |
+
+- キャッシュ: 成果物は非圧縮 236 MB（`libagricola_re_ai.rlib` 159 MB、build script 出力 78 MB、`.d` 40 KB）で、圧縮後 **57 MB**。保存 1〜2s（約 60 MB/s）、シャード側の復元は各 1〜3s。per-run キーは `cleanup-unit-archive` が run 終了後に削除する（unit archive と同じ方式）。
+- Cargo は workspace クレートのソースを mtime で fingerprint するため、成果物を復元するだけではシャードが lib を再ビルドする（復元 1〜3s で成功しても build 108〜126s、`Dirty ...: the file src/cards/per_card has changed` が理由）。両ジョブのチェックアウト直後に tracked file とディレクトリの mtime を固定値（`touch -d '2020-01-01T00:00:00Z'`）へ揃えることで fresh と判定され、シャードのビルドは 28s / 44s に下がった。
+- この Cargo バージョンのレイアウトは `target/ci-test/libagricola_re_ai.rlib` と `target/ci-test/build/agricola-re-ai/<hash>/fingerprint`（`.fingerprint`・`deps` ディレクトリは無い）。キャッシュ対象はこの 3 パスに限定した。
+- 残る検討: critical path の増加要因は共有ビルドジョブの直列化（セットアップ + ティアダウン + handoff で約 15〜30s）。runner 分数は 1 run あたり約 2 分減り、split3 の選択率（約 25〜45%）から **約 150〜250 ランナー分/日** の削減見込み。テスト範囲は不変。

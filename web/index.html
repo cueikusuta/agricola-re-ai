@@ -2814,10 +2814,10 @@ if(decision.type==="sow_one_field"){
   const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e087_choice:"decline"});$("actions").append(decline);
  }else if(decision.type==="e026_sow"){
-  $("notice").textContent="日時計：人物を配置せずに「種をまく」アクション（最大"+decision.max_plantings+"枚の植え付けと任意のパン焼き）を行えます。";
-  const b=document.createElement("button");b.id="e026SowDecision";b.type="button";b.textContent="種まき・パン焼きを行う";
-  b.onclick=()=>{openEditor("日時計：種まき","空いている畑と作物、必要ならパン焼きを指定してください。","e026_sow",null);plantFields();bakeFields();if(decision.baking_sources?.length)e026TypedBaking(decision.baking_sources);};
-  const d=document.createElement("button");d.type="button";d.textContent="辞退する";
+  $("notice").textContent="日時計：人物を配置せずに「種をまく」アクションを行えます。";
+  const b=document.createElement("button");b.id="e026SowDecision";b.type="button";b.textContent="種まきを行う";
+  b.onclick=()=>{openEditor("日時計：種まき","空いている畑と作物を指定してください。","e026_sow",null);plantFields();};
+  const d=document.createElement("button");d.id="e026Decline";d.type="button";d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,plantings:[],baking:[]});
   $("actions").append(b,d);
  }else if(decision.type==="renovate_offer"){
@@ -3018,21 +3018,6 @@ function typedBakingFields(){
   box.style.display=active?"":"none";
   if($("farmPicker"))$("farmPicker").style.display=active?"none":"";
   if(active&&$("agrarianFences"))$("agrarianFences").value="normal";
- };
- mode.addEventListener("change",refresh);refresh();
-}
-function e026TypedBaking(hints){
- const legacy=[...$("fields").children];
- const mode=select("パン焼き方式","typedBakingMode",[
-  ["legacy","種まき・従来の主要改善でパン焼き"],
-  ["sources","パン焼きのみ（小改善の窯も選べます）"]
- ],"legacy");
- const box=sourceAllocationFields(hints);
- const refresh=()=>{
-  const active=mode.value==="sources";
-  for(const el of legacy)el.style.display=active?"none":"";
-  box.style.display=active?"":"none";
-  if($("farmPicker"))$("farmPicker").style.display=active?"none":"";
  };
  mode.addEventListener("change",refresh);refresh();
 }
@@ -4396,7 +4381,16 @@ const p=state.harvest.preview.players[0];
 const bh=state.breeding_hints;
 const eligible=bh?.eligible.map(entry=>entry.species)||[];
 if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
-for(const species of eligible){const destinations=[["Discard","返す"],["Pet","家"]];for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);select(animals[species]+"の子の置き場","birth_"+species,destinations);}
+for(const species of eligible){
+ const destinations=[["Discard","返す"],["Pet","家"]];
+ for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);
+ for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);
+ // E084's existing engine hint is authoritative for its one sheep slot.
+ // Do not expand other card-housing windows here.
+ if(species==="sheep"&&bh?.eligible.find(e=>e.species===species)?.destinations.some(d=>d.destination?.Card==="E084"))
+   destinations.push(["Card:E084",cardLabel("E084")]);
+ select(animals[species]+"の子の置き場","birth_"+species,destinations);
+}
 if(bh?.e090_plow_available){add("肥料収集家：食料1を支払い耕作1（合法な畑はゲームが選択）","e090Plow","checkbox",false);}
 $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換えも指定する","arrange","checkbox",false);arrangeFields();
 }
@@ -4425,7 +4419,9 @@ if(state.harvest?.e058_skipped)return {...stage,breeding:{births:[],before_birth
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
   let destination=selected;
-  if(selected.includes(":")){
+  if(selected==="Card:E084"){
+    destination={Card:"E084"};
+  }else if(selected.includes(":")){
     const [kind,index]=selected.split(":");
     destination={[kind]:Number(index)};
   }
@@ -4531,13 +4527,9 @@ function editorPayload(){
     return {decision_id:decision.decision_id,plantings};
   }
   if(mode==="e026_sow"){
-    const decision=state?.decision;
-    if(decision?.type!=="e026_sow")throw Error("現在の日時計の選択ではありません。");
-    if($("typedBakingMode")?.value==="sources")
-      return {decision_id:decision.decision_id,plantings:[],baking:[],baking_sources:typedBakingAllocations()};
-    const plantings=parsePlant(),baking=parseBaking();
-    if(!plantings.length&&!baking.length)throw Error("種まきまたはパン焼きを指定してください。");
-    return {decision_id:decision.decision_id,plantings,baking};
+    const decision=state?.decision,plantings=parsePlant();
+    if(decision?.type!=="e026_sow"||!plantings.length)throw Error("種まきする畑を指定してください。");
+    return {decision_id:decision.decision_id,plantings,baking:[]};
   }
   if(mode==="furrows_sow"){
     const decision=state?.decision,value=val("furrowsPlant");

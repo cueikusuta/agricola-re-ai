@@ -173,6 +173,46 @@ class E2eScheduleTest(unittest.TestCase):
         table = json.loads(result.stdout)
         self.assertEqual(table, {"tests/e2e/a.test.cjs": 110, "tests/e2e/b.test.cjs": 300})
 
+    def test_fill_missing_uses_the_table_median(self):
+        result = subprocess.run(
+            ["node", "-e", (
+                "const m = require(process.argv[1]);"
+                "process.stdout.write(JSON.stringify(m.fillMissing({"
+                "'tests/e2e/a.test.cjs': 100, 'tests/e2e/b.test.cjs': 300, 'tests/e2e/z.test.cjs': 0},"
+                "['tests/e2e/a.test.cjs', 'tests/e2e/c.test.cjs', 'tests/e2e/z.test.cjs'])))"
+            ), str(UPDATE)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+        filled = json.loads(result.stdout)
+        self.assertEqual(filled["files"], {
+            "tests/e2e/a.test.cjs": 100,
+            "tests/e2e/b.test.cjs": 300,
+            "tests/e2e/c.test.cjs": 200,
+            "tests/e2e/z.test.cjs": 200,
+        })
+        self.assertEqual(filled["added"], ["tests/e2e/c.test.cjs", "tests/e2e/z.test.cjs"])
+
+    def test_fill_missing_cli_leaves_a_complete_table_unchanged(self):
+        table = self.dir / "durations.json"
+        table.write_text(json.dumps({
+            "source_runs": ["1"],
+            "files": {"tests/e2e/a.test.cjs": 100},
+        }), encoding="utf-8")
+        output = run_node(UPDATE, ["--fill-missing", "--out", str(table)])
+        self.assertIn("filled", output)
+        written = json.loads(table.read_text(encoding="utf-8"))
+        repo_tests = sorted(f"tests/e2e/{p.name}" for p in (ROOT / "tests" / "e2e").glob("*.test.cjs"))
+        self.assertTrue(set(repo_tests) <= set(written["files"]))
+        self.assertEqual(written["files"]["tests/e2e/a.test.cjs"], 100)
+        self.assertEqual(written["files"][repo_tests[0]], 100)
+        self.assertEqual(written["source_runs"], ["1"])
+        again = run_node(UPDATE, ["--fill-missing", "--out", str(table)])
+        self.assertNotIn("filled", again)
+
 
 if __name__ == "__main__":
     unittest.main()
