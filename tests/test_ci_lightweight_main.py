@@ -321,6 +321,21 @@ class LightweightMainCiContractTests(unittest.TestCase):
         )
         self.assertIn("--archive-file ci-archive/unit.tar.zst --workspace-remap .", unit)
 
+    def test_warm_ci_test_deps_job_seeds_the_pr_dependency_cache(self):
+        warm = self.job_block("warm-ci-test-deps")
+        integration = self.job_block("test-integration")
+        self.assertIn("needs: [changes]", warm)
+        self.assertIn("needs.changes.outputs.main_verify_due == 'true'", warm)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", warm)
+        self.assertNotIn("pull_request", warm)
+        self.assertIn("shared-key: ci-test-deps-v4", integration)
+        self.assertIn("shared-key: ci-test-deps-v4", warm)
+        self.assertIn("add-job-id-key: 'false'", warm)
+        self.assertIn("cache-workspace-crates: 'false'", warm)
+        self.assertIn("cargo build --lib --profile ci-test --locked", warm)
+        self.assertIn("steps.cargo_cache.outputs.cache-hit != 'true'", warm)
+        self.assertNotIn("warm-ci-test-deps", self.job_block("gate"))
+
     def test_main_data_specs_only_remains_supported(self):
         result = self.run_gate(
             MAIN_PUSH="true",
