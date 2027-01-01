@@ -14,22 +14,14 @@
 // Every returned view is checked: the owner's food delta of each step must
 // equal the played action's own food effect, plus exactly the D054 gain
 // (1 when the post-refill Fishing pile at the round start is >= 3, else 0).
-// When the owner is the start player the pile in the view is the dispatch
-// pile; when the CPU moved first, the dispatch pile is inferred as the
-// previous view's pile + 1 refill (or 1 after the owner's own Fishing
-// take): a fired gain then proves the pile stood at 3+, and a missing
-// gain proves it stood below 3. Harvest feeding/breeding submissions are
-// driven legally but their food economy is not asserted here (other
-// cards' territory); D054 gains are asserted on every play-step round
-// transition. This covers, in one legal game:
-//   - D054-not-triggered: pile 2 (and pile 1 after the owner's take) -> +0
-//   - D054-normal: pile exactly 3 -> +1, and pile >= 4 -> +1 (distinguished)
-//   - no mid-round firing: owner actions inside a round change food only
-//     by the action itself; taking Fishing pays exactly the pile, no +1
-//   - the pile is not depleted by the card (it stands at >= 3 in the view
-//     that received the gain, and only grows by the round refill)
-//   - repeated round starts (the gain is evaluated every round)
-//   - save -> reload keeps round, supplies, played cards and the pile
+// The dispatch pile is reconstructed independently of the gain: canonical
+// work events determine whether Fishing was taken before round end, or the
+// genuine final-work harvest preview gives the completed round's pile.
+// The next-round refill is exactly one; the next used-space view determines
+// whether CPU has subsequently taken it. Harvest food is checked at the
+// feeding preview, breeding preview and actual commit.
+// Required coverage: <=2 -> 0, exactly 3 -> 1, >=4 -> 1, actual owner
+// Fishing take -> 0/next refill 1 -> no D054 food, and a harvest commit.
 // The only non-owner evidence available on the Web route is that seat 1
 // never holds D054; owner-only attribution at dispatch level is pinned by
 // tests/d054_trout_pond.rs.
@@ -43,7 +35,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
-const {playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
+const {playMinor, playOccupation, loadSaveText, start} = require("./support/verify-batch2.cjs");
 
 const FEEDING = {
   priorities: [
@@ -62,7 +54,9 @@ const NEUTRAL_SPACES = [
 ];
 
 const owner = view => view.public.players[0];
-const pile = view => view.public.accumulations?.fishing ?? 0;
+const pilePublic = publicState => publicState.accumulations?.fishing ?? 0;
+const pile = view => pilePublic(view.public);
+const sum = values => values.reduce((a,b)=>a+b,0);
 
 function neutralAction(view) {
   // Keep a food buffer for harvest feeding; Day Laborer pays 2 food and
@@ -129,7 +123,8 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     const state = {
       d054Played: false,
       tookFishing: false,
-      feedingCost: null,
+      takeRound: null,
+      harvestChecked: false,
       belowThreshold: false,
       exactThree: false,
       atLeastFour: false,
@@ -137,97 +132,97 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       transitions: [],
     };
     const covered = () => state.belowThreshold && state.exactThree &&
-      state.atLeastFour && state.postTakeBelow && state.tookFishing;
+      state.atLeastFour && state.postTakeBelow && state.tookFishing && state.harvestChecked;
 
-    // Assert one step's owner-food delta. `actionFood` is the played
-    // action's own food effect (+pile for Fishing, +2 for Day Laborer, the
-    // setup occupation's on-play gain, ...). On a round-start transition
-    // after D054 is played (including the play that ends the round), add
-    // the expected D054 gain judged from the pile in the new view.
-    function checkStep(prev, next, actionFood, {isFeeding = false, viaD054Play = false, actionSpace = ""} = {}) {
-      const delta = owner(next).supply.food - owner(prev).supply.food;
-      let expected = actionFood - (isFeeding ? state.feedingCost : 0);
-      const roundChanged = next.public.round !== prev.public.round;
-      let skip = false;
-      if (roundChanged) {
-        assert.equal(next.public.round, prev.public.round + 1,
-          `round advances by one (${prev.public.round} -> ${next.public.round})`);
-        if (state.d054Played || viaD054Play) {
-          // The round-start gain (after removing this step's own action
-          // effect and any harvest feeding) must be exactly 0 or 1.
-          const gainPart = delta - actionFood + (isFeeding ? state.feedingCost : 0);
-          assert.ok(gainPart === 0 || gainPart === 1,
-            `D054 round-start gain must be 0 or 1 at round ${next.public.round} ` +
-            `(got ${gainPart}; pile prev=${pile(prev)} next=${pile(next)})`);
-          if (next.public.start_player === 0) {
-            // Owner moves first: the visible pile is the dispatch pile.
-            assert.equal(gainPart, pile(next) >= 3 ? 1 : 0,
-              `direct round-start gain mismatch at round ${next.public.round} pile=${pile(next)}`);
-            state.transitions.push(
-              `round ${next.public.round}: direct pile=${pile(next)} gain=${gainPart}`,
-            );
-            if (pile(next) <= 2) {
-              state.belowThreshold = true;
-              if (state.tookFishing) state.postTakeBelow = true;
-            }
-            if (pile(next) === 3) state.exactThree = true;
-            if (pile(next) >= 4) state.atLeastFour = true;
-          } else {
-            // CPU moved first, so it may already have taken Fishing. A
-            // fired gain proves nobody took Fishing after the owner's
-            // last placement of the previous round (otherwise the
-            // dispatch pile would be 1), so the dispatch pile is the
-            // previous view's pile (+1 refill), or 0+1 after the owner's
-            // own Fishing take.
-            state.transitions.push(
-              `round ${next.public.round}: inferred gain=${gainPart} prevPile=${pile(prev)}`,
-            );
-            if (gainPart === 1) {
-              const dispatch = (actionSpace === "fishing" ? 0 : pile(prev)) + 1;
-              assert.ok(dispatch >= 3,
-                `gain fired but inferred dispatch pile ${dispatch} < 3 at round ${next.public.round}`);
-              if (dispatch === 3) state.exactThree = true;
-              if (dispatch >= 4) state.atLeastFour = true;
-            } else {
-              // No gain at a CPU-first round start proves the dispatch
-              // pile was below 3 (the gain is judged before any new-round
-              // placement), so the not-triggered case is covered too.
-              state.belowThreshold = true;
-              if (state.tookFishing) state.postTakeBelow = true;
-            }
-          }
-          skip = true;
-        }
-      } else if (!isFeeding) {
-        // Inside a round the pile can only shrink (someone took Fishing);
-        // it never grows between round starts, and D054 never touches it.
-        if (pile(next) > pile(prev)) {
-          assert.fail(`Fishing pile grew mid-round ${pile(prev)} -> ${pile(next)}`);
-        }
+    async function workOffset() {
+      const raw = (await api("/api/save", {})).save_text;
+      return JSON.parse(raw).game.log.events.length;
+    }
+
+    function checkRound(prevRound, next, endPile, foodBefore, expectedActionFood) {
+      assert.equal(next.public.round, prevRound + 1, "one ordinary round advance");
+      const dispatch = endPile + 1;
+      const gain = state.d054Played && dispatch >= 3 ? 1 : 0;
+      assert.equal(owner(next).supply.food, foodBefore + expectedActionFood + gain,
+        `round ${next.public.round}, independent dispatch pile ${dispatch}: D054 gain ${gain}`);
+      // The new-round board's actual use status is independent of owner food.
+      assert.equal(pile(next), next.public.used.includes("fishing") ? 0 : dispatch,
+        "D054 itself never consumes the Fishing accumulation");
+      if (!state.d054Played) return;
+      state.transitions.push(`R${next.public.round}: dispatch=${dispatch}, gain=${gain}`);
+      if (dispatch <= 2) state.belowThreshold = true;
+      if (dispatch === 3) state.exactThree = true;
+      if (dispatch >= 4) state.atLeastFour = true;
+      if (state.takeRound === prevRound) {
+        assert.equal(dispatch, 1, "next dispatch after the actual owner's Fishing take");
+        assert.equal(gain, 0);
+        state.postTakeBelow = true;
       }
-      if (!skip) {
-        assert.equal(delta, expected,
-          `owner food delta at round ${prev.public.round}->${next.public.round} ` +
-          `(pile=${pile(next)}, actionFood=${actionFood}, feeding=${isFeeding}): ` +
-          `expected ${expected}, got ${delta}`);
+    }
+
+    async function checkStep(prev, next, actionFood, offset, actionSpace) {
+      if (next.harvest?.phase === "feeding") {
+        const projected = next.harvest.preview;
+        assert.equal(projected.round, prev.public.round);
+        assert.equal(projected.players[0].supply.food, owner(prev).supply.food + actionFood,
+          "final work is visible in the feeding preview without a round-start reward");
+        if (actionSpace === "fishing") assert.equal(pilePublic(projected), 0);
+        return next;
+      }
+      if (next.public.round !== prev.public.round) {
+        const raw = (await api("/api/save", {})).save_text;
+        const works = JSON.parse(raw).game.log.events.slice(offset)
+          .filter(event => event.kind === "work")
+          .map(event => ({player: event.player, space: event.payload.Work.action.space}));
+        const remaining = sum(prev.public.work_quota) - sum(prev.public.workers_placed);
+        assert.ok(remaining > 0 && works.length >= remaining, "canonical final placements recorded");
+        assert.deepEqual(works[0], {player: 0, space: actionSpace});
+        const finalWorks = works.slice(0, remaining);
+        const takenBeforeRefill = finalWorks.some(event => event.space === "fishing");
+        const endPile = takenBeforeRefill ? 0 : pile(prev);
+        checkRound(prev.public.round, next, endPile, owner(prev).supply.food, actionFood);
+      } else {
+        assert.equal(owner(next).supply.food, owner(prev).supply.food + actionFood,
+          "no mid-round card reward");
+        assert.ok(pile(next) <= pile(prev), "only a genuine take can reduce the mid-round pile");
+        if (actionSpace === "fishing") assert.equal(pile(next), 0);
       }
       return next;
     }
 
     async function stepPlay(prev, action) {
       assert.equal(prev.decision, null, `unexpected decision ${prev.decision?.type}`);
+      const offset = await workOffset();
       const next = await api("/api/play", {space: action.space, detail: action.detail});
-      return checkStep(prev, next, action.food, {actionSpace: action.space});
+      return checkStep(prev, next, action.food, offset, action.space);
     }
 
     async function stepHarvest(prev) {
-      // Harvest submissions are driven legally; their food economy is
-      // not asserted here (see the file header).
       if (prev.harvest.phase === "feeding") {
-        return api("/api/harvest", {feeding: FEEDING});
+        const before = prev.harvest.preview.players[0];
+        assert.equal(before.family, 2, "the legal fixture keeps two adult workers");
+        assert.ok(before.supply.food >= 4, "stored food covers feeding without conversions");
+        const next = await api("/api/harvest", {feeding: FEEDING});
+        assert.equal(next.harvest?.phase, "breeding");
+        assert.equal(owner(next).supply.food, owner(prev).supply.food,
+          "feeding submission stages but does not commit the underlying state");
+        assert.equal(next.harvest.preview.players[0].supply.food, before.supply.food - 4,
+          "exactly two adults' four food are charged in the breeding preview");
+        assert.equal(pilePublic(next.harvest.preview), pilePublic(prev.harvest.preview),
+          "feeding does not change the Fishing accumulation");
+        return next;
       }
-      assert.equal(prev.harvest.phase, "breeding", `harvest phase ${prev.harvest.phase}`);
-      return api("/api/harvest", {breeding: {births: []}});
+      assert.equal(prev.harvest.phase, "breeding");
+      const projected = prev.harvest.preview;
+      const next = await api("/api/harvest", {breeding: {births: []}});
+      if (!next.public.finished) {
+        checkRound(prev.public.round, next, pilePublic(projected),
+          projected.players[0].supply.food, 0);
+        if (state.d054Played) state.harvestChecked = true;
+      } else {
+        assert.equal(owner(next).supply.food, projected.players[0].supply.food);
+      }
+      return next;
     }
 
     // Phase 1: play the setup occupation (clay 4, food 30 on play) via the
@@ -237,12 +232,8 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       if (view.harvest) { view = await stepHarvest(view); continue; }
       assert.equal(view.decision, null, `unexpected decision ${view.decision?.type}`);
       if (view.legal.includes("lessons")) {
-        const prev = view;
         view = await playOccupation(ctx, "E2E_SETUP_D054");
         assert.ok(owner(view).played_cards.includes("E2E_SETUP_D054"));
-        // Use the measured food delta: the setup occupation's on-play
-        // gains are fixture plumbing, not the behaviour under test.
-        checkStep(prev, view, owner(view).supply.food - owner(prev).supply.food);
         setupPlayed = true;
         break;
       }
@@ -261,11 +252,12 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       assert.equal(view.decision, null, `unexpected decision ${view.decision?.type}`);
       if (view.legal.includes("meeting_place")) {
         const prev = view;
+        const offset = await workOffset();
         view = await playMinor(ctx, "D054");
         assert.ok(owner(view).played_cards.includes("D054"), "D054 enters the played area");
         assert.equal(owner(prev).supply.clay - owner(view).supply.clay, 2, "D054 costs 2 clay");
         state.d054Played = true;
-        checkStep(prev, view, 0, {viaD054Play: true, actionSpace: "meeting_place"});
+        await checkStep(prev, view, 0, offset, "meeting_place");
         break;
       }
       const action = neutralAction(view);
@@ -279,8 +271,8 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
     // owner take Fishing once (paying exactly the pile, no card bonus);
     // the following round start must then gain nothing. The CPU taking
     // Fishing in between only resets the pile; the loop keeps leaving it
-    // standing until coverage completes or the game ends. (No start-player
-    // reclaim is needed: CPU-first round starts are judged by inference.)
+    // standing until coverage completes or the game ends. CPU-first starts
+    // are checked against actual work events and new-round used spaces.
     for (let guard = 0; guard < 800 && !covered(); guard++) {
       if (view.harvest) { view = await stepHarvest(view); continue; }
       if (view.public.finished) break;
@@ -289,8 +281,14 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
           view.legal.includes("fishing") && pile(view) >= 3) {
         const take = pile(view);
         state.tookFishing = true;
-        view = await stepPlay(view, {space: "fishing", detail: "None", food: take});
-        assert.ok(pile(view) <= 1,
+        state.takeRound = view.public.round;
+        const prev = view;
+        const offset = await workOffset();
+        await ctx.reload(); await ctx.openSpace("fishing");
+        const result = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+        assert.equal(result.ok, true, result.text);
+        view = await checkStep(prev, result.view, take, offset, "fishing");
+        assert.ok((view.harvest ? pilePublic(view.harvest.preview) : pile(view)) <= 1,
           `taking Fishing empties the pile (now ${pile(view)}: 0, or 1 after a round refill)`);
         continue;
       }
@@ -302,7 +300,7 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
       throw new CoverageIncomplete(
         `below=${state.belowThreshold} exact3=${state.exactThree} ` +
         `atLeast4=${state.atLeastFour} postTakeBelow=${state.postTakeBelow} ` +
-        `tookFishing=${state.tookFishing}; transitions: ${state.transitions.join(" | ")}`,
+        `tookFishing=${state.tookFishing} harvest=${state.harvestChecked}; transitions: ${state.transitions.join(" | ")}`,
       );
     }
     assert.equal(view.public.players[1].played_cards.includes("D054"), false,
@@ -312,30 +310,27 @@ test("D054: Trout Pool pays 1 food at round start only when Fishing holds 3+ (We
 
   let attempts = [];
   let done = false;
-  for (let attempt = 0; attempt < 3 && !done; attempt++) {
+  for (let attempt = 0; attempt < 12 && !done; attempt++) {
     try {
-      await runAttempt();
+      const evidence = await runAttempt();
+      console.log("D054 independent round receipts:", evidence.transitions.join(" | "));
       done = true;
     } catch (error) {
       if (!(error instanceof CoverageIncomplete)) throw error;
       attempts.push(`attempt ${attempt + 1} (seed ${seed}): ${error.message}`);
-      if (attempt < 2) {
+      if (attempt < 11) {
         const redealt = await dealFrom(seed + 1);
         view = redealt.view;
         seed = redealt.seed;
       }
     }
   }
-  assert.ok(done, `D054 round-start coverage incomplete after 3 deals:\n${attempts.join("\n")}`);
+  assert.ok(done, `D054 round-start coverage incomplete after 12 deals:\n${attempts.join("\n")}`);
 
-  // Save -> reload: the restored state matches the live one.
   const snapshot = view;
-  await saveReload(ctx, loaded => {
-    assert.equal(loaded.public.round, snapshot.public.round);
-    assert.deepEqual(loaded.public.players[0].supply, snapshot.public.players[0].supply);
-    assert.ok(loaded.public.players[0].played_cards.includes("D054"));
-    assert.equal(loaded.public.accumulations?.fishing ?? 0, pile(snapshot));
-    assert.equal(loaded.public.start_player, snapshot.public.start_player);
-  });
+  const raw = (await api("/api/save", {})).save_text;
+  const loaded = await loadSaveText(ctx, raw);
+  assert.deepEqual(loaded.public, snapshot.public);
+  assert.equal((await api("/api/save", {})).save_text, raw, "canonical replay and identical re-save");
   assert.deepEqual(errors, []);
 });
