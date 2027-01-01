@@ -22800,18 +22800,61 @@ fn a150_web_first_five(game: &mut Game) {
         .played_cards
         .iter()
         .any(|id| id == "A150"));
-    game.public.players[0]
-        .supply
-        .set(crate::model::Good::Wood, 10);
-    game.public.players[0]
-        .supply
-        .set(crate::model::Good::Reed, 5);
+}
+
+/// Legal (fully organic) setup for the A150 offer test: player 0 plays A150
+/// and legitimately accumulates at least 5 wood and 2 reed through normal
+/// turns, so the resulting game can be replayed from the deal state by
+/// `load_json`. (Direct supply edits would break the prestate-hash replay
+/// check with "replay prestate hash mismatch".)
+fn a150_web_legal_setup(game: &mut Game) {
+    // Round 1: player 0 takes wood (Forest) and reed (ReedBank).
+    a129_use_space(game, 0, Space::Forest, Detail::None);
+    a129_use_space(game, 1, Space::ClayPit, Detail::None);
+    a129_use_space(game, 2, Space::Hollow, Detail::None);
+    a129_use_space(game, 3, Space::DayLaborer, Detail::None);
+    a129_use_space(game, 0, Space::ReedBank, Detail::None);
+    a129_use_space(game, 1, Space::Fishing, Detail::None);
+    a129_use_space(game, 2, Space::GrainSeeds, Detail::None);
+    a129_use_space(game, 3, Space::Grove, Detail::None);
+    // Round 2: player 0 plays A150 via Lessons, then takes Forest again.
+    // (Accumulations refill at round start: Forest 3, ReedBank 1.)
+    a129_use_space(
+        game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A150".into(),
+        },
+    );
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A150"));
+    a129_use_space(game, 1, Space::ClayPit, Detail::None);
+    a129_use_space(game, 2, Space::Hollow, Detail::None);
+    a129_use_space(game, 3, Space::DayLaborer, Detail::None);
+    a129_use_space(game, 0, Space::Forest, Detail::None);
+    a129_use_space(game, 1, Space::Fishing, Detail::None);
+    a129_use_space(game, 2, Space::ReedBank, Detail::None);
+    a129_use_space(game, 3, Space::GrainSeeds, Detail::None);
+    // Round 3: player 0 tops reed up to 2. Active player is now 1.
+    a129_use_space(game, 0, Space::ReedBank, Detail::None);
+    assert!(
+        game.public.players[0].supply.wood >= 5,
+        "legal setup must afford the ordinary room price in wood"
+    );
+    assert!(
+        game.public.players[0].supply.reed >= 2,
+        "legal setup must afford the ordinary room price in reed"
+    );
+    assert_eq!(game.public.active_player, 1);
 }
 
 #[test]
 fn a150_web_real_rival_owner_choice_and_native_save() {
     let mut game = a150_web_actual_game();
-    a150_web_first_five(&mut game);
+    a150_web_legal_setup(&mut game);
     let before = game.public.players[0].supply.clone();
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -22893,13 +22936,6 @@ fn a150_web_real_rival_owner_choice_and_native_save() {
 
     // Build Rooms branch through its own ordinary decision at the normal price.
     let mut branch = restored.clone();
-    let quote = crate::engine::room_quote(
-        &branch.game.public.players[0],
-        0,
-        branch.game.card_set.card_set(),
-    )
-    .unwrap();
-    let quote = serde_json::to_value(quote).unwrap();
     branch
         .resolve_decision(&json!({"decision_id":id,"choice":"build_rooms"}))
         .unwrap();
@@ -22915,19 +22951,10 @@ fn a150_web_real_rival_owner_choice_and_native_save() {
         branch.game.public.players[0].farm[target].tile,
         crate::model::Tile::Room
     ));
-    assert_eq!(
-        branch.game.public.players[0].supply.wood,
-        before.wood
-            - if quote["material"] == serde_json::to_value(crate::model::Good::Wood).unwrap() {
-                quote["amount"].as_u64().unwrap() as u32
-            } else {
-                0
-            }
-    );
-    assert_eq!(
-        branch.game.public.players[0].supply.reed,
-        before.reed - quote["reed"].as_u64().unwrap() as u32
-    );
+    // Default wooden room at the ordinary price: 5 wood + 2 reed.
+    // (`room_quote` only prices the B145 reed-for-wood alternative.)
+    assert_eq!(branch.game.public.players[0].supply.wood, before.wood - 5);
+    assert_eq!(branch.game.public.players[0].supply.reed, before.reed - 2);
     let saved = branch.export_save().unwrap();
     let mut replay = Session::new(branch.game.config.clone()).unwrap();
     replay.import_save(&saved).unwrap();
@@ -23000,7 +23027,8 @@ fn a150_web_real_final_rival_choice_before_manual_harvest() {
     assert!(session
         .resolve_decision(&json!({"decision_id":id,"cancel":true}))
         .is_err());
-    for choice in ["decline", "build_stables"] {
+    let choices = ["decline", "build_stables"];
+    for choice in choices {
         let mut branch = session.clone();
         branch
             .resolve_decision(&json!({"decision_id":id,"choice":choice}))
