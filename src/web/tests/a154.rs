@@ -41,14 +41,11 @@ fn a154_web_game_deal(owner_seat: usize, start_player: usize, a159_owner: Option
         hands[seat].push("A159".to_owned());
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| {
-                card.kind == kind
-                    && card.id != "A154"
-                    && a159_owner.is_none_or(|seat| card.id != "A159")
-            });
+        let mut pool = set.definitions.iter().filter(|card| {
+            card.kind == kind
+                && card.id != "A154"
+                && a159_owner.is_none_or(|seat| card.id != "A159")
+        });
         for hand in hands.iter_mut() {
             let have = hand
                 .iter()
@@ -820,7 +817,11 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
                 fill_one_from(&mut game, NON_TRIGGER_FILLERS);
             }
         } else if game.public.active_player == 2
-            && !game.public.players[2].played_cards.contains(&"A159".to_string())
+            && !game
+                .public
+                .players[2]
+                .played_cards
+                .contains(&"A159".to_string())
             && game.legal_spaces().contains(&Space::Lessons)
         {
             // Round 2's first seat-2 turn plays the dealt A159 at Lessons:
