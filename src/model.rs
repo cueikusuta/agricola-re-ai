@@ -4957,7 +4957,7 @@ mod load_json_fast_path_tests {
         assert_eq!(loaded.public, from_text.public);
 
         let mut forged = value.clone();
-        forged["public"]["players"][0]["bonus_points"] = serde_json::json!(99);
+        forged["log"]["log_version"] = serde_json::json!(999);
         let from_value = Game::load_value(&forged).expect_err("forged state must fail");
         let from_text = Game::load_json(&serde_json::to_string(&forged).unwrap())
             .expect_err("forged state must fail");
