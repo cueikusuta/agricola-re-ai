@@ -54,11 +54,9 @@ async function confirmHarvestUi(page) {
   return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};
 }
 
-const {track} = require("./e2e-helper-probe.cjs");
-
 module.exports = {
   ...batch12,
-  confirmHarvestUi: track("b15.confirmHarvestUi", confirmHarvestUi),
-  openHarvestEditor: track("b15.openHarvestEditor", openHarvestEditor),
+  confirmHarvestUi,
+  openHarvestEditor,
   reachFeeding,
 };

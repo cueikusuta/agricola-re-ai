@@ -160,21 +160,19 @@ async function startSession() {
   };
 }
 
-const {track} = require("./e2e-helper-probe.cjs");
-
 module.exports = {
-  choose: track("a020.choose", choose),
+  choose,
   endpoint,
   exportSave,
   fields,
   fixtures,
-  load: track("a020.load", load),
+  load,
   old,
-  openCard: track("a020.openCard", openCard),
-  preview: track("a020.preview", preview),
+  openCard,
+  preview,
   read,
   startSession,
-  submit: track("a020.submit", submit),
+  submit,
   unchanged,
   waitPost,
 };
