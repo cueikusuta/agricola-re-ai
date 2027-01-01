@@ -2604,8 +2604,8 @@ fn human_renovation_owner_choice_available(game: &Game) -> bool {
             .public
             .card_storage(0, "C146")
             .is_some_and(|storage| !storage.pairs.is_empty());
-    let has_c153 = human.played_cards.iter().any(|id| id == "C153")
-        && human.supply.get(Good::Wood) >= 2;
+    let has_c153 =
+        human.played_cards.iter().any(|id| id == "C153") && human.supply.get(Good::Wood) >= 2;
     has_c146 || has_c153
 }
 

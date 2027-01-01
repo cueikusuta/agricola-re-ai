@@ -24,12 +24,8 @@ fn c153_decision(player: usize) -> PendingDecision {
 fn c153_web_answer_validates_owner_and_decision_id() {
     let pending = c153_decision(0);
     let id = pending.id;
-    let accepted = c153_answer(
-        &json!({"decision_id": id, "confirmed": true}),
-        &pending,
-        id,
-    )
-    .expect("the owner can accept");
+    let accepted = c153_answer(&json!({"decision_id": id, "confirmed": true}), &pending, id)
+        .expect("the owner can accept");
     assert_eq!(
         accepted,
         PendingResolution::Custom {

@@ -1565,7 +1565,8 @@ impl PendingDecision {
     /// owner-aware: a headless default for a CPU must never consume seat 0's
     /// interactive Web choice.
     pub(crate) fn is_human_renovation_owner_choice(&self) -> bool {
-        self.player == 0 && (self.is_c146_claim_offer() || self.c153_pattern_maker_offer().is_some())
+        self.player == 0
+            && (self.is_c146_claim_offer() || self.c153_pattern_maker_offer().is_some())
     }
 
     /// Deterministic policy for a CPU-owned C146/C153 renovation offer.  The
