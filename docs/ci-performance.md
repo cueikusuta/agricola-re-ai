@@ -23,7 +23,7 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
-| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略。draft PR は `changes` が skip され全ジョブ skip） | `CI required` を出す必須ゲート。PR は changes →（`arena/*` PR のみ lint）→ lint・unit・integration・benchmark 並列 → gate。`arena/*` PR では順序ゲート（[ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md)）により `lint` が heavy ジョブの前提になる（通常 PR は従来どおり並列）。main push は UTC 4 時間バケットに 1 回だけ changes → format-check →（lint・unit 並列）→ gate → record-main-batch を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
+| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略。draft PR は `changes` が skip され全ジョブ skip） | `CI required` を出す必須ゲート。PR は changes →（`arena/*` PR のみ lint）→ lint・unit・integration・benchmark 並列 → gate。`arena/*` PR では順序ゲート（[ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md)）により `lint` が heavy ジョブの前提になる（通常 PR は従来どおり並列）。main push は UTC 4 時間バケットに 1 回だけ changes → format-check →（lint・unit 並列）→ gate → record-main-batch を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。main push の unit テストは split3 と同じ build-once 経路（`build-unit-archive` → `test-unit-archive` 2 シャード）で実行する。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
 | Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
 | Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`schemas/bga-card-*.schema.json`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド。`test_bga_card_specs_builder.py` もここで実行する |
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
@@ -1085,3 +1085,21 @@ split3 の integration 2 シャードは同じ `lib (ci-test)` をそれぞれ�
 - 改善（`tests/e2e/c151-sowing-director-web.test.cjs`）: C151 の probe は seed 1..120 を順に試し、最初の grant を seed 35 で得るまでに 34 seed・804 ターンを `/api/play` で再生していた（実測 51,962ms がテーブル中央値、53,461ms が run 53087711512）。配布と既定 CPU 評価は決定的なので、seed 35 を最初に試し、grant が得られないときだけ従来の sweep に戻す（`PROBE_SEEDS`）。探索・検証・アサーションは不変。
 - 結果: C151 53,461ms → **4,520ms**（フル dispatch run [53125377534](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53125377534)、4 shard すべて success。`::notice::C151 E2E fixture seed=35 grantRound=11 mode=ui-trigger trigger=day_laborer prefixActions=21 probePlays=22 seeds=1` で従来と同一の fixture）。選択 PR run [53124810697](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53124810697) でも 5,771ms。`scripts/e2e-durations.json` の C151 を 51,962 → 4,520 に更新した。
 - フル run の全テスト duration 合計は 1,619.9s（before run 53087711512、780 ファイル）→ 1,359.2s（after run 53125377534、786 ファイル）だが、この間に別 PR の改善・6 本の新規ファイル・ランナー速度差が含まれるため、C151 以外をこの変更に帰属させない。
+
+## 2027-01-01: main push 検証の unit を split3 の build-once 経路へ
+
+main push の検証（UTC 4 時間バケットに 1 回）は `cargo test (unit 1/1)` 1 ジョブで 5,055 件の unit テストを実行しており、critical path（changes 20 秒 → unit → `CI required` 5 秒）のほぼ全部がこのジョブだった。split3 の unit build-once 経路（`build-unit-archive` → 2 シャード）を main push にも使うようにした。
+
+計測（2027-01-01 10:00–10:30Z、Actions jobs/steps API）:
+
+| 項目 | main push 検証 10 run（2026-12-31 16:55Z〜2027-01-01 08:13Z） | split3 PR run 12 run（09:00–10:55Z） |
+| --- | ---: | ---: |
+| ジョブ合計 | 213–378 秒（中央値 268、平均 269） | build-unit-archive 64–91 秒（中央値 76、平均 76） |
+| build（nextest --no-run） | 68–115 秒（中央値 86、平均 86） | 同じ build に archive 0.2 秒 + キャッシュ保存 1 秒を含む |
+| テスト実行 | 132–245 秒（中央値 153、平均 166）、5,055 件 | 2 シャード合計 155–235 秒（平均 195）、遅い側 80–123 秒（中央値 103、平均 104） |
+| critical path（unit 経路） | 269 秒 | 76 + 104 = 180 秒（−89 秒、−33%） |
+| runner 時間/検証 | 269 秒 | 76 + 195 + cleanup 4 = 275 秒（+6 秒、+2%） |
+
+- 実装: `changes` に `Plan main push unit shards` ステップを追加し、main push がバケット検証の対象（`rust == true` かつ due）のときだけ `build_mode=split3`・`unit_shards=[1,2]`・`unit_shard_total=2` を出力する。`build-unit-archive`／`cleanup-unit-archive` の main push 除外を外し（`build-unit-archive` には `main_verify_due == 'true'` を追加）、`test-unit` は main push では `build_mode == 'single'`（計画ステップが走らなかったフォールバック）のときだけ実行する。`gate` は main push でも `BUILD_MODE == split3` なら `test-unit-archive` の成功を要求する。
+- 見込み: 検証 1 回あたり critical path −約 90 秒（−33%）、runner 時間 +6 秒（+2%、ほぼ中立）。バケットゲートで検証は最大 6 回/日なので日次では wall −5〜9 分・runner 分 +0.5 分程度と小さいが、main push の `CI required` が緑になるまでの待ちと、検証中に届いた push が二重検証される時間窓が約 3 割減る。
+- 未検証: main push 経路そのもの（`Plan main push unit shards` が走る分岐）は merge 後にしか動かせない。archive/shard の受け渡しと gate の判定は split3 の PR run と `tests/test_ci_lightweight_main.py` で確認した。

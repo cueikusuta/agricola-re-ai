@@ -35,11 +35,11 @@ jobs:
       rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ (steps.special.outputs.data_specs == 'true' || steps.verified_data_specs.outputs.verified == 'true') && 'true' || 'false' }}
       benchmark: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.perf.outputs.benchmark == 'true' || contains(github.event.pull_request.labels.*.name, 'perf')) && 'true' || 'false' }}
-      build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
+      build_mode: ${{ steps.build_plan.outputs.build_mode || steps.main_unit_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
-      unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}
-      unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}
+      unit_shards: ${{ steps.build_plan.outputs.unit_shards || steps.main_unit_plan.outputs.unit_shards || '[1]' }}
+      unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || steps.main_unit_plan.outputs.unit_shard_total || '1' }}
       main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}
       main_batch_ref: ${{ steps.main_batch.outputs.bucket_ref }}
       fmt_checked: ${{ steps.fmt.outcome }}
@@ -160,6 +160,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: python3 scripts/ci_main_batch_gate.py
+      # Main push verification reuses the split3 unit topology: one build job
+      # (median 76 s) hands a 24 MB nextest archive to two shards (slowest
+      # shard, median 103 s) instead of one job that builds (median 86 s) and
+      # then runs every unit test (median 153 s). Measured 2027-01-01 on 10
+      # main push verifications and 12 split3 PR runs: critical path 180 s vs
+      # 269 s, runner time +2%. Falls back to the single job when this step is
+      # skipped or leaves its outputs empty.
+      - name: Plan main push unit shards
+        id: main_unit_plan
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.filter.outputs.rust == 'true' && (steps.main_batch.outputs.due || 'true') == 'true' }}
+        shell: bash
+        run: |
+          echo 'build_mode=split3' >> "$GITHUB_OUTPUT"
+          echo 'unit_shards=[1,2]' >> "$GITHUB_OUTPUT"
+          echo 'unit_shard_total=2' >> "$GITHUB_OUTPUT"
       # Check out the repository on non-push events so the planner can read its
       # script and the rustfmt gate below can run. The old sparse checkout of
       # just the planner script left the workspace without Cargo.toml.
@@ -356,7 +371,7 @@ jobs:
   test-unit:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
     needs: [changes, lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.build_mode == 'single') || needs.changes.outputs.build_mode == 'split') }}
     runs-on: ubuntu-24.04
     env:
       # Parallelize the rustc frontend (expansion, type check, borrow check,
@@ -407,8 +422,9 @@ jobs:
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       # `split3` distributes the ~4,966 unit tests round-robin across 2
-      # runners with nextest `--partition slice:M/N`; `split` and main push
-      # run the whole suite in one job (`slice:1/1`).
+      # runners with nextest `--partition slice:M/N`; `split` and a main push
+      # that could not plan its shards run the whole suite in one job
+      # (`slice:1/1`).
       - name: Run Rust unit tests (--lib)
         run: |
           cargo nextest run --cargo-profile ci-test-unit --locked --lib \
@@ -639,7 +655,7 @@ jobs:
   build-unit-archive:
     name: build shared unit test archive
     needs: [changes, lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && needs.changes.outputs.build_mode == 'split3' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -721,7 +737,7 @@ jobs:
   cleanup-unit-archive:
     name: Delete the shared unit test archive cache
     needs: [changes, build-unit-archive, test-unit-archive, build-integration-lib, test-integration]
-    if: ${{ always() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: ${{ always() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -888,7 +904,7 @@ jobs:
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
             if [[ "$MAIN_PUSH" == true && "$MAIN_VERIFY_DUE" == false ]]; then
-              [[ "$LINT_EFFECTIVE" == skipped && "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+              [[ "$LINT_EFFECTIVE" == skipped && "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
 
             else
               if [[ "$LINT_EFFECTIVE" != success ]]; then
@@ -896,7 +912,11 @@ jobs:
                 exit 1
               fi
               if [[ "$MAIN_PUSH" == true ]]; then
-                [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+                if [[ "$BUILD_MODE" == split3 ]]; then
+                  [[ "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_UNIT_ARCHIVE" == success && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+                else
+                  [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+                fi
               elif [[ "$BUILD_MODE" == split ]]; then
                 [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success && "$TEST_UNIT_ARCHIVE" == skipped ]] || exit 1
               elif [[ "$BUILD_MODE" == split3 ]]; then

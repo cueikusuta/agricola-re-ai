@@ -71,8 +71,8 @@ class LightweightMainCiContractTests(unittest.TestCase):
             unit,
         )
         changes = self.job_block("changes")
-        self.assertIn("unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}", changes)
-        self.assertIn("unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}", changes)
+        self.assertIn("unit_shards: ${{ steps.build_plan.outputs.unit_shards || steps.main_unit_plan.outputs.unit_shards || '[1]' }}", changes)
+        self.assertIn("unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || steps.main_unit_plan.outputs.unit_shard_total || '1' }}", changes)
 
     def test_format_check_gates_heavy_jobs(self):
         changes = self.job_block("changes")
@@ -147,7 +147,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             gate,
         )
         self.assertIn(
-            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1',
+            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1',
             gate,
         )
         result = self.run_gate(
@@ -344,6 +344,51 @@ class LightweightMainCiContractTests(unittest.TestCase):
             unit,
         )
         self.assertIn("--archive-file ci-archive/unit.tar.zst --workspace-remap .", unit)
+
+    def test_main_push_plans_the_shared_unit_archive_shards(self):
+        changes = self.job_block("changes")
+        self.assertIn("id: main_unit_plan", changes)
+        self.assertIn("echo 'build_mode=split3' >> \"$GITHUB_OUTPUT\"", changes)
+        self.assertIn("echo 'unit_shards=[1,2]' >> \"$GITHUB_OUTPUT\"", changes)
+        self.assertIn("echo 'unit_shard_total=2' >> \"$GITHUB_OUTPUT\"", changes)
+        self.assertIn(
+            "build_mode: ${{ steps.build_plan.outputs.build_mode || steps.main_unit_plan.outputs.build_mode || 'single' }}",
+            changes,
+        )
+        unit = self.job_block("test-unit")
+        self.assertIn("github.ref == 'refs/heads/main' && needs.changes.outputs.build_mode == 'single'", unit)
+        archive = self.job_block("build-unit-archive")
+        self.assertNotIn("!(github.event_name == 'push' && github.ref == 'refs/heads/main')", archive)
+        self.assertIn("needs.changes.outputs.main_verify_due == 'true'", archive)
+        cleanup = self.job_block("cleanup-unit-archive")
+        self.assertNotIn("!(github.event_name == 'push' && github.ref == 'refs/heads/main')", cleanup)
+
+    def test_gate_accepts_main_push_archived_unit_shards(self):
+        result = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            BUILD_MODE="split3",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_UNIT_ARCHIVE="success",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("validation_scope=main-unit-only", result.stdout)
+        missing_archive = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            BUILD_MODE="split3",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_UNIT_ARCHIVE="skipped",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertNotEqual(0, missing_archive.returncode)
 
     def test_warm_ci_test_deps_job_seeds_the_pr_dependency_cache(self):
         warm = self.job_block("warm-ci-test-deps")
