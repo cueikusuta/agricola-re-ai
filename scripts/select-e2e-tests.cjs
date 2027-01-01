@@ -19,6 +19,16 @@ const LEDGER_PATH = "data/bga-card-base-ledger.csv";
 const CARD_SPEC = /^data\/bga-card-specs\/([A-Ea-e]\d{3})\.json$/;
 const STATIC_REQUIRE = /require\(\s*["']([^"']+)["']\s*\)/g;
 
+// Cards whose E2E coverage lives in a shared batch file whose name carries no
+// card id. tests/test_e2e_selection_inventory.py fails when unnamed coverage is
+// not listed here.
+const CARD_TEST_FILES = {
+  B048: ["tests/e2e/card-batch1-web.test.cjs"],
+  C061: ["tests/e2e/card-batch1-web.test.cjs"],
+  C120: ["tests/e2e/card-batch1-web.test.cjs"],
+  D108: ["tests/e2e/card-batch1-web.test.cjs"],
+};
+
 function toPosix(value) {
   return value.split(path.sep).join("/");
 }
@@ -232,8 +242,10 @@ function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
   if (!fullReason) {
     for (const id of [...cardIds].sort()) {
       const token = id.toLowerCase();
-      const matches = tests.filter(test =>
+      const named = tests.filter(test =>
         path.posix.basename(test).replace(/\.test\.cjs$/, "").split("-").includes(token));
+      const mapped = (CARD_TEST_FILES[id] || []).filter(test => testSet.has(test));
+      const matches = [...new Set([...named, ...mapped])];
       for (const test of matches) selected.add(test);
       reasons.push(matches.length
         ? `card ${id}: ${matches.length} e2e test(s)`
