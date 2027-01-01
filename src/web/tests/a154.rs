@@ -94,12 +94,13 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
 /// Quarries / animal markets) and that commit with a deterministic detail:
 /// pure accumulation spaces use `Detail::None`, and Farmland uses a
 /// deterministic first-legal-cell `Detail::Plow` (its plain `Detail::None`
-/// apply always fails with "plow details required", which would leave the
-/// rounds before the round-4 harvest with exactly one usable filler per open
-/// slot and no slack for any rejected candidate). Grain Seeds can trigger
-/// only the unplayed E095 Miller. Meeting Place is excluded because it would
-/// reorder the seats, and Day Laborer because the seat-0 branches reserve it
-/// for harvest food.
+/// apply always fails with "plow details required"). With both seat-0
+/// workers on controlled spaces (Day Laborer, then Traveling Players as an
+/// owner self-use), the rounds before the round-4 harvest need at most six
+/// filler placements against these eight candidates. Grain Seeds can
+/// trigger only the unplayed E095 Miller. Meeting Place is excluded because
+/// it would reorder the seats, and Day Laborer and Traveling Players
+/// because the seat-0 branches reserve them.
 const NON_TRIGGER_FILLERS: &[Space] = &[
     Space::Forest,
     Space::ClayPit,
@@ -137,31 +138,41 @@ fn filler_detail(game: &Game, space: &Space) -> Option<Detail> {
 /// listed legal space whose deterministic detail apply commits without
 /// opening any decision. Callers pass only spaces that trigger none of the
 /// played interrupt cards, so the loop can neither open an unresolvable
-/// offer nor starve behind one.
+/// offer nor starve behind one. The starvation panic enumerates every
+/// candidate's rejection reason (legality, plow-cell probe, apply error or
+/// opened decision) plus the round and the used set, so one CI failure
+/// alone pinpoints the anomaly.
 fn fill_one_from(game: &mut Game, spaces: &[Space]) {
+    let legal = game.legal_spaces();
+    let mut reasons: Vec<String> = Vec::new();
     for space in spaces {
-        if !game.legal_spaces().contains(space) {
+        if !legal.contains(space) {
+            reasons.push(format!("{space:?}:illegal"));
             continue;
         }
         let Some(detail) = filler_detail(game, space) else {
+            reasons.push(format!("{space:?}:no-legal-plow-cell"));
             continue;
         };
         let mut trial = game.clone();
-        if trial
-            .apply(Action {
-                space: *space,
-                detail,
-            })
-            .is_ok()
-            && trial.pending().is_none()
-        {
-            *game = trial;
-            return;
+        match trial.apply(Action {
+            space: *space,
+            detail,
+        }) {
+            Err(err) => reasons.push(format!("{space:?}:apply-err:{err}")),
+            Ok(()) if trial.pending().is_some() => reasons.push(format!("{space:?}:pending")),
+            Ok(()) => {
+                *game = trial;
+                return;
+            }
         }
     }
     panic!(
-        "no filler from the safe list for seat {}",
-        game.public.active_player
+        "no filler from the safe list for seat {} (round {}, used {:?}): {}",
+        game.public.active_player,
+        game.public.round,
+        game.public.used,
+        reasons.join(", ")
     );
 }
 
@@ -662,8 +673,17 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     game.public.players[0].played_cards = vec!["A159".to_string()];
     game.public.players[2].played_cards = vec!["A156".to_string()];
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
-        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
-            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        if game.public.active_player == 0 {
+            // Same controlled seat-0 spend as the failing test above: Day
+            // Laborer, then a Traveling Players owner self-use, keeping six
+            // filler placements per round against eight candidates.
+            if game.legal_spaces().contains(&Space::DayLaborer) {
+                a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+            } else if game.legal_spaces().contains(&Space::TravelingPlayers) {
+                a129_use_space(&mut game, 0, Space::TravelingPlayers, Detail::None);
+            } else {
+                fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+            }
         } else {
             fill_one_from(&mut game, NON_TRIGGER_FILLERS);
         }
@@ -751,8 +771,22 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     );
 
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
-        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
-            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        if game.public.active_player == 0 {
+            // Seat 0 spends both workers on controlled spaces: Day Laborer
+            // for harvest food, then Traveling Players as an owner self-use.
+            // The A154/A159/A156 offer scans walk owners from offset 1 after
+            // the actor, so an owner's own placement never opens their own
+            // offer, and TP triggers neither A159 (Fishing/Reed Bank) nor
+            // A156 (Reed Bank/quarries/markets). Filler demand drops to six
+            // per round against eight committable candidates (Farmland
+            // plows): two spare instead of the old zero margin.
+            if game.legal_spaces().contains(&Space::DayLaborer) {
+                a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+            } else if game.legal_spaces().contains(&Space::TravelingPlayers) {
+                a129_use_space(&mut game, 0, Space::TravelingPlayers, Detail::None);
+            } else {
+                fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+            }
         } else {
             fill_one_from(&mut game, NON_TRIGGER_FILLERS);
         }
