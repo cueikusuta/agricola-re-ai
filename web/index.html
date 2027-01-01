@@ -1758,6 +1758,14 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,accept});
    $("actions").append(b);
   }
+ }else if(decision.type==="a154_paymaster"){
+  $("notice").textContent="主計官：相手に小麦1を渡してボーナス1点を得ますか？";
+  for(const accept of [true,false]){
+   const b=document.createElement("button");b.type="button";b.id="a154Choice_"+accept;
+   b.textContent=accept?"小麦1を渡してボーナス1点を得る":"辞退";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,accept});
+   $("actions").append(b);
+  }
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent=decision.decline_cancels_play?"紙すき：木材1を払って食料を得て職業を出すか、職業を出さずに辞退してください。":"紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
