@@ -88,7 +88,7 @@ test("E133: three actual pasture pairs yield 0/0/1/2 points for 0/1/2/3 retained
       // Exact no-effect E133 occupation definition if the unknown-eligibility
       // card is excluded from the public pool; actual scoring is in harvest.
       [CARD]: {id: CARD, kind: "occupation", cost: [], points: 0, effects: []},
-      [SETUP]: setupOccupation(SETUP, {wood: 18, food: 60}),
+      [SETUP]: setupOccupation(SETUP, {wood: 18, food: 30}),
     }});
   let v = await actualPairs(ctx);
   assert.ok(owner(v).played_cards.includes(CARD));
