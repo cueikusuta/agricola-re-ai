@@ -730,3 +730,26 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 - 早期失敗の確認: 未整形の `src/lib.rs` を含む検証ブランチの run [53053849160](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53053849160)（`workflow_dispatch`）は `changes` の `Check Rust formatting` で失敗し、unit / integration / benchmark / archive は skipped、`lint` は `!cancelled()` で実行され同じ整形違反で失敗、`CI required` も失敗した。
 - 運用上の注意: 整形違反は今後 `changes` ジョブ（`Detect changed files`）の失敗として現れ、`rustfmt fast check` というチェック名は無くなる。`rustfmt-autofix` は `lint` 失敗時に従来どおり起動する（`lint` の `if` に `!cancelled()` を追加）。docs-only PR では checkout も rustfmt も走らない。main push では 4 時間バケットが due のときだけ整形チェックを実行する。
 - ジョブ数は 1 run あたり 7 → 6 に減る。
+
+## Browser UI E2E のサーバービルドを `--bin` に限定し Rust ソースハッシュで再利用する（2027-01-01）
+
+`build-server` の `cargo build --locked` は、E2E が使う `agricola-re-ai`（`src/main.rs`）だけでなく `src/bin/` の解析用バイナリ 11 本（`eval_harness.rs`・`paired_eval.rs` など計約 6.6 千行）も毎回ビルドしていた。また `Swatinem/rust-cache` は `CARGO_PROFILE_DEV_DEBUG=0` 導入前のキャッシュを同一キーで復元し続け（`Cache up-to-date` で上書きされない）、依存クレート 25 個を毎 run 再コンパイルしていた。
+
+変更（`build-server` のステップのみ。job 構成・トリガー・matrix・shard 数・検証対象は不変）:
+
+- ビルドを `cargo build --locked --bin agricola-re-ai` に限定し、`rust-cache` の `prefix-key` を `v1-rust` に上げて debuginfo 無しの依存を保存し直す。
+- サーバーバイナリの入力（`Cargo.toml`・`Cargo.lock`・`build.rs`・`.cargo/config.toml`・`src/`・`tests_harness/`）の SHA-256 をキーにした `actions/cache`（`web-e2e-server-src-v1-<os>-<hash>`）を追加し、一致するキャッシュがあれば `rust-cache` とビルドを丸ごと省略する。`web/**` や `tests/e2e/**` だけを変えた PR は main と同じ Rust ソースなのでヒットする。
+
+計測（full `workflow_dispatch`、いずれも全ジョブ success）:
+
+| run | 状況 | ハッシュ計算 | 既存サーバー復元 | rust-cache | build ステップ | build-server ジョブ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 変更前（main 系 34 run、`--bin` 無し） | — | — | — | 2〜14s | 45〜81s（中央値 57s） | 57〜101s（中央値 76s） |
+| [53067701288](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53067701288) | 初回（キャッシュ冷） | — | — | 1s | 54s | 62s |
+| [53068265688](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53068265688) | 依存キャッシュ温（`--bin` のみ） | — | — | 7s | 52s | 74s |
+| [53068626326](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53068626326) | ソースハッシュ初回（保存） | 0s | 1s | 3s | 61s | 75s |
+| [53069013037](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53069013037) | ソースハッシュ命中 | 0s | 1s | skipped | skipped | **8s** |
+
+- `--bin` 限定と `rust-cache` 更新だけで build ステップは中央値 57s → 52s（約 −5s）。ワークスペースの lib コンパイル（約 48s）が大半で、残りは 12 本のバイナリのビルドと毎回の依存再コンパイルだった。
+- ソースハッシュ命中時は build-server が 75s → 8s（−67s）。ミス時もハッシュ計算と保存で +2〜3s のみ。ブラウザ shard は従来どおり同じバイナリ（`web-e2e-server-v1-<os>-<sha>`）を復元する。
+- ログ確認: 命中 run では `Restore a server built from identical Rust sources` が命中し、`Build local web server` と `Swaminem/rust-cache` は skipped、全 4 shard と Full Game が成功した。
