@@ -689,9 +689,11 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     let mut game = a154_web_game(0);
     // Same proven opening as `a154_web_final_work_before_manual_harvest`
     // (A154 played at Lessons in round 2), plus a direct A159 install for
-    // seat 2 (its definition is in this supplemental set). The filler loop
-    // additionally keeps Reed Bank free so no filler placement opens the
-    // CPU A159 prefix early.
+    // seat 2 (its definition is in this supplemental set). Fillers take
+    // only spaces that trigger none of the played interrupt cards (A154:
+    // Fishing/Traveling Players, A159: Fishing/Reed Bank), so Reed Bank,
+    // Fishing and Traveling Players stay untouched and the loop cannot
+    // starve behind a human-owned offer a filler must not answer.
     game.public.players[2].played_cards = vec!["A159".to_string()];
     a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
@@ -706,13 +708,22 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
         },
     );
 
-    let mut avoid = FILLER_AVOID.to_vec();
-    avoid.push(Space::ReedBank);
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
         } else {
-            fill_one_resolving(&mut game, &avoid);
+            let space = [
+                Space::Forest,
+                Space::ClayPit,
+                Space::Hollow,
+                Space::ResourceMarket,
+            ]
+            .into_iter()
+            .find(|space| game.legal_spaces().contains(space));
+            let Some(space) = space else {
+                panic!("no deterministic filler for seat {}", game.public.active_player);
+            };
+            a129_use_space(&mut game, game.public.active_player, space, Detail::None);
         }
     }
     assert_eq!(game.public.round, 4);
