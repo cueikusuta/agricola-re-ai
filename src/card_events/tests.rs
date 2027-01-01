@@ -8363,10 +8363,9 @@ fn e026_definition_matches_print_text() {
             round_max,
             allowed_rounds,
         } => {
-            // The printed 「種をまく」 action is the full sow action: up to
-            // two plantings with the optional Bake Bread.
-            assert_eq!(*max_plantings, 2);
-            assert!(*allow_bake);
+            // Sow is unrestricted; Bake Bread is a separate action.
+            assert_eq!(*max_plantings, u32::MAX);
+            assert!(!*allow_bake);
             assert!(round_min.is_none());
             assert!(round_max.is_none());
             // Printed rounds 7 and 9 ONLY — the set, never the range.
