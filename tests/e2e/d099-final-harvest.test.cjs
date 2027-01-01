@@ -44,10 +44,7 @@ async function save(page) {
 }
 
 
-async function cpuLastSave(browser) {
-  const page = await browser.newPage();
-  try {
-    await page.goto(origin);
+async function cpuLastSave(page) {
     await page.waitForFunction(() => !!state && !busy);
     const standard = await checked(await post(page, "/api/new", {
       players: 2, seed: 42, budget: 1, preset: "implemented",
@@ -105,20 +102,26 @@ async function cpuLastSave(browser) {
       }
     }
     assert.fail(`Could not generate a real D099 pending save after a CPU final placement (${attempted} deals)`);
-  } finally { await page.close(); }
 }
 
 test("D099 offers the owner a final harvest clay payment", async t => {
   const browser = await connectBrowser();
   t.after(() => browser.close());
+  let sharedPage = null;
+  async function openPage() {
+    if (!sharedPage) {
+      sharedPage = await browser.newPage();
+      await sharedPage.goto(origin);
+    }
+    return sharedPage;
+  }
+  t.after(() => sharedPage?.close());
   let currentCpuLast;
   for (const [tag, count] of [["human_last", 2], ["cpu_last_pending", 0], ["cpu_last_pending", 1]]) {
-    if (tag === "cpu_last_pending" && !currentCpuLast) currentCpuLast = await cpuLastSave(browser);
+    if (tag === "cpu_last_pending" && !currentCpuLast) currentCpuLast = await cpuLastSave(await openPage());
     await t.test(`${tag}, choose ${count}`, async () => {
-      const page = await browser.newPage();
-      try {
-        await page.goto(origin);
-        let view = await load(page, tag === "human_last" ? fixtures.human_last.save : currentCpuLast);
+      const page = await openPage();
+      let view = await load(page, tag === "human_last" ? fixtures.human_last.save : currentCpuLast);
         if (tag === "human_last") {
           const space = fixtures.human_last.space;
           const tile = page.locator(`#actions button[data-space="${space}"]`);
@@ -162,9 +165,6 @@ test("D099 offers the owner a final harvest clay payment", async t => {
         const saved = await save(page);
         assert.equal((await load(page,saved)).public.finished,true);
         assert.equal(await save(page),saved);
-      } finally {
-        await page.close();
-      }
     });
   }
 });

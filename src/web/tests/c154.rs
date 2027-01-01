@@ -411,3 +411,107 @@ fn c154_web_offer_survives_save_and_reload() {
     assert_eq!(restored.game.public.players[0].bonus_points, 1);
     assert_session_replay(&mut restored);
 }
+
+#[test]
+fn c154_web_final_harvest_placement_preserves_choice_and_replays() {
+    let mut game = c154_natural_pair(0);
+    // Seat 1 takes Meeting Place, and then empties Forest. Leaving Copse
+    // untouched at 2 in round 3 means both Wood piles contain 3 at R4.
+    // No resource or turn injection is used.
+    for (seat, space) in [
+        Space::DayLaborer,
+        Space::MeetingPlace,
+        Space::ClayPit,
+        Space::Fishing,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        use_space(&mut game, seat, space);
+    }
+    for (seat, space) in [
+        Space::GrainSeeds,
+        Space::Forest,
+        Space::ReedBank,
+        Space::TravelingPlayers,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        use_space(&mut game, seat, space);
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.start_player, 1);
+    assert_eq!(acc(&game, Space::Copse), 3);
+    assert_eq!(acc(&game, Space::Forest), 3);
+    for (seat, space) in [
+        (1, Space::ClayPit),
+        (2, Space::ReedBank),
+        (3, Space::Fishing),
+        (0, Space::DayLaborer),
+        (1, Space::GrainSeeds),
+        (2, Space::TravelingPlayers),
+        (3, Space::Hollow),
+    ] {
+        use_space(&mut game, seat, space);
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.workers_placed, vec![1, 2, 2, 2]);
+    assert!(game.will_harvest_after_work());
+    let food = game.public.players[0].supply.food;
+    let wood = game.public.players[0].supply.wood;
+    let points = game.public.players[0].bonus_points;
+    assert!(food >= 5);
+
+    let mut session = session_from_game(game);
+    session
+        .play(&json!({"space": Space::Copse, "detail": Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    let id = c154_offer(&decision);
+    for confirmed in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id": id, "confirmed": confirmed}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("C154's final work choice must resume into ordinary feeding");
+        };
+        let trial = work.final_work_projection(&branch.game).unwrap();
+        assert_eq!(trial.public.workers_placed, vec![2, 2, 2, 2]);
+        assert_eq!(trial.public.players[0].supply.wood, wood + 3);
+        assert_eq!(
+            trial.public.players[0].supply.food,
+            food - u32::from(confirmed)
+        );
+        assert_eq!(
+            trial.public.players[0].bonus_points,
+            points + i32::from(confirmed)
+        );
+        let preview = work.preview(&branch.game, None).unwrap();
+        assert_eq!(branch.view()["harvest"]["preview"], json!(preview));
+        assert_eq!(preview.players[0].supply.wood, wood + 3);
+        assert_eq!(preview.players[0].supply.food, food - u32::from(confirmed));
+        branch
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("ordinary feeding must lead to breeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding": BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        assert_eq!(
+            branch.game.public.players[0].supply.food,
+            food - u32::from(confirmed) - 4
+        );
+        assert_eq!(branch.game.public.players[0].supply.wood, wood + 3);
+        assert_eq!(
+            branch.game.public.players[0].bonus_points,
+            points + i32::from(confirmed)
+        );
+        assert_session_replay(&mut branch);
+    }
+}

@@ -196,19 +196,18 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertEqual(mode, "split", f"queued={queued}")
             self.assertIn("free=1/20 -> split", reason)
 
-    def test_selects_split_when_free_slots_between_five_and_eight(self) -> None:
-        # active=16 -> other=15 -> free=5 -> split; active=13 -> free=8 -> split
-        mode, reason = mod.choose_build_mode(active_in_progress=16, queued=0, max_concurrent=20)
-        self.assertEqual(mode, "split")
-        self.assertIn("free=5/20 -> split", reason)
-        mode8, _ = mod.choose_build_mode(active_in_progress=13, queued=0, max_concurrent=20)
-        self.assertEqual(mode8, "split")
+    def test_selects_split_when_free_slots_between_five_and_eleven(self) -> None:
+        # active=16 -> other=15 -> free=5; active=13 -> free=8; active=10 -> free=11
+        for active, free in ((16, 5), (13, 8), (10, 11)):
+            mode, reason = mod.choose_build_mode(active_in_progress=active, queued=0, max_concurrent=20)
+            self.assertEqual(mode, "split", f"active={active}")
+            self.assertIn(f"free={free}/20 -> split", reason)
 
-    def test_selects_split3_when_free_slots_at_least_nine(self) -> None:
-        # active=12 -> other=11 -> free=9 >= 9 -> split3
-        mode, reason = mod.choose_build_mode(active_in_progress=12, queued=0, max_concurrent=20)
+    def test_selects_split3_when_free_slots_at_least_twelve(self) -> None:
+        # active=9 -> other=8 -> free=12 >= 12 -> split3
+        mode, reason = mod.choose_build_mode(active_in_progress=9, queued=0, max_concurrent=20)
         self.assertEqual(mode, "split3")
-        self.assertIn("free=9/20 -> split3", reason)
+        self.assertIn("free=12/20 -> split3", reason)
 
     def test_respects_allow_split3_false(self) -> None:
         mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split3=False)

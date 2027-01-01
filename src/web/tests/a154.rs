@@ -1,0 +1,483 @@
+//! A154 主計官 (Paymaster) canonical Web verification on a controlled 4-player
+//! supplemental test deal. The normal implemented pool still excludes A154
+//! (`has_unwired_gameplay_effect` hold is untouched); these tests add exactly
+//! the registered A154 definition to the test CardSet and deal it legally
+//! through `Game::with_cards_and_hands_with_start_player`, then drive the real
+//! Web `Session` view/answer/resume/replay paths.
+
+use super::replay::assert_session_replay;
+use super::*;
+use crate::cards::{card_definition, card_set_for_game, CardKind};
+use crate::harvest::FeedSource;
+
+fn a154_web_game(owner_seat: usize) -> Game {
+    let mut set = card_set_for_game(4, true);
+    // The pool hold remains in force; only this test deal adds A154.
+    assert!(
+        set.definition("A154").is_none(),
+        "A154 stays out of the normal 4-player deal pool"
+    );
+    set.definitions.push(card_definition("A154").unwrap());
+
+    let mut hands = vec![Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    hands[owner_seat].push("A154".to_owned());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "A154");
+        for hand in hands.iter_mut() {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|def| def.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 154,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap()
+}
+
+/// Spaces a filler placement must not take: A154's food spaces (no unintended
+/// offer), Lessons (needs a card choice), Grain Seeds (keeps the owner's grain
+/// exact) and Meeting Place (the starting-player space, which would reorder
+/// the seats).
+const FILLER_AVOID: &[Space] = &[
+    Space::Fishing,
+    Space::TravelingPlayers,
+    Space::Lessons,
+    Space::ExtraLessons,
+    Space::GrainSeeds,
+    Space::MeetingPlace,
+];
+
+/// Plays one filler placement for the active seat: the first legal space that
+/// is not in `avoid` and that the engine accepts. Used only to advance past
+/// placements a test does not assert on.
+fn fill_one(game: &mut Game, avoid: &[Space]) {
+    for space in game.legal_spaces() {
+        if avoid.contains(&space) {
+            continue;
+        }
+        let mut trial = game.clone();
+        if trial
+            .apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .is_ok()
+        {
+            *game = trial;
+            return;
+        }
+    }
+    panic!("no filler placement for seat {}", game.public.active_player);
+}
+
+/// Round 1: owner gains 1 grain at Grain Seeds; round 2: owner plays A154 at
+/// Lessons, leaving seat 1 as the active player for a rival space use.
+fn a154_ready(game: &mut Game, owner_seat: usize) {
+    match owner_seat {
+        0 => {
+            a129_use_space(game, 0, Space::GrainSeeds, Detail::None);
+            a129_use_space(game, 1, Space::DayLaborer, Detail::None);
+            a129_use_space(game, 2, Space::Forest, Detail::None);
+            a129_use_space(game, 3, Space::ClayPit, Detail::None);
+            a129_use_space(
+                game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A154".into(),
+                },
+            );
+        }
+        1 => {
+            a129_use_space(game, 0, Space::DayLaborer, Detail::None);
+            a129_use_space(game, 1, Space::GrainSeeds, Detail::None);
+            a129_use_space(game, 2, Space::Forest, Detail::None);
+            a129_use_space(game, 3, Space::ClayPit, Detail::None);
+            a129_use_space(game, 0, Space::ReedBank, Detail::None);
+            a129_use_space(
+                game,
+                1,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A154".into(),
+                },
+            );
+        }
+        other => panic!("unsupported owner seat {other}"),
+    }
+    assert!(game.public.players[owner_seat]
+        .played_cards
+        .iter()
+        .any(|id| id == "A154"));
+}
+
+#[test]
+fn a154_web_four_player_fishing_accept_decline_rejections_and_replay() {
+    let mut game = a154_web_game(0);
+    a154_ready(&mut game, 0);
+    assert_eq!(game.public.active_player, 1);
+    let owner_grain_before = game.public.players[0].supply.get(Good::Grain);
+    let actor_grain_before = game.public.players[1].supply.get(Good::Grain);
+    let actor_food_before = game.public.players[1].supply.get(Good::Food);
+    let fishing_reward = game
+        .public
+        .accumulations
+        .get(&Space::Fishing)
+        .copied()
+        .unwrap_or(0);
+    assert!(owner_grain_before >= 1 && fishing_reward >= 1);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None,
+    }));
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "a154_paymaster");
+    assert_eq!(decision["source_card"], "A154");
+    assert_eq!(decision["player"], 0);
+    assert_eq!(decision["actor"], 1);
+    assert_eq!(decision["space"], json!(Space::Fishing));
+    assert_eq!(decision["grain"], 1);
+    assert_eq!(decision["points"], 1);
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert_eq!(session.game.pending().unwrap().player, 0);
+
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], decision);
+
+    // Wrong decision id, extra field, non-boolean value and cancel are rejected
+    // without touching the saved state.
+    for bad in [
+        json!({"decision_id": id + 1, "accept": true}),
+        json!({"decision_id": id, "accept": true, "actor": 2}),
+        json!({"decision_id": id, "accept": "true"}),
+        json!({"decision_id": id, "cancel": true}),
+    ] {
+        assert!(restored.resolve_decision(&bad).is_err(), "reject {bad}");
+        assert_eq!(restored.export_save().unwrap(), saved);
+    }
+
+    for accept in [false, true] {
+        let mut branch = restored.clone();
+        branch
+            .resolve_decision(&json!({"decision_id": id, "accept": accept}))
+            .unwrap();
+        let players = &branch.game.public.players;
+        assert_eq!(
+            players[0].supply.get(Good::Grain),
+            owner_grain_before - u32::from(accept),
+            "owner pays exactly 1 grain only on accept"
+        );
+        assert_eq!(
+            players[1].supply.get(Good::Grain),
+            actor_grain_before + u32::from(accept),
+            "acting player receives the grain"
+        );
+        assert_eq!(
+            players[0].bonus_points,
+            i32::from(accept),
+            "owner scores 1 bonus point only on accept"
+        );
+        assert_eq!(
+            players[1].supply.get(Good::Food),
+            actor_food_before + fishing_reward,
+            "the Fishing space reward is collected independently of the gift"
+        );
+        assert_ne!(branch.game.public.active_player, 1, "the turn advances");
+        assert!(!branch.game.public.finished);
+        assert_session_replay(&mut branch);
+    }
+}
+
+#[test]
+fn a154_web_traveling_players_and_consecutive_uses() {
+    let mut game = a154_web_game(0);
+    // Round 1: the owner takes Grain Seeds; the other round-1 placements are
+    // fillers, so the round ends and round 2 opens with seat 0.
+    a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
+    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
+    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
+    while game.public.round == 1 {
+        fill_one(&mut game, FILLER_AVOID);
+    }
+    // Round 2: the owner's second Grain Seeds (2 grain before A154), three
+    // fillers, then A154 at Lessons.
+    a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
+    for _ in 0..3 {
+        fill_one(&mut game, FILLER_AVOID);
+    }
+    a129_use_space(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A154".into(),
+        },
+    );
+    assert_eq!(game.public.players[0].supply.get(Good::Grain), 2);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let traveling_reward = session
+        .game
+        .public
+        .accumulations
+        .get(&Space::TravelingPlayers)
+        .copied()
+        .unwrap_or(0);
+    let actor1_food = session.game.public.players[1].supply.get(Good::Food);
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::TravelingPlayers,
+        detail: Detail::None,
+    }));
+    let first = session.view()["decision"].clone();
+    assert_eq!(first["type"], "a154_paymaster");
+    assert_eq!(first["space"], json!(Space::TravelingPlayers));
+    assert_eq!(first["actor"], 1);
+    let first_id = first["decision_id"].as_u64().unwrap();
+    assert_eq!(first_id, session.game.pending().unwrap().id);
+    // Settle only the decision first so the remaining canonical placements can
+    // be driven explicitly instead of being consumed by advance_cpu().
+    let mut game = session.game.clone();
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: json!({"accept": true}),
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.get(Good::Grain), 1);
+    assert_eq!(game.public.players[1].supply.get(Good::Grain), 1);
+    assert_eq!(game.public.players[0].bonus_points, 1);
+    assert_eq!(
+        game.public.players[1].supply.get(Good::Food),
+        actor1_food + traveling_reward,
+        "Traveling Players food reward is independent of the A154 grain gift"
+    );
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert_session_replay(&mut session);
+
+    // Seat 1 has placed its second worker. Fill up to seat 2's turn while
+    // keeping the food spaces free for the second offer.
+    let mut game = session.game.clone();
+    while game.public.active_player != 2 {
+        fill_one(&mut game, FILLER_AVOID);
+    }
+    assert_eq!(game.public.active_player, 2);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None,
+    }));
+    let second = session.view()["decision"].clone();
+    assert_eq!(second["type"], "a154_paymaster");
+    assert_eq!(second["actor"], 2);
+    let second_id = second["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id": second_id, "accept": true}))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), 0);
+    assert_eq!(session.game.public.players[2].supply.get(Good::Grain), 1);
+    assert_eq!(session.game.public.players[0].bonus_points, 2);
+    assert_session_replay(&mut session);
+}
+
+#[test]
+fn a154_web_negative_scopes_empty_supply_self_use_and_cpu_default() {
+    // Empty owner supply: no offer when a rival uses Fishing.
+    let mut game = a154_web_game(0);
+    a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 1, Space::GrainSeeds, Detail::None);
+    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
+    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
+    a129_use_space(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A154".into(),
+        },
+    );
+    assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None,
+    }));
+    assert!(
+        session.view()["decision"].is_null(),
+        "no A154 decision without 1 grain"
+    );
+    assert_eq!(session.game.public.players[0].bonus_points, 0);
+
+    // Owner self-use and non-food-accumulation rival spaces never open a
+    // decision, even with grain in supply.
+    let mut game = a154_web_game(0);
+    a154_ready(&mut game, 0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.game.public.players[0].supply.get(Good::Grain) >= 1);
+    let owner_grain = session.game.public.players[0].supply.get(Good::Grain);
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::ReedBank,
+        detail: Detail::None,
+    }));
+    assert!(
+        session.view()["decision"].is_null(),
+        "Reed Bank is not a food accumulation space"
+    );
+    // Finish the round with fillers that leave Fishing free, so seat 0 (the
+    // A154 owner) uses Fishing themselves.
+    let mut game = session.game.clone();
+    while game.public.active_player != 0 {
+        fill_one(&mut game, FILLER_AVOID);
+    }
+    a129_use_space(&mut game, 0, Space::Fishing, Detail::None);
+    assert_eq!(game.public.players[0].bonus_points, 0);
+    assert_eq!(game.public.players[0].supply.get(Good::Grain), owner_grain);
+    assert!(!game.has_pending(), "self-use never opens an A154 offer");
+
+    // CPU owner (seat 1) defaults to declining: the human actor's move never
+    // spends the CPU owner's grain without an explicit owner decision.
+    let mut game = a154_web_game(1);
+    a154_ready(&mut game, 1);
+    assert_eq!(game.public.active_player, 2);
+    // Seats 2 and 3 place their second workers as fillers, ending round 1.
+    fill_one(&mut game, FILLER_AVOID);
+    fill_one(&mut game, FILLER_AVOID);
+    assert_eq!(game.public.active_player, 0);
+    let cpu_grain = game.public.players[1].supply.get(Good::Grain);
+    assert!(cpu_grain >= 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space": Space::Fishing, "detail": Detail::None}))
+        .unwrap();
+    assert_eq!(
+        session.game.public.players[1].supply.get(Good::Grain),
+        cpu_grain
+    );
+    assert_eq!(session.game.public.players[1].bonus_points, 0);
+    assert!(session.view()["decision"].is_null());
+    assert_session_replay(&mut session);
+}
+
+#[test]
+fn a154_web_final_work_before_manual_harvest() {
+    let mut game = a154_web_game(0);
+    // Round 1-3 setup; round 4's last (seat 3) placement is Fishing, followed
+    // by a manual harvest. Owner keeps 1 grain and 2 food for feeding.
+    a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
+    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
+    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
+    a129_use_space(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A154".into(),
+        },
+    );
+    // Fill the rest through the engine. The owner takes Day Laborer for food
+    // when it is free; the loop stops at seat 3's last placement of round 4,
+    // the placement that triggers the manual harvest. Fishing stays free for it.
+    while !(game.public.round == 4 && game.will_harvest_after_work()) {
+        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
+            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+        } else {
+            fill_one(&mut game, FILLER_AVOID);
+        }
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 3);
+    assert!(game.will_harvest_after_work());
+    let owner_grain = game.public.players[0].supply.get(Good::Grain);
+    let actor_grain = game.public.players[3].supply.get(Good::Grain);
+    assert!(owner_grain >= 1);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None,
+    }));
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "a154_paymaster");
+    assert_eq!(decision["actor"], 3);
+    let id = decision["decision_id"].as_u64().unwrap();
+    for accept in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id": id, "accept": accept}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding expected after the final-work A154 decision");
+        };
+        let projected = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            projected.players[0].supply.get(Good::Grain),
+            owner_grain - u32::from(accept)
+        );
+        assert_eq!(
+            projected.players[3].supply.get(Good::Grain),
+            actor_grain + u32::from(accept)
+        );
+        assert_eq!(
+            projected.players[0].bonus_points,
+            i32::from(accept),
+            "bonus point is committed before the harvest preview"
+        );
+        // FeedingPlan::validate requires every feed source exactly once, so
+        // the owner's stored-food-then-grain intent is expressed as the head
+        // of a full nine-source plan (canonical FeedSource::ALL order).
+        branch
+            .harvest(&json!({"feeding":FeedingPlan {
+                priorities: vec![
+                    FeedSource::StoredFood,
+                    FeedSource::Grain,
+                    FeedSource::Joinery,
+                    FeedSource::Pottery,
+                    FeedSource::Basketry,
+                    FeedSource::Vegetables,
+                    FeedSource::Sheep,
+                    FeedSource::Boar,
+                    FeedSource::Cattle,
+                ],
+                preserve_pairs_first: false,
+                ..FeedingPlan::default()
+            }}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding expected after feeding");
+        };
+        let projected = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        assert_eq!(
+            branch.game.public.players[0].bonus_points,
+            i32::from(accept)
+        );
+        assert_session_replay(&mut branch);
+    }
+}
