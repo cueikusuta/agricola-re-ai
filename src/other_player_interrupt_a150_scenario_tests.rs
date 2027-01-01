@@ -353,7 +353,7 @@ fn a150_stable_option_accepts_a_pasture_cell_but_not_a_fifth_stable() {
 // Traveling Players action through `apply_with_decisions`.
 
 fn a150_live_game() -> crate::model::Game {
-    let mut set = crate::cards::verified_basic_card_set(4).expect("4-player basic set");
+    let mut set = crate::cards::card_set_for_game(4, true);
     if set.definition("A150").is_none() {
         set.definitions.push(a150());
     }
@@ -543,13 +543,13 @@ fn a150_live_room_branch_builds_at_the_ordinary_room_price() {
         matches!(transition, Transition::Paused(_)),
         "the A150 offer opens"
     );
-    let quote = crate::engine::room_quote(&game.public.players[0], 0, game.card_set.card_set())
-        .expect("the owner can quote a room");
-    let quote = serde_json::to_value(quote).expect("the room quote serializes");
-    assert_eq!(
-        quote["ordinary"], true,
+    // `room_quote` prices only the B145 reed-for-wood alternative, so the
+    // ordinary affordability guard is the canonical builder predicate.
+    assert!(
+        crate::engine::can_build_room_with_reed_discount(&game.public.players[0], 0),
         "the ordinary room payment is affordable"
     );
+    let before = game.public.players[0].supply.clone();
 
     let transition = game
         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -595,21 +595,16 @@ fn a150_live_room_branch_builds_at_the_ordinary_room_price() {
         Tile::Room,
         "the room stands at the chosen cell"
     );
-    let owner = &game.public.players[0];
-    let amount = quote["amount"].as_u64().expect("quote amount") as u32;
+    // Default wooden room at the ordinary price: 5 wood + 2 reed.
     assert_eq!(
-        owner.supply.get(Good::Wood),
-        10 - if quote["material"] == serde_json::to_value(Good::Wood).unwrap() {
-            amount
-        } else {
-            0
-        },
-        "the room material was charged at the ordinary quote"
+        game.public.players[0].supply.get(Good::Wood),
+        before.get(Good::Wood) - 5,
+        "the room material was charged at the ordinary price"
     );
     assert_eq!(
-        owner.supply.get(Good::Reed),
-        5 - quote["reed"].as_u64().expect("quote reed") as u32,
-        "the room reed was charged at the ordinary quote"
+        game.public.players[0].supply.get(Good::Reed),
+        before.get(Good::Reed) - 2,
+        "the room reed was charged at the ordinary price"
     );
 }
 
