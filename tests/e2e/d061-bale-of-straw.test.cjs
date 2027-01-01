@@ -98,14 +98,19 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
 
     // Next harvest from ordinary non-food actions; preview shows the actual
     // pre-feeding food gain, not a later guessed public delta.
+    let finalStepBefore = null;
+    let finalStepOffset = null;
     for (let i = 0; i < 120 && !view.harvest; i++) {
       assert.equal(view.decision, null);
       assert.equal(view.public.finished, false);
       const action = quiet(view);
       assert.ok(action);
+      finalStepBefore = view.public;
+      finalStepOffset = JSON.parse((await ctx.api("/api/save", {})).save_text).game.log.events.length;
       view = await ctx.api("/api/play", {space: action[0], detail: action[1]});
     }
     assert.equal(view.harvest?.phase, "feeding");
+    assert.ok(finalStepBefore && Number.isInteger(finalStepOffset));
     assert.equal(countGrain(owner(view)), farmGrain);
     if (cardField) assert.deepEqual(owner(view).card_fields[0].slots,
       positive ? [{crop: "grain", remaining: 3}] : [null]);
@@ -115,8 +120,12 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     const expected = positive ? 2 : 0;
     assert.equal(preview.supply.food - owner(view).supply.food, expected,
       "D061 counts standing grain fields at start of harvest, not vegetables");
-    assert.equal(view.harvest.preview.players[1].supply.food - view.public.players[1].supply.food, 0,
-      "the other seat does not get D061 food");
+    // A last CPU placement can be included only in the harvest preview.
+    // Independently account for the board reward from the recorded Work
+    // below, rather than interpreting every CPU food increase as D061.
+    const cpuBefore = finalStepBefore.players[1].supply.food;
+    const cpuPreview = view.harvest.preview.players[1].supply.food;
+    assert.ok(!view.harvest.preview.players[1].played_cards.includes(CARD));
     const owed = preview.family * 2;
     assert.ok(preview.supply.food >= owed);
     await openHarvestEditor(ctx.page);
@@ -128,6 +137,30 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
       "received food is available for this same harvest's feeding");
     const raw = JSON.parse((await ctx.api("/api/save", {})).save_text);
     assert.ok(raw.game.log.integrity_hash);
+    const works = raw.game.log.events.slice(finalStepOffset)
+      .filter(event => event.kind === "work");
+    const remaining = finalStepBefore.work_quota.reduce((a, b) => a+b, 0)
+      - finalStepBefore.workers_placed.reduce((a, b) => a+b, 0);
+    assert.ok(remaining > 0 && works.length >= remaining, "all last-round placements are in the canonical log");
+    const finalWorks = works.slice(0, remaining);
+    let cpuBoardFood = 0;
+    // In this controlled two-player deal the opponent has no playable
+    // card effects. Only the listed ordinary food actions affect its stock.
+    for (const event of finalWorks.filter(event => event.player === 1)) {
+      const space = event.payload.Work.action.space;
+      if (space === "fishing" || space === "meeting_place") {
+        cpuBoardFood += finalStepBefore.accumulations[space] ?? 0;
+      } else if (space === "day_laborer") {
+        cpuBoardFood += 2;
+      } else {
+        assert.ok(["forest", "clay_pit", "reed_bank", "grain_seeds", "western_quarry", "eastern_quarry",
+          "farmland", "grain_utilization", "farm_expansion", "fencing", "major_improvement",
+          "family_growth_with_room", "vegetable_seeds", "house_redevelopment", "farm_redevelopment"].includes(space),
+          "unexpected CPU final action: " + space);
+      }
+    }
+    assert.equal(cpuPreview - cpuBefore, cpuBoardFood,
+      "only independently recorded ordinary board food reaches the other seat; no D061 food");
     await saveReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public));
     const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
     assert.equal(after.game.log.integrity_hash, raw.game.log.integrity_hash);
