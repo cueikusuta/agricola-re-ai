@@ -1974,7 +1974,10 @@ fn c153_headless_decline_is_separate_from_the_web_human_guard() {
     // preserves seat 0's interactive offer before using this policy.
     for player in 0..=1 {
         let decision = decision(player);
-        assert_eq!(decision.headless_default_resolution(), Some(decline.clone()));
+        assert_eq!(
+            decision.headless_default_resolution(),
+            Some(decline.clone())
+        );
         decision.validate_resolution(&decline).unwrap();
     }
     assert!(decision(0).cpu_renovation_owner_choice_default().is_none());

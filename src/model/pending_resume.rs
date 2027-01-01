@@ -3292,14 +3292,11 @@ impl Game {
             .as_u64()
             .and_then(|seat| usize::try_from(seat).ok())
             .ok_or("C153 offer is missing the acting seat")?;
-        let from_house: crate::model::House = serde_json::from_value(
-            offer["from_house"].clone(),
-        )
-        .map_err(|_| "C153 offer names an unknown previous house")?;
-        let to_house: crate::model::House = serde_json::from_value(
-            offer["to_house"].clone(),
-        )
-        .map_err(|_| "C153 offer names an unknown resulting house")?;
+        let from_house: crate::model::House =
+            serde_json::from_value(offer["from_house"].clone())
+                .map_err(|_| "C153 offer names an unknown previous house")?;
+        let to_house: crate::model::House = serde_json::from_value(offer["to_house"].clone())
+            .map_err(|_| "C153 offer names an unknown resulting house")?;
         if actor == pending.player || from_house == to_house {
             return Err("C153 requires another player's actual renovation".into());
         }
@@ -3314,13 +3311,17 @@ impl Game {
         // continuation-less or forged Custom payload is not a presented C153
         // offer, even for a decline.
         let previous_house = match &pending.continuation {
-            crate::pending::Continuation::PostWork { player, completion, .. } => {
+            crate::pending::Continuation::PostWork {
+                player, completion, ..
+            } => {
                 if *player != actor {
                     return Err("C153 actor does not match the renovation continuation".into());
                 }
                 completion.previous_player.house
             }
-            crate::pending::Continuation::FreeRenovation { player, previous, .. } => {
+            crate::pending::Continuation::FreeRenovation {
+                player, previous, ..
+            } => {
                 if *player != actor {
                     return Err("C153 actor does not match the renovation continuation".into());
                 }

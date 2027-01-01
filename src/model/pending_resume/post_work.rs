@@ -1130,16 +1130,17 @@ impl Game {
                     // the actor's scans. The answered-owner state travels in
                     // the pending context, so the current choice is suppressed
                     // without hiding an independent sibling choice.
-                    let owner_choice = crate::card_events::dispatch_other_player_renovation_owner_choice(
-                        &card_set,
-                        player,
-                        &completion.previous_player,
-                        &mut players,
-                        &mut next.public.card_storage,
-                        &mut event_budget,
-                        true,
-                        &owner_choice_suppressed,
-                    )?;
+                    let owner_choice =
+                        crate::card_events::dispatch_other_player_renovation_owner_choice(
+                            &card_set,
+                            player,
+                            &completion.previous_player,
+                            &mut players,
+                            &mut next.public.card_storage,
+                            &mut event_budget,
+                            true,
+                            &owner_choice_suppressed,
+                        )?;
                     if let Transition::Paused(p) = owner_choice {
                         next.public.players = players;
                         next.cards = cards;
