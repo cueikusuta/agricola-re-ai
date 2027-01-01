@@ -1006,3 +1006,23 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 - 決定: split3 の費用対効果が下がったため、閾値を 9 → 12 へ引き上げ、空きスロットが 12 未満（9〜11）のときは `split` を使う。`SPLIT3_MIN_FREE_SLOTS = 12`。split3 の 5 test ジョブで 12 枠のうち 7 枠を残し、閑散時だけ使う（既定の `CI_ALLOW_SPLIT3_BUILD=false` で完全に無効化できる）。観測した 5.7 時間で split3 から split へ移るのは 9 件（約 38 run/日）で、split3 1 run あたり +3.8 分の差から **約 140〜150 ランナー分/日** の削減見込み。代償はその run の critical path +58s 程度。テスト範囲は変えない。
 - 閾値は 2026-12-24 に split3 が 3 ランナー構成だった時点で決めた 9 のままで、その後 unit 2 シャード化（4 ランナー）と build-once（5 ランナー）で構成が変わっていた。今回の引き上げは構成の変化と再計測を反映したもの。
 - 残るレバー: integration の 2 シャード化をやめれば（unit 分割のみ）test ランナー時間は split 比 +0.6 分に抑えられるが critical path の改善は無くなる（split の最長は integration 256s、unit 2 分割側は最長 188s）。split3 自体の削減を進めるなら、リポジトリ変数 `CI_ALLOW_SPLIT3_BUILD=false` で無効化できる（その場合の見込み削減は約 550〜600 ランナー分/日、6 時間あたりの実測から試算）。
+
+## 2027-01-01: split3 integration 2 シャードの lib ビルド共有（AGRI-194）
+
+split3 の integration 2 シャードは同じ `lib (ci-test)` をそれぞれビルドしており、これが split3 の追加費用の大半（AGRI-193 の再計測で 2 シャード合計 +190s）だった。`lib (ci-test)` を 1 ジョブ（`build-integration-lib`）でビルドし、成果物を Actions キャッシュで 2 シャードへ渡す方式を試作して計測した。
+
+計測（2027-01-01）:
+
+| 項目 | before（split3 の通常 PR run 18 シャード / 9 run、03:06–04:48Z） | after（計測 workflow run 53096835354） |
+| --- | ---: | ---: |
+| lib コンパイル | 中央値 117.7s（75.3–146.6s、build step 155s の 55%） | 共有ビルド 122s（ジョブ 134s） |
+| シャードのビルド | build step 中央値 155s（102–199s） | 28s / 44s（lib は fresh、bundle・bins のみ） |
+| テスト実行 | 中央値 38.5s（25–57s） | 33s / 48s |
+| シャードのジョブ合計 | 中央値 215s（143–275s） | 75s / 110s |
+| integration のランナー時間 | 2 シャード計 約 430s | 134 + 75 + 110 = 319s（**−111s、−26%**） |
+| critical path（integration 経路） | 215s | 134 + 110 = 244s（**+約 15–30s**） |
+
+- キャッシュ: 成果物は非圧縮 236 MB（`libagricola_re_ai.rlib` 159 MB、build script 出力 78 MB、`.d` 40 KB）で、圧縮後 **57 MB**。保存 1〜2s（約 60 MB/s）、シャード側の復元は各 1〜3s。per-run キーは `cleanup-unit-archive` が run 終了後に削除する（unit archive と同じ方式）。
+- Cargo は workspace クレートのソースを mtime で fingerprint するため、成果物を復元するだけではシャードが lib を再ビルドする（復元 1〜3s で成功しても build 108〜126s、`Dirty ...: the file src/cards/per_card has changed` が理由）。両ジョブのチェックアウト直後に tracked file とディレクトリの mtime を固定値（`touch -d '2020-01-01T00:00:00Z'`）へ揃えることで fresh と判定され、シャードのビルドは 28s / 44s に下がった。
+- この Cargo バージョンのレイアウトは `target/ci-test/libagricola_re_ai.rlib` と `target/ci-test/build/agricola-re-ai/<hash>/fingerprint`（`.fingerprint`・`deps` ディレクトリは無い）。キャッシュ対象はこの 3 パスに限定した。
+- 残る検討: critical path の増加要因は共有ビルドジョブの直列化（セットアップ + ティアダウン + handoff で約 15〜30s）。runner 分数は 1 run あたり約 2 分減り、split3 の選択率（約 25〜45%）から **約 150〜250 ランナー分/日** の削減見込み。テスト範囲は不変。
