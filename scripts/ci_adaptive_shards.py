@@ -34,6 +34,7 @@ from typing import Any
 
 DEFAULT_MAX_CONCURRENT_JOBS = 20
 DEFAULT_MAX_SHARDS = 4
+SPLIT3_MIN_FREE_SLOTS = 12
 API_TIMEOUT_SECONDS = 5.0
 MAX_RUNS_TO_INSPECT = 25
 
@@ -65,19 +66,27 @@ def choose_build_mode(
     full, then holds one slot for ~10 minutes:
 
       - `single` (1 test runner): only when `allow_split=False`.
-      - `split3` (4 test runners: 2 hashed `--lib` shards + 2 balanced
-        integration shards): `queued == 0`, `allow_split3`, and
-        `free_slots >= 9`. The unit suite is the long pole once the
-        integration tests are sharded (240s vs 193s), so the extra slot
-        splits `--lib` with `nextest --partition slice:M/2` (~160s per shard).
+      - `split3` (5 test runners: the shared `--lib` build archive, 2
+        `--lib` shards, and 2 balanced integration shards): `queued == 0`,
+        `allow_split3`, and `free_slots >= SPLIT3_MIN_FREE_SLOTS` (12).
       - `split` (2 test runners): everything else, including congestion.
+
+    On 2027-01-01, 79 Rust PR runs (2026-12-31T22:59Z-2027-01-01T04:40Z)
+    showed that `split3` now buys much less than its extra runner time:
+    with `queued == 0`, `split` critical path was 338s (wall 306s, test
+    runner minutes 8.3) while `split3` was 279.5s (wall 276s, 12.1 min).
+    The +3.8 runner minutes (+46%) come almost entirely from the second
+    integration shard (+3.2 min: both shards compile the lib), and after
+    the shared unit archive build-once change the extra unit shard adds
+    only +0.6 min. Require 12 free slots so the 5 split3 test jobs are
+    only used when the pool is quiet (7 slots still spare).
     """
     if not allow_split:
         return "single", "allow_split=false -> single"
 
     effective_other_active = max(0, active_in_progress - 1)
     free_slots = max(0, max_concurrent - effective_other_active)
-    if queued == 0 and allow_split3 and free_slots >= 9:
+    if queued == 0 and allow_split3 and free_slots >= SPLIT3_MIN_FREE_SLOTS:
         mode = "split3"
     else:
         mode = "split"
