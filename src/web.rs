@@ -1073,6 +1073,7 @@ impl HarvestWork {
                         c016_fences(p, 0)
                             || e130_discounted_pending(p, 0)
                             || p.a159_joiner_offer().is_some()
+                            || p.a154_paymaster_offer().is_some()
                             || nail_basket_fences(p, 0)
                             || cpu_nail_basket_default(p).is_some()
                             || b015_pasture_pending(p, 0)
