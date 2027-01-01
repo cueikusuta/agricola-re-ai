@@ -1558,8 +1558,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
     }
 
     if allow_choose_trigger_order_pause && matches!(interrupt_result, Transition::Completed) {
-        if let Some(mut offer) =
-            cord_maker_offer(card_set, players, space, previous_accumulations)
+        if let Some(mut offer) = cord_maker_offer(card_set, players, space, previous_accumulations)
         {
             stamp_optional_tail(
                 &mut offer,
@@ -1959,9 +1958,7 @@ pub(crate) fn dispatch_optional_tail_from(
                 card_uses,
                 card_use_limits,
             )?,
-            TAIL_CORD_MAKER => {
-                cord_maker_offer(card_set, players, space, previous_accumulations)
-            }
+            TAIL_CORD_MAKER => cord_maker_offer(card_set, players, space, previous_accumulations),
             TAIL_C152 => dispatch_c152_puppeteer_interrupt(
                 card_set,
                 actor,

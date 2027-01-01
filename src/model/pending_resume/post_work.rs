@@ -1483,23 +1483,21 @@ impl Game {
             && next.public.card_uses.contains_key("E095:WorkerPlaced");
         let optional_tail_cursor = crate::pending::OPTIONAL_TAIL_DONE;
         if next.pending.is_none() {
-            if let Some((offer, next_cursor)) =
-                crate::card_events::dispatch_optional_tail_from(
-                    &next.card_set,
-                    player,
-                    space,
-                    &mut next.public.players,
-                    &mut next.cards,
-                    &mut next.event_budget,
-                    &mut next.public.card_uses,
-                    &next.card_use_limits,
-                    next.public.round,
-                    &next.public.used,
-                    completion.placement.as_ref().map(|p| &p.accumulations),
-                    resume.optional_tail_next,
-                    miller_resumed,
-                )?
-            {
+            if let Some((offer, next_cursor)) = crate::card_events::dispatch_optional_tail_from(
+                &next.card_set,
+                player,
+                space,
+                &mut next.public.players,
+                &mut next.cards,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                next.public.round,
+                &next.public.used,
+                completion.placement.as_ref().map(|p| &p.accumulations),
+                resume.optional_tail_next,
+                miller_resumed,
+            )? {
                 return self.commit_second_pause(
                     next,
                     &offer,

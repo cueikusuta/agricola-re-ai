@@ -8811,11 +8811,7 @@ fn c068_only_the_owner_gains_when_another_seat_plays_an_occupation() {
 // an earlier optional offer or from the actor's own After phase. Before the
 // cursor, the first `Paused` return dropped every later scan on resume.
 
-fn tail_test_definition(
-    id: &str,
-    kind: CardKind,
-    effects: Vec<CardEffect>,
-) -> CardDefinition {
+fn tail_test_definition(id: &str, kind: CardKind, effects: Vec<CardEffect>) -> CardDefinition {
     CardDefinition {
         use_limit: None,
         id: id.to_string(),
@@ -8838,7 +8834,8 @@ fn tail_test_game(
 ) -> crate::model::Game {
     let mut set = crate::cards::card_set_for_game(4, true);
     if set.definition("A154").is_none() {
-        set.definitions.push(crate::cards::card_definition("A154").unwrap());
+        set.definitions
+            .push(crate::cards::card_definition("A154").unwrap());
     }
     set.definitions.push(tail_test_definition(
         "TAIL_FREE_OCC",
@@ -8924,12 +8921,9 @@ fn tail_test_game(
     game
 }
 
-fn tail_pending(game: &crate::model::Game) -> (
-    Option<String>,
-    usize,
-    crate::pending::ChainPosition,
-    u8,
-) {
+fn tail_pending(
+    game: &crate::model::Game,
+) -> (Option<String>, usize, crate::pending::ChainPosition, u8) {
     let pending = game.pending.as_ref().expect("a decision is pending");
     let source = match &pending.kind {
         crate::pending::PendingKind::Custom { source_card, .. } => Some(source_card.clone()),
@@ -9141,9 +9135,7 @@ fn optional_tail_traveling_c152_then_a154() {
     assert_eq!(cursor, 3, "cursor sits past the C152 scan (A150 slot next)");
 
     let step = game
-        .resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt {
-            detail: None,
-        })
+        .resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt { detail: None })
         .expect("C152 decline resolves");
     assert!(matches!(step, Transition::Paused(_)), "{step:?}");
     let (source, owner, _after, cursor) = tail_pending(&game);
@@ -9193,7 +9185,11 @@ fn optional_tail_traveling_c152_then_a154() {
         .expect("C152 accept resolves");
     assert!(matches!(step, Transition::Paused(_)), "{step:?}");
     let (source, owner, _after, _cursor) = tail_pending(&game);
-    assert_eq!(source.as_deref(), Some("A154"), "A154 opens after C152 plays");
+    assert_eq!(
+        source.as_deref(),
+        Some("A154"),
+        "A154 opens after C152 plays"
+    );
     assert_eq!(owner, 1);
     assert_eq!(
         game.public.players[1]

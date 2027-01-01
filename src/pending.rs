@@ -1549,7 +1549,10 @@ impl PendingDecision {
             | PendingKind::C152PuppeteerInterrupt { .. } => true,
             PendingKind::ChooseGain { source_card, .. } if source_card == "A142" => true,
             PendingKind::BakeBread { source_card, .. } if source_card == "E095" => true,
-            PendingKind::Custom { source_card, payload } => {
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
                 let ty = payload.get("type").and_then(|v| v.as_str());
                 matches!(
                     (source_card.as_str(), ty),
