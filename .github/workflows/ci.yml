@@ -159,18 +159,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: python3 scripts/ci_main_batch_gate.py
-      # Fetch only the tiny planner script on non-push events so we can decide
-      # before Rust compilation whether to split --lib vs --tests/--bins across
-      # 2-3 runners (split/split3) or fall back to 1 runner (single; only when
-      # fewer than 2 slots are free, because single compiles lib(test) at
-      # opt-level 1 and takes 430-500s vs ~240s for split).
-      - name: Checkout adaptive planner script
+      # Check out the repository on non-push events so the planner can read its
+      # script and the rustfmt gate below can run. The old sparse checkout of
+      # just the planner script left the workspace without Cargo.toml.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          sparse-checkout: |
-            scripts/ci_adaptive_shards.py
-          sparse-checkout-cone-mode: false
       - name: Plan adaptive test build topology
         id: build_plan
         if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
@@ -180,25 +173,34 @@ jobs:
           CI_ALLOW_SPLIT_BUILD: ${{ vars.CI_ALLOW_SPLIT_BUILD || 'true' }}
           CI_ALLOW_SPLIT3_BUILD: ${{ vars.CI_ALLOW_SPLIT3_BUILD || 'true' }}
         run: python3 scripts/ci_adaptive_shards.py plan-build
-
-  # Cheap formatting gate ahead of the heavy test jobs. A formatting violation
-  # stops the run after a ~15 s check instead of letting the unit/integration/
-  # benchmark jobs (12-18 runner minutes) run to completion alongside `lint`.
-  # That waste reappeared when the heavy jobs were decoupled from `lint`
-  # (2026-12-31, PR #4543): 9 of 11 lint failures in the six hours to 11:14Z
-  # were formatting-only and burned 159 heavy-minutes. Clippy stays in `lint`
-  # in parallel with the tests, and `rustfmt-autofix` still triggers from the
-  # `lint` failure exactly as before.
-  format-check:
-    name: rustfmt fast check
-    needs: [changes]
-    if: ${{ needs.changes.outputs.main_verify_due == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # The formatting gate runs inside `changes` instead of its own job: a
+      # separate `format-check` job added a second runner queue hop between the
+      # change detection and every heavy test job, and in congested windows that
+      # hop alone delayed the test jobs by a median of ~54 s (2026-12-31 22:04-
+      # 22:54Z, 19 split-mode PR runs). A formatting violation still fails
+      # before any heavy job starts.
+      - name: Decide whether the rustfmt check applies
+        id: fmt_gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          want=false
+          if [[ "${{ github.event_name }}" == "merge_group" ]]; then
+            want=true
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ "${{ github.event.inputs.data_specs_only }}" != "true" ]]; then
+              want=true
+            fi
+          else
+            if [[ "${{ steps.filter.outputs.rust }}" == "true" || "${{ steps.special.outputs.embedded }}" == "true" ]]; then
+              if [[ "${{ github.ref }}" != "refs/heads/main" || "${{ steps.main_batch.outputs.due || 'true' }}" == "true" ]]; then
+                want=true
+              fi
+            fi
+          fi
+          echo "needed=$want" >> "$GITHUB_OUTPUT"
       - name: Check Rust formatting
-        if: ${{ needs.changes.outputs.rust == 'true' }}
+        if: ${{ steps.fmt_gate.outputs.needed == 'true' }}
         shell: bash
         run: |
           set +e
@@ -209,10 +211,22 @@ jobs:
           fi
           exit "$fmt_status"
 
+  # Cheap formatting gate ahead of the heavy test jobs lives in `changes`: a
+  # formatting violation stops the run after a ~15 s check instead of letting
+  # the unit/integration/benchmark jobs (12-18 runner minutes) run to
+  # completion alongside `lint`. That waste reappeared when the heavy jobs were
+  # decoupled from `lint` (2026-12-31, PR #4543): 9 of 11 lint failures in the
+  # six hours to 11:14Z were formatting-only and burned 159 heavy-minutes.
+  # Clippy stays in `lint` in parallel with the tests, and `rustfmt-autofix`
+  # still triggers from the `lint` failure exactly as before.
+
   lint:
     name: rustfmt & clippy
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
+    # Runs even when `changes` failed its formatting check so the same rustfmt
+    # failure reaches `rustfmt-autofix` exactly as it did when the check was a
+    # separate job.
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -291,13 +305,13 @@ jobs:
     secrets: inherit
 
   # Heavy jobs (test, test-unit, test-integration, benchmark) start as soon as
-  # `changes` and the short `format-check` gate finish and run in parallel with
-  # `lint` (rustfmt & clippy), so the lint job's ~80s clippy is not added to
-  # the critical path of every run. `CI required` still requires lint success,
+  # `changes` (including the rustfmt gate) finishes and run in parallel with
+  # `lint` (rustfmt & clippy), so the lint job's clippy is not added to the
+  # critical path of every run. `CI required` still requires lint success,
   # so a formatting or clippy failure keeps failing the run exactly as before.
   test:
     name: cargo test
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
@@ -361,7 +375,7 @@ jobs:
 
   test-unit:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split') }}
     runs-on: ubuntu-24.04
     strategy:
@@ -416,7 +430,7 @@ jobs:
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
@@ -486,7 +500,7 @@ jobs:
   # critical path ~40 s longer, so only the unit build is shared.
   build-unit-archive:
     name: build shared unit test archive
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -560,7 +574,7 @@ jobs:
 
   benchmark:
     name: M1/M2/M7 seeded performance
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.benchmark == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
