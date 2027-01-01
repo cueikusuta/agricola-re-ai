@@ -170,27 +170,28 @@ jobs:
       server_hash: ${{ steps.rust_sources.outputs.hash }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Hash the server's Rust sources
+      - name: Hash the server's build inputs
         id: rust_sources
         shell: bash
         run: |
           set -euo pipefail
-          # The server binary depends only on these inputs. Keying a prebuilt
-          # copy on them lets a PR that changes only web assets or e2e tests
-          # reuse the binary built from identical Rust sources and skip cargo.
+          # The server embeds web/index.html and the card ledger via
+          # include_str! as well as compiling Rust. Hash these resources
+          # with the Rust inputs so changed embedded content cannot reuse
+          # an older executable. E2E-only changes can still reuse it.
           hash=$(
             {
-              printf '%s\n' Cargo.toml Cargo.lock build.rs .cargo/config.toml
+              printf '%s\n' Cargo.toml Cargo.lock build.rs .cargo/config.toml web/index.html data/bga-card-base-ledger.csv
               find src tests_harness -type f
             } | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-16
           )
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
-      - name: Restore a server built from identical Rust sources
+      - name: Restore a server built from identical inputs
         id: prebuilt_server
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-src-v1-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
         with:
@@ -209,12 +210,12 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: '0'
         # Only the server, not the 11 analysis binaries under src/bin.
         run: cargo build --locked --bin agricola-re-ai
-      - name: Cache the server by its Rust sources
+      - name: Cache the server by its build inputs
         if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-src-v1-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
 
   browser-ui:
     needs: [select, build-server]
@@ -285,7 +286,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-src-v1-${{ runner.os }}-${{ needs.build-server.outputs.server_hash }}
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ needs.build-server.outputs.server_hash }}
       - name: Make the downloaded server executable
         run: chmod +x target/debug/agricola-re-ai
       - name: Launch server and wait for readiness
