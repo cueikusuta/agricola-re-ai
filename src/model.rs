@@ -2971,7 +2971,6 @@ impl Game {
     /// Validate an already-parsed save value exactly as [`Self::load_json`]
     /// does, skipping the text serialization and re-parse of the game payload.
     pub fn load_value(value: &serde_json::Value) -> Result<Self, String> {
-        let probe_t0 = std::time::Instant::now();
         let mut legacy_well_schedule: Option<serde_json::Value> = None;
         let mut legacy_card_uses: Option<serde_json::Value> = None;
         let mut public_has_returning_home = false;
@@ -2982,10 +2981,6 @@ impl Game {
             public_has_returning_home: &mut public_has_returning_home,
         })
         .map_err(|e| e.to_string())?;
-        eprintln!(
-            "PROBE_LOAD deserialize_us={}",
-            probe_t0.elapsed().as_micros()
-        );
         Self::validate_loaded(
             result,
             legacy_well_schedule,
@@ -2999,7 +2994,6 @@ impl Game {
         legacy_card_uses: Option<serde_json::Value>,
         public_has_returning_home: bool,
     ) -> Result<Self, String> {
-        let probe_t1 = std::time::Instant::now();
         if let Some(well_schedule) = legacy_well_schedule {
             if result.public.well_food_schedule.is_empty() {
                 result.public.well_food_schedule =
@@ -3015,8 +3009,6 @@ impl Game {
 
         let omitted_home_ledger = !public_has_returning_home;
         result.validate()?;
-        eprintln!("PROBE_LOAD validate_us={}", probe_t1.elapsed().as_micros());
-        let probe_t2 = std::time::Instant::now();
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
             || result.log.engine_version != ENGINE_VERSION
@@ -3101,8 +3093,6 @@ impl Game {
         // last event hash; otherwise earlier tampering could go unnoticed.
         // Reuse the already-constructed & validated `initial` game instead of
         // re-projecting, re-validating, and re-dealing the full card set.
-        eprintln!("PROBE_LOAD initial_us={}", probe_t2.elapsed().as_micros());
-        let probe_t3 = std::time::Instant::now();
         let mut replayed = initial;
         let expect_pause_at_end = result.pending.is_some();
         // Before #3628 a paid B003 play of C140 omitted the stored rule.
@@ -3134,12 +3124,6 @@ impl Game {
                 }
             }
         }
-        eprintln!(
-            "PROBE_LOAD replay_us={} events={}",
-            probe_t3.elapsed().as_micros(),
-            result.log.events.len()
-        );
-        let probe_t4 = std::time::Instant::now();
         let result_state_hash = result.state_hash();
         if replayed.state_hash() != result_state_hash {
             return Err("saved game differs from logged action replay".into());
@@ -3950,7 +3934,6 @@ impl Game {
                 record.newborns_created = replayed_record.newborns_created;
             }
         }
-        eprintln!("PROBE_LOAD post_us={}", probe_t4.elapsed().as_micros());
         Ok(result)
     }
     pub fn start_round(&mut self) -> Result<(), String> {

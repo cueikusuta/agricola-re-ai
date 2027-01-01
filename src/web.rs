@@ -17731,9 +17731,22 @@ fn handle(
             }))
         }
         ("POST", "/api/load") => {
+            let probe_t0 = std::time::Instant::now();
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            let probe_parse = probe_t0.elapsed().as_micros();
+            let probe_t1 = std::time::Instant::now();
             session.import_save(&value)?;
-            Ok(web_view(session, store))
+            let probe_import = probe_t1.elapsed().as_micros();
+            let probe_t2 = std::time::Instant::now();
+            let mut view = web_view(session, store);
+            let probe_view = probe_t2.elapsed().as_micros();
+            view["__load_probe"] = json!({
+                "parse_us": probe_parse,
+                "import_us": probe_import,
+                "view_us": probe_view,
+                "body_in": bytes.len(),
+            });
+            Ok(view)
         }
         ("POST", "/api/new")
         | ("POST", "/api/play")
