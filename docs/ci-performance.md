@@ -667,6 +667,14 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - 実装: リポジトリの静的解析を内容キーのメモ化にした（`scripts/card_impl_diff.py` の `index_cards`、`scripts/check_bga_card_status_consistency.py` の `SourceIndex._scan_src` / `_scan_integration` と `_repository_definition_ids`）。キーはファイル名と本文の SHA-256 で、ソースが変われば必ずキャッシュミスになる。テストは同じリポジトリ状態で複数回 validator を回すため、2 回目以降は解析結果を使い回す。ワークフロー YAML は変更しない。
 - ローカル実測（Windows、同じ worktree を変更前後で使って計測、`scripts/run_script_tests.py`）: `--profile full` 849 テスト 78.5 秒 → 852 テスト 43.4 秒（−45%、テスト +3 は本変更の回帰テスト）、`--profile card` 426 テスト 53.0 秒 → 429 テスト 35.0 秒（−34%）。CI のテストステップ 62.7 秒は同じ比率なら約 35 秒になる見込み（マージ後に Actions の実測で確認する）。
 
+## Script test suites の subprocess 再解析を in-process に統合（2027-01-01）
+
+- 背景（#4676 マージ後の実測）: run [53060994325](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53060994325)（HEAD `77ba37ef`）は job 52 秒・テスト実行ステップ 43 秒（853 テスト、41.7 秒）。残る重い 3 モジュール `test_bga_card_specs_builder`・`test_card_impl_diff`・`test_audit_ops_modules` は、テスト本体ではなく別プロセスで CLI を再実行しており、内容キーのメモ化をプロセス間で共有できなかった（ローカル計測 4.6 / 6.1 / 2.9 秒）。
+- 変更（#4680）: 3 モジュールの subprocess 実行を同一プロセスのエントリポイント呼び出しに置き換えた。`validate_bga_card_specs.run()`、`card_impl_diff.main(argv)`、`audit_ops_modules.main(argv=None)`（引数リストを受け取る形に変更）。アサーション・出力ファイル・終了コードの検証内容は不変で、ワークフロー YAML は変更しない。先行モジュールが同じリポジトリ状態で温めた解析キャッシュを 3 モジュールが共有する。
+- ローカル実測（Windows、`scripts/run_script_tests.py`）: `--profile full` 853 テスト 37.5 秒 → 32.9 秒、`--profile card` 429 テスト 26.0 秒。1 プロセス内のモジュール別では `test_bga_card_specs_builder` 4.6→2.2 秒、`test_card_impl_diff` 6.1→1.1 秒、`test_audit_ops_modules` 2.9→3.1 秒（audit 本体は 1 回の実解析が必要なため減少なし）。
+- CI 実測: run [53064677217](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53064677217)（HEAD `6bf4b6ff`、`full` プロファイル）は job 37 秒（00:48:47Z〜00:49:24Z）、テスト実行ステップ 24 秒（00:48:56Z〜00:49:20Z、unittest 集計 22.4 秒、853 テスト）。変更前の job 52 秒・テストステップ 43 秒から、テストステップ 43→24 秒（−44%）、job 52→37 秒（−29%）。
+- 注意: 3 モジュールは CLI の引数解析・標準出力・戻り値までは引き続き検証するが、独立した子プロセスであること自体は検証しなくなる。`if __name__ == "__main__"` の薄い入口は未カバー。
+
 ## Browser UI E2E の select 直列区間と debug ビルド短縮（2027-01-01）
 
 full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分）のジョブ／ステップ時間を集計した:
