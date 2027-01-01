@@ -2322,13 +2322,38 @@ impl Game {
         result.log.initial_public_state = Some(result.public.clone());
         Ok(result)
     }
+    /// Project public state for one seat. E096's round-one reservation and
+    /// offered marker describe a still-private hand card, not a played
+    /// card. Keep them in canonical state for deterministic continuation and
+    /// replay, but do not expose them to other players.
+    pub(crate) fn public_for_player(&self, player_id: usize) -> PublicState {
+        let mut public = self.public.clone();
+        public.card_uses.retain(|key, _| {
+            key.strip_prefix("E096:work_start_offer:")
+                .is_none_or(|seat| seat.parse::<usize>().ok() == Some(player_id))
+        });
+        for (seat, player) in public.players.iter_mut().enumerate() {
+            if seat == player_id {
+                continue;
+            }
+            if let Some(entries) = player.round_space_deliveries.get_mut(&1) {
+                let original_len = entries.len();
+                entries.retain(|entry| entry.card_id != "E096");
+                if original_len != entries.len() && entries.is_empty() {
+                    player.round_space_deliveries.remove(&1);
+                }
+            }
+        }
+        public
+    }
+
     pub fn observation(&self, player_id: usize) -> Result<Observation, String> {
         if player_id >= self.public.players.len() {
             return Err("invalid player".into());
         }
         Ok(Observation {
             player_id,
-            public: self.public.clone(),
+            public: self.public_for_player(player_id),
             hand: self.cards.hands[player_id].clone(),
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
             own_discarded: self.cards.discarded_for(player_id).to_vec(),
@@ -2355,7 +2380,7 @@ impl Game {
         };
         Ok(Observation {
             player_id,
-            public: self.public.clone(),
+            public: self.public_for_player(player_id),
             hand: self.cards.hands[player_id].clone(),
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
             own_discarded: self.cards.discarded_for(player_id).to_vec(),

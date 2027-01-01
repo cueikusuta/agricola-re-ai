@@ -351,3 +351,88 @@ fn e096_web_session_opening_accept_decline_and_wrong_answer() {
         assert_eq!(session.export_save().unwrap(), after);
     }
 }
+
+fn assert_e096_hidden_from_opponent(game: &Game, owner: usize, accepted: bool) {
+    let other = 1 - owner;
+    let observation = game.observation(other).unwrap();
+    let cached = game.observation_cached(other, &mut None).unwrap();
+    assert_eq!(observation.public, cached.public);
+    assert!(observation
+        .public
+        .card_uses
+        .keys()
+        .all(|key| !key.starts_with("E096:work_start_offer:")));
+    assert!(observation.public.players.iter().all(|player| player
+        .round_space_deliveries
+        .values()
+        .flatten()
+        .all(|entry| entry.card_id != CARD)));
+    assert_eq!(
+        observation.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == CARD),
+        accepted
+    );
+    assert!(!observation.hand.iter().any(|id| id == CARD));
+    assert_eq!(game.observation(owner).unwrap().public, game.public);
+}
+
+#[test]
+fn e096_private_opening_projection_is_hidden_during_offer_decline_and_replay() {
+    use crate::web::Session;
+    use serde_json::json;
+
+    for owner in [0, 1] {
+        let game = game_with_e096_in_hand(owner);
+        assert_e096_hidden_from_opponent(&game, owner, false);
+        let pending_save = game.save_json().unwrap();
+        let replay = Game::load_json(&pending_save).unwrap();
+        assert_e096_hidden_from_opponent(&replay, owner, false);
+        assert!(replay.pending().is_some());
+        let mut opening_history = None;
+        if owner == 1 {
+            let mut session = Session::new(game.config.clone()).unwrap();
+            let mut wrapper = session.export_save().unwrap();
+            wrapper["game"] = serde_json::from_str(&pending_save).unwrap();
+            session.import_save(&wrapper).unwrap();
+            let view = session.view();
+            assert!(view["decision"].is_null());
+            assert_eq!(view["public"], json!(game.observation(0).unwrap().public));
+            opening_history = Some(view["last_actions"].clone());
+        }
+        for accept in [false, true] {
+            let mut branch = replay.clone();
+            branch
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry: 0,
+                    detail: accept.then(|| Detail::PlayOccupation {
+                        card_id: CARD.into(),
+                    }),
+                })
+                .unwrap();
+            assert_e096_hidden_from_opponent(&branch, owner, accept);
+            let saved = branch.save_json().unwrap();
+            let reloaded = Game::load_json(&saved).unwrap();
+            assert_e096_hidden_from_opponent(&reloaded, owner, accept);
+            if owner == 1 {
+                let mut session = Session::new(game.config.clone()).unwrap();
+                let mut wrapper = session.export_save().unwrap();
+                wrapper["game"] = serde_json::from_str(&saved).unwrap();
+                session.import_save(&wrapper).unwrap();
+                let view = session.view();
+                assert!(view["decision"].is_null());
+                assert_eq!(
+                    view["public"],
+                    json!(reloaded.observation(0).unwrap().public)
+                );
+                assert_eq!(
+                    Some(view["last_actions"].clone()),
+                    opening_history,
+                    "the hidden opening choice must not appear in the opponent's action history"
+                );
+                assert_eq!(session.export_save().unwrap()["game"], wrapper["game"]);
+            }
+        }
+    }
+}

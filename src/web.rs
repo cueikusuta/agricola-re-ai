@@ -9821,6 +9821,13 @@ impl Session {
                     }))
                 }
             }
+            // An opponent's unplayed Elder is a private hand decision.
+            // Do not publish even an unsupported-decision notice for it.
+            _ if self.game.pending().is_some_and(|pending| {
+                pending.player != 0 && matches!(&pending.kind,
+                    PendingKind::RoundSpace { round: 1, entries }
+                        if !entries.is_empty() && entries.iter().all(|entry| entry.card_id == "E096"))
+            }) => None,
             _ => self.game.pending().map(|pending| match &pending.kind {
                 PendingKind::GrantedAction {
                     source_card,
@@ -11390,7 +11397,7 @@ impl Session {
                 "hand": &self.game.cards.hands[0],
                 "card_definitions": &self.game.card_set.definitions,
                 "card_enabled": self.game.card_set.enabled(),
-                "public": &self.game.public,
+                "public": self.game.public_for_player(0),
                 "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
                 "available": available,
                 "detail_hints": detail_hints,
@@ -11408,7 +11415,12 @@ impl Session {
                     Ok(standings) => json!(standings),
                     Err(error) => json!({ "error": error.to_string() }),
                 },
-                "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
+                "last_actions": self.game.log.events.iter().rev().filter(|e| {
+                    // A hidden opening decline must not publish the owner's
+                    // identity through the abbreviated action history.
+                    !(e.player != Some(0)
+                        && e.payload["PendingResolution"]["round_space"]["delivery"]["card_id"] == "E096")
+                }).take(5).map(|e| json!({
                     "player": e.player,
                     "kind": &e.kind,
                     "space": e.payload.get("Work").and_then(|w| w.get("action"))
