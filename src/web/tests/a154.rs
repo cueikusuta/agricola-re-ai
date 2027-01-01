@@ -502,15 +502,16 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
     let owner_before = game.public.players[0].supply.clone();
     let actor_before = game.public.players[1].supply.clone();
 
+    // Seat 0 fills before the Session exists (so its turn is already spent);
+    // seat 1's Fishing placement then goes through the Session staging path
+    // via try_cpu_candidate, which stages the A159 offer as a
+    // PostWorkSequence decision. (Session::play would advance_cpu through
+    // seats 1-3 immediately.)
+    a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+    assert_eq!(game.public.active_player, 1);
+
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    // Drive through the Session staging paths (not Game::apply): the human
-    // seat 0 fills first, then seat 1's Fishing placement stages the A159
-    // offer as a PostWorkSequence decision.
-    session
-        .play(&json!({"space": Space::DayLaborer, "detail": Detail::None}))
-        .unwrap();
-    assert_eq!(session.game.public.active_player, 1);
     assert!(session.try_cpu_candidate(&Action {
         space: Space::Fishing,
         detail: Detail::None,
@@ -554,5 +555,7 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
         actor_before.food + pile,
         "the Fishing pile is collected exactly once"
     );
-    assert_eq!(session.game.public.workers_placed[1], 1);
+    // No workers_placed assert here: resolving the second offer advances
+    // the CPU seats and may roll into round 2 (resetting the per-round
+    // counters); the engine-path tests assert the +1 placement count.
 }
