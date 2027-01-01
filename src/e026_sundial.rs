@@ -1,4 +1,4 @@
-// E026 日時計 (Sundial): optional whole "Sow" action at the end of the work
+// E026 日時計 (Sundial): optional "Sow" action at the end of the work
 // phase in rounds 7 and 9 without placing a person
 // (data/bga-card-specs/E026.json: trigger `after_work_phase`, `round_in`
 // [7, 9], `grant_action` sow, `optional: true`). The CardDefinition lives in
@@ -11,8 +11,10 @@ use crate::model::{Game, Tile};
 use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 pub(crate) const ID: &str = "E026";
-pub(crate) const MAX_PLANTINGS: u32 = 2;
-pub(crate) const ALLOW_BAKE: bool = true;
+// An unrestricted Sow may use any number of legal, unplanted fields. The
+// normal sow validator still checks each site and every seed payment.
+pub(crate) const MAX_PLANTINGS: u32 = u32::MAX;
+pub(crate) const ALLOW_BAKE: bool = false;
 
 /// Rounds 7 and 9 ONLY (never the closed range 7..=9; round 8 never fires).
 pub(crate) fn active_round(round: u8) -> bool {
@@ -33,11 +35,7 @@ fn owner_can_act(game: &Game, owner: usize) -> bool {
         )
     });
     let has_seed = player.supply.grain > 0 || player.supply.vegetable > 0;
-    let can_plant = empty_field && has_seed;
-    // The printed full "Sow" action includes the optional Bake Bread half:
-    // an owner with grain and an oven can still take the action to bake.
-    let can_bake = ALLOW_BAKE && crate::engine::can_bake_registered(&game.card_set, player);
-    can_plant || can_bake
+    empty_field && has_seed
 }
 
 /// Every E026 owner who may take the work-phase-end sow right now, in turn
@@ -71,9 +69,8 @@ pub(crate) fn is_offer(pending: &PendingDecision) -> bool {
 /// Builds the optional end-of-work-phase sow offer for `owner`.
 ///
 /// Returns `None` when the owner cannot perform the printed action right now
-/// (no empty plowed field with a seed for planting and no grain oven for
-/// baking): the printed 「できる」 is optional, but an impossible action is not
-/// offered (the E087/A023 gate).
+/// (no empty plowed field with a seed for planting): the printed 「できる」
+/// is optional, but an impossible action is not offered (the E087/A023 gate).
 pub(crate) fn offer(game: &mut Game, owner: usize) -> Option<PendingDecision> {
     if !active_round(game.public.round) || !owner_can_act(game, owner) {
         return None;
@@ -180,18 +177,22 @@ mod tests {
     }
 
     #[test]
-    fn e026_round_seven_accept_plants_up_to_two_fields() {
+    fn e026_round_seven_accept_plants_three_fields() {
         let mut game = scenario();
         game.public.round = 7;
         game.public.players[1].supply.vegetable = 1;
+        game.public.players[1].farm[4].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
         let pending = take_offer(&mut game);
         assert_eq!(pending.player, 1);
         assert!(is_offer(&pending));
         assert!(matches!(
             &pending.kind,
             PendingKind::WorkPhaseEndSowOffer {
-                max_plantings: 2,
-                allow_bake: true,
+                max_plantings: u32::MAX,
+                allow_bake: false,
                 ..
             }
         ));
@@ -206,6 +207,11 @@ mod tests {
                     Plant {
                         cell: 3,
                         crop: Crop::Vegetable,
+                        extra: false,
+                    },
+                    Plant {
+                        cell: 4,
+                        crop: Crop::Grain,
                         extra: false,
                     },
                 ],
@@ -229,7 +235,14 @@ mod tests {
                 remaining: 2
             }
         ));
-        assert_eq!(player.supply.grain, 1);
+        assert!(matches!(
+            player.farm[4].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        ));
+        assert_eq!(player.supply.grain, 0);
         assert_eq!(player.supply.vegetable, 0);
         // No person was placed by the granted action.
         assert_eq!(game.public.workers_placed, game.public.work_quota);
@@ -270,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn e026_does_not_offer_without_a_planting_or_baking_action() {
+    fn e026_does_not_offer_without_a_planting_action() {
         let mut game = scenario();
         game.public.round = 7;
         // No seed in supply and no oven: the printed action is impossible.
@@ -280,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn e026_bake_only_uses_an_owned_oven() {
+    fn e026_oven_alone_is_not_a_sow_action() {
         let mut game = scenario();
         game.public.round = 7;
         let player = &mut game.public.players[1];
@@ -288,60 +301,34 @@ mod tests {
         player.farm[3].tile = Tile::Empty;
         player.supply.grain = 1;
         player.improvements.push(Improvement::Fireplace2);
-        let before_food = player.supply.food;
-        let pending = take_offer(&mut game);
-        assert!(is_offer(&pending));
-        game.resolve_pending_and_resume(PendingResolution::WorkPhaseEndSow {
-            detail: Some(Detail::SowDetailed {
-                plantings: Vec::new(),
-                baking: vec![BakeAllocation {
-                    improvement: Improvement::Fireplace2,
-                    grain: 1,
-                }],
-            }),
-            manual: true,
-        })
-        .unwrap();
-        let player = &game.public.players[1];
-        assert_eq!(player.supply.grain, 0);
-        assert!(player.supply.food > before_food);
+        assert!(game.pause_at_night_school().unwrap().is_none());
     }
 
     #[test]
-    fn e026_rejects_more_than_two_plantings() {
+    fn e026_rejects_bake_even_when_owner_can_sow_and_bake() {
         let mut game = scenario();
         game.public.round = 7;
-        game.public.players[1].farm[4].tile = Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
+        game.public.players[1].improvements.push(Improvement::Fireplace2);
         let pending = take_offer(&mut game);
         let detail = Detail::SowDetailed {
-            plantings: vec![
-                Plant {
-                    cell: 2,
-                    crop: Crop::Grain,
-                    extra: false,
-                },
-                Plant {
-                    cell: 3,
-                    crop: Crop::Grain,
-                    extra: false,
-                },
-                Plant {
-                    cell: 4,
-                    crop: Crop::Grain,
-                    extra: false,
-                },
-            ],
-            baking: Vec::new(),
+            plantings: vec![Plant {
+                cell: 2,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+            baking: vec![BakeAllocation {
+                improvement: Improvement::Fireplace2,
+                grain: 1,
+            }],
         };
+        let before = game.state_hash();
         assert!(pending
             .validate_resolution(&PendingResolution::WorkPhaseEndSow {
                 detail: Some(detail),
                 manual: true,
             })
             .is_err());
+        assert_eq!(game.state_hash(), before);
     }
 
     #[test]
