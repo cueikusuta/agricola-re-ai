@@ -752,4 +752,4 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 
 - `--bin` 限定と `rust-cache` 更新だけで build ステップは中央値 57s → 52s（約 −5s）。ワークスペースの lib コンパイル（約 48s）が大半で、残りは 12 本のバイナリのビルドと毎回の依存再コンパイルだった。
 - ソースハッシュ命中時は build-server が 75s → 8s（−67s）。ミス時もハッシュ計算と保存で +2〜3s のみ。ブラウザ shard は従来どおり同じバイナリ（`web-e2e-server-v1-<os>-<sha>`）を復元する。
-- ログ確認: 命中 run では `Restore a server built from identical Rust sources` が命中し、`Build local web server` と `Swaminem/rust-cache` は skipped、全 4 shard と Full Game が成功した。
+- ログ確認: 命中 run では `Restore a server built from identical Rust sources` が命中し、`Build local web server` と `Swatinem/rust-cache` は skipped、全 4 shard と Full Game が成功した。
