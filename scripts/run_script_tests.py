@@ -64,6 +64,7 @@ FULL_ONLY_REASONS = {
     "ci_metrics": "CI metrics aggregation (scripts/ci_metrics.py)",
     "ci_nightly_fallback": "nightly Gates fallback dispatcher tooling",
     "e2e_schedule": "web E2E duration-aware shard scheduling",
+    "e2e_selection_inventory": "web E2E selection and duration table inventory",
     "episode_dataset": "episode dataset scripts",
     "eval_ablation": "AI evaluation ablation reporting",
     "eval_compare": "AI evaluation comparison reporting",
