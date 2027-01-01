@@ -27,15 +27,22 @@ on:
       - 'tests/e2e/**'
       - 'package.json'
       - '.github/workflows/web-e2e.yml'
+  # arena/* PRs start the browser gate only after Rust CI succeeded on the same
+  # head (ordering gate, 2027-01-01); every other PR keeps the pull_request
+  # trigger above and runs in parallel with Rust CI.
+  workflow_run:
+    workflows: ["Rust CI"]
+    types: [completed]
   schedule:
     - cron: '0 19 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: web-e2e-${{ github.event.pull_request.number || github.ref }}
+  group: web-e2e-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -46,7 +53,12 @@ jobs:
   # selector fails open: errors select everything.
   select:
     name: Select E2E tests
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+    if: >-
+      ${{
+        (github.event_name == 'pull_request' && github.event.pull_request.draft != true && !startsWith(github.head_ref, 'arena/'))
+        || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'arena/'))
+        || (github.event_name != 'pull_request' && github.event_name != 'workflow_run')
+      }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -58,6 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 1
       - name: Fetch the PR base commit
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha != '' }}
@@ -65,6 +78,25 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
+      - name: Resolve the arena PR base commit
+        id: arena_pr
+        if: ${{ github.event_name == 'workflow_run' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          info="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.draft, .base.sha] | @tsv')"
+          read -r draft base <<< "$info"
+          merge_base="$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$HEAD_SHA" --jq '.merge_base_commit.sha' 2>/dev/null || true)"
+          if [[ -z "$merge_base" ]]; then
+            merge_base="$base"
+          fi
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          echo "base=$merge_base" >> "$GITHUB_OUTPUT"
+          git fetch --no-tags --depth=1 origin "$merge_base"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -73,11 +105,33 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event_name == 'workflow_run' && steps.arena_pr.outputs.base || github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          ARENA_DRAFT: ${{ steps.arena_pr.outputs.draft }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            if [[ "$ARENA_DRAFT" == "true" ]]; then
+              echo "mode=none" >> "$GITHUB_OUTPUT"
+              echo "reason=arena draft PR runs its browser gate after ready_for_review" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            web_changed=0
+            while IFS= read -r path; do
+              [[ -n "$path" ]] || continue
+              case "$path" in
+                src/web/tests.rs) ;;
+                web/*|src/web.rs|src/web/*|tests/e2e/*|package.json|.github/workflows/web-e2e.yml) web_changed=1 ;;
+              esac
+            done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+            if [[ "$web_changed" != 1 ]]; then
+              echo "mode=none" >> "$GITHUB_OUTPUT"
+              echo "reason=arena PR does not touch web-e2e paths" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
+              || node scripts/select-e2e-tests.cjs --full "selector failed"
+          elif [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
             node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
               || node scripts/select-e2e-tests.cjs --full "selector failed"
           else
@@ -106,7 +160,7 @@ jobs:
     # the selector instead of after it: waiting for select added the selector's
     # own 19-24s plus the queue wait for the build runner to every run
     # (measured 22-100s of critical path). Only the shard job waits for both.
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+    if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) }}
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20

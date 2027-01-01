@@ -204,11 +204,11 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
             "types: [opened, synchronize, reopened, ready_for_review]", content
         )
         self.assertIn(
-            "if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}",
+            "if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) }}",
             content,
         )
         self.assertIn(
-            "group: web-e2e-${{ github.event.pull_request.number || github.ref }}",
+            "group: web-e2e-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.ref }}",
             content,
         )
         self.assertIn("cancel-in-progress: true", content)
