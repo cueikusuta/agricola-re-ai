@@ -24,10 +24,10 @@
 //! free official web edition), the same shape the dispatcher already uses for
 //! every `After*` trigger.
 //!
-//! Printed "may" resolution: optional reactions apply when the full printed
-//! condition (scope, target, owner state, payment, site) is satisfiable and
-//! decline otherwise. This is the established deterministic engine policy for
-//! decision-less post-action reactions (C113 青果商 / C084 / A142 precedents).
+//! Printed "may" resolution: decision-less automatic reactions apply when
+//! their full printed condition is satisfiable and decline otherwise. C153 is
+//! deliberately excluded: its optional exchange belongs to the card owner and
+//! is opened as a pending decision by the renovation owner-choice dispatcher.
 
 use serde::{Deserialize, Serialize};
 
@@ -121,10 +121,12 @@ fn rule_for_card_effect(
             kind:
                 crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C149MaterialRecycler,
         } => Some(c149_material_recycler_rule(owner)),
+        // Keep the declarative V01 rule available for definition tests, but
+        // never collect C153 into automatic renovation reactions.
         crate::cards::CardEffect::OtherPlayerInterruptCard {
             kind:
                 crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C153PatternMaker,
-        } => Some(c153_pattern_maker_rule(owner)),
+        } => None,
         _ => None,
     }
 }
@@ -191,15 +193,9 @@ pub fn apply_renovation_reactions(
                 .is_ok()
             }
             RenovationReactionEffect::PayWoodGainGrainFoodAndPoints { .. } => {
-                // `c153_exchange_on_other_renovation` re-validates the full
-                // printed condition (other player, affordable 2-wood payment)
-                // and applies the exchange atomically.
-                crate::other_player_interrupt_t3_ops::c153_exchange_on_other_renovation(
-                    &mut players[rule.owner],
-                    actor,
-                    rule.owner,
-                )
-                .is_ok()
+                // C153 is owner-decided, not an automatic reaction. Even a
+                // manually constructed rule must not spend the owner's wood.
+                false
             }
             RenovationReactionEffect::GainResources { good, amount } => {
                 let owner = &mut players[rule.owner];

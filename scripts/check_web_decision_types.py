@@ -53,7 +53,6 @@ PENDING_KIND_ALLOWLIST = {
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
-    "ChooseAnimalDouble": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "PlayOneHandCard": "#2697: generic hand-card play vocabulary without a Web view (backend vocabulary only; dormant handlers wire the presentation)",
 }

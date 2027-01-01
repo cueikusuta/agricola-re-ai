@@ -230,6 +230,33 @@ impl Game {
         )
     }
 
+    /// E138 家畜の専門家 (Livestock Expert): the mandatory species choice is
+    /// queued after the play turn's work, so the Web final-worker harvest has
+    /// to replay it before the feeding editor opens (Issue #3915).
+    pub(crate) fn preview_resume_livestock_double(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::ChooseAnimalDouble { source_card, .. } if source_card == "E138"
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, player, .. }
+                    if completion.action.space == space && *player == pending.player
+            )
+        }) || !matches!(&resolution, PendingResolution::ChooseAnimalDouble { .. })
+        {
+            return Err("expected the recorded E138 choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// E130's discounted improvement offer precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_e130_discounted(
         &mut self,
@@ -3327,6 +3354,122 @@ impl Game {
         Some(child)
     }
 
+    /// C153 原型製作者: resolve the card owner's answer to another seat's
+    /// completed renovation. The frozen from/to receipt and the live actor
+    /// house are checked before either answer is accepted. Acceptance pays
+    /// exactly 2 wood and grants grain, food and one bonus point atomically;
+    /// decline changes nothing.
+    fn apply_c153_pattern_maker_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let (source_card, offer) = pending
+            .c153_pattern_maker_offer()
+            .ok_or("C153 offer is not a custom decision")?;
+        if !answer.as_object().is_some_and(|fields| fields.len() == 1) {
+            return Err("C153 answer must be {\"confirmed\": bool}".into());
+        }
+        let confirmed = answer["confirmed"]
+            .as_bool()
+            .ok_or("C153 answer must be {\"confirmed\": bool}")?;
+        let actor = offer["actor_seat"]
+            .as_u64()
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("C153 offer is missing the acting seat")?;
+        let from_house: crate::model::House =
+            serde_json::from_value(offer["from_house"].clone())
+                .map_err(|_| "C153 offer names an unknown previous house")?;
+        let to_house: crate::model::House = serde_json::from_value(offer["to_house"].clone())
+            .map_err(|_| "C153 offer names an unknown resulting house")?;
+        if actor == pending.player || from_house == to_house {
+            return Err("C153 requires another player's actual renovation".into());
+        }
+        if pending.context["card"].as_str() != Some(source_card.as_str())
+            || pending.context["actor_seat"].as_u64() != Some(actor as u64)
+            || pending.context["from_house"] != offer["from_house"]
+            || pending.context["to_house"] != offer["to_house"]
+        {
+            return Err("C153 payload and renovation context disagree".into());
+        }
+        // Both answers require the same committed renovation receipt. A
+        // continuation-less or forged Custom payload is not a presented C153
+        // offer, even for a decline.
+        let previous_house = match &pending.continuation {
+            crate::pending::Continuation::PostWork {
+                player, completion, ..
+            } => {
+                if *player != actor {
+                    return Err("C153 actor does not match the renovation continuation".into());
+                }
+                completion.previous_player.house
+            }
+            crate::pending::Continuation::FreeRenovation {
+                player, previous, ..
+            } => {
+                if *player != actor {
+                    return Err("C153 actor does not match the renovation continuation".into());
+                }
+                previous.house
+            }
+            _ => return Err("C153 offer is not attached to a renovation".into()),
+        };
+        if previous_house != from_house {
+            return Err("C153 renovation receipt does not match its continuation".into());
+        }
+        let owner = self
+            .public
+            .players
+            .get(pending.player)
+            .ok_or_else(|| format!("C153 owner {} is not a valid player", pending.player))?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return Err("C153 owner no longer holds the card".into());
+        }
+        let source_definition = self
+            .card_set
+            .definition(source_card)
+            .ok_or("C153 source card is not in the active card set")?;
+        if !source_definition.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::OtherPlayerInterruptCard {
+                    kind:
+                        crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C153PatternMaker,
+                }
+            )
+        }) {
+            return Err("C153 source card does not declare the exchange".into());
+        }
+        let actor_player = self
+            .public
+            .players
+            .get(actor)
+            .ok_or_else(|| format!("C153 acting player {actor} is not a valid player"))?;
+        if actor_player.house != to_house {
+            return Err("C153 renovation receipt does not match the live house".into());
+        }
+        if !confirmed {
+            return Ok(());
+        }
+        if owner.supply.get(Good::Wood) < 2 {
+            return Err("C153 exchange requires 2 wood".into());
+        }
+        let mut next_owner = owner.clone();
+        crate::other_player_interrupt_t3_ops::c153_exchange_on_other_renovation(
+            &mut next_owner,
+            actor,
+            pending.player,
+        )?;
+        self.public.players[pending.player] = next_owner;
+        crate::card_events::settle_game_grain_receipt(
+            self,
+            pending.player,
+            1,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+        Ok(())
+    }
+
     /// A154 主計官 (Paymaster): resolve the owner's accept/decline answer for
     /// another player's food accumulation space use. Accepting gives the actor
     /// 1 grain from the owner's supply and awards the owner 1 bonus point;
@@ -4341,6 +4484,14 @@ impl Game {
                         == Some("e097_beneficiary_play") =>
             {
                 self.apply_e097_beneficiary_play(pending, payload)
+            }
+            // C153 原型製作者: the owner's explicit answer to another seat's
+            // completed renovation. The resolver revalidates the frozen
+            // receipt and the current played card before applying anything.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.c153_pattern_maker_offer().is_some() =>
+            {
+                self.apply_c153_pattern_maker_offer(pending, payload)
             }
             // A159 海の指物師: the owner's accept/decline answer to another
             // player's Fishing / Reed Bank use. `{"accept": false}` is the

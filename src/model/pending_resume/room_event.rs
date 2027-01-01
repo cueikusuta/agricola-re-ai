@@ -383,6 +383,8 @@ impl Game {
                     previous: previous.clone(),
                     resume_interrupt,
                 };
+                let owner_choice_suppressed =
+                    crate::card_events::RenovationOwnerChoiceSuppression::from_decision(&pending);
                 let next = if !queued.is_empty() {
                     queued_handed_off = true;
                     if self.pending.is_some() {
@@ -392,19 +394,15 @@ impl Game {
                     }
                 } else if let Some(child) = self.pending() {
                     Ok(Transition::Paused(Box::new(child.clone())))
-                } else if resume_interrupt {
-                    // C146: when the just-resolved decision was the pair
-                    // claim itself, the Interrupt pass must not offer it a
-                    // second time for the same renovation.
-                    let pair_claim_suppressed = matches!(
-                        &pending.kind,
-                        crate::pending::PendingKind::ClaimPlacedResourcePair { .. }
-                    );
+                } else if owner_choice_suppressed.owner_choice_only || resume_interrupt {
+                    // Continue after the answered owner choice. An
+                    // Interrupt-pass choice uses owner-choice-only mode so
+                    // the actor's scan is not run a second time.
                     self.advance_free_renovation(
                         player,
                         &previous,
                         crate::card_effect_meta::TriggerPhase::Interrupt,
-                        pair_claim_suppressed,
+                        owner_choice_suppressed,
                     )
                 } else {
                     Ok(Transition::Completed)
@@ -855,6 +853,9 @@ impl Game {
                                 && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                             c025_parent,
                             parent.is_some(),
+                            crate::card_events::RenovationOwnerChoiceSuppression::from_decision(
+                                &pending,
+                            ),
                         )
                     };
                     match resumed.and_then(|transition| {
@@ -944,7 +945,7 @@ impl Game {
                         pending.player,
                         &state_snapshot.public.players[pending.player],
                         crate::card_effect_meta::TriggerPhase::After,
-                        false,
+                        crate::card_events::RenovationOwnerChoiceSuppression::default(),
                     ) {
                         Ok(Transition::Paused(_)) => true,
                         Ok(Transition::Completed) => false,
