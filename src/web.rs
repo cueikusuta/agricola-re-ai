@@ -17914,18 +17914,9 @@ fn handle(
             }))
         }
         ("POST", "/api/load") => {
-            let load_start = std::time::Instant::now();
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-            let parse_ms = load_start.elapsed().as_secs_f64() * 1000.0;
             session.import_save(&value)?;
-            let import_ms = load_start.elapsed().as_secs_f64() * 1000.0 - parse_ms;
-            let view = web_view(session, store);
-            let view_ms = load_start.elapsed().as_secs_f64() * 1000.0 - parse_ms - import_ms;
-            eprintln!(
-                "LOAD_PROBE parse_ms={parse_ms:.1} import_ms={import_ms:.1} view_ms={view_ms:.1} total_ms={:.1}",
-                load_start.elapsed().as_secs_f64() * 1000.0
-            );
-            Ok(view)
+            Ok(web_view(session, store))
         }
         ("POST", "/api/new")
         | ("POST", "/api/play")

@@ -1165,3 +1165,23 @@ AGRI-214 で残ったレバーとして挙がった `/api/harvest` のサーバ�
 - `/api/harvest` は 1 回 10ms 未満、スイート合計でも約 20s（テスト実行時間合計 1,480s の約 1.3%）。支配的なのは収穫適用そのもの（4〜5ms）で、削減余地は小さい。
 - `view()` は breeding/feeding の pending 中に同じ harvest preview を複数回作っていた（harvest 編集用・`harvest_spend_offer` 用・feeding hints 用）。1 回の projection に共有化する変更を一時的に当てて計測（run [53151784453](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53151784453)）すると、`/api/harvest` の view は 3.8 → 3.4ms（spend offer 0.47 → 0.0ms、harvest preview 0.58 → 0.27ms）に下がったが、スイート全体では約 1〜2s（0.1%）で、run 間のランナー差（harvest の適用フェーズ 4.5 → 5.5ms、呼び出し数 2,071 → 2,127）に埋もれた。複雑な harvest 状態の view を触るリスクに見合わないため実装は採用せず、計測専用 PR [#4753](https://github.com/cueikusuta/agricola-re-ai/pull/4753) はクローズした。
 - 次のレバーは引き続き `/api/load`（import 再検証 85ms/回 × 1,233 回 ≈ 104s/スイート、E2E worker の wall の 2〜3 割）。AGRI-216 の判定どおり再再生の省略はできないため、E2E サーバーを依存最適化プロファイルで build する案（構造的ワークフロー変更、Captain 承認待ち）が最も効く。
+
+## 2027-01-01: E2E サーバーの依存クレートのみ最適化ビルド（dev プロファイル A/B 計測）
+
+E2E サーバーは dev プロファイル（ワークスペースも依存も `opt-level=0`）で build していた。ワークスペースを 0 のまま保ち、依存クレートだけ最適化する `[profile.dev.package."*"] opt-level = 2` を A/B 計測した（PR #4761）。
+
+- 計測方法: `/api/load` ハンドラに一時プローブを入れ、`parse`（本文 JSON → `Value`）・`import_save`（保存検証・再再生）・`view` の ms を stderr に出力、E2E worker（`scripts/run-web-e2e-workers.cjs`）が `::notice::LOAD_PROBE_SUMMARY` に worker 別平均で集計した。値はスイート全体の呼び出し数（1,242 回、全 16 worker）で重み付けした平均。プローブは計測後に削除した。
+- run: before = [53155677671](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53155677671)（プローブのみ・dev の依存 opt-level 0）、after = [53158070350](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53158070350)（`opt-level=2`・依存キャッシュ cold）／[53160379952](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53160379952)（同・dispatch 1 回目）／[53162600251](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53162600251)（同・dispatch 2 回目、ビルド済みサーバーキャッシュ hit）。いずれもフル E2E 4 shard。
+
+| `/api/load` フェーズ | before（依存 opt-level 0） | after（依存 opt-level 2） |
+| --- | ---: | ---: |
+| parse | 6.1ms | 3.4〜4.2ms |
+| import_save（再再生・ハッシュ検証） | 97.0ms | 48.1〜55.8ms |
+| view | 3.5ms | 2.9〜3.3ms |
+| **合計** | **106.5ms** | **54.4〜63.1ms（平均 60.1ms、−44%）** |
+
+- 削減の大半は import_save（−41〜−50%）。再生ロジック自体はワークスペース（opt-level 0）のままだが、状態ハッシュ・整合性ハッシュ（`sha2`）と JSON 処理（`serde_json`）が依存側で最適化される分が効いた。AGRI-216 の指摘どおり opt-level 0 のハッシュ計算が import の大きな割合を占めていたことになる。
+- スイート全体のテスト時間（shard の `# e2e-file-durations` 合計、16 worker）: before 1,415s、after 1,240s / 1,159s / 1,276s（平均 1,225s）。同日の main 起点フルスイート 6 run は 1,211〜1,460s（平均 1,310s）で、ランナー差が ±10% 程度ある。`/api/load` の削減分（1,242 回 × 約 46ms ≈ 57s）と整合する。shard の E2E ステップは before 477s（4 shard 合計）、after 443s / 382s / 433s。
+- build コスト: `Build local web server` は before（依存キャッシュ hit、ワークスペースのみコンパイル）50〜57s、after のキャッシュ cold（30 クレートすべてコンパイル）81s（+約 25〜30s は 1 回だけ）。定常状態は依存キャッシュ hit でワークスペースのみのコンパイルとなり before とほぼ同じと見込まれるが、v2 キャッシュが main にできるまで dispatch では検証できなかった（dispatch 2 回目はビルド済みサーバーキャッシュ hit で `cargo` を実行しなかった）。プロファイル変更で依存のフィンガープリントが変わるため、`Swatinem/rust-cache` の `prefix-key` を `v1-rust` → `v2-rust` に更新した（旧エントリは key が一致してヒットし続け、毎回全依存を再コンパイルする状態になるため）。
+- 判定: 採用。`/api/load` が約 45% 速くなり、E2E 1 回あたりスイート全体で約 55〜60s（ランナー差込みで約 4〜7%）短くなる。コストはキャッシュ生成時の依存コンパイル +25〜30s（キャッシュキーごとに 1 回）で、定常状態の build 時間は変わらない見込み。ローカルの `cargo build`（dev）も初回に依存を opt-level 2 でコンパイルするため初回のみ遅くなる。
+- 残余の余地: 再生ロジックはワークスペースの opt-level 0 のまま。ワークスペースも `opt-level=1` にする（`ci-test` 相当）と再生が数倍速くなる見込みだが、サーバービルドが 2〜3 分に伸びる（`ci-test` は cgu=4・lib+バンドルで約 110s〜120s）。E2E フルスイート（1 日 1 回程度）より PR の選択 E2E の方が回数が多く、build 増が上回る可能性が高いため今回は見送る。
