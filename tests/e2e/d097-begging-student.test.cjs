@@ -10,7 +10,7 @@ const harmless = [
   "clay_pit", "forest", "copse", "grove", "hollow", "resource_market",
 ];
 
-test("D097: a legally dealt Begging Student can play or decline before manual harvest", async () => {
+test("D097: a legally dealt Begging Student can play or decline at the first harvest", async () => {
   const browser = await connectBrowser({ channel: "chrome", headless: true });
   try {
     const page = await browser.newPage({ locale: "ja-JP" });
@@ -93,24 +93,17 @@ test("D097: a legally dealt Begging Student can play or decline before manual ha
       const answer = page.locator("#actions").getByRole("button", {
         name: accept ? apprentice.id : "辞退する", exact: true,
       });
-      const feeding = await clickAndRead("/api/decision", () => answer.click());
-      assert.equal(feeding.public.players[0].played_cards.includes(apprentice.id), accept);
-      assert.equal(feeding.public.players[0].supply.food, before.public.players[0].supply.food);
-      assert.equal(feeding.hand.includes(apprentice.id), !accept);
-      assert.equal(feeding.public.players[0].begging, initialBegging + 1);
-      assert.equal(feeding.harvest.phase, "feeding");
-      assert.equal(feeding.decision, null, "feeding must not be covered by another decision");
-      // The existing Web save policy rejects an intermediate feeding editor.
-      const blockedSave = await page.request.post(new URL("/api/save", base).href, { data: {} });
-      assert.equal(blockedSave.status(), 400);
-      async function confirmHarvest() {
-        await page.locator("#actions").getByRole("button", { name: "収穫の詳細を指定" }).click();
-        return clickAndRead("/api/harvest", () => page.locator("#confirm").click());
-      }
-      const breeding = await confirmHarvest();
-      assert.equal(breeding.harvest.phase, "breeding");
-      assert.equal(breeding.decision, null, "breeding must not be covered by another decision");
-      const next = await confirmHarvest();
+      // D097 resolves the harvest in the same response. With two adults,
+      // no newborns and no food effects, both branches owe exactly 4 food.
+      const food = before.public.players[0].supply.food;
+      assert.ok(food >= 5, "can pay feeding and detect an extra occupation fee");
+      const next = await clickAndRead("/api/decision", () => answer.click());
+      const owner = next.public.players[0];
+      assert.equal(owner.played_cards.includes(apprentice.id), accept);
+      assert.equal(next.hand.includes(apprentice.id), !accept);
+      assert.equal(owner.supply.food, food - 4, "only the two adults' feeding cost is paid");
+      assert.equal(owner.begging, initialBegging + 1);
+      assert.equal(next.decision, null);
       assert.equal(next.public.round, 5);
       assert.equal(next.harvest, null);
       const reloaded = await load(await save());
