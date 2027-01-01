@@ -75,9 +75,23 @@ test("D085: test-only deal plays D085 as the 6th occupation and grows into its s
     "5 occupations: no D085 residence slot, growth not legal");
   assert.ok(!view.public.used.includes("family_growth_with_room"), "not merely occupied by the CPU");
   await ctx.reload();
-  const unavailable = page.locator('#actions button[data-space="family_growth_with_room"]');
-  if (await unavailable.count()) assert.equal(await unavailable.isEnabled(), false);
+  // The board deliberately renders physically available spaces for
+  // inspection even when the selected detail is not executable. The
+  // authoritative browser preview must report that growth is illegal.
   const beforeRejected = (await api("/api/save", {})).save_text;
+  await ctx.reload();
+  await ctx.openSpace("family_growth_with_room");
+  await page.locator("#minor").selectOption("");
+  const [previewResponse] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === "/api/preview"
+      && res.request().method() === "POST"),
+    page.locator("#actionPreview").click(),
+  ]);
+  assert.equal(previewResponse.ok(), true);
+  assert.equal((await previewResponse.json()).legal, false);
+  await page.waitForFunction(() => document.querySelector("#actionPreviewStatus").textContent
+    === "現在の入力では実行できません。");
+  await page.locator("#cancel").click();
   const refused = await page.request.post(new URL("/api/play", page.url()).href, {
     data: {space: "family_growth_with_room", detail: "None"},
   });
