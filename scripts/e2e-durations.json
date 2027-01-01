@@ -535,6 +535,7 @@
     "tests/e2e/d050-foreign-aid.test.cjs": 1764,
     "tests/e2e/d052-rolling-pin.test.cjs": 801,
     "tests/e2e/d053-teahouse.test.cjs": 1585,
+    "tests/e2e/d054-external-verification.test.cjs": 950,
     "tests/e2e/d056-fatstock-stretcher.test.cjs": 683,
     "tests/e2e/d057-wholesale-market.test.cjs": 1155,
     "tests/e2e/d058-gritter.test.cjs": 3838,
