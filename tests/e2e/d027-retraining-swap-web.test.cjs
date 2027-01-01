@@ -10,7 +10,7 @@ const total=xs=>xs.reduce((a,b)=>a+b,0);
 const finalHarvest=v=>[4,7,9,11,13,14].includes(v.public.round) &&
   total(v.public.workers_placed)+1===total(v.public.work_quota);
 const quiet=["day_laborer","fishing","forest","clay_pit","reed_bank","grain_seeds",
-  "resource_market","meeting_place"];
+  "resource_market","western_quarry","eastern_quarry","meeting_place"];
 const url=p=>new URL(p,BASE).href;
 
 async function state(ctx) {
@@ -28,7 +28,7 @@ async function postUi(ctx,path,click) {
 
 async function reach(ctx,v,source,target,last,ui) {
   const play=(space,detail="None")=>ctx.api("/api/play",{space,detail});
-  for(let i=0;i<32;i++){
+  for(let i=0;i<48;i++){
     if(v.decision || v.public.finished || v.public.round>11) return null;
     if(v.harvest){v=await finishHarvest(ctx.api,v);continue;}
     const p=owner(v),hasSetup=p.played_cards.includes(SETUP),hasCard=p.played_cards.includes(CARD);
@@ -58,6 +58,21 @@ async function reach(ctx,v,source,target,last,ui) {
     }
     if(hasCard&&hasMajor&&p.house==="wood"&&p.supply.clay>=2&&p.supply.reed>=1&&
        v.legal.includes("house_redevelopment")&&finalHarvest(v)===last)return v;
+    // With the ordinary CPU choosing its own spaces, seat zero usually starts
+    // and thus cannot be the last worker at equal family sizes. For the final
+    // boundary, create a real third family member; do not inject turn state.
+    if(last&&hasSetup&&hasCard&&hasMajor&&p.family===2){
+      const roomCount=p.farm.filter(c=>c.tile==="Room").length;
+      const sites=v.detail_hints?.farm_expansion?.room_cells??[];
+      if(roomCount===2&&v.legal.includes("farm_expansion")&&sites.length>0&&
+         p.supply.wood>=5&&p.supply.reed>=2){
+        v=await play("farm_expansion",{Build:{rooms:[sites[0]],stables:[]}});
+        continue;
+      }
+      if(roomCount>2&&v.legal.includes("family_growth_with_room")){
+        v=await play("family_growth_with_room");continue;
+      }
+    }
     const space=quiet.find(x=>v.legal.includes(x));
     if(!space)return null;
     v=await play(space);
@@ -74,7 +89,7 @@ for(const [source,target,last] of [["joinery","pottery",false],["pottery","baske
       definitions:{[SETUP]:richOccupation(SETUP,[],{food:30,wood:10,clay:10,stone:10,reed:10})}});
     const reset=seed=>ctx.api("/api/new",{players:2,seed,budget:1,card_set:ctx.deal.card_set});
     let seed=null;
-    for(let trial=ctx.seed;trial<ctx.seed+64;trial++){
+    for(let trial=ctx.seed;trial<ctx.seed+160;trial++){
       const v=await reset(trial);
       if(!v.hand.includes(CARD)||!v.hand.includes(SETUP))continue;
       if(await reach(ctx,v,source,target,last,false)){seed=trial;break;}
