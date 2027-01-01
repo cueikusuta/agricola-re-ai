@@ -1951,16 +1951,18 @@ fn preferred_card(
     fee: u32,
     after_family_growth: bool,
     shared_card_set: Option<&crate::cards::CardSet>,
-) -> Option<(String, i64)> {
+) -> Option<(String, i64, Detail)> {
     if obs.hand.is_empty() {
         return None;
     }
-    let candidates = crate::engine::candidate_placement_payers(
-        &obs.card_definitions,
-        obs.public.players.get(obs.player_id)?,
-        &obs.public,
-        space,
-    );
+    let owner = obs.public.players.get(obs.player_id)?;
+    let candidates =
+        crate::engine::candidate_placement_payers(&obs.card_definitions, owner, &obs.public, space);
+    // card_play_detail resolves the canonical placement payer and the play
+    // context on its own; resolve them once here and reuse them for every hand
+    // card instead of rebuilding them per card.
+    let canonical_payer =
+        crate::engine::placement_payer(&obs.card_definitions, owner, &obs.public, Some(space));
     let play_context =
         crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let owned_set;
@@ -2032,17 +2034,22 @@ fn preferred_card(
             // make the whole detail policy decline for the chosen space
             // ("detail policy declined") even though another playable card
             // in hand has a producible detail. Require the detail too.
-            card_play_detail(
+            let detail = card_play_detail_with(
                 obs,
                 space,
                 id.clone(),
                 kind == crate::cards::CardKind::Occupation,
                 fee,
+                canonical_payer.as_ref(),
+                play_context,
             )?;
-            Some((id, card_priority(set, card, player, fee, play_context)?))
+            Some((
+                id.clone(),
+                card_priority(set, card, player, fee, play_context)?,
+                detail,
+            ))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
-        .map(|(id, priority)| (id.clone(), priority))
 }
 
 /// Deterministic major-improvement buy on MeetingPlace via played
@@ -2110,7 +2117,7 @@ impl CardChoiceDetails {
                 } else {
                     1
                 };
-                let (card_id, _) = preferred_card(
+                let (_, _, detail) = preferred_card(
                     obs,
                     space,
                     CardKind::Occupation,
@@ -2122,9 +2129,7 @@ impl CardChoiceDetails {
                 // generated (e.g. round-space targets with no valid round)
                 // must not decline the whole space: fall through to the
                 // simple generator, which tries the first playable card.
-                if let Some(detail) = card_play_detail(obs, space, card_id, true, fee) {
-                    return Some(Action { space, detail });
-                }
+                return Some(Action { space, detail });
             }
             Space::MeetingPlace => {
                 // D026 / E024 passive: a played AllowMajorViaMinor card lets the
@@ -2133,7 +2138,7 @@ impl CardChoiceDetails {
                 if let Some(action) = major_via_minor_buy(obs, &obs.public.players[obs.player_id]) {
                     return Some(action);
                 }
-                if let Some((card_id, priority)) = preferred_card(
+                if let Some((_, priority, detail)) = preferred_card(
                     obs,
                     space,
                     CardKind::MinorImprovement,
@@ -2145,14 +2150,12 @@ impl CardChoiceDetails {
                         // As in the Lessons arm above, an ungeneratable
                         // automatic detail falls through to the simple
                         // generator instead of declining the space.
-                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
-                            return Some(Action { space, detail });
-                        }
+                        return Some(Action { space, detail });
                     }
                 }
             }
             Space::MajorImprovement => {
-                if let Some((card_id, priority)) = preferred_card(
+                if let Some((_, priority, detail)) = preferred_card(
                     obs,
                     space,
                     CardKind::MinorImprovement,
@@ -2161,14 +2164,12 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
-                            return Some(Action { space, detail });
-                        }
+                        return Some(Action { space, detail });
                     }
                 }
             }
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
-                if let Some((card_id, priority)) = preferred_card(
+                if let Some((card_id, priority, detail)) = preferred_card(
                     obs,
                     space,
                     CardKind::MinorImprovement,
@@ -2177,9 +2178,9 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
-                            Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
-                            Some(Detail::PlayMinorChoice { card_id, option })
+                        let detail = match detail {
+                            chosen @ Detail::PlayMinorWithPlow { .. } => chosen,
+                            Detail::PlayMinorChoice { card_id, option }
                                 if matches!(
                                     card_id.as_str(),
                                     "A064" | "B044" | "B046" | "C044" | "C040" | "C065"
@@ -2187,7 +2188,7 @@ impl CardChoiceDetails {
                             {
                                 Detail::PlayMinorChoice { card_id, option }
                             }
-                            Some(Detail::PlayMinor { .. }) => Detail::GrowWithMinor { card_id },
+                            Detail::PlayMinor { .. } => Detail::GrowWithMinor { card_id },
                             _ => Detail::None,
                         };
                         return Some(Action { space, detail });
