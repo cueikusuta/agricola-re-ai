@@ -1205,6 +1205,22 @@ impl HarvestWork {
 
 type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
 
+fn e096_entry(pending: &PendingDecision) -> Option<usize> {
+    use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::RoundSpace { round: 1, entries } = &pending.kind else {
+        return None;
+    };
+    entries.iter().position(|entry| {
+        entry.card_id == "E096"
+            && matches!(&entry.payload, RoundSpacePayload::Marker)
+            && matches!(&entry.action, Some(RoundSpaceAction::ChooseAction { options })
+                if options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation])
+    })
+}
+
 fn b097_entry(pending: &PendingDecision) -> Option<usize> {
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
         return None;
@@ -9835,6 +9851,9 @@ impl Session {
                     }
                     view
                 },
+                PendingKind::RoundSpace { .. } if e096_entry(pending).is_some() => {
+                    json!({"type":"e096_free_play","decision_id":pending.id,"player":0,"source_card":"E096"})
+                },
                 PendingKind::RoundSpace { .. } if b097_entry(pending).is_some() => {
                     let entry = b097_entry(pending).unwrap();
                     let options: Vec<_> = b097_options(&self.game, entry)
@@ -14522,6 +14541,22 @@ impl Session {
                     entry,
                     detail: Some(Detail::BakeWithSources { baking }),
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("e096_play") {
+            let entry = self.game.pending()
+                .filter(|pending| input["decision_id"].as_u64() == Some(pending.id))
+                .and_then(e096_entry)
+                .ok_or("現在の長老の選択ではありません。")?;
+            if !input.as_object().is_some_and(|object| object.len() == 2) {
+                return Err("長老を出すか辞退してください。".into());
+            }
+            let accept = value.as_bool().ok_or("長老を出すか辞退してください。")?;
+            let detail = accept.then(|| Detail::PlayOccupation { card_id: "E096".to_owned() });
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

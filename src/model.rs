@@ -4270,6 +4270,11 @@ impl Game {
         if let Some(pending) = self.pending.clone() {
             return Ok(Transition::Paused(Box::new(pending)));
         }
+        // E096 is a hand card, not a played round-start effect. Schedule
+        // its own optional free occupation reservation at the real R1 work
+        // opening, before any ordinary worker. The standard reservation
+        // queue owns the pause, decline, commit and replay lifecycle.
+        self.queue_e096_elder_at_work_start();
         if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
@@ -4285,6 +4290,41 @@ impl Game {
             return Ok(Transition::Paused(Box::new(pending)));
         }
         Ok(Transition::Completed)
+    }
+
+    fn queue_e096_elder_at_work_start(&mut self) {
+        if self.public.round != 1
+            || self.public.workers_placed.iter().any(|&n| n != 0)
+            || !self.card_set.definition("E096").is_some_and(|card| {
+                card.kind == crate::cards::CardKind::Occupation
+                    && card.effects.iter().any(|effect| {
+                        matches!(effect, crate::cards::CardEffect::FreePlayRoundOneLaborStart)
+                    })
+            })
+        {
+            return;
+        }
+        for seat in 0..self.public.players.len() {
+            if !self.cards.hands[seat].iter().any(|id| id == "E096") {
+                continue;
+            }
+            let marker = format!("E096:work_start_offer:{seat}");
+            if self.public.card_uses.contains_key(&marker) {
+                continue;
+            }
+            self.public.card_uses.insert(marker, 1);
+            self.public.players[seat]
+                .round_space_deliveries
+                .entry(1)
+                .or_default()
+                .push(RoundSpaceDelivery {
+                    card_id: "E096".to_owned(),
+                    payload: RoundSpacePayload::Marker,
+                    action: Some(RoundSpaceAction::ChooseAction {
+                        options: vec![RoundSpaceGrantedAction::FreeOccupation],
+                    }),
+                });
+        }
     }
 
     /// Finish a granted minor's immediate action before its after-play
