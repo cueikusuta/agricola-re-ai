@@ -251,17 +251,24 @@ jobs:
         with:
           shared-key: clippy
       # Incremental compilation cache for the clippy check. rust-cache cannot
-      # refresh its immutable key, so this uses its own rolling key: restore the
-      # newest entry and save this run's under a unique key. Measured on
+      # refresh its immutable key, so this uses its own rolling key. Measured on
       # ubuntu-24.04 (2026-12-31): clippy after touching src/lib.rs drops from
       # 68 s to 22 s (a touched test file: 22 s), same all-targets scope.
-      - name: Cache Cargo incremental compilation
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # One entry is ~345 MB, so only the default branch saves, once per ISO
+      # week; PRs restore that entry read-only. Per-run keys stored 345 MB for
+      # every PR run (21 entries / 7.6 GB of the 10 GB cache cap on 2027-01-01).
+      - name: Compute clippy incremental cache week
+        id: clippy_incremental_week
+        shell: bash
+        run: echo "week=$(date -u +%G-week%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo incremental compilation
+        id: clippy_incremental
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/incremental
-          key: clippy-incremental-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}
           restore-keys: |
-            clippy-incremental-v1-${{ runner.os }}-
+            clippy-incremental-v2-${{ runner.os }}-
       # rust-cache prunes the sparse registry index. Restore a separate
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
       # This job restores without saving; the test job writes.
@@ -285,6 +292,12 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
         env:
           CARGO_INCREMENTAL: "1"
+      - name: Save Cargo incremental compilation
+        if: ${{ github.ref == 'refs/heads/main' && steps.clippy_incremental.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/incremental
+          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}
 
   # Rustfmt autofix used to be a separate workflow_run that fired for every
   # completed Rust CI run (successes and cancellations included). Calling it as
