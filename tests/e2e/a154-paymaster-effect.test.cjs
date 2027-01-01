@@ -54,13 +54,17 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
   const {api, errors, page} = ctx;
   assert.ok(ctx.view.card_definitions.some(card => card.id === "A154"));
 
-  // Gain at least 1 grain first, then play A154 through the normal Web UI.
+  // Gain at least 3 grain first, then play A154 through the normal Web UI.
   // The deal draws the start player from the seed, so rivals may move before
   // the owner and take Grain Seeds in round 1; keep taking it whenever it is
-  // legal until the owner actually holds 1 grain.
+  // legal until the owner actually holds 3 grain: 1 to pay the Paymaster
+  // offer plus up to 2 for the staged final-work harvest feeding (2 family
+  // members; SAFE_SPACES gain no food, so the FEED plan eats stored grain).
+  // Test-design note: the earlier 1-grain budget left nothing for that
+  // feeding, so the staged harvest consumed the payment grain.
   let view = ctx.view;
-  for (let step = 0; view.public.players[0].supply.grain < 1; step++) {
-    assert.ok(step < 600, "the owner could not secure 1 grain before playing A154");
+  for (let step = 0; view.public.players[0].supply.grain < 3; step++) {
+    assert.ok(step < 600, "the owner could not secure 3 grain before playing A154");
     assert.ok(!view.decision,
       `unexpected decision ${view.decision?.type} before A154 is played`);
     if (view.harvest) {
