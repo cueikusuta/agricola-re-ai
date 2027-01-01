@@ -914,7 +914,15 @@ fn a151_copy_round_space_genuine_play_web_round_trip() {
     }
     fn first_unsown_field(farm: &[Cell]) -> usize {
         farm.iter()
-            .position(|cell| matches!(cell.tile, Tile::Field { crop: None, remaining: 0 }))
+            .position(|cell| {
+                matches!(
+                    cell.tile,
+                    Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            })
             .expect("an unsown field exists")
     }
 
@@ -964,7 +972,9 @@ fn a151_copy_round_space_genuine_play_web_round_trip() {
     let mut definitions = card_set_for_game(4, true).definitions;
     definitions.push(card_definition("A151").expect("A151 is in the registry"));
     session.game.replace_card_set(CardSet::new(definitions));
-    session.game.public.players[0].played_cards.push("A151".into());
+    session.game.public.players[0]
+        .played_cards
+        .push("A151".into());
     // Simulate accumulated stock for the legal actions below; the engine-side
     // A151 fixture sets supply directly as well.
     for player in session.game.public.players.iter_mut() {
