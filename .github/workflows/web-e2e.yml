@@ -33,6 +33,8 @@ on:
   workflow_run:
     workflows: ["Rust CI"]
     types: [completed]
+    branches:
+      - 'arena/**'
   schedule:
     - cron: '0 19 * * *'
   workflow_dispatch:
@@ -160,7 +162,7 @@ jobs:
     # the selector instead of after it: waiting for select added the selector's
     # own 19-24s plus the queue wait for the build runner to every run
     # (measured 22-100s of critical path). Only the shard job waits for both.
-    if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) }}
+    if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) && !(github.event_name == 'workflow_run' && !(github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'arena/'))) }}
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20

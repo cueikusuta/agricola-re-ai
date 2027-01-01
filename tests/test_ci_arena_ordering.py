@@ -66,7 +66,10 @@ class WebE2eArenaOrderingContract(unittest.TestCase):
         cls.workflow = (WORKFLOW_DIR / "web-e2e.yml").read_text(encoding="utf-8")
 
     def test_workflow_run_triggers_after_rust_ci(self):
-        self.assertIn('  workflow_run:\n    workflows: ["Rust CI"]\n    types: [completed]\n', self.workflow)
+        self.assertIn(
+            '  workflow_run:\n    workflows: ["Rust CI"]\n    types: [completed]\n    branches:\n      - \'arena/**\'\n',
+            self.workflow,
+        )
 
     def test_pull_request_trigger_skips_arena(self):
         self.assertIn("github.event.pull_request.draft != true && !startsWith(github.head_ref, 'arena/')", self.workflow)
@@ -84,7 +87,13 @@ class WebE2eArenaOrderingContract(unittest.TestCase):
 
     def test_build_server_skips_arena_pull_request_runs(self):
         self.assertIn(
-            "if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) }}",
+            "!(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/')))",
+            self.workflow,
+        )
+
+    def test_build_server_skips_ineligible_workflow_run_events(self):
+        self.assertIn(
+            "!(github.event_name == 'workflow_run' && !(github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'arena/')))",
             self.workflow,
         )
 
