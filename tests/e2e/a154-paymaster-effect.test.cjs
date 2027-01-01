@@ -103,7 +103,11 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
 
   const actor = decision.actor;
   const ownerGrain = view.public.players[0].supply.grain;
-  const ownerPoints = view.public.players[0].bonus_points;
+  // bonus_points is skipped by the canonical JSON serializer while it is 0
+  // (src/model.rs skip_serializing_if = "Player::bonus_points_is_zero"), so
+  // every read in this test follows the repo-wide `?? 0` convention used by
+  // the other Web E2E tests (a034/a035/a062/c034/d101/e039/...).
+  const ownerPoints = view.public.players[0].bonus_points ?? 0;
   const actorGrain = view.public.players[actor].supply.grain;
   const actorFood = view.public.players[actor].supply.food;
 
@@ -136,7 +140,7 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
   assert.equal(declineResponse.ok(), true, await declineResponse.text());
   const declined = await declineResponse.json();
   assert.equal(declined.public.players[0].supply.grain, ownerGrain);
-  assert.equal(declined.public.players[0].bonus_points, ownerPoints);
+  assert.equal(declined.public.players[0].bonus_points ?? 0, ownerPoints);
   assert.equal(declined.public.players[actor].supply.grain, actorGrain);
 
   // Restore the exact saved decision and accept through the rendered Web button.
@@ -152,13 +156,13 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
   const accepted = await acceptResponse.json();
   assert.equal(accepted.public.players[0].supply.grain, ownerGrain - 1, "owner pays 1 grain");
   assert.equal(accepted.public.players[actor].supply.grain, actorGrain + 1, "actor receives 1 grain");
-  assert.equal(accepted.public.players[0].bonus_points, ownerPoints + 1, "owner scores 1 point");
+  assert.equal(accepted.public.players[0].bonus_points ?? 0, ownerPoints + 1, "owner scores 1 point");
   assert.equal(accepted.public.players[actor].supply.food, actorFood,
     "the space's own food reward is collected independently of the grain gift");
 
   await saveReload(ctx, loaded => {
     assert.equal(loaded.public.players[0].supply.grain, ownerGrain - 1);
-    assert.equal(loaded.public.players[0].bonus_points, ownerPoints + 1);
+    assert.equal(loaded.public.players[0].bonus_points ?? 0, ownerPoints + 1);
   });
 
   // A subsequent rival food-accumulation use offers the choice again
@@ -167,7 +171,7 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
   assert.equal(second.decision.type, "a154_paymaster");
   const secondActor = second.decision.actor;
   const beforeGrain = second.current.public.players[0].supply.grain;
-  const beforePoints = second.current.public.players[0].bonus_points;
+  const beforePoints = second.current.public.players[0].bonus_points ?? 0;
   const beforeActorGrain = second.current.public.players[secondActor].supply.grain;
   await ctx.reload();
   const secondResponse = await (async () => {
@@ -180,7 +184,7 @@ test("A154: Paymaster offers the owner 1 grain for 1 bonus point on a rival's fo
   assert.equal(secondResponse.ok(), true, await secondResponse.text());
   const declinedAgain = await secondResponse.json();
   assert.equal(declinedAgain.public.players[0].supply.grain, beforeGrain);
-  assert.equal(declinedAgain.public.players[0].bonus_points, beforePoints);
+  assert.equal(declinedAgain.public.players[0].bonus_points ?? 0, beforePoints);
   assert.equal(declinedAgain.public.players[secondActor].supply.grain, beforeActorGrain);
 
   assert.deepEqual(errors, []);
