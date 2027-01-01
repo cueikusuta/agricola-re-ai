@@ -457,9 +457,13 @@ mod hotpath_profile_tmp {
                 };
                 let mut game = Game::with_cards(config, set.clone()).unwrap();
                 let seats = if swapped {
-                    SeatPolicies { seats: [&greedy, &eval] }
+                    SeatPolicies {
+                        seats: [&greedy, &eval],
+                    }
                 } else {
-                    SeatPolicies { seats: [&eval, &greedy] }
+                    SeatPolicies {
+                        seats: [&eval, &greedy],
+                    }
                 };
                 for _ in 0..320 {
                     if game.public.finished {
@@ -487,8 +491,7 @@ mod hotpath_profile_tmp {
                     legal_total += filtered_legal.len() as u64;
                     let decision_index = game.log.events.len() as u64;
                     let mut rng = ChaCha8Rng::seed_from_u64(
-                        game.log.action_seed
-                            ^ decision_index.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                        game.log.action_seed ^ decision_index.wrapping_mul(0x9E37_79B9_7F4A_7C15),
                     );
                     let t = Instant::now();
                     let chosen = seats
