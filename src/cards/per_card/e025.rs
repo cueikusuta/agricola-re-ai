@@ -174,4 +174,151 @@ mod tests {
         assert_eq!(out.harvested_vegetable, 0);
         assert_eq!(supply.grain, 0);
     }
+
+    #[test]
+    fn e025_one_grain_field_rejected_without_state_change() {
+        // Prerequisite boundary: a single sown grain field must refuse the
+        // canonical MeetingPlace play and leave every observable unchanged.
+        let mut game = e025_game_with_grain_fields(1);
+        let before_public = game.public.clone();
+        let before_hash = game.state_hash();
+        let result = game.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } });
+        assert!(result.is_err(), "1 sown grain field must block E025");
+        assert_eq!(game.public, before_public);
+        assert_eq!(game.state_hash(), before_hash);
+        assert!(!game.public.players[0].played_cards.iter().any(|id| id == CARD));
+        assert_eq!(game.public.players[0].card_points, 0);
+    }
+
+    #[test]
+    fn e025_finished_and_empty_fields_do_not_satisfy_prerequisite() {
+        // Cultivation finished (remaining 0) and empty fields (no crop) are
+        // not sown grain fields: neither counts toward the printed
+        // grain_field_count 2. Each variant must refuse the play.
+        // Variant A: two finished grain fields (remaining 0).
+        let mut finished = e025_game_with_grain_fields(2);
+        finished.public.players[0].farm[1].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 0 };
+        finished.public.players[0].farm[2].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 0 };
+        let finished_public = finished.public.clone();
+        assert!(finished.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } }).is_err());
+        assert_eq!(finished.public, finished_public);
+        // Variant B: one sown grain field plus one empty field.
+        let mut mixed = e025_game_with_grain_fields(1);
+        mixed.public.players[0].farm[2].tile = Tile::Field { crop: None, remaining: 0 };
+        let mixed_public = mixed.public.clone();
+        assert!(mixed.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } }).is_err());
+        assert_eq!(mixed.public, mixed_public);
+        // Variant C: two empty fields.
+        let mut empty = e025_game_with_grain_fields(0);
+        empty.public.players[0].farm[1].tile = Tile::Field { crop: None, remaining: 0 };
+        empty.public.players[0].farm[2].tile = Tile::Field { crop: None, remaining: 0 };
+        let empty_public = empty.public.clone();
+        assert!(empty.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } }).is_err());
+        assert_eq!(empty.public, empty_public);
+    }
+
+    #[test]
+    fn e025_last_crop_completes_field_to_empty() {
+        // Fields holding their final crop (remaining 1) yield it and become
+        // empty fields; no under-crop promotion occurs without A113.
+        let mut game = e025_game_with_grain_fields(2);
+        game.public.players[0].farm[1].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 1 };
+        game.public.players[0].farm[2].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 1 };
+        game.public.players[0].farm[3].tile = Tile::Field { crop: Some(Crop::Vegetable), remaining: 1 };
+        let grain_before = game.public.players[0].supply.get(Good::Grain);
+        let veg_before = game.public.players[0].supply.get(Good::Vegetable);
+        play_e025(&mut game);
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), grain_before + 2);
+        assert_eq!(game.public.players[0].supply.get(Good::Vegetable), veg_before + 1);
+        assert_eq!(game.public.players[0].farm[1].tile, Tile::Field { crop: None, remaining: 0 });
+        assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: None, remaining: 0 });
+        assert_eq!(game.public.players[0].farm[3].tile, Tile::Field { crop: None, remaining: 0 });
+    }
+
+    #[test]
+    fn e025_owner_only_no_feeding_breeding_round_and_points() {
+        // Full acceptance scope on the canonical Game::apply path: owner
+        // yields both crops, opponent farm and supply are byte-identical,
+        // no feeding/breeding/round advance occurs, and the owner gains
+        // exactly the 1 printed point with the card left in the played area.
+        let mut game = e025_game_with_grain_fields(2);
+        // Give the opponent a planted farm and distinct supply so any
+        // cross-seat leakage is observable.
+        game.public.players[1].farm[1].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 2 };
+        game.public.players[1].farm[2].tile = Tile::Field { crop: Some(Crop::Vegetable), remaining: 3 };
+        game.public.players[1].supply.grain = 5;
+        game.public.players[1].supply.vegetable = 4;
+        game.public.players[1].supply.food = 7;
+        game.public.players[0].supply.food = 6;
+        let opponent_farm_before = game.public.players[1].farm.clone();
+        let opponent_supply_before = game.public.players[1].supply.clone();
+        let opponent_family_before = game.public.players[1].family;
+        let opponent_newborns_before = game.public.players[1].newborns;
+        let owner_food_before = game.public.players[0].supply.food;
+        let owner_family_before = game.public.players[0].family;
+        let owner_newborns_before = game.public.players[0].newborns;
+        let round_before = game.public.round;
+        let points_before = game.public.players[0].card_points;
+        let grain_before = game.public.players[0].supply.get(Good::Grain);
+        let veg_before = game.public.players[0].supply.get(Good::Vegetable);
+        play_e025(&mut game);
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), grain_before + 2);
+        assert_eq!(game.public.players[0].supply.get(Good::Vegetable), veg_before + 1);
+        assert_eq!(game.public.players[0].farm[1].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
+        assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
+        assert_eq!(game.public.players[0].farm[3].tile, Tile::Field { crop: Some(Crop::Vegetable), remaining: 1 });
+        // Opponent farm and supply are untouched (owner only).
+        assert_eq!(game.public.players[1].farm, opponent_farm_before);
+        assert_eq!(game.public.players[1].supply, opponent_supply_before);
+        assert_eq!(game.public.players[1].family, opponent_family_before);
+        assert_eq!(game.public.players[1].newborns, opponent_newborns_before);
+        // No feeding or breeding: food, family and newborns unchanged.
+        assert_eq!(game.public.players[0].supply.food, owner_food_before);
+        assert_eq!(game.public.players[0].family, owner_family_before);
+        assert_eq!(game.public.players[0].newborns, owner_newborns_before);
+        // No round advance and no granted-action pause.
+        assert_eq!(game.public.round, round_before);
+        assert!(game.pending().is_none());
+        // Printed point and played-area destination.
+        assert_eq!(game.public.players[0].card_points, points_before + 1);
+        assert!(game.public.players[0].played_cards.iter().any(|id| id == CARD));
+    }
+
+    #[test]
+    fn e025_immediate_and_normal_harvest_are_separated() {
+        // After the immediate owner-only phase, a normal harvest field phase
+        // yields only the crops that remain (1 per field), so the two phases
+        // together take exactly the standing 2 per field and never double.
+        let mut game = e025_game_with_grain_fields(2);
+        let grain_start = game.public.players[0].supply.get(Good::Grain);
+        let veg_start = game.public.players[0].supply.get(Good::Vegetable);
+        play_e025(&mut game);
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), grain_start + 2);
+        assert_eq!(game.public.players[0].supply.get(Good::Vegetable), veg_start + 1);
+        assert_eq!(game.public.players[0].farm[1].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
+        // Normal harvest field phase (all seats): each remaining crop yields once.
+        game.harvest_fields().expect("normal field phase");
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), grain_start + 4);
+        assert_eq!(game.public.players[0].supply.get(Good::Vegetable), veg_start + 2);
+        assert_eq!(game.public.players[0].farm[1].tile, Tile::Field { crop: None, remaining: 0 });
+        assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: None, remaining: 0 });
+        assert_eq!(game.public.players[0].farm[3].tile, Tile::Field { crop: None, remaining: 0 });
+    }
+
+    #[test]
+    fn e025_save_reload_replay_preserves_immediate_harvest() {
+        // Save, reload and event replay reproduce the immediate harvest
+        // exactly: same hash, same public state, same yields and points.
+        let mut game = e025_game_with_grain_fields(2);
+        play_e025(&mut game);
+        let saved = game.save_json().expect("save after E025");
+        let restored = Game::load_json(&saved).expect("reload after E025");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(restored.public, game.public);
+        assert_eq!(restored.public.players[0].supply.get(Good::Grain), game.public.players[0].supply.get(Good::Grain));
+        assert_eq!(restored.public.players[0].farm[1].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
+        assert_eq!(restored.public.players[0].card_points, 1);
+        assert!(restored.public.players[0].played_cards.iter().any(|id| id == CARD));
+        assert!(restored.pending().is_none());
+    }
 }
