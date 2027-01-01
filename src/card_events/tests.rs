@@ -8921,6 +8921,7 @@ fn tail_test_game(
     game
 }
 
+#[allow(clippy::type_complexity)]
 fn tail_pending(
     game: &crate::model::Game,
 ) -> (Option<String>, usize, crate::pending::ChainPosition, u8) {

@@ -2019,8 +2019,7 @@ pub(crate) fn dispatch_optional_tail_from(
             )?,
             _ => None,
         };
-        if offer.is_some() {
-            let mut decision = offer.unwrap();
+        if let Some(mut decision) = offer {
             stamp_optional_tail(&mut decision, players[actor].played_cards.len(), idx + 1);
             return Ok(Some((decision, idx + 1)));
         }
