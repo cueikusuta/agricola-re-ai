@@ -4015,7 +4015,8 @@ mod b092_little_stick_knitter_tests {
         let mut set = card_set_for_game(3, true);
         assert!(set.definition("A130").is_some());
         assert!(set.definition("B092").is_none());
-        set.definitions.push(b092_set().definition("B092").unwrap().clone());
+        set.definitions
+            .push(b092_set().definition("B092").unwrap().clone());
         let mut game = Game::with_cards(
             Config {
                 seed: 401,
@@ -4053,23 +4054,46 @@ mod b092_little_stick_knitter_tests {
         assert_eq!(game.public.workers_placed[0], 1);
         let first = sheep_market_action(&game);
         game.apply(first).unwrap();
-        assert_eq!((game.public.players[0].family, game.public.players[0].newborns), (4, 1));
+        assert_eq!(
+            (
+                game.public.players[0].family,
+                game.public.players[0].newborns
+            ),
+            (4, 1)
+        );
         assert_eq!(game.public.workers_placed[0], 2);
-        assert_eq!(game.public.work_quota[0], 3, "the newborn cannot work this round");
+        assert_eq!(
+            game.public.work_quota[0], 3,
+            "the newborn cannot work this round"
+        );
         assert_eq!(game.public.players[0].pet, Some(Animal::Sheep));
         place(&mut game, Space::GrainSeeds);
         place(&mut game, Space::ReedBank);
         assert_eq!(game.public.active_player, 0);
         assert_eq!(game.a130_shared_space(0), Some(Space::SheepMarket));
         assert!(game.legal_spaces().contains(&Space::SheepMarket));
-        assert_eq!(game.public.animal_accumulations.get(&Space::SheepMarket).copied().unwrap_or(0), 0);
+        assert_eq!(
+            game.public
+                .animal_accumulations
+                .get(&Space::SheepMarket)
+                .copied()
+                .unwrap_or(0),
+            0
+        );
         let reuse = Action {
             space: Space::SheepMarket,
             detail: Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 0)),
         };
         let before_second = game.clone();
-        game.apply(reuse.clone()).expect("a distinct third worker legally reuses Sheep Market");
-        assert_eq!((game.public.players[0].family, game.public.players[0].newborns), (5, 2));
+        game.apply(reuse.clone())
+            .expect("a distinct third worker legally reuses Sheep Market");
+        assert_eq!(
+            (
+                game.public.players[0].family,
+                game.public.players[0].newborns
+            ),
+            (5, 2)
+        );
         assert_eq!(game.public.workers_placed[0], 3);
         assert_eq!(game.public.work_quota[0], 3);
         assert_eq!(game.public.players[0].pet, Some(Animal::Sheep));
@@ -4078,7 +4102,11 @@ mod b092_little_stick_knitter_tests {
         assert_eq!(game.public.active_player, 1);
         assert_eq!(game.public.players[1].family, 3);
         assert_eq!(game.public.players[2].family, 3);
-        assert_eq!(game.a130_shared_space(0), None, "once-per-round reuse is spent");
+        assert_eq!(
+            game.a130_shared_space(0),
+            None,
+            "once-per-round reuse is spent"
+        );
         let mut repeated = before_second;
         repeated.apply(reuse).unwrap();
         assert_eq!(repeated.state_hash(), game.state_hash());

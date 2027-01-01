@@ -1361,7 +1361,8 @@ impl Game {
                 })
             });
             let placement_sequence = self.public.round_placement_history.records.len();
-            let marker = format!("B092:family_growth:{player}:{worker_ordinal}:{placement_sequence}");
+            let marker =
+                format!("B092:family_growth:{player}:{worker_ordinal}:{placement_sequence}");
             let can_grow = carries_b092_rule
                 && !self.public.card_uses.contains_key(&marker)
                 && self
