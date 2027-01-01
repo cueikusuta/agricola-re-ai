@@ -59,13 +59,8 @@ test("B115: Tinsmith Master raises a stable-less pasture capacity so it holds 3 
   assert.deepEqual(errors, []);
 });
 
-// Known Web gap: choosing the B115 extra crop needs a SowDetailed planting
-// with extra=true; the server rejects that request with
-// {"error":"actor farm invariants violated"} because the resulting field has
-// remaining 4 grain, above the validator's 3-grain cap.
 test("B115: Tinsmith Master adds 1 extra crop per sown field when extra=true", {
   timeout: 180000,
-  todo: "sowing with B115 extra=true is rejected with 'actor farm invariants violated' (field remaining 4 > 3)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B115_EXTRA", {food: 24, grain: 4});
   const ctx = await start(t, {

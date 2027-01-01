@@ -1,12 +1,12 @@
 "use strict";
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {chromium}=require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const fs=require("node:fs");
 const baseUrl=process.env.AGRICOLA_WEB_URL||"http://127.0.0.1:8787/";
 
 test("Issue #246: compact icon-led game board and accessible contextual help",async t=>{
- const browser=await chromium.launch({channel:"chrome",headless:true});
+ const browser=await connectBrowser({channel:"chrome",headless:true});
  t.after(()=>browser.close());
  for(const width of [1280,390]){
   await t.test(width+"px hover/focus/tap explanation, icon resources and playable action",async()=>{

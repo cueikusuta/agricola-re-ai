@@ -1099,8 +1099,11 @@ pub(super) fn handle_after_worker_accumulation_count_gain(
 }
 
 // B161 軟弱者 (Weakling): on each of the owner's own worker placements, if
-// some accumulation space held at least `min` goods BEFORE the placement
-// and the owner did not use that space, grant `gains`. A missing snapshot
+// one or more accumulation spaces held at least `min` goods BEFORE the
+// placement and the owner used none of those qualifying spaces, grant
+// `gains`. The printed wording is "do not use any of them": when several
+// spaces qualify and the owner uses one qualifying space, the card does not
+// pay merely because another qualifying space remains. A missing snapshot
 // (legacy dispatch path) fails closed.
 pub(super) fn handle_after_worker_unused_accumulation_at_least_gain(
     ctx: &mut DispatchContext<'_>,
@@ -1114,10 +1117,12 @@ pub(super) fn handle_after_worker_unused_accumulation_at_least_gain(
     let Some(snapshot) = ctx.previous_accumulations else {
         return Ok(EffectResult::Resolved);
     };
-    let unused_exists = snapshot
-        .iter()
-        .any(|(space, count)| *count >= min && Some(*space) != trigger.space);
-    if !unused_exists {
+    let any_qualifying = snapshot.values().any(|count| *count >= min);
+    let used_qualifying = trigger
+        .space
+        .and_then(|space| snapshot.get(&space))
+        .is_some_and(|count| *count >= min);
+    if !any_qualifying || used_qualifying {
         return Ok(EffectResult::Resolved);
     }
     grant_goods(ctx, gains)?;
@@ -2103,10 +2108,12 @@ pub(super) fn handle_after_worker_space_optional_plow(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// D112 若い農夫 (PR #809): grant a "sow" action (stored in the player's
-/// granted-action store and later executed as `FreeAction::Sow`, exactly
-/// like A073's grant in the original PR branch) when the owner uses the
-/// Major Improvement space. Only granted when `can_sow` holds.
+/// D112 若い農夫 (PR #809): after using the Major Improvement space, the
+/// owner may take a Sow action. The optional grant pauses as the shared
+/// granted-action decision (A073/E115 shape) so the interactive Web can
+/// offer it; a dispatch that cannot pause (`pause_permitted == false`)
+/// resolves without the optional action, matching the other optional
+/// granted actions.
 pub(super) fn handle_after_worker_space_grant_sow_on_space(
     ctx: &mut DispatchContext<'_>,
     space: Space,
@@ -2118,13 +2125,29 @@ pub(super) fn handle_after_worker_space_grant_sow_on_space(
     if !crate::engine::can_sow(ctx.player) {
         return Ok(EffectResult::Resolved);
     }
-    ctx.player
-        .granted_actions
-        .push(crate::model::GrantedAction {
-            kind: "sow".to_string(),
-            source_card: "D112".to_string(),
-        });
-    Ok(EffectResult::Resolved)
+    if !ctx.pause_permitted {
+        ctx.player
+            .granted_actions
+            .push(crate::model::GrantedAction {
+                kind: "sow".to_string(),
+                source_card: "D112".to_string(),
+            });
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: "D112".to_string(),
+        action: crate::turn_flow_ops::GrantedActionKind::Sow,
+        trigger_space: space,
+        optional: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "D112", "space": space, "action": "sow" }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // B128 配管工 (Plumber): each time the owner uses the printed action space
@@ -3027,6 +3050,18 @@ pub(super) fn handle_grant_action_after_space(
             options
                 .iter()
                 .any(|option| matches!(option, crate::pending::MajorOrMinorOption::Minor { .. }))
+                || ctx.cards.hands[ctx.card_owner].iter().any(|id| {
+                    let Some(card) = ctx.card_set.definition(id) else {
+                        return false;
+                    };
+                    card.kind == crate::cards::CardKind::MinorImprovement
+                        && (crate::cards::has_minor_choice(card)
+                            || card.effects.iter().any(|effect| {
+                                matches!(effect, CardEffect::OnPlayChoiceGain { .. })
+                            }))
+                        && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+                        && crate::cards::card_costs(card, ctx.player, 0, None).is_some()
+                })
         }
         _ => false,
     };

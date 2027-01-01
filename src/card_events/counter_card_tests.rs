@@ -1001,10 +1001,9 @@ fn e052_places_food_per_room_and_feeding_moves_it_all() {
     assert_eq!(c.players[0].supply.food, 2, "an equal amount was gained");
 }
 
-/// E110 歯医者: the feeding phase grants one food per wood standing on the
-/// card, and the wood itself stays.
+/// E110: the generic field dispatch must leave its wood and food unchanged.
 #[test]
-fn e110_grants_food_per_wood_and_keeps_the_wood() {
+fn e110_field_dispatch_does_not_deposit_or_grant_feeding_income() {
     let mut c = counter_ctx(&["E110"]);
     seed_counter(&mut c, "E110", Good::Wood, 3);
     let set = counter_set();
@@ -1028,16 +1027,20 @@ fn e110_grants_food_per_wood_and_keeps_the_wood() {
         &mut pending,
     )
     .unwrap();
-    // The optional harvest placement adds one wood first, so the feeding
-    // gain reads 3 seeded + 1 placed = 4 wood -> 4 food.
-    assert_eq!(c.players[0].supply.food, 4, "one food per wood on the card");
-    assert_eq!(counter_of(&c, "E110", Good::Wood), 4, "the wood stays put");
+    // Field dispatch cannot deposit owner wood or grant feeding income.
+    // The real harvest plan exercises both effects in their printed phases.
+    assert_eq!(c.players[0].supply.food, 0, "no income in the field phase");
+    assert_eq!(
+        counter_of(&c, "E110", Good::Wood),
+        3,
+        "no automatic deposit"
+    );
 }
 
-/// E162 起業家: with food in the supply the round start moves one onto the
-/// card and grants a missing building resource.
+/// E162 is not settled automatically by round-start dispatch: the live
+/// round-opening decision handles all food and resource changes.
 #[test]
-fn e162_moves_food_then_grants_a_missing_building_resource() {
+fn e162_dispatch_leaves_ownership_choice_to_round_opening() {
     let mut c = counter_ctx(&["E162"]);
     c.players[0].supply.food = 2;
     let set = counter_set();
@@ -1065,8 +1068,11 @@ fn e162_moves_food_then_grants_a_missing_building_resource() {
         &[],
     )
     .unwrap();
-    assert_eq!(c.players[0].supply.food, 1, "one food moved to the card");
-    assert_eq!(counter_of(&c, "E162", Good::Food), 1);
+    assert_eq!(
+        c.players[0].supply.food, 2,
+        "food is not forced onto the card"
+    );
+    assert_eq!(counter_of(&c, "E162", Good::Food), 0);
     assert_eq!(
         (
             c.players[0].supply.wood,
@@ -1074,11 +1080,11 @@ fn e162_moves_food_then_grants_a_missing_building_resource() {
             c.players[0].supply.reed,
             c.players[0].supply.stone
         ),
-        (1, 0, 0, 0),
-        "one missing building resource gained (wood, the first empty slot)"
+        (0, 0, 0, 0),
+        "no resource before the owner chooses"
     );
 
-    // No food in the supply but food on the card: the discard branch fires.
+    // No supply food but existing reserve: no forced discard either.
     let mut c2 = counter_ctx(&["E162"]);
     c2.players[0].supply.food = 0;
     seed_counter(&mut c2, "E162", Good::Food, 1);
@@ -1105,10 +1111,10 @@ fn e162_moves_food_then_grants_a_missing_building_resource() {
     .unwrap();
     assert_eq!(
         counter_of(&c2, "E162", Good::Food),
-        0,
-        "the card's food was discarded"
+        1,
+        "the card's food is retained until a choice"
     );
-    assert_eq!(c2.players[0].supply.wood, 1, "the resource still arrives");
+    assert_eq!(c2.players[0].supply.wood, 0, "no forced receipt");
 
     // Neither side has food: neither branch fires and nothing is gained.
     let mut c3 = counter_ctx(&["E162"]);
@@ -3248,12 +3254,61 @@ fn e162_real_saved_food_reserve_must_match_logged_replay() {
     let food = game.public.players[0].supply.food;
     assert!(food > 0);
     assert_eq!(game.public.players[0].supply.wood, 0);
-    work(&mut game, 1, Space::ClayPit, Detail::None);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(matches!(transition, crate::pending::Transition::Paused(_)));
     assert_eq!(game.public.round, 2);
-    // This is the existing deterministic round-start path, not a claim
-    // that the separate owner-choice channel has been implemented.
+    assert_eq!(game.public.players[0].supply.food, food);
+    let pending = game.pending().unwrap();
+    assert_eq!(
+        crate::round_boundary::opening_offer(pending)
+            .unwrap()
+            .card_id,
+        "E162"
+    );
+    let before = game.state_hash();
+    let respond = |game: &mut Game, resolution: crate::round_boundary::RoundBoundaryResolution| {
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::to_value(resolution).unwrap(),
+        })
+    };
+    use crate::round_boundary::RoundBoundaryResolution as R;
+    assert!(respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: false,
+            good: Some(Good::Reed)
+        }
+    )
+    .is_err());
+    assert!(respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: true,
+            good: Some(Good::Food)
+        }
+    )
+    .is_err());
+    assert_eq!(game.state_hash(), before);
+    let mut declined = game.clone();
+    respond(&mut declined, R::Decline).unwrap();
+    assert_eq!(declined.public.players[0].supply.food, food);
+    assert_eq!(crate::round_boundary::entrepreneur_food(&declined, 0), 0);
+    respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: true,
+            good: Some(Good::Reed),
+        },
+    )
+    .unwrap();
     assert_eq!(game.public.players[0].supply.food, food - 1);
-    assert_eq!(game.public.players[0].supply.wood, 1);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    assert_eq!(game.public.players[0].supply.reed, 1);
     assert_eq!(game.public.card_accumulations[&0]["E162"][&Good::Food], 1);
     assert_eq!(
         Game::load_json(&game.save_json().unwrap()).unwrap().public,
@@ -3274,12 +3329,52 @@ fn e162_real_saved_food_reserve_must_match_logged_replay() {
     assert_ne!(forged.integrity_hash(), game.integrity_hash());
     let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
     assert!(error.contains("saved E162 food reserve"), "{error}");
+
+    // A second real round: discard even while stock food is available,
+    // choosing another missing resource and never granting the held reed.
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 0, Space::GrainSeeds, Detail::None);
+    let food = game.public.players[0].supply.food;
+    assert!(food > 0);
+    game.apply_with_decisions(Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.round, 3);
+    assert!(game.pending().is_some());
+    assert!(respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: false,
+            good: Some(Good::Reed)
+        }
+    )
+    .is_err());
+    respond(
+        &mut game,
+        R::AcceptEntrepreneur {
+            deposit: false,
+            good: Some(Good::Stone),
+        },
+    )
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.food, food);
+    assert_eq!(game.public.players[0].supply.stone, 1);
+    assert_eq!(crate::round_boundary::entrepreneur_food(&game, 0), 0);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
 }
 
 #[test]
 fn e110_real_saved_wood_reserve_must_match_logged_replay() {
+    use crate::breeding::BreedingPlan;
     use crate::cards::card_set_for_game;
     use crate::engine::{Action, Detail};
+    use crate::harvest::{FeedingPlan, SimpleHarvestDetails};
     use crate::model::{Config, Game, Space};
 
     let set = card_set_for_game(2, true);
@@ -3330,12 +3425,56 @@ fn e110_real_saved_wood_reserve_must_match_logged_replay() {
         work(&mut game, 0, Space::Fishing, Detail::None);
         work(&mut game, 1, Space::Forest, Detail::None);
         work(&mut game, 0, Space::DayLaborer, Detail::None);
-        work(&mut game, 1, Space::ClayPit, Detail::None);
+        if round != 4 {
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+        }
     }
+    let before_wood = game.public.players[0].supply.wood;
+    let action = Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    };
+    let breeding: Vec<_> = game
+        .public
+        .players
+        .iter()
+        .map(BreedingPlan::simple)
+        .collect();
+    let mut declined = game.clone();
+    declined
+        .apply_with_plans(
+            action.clone(),
+            Some(vec![FeedingPlan::default(); 2]),
+            Some(breeding.clone()),
+            &SimpleHarvestDetails,
+        )
+        .unwrap();
+    assert_eq!(declined.public.players[0].supply.wood, before_wood);
+    assert_eq!(
+        declined
+            .public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("E110"))
+            .and_then(|goods| goods.get(&Good::Wood)),
+        None
+    );
+    let feeding = vec![
+        FeedingPlan {
+            e110_deposit_wood: true,
+            ..FeedingPlan::default()
+        },
+        FeedingPlan::default(),
+    ];
+    game.apply_with_plans(action, Some(feeding), Some(breeding), &SimpleHarvestDetails)
+        .unwrap();
     assert_eq!(game.public.round, 5);
-    // The existing headless harvest path creates the wood reserve. This
-    // regression does not settle its separate optional-payment semantics.
+    assert_eq!(game.public.players[0].supply.wood, before_wood - 1);
     assert_eq!(game.public.card_accumulations[&0]["E110"][&Good::Wood], 1);
+    assert_eq!(
+        game.public.players[0].supply.food + declined.public.players[0].begging,
+        declined.public.players[0].supply.food + game.public.players[0].begging + 1
+    );
     assert_eq!(
         Game::load_json(&game.save_json().unwrap()).unwrap().public,
         game.public

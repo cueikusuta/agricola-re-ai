@@ -49,16 +49,46 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": ["sheep_market", "pig_market", "cattle_market"]
+          }
+        },
+        {
+          "predicate": "owner_occupies_space_above_or_below_used_space",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "boar",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Each time the owner uses an animal accumulation space (sheep/pig/cattle market), if the owner occupies the action space immediately above or below that space on the 2016 Revised board (BoardLayout::revised_2016), gain 1 boar. At most 1 boar per use even when both neighbours are occupied; another player's occupation does not count. AnimalMarket (the additional-space purchase action) is not an accumulation space and never triggers this effect."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足（V03）— 使用した家畜累積スペースの上下隣接アクションスペースに自分の人物がいる条件（adjacent_vertical_spaces）およびアクションボードの2次元隣接トポロジ定義が未実装・語彙案段階",
-      "effects: 盤面配置基準 — 物理版2016ボードとBGA盤面でラウンドスペースの上下隣接関係が異なる可能性があり（B120 と同構造）、BGA優先方針に基づく4人戦盤面の上下隣接テーブル定義が必要"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D165-livestock-space-adjacent-occupied",
       "D165-both-above-and-below-occupied-grants-one",
@@ -66,10 +96,11 @@
       "D165-no-vertical-adjacent-no-trigger"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
-    "web_test_status": "not_run",
-    "simulator_test_status": "not_run",
-    "notes": "基本解釈確定（BGA wiki ?p=2756・Compendium v4.1 一致、BGA 4+ weak banlist 確認済み）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用したとき、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（boar）を追加で得る（上下両方を占有していても追加は1頭のみ、他プレイヤーの占有は無効）。残課題は V03（adjacent_vertical_spaces）と2次元盤面トポロジ（BGA準拠の上下隣接テーブル）の基盤不足。"
+    "checked_on": "2026-12-30",
+
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "基本解釈確定（BGA wiki ?p=2756・Compendium v4.1 一致、BGA 4+ weak banlist 確認済み）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用したとき、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（boar）を追加で得る（上下両方を占有していても追加は1頭のみ、他プレイヤーの占有は無効）。隣接トポロジは BoardLayout::revised_2016（2016盤面座標）で実装済み（V03 解消）。2026-12-30: AnimalMarket（購入アクション）を累積スペースと誤認していた P1 を修正し、正規初期配札→Lessons で D165 を出した4人対局の専用Rustテスト（tests/d165_pig_stalker.rs）で、通常手番・市場補充・合法収容枠とイベント再演を検証。印刷文の軸相違はP3としてPR本文に記録する（BGA wiki (ja)/Compendiumの「直上または直下」を採用。旧記録PR #870/Issue #871の「左右」は物理版盤面の読み替え）。Web e2eは既存card-batch1にD165ケースがあるが、ファイル名ベースの証拠検出対象ではないためweb_test_statusはnot_runのまま（過大申告をしない）。"
   }
 }

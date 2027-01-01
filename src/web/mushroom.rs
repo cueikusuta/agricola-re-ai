@@ -24,6 +24,7 @@ enum Offer<'a> {
     Exchange,
     SheepExchange,
     ThresholdExchange,
+    ForestTrader,
     PaidPlow(&'a [usize]),
     Order(&'a [(String, usize, String)]),
 }
@@ -45,6 +46,9 @@ fn wood_offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
     }
     if super::a048_exchange_pending(pending, pending.player) {
         return Some(Offer::ThresholdExchange);
+    }
+    if super::d125_purchase_offer(pending, pending.id, None).is_some() {
+        return Some(Offer::ForestTrader);
     }
     match &pending.kind {
         PendingKind::Custom {
@@ -238,6 +242,11 @@ impl MushroomSequence {
                 }))
             }
             Offer::ThresholdExchange => super::a048_view(self.game.pending()?, id, true),
+            Offer::ForestTrader => super::d125_purchase_offer(
+                self.game.pending()?,
+                id,
+                Some(self.game.public.players[0].supply.get(Good::Food)),
+            ),
             Offer::PaidPlow(cells) => Some(json!({
                 "type":"a108_paired_plow", "source_card":"A091", "player":0,
                 "decision_id":id, "cells":cells, "food_cost":3,
@@ -278,6 +287,14 @@ impl Session {
                 input,
                 staged.game.pending().ok_or("削り馬の選択がありません。")?,
                 id.ok_or("現在の削り馬の選択ではありません。")?,
+            )?,
+            Some(Offer::ForestTrader) => super::d125_purchase_answer(
+                input,
+                staged
+                    .game
+                    .pending()
+                    .ok_or("森林交易人の選択がありません。")?,
+                id.ok_or("現在の森林交易人の選択ではありません。")?,
             )?,
             Some(Offer::PaidPlow(cells)) => {
                 let site_indices = match input.get("a108_plow_cell") {
@@ -469,6 +486,94 @@ mod tests {
     }
 
     #[test]
+    fn d125_mushroom_companion_preserves_purchase_on_last_worker() {
+        let initial = ready(&["A164", "D125"], true);
+        let pile = forest_wood(&initial.game.public.accumulations);
+        let mut outcomes = Vec::new();
+        for good in [Some("stone"), None] {
+            let mut trial = initial.clone();
+            let mut decision = use_forest(&mut trial);
+            let mut saw_exchange = false;
+            let mut saw_purchase = false;
+            for _ in 0..4 {
+                let id = decision["decision_id"].as_u64().unwrap();
+                match decision["type"].as_str() {
+                    Some("a108_trigger_order") => {
+                        let cards = decision["cards"].as_array().unwrap();
+                        let first = cards.iter().position(|card| card == "A164").unwrap();
+                        let order: Vec<usize> = std::iter::once(first)
+                            .chain((0..cards.len()).filter(|index| *index != first))
+                            .collect();
+                        trial
+                            .resolve_decision(&json!({"decision_id":id,"order":order}))
+                            .unwrap();
+                    }
+                    Some("a164_exchange") => {
+                        assert!(!saw_exchange);
+                        saw_exchange = true;
+                        trial
+                            .resolve_decision(&json!({"decision_id":id,"a164_exchange":false}))
+                            .unwrap();
+                    }
+                    Some("d125_buy_building_resource") => {
+                        assert!(!saw_purchase);
+                        saw_purchase = true;
+                        assert!(decision["options"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|o| o["good"] == "stone" && o["food_cost"] == 2));
+                        let before = trial.view();
+                        assert!(trial
+                            .resolve_decision(&json!({"decision_id":id,"good":"grain"}))
+                            .is_err());
+                        assert_eq!(trial.view(), before);
+                        trial
+                            .resolve_decision(&json!({"decision_id":id,"good":good}))
+                            .unwrap();
+                    }
+                    other => panic!("unexpected wood companion choice: {other:?}"),
+                }
+                if matches!(
+                    &trial.pending,
+                    Some(PendingHarvest::Feeding(HarvestWork::Mushroom(_)))
+                ) {
+                    break;
+                }
+                decision = trial.view()["decision"].clone();
+            }
+            assert!(
+                saw_exchange && saw_purchase,
+                "both genuine owner offers must be answered"
+            );
+            assert!(matches!(
+                &trial.pending,
+                Some(PendingHarvest::Feeding(HarvestWork::Mushroom(_)))
+            ));
+            trial
+                .harvest(&json!({"feeding":FeedingPlan::default()}))
+                .unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &trial.pending else {
+                panic!("actual breeding stage");
+            };
+            let fed = work.preview(&trial.game, Some(feeding)).unwrap();
+            trial
+                .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+                .unwrap();
+            assert_eq!(trial.game.public.round, 5);
+            assert!(!trial.game.has_pending());
+            assert_eq!(
+                trial.game.public.players[0].supply.wood,
+                initial.game.public.players[0].supply.wood + pile
+            );
+            assert_save_replays(&initial, &trial);
+            outcomes.push(trial.game.public.players[0].supply.clone());
+        }
+        assert_eq!(outcomes[0].food + 2, outcomes[1].food);
+        assert_eq!(outcomes[0].stone, outcomes[1].stone + 1);
+    }
+
+    #[test]
     fn a164_web_owner_exchanges_declines_or_cancels() {
         let initial = ready(&["A164"], false);
         let wood = initial.game.public.players[0].supply.wood;
@@ -645,5 +750,56 @@ mod tests {
             );
             assert_save_replays(&initial, &trial);
         }
+    }
+    #[test]
+    fn c124_web_mushroom_final_worker_keeps_human_breeding_purchase() {
+        let initial = ready(&["A164", "C124"], true);
+        assert!(initial.game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "C124"));
+        let mut offered = initial.clone();
+        let wood_choice = use_forest(&mut offered);
+        assert_eq!(wood_choice["type"], "a164_exchange");
+        offered
+            .resolve_decision(&json!({
+                "decision_id":wood_choice["decision_id"], "a164_exchange":false,
+            }))
+            .unwrap();
+        assert!(matches!(
+            &offered.pending,
+            Some(PendingHarvest::Feeding(HarvestWork::Mushroom(_)))
+        ));
+        offered
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let buy = offered.view()["decision"].clone();
+        assert_eq!(buy["type"], "breeding_optional_buy");
+        assert_eq!(buy["source_card"], "C124");
+        let mut outcomes = Vec::new();
+        for accept in [true, false] {
+            let mut trial = offered.clone();
+            trial
+                .resolve_decision(&json!({
+                    "decision_id":buy["decision_id"], "confirmed":accept,
+                }))
+                .unwrap();
+            let Some(PendingHarvest::BreedingBuy { work, feeding, .. }) = &trial.pending else {
+                panic!("actual C124 breeding purchase stage");
+            };
+            let fed = work.preview(&trial.game, Some(feeding)).unwrap();
+            trial
+                .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+                .unwrap();
+            assert_eq!(trial.game.public.round, 5);
+            assert!(!trial.game.has_pending());
+            assert!(trial.view()["decision"].is_null());
+            assert_save_replays(&initial, &trial);
+            let restored = Game::load_json(&trial.game.save_json().unwrap()).unwrap();
+            assert_eq!(restored.integrity_hash(), trial.game.integrity_hash());
+            outcomes.push(trial.game.public.players[0].supply.clone());
+        }
+        assert_eq!(outcomes[0].food + 2, outcomes[1].food);
+        assert_eq!(outcomes[0].stone, outcomes[1].stone + 2);
     }
 }

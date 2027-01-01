@@ -11,13 +11,8 @@ function quietPick(v) {
   return space ? [space, "None"] : null;
 }
 
-// Known gap: B114's printed effect grants 1 food plus a choice of 1 grain or
-// 1 vegetable at round start with 3+ rooms and exactly 2 family. Only the
-// food half is implemented; no grain/vegetable choice is offered (decision is
-// null) and the engine never grants the second good.
 test("B114: Childless offers the 1 grain or 1 vegetable choice at round start with 3 rooms and 2 family", {
   timeout: 180000,
-  todo: "B114 grants only 1 food at round start; the grain or vegetable choice is never presented (decision null)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B114", {food: 20, wood: 12, reed: 4});
   const ctx = await start(t, {

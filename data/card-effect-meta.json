@@ -292,6 +292,11 @@
       "tag": "after_other_player_fifth_person_gain"
     },
     {
+      "variant": "AfterOtherPlayerRenovationClaimPlacedPair",
+      "phase": "after",
+      "tag": "after_other_player_renovation_claim_placed_pair"
+    },
+    {
       "variant": "AfterOtherPlayerRenovationGain",
       "phase": "after",
       "tag": "after_other_player_renovation_gain"
@@ -1378,7 +1383,7 @@
     },
     {
       "variant": "OnPlayBuildMajorImprovement",
-      "phase": "before",
+      "phase": "after",
       "tag": "on_play_build_major_improvement"
     },
     {
@@ -1400,6 +1405,11 @@
       "variant": "OnPlayCarriageTrip",
       "phase": "after",
       "tag": "on_play_carriage_trip"
+    },
+    {
+      "variant": "OnPlayChoiceAndBonusGain",
+      "phase": "before",
+      "tag": "on_play_choice_and_bonus_gain"
     },
     {
       "variant": "OnPlayChoiceGain",
@@ -1513,7 +1523,7 @@
     },
     {
       "variant": "OnPlayGainChoice",
-      "phase": "before",
+      "phase": "after",
       "tag": "on_play_gain_choice"
     },
     {
@@ -1675,6 +1685,11 @@
       "variant": "OnPlayPlaceOnRoundSpaces",
       "phase": "before",
       "tag": "on_play_place_on_round_spaces"
+    },
+    {
+      "variant": "OnPlayPlaceResourcePairsOnImprovements",
+      "phase": "before",
+      "tag": "on_play_place_resource_pairs_on_improvements"
     },
     {
       "variant": "OnPlayPlowField",

@@ -821,3 +821,66 @@ fn a020_and_e018_before_the_first_harvest_replay_without_double_plowing() {
         replay(&h);
     }
 }
+
+#[test]
+fn d080_explicit_cost_preserves_e018_after_minor_offer() {
+    // Ordinary four-player setup, all four prerequisite occupations and
+    // E018 actually played; D080 is dealt, not injected.
+    for space in [MeetingPlace, MajorImprovement] {
+        let mut g = setup_with_minor(false, Some("D080"));
+        assert!(g.public.players[0].supply.food >= 2);
+        let action = Action {
+            space,
+            detail: Detail::PlayMinorCostOption {
+                card_id: "D080".into(),
+                cost_option: 1,
+            },
+        };
+        let food_before = g.public.players[0].supply.food;
+        let t = g.apply_with_decisions(action).unwrap();
+        assert!(g.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D080"));
+        assert_eq!(g.public.players[0].supply.food, food_before - 1);
+        verify_choice(&g, &t, space, "D080");
+    }
+}
+
+#[test]
+fn d080_explicit_cost_after_family_growth_preserves_e018() {
+    let mut g = setup_with_minor(false, Some("D080"));
+    turn(&mut g, take(Forest));
+    turn(&mut g, take(ReedBank));
+    turn(&mut g, take(Forest));
+    let room = (0..15)
+        .map(|i| Action {
+            space: FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![i],
+                stables: vec![],
+            },
+        })
+        .find(|a| g.validate_action(a).is_ok())
+        .expect("legal room");
+    turn(&mut g, room);
+    assert_eq!(g.public.round, 7);
+    let supply = &g.public.players[0].supply;
+    assert!(supply.food >= 1);
+    let option = usize::from(supply.food >= 2);
+    if option == 0 {
+        assert!(supply.wood >= 1);
+    }
+    let old_family = g.public.players[0].family;
+    let t = g
+        .apply_with_decisions(Action {
+            space: FamilyGrowthWithRoom,
+            detail: Detail::PlayMinorCostOption {
+                card_id: "D080".into(),
+                cost_option: option,
+            },
+        })
+        .unwrap();
+    assert_eq!(g.public.players[0].family, old_family + 1);
+    verify_choice(&g, &t, FamilyGrowthWithRoom, "D080");
+}

@@ -36,14 +36,16 @@ class LightweightMainCiContractTests(unittest.TestCase):
         env = {
             "CHANGES": "success",
             "MAIN_PUSH": "false",
+            "MAIN_VERIFY_DUE": "true",
             "RUST": "false",
             "DATA_SPECS": "false",
-            "RUNTIME": "false",
+            "BENCHMARK": "false",
             "BUILD_MODE": "single",
             "LINT": "skipped",
             "TEST": "skipped",
             "TEST_UNIT": "skipped",
             "TEST_INTEGRATION": "skipped",
+            "TEST_UNIT_ARCHIVE": "skipped",
             "PERFORMANCE": "skipped",
         }
         env.update(overrides)
@@ -60,6 +62,25 @@ class LightweightMainCiContractTests(unittest.TestCase):
             "format('dispatch-{0}', github.ref)",
             self.workflow,
         )
+
+    def test_unit_job_follows_adaptive_unit_shard_matrix(self):
+        unit = self.job_block("test-unit")
+        self.assertIn("shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}", unit)
+        self.assertIn(
+            '--partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"',
+            unit,
+        )
+        changes = self.job_block("changes")
+        self.assertIn("unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}", changes)
+        self.assertIn("unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}", changes)
+
+    def test_format_check_gates_heavy_jobs(self):
+        changes = self.job_block("changes")
+        self.assertIn("cargo fmt --all -- --check", changes)
+        self.assertIn("if: ${{ steps.fmt_gate.outputs.needed == 'true' }}", changes)
+        self.assertNotIn("\n  format-check:\n", self.workflow)
+        for name in ("test", "test-unit", "test-integration", "benchmark"):
+            self.assertIn("needs: [changes]", self.job_block(name))
 
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
@@ -117,6 +138,84 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("validation_scope=main-unit-only", result.stdout)
 
+    def test_main_batch_skip_accepts_only_skipped_jobs(self):
+        skipped = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            MAIN_VERIFY_DUE="false",
+            LINT="skipped",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertEqual(0, skipped.returncode, skipped.stderr)
+        self.assertIn("validation_scope=main-batch-skipped", skipped.stdout)
+        ran = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            MAIN_VERIFY_DUE="false",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertNotEqual(0, ran.returncode)
+        failed = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            MAIN_VERIFY_DUE="false",
+            LINT="skipped",
+            TEST="skipped",
+            TEST_UNIT="failure",
+            TEST_INTEGRATION="skipped",
+            PERFORMANCE="skipped",
+        )
+        self.assertNotEqual(0, failed.returncode)
+
+    def test_benchmark_path_filter_and_label_opt_in(self):
+        changes = self.job_block("changes")
+        self.assertIn("id: perf", changes)
+        self.assertIn("predicate-quantifier: some-with-excludes", changes)
+        self.assertIn("- 'Cargo.toml'", changes)
+        self.assertIn("- 'build.rs'", changes)
+        self.assertIn("'!src/web.rs'", changes)
+        self.assertIn("'!src/web/**'", changes)
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'perf')", changes)
+        benchmark = self.job_block("benchmark")
+        self.assertIn("needs.changes.outputs.benchmark == 'true'", benchmark)
+
+    def test_pr_gate_accepts_skipped_benchmark_when_not_applicable(self):
+        result = self.run_gate(
+            RUST="true",
+            BUILD_MODE="split",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="success",
+            BENCHMARK="false",
+            PERFORMANCE="skipped",
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("benchmark=false", result.stdout)
+
+    def test_pr_paths_ignore_main_batch_skip(self):
+        result = self.run_gate(
+            MAIN_PUSH="false",
+            MAIN_VERIFY_DUE="false",
+            RUST="true",
+            BUILD_MODE="split",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="success",
+            BENCHMARK="true",
+            PERFORMANCE="success",
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("validation_scope=full", result.stdout)
+
     def test_main_gate_rejects_missing_unit_and_unexpected_integration(self):
         unit_missing = self.run_gate(
             MAIN_PUSH="true",
@@ -147,7 +246,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertEqual(0, full.returncode, full.stderr)
@@ -159,7 +258,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="failure",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertNotEqual(0, missing_integration.returncode)
@@ -170,10 +269,57 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
-            RUNTIME="true",
+            BENCHMARK="true",
             PERFORMANCE="failure",
         )
         self.assertNotEqual(0, missing_benchmark.returncode)
+
+    def test_split3_gate_requires_the_archived_unit_job(self):
+        full = self.run_gate(
+            RUST="true",
+            BUILD_MODE="split3",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_INTEGRATION="success",
+            TEST_UNIT_ARCHIVE="success",
+            BENCHMARK="true",
+            PERFORMANCE="success",
+        )
+        self.assertEqual(0, full.returncode, full.stderr)
+        missing_archive = self.run_gate(
+            RUST="true",
+            BUILD_MODE="split3",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="skipped",
+            TEST_INTEGRATION="success",
+            TEST_UNIT_ARCHIVE="failure",
+            BENCHMARK="true",
+            PERFORMANCE="success",
+        )
+        self.assertNotEqual(0, missing_archive.returncode)
+        legacy_unit_ran = self.run_gate(
+            RUST="true",
+            BUILD_MODE="split3",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="success",
+            TEST_UNIT_ARCHIVE="success",
+            BENCHMARK="true",
+            PERFORMANCE="success",
+        )
+        self.assertNotEqual(0, legacy_unit_ran.returncode)
+
+    def test_split3_archived_unit_job_follows_the_shard_matrix(self):
+        unit = self.job_block("test-unit-archive")
+        self.assertIn("shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}", unit)
+        self.assertIn(
+            '--partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"',
+            unit,
+        )
+        self.assertIn("--archive-file ci-archive/unit.tar.zst --workspace-remap .", unit)
 
     def test_main_data_specs_only_remains_supported(self):
         result = self.run_gate(

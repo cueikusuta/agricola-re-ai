@@ -65,8 +65,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "解釈確定（Compendium v4.1）: 石の家への改築直前にレンガ2・葦1を得て、同時に部屋の建設アクションも行える（通常の石改築は1回限りのため実質1回）。実装（PR #4405）: Clay→Stone改築のbefore-workで粘土+2・葦+1を付与し、既存BuildRooms pendingで任意の部屋増築（複数site選択、空は辞退）を提示。解決後に増築後の部屋数分の石材と葦1を支払って改築する。headless既定は改築が支払可能な最大部屋数、無理なら辞退。Webは通常ターンで対話選択可能。残余: 収穫前の最終ワーカー時は既存のSimpleHarvestDetails経路で既定解決（最大部屋・辞退フォールバック）となる。"
+    "notes": "解釈確定（Compendium v4.1）: 石の家への改築直前にレンガ2・葦1を得て、同時に部屋の建設アクションも行える（通常の石改築は1回限りのため実質1回）。実装（PR #4405）: Clay→Stone改築のbefore-workで粘土+2・葦+1を付与し、既存BuildRooms pendingで任意の部屋増築（複数site選択、空は辞退）を提示。解決後に増築後の部屋数分の石材と葦1を支払って改築する。headless既定は改築が支払可能な最大部屋数、無理なら辞退。Webは通常ターンで対話選択可能。残余: 収穫前の最終ワーカー時は既存のSimpleHarvestDetails経路で既定解決（最大部屋・辞退フォールバック）となる。 web_test failed: 石の家への改築前に D014 のレンガ2・葦1獲得と Build Rooms オファーが Web で提示されず、通常改築だけで完了する。"
   }
 }

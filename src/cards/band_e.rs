@@ -1897,7 +1897,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![],
+            effects: vec![
+                CardEffect::CardActionSpace {
+                    space: Space::ElderBaker,
+                    access: crate::card_action_space_ops::SpaceAccess::OwnerOnly,
+                    availability: crate::card_action_space_ops::SpaceAvailability::Always,
+                    non_owner_toll: None,
+                    effect: crate::card_action_space_ops::CardSpaceEffect::FixedResources(vec![(Good::Grain, 3)]),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::AllowMajorViaMinorScoped {
+                        scope: super::MajorViaMinorScope::Only(vec![
+                            crate::model::Improvement::StoneOven,
+                        ]),
+                        cost_override: None,
+                        cost_mode: Some(super::MajorCostOverrideMode::Override),
+                    },
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

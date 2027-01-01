@@ -762,13 +762,26 @@ pub fn end_game_bonus_for_definitions(
                 ScoreBonusRule::CattleOnFarmSpaceWithCattle => {
                     // C134 牛の王子 (Prince of the Ox): at scoring, 1 bonus
                     // point per farm space (including rooms) that has at least
-                    // 1 cattle in its stable. A "space with cattle" is a farm
-                    // cell where stable_animal == Some(Animal::Cattle).
-                    player
+                    // 1 cattle. Cattle live in fenced pastures (one pasture
+                    // counts once regardless of its size) or in a stable.
+                    let mut pastured_cells = std::collections::BTreeSet::new();
+                    let mut pastured = 0i32;
+                    for pasture in &player.pastures {
+                        if pasture.animal == Some(Animal::Cattle) && pasture.quantity > 0 {
+                            pastured += 1;
+                            pastured_cells.extend(pasture.cells.iter().copied());
+                        }
+                    }
+                    let stabled = player
                         .farm
                         .iter()
-                        .filter(|cell| cell.stable_animal == Some(Animal::Cattle))
-                        .count() as i32
+                        .enumerate()
+                        .filter(|(index, cell)| {
+                            cell.stable_animal == Some(Animal::Cattle)
+                                && !pastured_cells.contains(index)
+                        })
+                        .count() as i32;
+                    pastured + stabled
                 }
             },
             CardEffect::EndGameScoreFromCard {

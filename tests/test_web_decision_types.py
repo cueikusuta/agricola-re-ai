@@ -55,8 +55,9 @@ class WebDecisionTypesTest(unittest.TestCase):
         self.assertEqual(check.check(root), [])
 
     def test_allowlisted_type_is_ignored(self):
-        root = self.make_tree('json!({"type": "plow_fields"})', "")
-        self.assertEqual(check.check(root), [])
+        root = self.make_tree('json!({"type": "allowlisted_view"})', "")
+        with mock.patch.dict(check.UNHANDLED_ALLOWLIST, {"allowlisted_view": "test entry"}):
+            self.assertEqual(check.check(root), [])
 
     def test_dynamic_paid_plow_types_are_extracted(self):
         root = self.make_tree(
@@ -93,7 +94,7 @@ class WebDecisionTypesTest(unittest.TestCase):
             "",
             "",
             extra_files={
-                "src/card_events/worker.rs": 'let payload = json!({"type": "boar_spear_convert"});',
+                "src/card_events/worker.rs": 'let payload = json!({"type": "wolf_take_top"});',
             },
         )
         self.assertEqual(check.check_pending_payload_types(root), [])
@@ -280,7 +281,8 @@ class WebDecisionTypesTest(unittest.TestCase):
         with mock.patch.dict(check.PENDING_KIND_ALLOWLIST, check.PARTIAL_PENDING_KINDS):
             with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
                 self.assertEqual(check.main(["--root", str(root)]), 0)
-        self.assertIn("BuildStable: player 0, D016 only; unresolved: A015, D089", out.getvalue())
+        self.assertIn("BuildStable: player 0, C089 on-play offer + D016 pre-space;", out.getvalue())
+        self.assertIn("A015 and D089 post-work; human seat only", out.getvalue())
         self.assertIn("ChooseAnimalPlacement: player 0, C147 amount=1 only; unresolved: A167", out.getvalue())
         self.assertIn("gameplay reachability not verified", out.getvalue())
         (root / "src/web.rs").write_text("", encoding="utf-8")

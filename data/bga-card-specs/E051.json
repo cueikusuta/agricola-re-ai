@@ -119,7 +119,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Fishing puts 1 food from the general supply here. Before the occupation fee, copy that count to the owner’s food without removing markers. The current E051 print supplies the timing and non-consumption; predecessor G44435 wording (compiled at https://agricola.no/wp-content/uploads/2024/07/compendium.pdf#page=260) expressly places the credit before payment. Rust: tests/e051_whale_oil.rs."
   }

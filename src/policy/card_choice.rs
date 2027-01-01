@@ -1012,6 +1012,13 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // C025 Steam Machine: fires only when the
+                                // owner's last worker lands on an accumulation
+                                // space, so it is worth less than the
+                                // unconditional sibling bake grants above.
+                                CardEffect::AfterLastAccumulationSpaceBakeBread => {
+                                    horizon * 5
+                                }
                                 // B025 パン焼き棒: an extra Bake Bread action
                                 // after each occupation play; valued like the
                                 // sibling granted bake actions.
@@ -1158,6 +1165,7 @@ fn card_priority(
                                 // E097: the follow-up occupation/minor plays are player
                                 // choices whose value depends on hand and supply; neutral.
                                 CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayChoiceAndBonusGain { .. }
                                 | CardEffect::OnPlayImmediateAction { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. }
                                 | CardEffect::OnPlayBeneficiaryPlay => 0,
@@ -1896,6 +1904,16 @@ fn card_priority(
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
+                                // C146 工房の助手: the placed pairs bank two
+                                // building resources each for later retrieval
+                                // (one pair per other player's renovation), so
+                                // value the bank modestly at placement time.
+                                CardEffect::OnPlayPlaceResourcePairsOnImprovements => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {
+                                    horizon * 4
+                                }
                             };
     }
     Some(value)
@@ -1933,17 +1951,18 @@ fn preferred_card(
     fee: u32,
     after_family_growth: bool,
     shared_card_set: Option<&crate::cards::CardSet>,
-) -> Option<(String, i64)> {
+) -> Option<(String, i64, Detail)> {
     if obs.hand.is_empty() {
         return None;
     }
-    let payer = crate::engine::placement_payer(
-        &obs.card_definitions,
-        obs.public.players.get(obs.player_id)?,
-        &obs.public,
-        Some(space),
-    );
-    let player = payer.as_ref();
+    let owner = obs.public.players.get(obs.player_id)?;
+    let candidates =
+        crate::engine::candidate_placement_payers(&obs.card_definitions, owner, &obs.public, space);
+    // card_play_detail resolves the canonical placement payer and the play
+    // context on its own; resolve them once here and reuse them for every hand
+    // card instead of rebuilding them per card.
+    let canonical_payer =
+        crate::engine::placement_payer(&obs.card_definitions, owner, &obs.public, Some(space));
     let play_context =
         crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let owned_set;
@@ -1963,27 +1982,32 @@ fn preferred_card(
         .iter()
         .filter_map(|id| {
             let card = set.definition(id)?;
-            let mut grown;
-            // The engine resolves a family growth BEFORE paying and playing
-            // the follow-up minor (the family-growth work flow calls grow()
-            // and only then pay_for_card_play), so every playability check at
-            // these spaces must use the post-growth state. The family-scaled
-            // cost projection (B036) needs the +1 family member, and a
-            // room-vs-family prerequisite (D021 男児希望's HasEmptyRoom)
-            // would otherwise pass here with the pre-growth family and fail
-            // in the engine after the growth fills the last room.
-            let player = if after_family_growth {
-                grown = player.clone();
-                grown.family = grown.family.checked_add(1)?;
-                &grown
-            } else {
-                player
-            };
-            if card.kind != kind
-                || !crate::cards::can_play_in_context(set, card, player, play_context, fee)
-            {
-                return None;
-            }
+            let player: std::borrow::Cow<'_, Player> = candidates.iter().find_map(|payer| {
+                let mut grown;
+                // The engine resolves a family growth BEFORE paying and playing
+                // the follow-up minor (the family-growth work flow calls grow()
+                // and only then pay_for_card_play), so every playability check at
+                // these spaces must use the post-growth state. The family-scaled
+                // cost projection (B036) needs the +1 family member, and a
+                // room-vs-family prerequisite (D021 男児希望's HasEmptyRoom)
+                // would otherwise pass here with the pre-growth family and fail
+                // in the engine after the growth fills the last room.
+                let player = if after_family_growth {
+                    grown = payer.as_ref().clone();
+                    grown.family = grown.family.checked_add(1)?;
+                    &grown
+                } else {
+                    payer.as_ref()
+                };
+                if card.kind == kind
+                    && crate::cards::can_play_in_context(set, card, player, play_context, fee)
+                {
+                    Some(std::borrow::Cow::Owned(player.clone()))
+                } else {
+                    None
+                }
+            })?;
+            let player = player.as_ref();
             // A010 板張りの小屋: cards printed 大きい進歩-only are legal only
             // through the Major Improvement action channel. The boardless
             // `can_play_in_context` defers that check to the play dispatcher
@@ -2010,17 +2034,21 @@ fn preferred_card(
             // make the whole detail policy decline for the chosen space
             // ("detail policy declined") even though another playable card
             // in hand has a producible detail. Require the detail too.
-            card_play_detail(
+            let detail = card_play_detail_with(
                 obs,
-                space,
                 id.clone(),
                 kind == crate::cards::CardKind::Occupation,
                 fee,
+                canonical_payer.as_ref(),
+                play_context,
             )?;
-            Some((id, card_priority(set, card, player, fee, play_context)?))
+            Some((
+                id.clone(),
+                card_priority(set, card, player, fee, play_context)?,
+                detail,
+            ))
         })
-        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
-        .map(|(id, priority)| (id.clone(), priority))
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
 }
 
 /// Deterministic major-improvement buy on MeetingPlace via played
@@ -2088,7 +2116,7 @@ impl CardChoiceDetails {
                 } else {
                     1
                 };
-                let (card_id, _) = preferred_card(
+                let (_, _, detail) = preferred_card(
                     obs,
                     space,
                     CardKind::Occupation,
@@ -2100,9 +2128,7 @@ impl CardChoiceDetails {
                 // generated (e.g. round-space targets with no valid round)
                 // must not decline the whole space: fall through to the
                 // simple generator, which tries the first playable card.
-                if let Some(detail) = card_play_detail(obs, space, card_id, true, fee) {
-                    return Some(Action { space, detail });
-                }
+                return Some(Action { space, detail });
             }
             Space::MeetingPlace => {
                 // D026 / E024 passive: a played AllowMajorViaMinor card lets the
@@ -2111,7 +2137,7 @@ impl CardChoiceDetails {
                 if let Some(action) = major_via_minor_buy(obs, &obs.public.players[obs.player_id]) {
                     return Some(action);
                 }
-                if let Some((card_id, priority)) = preferred_card(
+                if let Some((_, priority, detail)) = preferred_card(
                     obs,
                     space,
                     CardKind::MinorImprovement,
@@ -2123,14 +2149,12 @@ impl CardChoiceDetails {
                         // As in the Lessons arm above, an ungeneratable
                         // automatic detail falls through to the simple
                         // generator instead of declining the space.
-                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
-                            return Some(Action { space, detail });
-                        }
+                        return Some(Action { space, detail });
                     }
                 }
             }
             Space::MajorImprovement => {
-                if let Some((card_id, priority)) = preferred_card(
+                if let Some((_, priority, detail)) = preferred_card(
                     obs,
                     space,
                     CardKind::MinorImprovement,
@@ -2139,14 +2163,12 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
-                            return Some(Action { space, detail });
-                        }
+                        return Some(Action { space, detail });
                     }
                 }
             }
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
-                if let Some((card_id, priority)) = preferred_card(
+                if let Some((card_id, priority, detail)) = preferred_card(
                     obs,
                     space,
                     CardKind::MinorImprovement,
@@ -2155,17 +2177,17 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
-                            Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
-                            Some(Detail::PlayMinorChoice { card_id, option })
+                        let detail = match detail {
+                            chosen @ Detail::PlayMinorWithPlow { .. } => chosen,
+                            Detail::PlayMinorChoice { card_id, option }
                                 if matches!(
                                     card_id.as_str(),
-                                    "A064" | "B044" | "B046" | "C044"
+                                    "A064" | "B044" | "B046" | "C044" | "C040" | "C065"
                                 ) =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }
                             }
-                            Some(Detail::PlayMinor { .. }) => Detail::GrowWithMinor { card_id },
+                            Detail::PlayMinor { .. } => Detail::GrowWithMinor { card_id },
                             _ => Detail::None,
                         };
                         return Some(Action { space, detail });

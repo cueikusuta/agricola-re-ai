@@ -13,7 +13,6 @@ const {
 // decision or decline choice is ever shown in the browser.
 test("B091: Day Laborer offers the optional extra field choice in the browser", {
   timeout: 180000,
-  todo: "the optional B091 plow is auto-applied (decision is null, field count 0 -> 1)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B091", {food: 20});
   const ctx = await start(t, {
@@ -45,7 +44,7 @@ test("B091: Day Laborer offers the optional extra field choice in the browser", 
     const accept = page.locator("#actions").getByRole("button", {name: `マス${site}に畑`, exact: true});
     assert.equal(await accept.isVisible(), true, "a field site button is offered");
     const resolved = await ctx.uiPost("/api/decision", () => accept.click());
-    const fieldsAfter = resolved.public.players[0].farm
+    const fieldsAfter = resolved.view.public.players[0].farm
       .filter(c => c.tile && typeof c.tile === "object" && c.tile.Field).length;
     assert.equal(fieldsAfter, fieldsBefore + 1, "the extra field is plowed");
   }

@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -319,6 +320,14 @@ ENGINE_WIRED_EFFECTS = {
         "wood_sow_cells (src/engine.rs), and the field phase grants 1 "
         "vegetable only when the last wood is harvested from this card "
         "(src/harvest.rs; src/cards/per_card/e068.rs)"
+    ),
+    "E080": (
+        "play_from_hand_in_round registers the stone-only card field "
+        "(src/card_zones.rs); stone sowing reaches it through "
+        "stone_sow_cells and the Plant stone slot encoding "
+        "(src/engine.rs; src/engine/types.rs), and the field phase "
+        "yields 1 stone per occupied slot "
+        "(src/card_field.rs; src/cards/per_card/e080.rs)"
     ),
     "E112": (
         "the owner's per-field grain retention choices ride "
@@ -1268,12 +1277,41 @@ def basic_preset_builders(index: SourceIndex) -> dict[str, set[str]]:
     return result
 
 
+def _sources_digest(sources: dict[str, str]) -> str:
+    digest = hashlib.sha256()
+    for name in sorted(sources):
+        digest.update(name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(sources[name].encode("utf-8"))
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+_INDEX_CACHE: dict[str, tuple[list[dict], dict]] = {}
+
+
 def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     """Definitions plus the function that encloses each one and its reachability.
 
     Preserve the normal two-player A/B preset as a separate path. It is
     neither a root for the default registry nor a source of review status.
+
+    The analysis is a pure function of the source texts, and the test suites
+    re-analyze an unchanged repository several times per process, so results
+    are memoized by source content. Callers must treat the returned structures
+    as read-only.
     """
+    key = _sources_digest(sources)
+    cached = _INDEX_CACHE.get(key)
+    if cached is None:
+        cached = _index_cards(sources)
+        if len(_INDEX_CACHE) >= 8:
+            _INDEX_CACHE.clear()
+        _INDEX_CACHE[key] = cached
+    return cached
+
+
+def _index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     index = SourceIndex(sources)
     definitions = index.definitions()
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))

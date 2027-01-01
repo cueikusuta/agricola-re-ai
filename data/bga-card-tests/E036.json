@@ -29,6 +29,20 @@
       "expected": {
         "state_valid": false
       }
+    },
+    {
+      "id": "E036-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "pastures": 0,
+        "wood": 1
+      },
+      "action": {
+        "play": "E036"
+      },
+      "expected": {
+        "play_rejected": true
+      }
     }
   ]
 }

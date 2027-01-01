@@ -671,8 +671,12 @@ pub(super) fn handle_on_play_build_stable(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     for _ in 0..amount {
-        // Optional paid builds (C089: 1 wood) resolve as a no-op when the
-        // owner cannot pay; the play itself still succeeds.
+        // Free on-play builds (A001/C002/E001) land here deterministically;
+        // the optional paid build (C089: 1 wood) is the owner's own choice and
+        // is offered by the post-work `AfterCardPlay` scan instead
+        // (`on_play_real_actions::paid_on_play_stable_offer`). Anything that
+        // still reaches this handler without the wood resolves as a no-op and
+        // the play itself still succeeds.
         if p.supply.get(crate::model::Good::Wood) < wood_cost {
             break;
         }
@@ -935,13 +939,25 @@ fn resolve_moonshine_occupation(
     } else {
         // Pass the drawn occupation to the left neighbour's hand.
         // In a 1-player game, there is no left neighbour; the card stays in hand.
-        if num_players >= 2 {
-            let left = (actor + 1) % num_players;
-            // Canonical zone move: hand -> left neighbour's hand (Issue #266).
-            // Fail-closed: a card that vanished from the hand errors instead of
-            // being silently dropped.
-            crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, chosen)
-                .map_err(|e| e.to_string())?;
+        // The recipient seat comes from the canonical
+        // `post_play_destination::left_neighbor_seat` (the same helper the
+        // post-play destination uses); a seat with no neighbour in a
+        // 2+-player game is an invariant violation, so it fails closed
+        // instead of wrapping onto an unrelated seat.
+        match crate::post_play_destination::left_neighbor_seat(actor, num_players) {
+            Some(left) => {
+                // Canonical zone move: hand -> left neighbour's hand (Issue #266).
+                // Fail-closed: a card that vanished from the hand errors instead of
+                // being silently dropped.
+                crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, chosen)
+                    .map_err(|e| e.to_string())?;
+            }
+            None if num_players < 2 => {}
+            None => {
+                return Err(format!(
+                    "B003 pass-left: actor seat {actor} has no left neighbour in {num_players} seats"
+                ));
+            }
         }
     }
     Ok(EffectResult::Resolved)

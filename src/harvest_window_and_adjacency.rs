@@ -680,10 +680,14 @@ impl BoardLayout {
 }
 
 /// Returns `true` for main-board animal accumulation spaces.
+///
+/// Only the three accumulation markets count: `Space::AnimalMarket` is the
+/// additional-space purchase action (pay 1 food, take 1 chosen animal), not
+/// an accumulation space, so D165 must not trigger when it is used.
 pub fn is_animal_accumulation_space(space: Space) -> bool {
     matches!(
         space,
-        Space::SheepMarket | Space::PigMarket | Space::CattleMarket | Space::AnimalMarket
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
     )
 }
 
@@ -852,6 +856,12 @@ mod tests {
             Space::ClayPit,
             AdjacencyAxis::Orthogonal
         ));
+        // AnimalMarket is a purchase action, not an accumulation space: it
+        // must never trigger D165 even when a vertical neighbour is occupied.
+        assert!(!is_animal_accumulation_space(Space::AnimalMarket));
+        assert!(is_animal_accumulation_space(Space::SheepMarket));
+        assert!(is_animal_accumulation_space(Space::PigMarket));
+        assert!(is_animal_accumulation_space(Space::CattleMarket));
     }
 
     #[test]

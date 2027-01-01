@@ -26,20 +26,10 @@ pub(super) fn handle_harvest_start_gain_if_fields(
     _trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
-    let field_count = p
-        .farm
-        .iter()
-        .filter(|cell| {
-            matches!(
-                cell.tile,
-                Tile::Field {
-                    crop: Some(c),
-                    remaining: 1..,
-                } if c == *crop
-            )
-        })
-        .count() as u8;
-    if field_count >= threshold {
+    // D061 explicitly includes virtual fields planted with the crop. Use
+    // the existing declared-field count (not the number of sowing slots).
+    let field_count = crate::cards::declared_crop_fields_growing(p, *crop);
+    if field_count >= u32::from(threshold) {
         let next = p
             .supply
             .get(*good)

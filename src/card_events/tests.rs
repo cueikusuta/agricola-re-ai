@@ -7439,7 +7439,7 @@ fn c066_grain_five_capped() {
 }
 
 #[test]
-fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
+fn d064_round_end_scan_does_not_auto_bake() {
     let (set, mut players, mut cards) = setup_game();
     let mut set = set;
     set.definitions.push(
@@ -7448,19 +7448,14 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
             .expect("D064 is available in two-player games")
             .clone(),
     );
-    let cases = [
-        (1, None, 3, 3, 0, 0),
-        (1, Some(Improvement::ClayOven), 0, 0, 0, 0),
-        (1, Some(Improvement::ClayOven), 3, 2, 5, 1),
-        (1, Some(Improvement::StoneOven), 3, 1, 8, 1),
-        (1, Some(Improvement::Hearth4), 3, 0, 9, 1),
-        (4, Some(Improvement::ClayOven), 3, 3, 0, 0),
-    ];
-    for (round, oven, grain, grain_left, food_gained, uses) in cases {
+    // D064 is optional: the owner's Bake Bread choice is offered by the
+    // resumable round-end queue, so the non-pausing scan leaves the supplies
+    // untouched for both a non-harvest and a harvest round.
+    for round in [1u8, 4u8] {
         let mut player = Player::new(0, 0);
         player.played_cards.push("D064".into());
-        player.improvements.extend(oven);
-        player.supply.grain = grain;
+        player.improvements.push(Improvement::ClayOven);
+        player.supply.grain = 3;
         let initial_food = player.supply.food;
         players[0] = player;
 
@@ -7476,8 +7471,6 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
                 &mut BTreeMap::new(),
                 round,
                 &BTreeSet::new(),
-                // D064's bake effect reads no board condition; the empty
-                // ledger is only the required shape here.
                 &mut BTreeMap::new(),
                 &mut budget,
                 &mut card_uses,
@@ -7488,9 +7481,9 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
             .unwrap(),
             Transition::Completed
         );
-        assert_eq!(players[0].supply.grain, grain_left);
-        assert_eq!(players[0].supply.food, initial_food + food_gained);
-        assert_eq!(card_uses.values().sum::<u32>(), uses);
+        assert_eq!(players[0].supply.grain, 3);
+        assert_eq!(players[0].supply.food, initial_food);
+        assert_eq!(card_uses.values().sum::<u32>(), 0);
     }
 }
 

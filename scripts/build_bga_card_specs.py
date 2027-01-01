@@ -2257,7 +2257,7 @@ CARDS = {
     "D005": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("clay", per(count("sown_field"), 1))])],
-        "notes": "Requires at least 1 cultivated field; gain 1 clay per cultivated field. The printed card passes left; the existing implementation's separate destination gap is unchanged.",
+        "notes": "Requires at least 1 cultivated field; gain 1 clay per cultivated field. The current card definition uses pass_left, retaining the printed destination. Dedicated tests/e2e/d005-field-clay.test.cjs exercises real normally dealt D005, three legal plowed fields, two actual planted fields, atomic prerequisite rejection before sowing, the rendered minor-play UI, exact clay/food settlement and left transfer with canonical browser save/replay.",
         "implementation_status": "tested",
         "tests": [
             case("D005-normal", {"sown_fields": 2}, {"play": "D005"}, {"clay_delta": 2}),
@@ -2919,7 +2919,7 @@ CARDS = {
             effect("passive", [special("free_outer_edge_fences")],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Fences on the outer edge of the farmyard cost no wood.",
+        "notes": "Fences on the outer edge of the farmyard cost no wood. Requires all animal types (sheep, boar and cattle) on play.",
         "tests": [
             case("E016-normal", {"outer_edge_fences": 2, "wood": 0},
                  {"play": "E016", "build_fences": 2},
@@ -2927,6 +2927,8 @@ CARDS = {
             case("E016-inner", {"inner_fences": 2, "wood": 2},
                  {"build_fences": 2},
                  {"wood_delta": -2, "fences_built": 2}),
+            case("E016-not-triggered", {"animal_types": 2},
+                 {"play": "E016"}, {"play_rejected": True}),
         ],
     },
     "E022": {
@@ -3159,12 +3161,14 @@ CARDS = {
             effect("passive", [special("require_empty_pasture", count=1)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "At least one pasture must stay empty until the end of the game.",
+        "notes": "At least one pasture must stay empty until the end of the game. Requires one pasture on play.",
         "tests": [
             case("E036-normal", {"pastures": 2, "empty_pastures": 1}, {"play": "E036"},
                  {"state_valid": True}),
             case("E036-violation", {"pastures": 2, "empty_pastures": 0}, {"play": "E036"},
                  {"state_valid": False}),
+            case("E036-not-triggered", {"pastures": 0, "wood": 1}, {"play": "E036"},
+                 {"play_rejected": True}),
         ],
     },
     "E037": {

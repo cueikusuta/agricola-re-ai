@@ -948,8 +948,9 @@ pub struct Player {
     pub unfenced_stable_bonus: u32,
     /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
     /// up to 3 animals of one type. Latched by
-    /// `PassiveRule::OneUnfencedStableCapacity3`; the chosen stable is
-    /// derived live from board state (see
+    /// `PassiveRule::OneUnfencedStableCapacity3`; the owner chooses that
+    /// stable by placing the extra animal there and the choice is derived
+    /// live from board state (see `Player::c089_enhanced_stable_cell` and
     /// `Player::c089_chosen_stable_cell`). Zero/false is skipped in
     /// serialization so existing saves and the LOG_VERSION=5 state hash
     /// stay byte-identical; deliberately absent from
@@ -3346,6 +3347,20 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        // C143 uses the recorded entry round to gate its recurring purchase.
+        // This historical ledger is not part of the v5 player hash, so the
+        // live canonical save must agree with the replayed C143 entry round.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, replay)| {
+                saved.played_card_rounds.get("C143") != replay.played_card_rounds.get("C143")
+            })
+        {
+            return Err("saved C143 play round differs from logged action replay".into());
+        }
         let e097_offer = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(&p.kind, crate::pending::PendingKind::Custom { source_card, .. }
@@ -4208,6 +4223,7 @@ impl Game {
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
                 self.public.round,
+                self.public.start_player,
                 &self.public.used,
                 &mut self.public.accumulations,
                 &mut self.public.space_extra_goods,
@@ -4249,6 +4265,11 @@ impl Game {
         if let Some(pending) = self.pending.clone() {
             return Ok(Transition::Paused(Box::new(pending)));
         }
+        // C103 青果商: the six printed exchanges are a real owner choice.
+        self.offer_work_phase_start_choose_exchange()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
         if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
@@ -4276,9 +4297,10 @@ impl Game {
     ) -> Result<Transition, String> {
         use crate::cards::per_card_generated::c016;
         use crate::engine::Detail;
-        if pending.context.get("type").and_then(|value| value.as_str())
-            == Some("a076_work_phase_start_exchange")
-        {
+        if matches!(
+            pending.context.get("type").and_then(|value| value.as_str()),
+            Some("a076_work_phase_start_exchange" | "c103_round_start_exchange")
+        ) {
             if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
                 return Ok(Transition::Paused(pending));
             }
@@ -4591,7 +4613,10 @@ impl Game {
             }
             let player = &p.players[*player_idx];
             for (card_id, resource_map) in card_map {
-                let base_card_id = card_id.strip_suffix("_empty_fired").unwrap_or(card_id);
+                let base_card_id = card_id
+                    .strip_suffix("_empty_fired")
+                    .or_else(|| card_id.strip_suffix("_boar_on_card"))
+                    .unwrap_or(card_id);
                 if !player.played_cards.iter().any(|c| c == base_card_id) {
                     return Err(format!(
                         "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"

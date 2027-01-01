@@ -6,12 +6,10 @@ const {
   driveUntil, playMinor, playOccupation, safe, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
-// Known gap: B065 prints only alternative costs (2 wood / 2 clay / 2 stone).
-// The Web minor-improvement form has no payment selector for B065, so the
-// choice of paid material is never offered and the play is rejected.
+// B065 prints only alternative costs (2 wood / 2 clay / 2 stone); the Web
+// minor-improvement form offers the payment selector and plays the chosen one.
 test("B065: Grain Depot offers the 2 wood / 2 clay / 2 stone alternative cost in the browser", {
   timeout: 180000,
-  todo: "B065 has no Web payment option in the minor-improvement form (explicitMinorPayments omits B065)",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_B065", {wood: 4, clay: 4, stone: 4, food: 10});
   const ctx = await start(t, {

@@ -153,11 +153,15 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
         Space::PioneeringSpirit => 30,
-        Space::Chapel | Space::ForestInn | Space::Archway | Space::AlchemistsLab => 24,
+        Space::Chapel
+        | Space::ForestInn
+        | Space::Archway
+        | Space::AlchemistsLab
+        | Space::ElderBaker => 24,
         // C162 森林所有者: the owner collects 4 wood, a visitor 3 wood plus
         // 1 wood for the owner, so it ranks with the other card-hosted
         // wood sites.
-        Space::Collector | Space::ForestOwner => 26,
+        Space::Collector | Space::ForestOwner | Space::TreeInspector => 26,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -249,6 +253,11 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             .take(p.supply.wood as usize)
             .filter_map(Plant::wood),
     );
+    result.extend(
+        crate::engine::stone_sow_cells(p)
+            .take(p.supply.stone as usize)
+            .filter_map(Plant::stone),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
@@ -271,6 +280,12 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
             }
         }
     }
+    // C089 厩の親方: exactly one unfenced stable may exceed the base
+    // capacity, so the plan may spend the raise on a single cell. `boosted`
+    // is the cell that already uses it (committed state) or the first cell
+    // this plan puts extra animals into; every other cell keeps the base
+    // capacity, which keeps the generated plan legal.
+    let mut boosted = p.c089_enhanced_stable_cell();
     for (cell_index, cell) in p.farm.iter().enumerate() {
         if remaining == 0 {
             break;
@@ -280,10 +295,15 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
                 plan.to_stables.push(cell_index);
                 remaining -= 1
             } else if p.c089_stable_master && cell.stable_animal == Some(animal) {
-                let free = p
-                    .unfenced_stable_cell_capacity(cell_index)
-                    .saturating_sub(1 + cell.stable_extra);
+                let capacity = match boosted {
+                    Some(used) if used != cell_index => p.unfenced_stable_capacity(),
+                    _ => p.unfenced_stable_cell_capacity(cell_index),
+                };
+                let free = capacity.saturating_sub(1 + cell.stable_extra);
                 let take = free.min(remaining);
+                if take > 0 {
+                    boosted = Some(cell_index);
+                }
                 for _ in 0..take {
                     plan.to_stables.push(cell_index);
                 }
@@ -364,19 +384,36 @@ pub(super) fn card_play_detail(
     occupation: bool,
     fee: u32,
 ) -> Option<Detail> {
-    use crate::cards::{CardEffect, RoundSpaceTargets};
-    use crate::model::RoundSpacePayload;
-    let card = obs
-        .card_definitions
-        .iter()
-        .find(|card| card.id == card_id)?;
     let payer = crate::engine::placement_payer(
         &obs.card_definitions,
         &obs.public.players[obs.player_id],
         &obs.public,
         Some(space),
     );
-    let player = payer.as_ref();
+    let context =
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
+    card_play_detail_with(obs, card_id, occupation, fee, payer.as_ref(), context)
+}
+
+/// Same as card_play_detail with the already-resolved canonical placement
+/// payer and CardPlayContext supplied by the caller. The result is identical
+/// to the recomputing form; card-space candidate scoring reuses one
+/// payer/context across the whole hand instead of rebuilding them for every
+/// card.
+pub(super) fn card_play_detail_with(
+    obs: &Observation,
+    card_id: String,
+    occupation: bool,
+    fee: u32,
+    player: &Player,
+    context: crate::cards::CardPlayContext<'_>,
+) -> Option<Detail> {
+    use crate::cards::{CardEffect, RoundSpaceTargets};
+    use crate::model::RoundSpacePayload;
+    let card = obs
+        .card_definitions
+        .iter()
+        .find(|card| card.id == card_id)?;
     if !occupation {
         if let Some(first_payload) = card.effects.iter().find_map(|effect| match effect {
             CardEffect::OnPlayPlaceAlternatingPayloads { first, .. } => Some(*first),
@@ -393,7 +430,7 @@ pub(super) fn card_play_detail(
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
+        context,
         None,
     )
     .ok()?;
@@ -412,6 +449,7 @@ pub(super) fn card_play_detail(
         for effect in &card.effects {
             let option = match effect {
                 CardEffect::OnPlayChoiceGain { options } => choice_index(&projected, options),
+                CardEffect::OnPlayChoiceAndBonusGain { .. } => 0,
                 CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => projected
                     .farm
                     .iter()
@@ -646,22 +684,54 @@ impl SimpleDetails {
             });
         }
         let player = &obs.public.players[obs.player_id];
-        let payer = if space == Space::Fencing {
-            crate::engine::checked_placement_payer(
+        let payers = if space == Space::Fencing
+            && crate::engine::pre_worker_most_recent_round_choice(
+                &obs.card_definitions,
+                player,
+                &obs.public,
+                space,
+            )
+            .is_none()
+        {
+            vec![crate::engine::checked_placement_payer(
                 &obs.card_definitions,
                 player,
                 &obs.public,
                 Some(space),
-            )?
+            )?]
         } else {
-            crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
+            crate::engine::candidate_placement_payers(
+                &obs.card_definitions,
+                player,
+                &obs.public,
+                space,
+            )
         };
-        let p = payer.as_ref();
-        let play_context = crate::cards::CardPlayContext::for_seat(
-            &obs.card_definitions,
-            &obs.public,
-            obs.player_id,
-        );
+        for payer in payers {
+            if let Some(action) =
+                Self::produce_with_payer(obs, space, payer.as_ref(), shared_card_set)
+            {
+                return Some(action);
+            }
+        }
+        None
+    }
+}
+
+impl SimpleDetails {
+    fn produce_with_payer(
+        obs: &Observation,
+        space: Space,
+        p: &Player,
+        shared_card_set: Option<&crate::cards::CardSet>,
+    ) -> Option<Action> {
+        let play_context = || {
+            crate::cards::CardPlayContext::for_seat(
+                &obs.card_definitions,
+                &obs.public,
+                obs.player_id,
+            )
+        };
         let mut owned_card_set: Option<crate::cards::CardSet> = None;
         fn resolve_card_set<'a>(
             shared_card_set: Option<&'a crate::cards::CardSet>,
@@ -710,7 +780,7 @@ impl SimpleDetails {
                                     card_set,
                                     card,
                                     p,
-                                    play_context,
+                                    play_context(),
                                     fee,
                                 )
                         })
@@ -741,7 +811,9 @@ impl SimpleDetails {
             | Space::Archway
             | Space::AlchemistsLab
             | Space::Collector
-            | Space::ForestOwner => Detail::None,
+            | Space::ForestOwner
+            | Space::TreeInspector
+            | Space::ElderBaker => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
                 match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
@@ -1025,7 +1097,7 @@ impl SimpleDetails {
                                         card_set,
                                         card,
                                         p,
-                                        play_context,
+                                        play_context(),
                                         0,
                                     )
                             })

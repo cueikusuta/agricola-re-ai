@@ -104,7 +104,7 @@
     "checked_by": "Lane-C C1-2 primary-source cross-check (Appendix p.4, Compendium v4.1, BGA #73640)",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Rule semantics fully resolved: Compendium v4.1, Official Appendix p.4 and BGA #73640 agree that Equipper lets you play 1 minor improvement from hand (normal cost/prereqs) immediately after using a wood accumulation space (Forest/Copse/Grove), and does NOT grant a 'Minor Improvement' action. Implemented in src/cards/per_card/b131.rs with CardEffect::GrantActionAfterSpace (GrantedActionKind::PlayMinorImprovement) and executed through job engine::execute_granted_action with is_improvement_action=false; covered by B131-forest, B131-declined, B131-other-space and B131-not-minor-improvement-action tests. The non-action contract is documented in docs/bga-card-effect-vocabulary.md as counts_as_minor_improvement_action=false."
   }

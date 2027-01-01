@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -44,7 +44,7 @@ test("A036: playing it through the Web applies the capped food-for-points exchan
   timeout: 120000,
   todo: "A036 は交換の得点を card_points に加算し、検証が印刷点0との不一致（actor card_points inconsistent with played_cards delta）で /api/play を 400 拒否する",
 }, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
   });
   t.after(() => browser.close());
