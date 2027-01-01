@@ -240,6 +240,8 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
   assert.equal(followPreview.ok, true, followPreview.text);
   assert.equal(followPreview.view.legal, true, "follow-up preview matches the legal commit");
 
+  const beforeFollowSave = (await ui.api("/api/save", {})).save_text;
+  const beforeFollowEvents = JSON.parse(beforeFollowSave).game.log.events;
   const [response] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === "/api/play" && r.request().method() === "POST"),
     (async () => {
@@ -250,10 +252,34 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
   const text = await response.text();
   assert.equal(response.ok(), true, text);
   const after = JSON.parse(text);
-  assert.equal(after.public.space_occupants?.[occupiedLegal],
-    (declined.public.space_occupants?.[occupiedLegal] ?? 0) + 1,
-    "the follow-up person stands on the occupied space");
-  assert.equal(after.public.workers_placed[0], declined.public.workers_placed[0] + 1);
+  const followPayload = response.request().postDataJSON();
+  assert.equal(followPayload.space, occupiedLegal, "the real editor submitted the selected occupied action");
+  assert.equal(followPayload.detail, "None");
+  const committedFollow = JSON.parse((await ui.api("/api/save", {})).save_text).game.log.events;
+  assert.deepEqual(committedFollow.slice(0, beforeFollowEvents.length), beforeFollowEvents,
+    "the accepted follow-up preserves the canonical prefix");
+  const works = committedFollow.slice(beforeFollowEvents.length).filter(event => event.kind === "work");
+  assert.ok(works.length >= 1, "the follow-up is recorded as real work");
+  assert.equal(works[0].player, 0);
+  assert.equal(works[0].payload.Work.action.space, occupiedLegal);
+  const projected = after.harvest?.preview ?? after.public;
+  if (projected.round === declined.public.round) {
+    assert.equal(projected.space_occupants?.[occupiedLegal],
+      (declined.public.space_occupants?.[occupiedLegal] ?? 0) + 1,
+      "the follow-up person stands on the occupied space");
+    assert.equal(projected.workers_placed[0], declined.public.workers_placed[0] + 1);
+  } else {
+    // The CPU may finish its last turn after the owner's final follow-up.
+    // Returning home then clears the board/worker counters. Prove the exact
+    // final work from the canonical log rather than requiring stale occupants.
+    assert.equal(after.public.round, declined.public.round + 1);
+    const remaining = declined.public.work_quota.reduce((a, b) => a+b, 0)
+      - declined.public.workers_placed.reduce((a, b) => a+b, 0);
+    assert.equal(declined.public.work_quota[0] - declined.public.workers_placed[0], 1);
+    assert.ok(works.length >= remaining, "all original placements completed before return home");
+    assert.equal(works.slice(0, remaining).filter(event => event.player === 0).length, 1,
+      "the owner placed exactly one final follow-up");
+  }
   assert.ok(!after.public.a094_followup_stage || after.public.a094_followup_stage[0] !== 2,
     "the A094 follow-up stage is cleared");
 
