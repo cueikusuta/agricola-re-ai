@@ -1825,6 +1825,7 @@ impl Game {
     /// `Transition::Paused`. The chain position comes from the pause context;
     /// a missing position is a hard error rather than a silent restart from
     /// the chain head (which would re-apply effects).
+    #[allow(clippy::too_many_arguments)]
     fn commit_second_pause(
         &mut self,
         mut next: Game,

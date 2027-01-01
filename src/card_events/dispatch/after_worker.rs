@@ -147,13 +147,7 @@ const TAIL_A156: u8 = 6;
 const TAIL_A158: u8 = 7;
 const TAIL_A154: u8 = 8;
 
-/// Stamp one optional-tail offer for the pause/resume contract: the actor's
-/// own After/Interrupt phases already ran, so the resume position sits past
-/// every actor card (the sentinel `card_index`), and `optional_tail_next`
-/// records the first scan to try after this offer resolves (accepted or
-/// declined). Also repairs offers built without a chain position (C152,
-/// Cord Maker), whose `(0, 0)` default would re-run the actor's Interrupt
-/// phase on resume.
+/// Snapshot the `(seat, card_id)` pairs currently in every played area.
 fn capture_optional_tail_eligibility(
     players: &[Player],
 ) -> crate::pending::OptionalTailEligibility {
@@ -164,6 +158,13 @@ fn capture_optional_tail_eligibility(
         .collect()
 }
 
+/// Stamp one optional-tail offer for the pause/resume contract: the actor's
+/// own After/Interrupt phases already ran, so the resume position sits past
+/// every actor card (the sentinel `card_index`), and `optional_tail_next`
+/// records the first scan to try after this offer resolves (accepted or
+/// declined). Also repairs offers built without a chain position (C152,
+/// Cord Maker), whose `(0, 0)` default would re-run the actor's Interrupt
+/// phase on resume.
 fn stamp_optional_tail(
     decision: &mut PendingDecision,
     actor_played_len: usize,
