@@ -1007,6 +1007,16 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 - 閾値は 2026-12-24 に split3 が 3 ランナー構成だった時点で決めた 9 のままで、その後 unit 2 シャード化（4 ランナー）と build-once（5 ランナー）で構成が変わっていた。今回の引き上げは構成の変化と再計測を反映したもの。
 - 残るレバー: integration の 2 シャード化をやめれば（unit 分割のみ）test ランナー時間は split 比 +0.6 分に抑えられるが critical path の改善は無くなる（split の最長は integration 256s、unit 2 分割側は最長 188s）。split3 自体の削減を進めるなら、リポジトリ変数 `CI_ALLOW_SPLIT3_BUILD=false` で無効化できる（その場合の見込み削減は約 550〜600 ランナー分/日、6 時間あたりの実測から試算）。
 
+## 失敗 run 早期終了（#4688）と -Z threads（#4695）のマージ後実測（2027-01-01）
+
+マージ直後の窓 2027-01-01T04:07:28Z（#4688）〜07:07Z（約 3.0 時間）を Actions jobs API で集計した。新規 run は追加していない。
+
+- #4688（matrix fail-fast / Full Game 停止）の動作: Rust CI 失敗 7 run・E2E 失敗 6 run のうち兄弟 shard をキャンセルしたのは E2E 2 run（[53087480958](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53087480958) / [53088245394](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53088245394)）と unit 1 run（[53097718067](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53097718067)）。キャンセルは失敗確定から 5〜17 秒後に発生し、仕組みは期待どおり動いた。残りの失敗は 1 shard 構成（split / 1 件選択）か、マージ前の workflow を持つ dispatch（`arena/*` の古いブランチ）で、兄弟が存在しない。マージ後のフル mode 成功 11 run では全 shard と Full Game が従来どおり実行され（Full Game 0.20〜0.28 分・すべて success）、成功時の挙動は変わっていない。
+- 実削減は 3.0 時間で約 1.0 ランナー分（E2E 0.65 分 + unit 0.36 分）。E2E の失敗は shard 終盤（失敗 shard 1.93〜1.97 分 / 中央値 2.03 分）で起き、unit も 1.18 / 中央値 1.83 分で、兄弟の残り時間がほぼ無かった。24h 換算 約 8 分/日で、見込み −105.5 分/24h には届いていない。参考としてマージ前の同日 00:00〜04:07Z のフル mode E2E 失敗 9 件では兄弟の残り時間合計が 13.8 分（約 81 分/日換算、1 件あたり平均 1.5 分）で、削減量は失敗時刻に強く依存する。3 時間・3 件の標本では見込みの検証にならない。
+- Full Game 停止パス（shard 4 の Playwright 失敗）はこの窓では発生せず未検証。
+- #4695（`-Z threads=4`）: PR run の build ステップ中央値（マージ前 02:00〜04:19:56Z vs 後 04:19:56〜07:07Z、計測用ブランチ除外）。`build shared unit test archive` 86s → **69s**（n=21/14、−17s）、unit shard build 84s → **66.5s**（n=8/6、−17.5s）で、paired 計測の −8〜−23s と整合する。integration shard build は 153s → 155s で変化なし。v4 キーは main に種が無く、新規 PR ブランチの初回は依存 29 crate の再ビルド（16〜23s）が上乗せされて lib の短縮を相殺している（#4689 の残課題のとおり）。
+- #4689（`ci-test-deps-v3`）: 04:18:32Z の run [53087481028](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53087481028) の integration で `Restored from cache key "...ci-test-deps-v3..." full match: true`、`Compiling` は `agricola-re-ai` のみを確認（意図どおり）。ただし v3 キーは 57 分後の #4695 で v4 へ更新され、プロファイル別キーの設計はそのまま v4 に引き継がれた。
+
 ## 2027-01-01: split3 integration 2 シャードの lib ビルド共有（AGRI-194）
 
 split3 の integration 2 シャードは同じ `lib (ci-test)` をそれぞれビルドしており、これが split3 の追加費用の大半（AGRI-193 の再計測で 2 シャード合計 +190s）だった。`lib (ci-test)` を 1 ジョブ（`build-integration-lib`）でビルドし、成果物を Actions キャッシュで 2 シャードへ渡す方式を試作して計測した。
