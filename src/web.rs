@@ -14546,7 +14546,9 @@ impl Session {
             return Ok(());
         }
         if let Some(value) = input.get("e096_play") {
-            let entry = self.game.pending()
+            let entry = self
+                .game
+                .pending()
                 .filter(|pending| input["decision_id"].as_u64() == Some(pending.id))
                 .and_then(e096_entry)
                 .ok_or("現在の長老の選択ではありません。")?;
@@ -14554,9 +14556,12 @@ impl Session {
                 return Err("長老を出すか辞退してください。".into());
             }
             let accept = value.as_bool().ok_or("長老を出すか辞退してください。")?;
-            let detail = accept.then(|| Detail::PlayOccupation { card_id: "E096".to_owned() });
+            let detail = accept.then(|| Detail::PlayOccupation {
+                card_id: "E096".to_owned(),
+            });
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

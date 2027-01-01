@@ -76,9 +76,11 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
                 },
             ) => true,
             ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
-            ("E028" | "E096", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
-                options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
-            }
+            (
+                "E028" | "E096",
+                RoundSpacePayload::Marker,
+                RoundSpaceAction::ChooseAction { options },
+            ) => options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation],
             ("B097", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
                 !options.is_empty()
                     && options.iter().all(|o| {

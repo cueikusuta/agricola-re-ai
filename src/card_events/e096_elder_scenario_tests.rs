@@ -106,7 +106,8 @@ fn decline_opening(game: &mut Game) {
     game.resolve_pending_and_resume(PendingResolution::RoundSpace {
         entry: 0,
         detail: None,
-    }).expect("the owner can decline the free opening play");
+    })
+    .expect("the owner can decline the free opening play");
     assert!(game.pending().is_none());
 }
 
@@ -156,8 +157,17 @@ fn e096_plays_at_lessons_and_grants_nothing_else() {
 fn e096_round2_plays_as_ordinary_occupation_with_no_refire() {
     let mut game = game_with_e096_in_seat0_hand();
     decline_opening(&mut game);
-    for space in [Space::DayLaborer, Space::Forest, Space::Fishing, Space::ClayPit] {
-        game.apply(Action { space, detail: Detail::None }).unwrap();
+    for space in [
+        Space::DayLaborer,
+        Space::Forest,
+        Space::Fishing,
+        Space::ClayPit,
+    ] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
     }
     assert_eq!(game.public.round, 2);
     assert!(game.pending().is_none());
@@ -197,7 +207,6 @@ fn e096_round2_plays_as_ordinary_occupation_with_no_refire() {
     assert_eq!(replay.public, game.public);
 }
 
-
 #[test]
 fn e096_real_round_one_free_play_is_owner_only_atomic_and_replayable() {
     for owner in [0, 1] {
@@ -208,40 +217,77 @@ fn e096_real_round_one_free_play_is_owner_only_atomic_and_replayable() {
         assert!(game.public.used.is_empty());
         let pending = game.pending().expect("real R1 opening offer");
         assert_eq!(pending.player, owner);
-        assert!(matches!(&pending.kind, PendingKind::RoundSpace { round: 1, entries }
-            if entries.len() == 1 && entries[0].card_id == CARD));
+        assert!(
+            matches!(&pending.kind, PendingKind::RoundSpace { round: 1, entries }
+            if entries.len() == 1 && entries[0].card_id == CARD)
+        );
         let saved = game.save_json().unwrap();
         let replay = Game::load_json(&saved).unwrap();
         assert_eq!(replay.public, game.public);
         assert_eq!(replay.pending(), game.pending());
-        let wrong_card = game.cards.hands[owner].iter()
-            .find(|id| *id != CARD && game.card_set.definition(id)
-                .is_some_and(|card| card.kind == CardKind::Occupation))
-            .unwrap().clone();
+        let wrong_card = game.cards.hands[owner]
+            .iter()
+            .find(|id| {
+                *id != CARD
+                    && game
+                        .card_set
+                        .definition(id)
+                        .is_some_and(|card| card.kind == CardKind::Occupation)
+            })
+            .unwrap()
+            .clone();
         let mut invalid = replay.clone();
-        assert!(invalid.resolve_pending_and_resume(PendingResolution::RoundSpace {
-            entry: 0,
-            detail: Some(Detail::PlayOccupation { card_id: wrong_card }),
-        }).is_err(), "the reservation cannot play a different occupation");
+        assert!(
+            invalid
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry: 0,
+                    detail: Some(Detail::PlayOccupation {
+                        card_id: wrong_card
+                    }),
+                })
+                .is_err(),
+            "the reservation cannot play a different occupation"
+        );
         assert_eq!(invalid.save_json().unwrap(), saved);
 
         for accept in [false, true] {
             let mut branch = replay.clone();
-            let detail = accept.then(|| Detail::PlayOccupation { card_id: CARD.into() });
-            branch.resolve_pending_and_resume(PendingResolution::RoundSpace { entry: 0, detail }).unwrap();
+            let detail = accept.then(|| Detail::PlayOccupation {
+                card_id: CARD.into(),
+            });
+            branch
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry: 0, detail })
+                .unwrap();
             assert_eq!(branch.public.round, 1);
             assert_eq!(branch.public.active_player, 0);
             assert_eq!(branch.public.workers_placed, vec![0, 0]);
             assert_eq!(branch.public.work_quota, game.public.work_quota);
             assert!(branch.public.used.is_empty());
             for seat in 0..2 {
-                assert_eq!(branch.public.players[seat].supply, game.public.players[seat].supply);
+                assert_eq!(
+                    branch.public.players[seat].supply,
+                    game.public.players[seat].supply
+                );
             }
-            assert_eq!(branch.public.players[owner].played_cards.iter().any(|id| id == CARD), accept);
-            assert_eq!(branch.cards.hands[owner].iter().any(|id| id == CARD), !accept);
-            assert!(!branch.public.players[1 - owner].played_cards.iter().any(|id| id == CARD));
+            assert_eq!(
+                branch.public.players[owner]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == CARD),
+                accept
+            );
+            assert_eq!(
+                branch.cards.hands[owner].iter().any(|id| id == CARD),
+                !accept
+            );
+            assert!(!branch.public.players[1 - owner]
+                .played_cards
+                .iter()
+                .any(|id| id == CARD));
             assert!(branch.pending().is_none());
-            assert!(!branch.public.players[owner].round_space_deliveries.contains_key(&1));
+            assert!(!branch.public.players[owner]
+                .round_space_deliveries
+                .contains_key(&1));
             let after = branch.save_json().unwrap();
             let final_replay = Game::load_json(&after).unwrap();
             assert_eq!(final_replay.public, branch.public);
@@ -279,16 +325,29 @@ fn e096_web_session_opening_accept_decline_and_wrong_answer() {
         let mut session = Session::new(game.config.clone()).unwrap();
         session.import_save(&before).unwrap();
         assert_eq!(session.view()["decision"], offer);
-        session.resolve_decision(&json!({"decision_id":offer["decision_id"],"e096_play":accept})).unwrap();
+        session
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],"e096_play":accept}))
+            .unwrap();
         let after = session.export_save().unwrap();
         let loaded = Game::load_json(&after["game"].to_string()).unwrap();
         assert_eq!(loaded.public.workers_placed, vec![0, 0]);
         assert_eq!(loaded.public.active_player, 0);
-        assert_eq!(loaded.public.players[0].supply, game.public.players[0].supply);
-        assert_eq!(loaded.public.players[0].played_cards.iter().any(|id| id == CARD), accept);
+        assert_eq!(
+            loaded.public.players[0].supply,
+            game.public.players[0].supply
+        );
+        assert_eq!(
+            loaded.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == CARD),
+            accept
+        );
         assert_eq!(loaded.cards.hands[0].iter().any(|id| id == CARD), !accept);
         assert!(loaded.pending().is_none());
-        assert!(session.resolve_decision(&json!({"decision_id":offer["decision_id"],"e096_play":accept})).is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],"e096_play":accept}))
+            .is_err());
         assert_eq!(session.export_save().unwrap(), after);
     }
 }
