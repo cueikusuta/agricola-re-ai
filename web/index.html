@@ -3784,6 +3784,7 @@ if(hints.room_cells&&hints.room_cells.length)parts.push("部屋を建てられ�
 if(hints.stable_cells&&hints.stable_cells.length)parts.push("厩を建てられるマス: "+hints.stable_cells.join(","));
 if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+hints.sow_fields.map(cell=>cell>=15?cell+":木材":cell).join(","));
 if(hints.sow_stone_fields&&hints.sow_stone_fields.length)parts.push("石をまける畑: "+hints.sow_stone_fields.map(cell=>cell+":石材").join(","));
+if(hints.sow_d025_fields&&hints.sow_d025_fields.length)parts.push("魔女の踊り場（小麦/野菜）: "+hints.sow_d025_fields.join(","));
 if(["sheep_market","pig_market","cattle_market","animal_market"].includes(space)){const acc=(state.public.animal_accumulations||{})[space]||0;parts.push("市場の累積家畜: "+acc+"頭（配置・調理・返却の合計で指定）");}
 if(parts.length){const p=document.createElement("p");p.className="minor";p.id="detailHint";p.textContent=parts.join(" / ");$("fields").append(p);}}
 function openD051Animal(space){

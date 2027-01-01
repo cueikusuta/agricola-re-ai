@@ -72,9 +72,13 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     await ctx.reload();
     await ctx.openSpace("grain_utilization");
     const cardCell = cardField
-      ? view.detail_hints.grain_utilization.sow_fields.find(cell => cell >= 15)
+      ? view.detail_hints.grain_utilization.sow_d025_fields?.[0]
       : null;
-    if (cardField) assert.ok(Number.isInteger(cardCell), "the legal sow hint includes the real D025 card slot");
+    if (cardField) {
+      assert.ok(Number.isInteger(cardCell) && cardCell >= 15, "the legal sow hint includes the real D025 card slot");
+      assert.match(await ctx.page.locator("#detailHint").textContent(),
+        new RegExp("魔女の踊り場（小麦/野菜）: " + cardCell), "the real editor labels the card slot as crop, not wood");
+    }
     const plants = cells.map((cell, i) => cell + ":" +
       (!cardField && !positive && i === 2 ? "野菜" : "小麦"));
     if (cardField && positive) plants.push(cardCell + ":小麦");
