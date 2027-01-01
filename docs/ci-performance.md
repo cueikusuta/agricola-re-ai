@@ -1185,3 +1185,12 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - build コスト: `Build local web server` は before（依存キャッシュ hit、ワークスペースのみコンパイル）50〜57s、after のキャッシュ cold（30 クレートすべてコンパイル）81s（+約 25〜30s は 1 回だけ）。定常状態は依存キャッシュ hit でワークスペースのみのコンパイルとなり before とほぼ同じと見込まれるが、v2 キャッシュが main にできるまで dispatch では検証できなかった（dispatch 2 回目はビルド済みサーバーキャッシュ hit で `cargo` を実行しなかった）。プロファイル変更で依存のフィンガープリントが変わるため、`Swatinem/rust-cache` の `prefix-key` を `v1-rust` → `v2-rust` に更新した（旧エントリは key が一致してヒットし続け、毎回全依存を再コンパイルする状態になるため）。
 - 判定: 採用。`/api/load` が約 45% 速くなり、E2E 1 回あたりスイート全体で約 55〜60s（ランナー差込みで約 4〜7%）短くなる。コストはキャッシュ生成時の依存コンパイル +25〜30s（キャッシュキーごとに 1 回）で、定常状態の build 時間は変わらない見込み。ローカルの `cargo build`（dev）も初回に依存を opt-level 2 でコンパイルするため初回のみ遅くなる。
 - 残余の余地: 再生ロジックはワークスペースの opt-level 0 のまま。ワークスペースも `opt-level=1` にする（`ci-test` 相当）と再生が数倍速くなる見込みだが、サーバービルドが 2〜3 分に伸びる（`ci-test` は cgu=4・lib+バンドルで約 110s〜120s）。E2E フルスイート（1 日 1 回程度）より PR の選択 E2E の方が回数が多く、build 増が上回る可能性が高いため今回は見送る。
+
+### 2027-01-02: #4761 マージ後の main 実測と v2-rust キャッシュの seed
+
+`web-e2e.yml` は main への merge push では走らないため、main での計測は `workflow_dispatch` 1 回（run [53173962901](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53173962901)、main `c65f4afe0`、フル 4 shard）で行った。
+
+- v2-rust キャッシュの seed: 成功。この run は main で最初の v2 キー利用で、`Swatinem/rust-cache` が `v2-rust-web-e2e-Linux-x64-55590f80-738bb151`（29.2MB）を 17:35:04Z に保存した。同じ run でソースハッシュ付きのビルド済みサーバー `web-e2e-server-src-v1-Linux-d9fbf3cd5af83cab`（10.4MB）も保存され、直後の PR run（例: [53174259919](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53174259919)）はこのサーバーキャッシュと v2-rust の両方を full match で復元できた。
+- build-server: cold（依存もコンパイル）は `Build local web server` 64s・job 85s。定常状態（v2-rust full match）は `Build local web server` 38s（`cargo build` 37.3s、ワークスペースのみ）・job 47s で、before の 50〜57s（job 64〜88s）と比べて悪化はない。追加コストはキャッシュ生成時の 1 回だけ。
+- フルスイートのテスト時間（`# e2e-file-durations` 合計、787 ファイル、16 worker）: 1,289s。before のプローブ run 1,415s より −126s、同日 main 起点フルスイート 6 run の平均 1,310s より −21s。after の 3 run は 1,159〜1,276s（平均 1,225s）で、main run はその上端近く。ファイル別 duration の中央値比でランナー速度を補正すると、main run は after 3 run の走者より 8.8% 遅く、補正後は約 1,185s（before は 1,415s / 補正後 約 1,253s、−5%）。生値の差が小さいのはランナー差（同日観測で ±10%）によるもので、削減方向は再現した。
+- 判定: キャッシュは main に seed され、定常 build は悪化せず、フルスイート時間は before より短い。以後の PR E2E は main の v2 キャッシュとビルド済みサーバーをそのまま復元できる。
