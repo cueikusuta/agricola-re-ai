@@ -973,3 +973,15 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 
 - 単発（別ランナー、run [53085730244](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53085730244)）では baseline 150.7s、threads=2 145.8s、threads=4 109.1s だったが、ランナー間の速度差が ±30% あるため paired の値（−8〜−23s、概ね −10〜15%）を根拠とする。
 - リスク: `-Z threads` は rustc の experimental 機能で、将来の toolchain 更新で仕様が変わる可能性がある。失敗した場合は該当 4 ジョブの env 2 行を外すだけで元に戻る。テスト実行時間・テスト範囲は変わらない（フロントエンドの並列化のみ）。
+
+## E2E duration テーブル再計測（2027-01-01、今日の CI 高速化反映）
+
+- 計測: 最新 main のフル web-e2e dispatch 4 run（[53087711512](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53087711512) main `39ec48cbb`、[53088127729](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53088127729) `90f01e6d8`、[53088411227](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53088411227) / [53088814411](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53088814411) `ca3e175e1`、すべて success、4 shard × 4 worker = 16 worker サンプル/run）のログから `node scripts/update-e2e-durations.cjs --run ...` でファイル別中央値を再生成した。780 ファイル（テーブル上の旧エントリは 777 で、うち 2 件は削除済みファイル）、テスト duration 合計は 1419.6s → **1542.8s**、中央値の既定値は 882ms → **950ms**。
+- run ごとの duration 合計は 1619.9 / 1527.4 / 1480.3 / 1530.9s で、旧テーブル（5 run 中央値）の run より全体に 4〜14% 遅い時間帯だった（同一テスト構成のまま）。個別ファイルでは E018 44.9s → 61.0s、B145 56.5s → 42.8s、A016 26.6s → 22.2s など、ランナー速度差と一部テスト変更の影響が混在する。
+- shard モデル（`scripts/e2e-schedule.cjs`、4 shard × 4 worker、Full Game 20s を shard 4、既定 worker 4）:
+  - 旧テーブル: 最長列 **94.1s**、worker 最大負荷 94.1s、shard 別テスト合計 376.0/376.0/376.0/296.0s（shard 4 の worker 最大 74.0s + Full Game 20s）。
+  - 新テーブル: 最長列 **101.7s**、worker 最大負荷 101.7s、shard 別テスト合計 406.3/406.1/406.1/326.1s（shard 4 の worker 最大 81.7s + Full Game 20s）。
+  - 各 shard の 4 worker 負荷は 101.4〜101.7s で揃っており（shard 4 は 81.5〜81.7s）、LPT 割り当ての偏りは最遅 ÷ 平均で 1.00。
+  - shard 数比較（新テーブル・Full Game 20s）: 3 shard 128.9s、4 shard **101.7s**、5 shard 81.4s。4 shard を維持する。
+- Full Game ステップの実測は 17 / 17 / 14 / 17s（4 run、shard 4 の Playwright 後に直列）で、`FULL_GAME_MS` 20,000ms は余裕込みで妥当。shard 4 のテスト壁 81.7s + 20s が他 shard の 101.6s と揃う。
+- 注意: 今回の 4 run は同一時間帯に連続実行したためランナー負荷が高めで、絶対値は前回テーブルより大きい。相対的なファイル間比率と、同一テーブル内での worker/shard 分散を表すための更新であり、CI 変更による減速ではない。
