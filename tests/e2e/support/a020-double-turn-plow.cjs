@@ -40,7 +40,8 @@ async function load(page, name, isText = false) {
   await page.waitForFunction(() =>
     document.querySelector("#saveStatus").textContent.startsWith("読み込みました"));
   const t4 = Date.now();
-  console.log(`::notice::E2E_LOAD_PROBE wait=${t1 - t0} upload=${t2 - t1} post=${t3 - t2} render=${t4 - t3} bytes=${bytes.length} srv=${JSON.stringify(body.__load_probe)}`);
+  const probe = await (await page.request.get(endpoint("/api/load_probe"))).text();
+  console.log(`::notice::E2E_LOAD_PROBE wait=${t1 - t0} upload=${t2 - t1} post=${t3 - t2} render=${t4 - t3} bytes=${bytes.length} srv=${probe}`);
   return body;
 }
 
