@@ -282,6 +282,16 @@ jobs:
       RUSTFLAGS: "-Z threads=4"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # Cargo fingerprints every unit (dependencies included) against the mtime
+      # of Cargo.toml/Cargo.lock, so the shared `ci-test-deps` cache must be
+      # written and read with the same pinned mtimes. The integration shards
+      # already pin tracked files; pin them here too or a cache seeded by this
+      # job is restored as a full match and still rebuilds all 29 crates.
+      - name: Normalize source mtimes for the shared dependency cache
+        shell: bash
+        run: |
+          git ls-files -z | xargs -0 touch -d '2020-01-01T00:00:00Z'
+          find . -path ./.git -prune -o -type d -print0 | xargs -0 touch -d '2020-01-01T00:00:00Z'
       # Replace GNU ld with mold to dramatically cut link time across test binaries.
       - name: Setup mold linker
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
@@ -291,7 +301,7 @@ jobs:
       # match yet leaves `target/ci-test` empty and every dependency rebuilds.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v4
+          shared-key: ci-test-deps-v5
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -423,10 +433,18 @@ jobs:
       RUSTFLAGS: "-Z threads=4"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # Pin tracked-file mtimes to the value the integration shards use; Cargo
+      # records them in every unit fingerprint, so a cache seeded with checkout
+      # mtimes is restored as a full match yet rebuilds all 29 dependencies.
+      - name: Normalize source mtimes for the shared dependency cache
+        shell: bash
+        run: |
+          git ls-files -z | xargs -0 touch -d '2020-01-01T00:00:00Z'
+          find . -path ./.git -prune -o -type d -print0 | xargs -0 touch -d '2020-01-01T00:00:00Z'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         id: cargo_cache
         with:
-          shared-key: ci-test-deps-v4
+          shared-key: ci-test-deps-v5
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
       - name: Restore Cargo registry index
@@ -486,12 +504,15 @@ jobs:
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v4
+          shared-key: ci-test-deps-v5
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
       # split3 builds `lib (ci-test)` once in `build-integration-lib` and hands
-      # the artifacts over; restoring here skips that compile.
+      # the artifacts over; restoring here skips that compile. Cargo also needs
+      # the unit's fingerprint and dep-info/deps artifacts: without them it
+      # treats the restored rlib as unbuilt and recompiles the lib (measured
+      # 79-126 s per shard on 2027-01-01 before this path list was completed).
       - name: Restore the shared ci-test library
         if: ${{ needs.changes.outputs.build_mode == 'split3' }}
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -500,7 +521,10 @@ jobs:
             target/ci-test/libagricola_re_ai.rlib
             target/ci-test/libagricola_re_ai.d
             target/ci-test/build/agricola-re-ai
-          key: rust-ci-integration-lib-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
+            target/ci-test/deps/libagricola_re_ai-*
+            target/ci-test/deps/agricola_re_ai-*.d
+            target/ci-test/.fingerprint/agricola-re-ai-*
+          key: rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
       - name: Restore Cargo registry index
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -572,7 +596,7 @@ jobs:
           find . -path ./.git -prune -o -type d -print0 | xargs -0 touch -d '2020-01-01T00:00:00Z'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v4
+          shared-key: ci-test-deps-v5
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -602,7 +626,10 @@ jobs:
             target/ci-test/libagricola_re_ai.rlib
             target/ci-test/libagricola_re_ai.d
             target/ci-test/build/agricola-re-ai
-          key: rust-ci-integration-lib-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
+            target/ci-test/deps/libagricola_re_ai-*
+            target/ci-test/deps/agricola_re_ai-*.d
+            target/ci-test/.fingerprint/agricola-re-ai-*
+          key: rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
 
   # split3 build-once path for the unit test binary: compiled once and the
   # nextest archive (23 MB) is handed to both shards through the Actions cache
@@ -704,7 +731,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CACHE_KEY: rust-ci-unit-archive-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
-          LIB_CACHE_KEY: rust-ci-integration-lib-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
+          LIB_CACHE_KEY: rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
