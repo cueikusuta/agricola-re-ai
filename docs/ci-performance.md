@@ -753,3 +753,31 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 - `--bin` 限定と `rust-cache` 更新だけで build ステップは中央値 57s → 52s（約 −5s）。ワークスペースの lib コンパイル（約 48s）が大半で、残りは 12 本のバイナリのビルドと毎回の依存再コンパイルだった。
 - ソースハッシュ命中時は build-server が 75s → 8s（−67s）。ミス時もハッシュ計算と保存で +2〜3s のみ。ブラウザ shard は従来どおり同じバイナリ（`web-e2e-server-v1-<os>-<sha>`）を復元する。
 - ログ確認: 命中 run では `Restore a server built from identical Rust sources` が命中し、`Build local web server` と `Swatinem/rust-cache` は skipped、全 4 shard と Full Game が成功した。
+
+## Browser UI E2E の Full Game を 4 サーバーで並列実行（2027-01-01）
+
+Full Game ステップ（4 シナリオの 14 ラウンド対戦 + 配布確認）は 33〜43 秒で、shard 4 の Playwright ステップの後ろに直列で走る。shard 4 が最長 shard と並ぶ run ではそのまま critical path に乗る。
+
+計測（一時的なタイマーを入れた probe run [53070113449](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53070113449)、full dispatch、4 vCPU ランナー）:
+
+- シナリオ別の `gameTotal`（probe のオーバーヘッドとランナー負荷を含む。probe 無しの同じ時間帯の実測は 7.9〜9.5s）: seed 42 が 10,195ms、seed 43 が 11,776ms、seed 44 が 9,981ms、seed 45 が 9,068ms。
+- seed 43 の内訳: 確定ボタン押下からサーバー応答とダイアログ終了までの待ちが約 4.7s（39%。`submitAndRequireSuccess` 2.33s + `playAndObserveResponse` 2.28s + `submitAndRequireError` 0.08s）、残り約 7.1s（61%）がブラウザ自動化。自動化の主な内訳は `attemptManualOperations` 4.94s（入れ子の `chooseAction` と確定待ちを含む）、`chooseAction` 合計 3.83s（ページ送りとボタン探索の往復）、`inspectAvailableEditors` 1.75s、`doHarvest` 1.58s、round 7 の reload と `visibleFingerprint` 0.35s、`verifyPrivateHand` 0.16s。
+- つまり応答待ち約 4 割・テスト側自動化約 6 割で、#4682 のホットパス改善は応答待ち側にすでに反映されている。テスト側の往復削減でも縮む余地はあるが、4 シナリオは互いに独立なので、まずシナリオを並列化するのが大きい。
+
+変更:
+
+- `tests/e2e/full-game.cjs`: サーバーは 1 プロセス 1 セッションなので、シナリオ 1 はワークフローが起動する `AGRICOLA_WEB_URL`（8787）をそのまま使い、シナリオ 2〜4 はテスト自身が空きポート（`AGRICOLA_WEB_PORT=0`、出力 URL を待って接続）でサーバーを起動する。4 シナリオの subtest を `node:test` の `{concurrency: 4}` で同時に走らせる。シナリオごとに独立した通信カウンター（旧モジュール共有の `traffic`）を持つ。サーバーバイナリが無い環境では従来どおり 1 URL で順次実行する。検証内容・アサーション・成果物の形は変えていない。
+- `scripts/e2e-schedule.cjs`: Full Game の shard 4 重み `FULL_GAME_MS` を 38,000 → 20,000ms に更新（4 並列後のステップ実測 18s に対する余裕込み）。モデルの最長列は 98.5s → 93.5s（shard 別テスト合計 394/393/394/241s → 374/374/374/301s）。`tests/test_e2e_schedule.py` の既定値テストも追随。
+
+計測（full `workflow_dispatch`、いずれも全ジョブ success。before = main `ce5a92909` の run [53071022159](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53071022159)、after = この PR の head `d4baaaf65` の run [53071504886](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53071504886)）:
+
+| 指標 | before | after |
+| --- | ---: | ---: |
+| Full Game ステップ | 36s | **18s（−50%）** |
+| Full Game テスト本体（4 シナリオ + 配布確認） | 35.3s（8.27 / 9.51 / 8.78 / 7.93s） | **17.5s**（15.0 / 16.5 / 15.9 / 14.5s） |
+| shard 4 の Playwright ステップ | 67s | 63s |
+| shard 4 のテスト直列合計（Playwright + Full Game） | 103s | **81s** |
+| 同 run の最長 shard（参考・ランナー差を含む） | shard 3 129s | shard 3 148s |
+
+- 並列化で 1 シナリオあたりの時間は 8〜9.5s から 14.5〜16.5s に伸びる（4 vCPU を 4 サーバー + Chrome + Node で共有するため）が、4 本の合計は半分になる。
+- ログ確認: 4 シナリオすべてが同時に開始し、coverage の内容（`uiSubmits` 49/55/71/61、手動操作・ダイアログ観測・最終順位）は before と一致した。追加起動したサーバーのログは `artifacts/full-game-server-{2,3,4}.log` に残る。
