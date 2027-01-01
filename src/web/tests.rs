@@ -19629,6 +19629,25 @@ fn e148_web_session(seed: u64) -> Session {
     session
 }
 
+// CPU play can stop at a human placement before control returns to seat 0.
+// Save the paused state, then complete the work event for full-log replay.
+fn e148_finish_cpu_triggers(session: &mut Session) {
+    for _ in 0..2 {
+        if !session.game.has_pending() {
+            break;
+        }
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "e148_place_triggered_reserved_stable");
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+        assert_eq!(session.view()["decision"], offer);
+        session
+            .resolve_decision(&json!({"decision_id": offer["decision_id"], "site_index": 0}))
+            .unwrap();
+    }
+    assert!(!session.game.has_pending());
+}
+
 #[test]
 fn e148_web_offer_reserves_spaces_and_declines() {
     let mut session = e148_web_session(1481);
@@ -19669,6 +19688,7 @@ fn e148_web_offer_reserves_spaces_and_declines() {
     reserve
         .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [0, 2]}))
         .unwrap();
+    e148_finish_cpu_triggers(&mut reserve);
     let owner = &reserve.game.public.players[0];
     // CPU turns may already consume a reservation into the free stable from
     // E148's other-player trigger, which keeps the reserved+built total fixed.
@@ -21379,6 +21399,7 @@ fn e148_actual_last_r4_reservation_precedes_manual_harvest_and_replay() {
             .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
             .unwrap();
         assert_eq!(branch.game.public.round, 5);
+        e148_finish_cpu_triggers(&mut branch);
         replay::assert_session_replay(&mut branch);
     }
 }
