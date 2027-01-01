@@ -223,81 +223,20 @@ jobs:
   lint:
     name: rustfmt & clippy
     needs: changes
+    # arena/* PR ordering gate (2027-01-01): lint runs before the heavy jobs,
+    # so a clippy failure skips unit/integration/benchmark instead of burning
+    # them in parallel. Every other event keeps the parallel lint-parallel job.
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'arena/') }}
+    uses: ./.github/workflows/rust-lint.yml
+
+  lint-parallel:
+    name: rustfmt & clippy (parallel)
+    needs: changes
     # Runs even when `changes` failed its formatting check so the same rustfmt
     # failure reaches `rustfmt-autofix` exactly as it did when the check was a
     # separate job.
-    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Check Web decision type wiring
-        run: |
-          python3 scripts/check_web_decision_types.py
-          python3 -m unittest discover -s tests -p test_web_decision_types.py -v
-      # Official Ubuntu images already include rustfmt. Run it inside the clippy
-      # job to avoid paying an extra runner queue wait for a ~8s check.
-      - name: Check Rust formatting
-        shell: bash
-        run: |
-          set +e
-          cargo fmt --all -- --check 2>&1 | tee "$RUNNER_TEMP/rustfmt.log"
-          fmt_status=${PIPESTATUS[0]}
-          if (( fmt_status != 0 )); then
-            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); truncated=len(text)>20000; text=(text[:20000] + (' ... truncated' if truncated else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=rustfmt diff::' + text)" "$RUNNER_TEMP/rustfmt.log"
-          fi
-          exit "$fmt_status"
-      # Ubuntu 24.04 includes Rust, cargo and clippy; avoid extra rustup traffic.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: clippy
-      # Incremental compilation cache for the clippy check. rust-cache cannot
-      # refresh its immutable key, so this uses its own rolling key. Measured on
-      # ubuntu-24.04 (2026-12-31): clippy after touching src/lib.rs drops from
-      # 68 s to 22 s (a touched test file: 22 s), same all-targets scope.
-      # One entry is ~345 MB, so only the default branch saves, once per ISO
-      # week; PRs restore that entry read-only. Per-run keys stored 345 MB for
-      # every PR run (21 entries / 7.6 GB of the 10 GB cache cap on 2027-01-01).
-      - name: Compute clippy incremental cache week
-        id: clippy_incremental_week
-        shell: bash
-        run: echo "week=$(date -u +%G-week%V)" >> "$GITHUB_OUTPUT"
-      - name: Restore Cargo incremental compilation
-        id: clippy_incremental
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: target/debug/incremental
-          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}
-          restore-keys: |
-            clippy-incremental-v2-${{ runner.os }}-
-      # rust-cache prunes the sparse registry index. Restore a separate
-      # lockfile-keyed index so locked builds can avoid slow registry refreshes.
-      # This job restores without saving; the test job writes.
-      - name: Restore Cargo registry index
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cargo/registry/index
-          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            cargo-index-v1-${{ runner.os }}-
-      - name: Use offline Cargo only when its dependency cache is complete
-        shell: bash
-        run: |
-          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
-            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
-            echo "Cargo offline dependency check passed"
-          else
-            echo "Cargo offline cache incomplete; retaining online fallback"
-            cat /tmp/cargo-offline-probe.log
-          fi
-      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
-        env:
-          CARGO_INCREMENTAL: "1"
-      - name: Save Cargo incremental compilation
-        if: ${{ github.ref == 'refs/heads/main' && steps.clippy_incremental.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: target/debug/incremental
-          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'arena/')) }}
+    uses: ./.github/workflows/rust-lint.yml
 
   # Rustfmt autofix used to be a separate workflow_run that fired for every
   # completed Rust CI run (successes and cancellations included). Calling it as
@@ -306,8 +245,8 @@ jobs:
   # job is skipped before the write scope is used.
   rustfmt-autofix:
     name: rustfmt autofix
-    needs: [changes, lint]
-    if: ${{ failure() && needs.lint.result == 'failure' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != github.event.repository.default_branch }}
+    needs: [changes, lint, lint-parallel]
+    if: ${{ failure() && (needs.lint.result == 'failure' || needs.lint-parallel.result == 'failure') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != github.event.repository.default_branch }}
     uses: ./.github/workflows/rustfmt-autofix.yml
     with:
       head_ref: ${{ github.event.pull_request.head.ref }}
@@ -317,14 +256,16 @@ jobs:
       actions: write
     secrets: inherit
 
-  # Heavy jobs (test, test-unit, test-integration, benchmark) start as soon as
-  # `changes` (including the rustfmt gate) finishes and run in parallel with
-  # `lint` (rustfmt & clippy), so the lint job's clippy is not added to the
-  # critical path of every run. `CI required` still requires lint success,
-  # so a formatting or clippy failure keeps failing the run exactly as before.
+  # Heavy jobs (test, test-unit, test-integration, benchmark) wait for `lint`
+  # on arena/* PRs (ordering gate, 2027-01-01): lint is the only lint job for
+  # those PRs, so a clippy failure skips the heavy work instead of running it
+  # alongside. For every other event `lint` is skipped and the work runs in
+  # `lint-parallel` in parallel, so its clippy stays off the critical path.
+  # `CI required` still requires the applicable lint job to pass, so a
+  # formatting or clippy failure keeps failing the run exactly as before.
   test:
     name: cargo test
-    needs: [changes]
+    needs: [changes, lint]
     if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     env:
@@ -398,7 +339,7 @@ jobs:
 
   test-unit:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
-    needs: [changes]
+    needs: [changes, lint]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split') }}
     runs-on: ubuntu-24.04
     env:
@@ -507,8 +448,8 @@ jobs:
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
-    needs: [changes, build-integration-lib]
-    if: ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') && (needs.changes.outputs.build_mode == 'split' || needs.build-integration-lib.result == 'success') }}
+    needs: [changes, build-integration-lib, lint]
+    if: ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') && (needs.changes.outputs.build_mode == 'split' || needs.build-integration-lib.result == 'success') && (needs.lint.result == 'success' || needs.lint.result == 'skipped') }}
     runs-on: ubuntu-24.04
     env:
       # Parallelize the rustc frontend (expansion, type check, borrow check,
@@ -609,7 +550,7 @@ jobs:
   # deleted by cleanup-unit-archive once the shards finish.
   build-integration-lib:
     name: build shared ci-test library
-    needs: [changes]
+    needs: [changes, lint]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -664,7 +605,7 @@ jobs:
   # handoff entries do not pile up against the repository cache quota.
   build-unit-archive:
     name: build shared unit test archive
-    needs: [changes]
+    needs: [changes, lint]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -774,7 +715,7 @@ jobs:
 
   benchmark:
     name: M1/M2/M7 seeded performance
-    needs: [changes]
+    needs: [changes, lint]
     if: ${{ needs.changes.outputs.benchmark == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
@@ -850,7 +791,7 @@ jobs:
   gate:
     name: CI required
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
-    needs: [changes, lint, test, test-unit, test-integration, test-unit-archive, benchmark]
+    needs: [changes, lint, lint-parallel, test, test-unit, test-integration, test-unit-archive, benchmark]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -864,6 +805,7 @@ jobs:
       MAIN_VERIFY_DUE: ${{ needs.changes.outputs.main_verify_due }}
       MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}
       LINT: ${{ needs.lint.result }}
+      LINT_PARALLEL: ${{ needs.lint-parallel.result }}
       TEST: ${{ needs.test.result }}
       TEST_UNIT: ${{ needs.test-unit.result }}
       TEST_INTEGRATION: ${{ needs.test-integration.result }}
@@ -888,8 +830,22 @@ jobs:
           else
             validation_scope=docs-only
           fi
+          # arena/* PRs lint in `lint` before the heavy jobs; every other
+          # event lints in `lint-parallel`. Exactly one of the two applies, so
+          # the effective lint result is the one that did not stay skipped.
+          LINT_EFFECTIVE="$LINT"
+          if [[ "$LINT" == skipped ]]; then
+            LINT_EFFECTIVE="$LINT_PARALLEL"
+          fi
+          if [[ "$LINT" == success || "$LINT_PARALLEL" == success ]]; then
+            if [[ "$LINT" == success && "$LINT_PARALLEL" != skipped ]] || [[ "$LINT_PARALLEL" == success && "$LINT" != skipped ]]; then
+              echo "both lint jobs ran (lint=$LINT lint_parallel=$LINT_PARALLEL); expected exactly one"
+              exit 1
+            fi
+            LINT_EFFECTIVE=success
+          fi
           echo "changed-files=$CHANGES main_push=$MAIN_PUSH rust=$RUST main_verify_due=$MAIN_VERIFY_DUE data_specs=$DATA_SPECS benchmark=$BENCHMARK build_mode=$BUILD_MODE"
-          echo "rustfmt_and_clippy=$LINT test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION test_unit_archive=$TEST_UNIT_ARCHIVE benchmark=$PERFORMANCE"
+          echo "rustfmt_and_clippy=$LINT_EFFECTIVE (arena_lint=$LINT parallel_lint=$LINT_PARALLEL) test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION test_unit_archive=$TEST_UNIT_ARCHIVE benchmark=$PERFORMANCE"
           echo "validation_scope=$validation_scope"
           if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
             echo "validation_scope=$validation_scope" >> "$GITHUB_STEP_SUMMARY"
@@ -897,11 +853,11 @@ jobs:
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
             if [[ "$MAIN_PUSH" == true && "$MAIN_VERIFY_DUE" == false ]]; then
-              [[ "$LINT" == skipped && "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+              [[ "$LINT_EFFECTIVE" == skipped && "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
 
             else
-              if [[ "$LINT" != success ]]; then
-                echo "rustfmt & clippy did not pass ($LINT); test and benchmark results are not enough to pass the gate"
+              if [[ "$LINT_EFFECTIVE" != success ]]; then
+                echo "rustfmt & clippy did not pass ($LINT_EFFECTIVE; arena_lint=$LINT parallel_lint=$LINT_PARALLEL); test and benchmark results are not enough to pass the gate"
                 exit 1
               fi
               if [[ "$MAIN_PUSH" == true ]]; then

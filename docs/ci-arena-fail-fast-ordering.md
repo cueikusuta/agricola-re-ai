@@ -1,7 +1,8 @@
 # arena/* PR の CI 順序ゲート（fail-fast ordering）設計
 
 2027-01-01 時点の 24h 計測に基づき、`arena/*` ブランチの PR で消費している runner 分を
-「検証能力を落とさずに」削る設計。実装は承認後に別 PR で行う。
+「検証能力を落とさずに」削る設計。2027-01-01 に承認され、`arena/*` PR 限定で実装した
+（[実装方針](#実装方針承認後)・[検証計画](#検証計画実装-pr)）。
 
 ## 前提
 
@@ -121,14 +122,36 @@
 
 ## 実装方針（承認後）
 
-- `ci.yml`: `test` / `test-unit` / `test-integration` / `build-unit-archive` / `benchmark` の
-  `needs` に `lint` を追加し、`needs.lint.result == 'success'` を条件に含める
-  （`lint` が `if` で skip される既存経路は今までどおり heavy も skip）。
-- `web-e2e.yml`: PR 向けトリガを `workflow_run`（Rust CI / completed）に置換。
-  payload の `head_sha`・`pull_requests[].number` から PR を特定し、`conclusion == 'success'`、
-  `head_repository.full_name == repository`、非 draft、web パス変更ありのときだけ実行。
-  `select` の `paths:` 相当は diff から判定し、判定不能時は従来どおり全件実行。
-- どちらも `docs/ci-performance.md` の早見表（`ci.yml` / `web-e2e.yml` の行）を更新する。
+承認（2027-01-01）は **`arena/*` PR 限定**。通常 PR の並列実行・`CI required` の意味・
+検証範囲は変えない。
+
+- `ci.yml`: lint のチェック本体を `.github/workflows/rust-lint.yml`（`workflow_call`）へ切り出し、
+  2 つの呼び出しジョブに分けた。
+  - `lint`: `pull_request` かつ `github.head_ref` が `arena/` で始まるときだけ実行。heavy ジョブの
+    前提になる。
+  - `lint-parallel`: それ以外の全イベント（通常 PR・main push・`merge_group`・`workflow_dispatch`）。
+    従来どおり heavy ジョブと並列。
+  - heavy ジョブ（`test` / `test-unit` / `test-integration` / `build-integration-lib` /
+    `build-unit-archive` / `benchmark`）の `needs` に `lint` を追加。arena PR では `lint` が
+    success のときだけ流れ、通常 PR では `lint` が skip されるので追加の待ちは生じない
+    （`test-integration` は `always()` 条件のため `lint` の failure / cancelled を明示的に除外）。
+  - `gate`: `LINT_EFFECTIVE` は `lint` / `lint-parallel` のうち実行された側（もう一方は skipped）。
+    両方 success や両方 skipped の想定外状態は gate を失敗させる。
+  - `rustfmt-autofix`: `lint` と `lint-parallel` のどちらの failure からも起動する。
+- `web-e2e.yml`:
+  - `pull_request` トリガは残し、`arena/*` の PR では `select` を skip する。
+  - `workflow_run`（`Rust CI` / `completed`）を追加。`event == 'pull_request'`、`conclusion == 'success'`、
+    同一リポジトリ（`head_repository.full_name == repository`）、`head_branch` が `arena/` で
+    始まるときだけ `select` を実行する。
+  - `select` では `workflow_run` のとき PR の draft / base を API で解決し、merge base と head の
+    diff が web-e2e の `paths:`（`web/**`、`src/web.rs`、`src/web/**` ただし `src/web/tests.rs` を除く、
+    `tests/e2e/**`、`package.json`、`.github/workflows/web-e2e.yml`）に触れていなければ
+    `mode=none` で終了する。触れていれば従来のセレクタで対象を絞る。
+  - `concurrency` グループは `github.event.pull_request.number` が無いとき
+    `workflow_run.pull_requests[0].number` を使う。
+- 契約テスト: `tests/test_ci_arena_ordering.py`（順序ゲートの条件）と
+  `tests/test_workflow_push_contract.py`（autofix の needs）を更新。
+- `docs/ci-performance.md` の早見表（`ci.yml` / `web-e2e.yml` の行）を更新。
 
 ## 検証計画（実装 PR）
 
