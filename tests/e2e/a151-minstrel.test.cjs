@@ -73,6 +73,15 @@ function selectAction(view, order) {
   const legal = view.legal;
   const emptyCell = p.farm.findIndex(c => c.tile === "Empty" && !c.stable);
   const field = p.farm.findIndex(c => c.tile?.Field && !c.tile.Field.crop);
+  // The failing Hosted runs reached fencing offers but had no funded
+  // candidate. Prioritize real wood before setup sow/clay; optionally take
+  // starting player if the CPUs already emptied the wood piles.
+  const wood = ["forest", "grove", "copse"].filter(id => legal.includes(id))
+    .sort((a, b) => (view.public.accumulations[b] ?? 0) - (view.public.accumulations[a] ?? 0));
+  if (amount(p, "wood") < 4 && wood.length
+      && (order === 1 || p.played_cards.includes("A151"))) {
+    return {space: wood[0], detail: "None"};
+  }
   if (!p.played_cards.includes("A151")) {
     const space = ["lessons", "extra_lessons"].find(id => legal.includes(id));
     if (space) return {space, detail: {PlayOccupation: {card_id: "A151"}}};
@@ -83,10 +92,6 @@ function selectAction(view, order) {
         plantings: [{cell: field, crop: "grain", extra: false}], bake: 0,
       }}};
     }
-    if (order === 0 && legal.includes("fencing") && p.pastures.length === 0
-        && emptyCell >= 0 && amount(p, "wood") >= 4) {
-      return {space: "fencing", detail: {Fence: {pastures: [[emptyCell]]}}};
-    }
     const pile = view.public.animal_accumulations.sheep_market ?? 0;
     if (legal.includes("sheep_market") && owner(view).pet == null && pile > 0
         && order === 0) {
@@ -96,9 +101,9 @@ function selectAction(view, order) {
       }}};
     }
   } else {
-    if (order !== 0 && amount(p, "wood") < 4) {
-      const space = ["forest", "copse", "grove"].find(id => legal.includes(id));
-      if (space) return {space, detail: "None"};
+    if (amount(p, "wood") < 4 && legal.includes("meeting_place")
+        && view.public.start_player !== 0) {
+      return {space: "meeting_place", detail: "None"};
     }
     if (legal.includes("farmland") && emptyCell >= 0 && field < 0) {
       return {space: "farmland", detail: {Plow: {cell: emptyCell}}};
@@ -123,9 +128,9 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
 }, async t => {
   const ctx = await start(t, {players: 4, cardIds: ["A151"], definitions: {A151}});
   const cardSet = ctx.deal.card_set;
-  const trace = {dealt: 0, played: 0, r4Offers: {}, r4HarvestWithoutOffer: 0, noAction: 0};
-  async function reach(seed, order, ui = false) {
-    let view = await ctx.api("/api/new", {players: 4, seed, budget: 1, card_set: cardSet});
+  const trace = {dealt: 0, played: 0, r4Offers: {}, r4Details: [], r4HarvestWithoutOffer: 0, noAction: 0};
+  async function reach(seed, order, deal, ui = false) {
+    let view = await ctx.api("/api/new", {players: 4, seed, budget: 1, card_set: deal});
     if (!view.hand.includes("A151")) return null;
     trace.dealt++;
     let played = false;
@@ -137,6 +142,11 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
       if (view.public.round === 4 && offer(view)) {
         const space = offer(view).op.space;
         trace.r4Offers[space] = (trace.r4Offers[space] ?? 0) + 1;
+        if (trace.r4Details.length < 25) trace.r4Details.push({
+          seed, order, space, wood: amount(owner(view), "wood"),
+          clay: amount(owner(view), "clay"), pastures: owner(view).pastures.length,
+          empty: owner(view).farm.filter(c => c.tile === "Empty" && !c.stable).length,
+        });
       }
       if (purchase(view)) return view;
       if (view.harvest && view.public.round === 4 && played) trace.r4HarvestWithoutOffer++;
@@ -159,15 +169,29 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
     }
     return null;
   }
-  let seed, order;
-  for (let candidate = 1; candidate <= 128; candidate++) {
-    const policy = candidate % 2;
-    if (await reach(candidate, policy)) {
-      seed = candidate; order = policy; break;
+  let seed, order, foundSet;
+  outer: for (let candidate = 1; candidate <= 128; candidate++) {
+    // Use the same established controlled-deal technique as dealWithCards:
+    // replace a dealt filler slot BEFORE creating the actual game. No
+    // board, stock, hand, or log is edited after game creation.
+    const initial = await ctx.api("/api/new", {players: 4, seed: candidate, budget: 1, card_set: cardSet});
+    let deal = cardSet;
+    if (!initial.hand.includes("A151")) {
+      const slot = initial.hand.find(id => id.startsWith("E2E_occupation_"));
+      const filler = cardSet.definitions.find(card => card.id === slot);
+      const real = cardSet.definitions.find(card => card.id === "A151");
+      assert.ok(filler && real);
+      deal = {definitions: cardSet.definitions.map(card =>
+        card.id === slot ? real : card.id === "A151" ? filler : card)};
+    }
+    for (const policy of [1, 0]) {
+      if (await reach(candidate, policy, deal)) {
+        seed = candidate; order = policy; foundSet = deal; break outer;
+      }
     }
   }
   assert.ok(seed, `real legal seeded 4p game reaches a funded R4 A151 offer: ${JSON.stringify(trace)}`);
-  const before = await reach(seed, order, true);
+  const before = await reach(seed, order, foundSet, true);
   assert.ok(before);
   const d = offer(before);
   const chosen = purchase(before);
