@@ -1,12 +1,13 @@
 """Inventory contract for web E2E test selection and duration coverage.
 
 ``scripts/select-e2e-tests.cjs`` picks ``tests/e2e/*.test.cjs`` files for a pull
-request by matching the ``-``-delimited card id token in the file name, and
-``scripts/e2e-durations.json`` is the duration table read by
-``scripts/run-web-e2e-workers.cjs``. Both tables have to cover the current
-``tests/e2e`` tree: a test file missing from the table silently falls back to
-the default weight, and a card whose E2E coverage lives in a file named without
-its card id is never selected when only that card changes.
+request by matching the ``-``-delimited card id token in the file name, plus the
+``CARD_TEST_FILES`` table for cards whose coverage lives in a batch file named
+without their card id, and ``scripts/e2e-durations.json`` is the duration table
+read by ``scripts/run-web-e2e-workers.cjs``. Both tables have to cover the
+current ``tests/e2e`` tree: a test file missing from the duration table silently
+falls back to the default weight, and a card whose E2E coverage lives in a file
+named without its card id must still be selected when only that card changes.
 """
 from pathlib import Path
 import json
@@ -22,18 +23,6 @@ E2E_DIR = ROOT / "tests" / "e2e"
 SPECS_DIR = ROOT / "data" / "bga-card-specs"
 LEDGER = ROOT / "data" / "bga-card-base-ledger.csv"
 CARD_ID = re.compile(r"^[A-E]\d{3}$")
-
-# Card E2E coverage that exists only inside a batch file whose name carries no
-# card id, so a spec-only change for that card selects no test. A new entry
-# here is a selection gap: either give the coverage a card-named file or record
-# it deliberately.
-KNOWN_UNNAMED_COVERAGE = {
-    "B048": ["tests/e2e/card-batch1-web.test.cjs"],
-    "C061": ["tests/e2e/card-batch1-web.test.cjs"],
-    "C120": ["tests/e2e/card-batch1-web.test.cjs"],
-    "D108": ["tests/e2e/card-batch1-web.test.cjs"],
-}
-
 
 def test_files():
     return sorted(f"tests/e2e/{path.name}" for path in E2E_DIR.glob("*.test.cjs"))
@@ -153,7 +142,10 @@ class CardSelectionMappingTest(unittest.TestCase):
         outputs = run_selector(changed)
         self.assertEqual(outputs["mode"], "selected")
         selected = sorted(filter(None, outputs["files"].splitlines()))
-        self.assertEqual(selected, sorted(self.named_files()))
+        expected = set(self.named_files())
+        for covering in self.unnamed_coverage().values():
+            expected.update(covering)
+        self.assertEqual(selected, sorted(expected))
 
     def test_ledger_rows_select_matching_card_named_tests(self):
         cards = ["A002", "D092", "E025"]
@@ -166,8 +158,42 @@ class CardSelectionMappingTest(unittest.TestCase):
         self.assertTrue(expected)
         self.assertEqual(sorted(outputs["files"].splitlines()), expected)
 
-    def test_only_unnamed_coverage_cards_lack_a_card_named_test(self):
-        uncovered = []
+    def test_selector_selects_unnamed_coverage_for_card_spec_change(self):
+        coverage = self.unnamed_coverage()
+        self.assertTrue(coverage, "expected at least one card covered only by batch tests")
+        for card, covering in coverage.items():
+            with self.subTest(card=card):
+                outputs = run_selector([f"data/bga-card-specs/{card.lower()}.json"])
+                selected = sorted(filter(None, outputs["files"].splitlines()))
+                self.assertEqual(outputs["mode"], "selected")
+                self.assertEqual(
+                    selected, sorted(covering),
+                    "card %s is covered only by unnamed test(s) %s; the selector "
+                    "must select exactly those when only that card changes" % (card, covering),
+                )
+
+    def test_batch_covered_cards_select_card_batch1_web(self):
+        batch = "tests/e2e/card-batch1-web.test.cjs"
+        for card in ("B048", "C061", "C120", "D108"):
+            with self.subTest(card=card):
+                outputs = run_selector([f"data/bga-card-specs/{card.lower()}.json"])
+                self.assertEqual(outputs["mode"], "selected")
+                self.assertEqual(sorted(outputs["files"].splitlines()), [batch])
+
+    def test_card_without_e2e_coverage_selects_no_test(self):
+        coverage = self.unnamed_coverage()
+        bare = sorted(
+            card for card in self.specs
+            if card not in self.named and card not in coverage
+        )
+        self.assertTrue(bare, "expected at least one card without E2E coverage")
+        outputs = run_selector([f"data/bga-card-specs/{bare[0].lower()}.json"])
+        self.assertEqual(outputs["mode"], "none")
+        self.assertEqual(outputs["files"], "")
+        self.assertIn("no e2e test file", outputs["reason"])
+
+    def unnamed_coverage(self):
+        coverage = {}
         for card in sorted(self.specs):
             if card in self.named:
                 continue
@@ -178,14 +204,8 @@ class CardSelectionMappingTest(unittest.TestCase):
                 and pattern.search((ROOT / name).read_text(encoding="utf-8"))
             ]
             if covering:
-                uncovered.append(card)
-                self.assertEqual(
-                    covering, KNOWN_UNNAMED_COVERAGE.get(card, []),
-                    "card %s is covered only by unnamed test(s) %s; the selector "
-                    "cannot pick them when only that card changes" % (card, covering),
-                )
-                self.assertIn(card, KNOWN_UNNAMED_COVERAGE)
-        self.assertEqual(uncovered, sorted(KNOWN_UNNAMED_COVERAGE))
+                coverage[card] = covering
+        return coverage
 
     def named_files(self):
         return {name for names in self.named.values() for name in names}
