@@ -738,7 +738,30 @@ fn finish_optional_tail_harvest(session: &mut Session) {
         .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
         .unwrap();
     assert_eq!(session.game.public.round, 5);
-    assert_session_replay(session);
+    // With a CPU starting player, the Session may already have reached a new
+    // R5 decision when the manual R4 harvest returns. Preserve that legitimate
+    // live pause in replay, rather than using the completed-event-only helper.
+    let public = session.game.public.clone();
+    let pending = session.game.pending().cloned();
+    let hash = session.game.state_hash();
+    let save = session.export_save().unwrap();
+    session.import_save(&save).unwrap();
+    assert_eq!(session.game.public, public);
+    assert_eq!(session.game.pending(), pending.as_ref());
+    assert_eq!(session.game.state_hash(), hash);
+    assert_eq!(session.export_save().unwrap(), save);
+    let replay = Game::replay_with_setup_and_start_player_inner(
+        session.game.config.clone(),
+        (*session.game.card_set).clone(),
+        session.game.log.initial_hands.clone(),
+        session.game.log.initial_start_player_override,
+        &session.game.log.events,
+        pending.is_some(),
+    )
+    .unwrap();
+    assert_eq!(replay.public, public);
+    assert_eq!(replay.pending(), pending.as_ref());
+    assert_eq!(replay.state_hash(), hash);
 }
 
 #[test]
