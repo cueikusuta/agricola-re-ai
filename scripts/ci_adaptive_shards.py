@@ -415,6 +415,15 @@ def cmd_timings(path_arg: str | None) -> int:
 # and bundle compile (~69s vs ~67s); slowest standalone tests are split across
 # shards (m1_final_acceptance/integration_acceptance on 1, eval_harness_smoke/
 # card_scenarios on 2).
+#
+# Re-measured on 2027-01-01 across 6 split3 runs (53118121162 .. 53125521861):
+# the split is already balanced in compile work - bundle compile 42-62s on
+# shard 1 (bundles 0+3) vs 31-51s on shard 2 (bundles 1+2), plus 38-46s vs
+# 33-50s of standalone/bin targets. The 31-52s shard-to-shard spread seen in
+# those runs came from the ci-test lib + dependency rebuild (79-126s each)
+# being repeated on both shards, not from this assignment; reassigning bundle
+# pairs cannot close it. Leave this map as is unless per-target timings change
+# the bundle/standalone sums measurably.
 _SHARD2_PINNED_SHARD: dict[str, int] = {
     "m1_final_acceptance": 1,
     "tests_bundle_0": 1,
