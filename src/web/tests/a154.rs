@@ -83,6 +83,35 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
     panic!("no filler placement for seat {}", game.public.active_player);
 }
 
+/// Like `fill_one`, but only accepts placements that complete without
+/// pausing (a paused filler would leave a dangling decision for later
+/// turns). Falls back to the avoided spaces — Meeting Place excluded, it
+/// would reorder the seats — when nothing else completes.
+fn fill_one_completed(game: &mut Game, avoid: &[Space]) {
+    for pass in 0..2 {
+        for space in game.legal_spaces() {
+            if space == Space::MeetingPlace {
+                continue;
+            }
+            if pass == 0 && avoid.contains(&space) {
+                continue;
+            }
+            let mut trial = game.clone();
+            if let Ok(crate::pending::Transition::Completed) = trial.apply(Action {
+                space,
+                detail: Detail::None,
+            }) {
+                *game = trial;
+                return;
+            }
+        }
+    }
+    panic!(
+        "no completed filler placement for seat {}",
+        game.public.active_player
+    );
+}
+
 /// Round 1: owner gains 1 grain at Grain Seeds; round 2: owner plays A154 at
 /// Lessons, leaving seat 1 as the active player for a rival space use.
 fn a154_ready(game: &mut Game, owner_seat: usize) {
@@ -587,7 +616,7 @@ fn a159_a156_web_game() -> Game {
     Game::with_cards_and_hands_with_start_player(
         Config {
             players: 4,
-            seed: 156,
+            seed: 154,
             additional_action_space_enabled: false,
         },
         set,
@@ -616,6 +645,7 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     }
     assert_eq!(game.public.active_player, 1);
     game.public.players[0].supply.wood = 1;
+    game.public.players[2].supply.food = 1;
     let owner_before = game.public.players[0].supply.clone();
     let a156_before = game.public.players[2].supply.clone();
 
@@ -693,7 +723,7 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
         } else {
-            fill_one(&mut game, &avoid);
+            fill_one_completed(&mut game, &avoid);
         }
     }
     assert_eq!(game.public.round, 4);
