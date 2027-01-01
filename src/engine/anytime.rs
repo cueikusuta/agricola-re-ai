@@ -1198,8 +1198,8 @@ impl Game {
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);
         };
-        let is_owner_choice = child.is_c146_claim_offer()
-            || child.c153_pattern_maker_offer().is_some();
+        let is_owner_choice =
+            child.is_c146_claim_offer() || child.c153_pattern_maker_offer().is_some();
         let can_resume = match &child.kind {
             PendingKind::RenovationExchange { .. }
             | PendingKind::AfterRenovationBuildStable { .. } => true,
@@ -1229,8 +1229,8 @@ impl Game {
         if is_owner_choice {
             child.context["free_renovation_owner_choice_only"] = serde_json::json!(true);
         }
-        let resume_interrupt = !is_owner_choice
-            && child.context["free_renovation_next_phase"] == true;
+        let resume_interrupt =
+            !is_owner_choice && child.context["free_renovation_next_phase"] == true;
         child.id = self.next_decision_id;
         self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
         child.state_hash_before = self.state_hash();

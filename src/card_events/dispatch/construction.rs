@@ -477,11 +477,7 @@ impl RenovationOwnerChoiceSuppression {
             .map(|values| {
                 values
                     .iter()
-                    .filter_map(|value| {
-                        value
-                            .as_u64()
-                            .and_then(|seat| usize::try_from(seat).ok())
-                    })
+                    .filter_map(|value| value.as_u64().and_then(|seat| usize::try_from(seat).ok()))
                     .collect()
             })
             .unwrap_or_default()
@@ -498,9 +494,7 @@ impl RenovationOwnerChoiceSuppression {
     pub fn from_decision(decision: &PendingDecision) -> Self {
         let mut suppression = Self::from_context(&decision.context);
         match &decision.kind {
-            PendingKind::ClaimPlacedResourcePair { source_card, .. }
-                if source_card == "C146" =>
-            {
+            PendingKind::ClaimPlacedResourcePair { source_card, .. } if source_card == "C146" => {
                 Self::push_owner(&mut suppression.claim_pair_owners, decision.player);
             }
             _ if decision.c153_pattern_maker_offer().is_some() => {
