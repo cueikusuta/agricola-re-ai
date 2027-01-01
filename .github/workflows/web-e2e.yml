@@ -102,8 +102,11 @@ jobs:
     # artifacts) so the test jobs do not each restore the Rust cache and
     # compile. Reusing that content-addressed entry for the in-run handoff
     # avoids a second, per-run cache entry that would never be hit again.
-    needs: select
-    if: ${{ needs.select.outputs.mode != 'none' }}
+    # The build only depends on the checked-out tree, so it starts alongside
+    # the selector instead of after it: waiting for select added the selector's
+    # own 19-24s plus the queue wait for the build runner to every run
+    # (measured 22-100s of critical path). Only the shard job waits for both.
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -157,7 +160,7 @@ jobs:
 
   browser-ui:
     needs: [select, build-server]
-    if: ${{ needs.select.outputs.mode != 'none' }}
+    if: ${{ needs.select.outputs.mode != 'none' && needs.build-server.result == 'success' }}
     # Each shard runs a disjoint slice of tests/e2e/*.test.cjs split across
     # parallel workers (scripts/run-web-e2e-workers.cjs); every worker gets its
     # own server and shared browser because the server serves one session
