@@ -166,8 +166,24 @@
 再計測は `scripts/ci_metrics.py --hours 24` と、このドキュメントの計測方法（workflow 別 run
 取得 → job の start/complete から 1 分切り上げ集計）を併用する。
 
+## 実装時の検証結果（2027-01-01）
+
+- `ci.yml` の arena 経路は `arena/ci-ordering-probe`（一時 PR #4735）で確認した。
+  `Detect changed files` → `rustfmt & clippy`（arena 側。`rustfmt & clippy (parallel)` は skip）→
+  success 後に `cargo test (unit)` / `cargo test (integration)` が開始され、`CI required` は success。
+- 通常 PR の経路は #4732 で確認した。`lint` は skip、`rustfmt & clippy (parallel)` と heavy ジョブが並列に走り、
+  すべて success。
+- `web-e2e.yml` の `workflow_run` トリガは default branch の定義で評価されるため、マージ前のブランチでは
+  発火しない（プローブでは発火を確認できず、`pull_request` 側の `select` skip だけを確認）。
+  マージ直後に arena ブランチで 1 回確認する。
+- `build-server` は `pull_request` の draft に加えて `arena/*` でも skip する（旧条件では
+  `select` が skip されてもサーバービルドだけ約 1.3 分走っていた）。
+
 ## 残余リスク
 
+- `workflow_run` トリガは default branch の定義でのみ評価されるため、マージ前のブランチでは
+  動作確認できない。マージ後に最初の arena PR で発火を確認し、発火しない場合は即 revert する
+  （その間 arena PR の E2E は走らない）。
 - `workflow_run` は fork PR でも base リポジトリの権限で走る。対象を同一リポジトリ
   （`head_repository.full_name == repository`）に限定する。現状の arena PR はすべて同一リポジトリ。
 - `workflow_run` 化により、E2E の check が PR 上に出るタイミングが Rust CI 完了後にずれる。
