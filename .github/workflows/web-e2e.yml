@@ -146,27 +146,41 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The runner image ships apt package lists and fonts-noto-color-emoji,
-          # so install only the missing CJK faces from the cached package lists:
-          # apt-get update cost about 16s per shard and the dpkg status database
-          # read about 6s. Fall back to the update plus apt-get install when the
-          # cached lists cannot serve the package.
+          # The runner image ships neither Noto CJK faces nor a warm fontconfig
+          # cache, and asking fc-list first costs 1-2s per shard. Fetch the
+          # Japanese subset OTFs straight from a pinned tag (about 9MB in total
+          # versus the 61MB fonts-noto-cjk .deb) and fall back to the apt
+          # package, which still ships in the image's apt lists, when the
+          # download fails or the hashes differ.
           font_dir="$HOME/.local/share/fonts"
-          if ! fc-list : family | grep -q 'Noto Sans CJK JP'; then
-            deb_dir="$HOME/.cache/noto-cjk-deb"
-            mkdir -p "$font_dir" "$deb_dir"
-            if ! (cd "$deb_dir" && apt-get download fonts-noto-cjk); then
-              sudo apt-get update -qq
-              (cd "$deb_dir" && apt-get download fonts-noto-cjk)
+          mkdir -p "$font_dir"
+          if ! [[ -f "$font_dir/NotoSansJP-Regular.otf" && -f "$font_dir/NotoSansJP-Bold.otf" ]]; then
+            base_url="https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/JP"
+            if ! {
+              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Regular.otf" "$base_url/NotoSansJP-Regular.otf" &&
+              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Bold.otf" "$base_url/NotoSansJP-Bold.otf" &&
+              (cd "$font_dir" && printf '%s  %s\n' \
+                dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073 NotoSansJP-Regular.otf \
+                1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f NotoSansJP-Bold.otf \
+                | sha256sum --check --quiet -)
+            }; then
+              rm -f "$font_dir"/NotoSansJP-*.otf
+              deb_dir="$HOME/.cache/noto-cjk-deb"
+              mkdir -p "$deb_dir"
+              if ! (cd "$deb_dir" && apt-get download fonts-noto-cjk); then
+                sudo apt-get update -qq
+                (cd "$deb_dir" && apt-get download fonts-noto-cjk)
+              fi
+              dpkg-deb -x "$deb_dir"/fonts-noto-cjk_*.deb "$deb_dir/extract"
+              cp "$deb_dir"/extract/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$font_dir"/
             fi
-            dpkg-deb -x "$deb_dir"/fonts-noto-cjk_*.deb "$deb_dir/extract"
-            cp "$deb_dir"/extract/usr/share/fonts/opentype/noto/NotoSansCJK-*.ttc "$font_dir"/
             fc-cache -f "$font_dir"
           fi
-          if ! fc-list : family | grep -q 'Noto Color Emoji'; then
+          if ! dpkg -s fonts-noto-color-emoji > /dev/null 2>&1; then
             sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
           fi
-          fc-match 'Noto Sans CJK JP' -f '%{family}\n'
+          fc-match 'Noto Sans JP' -f '%{family}\n'
+          echo "Font setup finished in ${SECONDS}s"
       - name: Install pinned browser driver (use runner's Chrome)
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Restore the built server
