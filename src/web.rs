@@ -2593,6 +2593,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_bake_sequence_default(pending).as_ref() == Some(answer)
                 || cpu_a048_exchange_default(pending).as_ref() == Some(answer)
                 || cpu_nail_basket_default(pending).as_ref() == Some(answer)
+                || optional_tail_cpu_default(pending).as_ref() == Some(answer)
                 || a159_cpu_default(pending).as_ref() == Some(answer)
                 || a132_cpu_default(pending).as_ref() == Some(answer)
                 || a154_cpu_default(pending).as_ref() == Some(answer)
@@ -6833,11 +6834,17 @@ impl Session {
                 answers.push(answer);
             }
         }
+        let mut tail_budget = crate::model::DEFAULT_EVENT_BUDGET;
         while let Some(answer) = trial.pending().and_then(|p| {
-            b167_cpu_default(p)
+            optional_tail_cpu_default(p)
+                .or_else(|| b167_cpu_default(p))
                 .or_else(|| e106_cpu_default(p))
                 .or_else(|| e148_cpu_default(p))
         }) {
+            if tail_budget == 0 {
+                return Err("optional tail choices did not converge".into());
+            }
+            tail_budget -= 1;
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
             } else {

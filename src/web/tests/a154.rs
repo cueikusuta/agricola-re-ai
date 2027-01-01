@@ -89,53 +89,6 @@ fn fill_one(game: &mut Game, avoid: &[Space]) {
     panic!("no filler placement for seat {}", game.public.active_player);
 }
 
-/// Filler spaces that trigger none of the played interrupt cards (A154:
-/// Fishing / Traveling Players, A159: Fishing / Reed Bank, A156: Reed Bank /
-/// Quarries / animal markets) and whose plain `Detail::None` apply always
-/// commits: pure accumulation or unconditional plow spaces. Grain Seeds can
-/// trigger only the unplayed E095 Miller. Meeting Place is excluded because
-/// it would reorder the seats, and Day Laborer because the seat-0 branches
-/// reserve it for harvest food.
-const NON_TRIGGER_FILLERS: &[Space] = &[
-    Space::Forest,
-    Space::ClayPit,
-    Space::Hollow,
-    Space::ResourceMarket,
-    Space::Copse,
-    Space::Grove,
-    Space::Farmland,
-    Space::GrainSeeds,
-];
-
-/// Plays one filler placement for the active seat from `spaces`, the first
-/// listed legal space whose plain apply commits without opening any
-/// decision. Callers pass only spaces that trigger none of the played
-/// interrupt cards, so the loop can neither open an unresolvable offer nor
-/// starve behind one.
-fn fill_one_from(game: &mut Game, spaces: &[Space]) {
-    for space in spaces {
-        if !game.legal_spaces().contains(space) {
-            continue;
-        }
-        let mut trial = game.clone();
-        if trial
-            .apply(Action {
-                space: *space,
-                detail: Detail::None,
-            })
-            .is_ok()
-            && trial.pending().is_none()
-        {
-            *game = trial;
-            return;
-        }
-    }
-    panic!(
-        "no filler from the safe list for seat {}",
-        game.public.active_player
-    );
-}
-
 /// Round 1: owner gains 1 grain at Grain Seeds; round 2: owner plays A154 at
 /// Lessons, leaving seat 1 as the active player for a rival space use.
 fn a154_ready(game: &mut Game, owner_seat: usize) {
@@ -614,175 +567,248 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
     // counters); the engine-path tests assert the +1 placement count.
 }
 
-#[test]
-fn a159_a156_web_reedbank_cpu_after_human_a159() {
-    // Shared-tail P1 (mixed owners) through the real Web Session path:
-    // seat 0 (human) owns A159, seat 2 (CPU) owns A156, and seat 1's Reed
-    // Bank use is the final worker of round 4 (the round starts from seat 2,
-    // so seat 1 places last). The human's A159 answer must be presented, and
-    // the CPU's following A156 offer must be auto-declined by the staged
-    // sequence instead of stranding the session on a decision nobody can
-    // answer. Rolling the round into the manual harvest keeps every session
-    // step deterministic: no session-CPU placement has to be predicted.
-    let mut game = a154_web_game_with_start(0, 2);
-    // Direct installs like the chained-decisions test above (A159/A156
-    // are not Lessons-playable in round 1) on the proven seed-154 deal;
-    // seat 2 is given the 1 food the Buyer offer requires below.
-    assert!(game.card_set.definition("A156").is_some());
-    assert!(game.card_set.definition("A159").is_some());
-    game.public.players[0].played_cards = vec!["A159".to_string()];
-    game.public.players[2].played_cards = vec!["A156".to_string()];
-    while !(game.public.round == 4 && game.will_harvest_after_work()) {
-        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
-            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
-        } else {
-            fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+// A legal controlled deal, with both required owners receiving their actual
+// registered cards in hand. The remainder of the hands are normal definitions.
+// No stock, played-area, pending or event-history writes are used.
+fn optional_tail_legal_deal(assign: &[(usize, &str)], start: usize) -> Game {
+    let mut set = card_set_for_game(4, true);
+    assert!(set.definition("A154").is_none());
+    for &(_, id) in assign {
+        if set.definition(id).is_none() {
+            set.definitions.push(card_definition(id).unwrap());
         }
     }
-    assert_eq!(game.public.round, 4);
-    assert_eq!(game.public.active_player, 1);
-    assert!(game.will_harvest_after_work());
-    game.public.players[0].supply.wood = 1;
-    game.public.players[2].supply.food = 1;
-    let owner_before = game.public.players[0].supply.clone();
-    let a156_before = game.public.players[2].supply.clone();
-
-    let mut session = Session::new(game.config.clone()).unwrap();
-    session.game = game;
-    assert!(session.try_cpu_candidate(&Action {
-        space: Space::ReedBank,
-        detail: Detail::None,
-    }));
-
-    let first = session.view()["decision"].clone();
-    assert_eq!(first["type"], "a159_joiner_of_the_sea", "{first}");
-    assert_eq!(
-        first["actor"], 1,
-        "the Reed Bank actor is offered to seat 0"
-    );
-    let first_id = first["decision_id"].as_u64().unwrap();
-    session
-        .resolve_decision(&json!({"decision_id": first_id, "accept": true}))
-        .unwrap();
-
-    assert!(
-        session.game.pending().is_none(),
-        "the CPU A156 offer must be auto-declined, not left pending"
-    );
-    let players = &session.game.public.players;
-    assert_eq!(players[0].supply.get(Good::Wood), owner_before.wood - 1);
-    assert_eq!(
-        players[0].supply.get(Good::Food),
-        owner_before.food + 2,
-        "A159 Reed Bank food applied exactly once"
-    );
-    assert!(
-        players[2].played_cards.iter().any(|card| card == "A156"),
-        "seat 2 keeps the played A156 occupation"
-    );
-    assert_eq!(
-        players[2].supply.get(Good::Reed),
-        a156_before.reed,
-        "the declined A156 grants no reed"
-    );
-    // The final-worker placement rolls the round into the manual harvest.
-    assert!(
-        matches!(&session.pending, Some(PendingHarvest::Feeding(_))),
-        "manual feeding expected after the final-worker Reed Bank tail"
-    );
+    let mut hands = vec![Vec::new(); 4];
+    for &(seat, id) in assign {
+        hands[seat].push(id.to_owned());
+    }
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| {
+            card.kind == kind && !assign.iter().any(|(_, id)| *id == card.id.as_str())
+        });
+        for hand in &mut hands {
+            let have = hand.iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 154,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        start,
+    )
+    .unwrap()
 }
 
-#[test]
-fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
-    // Shared-tail P1 (CPU prefix before harvest): seat 2 (CPU) owns A159,
-    // seat 0 (human) owns A154, and seat 3's Fishing use is the final worker
-    // of the round. The staging must record the CPU A159 decline and still
-    // present the human's A154 decision before the manual harvest, instead
-    // of dropping it into the ordinary harvest queue.
-    let mut game = a154_web_game(0);
-    // Same proven opening as `a154_web_final_work_before_manual_harvest`
-    // (A154 played at Lessons in round 2), plus a direct A159 install for
-    // seat 2 (its definition is in this supplemental set). Fillers take
-    // only spaces that trigger none of the played interrupt cards (A154:
-    // Fishing/Traveling Players, A159: Fishing/Reed Bank), so Reed Bank,
-    // Fishing and Traveling Players stay untouched and the loop cannot
-    // starve behind a human-owned offer a filler must not answer.
-    game.public.players[2].played_cards = vec!["A159".to_string()];
-    a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
-    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
-    a129_use_space(
-        &mut game,
-        0,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: "A154".into(),
-        },
-    );
-
-    while !(game.public.round == 4 && game.will_harvest_after_work()) {
-        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
-            a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
-        } else {
-            fill_one_from(&mut game, NON_TRIGGER_FILLERS);
+// Advance only ordinary legal placements, reserving the final trigger and
+// start-player space. Required occupations are played from actual hands and
+// the printed resources are obtained through legal spaces. Earlier rounds
+// may use trigger spaces with normal headless declines; the final round
+// reserves its trigger for the staged Session action.
+fn optional_tail_ready(assign: &[(usize, &str)], start: usize, trigger: Space) -> Game {
+    let mut game = optional_tail_legal_deal(assign, start);
+    for _ in 0..40 {
+        if game.public.round == 4 && game.will_harvest_after_work() {
+            assert!(game.legal_spaces().contains(&trigger));
+            for &(seat, id) in assign {
+                assert!(game.public.players[seat].played_cards.iter().any(|card| card == id));
+                match id {
+                    "A159" => assert!(game.public.players[seat].supply.wood >= 1),
+                    "A154" => assert!(game.public.players[seat].supply.grain >= 1),
+                    "A156" | "C152" => assert!(game.public.players[seat].supply.food >= 1),
+                    _ => unreachable!(),
+                }
+            }
+            return game;
         }
+        let seat = game.public.active_player;
+        let legal = game.legal_spaces();
+        let mut chosen = false;
+        if let Some(&(_, id)) = assign.iter().find(|(owner, _)| *owner == seat) {
+            if !game.public.players[seat].played_cards.iter().any(|card| card == id) {
+                for space in [Space::Lessons, Space::ExtraLessons] {
+                    if !legal.contains(&space) {
+                        continue;
+                    }
+                    let mut trial = game.clone();
+                    if trial.apply(Action {
+                        space,
+                        detail: Detail::PlayOccupation { card_id: id.to_owned() },
+                    }).is_ok() && trial.pending().is_none() {
+                        game = trial;
+                        chosen = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if chosen {
+            continue;
+        }
+        let player = &game.public.players[seat];
+        let mut candidates = Vec::new();
+        if assign.contains(&(seat, "A159")) && player.supply.wood == 0 {
+            candidates.extend([Space::Forest, Space::Copse, Space::Grove]);
+        }
+        if assign.contains(&(seat, "A154")) && player.supply.grain == 0 {
+            candidates.push(Space::GrainSeeds);
+        }
+        if player.supply.food < 4 {
+            candidates.extend([Space::DayLaborer, Space::Fishing, Space::TravelingPlayers]);
+        }
+        candidates.extend([Space::DayLaborer, Space::Forest, Space::ClayPit,
+            Space::Hollow, Space::Copse, Space::Grove, Space::ResourceMarket,
+            Space::GrainSeeds, Space::Farmland]);
+        for space in legal.iter().copied() {
+            if !candidates.contains(&space) {
+                candidates.push(space);
+            }
+        }
+        for space in candidates {
+            if space == Space::MeetingPlace
+                || matches!(space, Space::Lessons | Space::ExtraLessons)
+                || (game.public.round == 4 && space == trigger)
+                || !legal.contains(&space) {
+                continue;
+            }
+            let mut trial = game.clone();
+            if trial.apply(Action { space, detail: Detail::None }).is_ok()
+                && trial.pending().is_none() {
+                game = trial;
+                chosen = true;
+                break;
+            }
+        }
+        assert!(chosen, "no legal filler in R{} seat {seat}: {legal:?}", game.public.round);
     }
-    assert_eq!(game.public.round, 4);
-    assert_eq!(game.public.active_player, 3);
-    assert!(game.will_harvest_after_work());
-    // The CPU A159 prefix must actually open (owner holds wood) and the
-    // human A154 must be affordable (owner holds grain).
-    game.public.players[2].supply.wood = 1;
-    game.public.players[0].supply.grain = 1;
+    panic!("did not reach the actual final worker in R4");
+}
 
-    let mut session = Session::new(game.config.clone()).unwrap();
-    session.game = game;
-    assert!(session.try_cpu_candidate(&Action {
-        space: Space::Fishing,
-        detail: Detail::None,
-    }));
-
-    let decision = session.view()["decision"].clone();
-    assert_eq!(
-        decision["type"], "a154_paymaster",
-        "the human A154 must open after the CPU A159 prefix: {decision}"
-    );
-    assert_eq!(decision["player"], 0);
-    assert_eq!(decision["actor"], 3);
-    let id = decision["decision_id"].as_u64().unwrap();
-    session
-        .resolve_decision(&json!({"decision_id": id, "accept": true}))
-        .unwrap();
-
-    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
-        panic!("manual feeding expected after the final-worker A154 decision");
-    };
-    let projected = work.preview(&session.game, None).unwrap();
-    assert_eq!(projected.players[0].supply.get(Good::Grain), 0);
-    assert_eq!(
-        projected.players[0].bonus_points, 1,
-        "A154 bonus point is committed before the harvest preview"
-    );
-    assert_eq!(
-        session.game.public.players[2].supply.get(Good::Wood),
-        1,
-        "the CPU A159 prefix was declined exactly once (wood kept)"
-    );
-    session
-        .harvest(&json!({"feeding": FeedingPlan {
-            preserve_pairs_first: false,
-            ..FeedingPlan::default()
-        }}))
-        .unwrap();
+fn finish_optional_tail_harvest(session: &mut Session) {
+    session.harvest(&json!({"feeding": FeedingPlan {
+        preserve_pairs_first: false,
+        ..FeedingPlan::default()
+    }})).unwrap();
     let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
         panic!("manual breeding expected after feeding");
     };
     let projected = work.preview(&session.game, Some(feeding)).unwrap();
-    session
-        .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
-        .unwrap();
+    session.harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])})).unwrap();
     assert_eq!(session.game.public.round, 5);
-    assert_eq!(session.game.public.players[0].bonus_points, 1);
-    assert_session_replay(&mut session);
+    assert_session_replay(session);
+}
+
+#[test]
+fn a159_a156_web_reedbank_cpu_after_human_a159() {
+    let game = optional_tail_ready(&[(0, "A159"), (2, "A156")], 2, Space::ReedBank);
+    assert_eq!(game.public.active_player, 1);
+    let owner_before = game.public.players[0].supply.clone();
+    let buyer_before = game.public.players[2].supply.clone();
+    let actor_before = game.public.players[1].supply.clone();
+    let pile = game.public.accumulations[&Space::ReedBank];
+    let action = Action { space: Space::ReedBank, detail: Detail::None };
+    for accept in [false, true] {
+        // Independently demonstrate that the CPU follow-up really exists,
+        // instead of testing a fixture where it cannot fire.
+        let mut probe = game.clone();
+        let Transition::Paused(first) = probe.apply_with_decisions(action.clone()).unwrap() else {
+            panic!("expected real human A159");
+        };
+        assert_eq!(first.player, 0);
+        let Transition::Paused(second) = preview_resume_post_work_sequence(
+            &mut probe, action.space, PendingResolution::Custom { payload: json!({"accept": accept}) },
+        ).unwrap() else {
+            panic!("expected actual CPU A156 after A159");
+        };
+        assert_eq!(second.player, 2);
+        assert!(second.a156_buyer_offer().is_some());
+
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game.clone();
+        assert!(session.try_cpu_candidate(&action));
+        let first = session.view()["decision"].clone();
+        assert_eq!(first["type"], "a159_joiner_of_the_sea");
+        assert_eq!(first["actor"], 1);
+        session.resolve_decision(&json!({"decision_id": first["decision_id"], "accept": accept})).unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+            panic!("human/CPU tail must finish into manual feeding");
+        };
+        let projected = work.preview(&session.game, None).unwrap();
+        assert_eq!(projected.players[0].supply.wood, owner_before.wood - u32::from(accept));
+        assert_eq!(projected.players[0].supply.food, owner_before.food + 3 * u32::from(accept));
+        assert_eq!(projected.players[1].supply.wood, actor_before.wood + u32::from(accept));
+        assert_eq!(projected.players[1].supply.reed, actor_before.reed + pile);
+        assert_eq!(projected.players[2].supply.reed, buyer_before.reed);
+        assert_eq!(projected.players[2].supply.food, buyer_before.food);
+        finish_optional_tail_harvest(&mut session);
+    }
+}
+
+#[test]
+fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
+    let game = optional_tail_ready(&[(0, "A154"), (2, "A159")], 0, Space::Fishing);
+    assert_eq!(game.public.active_player, 3);
+    optional_tail_cpu_prefix_then_a154(game, Space::Fishing, "A159");
+}
+
+#[test]
+fn a154_web_final_worker_cpu_c152_prefix_then_human_a154() {
+    let game = optional_tail_ready(&[(0, "A154"), (2, "C152")], 0, Space::TravelingPlayers);
+    assert_eq!(game.public.active_player, 3);
+    optional_tail_cpu_prefix_then_a154(game, Space::TravelingPlayers, "C152");
+}
+
+fn optional_tail_cpu_prefix_then_a154(game: Game, space: Space, source: &str) {
+    let action = Action { space, detail: Detail::None };
+    let owner_before = game.public.players[0].supply.clone();
+    let cpu_before = game.public.players[2].supply.clone();
+    let actor_before = game.public.players[3].supply.clone();
+    let pile = game.public.accumulations[&space];
+    let mut probe = game.clone();
+    let Transition::Paused(first) = probe.apply_with_decisions(action.clone()).unwrap() else {
+        panic!("expected actual CPU prefix");
+    };
+    assert_eq!(first.player, 2);
+    match source {
+        "A159" => assert!(first.a159_joiner_offer().is_some()),
+        "C152" => assert!(matches!(&first.kind, PendingKind::C152PuppeteerInterrupt { .. })),
+        _ => unreachable!(),
+    }
+    let default = optional_tail_cpu_default(&first).expect("CPU prefix default");
+    assert!(post_work_sequence_accepts_answer(&probe, &default));
+    let Transition::Paused(second) = preview_resume_post_work_sequence(
+        &mut probe, space, default,
+    ).unwrap() else {
+        panic!("CPU prefix must continue to human A154");
+    };
+    assert_eq!(second.player, 0);
+    assert!(second.a154_paymaster_offer().is_some());
+
+    for accept in [false, true] {
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game.clone();
+        assert!(session.try_cpu_candidate(&action));
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "a154_paymaster");
+        assert_eq!(decision["player"], 0);
+        assert_eq!(decision["actor"], 3);
+        session.resolve_decision(&json!({"decision_id": decision["decision_id"], "accept": accept})).unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+            panic!("CPU/human prefix must finish into manual feeding");
+        };
+        let projected = work.preview(&session.game, None).unwrap();
+        assert_eq!(projected.players[0].supply.grain, owner_before.grain - u32::from(accept));
+        assert_eq!(projected.players[0].bonus_points, i32::from(accept));
+        assert_eq!(projected.players[3].supply.grain, actor_before.grain + u32::from(accept));
+        assert_eq!(projected.players[3].supply.food, actor_before.food + pile);
+        assert_eq!(projected.players[2].supply.wood, cpu_before.wood);
+        assert_eq!(projected.players[2].supply.food, cpu_before.food);
+        finish_optional_tail_harvest(&mut session);
+    }
 }
