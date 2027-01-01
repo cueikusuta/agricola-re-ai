@@ -28,6 +28,7 @@ RANGES = [
     (148, 168, "no", "no", "yes"),
 ]
 RULE_DECKS = {"A", "B", "C", "D"}
+E_RULE_CARDS = {"E148", "E159", "E166"}
 
 
 def load_rows() -> list[dict]:
@@ -60,7 +61,7 @@ class EligibilityTest(unittest.TestCase):
         for row in self.rows:
             card_id = row["card_id"]
             number = int(card_id[1:])
-            if row["deck"] in RULE_DECKS:
+            if row["deck"] in RULE_DECKS or card_id in E_RULE_CARDS:
                 two, three, four = expected(number)
                 self.assertEqual(
                     (row["eligible_2"], row["eligible_3"], row["eligible_4"]),

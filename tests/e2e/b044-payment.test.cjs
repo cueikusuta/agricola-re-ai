@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const cardId = "B044";
@@ -14,7 +14,7 @@ const funded = view => view.public.players[0].supply.wood >= 1 && view.public.pl
 
 test("B044: ordinary minor purchases and growth offer and charge the selected material", { timeout: 120000 }, async t => {
   const executablePath = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: "chrome" }), headless: true });
+  const browser = await connectBrowser({ ...(executablePath ? { executablePath } : { channel: "chrome" }), headless: true });
   const page = await browser.newPage({ locale: "ja-JP", viewport: { width: 390, height: 844 } });
 
   async function post(path, data) {

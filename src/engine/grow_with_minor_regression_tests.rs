@@ -2342,3 +2342,105 @@ fn a085_homekeeper_scenario_timing_before_and_after_play() {
     assert_eq!(game.public.players[me].housing_capacity(), 2);
     assert_eq!(game.public.players[me].family, 3);
 }
+
+fn growth_game_with_band_c_card(card_id: &str) -> Game {
+    let mut set = verified_basic_card_set(2).unwrap();
+    set.definitions.extend(
+        crate::cards::verified_band_c_cards()
+            .into_iter()
+            .filter(|card| card.id == card_id),
+    );
+    let mut game = Game::with_cards(Config::default(), set).unwrap();
+    game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+    game.public.round = 1;
+    game.public.players[0].farm[1].tile = Tile::Room;
+    game.cards.hands[0].push(card_id.to_string());
+    game.cards.undealt.retain(|id| id != card_id);
+    game
+}
+
+#[test]
+fn c040_canvas_sack_pays_explicit_choice_on_family_growth() {
+    let mut game = growth_game_with_band_c_card("C040");
+    game.public.players[0].supply.grain = 1;
+    game.public.players[0].supply.reed = 0;
+    game.public.players[0].supply.vegetable = 0;
+    let before_family = game.public.players[0].family;
+    game.apply(Action {
+        space: Space::FamilyGrowthWithRoom,
+        detail: Detail::PlayMinorChoice {
+            card_id: "C040".into(),
+            option: 0,
+        },
+    })
+    .expect("C040 option 0 must work as a family-growth minor");
+    let owner = &game.public.players[0];
+    assert_eq!(owner.family, before_family + 1);
+    assert_eq!(owner.supply.grain, 0);
+    assert_eq!(owner.supply.vegetable, 1);
+    assert!(owner.played_cards.contains(&"C040".to_string()));
+}
+
+#[test]
+fn c040_invalid_family_growth_payment_leaves_state_unchanged() {
+    let mut game = growth_game_with_band_c_card("C040");
+    game.public.players[0].supply.grain = 0;
+    game.public.players[0].supply.reed = 0;
+    let before = game.state_hash();
+    let before_family = game.public.players[0].family;
+    let err = game
+        .apply(Action {
+            space: Space::FamilyGrowthWithRoom,
+            detail: Detail::PlayMinorChoice {
+                card_id: "C040".into(),
+                option: 0,
+            },
+        })
+        .expect_err("unaffordable C040 must be rejected");
+    assert!(!err.is_empty());
+    assert_eq!(game.state_hash(), before);
+    assert_eq!(game.public.players[0].family, before_family);
+    assert!(game.cards.hands[0].contains(&"C040".to_string()));
+}
+
+#[test]
+fn c065_granary_pays_explicit_choice_on_family_growth() {
+    let mut game = growth_game_with_band_c_card("C065");
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.clay = 0;
+    let before_family = game.public.players[0].family;
+    game.apply(Action {
+        space: Space::FamilyGrowthWithRoom,
+        detail: Detail::PlayMinorChoice {
+            card_id: "C065".into(),
+            option: 0,
+        },
+    })
+    .expect("C065 option 0 must work as a family-growth minor");
+    let owner = &game.public.players[0];
+    assert_eq!(owner.family, before_family + 1);
+    assert_eq!(owner.supply.wood, 0);
+    assert!(owner.played_cards.contains(&"C065".to_string()));
+}
+
+#[test]
+fn c065_invalid_family_growth_payment_leaves_state_unchanged() {
+    let mut game = growth_game_with_band_c_card("C065");
+    game.public.players[0].supply.wood = 0;
+    game.public.players[0].supply.clay = 0;
+    let before = game.state_hash();
+    let before_family = game.public.players[0].family;
+    let err = game
+        .apply(Action {
+            space: Space::FamilyGrowthWithRoom,
+            detail: Detail::PlayMinorChoice {
+                card_id: "C065".into(),
+                option: 1,
+            },
+        })
+        .expect_err("unaffordable C065 must be rejected");
+    assert!(!err.is_empty());
+    assert_eq!(game.state_hash(), before);
+    assert_eq!(game.public.players[0].family, before_family);
+    assert!(game.cards.hands[0].contains(&"C065".to_string()));
+}

@@ -2,11 +2,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
 test("Issue #241: responsive layout, keyboard action and private card view in Chrome", async t => {
- const browser = await chromium.launch({ channel:"chrome", headless:true });
+ const browser = await connectBrowser({ channel:"chrome", headless:true });
  t.after(()=>browser.close());
  for(const size of [{width:390,height:844},{width:768,height:1024},{width:1280,height:800}]){
   await t.test(size.width+"px viewport",async()=>{

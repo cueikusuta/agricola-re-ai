@@ -111,92 +111,119 @@ class G0EvidenceTests(unittest.TestCase):
 
 
 class AutoGateWorkflowContractTests(unittest.TestCase):
-    """Regression guard: heavy jobs run only on relevant main pushes or dispatch."""
+    """Regression guard: heavy jobs are tiered outside the default PR path."""
 
     @staticmethod
     def workflow(name):
         return (Path(__file__).resolve().parents[1] /
                 ".github" / "workflows" / name).read_text(encoding="utf-8")
 
-    def test_g0_main_push_and_manual_dispatch_are_both_supported(self):
+    def test_g0_fallback_dispatcher_and_manual_dispatch_are_both_supported(self):
         content = self.workflow("g0-gate.yml")
-        self.assertIn("  push:\n    branches: [main]\n    paths:", content)
+        self.assertNotIn("  schedule:", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
-        self.assertIn("'!src/web.rs'", content)
-        self.assertIn("'!src/web/**'", content)
-        self.assertIn("'!src/draft*.rs'", content)
-        self.assertIn("'src/bin/dataset_split.rs'", content)
-        self.assertIn("'scripts/g0_evidence.py'", content)
+        self.assertNotIn("  push:", content)
         self.assertIn("  cancel-in-progress: false", content)
 
-    def test_g0_push_defaults_preserve_manual_invalid_values(self):
+    def test_g0_inputs_are_used_without_schedule_branch(self):
         content = self.workflow("g0-gate.yml")
-        defaults = {
-            "EPISODES": ("episodes", "1000"),
-            "DATASET_SHARDS": ("dataset_shards", "4"),
-            "DATASET_POLICY": ("dataset_policy", "eval"),
-            "DATASET_SEED_START": ("dataset_seed_start", "920000"),
-            "TRAIN_RANGE": ("train_range", "920000:920249"),
-            "VALIDATION_RANGE": ("validation_range", "920250:920399"),
-            "TEST_RANGE": ("test_range", "920400:920999"),
-            "PLAYERS": ("players", "2"),
-            "BLOCKS": ("blocks", "500"),
-            "EVAL_SEED_START": ("eval_seed_start", "920500"),
-            "CANDIDATE": ("candidate", "eval"),
-            "BASELINE": ("baseline", "random"),
-            "OPPONENT": ("opponent", "greedy"),
-            "CARDS": ("cards", "none"),
-            "EXTRA": ("extra", "false"),
-            "SEARCH_MODE": ("search_mode", "simulation-capped"),
-            "DECISION_BUDGET_MS": ("decision_budget_ms", "0"),
-        }
-        for env_name, (input_name, default_value) in defaults.items():
+        for env_name, input_name in (
+            ("EPISODES", "episodes"),
+            ("DATASET_SHARDS", "dataset_shards"),
+            ("DATASET_POLICY", "dataset_policy"),
+            ("DATASET_SEED_START", "dataset_seed_start"),
+            ("TRAIN_RANGE", "train_range"),
+            ("VALIDATION_RANGE", "validation_range"),
+            ("TEST_RANGE", "test_range"),
+            ("PLAYERS", "players"),
+            ("BLOCKS", "blocks"),
+            ("EVAL_SEED_START", "eval_seed_start"),
+            ("CANDIDATE", "candidate"),
+            ("BASELINE", "baseline"),
+            ("OPPONENT", "opponent"),
+            ("CARDS", "cards"),
+            ("EXTRA", "extra"),
+            ("SEARCH_MODE", "search_mode"),
+            ("DECISION_BUDGET_MS", "decision_budget_ms"),
+        ):
             with self.subTest(name=env_name):
-                expected = (f"{env_name}: ${{{{ github.event_name == 'push' "
-                            f"&& '{default_value}' || inputs.{input_name} }}}}")
-                self.assertIn(expected, content)
-                self.assertNotIn(f"inputs.{input_name} ||", content)
+                self.assertIn(f"{env_name}: ${{{{ inputs.{input_name} }}}}", content)
+        self.assertNotIn("schedule", content)
         self.assertIn("--trusted-current-run", content)
         self.assertIn('test "$SEARCH_MODE" == "simulation-capped"', content)
         self.assertIn('test "$DECISION_BUDGET_MS" -eq 0', content)
 
-    def test_six_mode_main_push_keeps_manual_override_and_fail_closed(self):
+    def test_six_mode_inputs_are_used_without_schedule_branch(self):
         content = self.workflow("mode-verification.yml")
-        self.assertIn("  push:\n    branches: [main]\n    paths:", content)
+        self.assertNotIn("  schedule:", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
-        self.assertIn("'src/bin/mode_verify.rs'", content)
-        self.assertIn("'!src/web.rs'", content)
-        self.assertIn("'!src/web/**'", content)
-        for env_name, input_name, default_value in (
-            ("SEEDS", "seeds", "1000"),
-            ("SEED_START", "seed_start", "700000"),
-            ("POLICY", "policy", "eval"),
+        self.assertNotIn("  push:", content)
+        for env_name, input_name in (
+            ("SEEDS", "seeds"),
+            ("SEED_START", "seed_start"),
+            ("POLICY", "policy"),
         ):
             with self.subTest(name=env_name):
-                expected = (f"{env_name}: ${{{{ github.event_name == 'push' "
-                            f"&& '{default_value}' || inputs.{input_name} }}}}")
+                expected = f"{env_name}: ${{{{ inputs.{input_name} }}}}"
                 self.assertEqual(content.count(expected), 2)
+        self.assertNotIn("schedule", content)
         self.assertIn("needs.verify.result", content)
         self.assertIn("if: always()", content)
 
-    def test_card_only_changes_do_not_trigger_heavy_cardless_evaluation(self):
+    def test_heavy_cardless_workflows_do_not_run_per_push(self):
         for name in ("g0-gate.yml", "mode-verification.yml"):
             with self.subTest(workflow=name):
                 content = self.workflow(name)
-                trigger = content.split("  push:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
-                # The negative patterns only exclude card-only changes when
-                # they follow the positive source match.
-                positive = trigger.index("- 'src/**'")
-                for excluded in ("- '!src/cards/**'", "- '!src/card_events/**'",
-                                 "- '!src/card_events.rs'"):
-                    with self.subTest(pattern=excluded):
-                        self.assertIn(excluded, trigger)
-                        self.assertGreater(trigger.index(excluded), positive)
-                # Engine, evaluation and test changes must still trigger.
-                for kept in ("- 'src/**'", "- 'Cargo.toml'", "- 'Cargo.lock'"):
-                    self.assertIn(kept, trigger)
+                self.assertNotIn("  push:", content)
+                self.assertNotIn("  schedule:", content)
+                self.assertIn("  workflow_dispatch:", content)
+
+    def test_browser_workflow_runs_automatically_for_web_paths_only(self):
+        content = self.workflow("web-e2e.yml")
+        lines = content.splitlines()
+        start = lines.index("  pull_request:")
+        block = []
+        for line in lines[start + 1:]:
+            if line and not line.startswith("    "):
+                break
+            block.append(line)
+        trigger = "\n".join(block)
+        self.assertIn("    paths:", trigger)
+        for path in ("web/**", "src/web.rs", "src/web/**", "tests/e2e/**", "package.json"):
+            self.assertIn(f"      - '{path}'", trigger)
+        self.assertNotIn("types: [labeled]", trigger)
+        self.assertNotIn("labels.*.name", content)
+        self.assertIn("  workflow_dispatch:", content)
+        self.assertIn("gh workflow run web-e2e.yml --ref <branch>", content)
+
+    def test_web_e2e_skips_drafts_and_cancels_superseded_pushes(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertIn(
+            "types: [opened, synchronize, reopened, ready_for_review]", content
+        )
+        self.assertIn(
+            "if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}",
+            content,
+        )
+        self.assertIn(
+            "group: web-e2e-${{ github.event.pull_request.number || github.ref }}",
+            content,
+        )
+        self.assertIn("cancel-in-progress: true", content)
+
+    def test_web_e2e_runs_on_nightly_not_on_every_main_push(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertNotIn("  push:", content)
+        self.assertIn("  schedule:\n    - cron: '0 19 * * *'\n", content)
+        self.assertIn("  workflow_dispatch:", content)
+
+    def test_full_game_runs_with_web_e2e_nightly_and_on_dispatch(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertIn("  schedule:\n    - cron: '0 19 * * *'\n", content)
+        self.assertIn("  workflow_dispatch:", content)
+        self.assertIn("node --test tests/e2e/full-game.cjs", content)
 
     def test_long_running_ai_comparisons_are_not_unconditionally_push_triggered(self):
         content = self.workflow("paired-eval.yml")

@@ -93,7 +93,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "engine: C094 anytime is currently gated to the owner's own turn windows (OwnTurnBeforeWork / OwnTurnAfterWork); other-player turns, harvest phases, and the interim between rounds confirmed by the ruling are not yet modeled by the ActionWindow engine"
+      "engine: C094 other-player-turn use is implemented via ActionWindow::OtherPlayerTurn (owner can act while another player is active and no pending decision exists). Harvest-phase and interim-between-rounds windows remain unwired because the engine represents those phases as pending decisions and apply_free currently refuses all free actions while a pending decision exists."
     ],
     "test_case_ids": [
       "C094-anytime-build-one-stable",
@@ -104,6 +104,8 @@
     "checked_by": "AI source comparison + anytime ruling review",
     "checked_on": "2026-12-28",
     "implementation_status": "in_progress",
-    "notes": "Cost: none. Printed points: 0. Any-time free action: Build Stables without a person for 1 wood + 1 food per stable, up to 4 stables, on an empty or pasture cell. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2995). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-5/P2-6, Issue #714). Anytime ruling confirmed 2026-12-28: use is allowed outside the owner's own turn, during harvest, and in the interim between rounds, but a pending decision that is resolving an action cannot be interrupted. The implementation currently offers only the owner's before/after-work windows; the engine gap is recorded in unresolved_fields."
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "Cost: none. Printed points: 0. Any-time free action: Build Stables without a person for 1 wood + 1 food per stable, up to 4 stables, on an empty or pasture cell. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2995). Anytime ruling confirmed 2026-12-28: use is allowed outside the owner's own turn, during harvest, and in the interim between rounds, but a pending decision that is resolving an action cannot be interrupted. Implementation now covers OwnTurnBeforeWork, OwnTurnAfterWork, and OtherPlayerTurn (new window for the owner acting while another player is active with no pending decision). Harvest and inter-round windows remain in unresolved_fields because those phases are pending-decision states and the generic apply_free pending guard still blocks them."
   }
 }

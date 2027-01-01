@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
@@ -94,15 +94,15 @@ async function roundTrip(page, expected) {
 }
 
 test("C098 asks the owner and stages the real harvest", async t => {
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
-    headless:true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
+  const page=await browser.newPage({viewport:{width:1280,height:800},locale:"ja-JP"});
+  t.after(() => page.close());
+  let booted=false;
   async function scenario(name, run) {
     await t.test(name, async () => {
-      const page=await browser.newPage({viewport:{width:1280,height:800},locale:"ja-JP"});
-      try { await page.goto(baseUrl); await run(page); } finally { await page.close(); }
+      if (!booted) { await page.goto(baseUrl); booted=true; }
+      await run(page);
     });
   }
   await scenario("human last: preview, cancel, old IDs and actual paid feeding/breeding", async page => {

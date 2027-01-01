@@ -92,6 +92,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Interpretation fixed: the bonus tiers on the total newborns kept on the farm during one breeding phase - 2 newborns -> 1 point, 3 or more -> 2 points; 4+ stays at the 2-point tier, so the whole game caps at 12 points over the six harvests (the BGA wiki strategy note states the same cap). Sources: ledger card_text (primary transcription), the English text in the unofficial Compendium v4.1, and the third-party BGA card wiki. Implemented in src/cards/per_card/E133.rs with the harvest wiring in src/harvest.rs; docs/rule-decisions.md already recorded this reading in the E123-E136 block."
   }
 }

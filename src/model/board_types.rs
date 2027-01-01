@@ -193,6 +193,11 @@ pub enum Space {
     /// all players (owner 4 wood, visitor 3 wood plus 1 wood to the owner).
     ForestOwner,
     Collector,
+    /// D116 樹木検査人 (Tree Inspector): an owner-only personal accumulation
+    /// space (+1 wood per round, reset when a Quarry is newly revealed).
+    TreeInspector,
+    /// E161 Elder Baker: owner-only personal space granting 3 grain.
+    ElderBaker,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -279,12 +284,14 @@ impl Space {
             Self::AlchemistsLab => Some("E081"),
             Self::ForestOwner => Some("C162"),
             Self::Collector => Some("C104"),
+            Self::TreeInspector => Some("D116"),
+            Self::ElderBaker => Some("E161"),
             _ => None,
         }
     }
 
     /// Whether this is one of the shared card-hosted space identifiers.
-    /// Legacy registry-only spaces (A162/D116/E161) are intentionally not
+    /// Legacy registry-only spaces (such as A162) are intentionally not
     /// included; their existing action protocol remains unchanged.
     pub fn is_card_action_space(self) -> bool {
         self.card_action_space_id().is_some()
@@ -314,6 +321,8 @@ impl Space {
             "E081" => Some(Self::AlchemistsLab),
             "C162" => Some(Self::ForestOwner),
             "C104" => Some(Self::Collector),
+            "D116" => Some(Self::TreeInspector),
+            "E161" => Some(Self::ElderBaker),
             _ => None,
         }
     }

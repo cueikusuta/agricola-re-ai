@@ -1,20 +1,14 @@
 name: BGA Card Spec Contract
 
+# Pull requests do not trigger this workflow: Pipeline Gates runs
+# validate_bga_card_specs.py on every PR, and Script test suites runs
+# test_bga_card_specs_builder.py (its paths include data/**, scripts/**,
+# tests/**, docs/card-catalog-ae-*.csv and schemas/bga-card-*.schema.json).
+# Running the builder test here as well duplicated that PR run.
+
 on:
   merge_group:
-  pull_request:
-    paths:
-      - "data/bga-card-specs/**"
-      - "data/bga-card-tests/**"
-      - "schemas/bga-card-*.schema.json"
-      - "scripts/validate_bga_card_specs.py"
-      - "scripts/build_bga_card_specs.py"
-      - "scripts/apply_card_eligibility.py"
-      - "scripts/validate_json_schema.py"
-      - "tests/test_bga_card_specs_builder.py"
-      - "docs/card-catalog-ae-preliminary.csv"
-      - "docs/bga-card-eligibility.md"
-      - ".github/workflows/bga-card-contract.yml"
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -40,8 +34,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # Pipeline Gates always runs this same validator on pull_request and
+      # merge_group, so only main pushes need it here (2026-12-28).
       - name: Validate BGA card-spec coverage and references
+        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
         run: python3 scripts/validate_bga_card_specs.py
       - name: Check builder reproducibility against committed snapshots
         run: python3 -m unittest discover -s tests -p "test_bga_card_specs_builder.py" -v

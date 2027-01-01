@@ -421,3 +421,17 @@ fn b134_clay_renovation_and_non_retroactive_play_grant_nothing() {
     assert_eq!(g_retro.public.players[0].supply.food, 0);
     assert_eq!(g_retro.public.players[0].bonus_points, 0);
 }
+
+#[test]
+fn b038_is_playable_only_through_round_four() {
+    let set = card_set_for_game(2, true);
+    let card = set.definition("B038").expect("B038 in the 2p card set");
+    let player = Player::new(0, 0);
+    for round in 1..=14 {
+        assert_eq!(
+            can_play(&set, card, &player, round, 0),
+            round <= 4,
+            "B038 playability in round {round}"
+        );
+    }
+}

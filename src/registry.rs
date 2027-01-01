@@ -143,19 +143,9 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
-            // The typed oven capability and allocation kernel exist, but the
-            // ordinary work/granted on-play routes are not yet complete.
-            // Keep these definitions catalog-visible and out of normal deals.
-            if self.external_id != "A060"
-                && matches!(
-                    effect,
-                    Passive {
-                        rule: crate::cards::PassiveRule::MinorBakingSlot(_)
-                    }
-                )
-            {
-                return true;
-            }
+            // The typed minor baking slots (A060/D059/E063/E064) are live in
+            // the ordinary bake action and the granted on-play bake, so they
+            // stay in the normal deal pools (Issue #4134).
             if let Passive {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
@@ -217,14 +207,17 @@ impl RegisteredCard {
                 effect,
                 // These helpers are not called from live event dispatch.
                 OtherPlayerReactionCard { .. }
-                    | OnPlayCarriageTrip
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
                     | StartRoundCopyUnusedRoundSpace { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
-                    // E026 has a trigger index, but no live owner offer (#2700).
+                    // E026 now has a live work-phase-end offer
+                    // (`crate::e026_sundial`), but keeping it out of the
+                    // shared deal pools preserves the seeded M1/M2/M7
+                    // benchmark distributions; pool inclusion is a separate
+                    // change.
                     | WorkPhaseEndOfferSow { .. }
             )
         })

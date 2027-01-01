@@ -186,25 +186,28 @@ class ChooseBuildModeTests(unittest.TestCase):
             mode, _ = mod.choose_build_mode(active_in_progress=active, queued=queued, max_concurrent=20)
             self.assertEqual(mode, "split", f"active={active} queued={queued}")
 
-    def test_degrades_to_single_only_when_no_room_for_second_runner(self) -> None:
-        # active=20 -> other=19 -> free=1 < 2 -> single
-        mode, reason = mod.choose_build_mode(active_in_progress=20, queued=0, max_concurrent=20)
-        self.assertEqual(mode, "single")
-        self.assertIn("free=1/20 -> single", reason)
+    def test_never_degrades_to_single_when_no_free_slots(self) -> None:
+        # active=20 -> other=19 -> free=1: still split. 2026-12-31 runs chose
+        # single here and took 477-658s vs 226-348s for split.
+        for queued in (0, 3):
+            mode, reason = mod.choose_build_mode(
+                active_in_progress=20, queued=queued, max_concurrent=20
+            )
+            self.assertEqual(mode, "split", f"queued={queued}")
+            self.assertIn("free=1/20 -> split", reason)
 
-    def test_selects_split_when_free_slots_between_five_and_eight(self) -> None:
-        # active=16 -> other=15 -> free=5 -> split; active=13 -> free=8 -> split
-        mode, reason = mod.choose_build_mode(active_in_progress=16, queued=0, max_concurrent=20)
-        self.assertEqual(mode, "split")
-        self.assertIn("free=5/20 -> split", reason)
-        mode8, _ = mod.choose_build_mode(active_in_progress=13, queued=0, max_concurrent=20)
-        self.assertEqual(mode8, "split")
+    def test_selects_split_when_free_slots_between_five_and_eleven(self) -> None:
+        # active=16 -> other=15 -> free=5; active=13 -> free=8; active=10 -> free=11
+        for active, free in ((16, 5), (13, 8), (10, 11)):
+            mode, reason = mod.choose_build_mode(active_in_progress=active, queued=0, max_concurrent=20)
+            self.assertEqual(mode, "split", f"active={active}")
+            self.assertIn(f"free={free}/20 -> split", reason)
 
-    def test_selects_split3_when_free_slots_at_least_nine(self) -> None:
-        # active=12 -> other=11 -> free=9 >= 9 -> split3
-        mode, reason = mod.choose_build_mode(active_in_progress=12, queued=0, max_concurrent=20)
+    def test_selects_split3_when_free_slots_at_least_twelve(self) -> None:
+        # active=9 -> other=8 -> free=12 >= 12 -> split3
+        mode, reason = mod.choose_build_mode(active_in_progress=9, queued=0, max_concurrent=20)
         self.assertEqual(mode, "split3")
-        self.assertIn("free=9/20 -> split3", reason)
+        self.assertIn("free=12/20 -> split3", reason)
 
     def test_respects_allow_split3_false(self) -> None:
         mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split3=False)
@@ -218,8 +221,8 @@ class ChooseBuildModeTests(unittest.TestCase):
         for jobs, cap, build, shards in [
             ("", "  ", "split3", "4"),
             ("20", "2", "split3", "2"),
-            ("bad", "4", "single", "1"),
-            ("0", "4", "single", "1"),
+            ("bad", "4", "split", "1"),
+            ("0", "4", "split", "1"),
             ("20", "bad", "split3", "1"),
             ("20", "-1", "split3", "1"),
         ]:
@@ -239,7 +242,7 @@ class ChooseBuildModeTests(unittest.TestCase):
                 self.assertEqual(mod.cmd_plan(), 0)
                 self.assertEqual(output.call_args.args[0]["shards"], shards)
 
-    def test_cmd_plan_build_falls_back_to_single_on_api_error(self) -> None:
+    def test_cmd_plan_build_falls_back_to_split_on_api_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_file = Path(tmp) / "gh_out.txt"
             env = {
@@ -254,9 +257,11 @@ class ChooseBuildModeTests(unittest.TestCase):
                 rc = mod.cmd_plan_build()
             self.assertEqual(rc, 0)
             text = out_file.read_text(encoding="utf-8")
-            self.assertIn("build_mode=single\n", text)
+            self.assertIn("build_mode=split\n", text)
             self.assertIn("integration_shards=[1]\n", text)
             self.assertIn("integration_shard_total=1\n", text)
+            self.assertIn("unit_shards=[1]\n", text)
+            self.assertIn("unit_shard_total=1\n", text)
             self.assertIn("api_error", text)
 
     def test_cmd_plan_build_emits_split3_shard_matrix_when_idle(self) -> None:
@@ -277,6 +282,8 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split3\n", text)
             self.assertIn("integration_shards=[1, 2]\n", text)
             self.assertIn("integration_shard_total=2\n", text)
+            self.assertIn("unit_shards=[1, 2]\n", text)
+            self.assertIn("unit_shard_total=2\n", text)
 
     def test_cmd_plan_build_keeps_split_when_congested_with_queued_jobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -296,6 +303,8 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split\n", text)
             self.assertIn("integration_shards=[1]\n", text)
             self.assertIn("integration_shard_total=1\n", text)
+            self.assertIn("unit_shards=[1]\n", text)
+            self.assertIn("unit_shard_total=1\n", text)
             self.assertIn("queued=3 free=4/20 -> split", text)
 
 

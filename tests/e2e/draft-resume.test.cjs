@@ -7,7 +7,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const binary = process.env.AGRICOLA_WEB_BINARY || "./target/debug/agricola-re-ai";
 const route = "/api/draft/checkpoint/";
@@ -48,14 +48,14 @@ async function seedDraft(page, pool = "test_fixture") {
   await page.locator("#draftPool").selectOption(pool);
   await page.locator("#draftAi").selectOption("synergy");
   await page.locator("#draftNew").click();
-  await page.waitForFunction(() => state.draft?.phase === "drafting");
+  await page.waitForFunction(() => state?.draft?.phase === "drafting");
 }
 
 async function takePick(page) {
   const token = await page.evaluate(() => state.draft.request_token);
   await page.locator("#draftOffered button:not([disabled])").first().click();
   await page.locator("#draftConfirm").click();
-  await page.waitForFunction(previous => state.draft.request_token !== previous, token);
+  await page.waitForFunction(previous => Boolean(state?.draft) && state.draft.request_token != null && state.draft.request_token !== previous, token);
 }
 
 async function clickRequest(page, selector, endpoint) {
@@ -79,7 +79,7 @@ test("Issue #104: a private draft survives restart without replacing or exposing
 }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "agricola-draft-resume-"));
   t.after(() => fs.rm(root, {recursive: true, force: true}));
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
     headless: true,
   });

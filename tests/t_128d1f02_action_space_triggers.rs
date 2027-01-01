@@ -274,6 +274,36 @@ fn b161_unused_five_goods_space_pays_vegetable() {
         &[],
     );
     assert_eq!(p.supply.vegetable, 0, "4 goods is below 5");
+    // The printed condition is "do not use any of them": with two qualifying
+    // spaces, using a non-qualifying space pays exactly once (not once per
+    // qualifying space), while using one qualifying space pays nothing even
+    // though the other qualifying space remains.
+    let p = resolve(
+        Space::ClayPit,
+        1,
+        &[(Space::Forest, 5), (Space::Fishing, 6)],
+        &[],
+        &[],
+        &["B161"],
+        &[],
+    );
+    assert_eq!(
+        p.supply.vegetable, 1,
+        "two qualifying spaces still pay only once when neither is used"
+    );
+    let p = resolve(
+        Space::Forest,
+        1,
+        &[(Space::Forest, 5), (Space::Fishing, 6)],
+        &[],
+        &[],
+        &["B161"],
+        &[],
+    );
+    assert_eq!(
+        p.supply.vegetable, 0,
+        "using one of several qualifying spaces pays nothing"
+    );
 }
 
 #[test]
@@ -639,4 +669,49 @@ fn c058_wood_space_with_five_wood_stock_pays_food() {
         players[0].supply.food, 0,
         "wood stock above 5 after the action pays nothing"
     );
+}
+
+#[test]
+fn b162_exact_wood_stored_tiers_grant_bonus_wood_and_food() {
+    // Printed: storing exactly 2/3/4 wood from a wood accumulation space
+    // grants 1 wood plus 1/0/1 food respectively.
+    for (stored, expected_food) in [(2, 1), (3, 0), (4, 1)] {
+        let p = resolve(
+            Space::Forest,
+            1,
+            &[(Space::Forest, stored)],
+            &[],
+            &[],
+            &["B162"],
+            &[],
+        );
+        assert_eq!(p.supply.wood, 1, "{stored} wood pays 1 extra wood");
+        assert_eq!(p.supply.food, expected_food, "{stored} wood pays food");
+    }
+
+    // Boundaries and non-wood spaces do not trigger.
+    for stored in [0, 1, 5] {
+        let p = resolve(
+            Space::Forest,
+            1,
+            &[(Space::Forest, stored)],
+            &[],
+            &[],
+            &["B162"],
+            &[],
+        );
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(p.supply.food, 0);
+    }
+    let p = resolve(
+        Space::ClayPit,
+        1,
+        &[(Space::ClayPit, 2)],
+        &[],
+        &[],
+        &["B162"],
+        &[],
+    );
+    assert_eq!(p.supply.wood, 0);
+    assert_eq!(p.supply.food, 0);
 }

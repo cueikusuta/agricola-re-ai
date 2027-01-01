@@ -329,6 +329,69 @@ mod tests {
             .expect("the follow-up placement leaves a valid state");
     }
 
+    /// Typed baking on 「穀物活用」 is the Web/engine's bake-only route when a
+    /// registered oven is owned: it declines the printed unconditional Sow
+    /// exactly like `SowDetailed` with empty plantings, so the follow-up
+    /// placement is owed and occupied spaces (except Meeting Place) reopen.
+    #[test]
+    fn a094_typed_baking_declines_the_board_sow() {
+        let mut game = a094_game_with(4099, 1, &[]);
+        reveal(&mut game, RoundCard::GrainUtilization);
+        prepare_baker(&mut game);
+        // Seat 1 occupies Meeting Place and Day Laborer before seat 0 acts.
+        game.commit_worker_placement(1, Space::MeetingPlace);
+        work(&mut game, Space::DayLaborer);
+        assert_eq!(game.public.active_player, 0);
+
+        let food_before = game.public.players[0].supply.food;
+        let other_supply_before = game.public.players[1].supply.clone();
+        let action = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::BakeWithSources {
+                baking: vec![crate::baking_capability::BakingSourceAllocation {
+                    source: crate::baking_capability::BakingSource::Major(Improvement::Fireplace2),
+                    grain: 1,
+                }],
+            },
+        };
+        game.validate_action(&action)
+            .expect("typed bake-only Grain Utilization is legal");
+        game.apply(action)
+            .expect("typed bake-only Grain Utilization applies");
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(game.public.players[0].supply.food, food_before + 2);
+        assert_eq!(game.public.players[1].supply, other_supply_before);
+        assert_eq!(game.public.workers_placed, vec![1, 2]);
+        assert_eq!(
+            game.public.active_player, 0,
+            "the declined typed-bake Sow keeps the owner's turn"
+        );
+        assert_eq!(game.public.a094_stage(0), crate::engine::A094_STAGE_PLACING);
+        let offered = game.legal_spaces();
+        assert!(offered.contains(&Space::DayLaborer));
+        assert!(!offered.contains(&Space::MeetingPlace));
+        assert!(
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::None,
+            })
+            .is_err(),
+            "an occupied Meeting Place stays shut"
+        );
+
+        work(&mut game, Space::DayLaborer);
+        assert_eq!(game.public.workers_placed, vec![2, 2]);
+        assert_eq!(
+            game.public.space_occupants.get(&Space::DayLaborer).copied(),
+            Some(2),
+            "the follow-up person shares the occupied space"
+        );
+        assert_eq!(game.public.active_player, 1);
+        assert_eq!(game.public.a094_stage(0), crate::engine::A094_STAGE_IDLE);
+        game.validate()
+            .expect("typed-bake A094 follow-up leaves a valid state");
+    }
+
     /// Contract A094-not-triggered: actually taking the board space's Sow is
     /// not a decline, so the turn passes normally.
     #[test]

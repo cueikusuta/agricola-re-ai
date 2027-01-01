@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const fixture = () => gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures/c044-growth-web-save.json.gz")));
@@ -28,7 +28,7 @@ async function save(page) {
 
 test("C044: a real growth action lets the owner choose the wood or clay payment", async t => {
   const executablePath = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({...(executablePath ? {executablePath} : {channel:"chrome"}),headless:true});
+  const browser = await connectBrowser({...(executablePath ? {executablePath} : {channel:"chrome"}),headless:true});
   t.after(() => browser.close());
   for(const [option,material] of [["0","wood"],["1","clay"]]) await t.test(material, async () => {
     const page = await browser.newPage({viewport:{width:390,height:844}});

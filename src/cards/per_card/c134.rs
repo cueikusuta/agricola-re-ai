@@ -76,6 +76,17 @@ mod tests {
             2,
             "spaces holding other animals do not count"
         );
+        player.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![3, 4],
+            animal: Some(Animal::Cattle),
+            quantity: 1,
+        });
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            3,
+            "a fenced pasture holding cattle also scores one point"
+        );
     }
 
     #[test]
