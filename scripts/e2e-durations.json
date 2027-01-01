@@ -79,6 +79,7 @@
     "tests/e2e/a078-canoe.test.cjs": 624,
     "tests/e2e/a079-garden-hoe.test.cjs": 721,
     "tests/e2e/a080-stone-tongs.test.cjs": 1233,
+    "tests/e2e/a081-interim-storage.test.cjs": 950,
     "tests/e2e/a082-work-certificate.test.cjs": 1296,
     "tests/e2e/a083-shepherds-crook.test.cjs": 974,
     "tests/e2e/a084-silage.test.cjs": 1147,
