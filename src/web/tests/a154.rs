@@ -670,6 +670,18 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // seat 2 is given the 1 food the Buyer offer requires below.
     assert!(game.card_set.definition("A156").is_some());
     assert!(game.card_set.definition("A159").is_some());
+    // A direct install must MOVE the card out of its dealt zone: the same id
+    // in a played area and in hands/undealt breaks the engine's card
+    // partition invariant, and every round-boundary apply then fails with
+    // "card missing, duplicate or unknown" (CI run 53190009449: the last
+    // filler placement of each round can never commit and the loop starves).
+    // Remove the dealt copies first, then install the owners.
+    for id in ["A159", "A156"] {
+        game.cards.undealt.retain(|card| card != id);
+        for hand in &mut game.cards.hands {
+            hand.retain(|card| card != id);
+        }
+    }
     game.public.players[0].played_cards = vec!["A159".to_string()];
     game.public.players[2].played_cards = vec!["A156".to_string()];
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
@@ -756,6 +768,14 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     // Fishing/Traveling Players, A159: Fishing/Reed Bank), so Reed Bank,
     // Fishing and Traveling Players stay untouched and the loop cannot
     // starve behind a human-owned offer a filler must not answer.
+    // Same partition reason as the Reed Bank test below: the direct A159
+    // install must move the card out of its dealt zone (hands/undealt), or
+    // the duplicated id breaks the card partition invariant and every
+    // round-boundary apply fails with "card missing, duplicate or unknown".
+    game.cards.undealt.retain(|card| card != "A159");
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != "A159");
+    }
     game.public.players[2].played_cards = vec!["A159".to_string()];
     a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
