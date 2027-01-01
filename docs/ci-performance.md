@@ -1016,3 +1016,17 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 - Full Game 停止パス（shard 4 の Playwright 失敗）はこの窓では発生せず未検証。
 - #4695（`-Z threads=4`）: PR run の build ステップ中央値（マージ前 02:00〜04:19:56Z vs 後 04:19:56〜07:07Z、計測用ブランチ除外）。`build shared unit test archive` 86s → **69s**（n=21/14、−17s）、unit shard build 84s → **66.5s**（n=8/6、−17.5s）で、paired 計測の −8〜−23s と整合する。integration shard build は 153s → 155s で変化なし。v4 キーは main に種が無く、新規 PR ブランチの初回は依存 29 crate の再ビルド（16〜23s）が上乗せされて lib の短縮を相殺している（#4689 の残課題のとおり）。
 - #4689（`ci-test-deps-v3`）: 04:18:32Z の run [53087481028](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53087481028) の integration で `Restored from cache key "...ci-test-deps-v3..." full match: true`、`Compiling` は `agricola-re-ai` のみを確認（意図どおり）。ただし v3 キーは 57 分後の #4695 で v4 へ更新され、プロファイル別キーの設計はそのまま v4 に引き継がれた。
+
+## web-e2e の成果物アップロード計測と成功時スクリーンショットの停止（2027-01-01）
+
+- 計測: `web-e2e.yml` には成果物アップロードのステップが無い。PR ワークフローは artifact を上げない規約（`tests/test_pre_pr_gate.py` の `test_no_pr_artifact_uploads`）で、Actions API の artifacts は成功 run（[53110803994](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53110803994)）と失敗 run（[53101507206](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53101507206)）のどちらも 0 件、サイズ 0 B・アップロード時間 0 秒だった。成功時に不要な成果物を上げている状態でも、失敗時に上げすぎている状態でもない。失敗時のスクリーンショットとログはランナー内の `artifacts/` に書かれるだけで外には出ない（失敗証跡を残すには規約側の見直しが要る）。
+- 一方で、成功時に参照用 PNG を書いて捨てるテストが 3 本あった（フル 1 run あたり 11 枚: `responsive-ui` 3・`bga-tabletop` 6・`contextual-ui` 2）。`tests/e2e/support/screenshots.cjs` を追加し、`CI` 環境では `E2E_SCREENSHOTS=1` を指定したときだけ書くようにした。ローカル実行は従来どおり書き出し、失敗時のキャプチャは無条件のまま。
+- 計測（`# e2e-file-durations` の中央値）:
+
+| テストファイル | before（成功 run 40 件、n=29） | after（PR #4720 の run [53113154877](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53113154877)、n=1） | 差 |
+| --- | ---: | ---: | ---: |
+| `responsive-ui.test.cjs` | 4690 ms | 3624 ms | −1066 ms |
+| `bga-tabletop.test.cjs` | 4880 ms | 3910 ms | −970 ms |
+| `contextual-ui.test.cjs` | 2793 ms | 2847 ms | +54 ms（ノイズ範囲） |
+
+- after は 1 サンプルずつで run 自体も 3 ファイルのみの選択実行のため絶対値は目安。合計では約 2 秒/フル run の短縮で、主にフルページの PNG 2 枚を書く 2 本に効いた。ランナー時間の削減は小さいが、CI で誰も読まないファイルを作らない状態になった。
