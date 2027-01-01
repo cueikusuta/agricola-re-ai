@@ -2083,8 +2083,10 @@ pub(crate) fn dispatch_optional_tail_from(
     miller_resumed: bool,
 ) -> Result<Option<(PendingDecision, u8, crate::pending::OptionalTailEligibility)>, String> {
     let eligible = eligible.unwrap_or_else(|| capture_optional_tail_eligibility(players));
-    let saved_played_cards: Vec<Vec<String>> =
-        players.iter().map(|player| player.played_cards.clone()).collect();
+    let saved_played_cards: Vec<Vec<String>> = players
+        .iter()
+        .map(|player| player.played_cards.clone())
+        .collect();
     for idx in cursor..crate::pending::OPTIONAL_TAIL_DONE {
         for (seat, player) in players.iter_mut().enumerate() {
             player
