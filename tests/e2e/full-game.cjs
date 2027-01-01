@@ -96,45 +96,49 @@ function writeArtifact(name, payload) {
 }
 
 async function chooseAction(page, priorities) {
-  // Canceling a dialog does not reset the active action-page index.
-  const previous = page.locator("#actionNav").getByRole("button", { name: "前へ", exact: true });
-  while (await previous.count() > 0 && await previous.isEnabled()) await previous.click();
-  const available = [];
-  let currentPage = 0;
-  for (let p = 0; p < 10; p++) {
-    const names = await page.locator("#actions button").allTextContents();
-    for (const name of names) {
-      // Spaces outside the AI candidate set render with this suffix. The
-      // button is still a legal manual entry point, so normalise the label.
-      available.push({ name: name.trim().replace(/（詳細指定）$/, ""), page: p });
+  // Scan the action pages and click the chosen control inside one browser
+  // round trip. The click is still a real DOM click on the rendered button.
+  const picked = await page.evaluate(targets => {
+    const normalize = button => button.innerText.trim().replace(/（詳細指定）$/, "");
+    const navButton = name =>
+      [...document.querySelectorAll("#actionNav button")].find(button => button.textContent.trim() === name);
+    // Canceling a dialog does not reset the active action-page index.
+    const previous = navButton("前へ");
+    while (previous && !previous.disabled) previous.click();
+    const available = [];
+    let currentPage = 0;
+    for (let p = 0; p < 10; p++) {
+      for (const button of document.querySelectorAll("#actions button")) {
+        // Spaces outside the AI candidate set render with this suffix. The
+        // button is still a legal manual entry point, so normalise the label.
+        available.push({ name: normalize(button), page: p });
+      }
+      const next = navButton("次へ");
+      if (!next || next.disabled) break;
+      next.click();
+      currentPage++;
     }
-    const next = page.locator("#actionNav").getByRole("button", { name: "次へ", exact: true });
-    if (await next.count() === 0 || !await next.isEnabled()) break;
-    await next.click();
-    currentPage++;
-  }
-  const picked = priorities.map(name => available.find(item => item.name === name)).find(Boolean);
-  if (!picked) {
-    while (currentPage > 0) {
-      await page.locator("#actionNav").getByRole("button", { name: "前へ", exact: true }).click();
+    const target = targets.map(name => available.find(item => item.name === name)).find(Boolean);
+    if (!target) {
+      while (currentPage > 0) {
+        navButton("前へ").click();
+        currentPage--;
+      }
+      return null;
+    }
+    while (currentPage > target.page) {
+      navButton("前へ").click();
       currentPage--;
     }
-    return null;
-  }
-  while (currentPage > picked.page) {
-    await page.locator("#actionNav").getByRole("button", { name: "前へ", exact: true }).click();
-    currentPage--;
-  }
-  const buttons = page.locator("#actions button");
-  for (let i = 0; i < await buttons.count(); i++) {
-    const label = (await buttons.nth(i).innerText()).trim().replace(/（詳細指定）$/, "");
-    if (label === picked.name) {
-      await buttons.nth(i).click();
-      await page.locator("#editor").waitFor({ state: "visible" });
-      return picked.name;
-    }
-  }
-  return null;
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(candidate => normalize(candidate) === target.name);
+    if (!button) return null;
+    button.click();
+    return { name: target.name, editorOpen: !!document.querySelector("#editor")?.open };
+  }, priorities);
+  if (!picked) return null;
+  if (!picked.editorOpen) await page.locator("#editor").waitFor({ state: "visible" });
+  return picked.name;
 }
 
 async function playAndObserveResponse(page, traffic) {
@@ -298,21 +302,24 @@ async function inspectAvailableEditors(page, coverage) {
   for (const [name, ids] of Object.entries(editors)) {
     if (coverage.dialogsObserved.includes(name)) continue;
     if (!await chooseAction(page, [name])) continue;
+    const rendered = await page.evaluate(required => Object.fromEntries(
+      required.map(id => [id, document.querySelectorAll("#fields #" + id).length])), ids);
     for (const id of ids) {
-      assert.equal(await page.locator("#fields #" + id).count(), 1,
-        name + " dialog renders " + id);
+      assert.equal(rendered[id], 1, name + " dialog renders " + id);
     }
-    await page.locator("#cancel").click();
-    await page.locator("#editor").waitFor({ state: "hidden" });
+    await cancelEditor(page);
     coverage.dialogsObserved.push(name);
   }
 }
 
 async function cancelEditor(page) {
-  if (await page.locator("#editor").isVisible()) {
-    await page.locator("#cancel").click();
-    await page.locator("#editor").waitFor({ state: "hidden" });
-  }
+  const stillOpen = await page.evaluate(() => {
+    const editor = document.querySelector("#editor");
+    if (!editor || !editor.open) return false;
+    document.querySelector("#cancel").click();
+    return editor.open;
+  });
+  if (stillOpen) await page.locator("#editor").waitFor({ state: "hidden" });
 }
 
 async function submitOrCancel(page, purpose, traffic) {

@@ -824,3 +824,28 @@ Full Game ステップ（4 シナリオの 14 ラウンド対戦 + 配布確認�
 - 6h: 3,684.5 → 3,643.2 分（−41.3 分、−1.1%）。24h: 9,917.3 → 9,811.8 分（−105.5 分、−1.1%）。失敗 run 消費は 24h で 2,735.5 → 2,630.0 分（−3.9%）。
 - 実測の after はマージ後に失敗 run が再発生してから `python scripts/ci_metrics.py --hours 24` で確認する。
 - 残る最大の上乗せは cross-job の 449.6 分/24h（全体の 4.5%）。次に `arena/*` の扱い（40.5%）。
+## Full Game の自動化往復削減（2027-01-01）
+
+Full Game（`tests/e2e/full-game.cjs`）のブラウザ自動化は 1 操作ごとに複数の CDP 往復をしていた。`chooseAction` はアクションボードのページ送りとボタン探索を Playwright の locator 呼び出しで行い（`#actions button` の `allTextContents`、件数の `count`、一致するまでの各ボタンの `innerText`、クリック、`#editor` の表示待ち）、`inspectAvailableEditors` はエディタごとにフィールド id を 1 件ずつ `count` し、キャンセルと非表示待ちを別々に往復していた。どちらも DOM 走査とクリックを 1 回の `page.evaluate` にまとめる。`openEditor` は `showModal()`、`#cancel` は `close()` で同期的に状態が変わるため、`#editor` が既に開いていれば表示待ちの往復も省く。クリックは同じ描画ボタンへの実 DOM クリックで、検証内容・アサーション・成果物は変えていない。
+
+計測（full `workflow_dispatch`、4 シナリオ並列。before = main `30bf8268c` の run [53072822933](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53072822933)、after = この変更の run [53073196561](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53073196561)、いずれも全ジョブ success）:
+
+| 指標 | before | after |
+| --- | ---: | ---: |
+| Full Game ステップ（`node --test`） | 15.7s | **14.8s（−6%）** |
+| Full Game テスト本体 | 15.45s（13.49 / 14.58 / 13.90 / 12.97s） | **14.47s（−6.3%）**（12.73 / 13.26 / 13.34 / 12.48s） |
+| shard 4 の Playwright ステップ（ランナー速度の参考） | 66s | 98s |
+
+- ログ確認: 4 シナリオの coverage は一致（`uiSubmits` 49/55/71/61、`workerActions` 28、ダイアログ観測・手動操作・最終順位）。after の run は shard 4 の Playwright 壁が 66s → 98s と遅いランナーだったため、この before/after は保守的な比較になる。
+
+一時タイマーを入れた probe run（before = main + timers の run [53073614962](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53073614962)、after = この変更 + timers の run [53073636308](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53073636308)。4 シナリオ合計、呼び出し回数は同一）:
+
+| ヘルパー | before | after |
+| --- | ---: | ---: |
+| `chooseAction`（301 回） | 21.34s | **2.34s（−89%、1 回 70.9ms → 7.8ms）** |
+| `inspectAvailableEditors`（20 回、入れ子の `chooseAction` を含む） | 10.14s | **1.76s（−83%）** |
+| `cancelEditor`（49 回 → 95 回） | 1.88s（38ms/回） | 0.73s（7.7ms/回） |
+| `attemptManualOperations`（106 回、入れ子を含む） | 25.94s | 16.01s |
+| サーバー応答待ち（`playAndObserveResponse` 146 回 + `submitAndRequireSuccess` 86 回） | 20.69s | 21.77s（ほぼ不変） |
+
+- 削減はブラウザ自動化側だけで、サーバー応答待ちは変わらない。probe run のテスト本体は 17.77s → 11.97s だが、両 run のランナー速度が違う（shard 4 の Playwright 壁が 73〜77s と 63〜67s）ため、公式の before/after には上の非 probe の表を使う。
