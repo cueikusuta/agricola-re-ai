@@ -97,7 +97,8 @@ pub(crate) use dispatch::{
     trigger_claypit_owner_improvement, wares_salesman_work_offer,
 };
 pub(crate) use dispatch::{
-    dispatch_after_worker_cross_player_tail, dispatch_clay_construction_phases,
+    c167_offer_marker, dispatch_after_worker_cross_player_tail,
+    dispatch_c167_cattle_buyer_offer, dispatch_clay_construction_phases,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,

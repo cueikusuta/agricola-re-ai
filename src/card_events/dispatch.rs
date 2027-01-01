@@ -7,9 +7,9 @@ mod harvest_and_bake;
 mod play;
 
 pub(crate) use after_worker::{
-    cord_maker_offer, dispatch_after_worker_cross_player_tail,
+    c167_offer_marker, cord_maker_offer, dispatch_after_worker_cross_player_tail,
     dispatch_after_worker_with_board_spaces_and_accumulations_from,
-    dispatch_e148_reserved_stable_trigger,
+    dispatch_c167_cattle_buyer_offer, dispatch_e148_reserved_stable_trigger,
 };
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,

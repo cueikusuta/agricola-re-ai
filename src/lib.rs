@@ -95,6 +95,8 @@ pub mod on_play_immediate_batch_ops;
 pub mod on_play_immediate_ops;
 pub mod on_play_real_actions;
 #[cfg(test)]
+pub(crate) mod c167_test_fixture;
+#[cfg(test)]
 mod other_player_interrupt_a128_scenario_tests;
 #[cfg(test)]
 mod other_player_interrupt_a150_scenario_tests;

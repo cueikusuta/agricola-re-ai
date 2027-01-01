@@ -1573,6 +1573,38 @@ impl Game {
             }
         }
 
+        // C167 is a late owner scan, not an actor-card effect. Run it after
+        // the ordinary resumed tail as well as in the initial dispatcher. The
+        // per-action marker makes this a no-op when C167 itself was the pause
+        // being resolved, while still allowing an earlier E148/actor pause to
+        // reach the C167 choice exactly once.
+        if next.pending.is_none() {
+            let worker_ordinal = completion
+                .placement
+                .as_ref()
+                .map(|placement| placement.ordinal)
+                .unwrap_or(0);
+            if let Some(offer) = crate::card_events::dispatch_c167_cattle_buyer_offer(
+                &next.card_set,
+                player,
+                space,
+                &mut next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                next.public.round,
+                worker_ordinal,
+            )? {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+
         // B085 作手 (Farm Hand): the centre-stable offer is the last
         // FinishPlacement offer, so an earlier offer (for example D093) can
         // resolve first and still reach it on the resumed tail. The marker
@@ -1641,7 +1673,13 @@ impl Game {
             return Ok(Transition::Completed);
         }
 
-        if resume.step != crate::pending::ChainStep::FinishPlacement
+        // A C167 pause created by the resumed late-owner tail is stamped at
+        // FinishPlacement too. Resolving that specific pause must still reach
+        // B094; resolving B094 itself (After/card_index 0) must not reopen it.
+        let c167_resumed = resume.step == crate::pending::ChainStep::FinishPlacement
+            && resume.phase == crate::card_events::TriggerPhase::Interrupt
+            && resume.after.effect_index == crate::pending::C167_RESUME_EFFECT_INDEX;
+        if (resume.step != crate::pending::ChainStep::FinishPlacement || c167_resumed)
             && !will_harvest
             && next.pending.is_none()
         {
@@ -1827,6 +1865,7 @@ impl Game {
                     &p.kind,
                     crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
                 )
+                || p.c167_cattle_buyer_offer().is_some()
                 // C146 工房の助手: the pair claim belongs to the card owner
                 // (another seat), not to the renovating actor. Without this
                 // preservation the manual re-offer in `resume_post_work`

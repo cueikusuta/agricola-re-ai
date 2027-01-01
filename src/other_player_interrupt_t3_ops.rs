@@ -437,6 +437,15 @@ pub fn c151_grants_sow_action(acting_player: usize, owner_seat: usize, space: Sp
     acting_player != owner_seat && space == Space::GrainUtilization
 }
 
+/// C167 家畜買い取り人 (Cattle Buyer): the food price of one animal from the
+/// common stock. The printed prices are sheep 1, boar 2, cattle 2 food.
+pub fn c167_food_cost(animal: Animal) -> u32 {
+    match animal {
+        Animal::Sheep => 1,
+        Animal::Boar | Animal::Cattle => 2,
+    }
+}
+
 /// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may buy
 /// exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food. The animal is
 /// housed through the standard placement path (pastures, stables, pet slot; overflow discarded).
@@ -453,13 +462,60 @@ pub fn c167_buy_animal(
     if space != Space::Fencing {
         return Err("C167 triggers only on the Fencing action space".to_string());
     }
-    let cost = match animal {
-        Animal::Sheep => 1,
-        Animal::Boar | Animal::Cattle => 2,
-    };
-    owner.supply.pay(Good::Food, cost)?;
+    owner.supply.pay(Good::Food, c167_food_cost(animal))?;
     let plan = crate::card_events::auto_animal_plan(owner, animal, 1);
     crate::engine::place_animals(owner, &plan, 1, &[])?;
+    Ok(animal)
+}
+
+/// Live C167 purchase through the same standard animal-accommodation path as
+/// the other card effects. There is no separate animal-stock ledger in the
+/// engine: buying from the common stock creates one animal, and
+/// `auto_animal_plan` returns any overflow to that general supply by marking
+/// it discarded. Payment, placement, and acquisition bonuses are committed
+/// together so a failed placement cannot leave a half-completed purchase.
+pub fn c167_buy_animal_with_card_set(
+    owner: &mut Player,
+    actor: usize,
+    owner_seat: usize,
+    space: Space,
+    animal: Animal,
+    cards: &crate::cards::CardSet,
+) -> Result<Animal, String> {
+    if actor == owner_seat {
+        return Err("C167 triggers only when another player uses Fencing".to_string());
+    }
+    if space != Space::Fencing {
+        return Err("C167 triggers only on the Fencing action space".to_string());
+    }
+    let mut updated = owner.clone();
+    updated.supply.pay(Good::Food, c167_food_cost(animal))?;
+    let mut plan = crate::card_events::auto_animal_plan(&updated, animal, 1);
+    // The shared automatic planner historically covers pastures, stables,
+    // the pet slot, and overflow. C167 must also use any legal card-held
+    // animal space before discarding the purchased animal. Probe on a clone
+    // so a rejected card has no side effects; `place_animals` performs the
+    // actual checked placement below.
+    if plan.discard > 0 {
+        for card_id in &updated.played_cards {
+            let mut probe = updated.clone();
+            if crate::card_animal_hold::place(&mut probe, card_id, animal, &cards.definitions).is_ok()
+            {
+                plan.discard = plan.discard.saturating_sub(1);
+                plan.to_cards.push(crate::engine::CardAnimalMove {
+                    card_id: card_id.clone(),
+                    quantity: 1,
+                });
+                break;
+            }
+        }
+    }
+    crate::engine::place_animals(&mut updated, &plan, 1, &cards.definitions)
+        .map_err(|error| format!("C167 animal placement failed: {error}"))?;
+    // A153/B154 and similar acquisition bonuses observe the animal after the
+    // ordinary placement, including when the animal was housed on a card.
+    crate::card_events::award_animal_acquisition_bonuses(cards, &mut updated)?;
+    *owner = updated;
     Ok(animal)
 }
 

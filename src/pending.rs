@@ -45,6 +45,13 @@ pub struct ChainPosition {
     pub effect_index: usize,
 }
 
+/// C167 is a late cross-player offer, not an effect in the actor's card list.
+/// Keep a distinct effect sentinel so a resumed C167 pause can be told apart
+/// from B094's ordinary `FinishPlacement`/`After` pause without adding a new
+/// serialized resume field. E054 has its own `usize::MAX` sentinel; C167 must
+/// not share it because the same resume code handles both card families.
+pub(crate) const C167_RESUME_EFFECT_INDEX: usize = usize::MAX - 1;
+
 /// One dispatcher of the post-work effect chain. The pause/resume contract
 /// in this issue covers the post-work chain; other dispatch sites surface
 /// typed errors instead (they never half-commit a decision).
@@ -1534,6 +1541,23 @@ impl PendingDecision {
         None
     }
 
+    /// C167 家畜買い取り人: the owner's optional animal purchase after another
+    /// player's Fencing action. Keeping this as a custom payload preserves the
+    /// existing pending-decision serde shape and save compatibility.
+    pub(crate) fn c167_cattle_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "C167" && payload["type"] == "c167_cattle_buyer" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
@@ -2460,6 +2484,17 @@ impl PendingKind {
                 source_card,
                 payload,
             } if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // C167 家畜買い取り人: the printed purchase is optional. Headless
+            // and CPU policy decline it rather than spending food without a
+            // player choice; interactive Web callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C167" && payload["type"] == "c167_cattle_buyer" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })

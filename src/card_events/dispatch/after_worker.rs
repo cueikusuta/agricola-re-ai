@@ -214,6 +214,104 @@ fn dispatch_c152_puppeteer_interrupt(
     Ok(None)
 }
 
+/// Per-action C167 offer marker. The ordinary per-card use counter is
+/// round-scoped and cannot by itself distinguish two Fencing actions in the
+/// same round. The actor and this player's placement ordinal identify the
+/// action; the owner is included so multiple C167 owners retain independent
+/// optional choices.
+pub(crate) fn c167_offer_marker(
+    round: u8,
+    actor: usize,
+    owner: usize,
+    worker_ordinal: u8,
+) -> String {
+    format!("C167:offer:{round}:{actor}:{owner}:{worker_ordinal}")
+}
+
+/// C167 家畜買い取り人: after another player's Fencing action, open the
+/// owner's optional purchase when at least the cheapest animal is affordable.
+/// The decision is deliberately created after the actor's own After/Interrupt
+/// chain, like the other late cross-player offers. The marker is committed
+/// with the paused state and prevents post-work resume from offering the same
+/// owner the same action twice.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_c167_cattle_buyer_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    round: u8,
+    worker_ordinal: u8,
+) -> Result<Option<PendingDecision>, String> {
+    if space != Space::Fencing {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_cattle_buyer = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::C167CattleBuyer
+                )
+            });
+            if !is_cattle_buyer {
+                continue;
+            }
+            let marker = c167_offer_marker(round, actor, owner, worker_ordinal);
+            if card_uses.contains_key(&marker) {
+                continue;
+            }
+            // The printed effect is optional. With no food for even one sheep
+            // there is no performable purchase and no decision to force.
+            if players[owner].supply.get(Good::Food) < 1 {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            card_uses.insert(marker.clone(), 1);
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "c167_cattle_buyer",
+                        "actor": actor,
+                        "space": space,
+                        "offer_key": marker,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    // The actor's own chain has completed, so resume starts
+                    // after its last card rather than replaying that chain.
+                    "card_index": players[actor].played_cards.len(),
+                    // Distinct from the ordinary FinishPlacement/After
+                    // sentinel used by B094; see C167_RESUME_EFFECT_INDEX.
+                    "effect_index": crate::pending::C167_RESUME_EFFECT_INDEX,
+                    "phase": "Interrupt",
+                    "owner": owner,
+                    "round": round,
+                    "worker_ordinal": worker_ordinal,
+                }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
+}
+
 // Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
 // Players rewards before the actor can pause. The resume path only continues
 // that actor's effects, not a second seat scan. All other cross-seat effects
@@ -1597,6 +1695,25 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             event_budget,
             card_uses,
             card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+    // C167 is the last late cross-player scan on Fencing. Earlier late offers
+    // (notably E148) get their turn first; the resume tail below resumes this
+    // scan with the same per-action marker.
+    if matches!(interrupt_result, Transition::Completed) && pending.is_none() {
+        if let Some(decision) = dispatch_c167_cattle_buyer_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            round,
+            worker_ordinal,
         )? {
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
