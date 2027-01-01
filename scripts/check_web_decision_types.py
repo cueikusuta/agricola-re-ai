@@ -52,7 +52,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "wolf_take_top": "E103: existing custom pending without a Web view; tracked in E103.json unresolved_fields",
 }
 PENDING_KIND_ALLOWLIST = {
-    "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
