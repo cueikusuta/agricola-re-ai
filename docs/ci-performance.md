@@ -1068,3 +1068,20 @@ split3 の integration 2 シャードは同じ `lib (ci-test)` をそれぞれ�
 - Cargo は workspace クレートのソースを mtime で fingerprint するため、成果物を復元するだけではシャードが lib を再ビルドする（復元 1〜3s で成功しても build 108〜126s、`Dirty ...: the file src/cards/per_card has changed` が理由）。両ジョブのチェックアウト直後に tracked file とディレクトリの mtime を固定値（`touch -d '2020-01-01T00:00:00Z'`）へ揃えることで fresh と判定され、シャードのビルドは 28s / 44s に下がった。
 - この Cargo バージョンのレイアウトは `target/ci-test/libagricola_re_ai.rlib` と `target/ci-test/build/agricola-re-ai/<hash>/fingerprint`（`.fingerprint`・`deps` ディレクトリは無い）。キャッシュ対象はこの 3 パスに限定した。
 - 残る検討: critical path の増加要因は共有ビルドジョブの直列化（セットアップ + ティアダウン + handoff で約 15〜30s）。runner 分数は 1 run あたり約 2 分減り、split3 の選択率（約 25〜45%）から **約 150〜250 ランナー分/日** の削減見込み。テスト範囲は不変。
+
+## 2027-01-01: 重い E2E ファイルの内訳計測と C151 の probe シード固定（#4738）
+
+- 計測: 各 helper の包含時間を出力する一時プローブを入れた PR #4736 の選択 E2E run [53123797084](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53123797084)（1 シャード 4 worker、e018 / b145 / a016 / c098 の 4 ファイルのみ。1 ランナー 4 vCPU を 4 worker が共有）と、フル 4 shard の run [53087711512](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53087711512)。
+- 内訳（選択 run、包含時間のため列は厳密な和にならない）:
+
+| ファイル | 合計 | `/api/load` | `/api/save` | その他（play / decision / preview / state / UI） |
+| --- | ---: | ---: | ---: | ---: |
+| e018 | 47.5s | 19.3s / 32 回（602ms） | 7.4s / 54 回（137ms） | 20.8s |
+| b145 | 47.0s | 19.6s / 34 回（576ms） | 9.2s / 66 回（139ms） | 18.2s |
+| a016 | 26.7s | 12.7s / 17 回（747ms） | 6.9s / 38 回（181ms） | 7.1s |
+| c098 | 26.9s | 8.9s / 20 回（443ms） | 3.8s / 24 回（158ms） | 14.2s |
+
+- 観察: `/api/load` 443〜747ms・`/api/save` 137〜181ms で、保存テキスト（約 169KB = `card_set` 67KB + `log` 89KB）の再検証とログ再再生が時間の 56〜73% を占める。呼び出し回数は各サブテストの「初期化 → 操作 → 保存/再読込の正準再現チェック」に対応しており、待機・往復・セットアップの余剰はほぼ無い（`/api/state` 26ms、拒否 POST 43ms、UI クリック 20〜60ms、`#actionNav` のページ送りは現行 UI に存在せず 1 回の可視確認だけ）。ページ共有・共有ブラウザは適用済みなので、この 4 ファイルの追加短縮はサーバー側の再生コスト削減が主なレバーになる。
+- 改善（`tests/e2e/c151-sowing-director-web.test.cjs`）: C151 の probe は seed 1..120 を順に試し、最初の grant を seed 35 で得るまでに 34 seed・804 ターンを `/api/play` で再生していた（実測 51,962ms がテーブル中央値、53,461ms が run 53087711512）。配布と既定 CPU 評価は決定的なので、seed 35 を最初に試し、grant が得られないときだけ従来の sweep に戻す（`PROBE_SEEDS`）。探索・検証・アサーションは不変。
+- 結果: C151 53,461ms → **4,520ms**（フル dispatch run [53125377534](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53125377534)、4 shard すべて success。`::notice::C151 E2E fixture seed=35 grantRound=11 mode=ui-trigger trigger=day_laborer prefixActions=21 probePlays=22 seeds=1` で従来と同一の fixture）。選択 PR run [53124810697](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53124810697) でも 5,771ms。`scripts/e2e-durations.json` の C151 を 51,962 → 4,520 に更新した。
+- フル run の全テスト duration 合計は 1,619.9s（before run 53087711512、780 ファイル）→ 1,359.2s（after run 53125377534、786 ファイル）だが、この間に別 PR の改善・6 本の新規ファイル・ランナー速度差が含まれるため、C151 以外をこの変更に帰属させない。
