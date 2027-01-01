@@ -5405,6 +5405,18 @@ impl Game {
                             crate::pending::PendingKind::RoundSpace { entries, .. }
                                 if entries.iter().any(|entry| entry.card_id == "A096")
                         ))
+                    // A158 台所の芸術家: the printed 〜できる exchange stays
+                    // open for the human owner instead of being auto-declined
+                    // when a CPU's Traveling Players use is staged before a
+                    // harvest.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if source_card == "A158"
+                                    && payload.get("type").and_then(serde_json::Value::as_str)
+                                        == Some("a158_culinary_artist")
+                        ))
                     // A115 森林官: the granted single-field sow is an explicit
                     // human choice in the Web UI.
                     || (pending.player == 0

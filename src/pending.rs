@@ -1762,6 +1762,22 @@ impl PendingDecision {
                 });
             }
         }
+        // A158 台所の芸術家: the printed 〜できる exchange is declined on the
+        // one-shot headless path (the A159/A156 precedent) so simulations
+        // never spend a good without a decision. Interactive callers still
+        // receive the owner's choice, and the decline is logged as a real
+        // pending_resolution event so replay stays exact.
+        if matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "A158"
+                    && payload.get("type").and_then(|v| v.as_str())
+                        == Some("a158_culinary_artist")
+        ) {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": null}),
+            });
+        }
         // B146 イリュージョニスト: the optional discard is confirmed with the
         // first hand card on the one-shot headless path, matching the
         // historical deterministic `decide_hand_discard` behavior.

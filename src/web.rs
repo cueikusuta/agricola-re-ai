@@ -2252,6 +2252,9 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_a154_paymaster(choice, space);
     }
+    if game.pending().is_some_and(is_a158_web_offer) {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -3785,6 +3788,93 @@ fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         "actor": payload.get("actor"),
         "space": space,
     }))
+}
+
+/// A158 台所の芸術家 (Culinary Artist): the owner's optional printed
+/// 1 wheat / sheep / vegetable -> 4 / 5 / 7 food exchange when another player
+/// uses Traveling Players. Only affordable options are advertised; the view
+/// records the exact give/receive rates so preview and settlement agree.
+fn is_a158_web_offer(pending: &PendingDecision) -> bool {
+    matches!(
+        &pending.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "A158"
+                && payload.get("type").and_then(Value::as_str) == Some("a158_culinary_artist")
+    )
+}
+
+fn a158_culinary_artist_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !is_a158_web_offer(pending) {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    let options = payload.get("options")?.as_array()?;
+    let mut choices = Vec::new();
+    for option in options {
+        let key = option.as_str()?;
+        let exchange = crate::other_player_interrupt_t3_ops::A158ExchangeChoice::from_key(key)?;
+        let (give, good) = match exchange {
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::Wheat => ("grain", "wheat"),
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::Sheep => ("sheep", "sheep"),
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::Vegetable => {
+                ("vegetable", "vegetable")
+            }
+        };
+        choices.push(json!({
+            "choice": key,
+            "give": give,
+            "good": good,
+            "give_amount": 1,
+            "food": exchange.food_reward(),
+        }));
+    }
+    Some(json!({
+        "type": "a158_culinary_artist",
+        "decision_id": id,
+        "source_card": "A158",
+        "player": 0,
+        "actor": payload.get("actor"),
+        "space": payload.get("space"),
+        "options": choices,
+    }))
+}
+
+fn a158_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = a158_culinary_artist_offer(pending, id)
+        .ok_or("現在の台所の芸術家の選択ではありません。")?;
+    let choice = input
+        .get("a158_choice")
+        .ok_or("交換する品物を選ぶか辞退してください。")?;
+    let payload = if choice.is_null() {
+        json!({ "choice": null })
+    } else {
+        let key = choice
+            .as_str()
+            .ok_or("交換する品物を選ぶか辞退してください。")?;
+        let offered = offer["options"]
+            .as_array()
+            .is_some_and(|options| options.iter().any(|option| option["choice"] == key));
+        if !offered {
+            return Err("提示された交換ではありません。".into());
+        }
+        json!({ "choice": key })
+    };
+    Ok(PendingResolution::Custom { payload })
+}
+
+fn a158_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && is_a158_web_offer(pending) {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
 }
 
 fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -5544,6 +5634,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = a154_paymaster_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = a158_culinary_artist_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = build_stable_offer(decision, id) {
         return Some(offer);
     }
@@ -6071,6 +6164,11 @@ impl Session {
             Some("a154_paymaster") => a154_answer(
                 input,
                 game.pending().ok_or("主計官の選択がありません。")?,
+                *id,
+            )?,
+            Some("a158_culinary_artist") => a158_answer(
+                input,
+                game.pending().ok_or("台所の芸術家の選択がありません。")?,
                 *id,
             )?,
             Some("build_stable" | "build_stable_before_space") => {
@@ -8867,10 +8965,12 @@ impl Session {
             && self.game.public.players[0]
                 .played_cards
                 .iter()
-                .any(|id| id == "C152")
+                .any(|id| id == "C152" || id == "A158")
         {
             let owner_interrupt = |p: &PendingDecision| {
-                p.player == 0 && matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                p.player == 0
+                    && (matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                        || is_a158_web_offer(p))
             };
             let (_, projection) = self.game.probe_action(&action)?;
             if projection.pending().is_some_and(owner_interrupt) {
@@ -9941,6 +10041,10 @@ impl Session {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
+                if let Some(answer) = a158_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -10540,6 +10644,9 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if a156_buyer_offer(pending, pending.id).is_some() => {
                     a156_buyer_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if is_a158_web_offer(pending) => {
+                    a158_culinary_artist_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::AfterImprovementPrintedCostGain { .. } if pending.player == 0 => {
                     e146_offer(pending, pending.id)
@@ -15324,6 +15431,18 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("a158_choice").is_some() {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の台所の芸術家の選択ではありません。")?;
+            let answer = a158_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

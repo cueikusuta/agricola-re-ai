@@ -334,6 +334,60 @@ pub enum A158ExchangeChoice {
     Vegetable,
 }
 
+impl A158ExchangeChoice {
+    /// Canonical option key shared by the engine offer, the Web view and the
+    /// submitted answer, in printed order.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Wheat => "wheat",
+            Self::Sheep => "sheep",
+            Self::Vegetable => "vegetable",
+        }
+    }
+
+    /// Parse an option key; unknown keys are refused rather than defaulted.
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "wheat" => Some(Self::Wheat),
+            "sheep" => Some(Self::Sheep),
+            "vegetable" => Some(Self::Vegetable),
+            _ => None,
+        }
+    }
+
+    /// Food received for this printed exchange.
+    pub fn food_reward(self) -> u32 {
+        match self {
+            Self::Wheat => 4,
+            Self::Sheep => 5,
+            Self::Vegetable => 7,
+        }
+    }
+}
+
+/// Printed order of A158's exchange options that `owner` can actually pay:
+/// wheat and vegetable come from the supply, the sheep from any legal farm
+/// location. An empty list means no offer may be opened (declining is
+/// implicit, and an unavailable option must not be presented).
+pub fn a158_affordable_choices(owner: &Player) -> Vec<&'static str> {
+    let mut options = Vec::new();
+    for choice in [
+        A158ExchangeChoice::Wheat,
+        A158ExchangeChoice::Sheep,
+        A158ExchangeChoice::Vegetable,
+    ] {
+        let affordable = match choice {
+            A158ExchangeChoice::Wheat => owner.supply.get(Good::Grain) >= 1,
+            A158ExchangeChoice::Sheep => owner.animal_count(Animal::Sheep) >= 1,
+            A158ExchangeChoice::Vegetable => owner.supply.get(Good::Vegetable) >= 1,
+        };
+        if affordable {
+            options.push(choice.key());
+        }
+    }
+    options
+}
+
 /// A158 台所の芸術家 (Culinary Artist): whenever another player uses the
 /// Traveling Players (小劇場) accumulation space, the owner may exchange
 /// 1 wheat, sheep, or vegetable for 4, 5, or 7 food respectively
