@@ -109,13 +109,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          # v1-rust: the previous v0-rust cache was saved before the debuginfo
+          # drop below and stayed an immutable full-key hit, so Cargo
+          # recompiled every dependency on every run instead of reusing it.
+          prefix-key: v1-rust
           shared-key: web-e2e
       - name: Build local web server
         env:
           # The E2E shards only execute the server binary; dropping debuginfo
           # shortens compilation, linking, and the cache transfer.
           CARGO_PROFILE_DEV_DEBUG: '0'
-        run: cargo build --locked
+        # Only the server, not the 11 analysis binaries under src/bin.
+        run: cargo build --locked --bin agricola-re-ai
       - name: Share the built server with the E2E shards
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
