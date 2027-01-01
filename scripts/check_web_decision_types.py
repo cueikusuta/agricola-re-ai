@@ -65,7 +65,7 @@ RETURNING_HOME_OP_ALLOWLIST = {}
 # missing reference. Report the limited scope while the entry still exists.
 TRACKED_VIEWS = {"apiary_sow": "E023: allowlist removal owned by #4106"}
 PARTIAL_PENDING_KINDS = {
-    "BuildStable": "player 0, C089 on-play offer + D016 pre-space; unresolved: A015, D089 (#3919, #3967)",
+    "BuildStable": "player 0, C089 on-play offer + D016 pre-space; A015 and D089 post-work; human seat only",
     "ChooseAnimalPlacement": "player 0, C147 amount=1 only; unresolved: A167 (#3920, #4081)",
     "RenovationPayment": "ordinary=true path covered via renovate_offer_view; unresolved: ordinary=false payment choice",
 }

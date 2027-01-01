@@ -3795,7 +3795,7 @@ fn build_stable_answer(
     let PendingKind::BuildStable { valid_sites, .. } = &pending.kind else {
         return Err("現在の厩建設の選択ではありません。".into());
     };
-    if build_stable_offer(pending, pending.id).is_none() {
+    if build_stable_offer(pending, pending.id).is_none() || input.get("wood_cost").is_some() {
         return Err("現在の厩建設の選択ではありません。".into());
     }
     let site_index: Option<usize> = match input.get("build_stable_site") {
