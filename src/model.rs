@@ -2982,7 +2982,10 @@ impl Game {
             public_has_returning_home: &mut public_has_returning_home,
         })
         .map_err(|e| e.to_string())?;
-        eprintln!("PROBE_LOAD deserialize_us={}", probe_t0.elapsed().as_micros());
+        eprintln!(
+            "PROBE_LOAD deserialize_us={}",
+            probe_t0.elapsed().as_micros()
+        );
         Self::validate_loaded(
             result,
             legacy_well_schedule,
