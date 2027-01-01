@@ -535,14 +535,8 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
     );
     assert_eq!(players[0].supply.get(Good::Grain), owner_before.grain - 1);
     assert_eq!(players[0].bonus_points, 1, "A154 bonus point applied once");
-    assert_eq!(
-        players[1].supply.get(Good::Wood),
-        actor_before.wood + 1
-    );
-    assert_eq!(
-        players[1].supply.get(Good::Grain),
-        actor_before.grain + 1
-    );
+    assert_eq!(players[1].supply.get(Good::Wood), actor_before.wood + 1);
+    assert_eq!(players[1].supply.get(Good::Grain), actor_before.grain + 1);
     assert_eq!(
         players[1].supply.get(Good::Food),
         actor_before.food + pile,
