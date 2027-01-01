@@ -308,7 +308,9 @@ mod tests {
     fn e026_rejects_bake_even_when_owner_can_sow_and_bake() {
         let mut game = scenario();
         game.public.round = 7;
-        game.public.players[1].improvements.push(Improvement::Fireplace2);
+        game.public.players[1]
+            .improvements
+            .push(Improvement::Fireplace2);
         let pending = take_offer(&mut game);
         let detail = Detail::SowDetailed {
             plantings: vec![Plant {
