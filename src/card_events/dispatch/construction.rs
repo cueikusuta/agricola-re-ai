@@ -529,6 +529,7 @@ impl RenovationOwnerChoiceSuppression {
 /// already completed, so the post-work resume must not re-run them. When
 /// this dispatch cannot pause, the claim is silently declined (the
 /// `AfterRenovationOptionalExchange` headless precedent).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_other_player_renovation_claim_pair(
     card_set: &CardSet,
     actor: usize,
@@ -678,6 +679,7 @@ pub(crate) fn dispatch_other_player_renovation_pattern_maker(
 /// Offer the independent C146 and C153 owner choices in a stable order. The
 /// C146 scan retains priority; after either answer resumes, the answered
 /// owner is suppressed without hiding the other card's independent choice.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_other_player_renovation_owner_choice(
     card_set: &CardSet,
     actor: usize,

@@ -154,7 +154,10 @@ mod tests {
 
     #[test]
     fn explicit_exchange_is_atomic_and_requires_another_player() {
-        let mut owner = Player::new(0, 4);
+        // Zero starting food keeps the exact-gain assertions meaningful: the
+        // printed exchange grants exactly 1 grain, 1 food, and 1 bonus point
+        // on top of the owner's current supply.
+        let mut owner = Player::new(0, 0);
         owner.supply.set(Good::Wood, 2);
         c153_exchange_on_other_renovation(&mut owner, 1, 0)
             .expect("another seat can trigger the explicit exchange");
