@@ -4395,7 +4395,16 @@ const p=state.harvest.preview.players[0];
 const bh=state.breeding_hints;
 const eligible=bh?.eligible.map(entry=>entry.species)||[];
 if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
-for(const species of eligible){const destinations=[["Discard","返す"],["Pet","家"]];for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);select(animals[species]+"の子の置き場","birth_"+species,destinations);}
+for(const species of eligible){
+ const destinations=[["Discard","返す"],["Pet","家"]];
+ for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);
+ for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);
+ // E084's existing engine hint is authoritative for its one sheep slot.
+ // Do not expand other card-housing windows here.
+ if(species==="sheep"&&bh?.eligible.find(e=>e.species===species)?.destinations.some(d=>d.destination?.Card==="E084"))
+   destinations.push(["Card:E084",cardLabel("E084")]);
+ select(animals[species]+"の子の置き場","birth_"+species,destinations);
+}
 if(bh?.e090_plow_available){add("肥料収集家：食料1を支払い耕作1（合法な畑はゲームが選択）","e090Plow","checkbox",false);}
 $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換えも指定する","arrange","checkbox",false);arrangeFields();
 }
@@ -4424,7 +4433,9 @@ if(state.harvest?.e058_skipped)return {...stage,breeding:{births:[],before_birth
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
   let destination=selected;
-  if(selected.includes(":")){
+  if(selected==="Card:E084"){
+    destination={Card:"E084"};
+  }else if(selected.includes(":")){
     const [kind,index]=selected.split(":");
     destination={[kind]:Number(index)};
   }
