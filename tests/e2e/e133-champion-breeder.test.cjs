@@ -5,7 +5,7 @@ const {test} = require("node:test");
 const {finishHarvest, playOccupation, saveReload, setupOccupation, start} =
   require("./support/verify-batch7.cjs");
 const {loadSaveText} = require("./support/verify-batch2.cjs");
-const {openHarvestEditor, confirmHarvestUi} = require("./support/verify-batch15.cjs");
+const {openHarvestEditor} = require("./support/verify-batch15.cjs");
 
 const CARD = "E133";
 const SETUP = "E2E_SETUP_E133";
@@ -113,15 +113,18 @@ test("E133: three actual pasture pairs yield 0/0/1/2 points for 0/1/2/3 retained
     assert.deepEqual(species.map((_, i) => pastureFor(before, i).quantity), [2, 2, 2]);
     assert.ok(before.supply.food >= before.family * 2);
     await openHarvestEditor(ctx.page);
-    const fed = await confirmHarvestUi(ctx.page);
+    const fed = await ctx.uiPost("/api/harvest", () => ctx.page.locator("#confirm").click());
     assert.equal(fed.ok, true, fed.text);
     v = fed.view;
     assert.equal(v.harvest?.phase, "breeding");
     assert.deepEqual(v.breeding_hints.eligible.map(e => e.species).sort(), [...species].sort());
     const staged = v.harvest.preview.players[0];
     assert.equal(bonus(staged), beforeBonus, "no award before actual breeding");
-    await ctx.reload();
+    // Use the fresh authoritative breeding view, not the pre-feeding cached
+    // view from the setup API. Both UI posts go through the same client.
+    await ctx.page.waitForFunction(() => state?.harvest?.phase === "breeding" && !busy);
     await ctx.page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+    assert.equal(await ctx.page.locator("#editor").evaluate(el => el.open), true);
     for (let i = 0; i < species.length; i++) {
       const destination = i < keep ? "Pasture:" + pastureFor(staged, i).id : "Discard";
       await ctx.page.locator("#birth_" + species[i]).selectOption(destination);
