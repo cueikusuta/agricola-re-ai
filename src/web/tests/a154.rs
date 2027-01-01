@@ -97,12 +97,10 @@ fn fill_one_completed(game: &mut Game, avoid: &[Space]) {
                 continue;
             }
             let mut trial = game.clone();
-            if let Ok(crate::pending::Transition::Completed) =
-                trial.apply_with_decisions(Action {
-                    space,
-                    detail: Detail::None,
-                })
-            {
+            if let Ok(crate::pending::Transition::Completed) = trial.apply_with_decisions(Action {
+                space,
+                detail: Detail::None,
+            }) {
                 *game = trial;
                 return;
             }
