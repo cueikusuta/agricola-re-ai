@@ -3132,6 +3132,9 @@ fn d027_swap_answer(
     id: u64,
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
+    if pending.player != 0 || !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("提示された交換または辞退を選んでください。".into());
+    }
     let PendingKind::AfterTurnRetrainingSwapOffer { options, .. } = &pending.kind else {
         return Err("現在の再教育の交換ではありません。".into());
     };
@@ -9418,6 +9421,17 @@ impl Session {
                     .or_else(|| e148_cpu_default(pending))
                 {
                     self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if pending.player != 0
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterTurnRetrainingSwapOffer { .. }
+                    )
+                {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::AfterTurnRetrainingSwapOffer { option: None },
+                    )?;
                     continue;
                 }
                 if let Some(answer) = e167_cpu_default(pending) {
