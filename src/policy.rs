@@ -708,11 +708,13 @@ impl SimpleDetails {
         p: &Player,
         shared_card_set: Option<&crate::cards::CardSet>,
     ) -> Option<Action> {
-        let play_context = crate::cards::CardPlayContext::for_seat(
-            &obs.card_definitions,
-            &obs.public,
-            obs.player_id,
-        );
+        let play_context = || {
+            crate::cards::CardPlayContext::for_seat(
+                &obs.card_definitions,
+                &obs.public,
+                obs.player_id,
+            )
+        };
         let mut owned_card_set: Option<crate::cards::CardSet> = None;
         fn resolve_card_set<'a>(
             shared_card_set: Option<&'a crate::cards::CardSet>,
@@ -761,7 +763,7 @@ impl SimpleDetails {
                                     card_set,
                                     card,
                                     p,
-                                    play_context,
+                                    play_context(),
                                     fee,
                                 )
                         })
@@ -1078,7 +1080,7 @@ impl SimpleDetails {
                                         card_set,
                                         card,
                                         p,
-                                        play_context,
+                                        play_context(),
                                         0,
                                     )
                             })

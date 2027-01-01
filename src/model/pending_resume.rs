@@ -2393,7 +2393,7 @@ impl Game {
                 // An E097 minor has the same actual on-play engine hooks as a
                 // normally purchased minor (card spaces and worker retrieval).
                 // This is not a second worker placement.
-                self.apply_post_play_engine_effects(owner, card_id)?;
+                self.apply_post_play_engine_effects(owner, card_id, None)?;
                 if paper_knife {
                     // The existing child stamps the original E097 work
                     // continuation, does its own genuine draw and passes

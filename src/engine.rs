@@ -1634,6 +1634,7 @@ impl Game {
         &mut self,
         player: usize,
         card_id: &str,
+        play_space: Option<Space>,
     ) -> Result<()> {
         let Some(card) = self.card_set.definition(card_id).cloned() else {
             return Ok(());
@@ -1709,6 +1710,7 @@ impl Game {
                         .map(Some)
                 }
                 Some(_) => None,
+                None if play_space == Some(Space::MeetingPlace) => None,
                 None => Some(None),
             };
             if let Some(from_space) = offer_from_space {
@@ -2237,6 +2239,16 @@ impl Game {
             | Detail::WithConstructionPayment { detail, .. } => detail.as_ref(),
             detail => detail,
         };
+        // Typed baking on 「穀物活用」 is the same bake-only decline of the
+        // printed Sow as `Sow`/`SowDetailed` with empty plantings: the Web
+        // editor offers this route whenever a registered oven is owned, and
+        // the engine accepts it as a standalone bake without any sowing.
+        if action.space == Space::GrainUtilization
+            && matches!(detail, Detail::BakeWithSources { baking } if !baking.is_empty())
+        {
+            self.note_a094_declined_sow(player);
+            return;
+        }
         let plantings = match (action.space, detail) {
             (Space::GrainUtilization, Detail::Sow { plantings, .. })
             | (Space::GrainUtilization, Detail::SowDetailed { plantings, .. })
