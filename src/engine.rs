@@ -4508,10 +4508,7 @@ impl Game {
         }
         let hp_clone_start = std::time::Instant::now();
         let mut next = self.clone();
-        crate::hotpath_profile::record(
-            "apply_clone",
-            hp_clone_start.elapsed().as_nanos() as u64,
-        );
+        crate::hotpath_profile::record("apply_clone", hp_clone_start.elapsed().as_nanos() as u64);
         let record = self.record_events;
         let before = if record {
             self.state_hash()

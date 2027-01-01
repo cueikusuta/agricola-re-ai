@@ -243,10 +243,7 @@ pub(crate) fn apply_policy_action(
     // player's input. Interactive and strict one-shot APIs remain unchanged.
     let hp_clone_start = std::time::Instant::now();
     let mut next = game.clone();
-    crate::hotpath_profile::record(
-        "policy_clone",
-        hp_clone_start.elapsed().as_nanos() as u64,
-    );
+    crate::hotpath_profile::record("policy_clone", hp_clone_start.elapsed().as_nanos() as u64);
     let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
     for _ in 0..DEFAULT_EVENT_BUDGET {
         let Transition::Paused(ref decision) = step else {
@@ -480,7 +477,12 @@ mod hotpath_profile_tmp {
     }
 
     impl SpacePolicy for SeatSwitch<'_> {
-        fn select(&self, obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
+        fn select(
+            &self,
+            obs: &Observation,
+            legal: &[Space],
+            rng: &mut ChaCha8Rng,
+        ) -> Option<Space> {
             if obs.player_id == 0 {
                 self.focus.select(obs, legal, rng)
             } else {
@@ -531,9 +533,8 @@ mod hotpath_profile_tmp {
         let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
         let mut stats = crate::hotpath_profile::take();
         stats.sort_by(|a, b| b.2.cmp(&a.2));
-        let mut out = format!(
-            "HOTPATH_PROFILE games={games} decisions={decisions} wall_ms={wall_ms:.1}"
-        );
+        let mut out =
+            format!("HOTPATH_PROFILE games={games} decisions={decisions} wall_ms={wall_ms:.1}");
         for (label, calls, nanos) in stats {
             let total_ms = nanos as f64 / 1e6;
             let avg_us = if calls > 0 {
