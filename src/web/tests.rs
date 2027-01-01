@@ -20380,10 +20380,10 @@ fn a015_and_d089_web_use_native_stable_sites_cost_decline_and_replay() {
             assert!(session.resolve_decision(&bad).is_err());
             assert_eq!(session.view()["decision"], decision);
         }
-        if !last {
-            assert_worker_stable_replay(&mut session);
-        }
-        let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
+        // The Web session stages the entire action until the stable choice is committed.
+        assert!(session.view()["save_blocker"].is_string());
+        assert!(session.export_save().is_err());
+        assert_eq!(session.view()["decision"], decision);
         for accept in [false, true] {
             let mut branch = session.clone();
             branch
@@ -20414,6 +20414,7 @@ fn a015_and_d089_web_use_native_stable_sites_cost_decline_and_replay() {
                 owner.supply.wood,
                 starting_wood + gained_wood - fence_cost - cost * u32::from(accept)
             );
+            assert!(branch.view()["save_blocker"].is_null());
             assert_worker_stable_replay(&mut branch);
         }
     }
