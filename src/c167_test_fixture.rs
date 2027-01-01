@@ -19,9 +19,7 @@
 //! consequently the actor's third and final placement, immediately before the
 //! round-four harvest.
 
-use crate::cards::{
-    card_set_full_catalog, CardDefinition, CardKind, CardSet, PostPlayDestination,
-};
+use crate::cards::{card_set_full_catalog, CardDefinition, CardKind, CardSet, PostPlayDestination};
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, RoundCard, Space};
 
@@ -39,7 +37,11 @@ pub(crate) fn fencing_action(game: &Game) -> Action {
                 && proposal.pastures.len() == 1
                 && proposal.pastures[0].len() == 1
         })
-        .or_else(|| proposals.iter().find(|proposal| proposal.occupancy.is_none()))
+        .or_else(|| {
+            proposals
+                .iter()
+                .find(|proposal| proposal.occupancy.is_none())
+        })
         .or_else(|| proposals.first())
         .cloned()
         .expect("C167 fixture requires an affordable legal fencing proposal");
@@ -109,10 +111,7 @@ fn fixture_card_set() -> CardSet {
         })
         .collect::<Vec<_>>();
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let present = definitions
-            .iter()
-            .filter(|card| card.kind == kind)
-            .count();
+        let present = definitions.iter().filter(|card| card.kind == kind).count();
         for index in 0..(7 * 4 - present) {
             definitions.push(CardDefinition {
                 id: format!("C167FIXTURE{kind:?}{index}"),
@@ -149,15 +148,14 @@ fn explicit_hands(set: &CardSet, owner: usize, actor: usize) -> Result<Vec<Vec<S
     hands[actor].push("D083".to_owned());
 
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set.definitions.iter().filter(|card| {
-            card.kind == kind && !REAL_CARDS.contains(&card.id.as_str())
-        });
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !REAL_CARDS.contains(&card.id.as_str()));
         for seat in 0..4 {
             let reserved = hands[seat]
                 .iter()
-                .filter(|id| {
-                    set.definition(id).is_some_and(|card| card.kind == kind)
-                })
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
                 .count();
             let needed = 7usize
                 .checked_sub(reserved)
@@ -181,7 +179,9 @@ fn apply_setup_action(game: &mut Game, expected_seat: usize, action: Action) -> 
     game.apply(action.clone())
         .map_err(|error| format!("fixture action {action:?} failed: {error}"))?;
     if game.has_pending() {
-        return Err(format!("fixture action {action:?} left an unrelated decision"));
+        return Err(format!(
+            "fixture action {action:?} left an unrelated decision"
+        ));
     }
     Ok(())
 }
@@ -296,11 +296,7 @@ fn prepare_ordinary_trigger(game: &Game, owner: usize, actor: usize) -> Result<(
     Ok(())
 }
 
-fn prepare_final_worker_trigger(
-    game: &mut Game,
-    owner: usize,
-    actor: usize,
-) -> Result<(), String> {
+fn prepare_final_worker_trigger(game: &mut Game, owner: usize, actor: usize) -> Result<(), String> {
     for (seat, action) in final_round_actions(owner, actor) {
         apply_setup_action(game, seat, action)?;
     }

@@ -4412,9 +4412,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
-            WorkResolution::ReplayWebWaresSalesman | WorkResolution::ReplayWebC167 => {
-                (true, false)
-            }
+            WorkResolution::ReplayWebWaresSalesman | WorkResolution::ReplayWebC167 => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;

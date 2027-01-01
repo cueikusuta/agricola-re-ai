@@ -5160,8 +5160,10 @@ fn c167_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> 
     if options.is_empty() {
         return None;
     }
-    Some(json!({"type":"c167_cattle_buyer","decision_id":id,"player":0,
-        "source_card":"C167","actor":actor,"space":space,"options":options}))
+    Some(
+        json!({"type":"c167_cattle_buyer","decision_id":id,"player":0,
+        "source_card":"C167","actor":actor,"space":space,"options":options}),
+    )
 }
 
 fn c167_answer(
@@ -5172,7 +5174,9 @@ fn c167_answer(
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
     let offer = c167_offer(game, pending, id).ok_or("現在の家畜買い取り人の選択ではありません")?;
-    let options = offer["options"].as_array().ok_or("家畜の選択肢がありません")?;
+    let options = offer["options"]
+        .as_array()
+        .ok_or("家畜の選択肢がありません")?;
     let animal_from_index = |value: &Value| -> Result<Option<String>, String> {
         if value.is_null() {
             return Ok(None);
@@ -5191,9 +5195,7 @@ fn c167_answer(
         if value.is_null() {
             return Ok(None);
         }
-        let animal = value
-            .as_str()
-            .ok_or("提示された家畜を選んでください")?;
+        let animal = value.as_str().ok_or("提示された家畜を選んでください")?;
         if !options
             .iter()
             .any(|option| option["animal"].as_str() == Some(animal))
@@ -5202,11 +5204,12 @@ fn c167_answer(
         }
         Ok(Some(animal.to_owned()))
     };
-    let object = input
-        .as_object()
-        .ok_or("家畜を買うか辞退してください")?;
+    let object = input.as_object().ok_or("家畜を買うか辞退してください")?;
     if object.keys().any(|key| {
-        !matches!(key.as_str(), "decision_id" | "accept" | "choice_index" | "animal")
+        !matches!(
+            key.as_str(),
+            "decision_id" | "accept" | "choice_index" | "animal"
+        )
     }) || (object.contains_key("choice_index") && object.contains_key("animal"))
     {
         return Err("家畜の選択肢を一つだけ指定してください".into());
@@ -12164,11 +12167,10 @@ impl Session {
     /// silently drop a decision, so the export is refused instead.
     fn save_blocker(&self) -> Option<&'static str> {
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
-            if game.pending().is_some_and(|p| {
-                crate::paper_knife::web_offer(p).is_some()
-                    || c167_offer(game, p, p.id).is_some()
-            }))
-        {
+        if game.pending().is_some_and(|p| {
+            crate::paper_knife::web_offer(p).is_some()
+                || c167_offer(game, p, p.id).is_some()
+        })) {
             return None;
         }
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })

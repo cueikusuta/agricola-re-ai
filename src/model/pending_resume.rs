@@ -3305,7 +3305,10 @@ impl Game {
         let object = answer
             .as_object()
             .ok_or("C167 answer must be a JSON object")?;
-        if object.keys().any(|key| !matches!(key.as_str(), "accept" | "animal")) {
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "accept" | "animal"))
+        {
             return Err("C167 answer contains an unknown field".into());
         }
         let accept = object

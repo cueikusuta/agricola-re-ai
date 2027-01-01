@@ -23910,7 +23910,7 @@ fn c167_web_ordinary_owner_offer_validates_and_applies_accept_and_decline() {
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "c167_cattle_buyer");
     assert_eq!(offer["player"], 0);
-    assert!(offer["options"].as_array().unwrap().len() >= 1);
+    assert!(!offer["options"].as_array().unwrap().is_empty());
     let id = offer["decision_id"].as_u64().unwrap();
     let saved = session.export_save().unwrap();
     let hash = session.game.state_hash();
@@ -23921,7 +23921,10 @@ fn c167_web_ordinary_owner_offer_validates_and_applies_accept_and_decline() {
         json!({"decision_id":id,"accept":true}),
         json!({"decision_id":id,"choice_index":0,"animal":"sheep"}),
     ] {
-        assert!(session.resolve_decision(&bad).is_err(), "accepted invalid {bad}");
+        assert!(
+            session.resolve_decision(&bad).is_err(),
+            "accepted invalid {bad}"
+        );
         assert_eq!(session.game.state_hash(), hash);
     }
 

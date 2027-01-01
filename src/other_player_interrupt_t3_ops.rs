@@ -499,7 +499,8 @@ pub fn c167_buy_animal_with_card_set(
     if plan.discard > 0 {
         for card_id in &updated.played_cards {
             let mut probe = updated.clone();
-            if crate::card_animal_hold::place(&mut probe, card_id, animal, &cards.definitions).is_ok()
+            if crate::card_animal_hold::place(&mut probe, card_id, animal, &cards.definitions)
+                .is_ok()
             {
                 plan.discard = plan.discard.saturating_sub(1);
                 plan.to_cards.push(crate::engine::CardAnimalMove {
