@@ -47,7 +47,8 @@ test("D085: test-only deal plays D085 as the 6th occupation and grows into its s
     cardIds: ["D085", ...setupIds],
     definitions,
   });
-  const {api, errors} = ctx;
+  const {api, page, errors} = ctx;
+  const quiet = v => v.legal.includes("meeting_place") ? ["meeting_place", "None"] : idleAction(v);
   const roomsOf = player => player.farm.filter(cell => cell.tile === "Room").length;
 
   let view = ctx.view;
@@ -65,12 +66,37 @@ test("D085: test-only deal plays D085 as the 6th occupation and grows into its s
   // open, but the owner has no residence slot yet.
   view = await drive(api, view,
     v => v.public.revealed.includes("family_growth_with_room") &&
+      !v.public.used.includes("family_growth_with_room") &&
       v.legal.includes("lessons") && !v.decision,
-    v => idleAction(v));
+    quiet);
   assert.equal(view.public.players[0].family, 2);
   assert.equal(roomsOf(view.public.players[0]), 2);
   assert.ok(!view.legal.includes("family_growth_with_room"),
     "5 occupations: no D085 residence slot, growth not legal");
+  assert.ok(!view.public.used.includes("family_growth_with_room"), "not merely occupied by the CPU");
+  await ctx.reload();
+  // The board deliberately renders physically available spaces for
+  // inspection even when the selected detail is not executable. The
+  // authoritative browser preview must report that growth is illegal.
+  const beforeRejected = (await api("/api/save", {})).save_text;
+  await ctx.reload();
+  await ctx.openSpace("family_growth_with_room");
+  await page.locator("#minor").selectOption("");
+  const [previewResponse] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === "/api/preview"
+      && res.request().method() === "POST"),
+    page.locator("#actionPreview").click(),
+  ]);
+  assert.equal(previewResponse.ok(), true);
+  assert.equal((await previewResponse.json()).legal, false);
+  await page.waitForFunction(() => document.querySelector("#actionPreviewStatus").textContent
+    === "現在の入力では実行できません。");
+  await page.locator("#cancel").click();
+  const refused = await page.request.post(new URL("/api/play", page.url()).href, {
+    data: {space: "family_growth_with_room", detail: "None"},
+  });
+  assert.equal(refused.ok(), false, "actual growth rejects with no bed at five occupations");
+  assert.equal((await api("/api/save", {})).save_text, beforeRejected);
 
   // D085 itself is the sixth occupation.
   view = await playOccupation(ctx, "D085");
@@ -88,16 +114,30 @@ test("D085: test-only deal plays D085 as the 6th occupation and grows into its s
   const otherFamilyBefore = view.public.players[1].family;
   assert.ok(!view.public.players[1].played_cards.includes("D085"),
     "the other seat never held D085");
-  view = await api("/api/play", {space: "family_growth_with_room", detail: "None"});
+  await ctx.reload();
+  await ctx.openSpace("family_growth_with_room");
+  await page.locator("#minor").selectOption("");
+  const [sent, grown] = await Promise.all([
+    page.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/play"),
+    ctx.uiPost("/api/play", () => page.locator("#confirm").click()),
+  ]);
+  assert.equal(grown.ok, true, grown.text);
+  const payload = sent.postDataJSON();
+  assert.equal(payload.space, "family_growth_with_room");
+  assert.equal(payload.detail, "None");
+  view = grown.view;
   assert.equal(view.public.players[0].family, 3, "D085 slot houses the newborn");
   assert.equal(roomsOf(view.public.players[0]), 2, "physical rooms unchanged by the slot");
   assert.equal(view.public.players[1].family, otherFamilyBefore,
     "our D085 growth does not change the other seat");
 
+  const committed = (await api("/api/save", {})).save_text;
   await saveReload(ctx, loaded => {
+    assert.deepEqual(loaded.public, view.public);
     assert.equal(loaded.public.players[0].family, 3);
     assert.equal(roomsOf(loaded.public.players[0]), 2);
     assert.ok(loaded.public.players[0].played_cards.includes("D085"));
   });
+  assert.equal((await api("/api/save", {})).save_text, committed);
   assert.deepEqual(errors, []);
 });
