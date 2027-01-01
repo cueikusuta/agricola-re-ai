@@ -1551,6 +1551,23 @@ impl PendingDecision {
         None
     }
 
+    /// A132 居酒屋の店主 (Publican): `Some((source_card, offer))` when this
+    /// decision is the owner's accept/decline offer for another player's
+    /// unconditional Sow.
+    pub(crate) fn a132_publican_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A132" && payload["type"] == "a132_publican" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
@@ -2490,6 +2507,16 @@ impl PendingKind {
                 source_card,
                 payload,
             } if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A132 居酒屋の店主: the printed 「してもよい」 is optional, so the
+            // one-shot default declines and the sow proceeds unchanged.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A132" && payload["type"] == "a132_publican" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })
