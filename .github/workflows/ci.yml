@@ -42,6 +42,7 @@ jobs:
       unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}
       main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}
       main_batch_ref: ${{ steps.main_batch.outputs.bucket_ref }}
+      fmt_checked: ${{ steps.fmt.outcome }}
     steps:
       # An explicit input is not authorization to skip Rust/runtime checks.
       # Only the status-only ledger bot branch may use this dispatch path.
@@ -200,6 +201,7 @@ jobs:
           fi
           echo "needed=$want" >> "$GITHUB_OUTPUT"
       - name: Check Rust formatting
+        id: fmt
         if: ${{ steps.fmt_gate.outputs.needed == 'true' }}
         shell: bash
         run: |
@@ -228,6 +230,8 @@ jobs:
     # them in parallel. Every other event keeps the parallel lint-parallel job.
     if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'arena/') }}
     uses: ./.github/workflows/rust-lint.yml
+    with:
+      fmt_checked: ${{ needs.changes.outputs.fmt_checked }}
 
   lint-parallel:
     name: rustfmt & clippy (parallel)
@@ -237,6 +241,8 @@ jobs:
     # separate job.
     if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'arena/')) }}
     uses: ./.github/workflows/rust-lint.yml
+    with:
+      fmt_checked: ${{ needs.changes.outputs.fmt_checked }}
 
   # Rustfmt autofix used to be a separate workflow_run that fired for every
   # completed Rust CI run (successes and cancellations included). Calling it as

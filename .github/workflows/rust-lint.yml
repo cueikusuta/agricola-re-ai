@@ -6,6 +6,11 @@ name: Rust lint
 # where lint runs in parallel with the heavy jobs as before (2027-01-01).
 on:
   workflow_call:
+    inputs:
+      fmt_checked:
+        description: 'Outcome of the rustfmt check already run by `changes` (skip re-running it when it passed)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -24,9 +29,12 @@ jobs:
         run: |
           python3 scripts/check_web_decision_types.py
           python3 -m unittest discover -s tests -p test_web_decision_types.py -v
-      # Official Ubuntu images already include rustfmt. Run it inside the clippy
-      # job to avoid paying an extra runner queue wait for a ~8s check.
+      # Official Ubuntu images already include rustfmt. The `changes` job runs
+      # the same `cargo fmt --check` gate before this job starts, so only repeat
+      # it when that gate did not pass (or did not run): a formatting failure
+      # still has to surface here so `rustfmt-autofix` fires as before.
       - name: Check Rust formatting
+        if: ${{ inputs.fmt_checked != 'success' }}
         shell: bash
         run: |
           set +e
