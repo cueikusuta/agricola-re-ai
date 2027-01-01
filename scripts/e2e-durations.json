@@ -793,6 +793,6 @@
     "tests/e2e/smoke.test.cjs": 3622,
     "tests/e2e/unwired-hooks-batch.test.cjs": 2208,
     "tests/e2e/web-cpu-budget.test.cjs": 3575,
-    "tests/e2e/web-view-missing-batch.test.cjs": 15407
+    "tests/e2e/web-view-missing-batch.test.cjs": 6578
   }
 }

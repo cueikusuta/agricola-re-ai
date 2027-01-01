@@ -1222,7 +1222,7 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 
 テスト側の次レバー（候補）:
 
-1. **B041 の todo 待機を打ち切る（実装済み）**: `web-view-missing-batch` の B041 は既知の todo 不具合（Web が `/api/play` を送らない）を 12 秒待って失敗する。応答待ちのタイムアウトだけを 2 秒に短縮し、失敗理由・アサーションは不変。
+1. **B041 の todo 待機を打ち切る（実装済み）**: `web-view-missing-batch` の B041 は既知の todo 不具合（Web が `/api/play` を送らない）を 12 秒待って失敗する。応答待ちのタイムアウトだけを 2 秒に短縮し、失敗理由・アサーションは不変。選択 E2E run [53215415381](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53215415381) で B041 12,441ms → 2,155ms、ファイル 15,407ms → 6,578ms（`scripts/e2e-durations.json` も更新）。
 2. **draft.test のページ再利用と DOM 往復のバッチ化**: 6 シナリオが毎回 `page.goto`（合計約 3.6s）しており、`#draftReset` と 1 回の `goto` に置き換えられる。あわせて `playToCompletion` のピック操作（1 ラウンド 5〜7 往復）を 1 回の `evaluate` にまとめると（バッチ 9 と同型）、2〜4 秒の削減見込み。
 3. **save-restore の `chooseAction` バッチ化**: 14 ラウンドを DOM 経由で再生する `chooseAction` はページ送りと `allTextContents` で 1 手あたり数往復しており、1 回の `evaluate` にまとめると（バッチ 9 の `openSpace` と同型）ブラウザ操作 8 秒のうち 3 割前後の削減見込み。検証内容は不変。
 
