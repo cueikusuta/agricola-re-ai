@@ -204,7 +204,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
             "types: [opened, synchronize, reopened, ready_for_review]", content
         )
         self.assertIn(
-            "if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}",
+            "if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) }}",
             content,
         )
         self.assertIn(
