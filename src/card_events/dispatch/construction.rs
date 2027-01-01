@@ -451,6 +451,74 @@ pub(crate) fn dispatch_other_player_renovation(
     Ok(())
 }
 
+/// Owner choices already answered for one renovation, plus the free-
+/// renovation resume mode. The answered-owner lists are stored in each
+/// pending decision's context *before* the current offer is answered. On
+/// resume, `from_decision` adds the current owner, allowing C146 and C153 to
+/// continue independently without offering the same choice twice.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RenovationOwnerChoiceSuppression {
+    pub claim_pair_owners: Vec<usize>,
+    pub pattern_maker_owners: Vec<usize>,
+    pub owner_choice_only: bool,
+}
+
+impl RenovationOwnerChoiceSuppression {
+    fn push_owner(owners: &mut Vec<usize>, owner: usize) {
+        if !owners.contains(&owner) {
+            owners.push(owner);
+        }
+    }
+
+    fn owners(context: &serde_json::Value, key: &str) -> Vec<usize> {
+        context
+            .get(key)
+            .and_then(serde_json::Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(|value| {
+                        value
+                            .as_u64()
+                            .and_then(|seat| usize::try_from(seat).ok())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn from_context(context: &serde_json::Value) -> Self {
+        Self {
+            claim_pair_owners: Self::owners(context, "c146_answered_owners"),
+            pattern_maker_owners: Self::owners(context, "c153_answered_owners"),
+            owner_choice_only: context["free_renovation_owner_choice_only"] == true,
+        }
+    }
+
+    pub fn from_decision(decision: &PendingDecision) -> Self {
+        let mut suppression = Self::from_context(&decision.context);
+        match &decision.kind {
+            PendingKind::ClaimPlacedResourcePair { source_card, .. }
+                if source_card == "C146" =>
+            {
+                Self::push_owner(&mut suppression.claim_pair_owners, decision.player);
+            }
+            _ if decision.c153_pattern_maker_offer().is_some() => {
+                Self::push_owner(&mut suppression.pattern_maker_owners, decision.player);
+            }
+            _ => {}
+        }
+        suppression
+    }
+
+    /// Stamp the state before the decision currently being created. The
+    /// current owner is added only when that decision is resolved.
+    pub fn stamp_context(&self, context: &mut serde_json::Value) {
+        context["c146_answered_owners"] = serde_json::json!(self.claim_pair_owners);
+        context["c153_answered_owners"] = serde_json::json!(self.pattern_maker_owners);
+    }
+}
+
 /// C146 工房の助手 (Workshop Assistant): when the acting player actually
 /// renovated (house material changed against the pre-action snapshot),
 /// offer each other seat holding the card with at least one pair still
@@ -475,13 +543,18 @@ pub(crate) fn dispatch_other_player_renovation_claim_pair(
     card_storage: &mut BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
     event_budget: &mut u32,
     pause_permitted: bool,
+    suppressed: &RenovationOwnerChoiceSuppression,
 ) -> Result<Transition, String> {
     if !pause_permitted || previous.house == players[actor].house {
         return Ok(Transition::Completed);
     }
     for offset in 1..players.len() {
         let owner = (actor + offset) % players.len();
-        for card_id in &players[owner].played_cards {
+        if suppressed.claim_pair_owners.contains(&owner) {
+            continue;
+        }
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
@@ -505,6 +578,16 @@ pub(crate) fn dispatch_other_player_renovation_claim_pair(
             }
             let available_pairs = storage.pairs.clone();
             consume_budget(event_budget)?;
+            let mut context = serde_json::json!({
+                "card": card_id,
+                // The actor's own After/Interrupt phases already ran,
+                // so the resume position sits past every actor card
+                // (the E148/A159 sentinel).
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            });
+            suppressed.stamp_context(&mut context);
             let decision = PendingDecision::new(
                 0,
                 owner,
@@ -513,20 +596,126 @@ pub(crate) fn dispatch_other_player_renovation_claim_pair(
                     available_pairs,
                 },
                 String::new(),
-                serde_json::json!({
-                    "card": card_id,
-                    // The actor's own After/Interrupt phases already ran,
-                    // so the resume position sits past every actor card
-                    // (the E148/A159 sentinel).
-                    "card_index": players[actor].played_cards.len(),
-                    "effect_index": 0,
-                    "phase": "Interrupt",
-                }),
+                context,
             );
             return Ok(Transition::Paused(Box::new(decision)));
         }
     }
     Ok(Transition::Completed)
+}
+
+/// C153 原型製作者: after another player's completed renovation, offer the
+/// owner the printed optional 2-wood exchange. This is a real owner decision,
+/// not an automatic V01 reaction. The payload freezes the actor and from/to
+/// house materials for validation when the answer is resolved.
+pub(crate) fn dispatch_other_player_renovation_pattern_maker(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    pause_permitted: bool,
+    suppressed: &RenovationOwnerChoiceSuppression,
+) -> Result<Transition, String> {
+    // Match C146 and the other optional renovation decisions: a decision-aware
+    // caller receives the owner's offer, while a one-shot/headless dispatch
+    // does not strand a human pause. If an offer was already opened in an
+    // interactive/free-renovation continuation, its headless default is a real
+    // logged decline (`PendingKind::default_resolution`).
+    if !pause_permitted || previous.house == players[actor].house {
+        return Ok(Transition::Completed);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        if suppressed.pattern_maker_owners.contains(&owner)
+            || players[owner].supply.get(Good::Wood) < 2
+        {
+            continue;
+        }
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let has_exchange_effect = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind:
+                            crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C153PatternMaker,
+                    }
+                )
+            });
+            if !has_exchange_effect {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let mut context = serde_json::json!({
+                "card": card_id,
+                "actor_seat": actor,
+                "from_house": previous.house,
+                "to_house": players[actor].house,
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            });
+            suppressed.stamp_context(&mut context);
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                crate::pending::PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "c153_pattern_maker_exchange",
+                        "actor_seat": actor,
+                        "from_house": previous.house,
+                        "to_house": players[actor].house,
+                    }),
+                },
+                String::new(),
+                context,
+            );
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+    Ok(Transition::Completed)
+}
+
+/// Offer the independent C146 and C153 owner choices in a stable order. The
+/// C146 scan retains priority; after either answer resumes, the answered
+/// owner is suppressed without hiding the other card's independent choice.
+pub(crate) fn dispatch_other_player_renovation_owner_choice(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    card_storage: &mut BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
+    event_budget: &mut u32,
+    pause_permitted: bool,
+    suppressed: &RenovationOwnerChoiceSuppression,
+) -> Result<Transition, String> {
+    let claim = dispatch_other_player_renovation_claim_pair(
+        card_set,
+        actor,
+        previous,
+        players,
+        card_storage,
+        event_budget,
+        pause_permitted,
+        suppressed,
+    )?;
+    if let Transition::Paused(child) = claim {
+        return Ok(Transition::Paused(child));
+    }
+    dispatch_other_player_renovation_pattern_maker(
+        card_set,
+        actor,
+        previous,
+        players,
+        event_budget,
+        pause_permitted,
+        suppressed,
+    )
 }
 
 /// Award other seats' per-room gains for rooms the actor built through a
@@ -733,7 +922,7 @@ pub fn dispatch_after_clay_construction_with_accumulations_and_storage(
         pending,
         allow_choose_trigger_order_pause,
         None,
-        false,
+        RenovationOwnerChoiceSuppression::default(),
     )
 }
 
@@ -758,7 +947,7 @@ pub(crate) fn dispatch_clay_construction_phases(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     free_phase: Option<TriggerPhase>,
-    pair_claim_suppressed: bool,
+    owner_choice_suppressed: RenovationOwnerChoiceSuppression,
 ) -> Result<Transition, String> {
     if free_phase != Some(TriggerPhase::Interrupt) {
         dispatch_other_player_renovation(
@@ -878,35 +1067,28 @@ pub(crate) fn dispatch_clay_construction_phases(
     if let Some(p) = paused {
         return Ok(Transition::Paused(p));
     }
-    // C146 工房の助手: after the acting player's own clay-construction
-    // scans complete, another player's renovation may let a C146 owner
-    // reclaim one placed pair. The offer runs here (after the actor's
-    // chain, the A159 joiner-offer position) so the resume position can
-    // stamp past every actor card; the paused post-work resume re-offers
-    // from its own step end when a scan pause pre-empted this call (see
-    // `resume_post_work`). In a free renovation the claim is offered in
-    // whichever pass first completes the actor's scans, and
-    // `pair_claim_suppressed` (set by the resume when the resolved
-    // decision was the claim itself) keeps it to exactly one offer.
-    if !pair_claim_suppressed {
-        let claim = dispatch_other_player_renovation_claim_pair(
-            card_set,
-            player,
-            previous,
-            players,
-            card_storage,
-            event_budget,
-            allow_choose_trigger_order_pause,
-        )?;
-        if let Transition::Paused(mut child) = claim {
-            // An Interrupt-pass claim must not schedule a second Interrupt
-            // pass on resolution (its scans already ran); an After-pass
-            // claim schedules the Interrupt pass as usual.
-            if free_phase.is_some() && free_phase != Some(TriggerPhase::Interrupt) {
-                child.context["free_renovation_next_phase"] = serde_json::json!(true);
-            }
-            return Ok(Transition::Paused(child));
+    // C146 and C153 owner choices run after the acting player's own
+    // clay-construction scans. The past-the-end context prevents a repeated
+    // offer on resume; suppression is per answered owner choice so C146 and
+    // C153 can both be answered for the same renovation.
+    let owner_choice = dispatch_other_player_renovation_owner_choice(
+        card_set,
+        player,
+        previous,
+        players,
+        card_storage,
+        event_budget,
+        allow_choose_trigger_order_pause,
+        &owner_choice_suppressed,
+    )?;
+    if let Transition::Paused(mut child) = owner_choice {
+        // An Interrupt-pass choice must not schedule a second Interrupt
+        // pass on resolution (its scans already ran); an After-pass
+        // choice schedules the Interrupt pass as usual.
+        if free_phase.is_some() && free_phase != Some(TriggerPhase::Interrupt) {
+            child.context["free_renovation_next_phase"] = serde_json::json!(true);
         }
+        return Ok(Transition::Paused(child));
     }
     Ok(Transition::Completed)
 }
