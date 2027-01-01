@@ -136,6 +136,7 @@ impl Game {
                         phase: crate::card_events::TriggerPhase::After,
                         after: position,
                         space_applied: false,
+                        optional_tail_next: 0,
                     },
                     completion: completion.clone(),
                 },
@@ -3660,6 +3661,7 @@ impl Game {
                     phase,
                     after: after_pos,
                     space_applied: parent_resume.space_applied,
+                    optional_tail_next: parent_resume.optional_tail_next,
                 },
                 completion: completion.clone(),
             };

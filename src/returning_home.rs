@@ -4010,6 +4010,7 @@ pub fn apply_returning_home_resolution(
                         phase,
                         after,
                         space_applied: true,
+                        optional_tail_next: 0,
                     },
                     completion: Box::new(crate::pending::WorkCompletion {
                         action: second,

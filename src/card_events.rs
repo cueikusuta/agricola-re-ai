@@ -98,6 +98,7 @@ pub(crate) use dispatch::{
 };
 pub(crate) use dispatch::{
     dispatch_after_worker_cross_player_tail, dispatch_clay_construction_phases,
+    dispatch_optional_tail_from,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,

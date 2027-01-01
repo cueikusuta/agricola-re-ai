@@ -93,7 +93,26 @@ pub struct PostWorkResume {
     /// bookkeeping happens here.
     #[serde(default)]
     pub space_applied: bool,
+    /// Next index into the canonical after-worker optional-tail scan order
+    /// for THIS placement: 0=E148 reserved stable, 1=A142 Cord Maker,
+    /// 2=C152 Puppeteer, 3=A150 Stagehand (slot reserved; its dispatch lands
+    /// with that card's wiring), 4=E095 Miller, 5=A159 Joiner of the Sea,
+    /// 6=A156 Buyer, 7=A158 Culinary Artist (slot reserved), 8=A154
+    /// Paymaster, 9=tail exhausted. The cursor advances when an offer is
+    /// OPENED (whatever the answer), so a resolved first interrupt resumes
+    /// at the next unopened scan instead of losing every later owner, and
+    /// never re-offers an already-opened one. This is a per-placement
+    /// continuation field, not a use count: the same card may legitimately
+    /// fire again on the next placement. `#[serde(default)]` (0) keeps
+    /// pre-existing saves loading; a save paused mid-tail by older code has
+    /// no cursor and may re-scan from the start on its next resume.
+    #[serde(default)]
+    pub optional_tail_next: u8,
 }
+
+/// Index one past the last scan of the canonical after-worker optional-tail
+/// order (see `PostWorkResume::optional_tail_next`).
+pub const OPTIONAL_TAIL_DONE: u8 = 9;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1516,6 +1535,33 @@ impl PendingDecision {
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
+    /// True for the cross-player optional offers of the canonical
+    /// after-worker optional tail (E148, A142, C152, E095, A159, A156,
+    /// A154 today; the A150/A158 payload types are included so their
+    /// wiring PRs inherit the same second-pause owner preservation).
+    /// `commit_second_pause` uses this to keep the DECIDER as the card
+    /// owner instead of rewriting the decision to the acting player.
+    pub(crate) fn is_optional_tail_offer(&self) -> bool {
+        match &self.kind {
+            PendingKind::PlaceTriggeredReservedStable { .. }
+            | PendingKind::C152PuppeteerInterrupt { .. } => true,
+            PendingKind::ChooseGain { source_card, .. } if source_card == "A142" => true,
+            PendingKind::BakeBread { source_card, .. } if source_card == "E095" => true,
+            PendingKind::Custom { source_card, payload } => {
+                let ty = payload.get("type").and_then(|v| v.as_str());
+                matches!(
+                    (source_card.as_str(), ty),
+                    ("A154", Some("a154_paymaster"))
+                        | ("A156", Some("a156_buyer"))
+                        | ("A159", Some("a159_joiner_of_the_sea"))
+                        | ("A150", Some("a150_stagehand"))
+                        | ("A158", Some("a158_culinary_artist"))
+                )
+            }
+            _ => false,
+        }
     }
 
     /// A154 主計官: `Some((source_card, offer))` when this decision is the

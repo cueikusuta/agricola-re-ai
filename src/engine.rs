@@ -5722,6 +5722,11 @@ impl Game {
             // bookkeeping has NOT been applied yet (it happens at
             // completion in `resume_post_work`).
             space_applied: false,
+            optional_tail_next: pending
+                .context
+                .get("optional_tail_next")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u8,
         };
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
@@ -6010,6 +6015,11 @@ impl Game {
                     phase: pause_phase,
                     after,
                     space_applied: false,
+                    optional_tail_next: pending
+                        .context
+                        .get("optional_tail_next")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as u8,
                 },
                 completion: Box::new(updated_completion),
             };

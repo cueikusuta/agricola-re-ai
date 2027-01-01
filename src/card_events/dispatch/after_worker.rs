@@ -130,6 +130,42 @@ pub(crate) fn cord_maker_offer(
     ))
 }
 
+/// Canonical after-worker optional-tail scan order. The index is the
+/// per-placement cursor stored in `PostWorkResume::optional_tail_next`:
+/// opening scan `i` stamps `i + 1`, so the resume-side runner
+/// (`dispatch_optional_tail_from`) continues at the next unopened scan
+/// instead of losing every later owner behind the first `Paused` return.
+/// Indices 3 (A150) and 7 (A158) are reserved slots whose dispatch arrives
+/// with those cards' wiring PRs; the runner returns `None` for them today.
+const TAIL_E148: u8 = 0;
+const TAIL_CORD_MAKER: u8 = 1;
+const TAIL_C152: u8 = 2;
+const TAIL_A150: u8 = 3;
+const TAIL_E095: u8 = 4;
+const TAIL_A159: u8 = 5;
+const TAIL_A156: u8 = 6;
+const TAIL_A158: u8 = 7;
+const TAIL_A154: u8 = 8;
+
+/// Stamp one optional-tail offer for the pause/resume contract: the actor's
+/// own After/Interrupt phases already ran, so the resume position sits past
+/// every actor card (the sentinel `card_index`), and `optional_tail_next`
+/// records the first scan to try after this offer resolves (accepted or
+/// declined). Also repairs offers built without a chain position (C152,
+/// Cord Maker), whose `(0, 0)` default would re-run the actor's Interrupt
+/// phase on resume.
+fn stamp_optional_tail(decision: &mut PendingDecision, actor_played_len: usize, next: u8) {
+    if let Some(ctx) = decision.context.as_object_mut() {
+        ctx.insert(
+            "card_index".to_string(),
+            serde_json::json!(actor_played_len),
+        );
+        ctx.insert("effect_index".to_string(), serde_json::json!(0));
+        ctx.insert("phase".to_string(), serde_json::json!("Interrupt"));
+        ctx.insert("optional_tail_next".to_string(), serde_json::json!(next));
+    }
+}
+
 /// C152 人形使い (Puppeteer): when another player uses `Traveling Players`,
 /// open the owner's accept/decline decision so the owner may pay that player 1
 /// food to immediately play an occupation without paying its occupation cost.
@@ -1510,13 +1546,26 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             card_uses,
             card_use_limits,
         )? {
+            let mut decision = decision;
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_E148 + 1,
+            );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
         }
     }
 
     if allow_choose_trigger_order_pause && matches!(interrupt_result, Transition::Completed) {
-        if let Some(offer) = cord_maker_offer(card_set, players, space, previous_accumulations) {
+        if let Some(mut offer) =
+            cord_maker_offer(card_set, players, space, previous_accumulations)
+        {
+            stamp_optional_tail(
+                &mut offer,
+                players[player].played_cards.len(),
+                TAIL_CORD_MAKER + 1,
+            );
             *pending = Some(offer.clone());
             return Ok(Transition::Paused(Box::new(offer)));
         }
@@ -1543,6 +1592,12 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             round,
             used_spaces,
         )? {
+            let mut decision = decision;
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_C152 + 1,
+            );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
         }
@@ -1566,6 +1621,11 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             if !allow_choose_trigger_order_pause {
                 decision.context[BYPASSED_TRIGGER_ORDER] = serde_json::Value::Bool(true);
             }
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_E095 + 1,
+            );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
         }
@@ -1584,6 +1644,12 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             card_uses,
             card_use_limits,
         )? {
+            let mut decision = decision;
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_A159 + 1,
+            );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
         }
@@ -1598,6 +1664,12 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             card_uses,
             card_use_limits,
         )? {
+            let mut decision = decision;
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_A156 + 1,
+            );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
         }
@@ -1617,6 +1689,12 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             card_uses,
             card_use_limits,
         )? {
+            let mut decision = decision;
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_A154 + 1,
+            );
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
         }
@@ -1831,6 +1909,123 @@ fn dispatch_a159_joiner_offer(
                 }),
             );
             return Ok(Some(decision));
+        }
+    }
+    Ok(None)
+}
+
+/// Resume-side continuation of the after-worker optional tail. Called from
+/// `resume_post_work` after the actor's remaining After/Interrupt phases
+/// complete. Starting at `cursor` (the first scan not yet opened for this
+/// placement), each scan is re-evaluated against the CURRENT state — an
+/// earlier interrupt's settlement may have changed supplies or hands — and
+/// the first offer that opens is returned stamped with the following
+/// cursor, so resolving it (accept or decline) resumes at the next scan
+/// instead of silently dropping every later owner. When no scan opens, the
+/// returned cursor is `OPTIONAL_TAIL_DONE` and the caller proceeds to the
+/// FinishPlacement tail. At most one offer opens per call, and the scan
+/// order is finite, so chained resumes always terminate.
+///
+/// This does NOT re-run the placement, the any-player pre-scan, the
+/// cross-player passive tail, or the actor's phases: those already ran (or
+/// re-ran from their cursors) in the steps loop of `resume_post_work`, and
+/// the space/worker bookkeeping is guarded by `PostWorkResume::
+/// space_applied`. Payments happen only in the per-card `apply_*`
+/// resolution, exactly once per opened offer.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_optional_tail_from(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    cards: &mut crate::cards::CardState,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    previous_accumulations: Option<&BTreeMap<Space, u32>>,
+    cursor: u8,
+    miller_resumed: bool,
+) -> Result<Option<(PendingDecision, u8)>, String> {
+    for idx in cursor..crate::pending::OPTIONAL_TAIL_DONE {
+        let offer = match idx {
+            TAIL_E148 => dispatch_e148_reserved_stable_trigger(
+                card_set,
+                actor,
+                space,
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+            )?,
+            TAIL_CORD_MAKER => {
+                cord_maker_offer(card_set, players, space, previous_accumulations)
+            }
+            TAIL_C152 => dispatch_c152_puppeteer_interrupt(
+                card_set,
+                actor,
+                space,
+                cards,
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+                round,
+                used_spaces,
+            )?,
+            // A150 slot: dispatch lands with PR #4649's wiring.
+            TAIL_A150 => None,
+            TAIL_E095 => {
+                if miller_resumed {
+                    None
+                } else {
+                    crate::card_events::e095_miller_offer(
+                        card_set,
+                        actor,
+                        space,
+                        players,
+                        event_budget,
+                        card_uses,
+                        card_use_limits,
+                    )?
+                }
+            }
+            TAIL_A159 => dispatch_a159_joiner_offer(
+                card_set,
+                actor,
+                space,
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+            )?,
+            TAIL_A156 => dispatch_a156_buyer_offer(
+                card_set,
+                actor,
+                space,
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+            )?,
+            // A158 slot: dispatch lands with PR #4655's wiring.
+            TAIL_A158 => None,
+            TAIL_A154 => dispatch_a154_paymaster_offer(
+                card_set,
+                actor,
+                space,
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+            )?,
+            _ => None,
+        };
+        if offer.is_some() {
+            let mut decision = offer.unwrap();
+            stamp_optional_tail(&mut decision, players[actor].played_cards.len(), idx + 1);
+            return Ok(Some((decision, idx + 1)));
         }
     }
     Ok(None)

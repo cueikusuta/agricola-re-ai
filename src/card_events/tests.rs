@@ -8801,3 +8801,484 @@ fn c068_only_the_owner_gains_when_another_seat_plays_an_occupation() {
         "the acting seat does not own C068"
     );
 }
+
+// --- Canonical after-worker optional-tail cursor regressions -----------------
+//
+// A placement whose optional cross-player scans can open more than one
+// decision (e.g. Fishing with both A159 and A154 in play) must offer every
+// eligible owner in canonical scan order, exactly once each, whether the
+// first interrupt is accepted or declined, and whether the pause came from
+// an earlier optional offer or from the actor's own After phase. Before the
+// cursor, the first `Paused` return dropped every later scan on resume.
+
+fn tail_test_definition(
+    id: &str,
+    kind: CardKind,
+    effects: Vec<CardEffect>,
+) -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: id.to_string(),
+        kind,
+        cost: vec![],
+        points: 0,
+        effects,
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// Four-player game whose seat 1 hand starts with `owner_first_occupation`
+/// (when given), with the given played cards installed on seats 0 and 1.
+/// A154 is added to the test CardSet only (its pool hold is untouched), the
+/// same controlled-deal approach as the A154 Web tests.
+fn tail_test_game(
+    actor_played: &[&str],
+    owner_played: &[&str],
+    owner_first_occupation: Option<&str>,
+) -> crate::model::Game {
+    let mut set = crate::cards::card_set_for_game(4, true);
+    if set.definition("A154").is_none() {
+        set.definitions.push(crate::cards::card_definition("A154").unwrap());
+    }
+    set.definitions.push(tail_test_definition(
+        "TAIL_FREE_OCC",
+        CardKind::Occupation,
+        vec![],
+    ));
+    set.definitions.push(tail_test_definition(
+        "TAIL_ACTOR_MINOR",
+        CardKind::MinorImprovement,
+        vec![],
+    ));
+    set.definitions.push(tail_test_definition(
+        "TAIL_AFTER2",
+        CardKind::MinorImprovement,
+        vec![
+            CardEffect::AfterWorkerGain {
+                space: Space::Fishing,
+                good: Good::Food,
+                amount: 1,
+            },
+            CardEffect::AfterWorkerGain {
+                space: Space::Fishing,
+                good: Good::Reed,
+                amount: 1,
+            },
+        ],
+    ));
+
+    let excluded = |id: &str| {
+        matches!(
+            id,
+            "TAIL_FREE_OCC" | "TAIL_ACTOR_MINOR" | "TAIL_AFTER2" | "A154"
+        )
+    };
+    let occupations: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::Occupation && !excluded(&c.id))
+        .map(|c| c.id.clone())
+        .collect();
+    let minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::MinorImprovement && !excluded(&c.id))
+        .map(|c| c.id.clone())
+        .collect();
+    assert!(occupations.len() >= 28 && minors.len() >= 28);
+
+    let mut hands: Vec<Vec<String>> = vec![Vec::new(); 4];
+    let mut occ_cursor = 0usize;
+    let mut minor_cursor = 0usize;
+    for (seat, hand) in hands.iter_mut().enumerate() {
+        if seat == 1 {
+            if let Some(first) = owner_first_occupation {
+                hand.push(first.to_string());
+            }
+        }
+        let occ_have = hand.len();
+        for _ in occ_have..7 {
+            hand.push(occupations[occ_cursor].clone());
+            occ_cursor += 1;
+        }
+        for _ in 0..7 {
+            hand.push(minors[minor_cursor].clone());
+            minor_cursor += 1;
+        }
+    }
+
+    let mut game = crate::model::Game::with_cards_and_hands_with_start_player(
+        crate::model::Config {
+            players: 4,
+            seed: 977,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("tail test game setup");
+    game.public.players[0].played_cards = actor_played.iter().map(|s| s.to_string()).collect();
+    game.public.players[1].played_cards = owner_played.iter().map(|s| s.to_string()).collect();
+    assert_eq!(game.public.active_player, 0, "seat 0 acts first");
+    game
+}
+
+fn tail_pending(game: &crate::model::Game) -> (
+    Option<String>,
+    usize,
+    crate::pending::ChainPosition,
+    u8,
+) {
+    let pending = game.pending.as_ref().expect("a decision is pending");
+    let source = match &pending.kind {
+        crate::pending::PendingKind::Custom { source_card, .. } => Some(source_card.clone()),
+        crate::pending::PendingKind::C152PuppeteerInterrupt { .. } => Some("C152".to_string()),
+        _ => None,
+    };
+    let (after, cursor) = match &pending.continuation {
+        crate::pending::Continuation::PostWork { resume, .. } => {
+            (resume.after, resume.optional_tail_next)
+        }
+        other => panic!("expected a PostWork continuation, got {other:?}"),
+    };
+    (source, pending.player, after, cursor)
+}
+
+fn tail_accept(answer: bool) -> crate::pending::PendingResolution {
+    crate::pending::PendingResolution::Custom {
+        payload: serde_json::json!({ "accept": answer }),
+    }
+}
+
+fn tail_apply(game: &mut crate::model::Game, space: Space) -> Transition {
+    game.apply_with_plans(
+        crate::engine::Action {
+            space,
+            detail: crate::engine::Detail::None,
+        },
+        None,
+        None,
+        &crate::harvest::SimpleHarvestDetails,
+    )
+    .expect("placement applies")
+}
+
+#[test]
+fn optional_tail_fishing_a159_then_a154_accept_and_decline() {
+    use crate::pending::Transition;
+
+    for accept_first in [true, false] {
+        let mut game = tail_test_game(&[], &["A159", "A154"], None);
+        game.public.players[1].supply.wood = 1;
+        game.public.players[1].supply.grain = 1;
+        let pile = game
+            .public
+            .accumulations
+            .get(&Space::Fishing)
+            .copied()
+            .unwrap_or(0);
+        let owner_before = game.public.players[1].supply.clone();
+        let actor_before = game.public.players[0].supply.clone();
+        let points_before = game.public.players[1].bonus_points;
+
+        let step = tail_apply(&mut game, Space::Fishing);
+        assert!(
+            matches!(step, Transition::Paused(_)),
+            "Fishing must pause on the A159 offer, got {step:?}"
+        );
+        let (source, owner, _after, cursor) = tail_pending(&game);
+        assert_eq!(source.as_deref(), Some("A159"), "A159 opens first");
+        assert_eq!(owner, 1);
+        assert_eq!(cursor, 6, "cursor sits past the A159 scan");
+
+        let step = game
+            .resolve_pending_and_resume(tail_accept(accept_first))
+            .expect("A159 answer resolves");
+        assert!(
+            matches!(step, Transition::Paused(_)),
+            "the A154 scan must still open after A159, got {step:?}"
+        );
+        let (source, owner, _after, cursor) = tail_pending(&game);
+        assert_eq!(source.as_deref(), Some("A154"));
+        assert_eq!(owner, 1, "the second offer keeps the owner as decider");
+        assert_eq!(cursor, 9, "cursor exhausted after the A154 scan");
+
+        let step = game
+            .resolve_pending_and_resume(tail_accept(accept_first))
+            .expect("A154 answer resolves");
+        assert_eq!(step, Transition::Completed, "both offers consumed");
+        assert!(game.pending.is_none());
+
+        let owner = &game.public.players[1];
+        let actor = &game.public.players[0];
+        assert_eq!(
+            owner.supply.get(Good::Wood),
+            owner_before.wood - u32::from(accept_first),
+            "A159 wood gift applied exactly once"
+        );
+        assert_eq!(
+            owner.supply.get(Good::Food),
+            owner_before.food + 2 * u32::from(accept_first),
+            "A159 Fishing food applied exactly once"
+        );
+        assert_eq!(
+            owner.supply.get(Good::Grain),
+            owner_before.grain - u32::from(accept_first),
+            "A154 grain gift applied exactly once"
+        );
+        assert_eq!(
+            owner.bonus_points,
+            points_before + i32::from(accept_first),
+            "A154 bonus point applied exactly once"
+        );
+        assert_eq!(
+            actor.supply.get(Good::Wood),
+            actor_before.wood + u32::from(accept_first)
+        );
+        assert_eq!(
+            actor.supply.get(Good::Grain),
+            actor_before.grain + u32::from(accept_first)
+        );
+        assert_eq!(
+            actor.supply.get(Good::Food),
+            actor_before.food + pile,
+            "the Fishing pile is collected exactly once"
+        );
+        assert_eq!(game.public.workers_placed[0], 1, "one worker committed");
+        assert!(game.public.used.contains(&Space::Fishing));
+    }
+}
+
+#[test]
+fn optional_tail_reed_bank_a159_then_a156() {
+    use crate::pending::Transition;
+
+    let mut game = tail_test_game(&[], &["A159", "A156"], None);
+    game.public.players[1].supply.wood = 1;
+    game.public.players[1].supply.food = 1;
+    let pile = game
+        .public
+        .accumulations
+        .get(&Space::ReedBank)
+        .copied()
+        .unwrap_or(0);
+    let owner_before = game.public.players[1].supply.clone();
+    let actor_before = game.public.players[0].supply.clone();
+
+    let step = tail_apply(&mut game, Space::ReedBank);
+    assert!(matches!(step, Transition::Paused(_)));
+    let (source, owner, _after, cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("A159"));
+    assert_eq!((owner, cursor), (1, 6));
+
+    let step = game
+        .resolve_pending_and_resume(tail_accept(true))
+        .expect("A159 resolves");
+    assert!(matches!(step, Transition::Paused(_)), "{step:?}");
+    let (source, owner, _after, cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("A156"), "A156 must not be dropped");
+    assert_eq!((owner, cursor), (1, 7));
+
+    let step = game
+        .resolve_pending_and_resume(tail_accept(true))
+        .expect("A156 resolves");
+    assert_eq!(step, Transition::Completed);
+
+    let owner = &game.public.players[1];
+    let actor = &game.public.players[0];
+    assert_eq!(owner.supply.get(Good::Wood), owner_before.wood - 1);
+    assert_eq!(
+        owner.supply.get(Good::Food),
+        owner_before.food + 3 - 1,
+        "A159 Reed Bank food (+3), then A156 gift (-1)"
+    );
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        owner_before.reed + 1,
+        "A156 gains 1 reed from the common stock"
+    );
+    assert_eq!(actor.supply.get(Good::Wood), actor_before.wood + 1);
+    assert_eq!(
+        actor.supply.get(Good::Food),
+        actor_before.food + 1,
+        "A156 gift food reaches the acting player"
+    );
+    assert_eq!(actor.supply.get(Good::Reed), actor_before.reed + pile);
+    assert_eq!(game.public.workers_placed[0], 1);
+}
+
+#[test]
+fn optional_tail_traveling_c152_then_a154() {
+    use crate::pending::{PendingResolution, Transition};
+
+    // Decline branch: C152 declines without payment, then A154 opens.
+    let mut game = tail_test_game(
+        &["TAIL_ACTOR_MINOR"],
+        &["C152", "A154"],
+        Some("TAIL_FREE_OCC"),
+    );
+    game.public.players[1].supply.food = 1;
+    game.public.players[1].supply.grain = 1;
+    let pile = game
+        .public
+        .accumulations
+        .get(&Space::TravelingPlayers)
+        .copied()
+        .unwrap_or(0);
+    let owner_before = game.public.players[1].supply.clone();
+    let actor_before = game.public.players[0].supply.clone();
+
+    let step = tail_apply(&mut game, Space::TravelingPlayers);
+    assert!(matches!(step, Transition::Paused(_)));
+    let (source, owner, after, cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("C152"));
+    assert_eq!(owner, 1);
+    assert_eq!(
+        after.card_index, 1,
+        "C152 resume sits past the actor's played cards (sentinel), got {after:?}"
+    );
+    assert_eq!(cursor, 3, "cursor sits past the C152 scan (A150 slot next)");
+
+    let step = game
+        .resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt {
+            detail: None,
+        })
+        .expect("C152 decline resolves");
+    assert!(matches!(step, Transition::Paused(_)), "{step:?}");
+    let (source, owner, _after, cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("A154"), "A154 must survive C152");
+    assert_eq!((owner, cursor), (1, 9));
+    assert_eq!(
+        game.public.players[1].supply.get(Good::Food),
+        owner_before.food,
+        "declining C152 pays no food"
+    );
+
+    let step = game
+        .resolve_pending_and_resume(tail_accept(false))
+        .expect("A154 decline resolves");
+    assert_eq!(step, Transition::Completed);
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Food),
+        actor_before.food + pile,
+        "only the space pile reaches the acting player"
+    );
+
+    // Accept branch: the free occupation is played (food moves owner ->
+    // actor exactly once) and the A154 scan still opens afterwards.
+    let mut game = tail_test_game(
+        &["TAIL_ACTOR_MINOR"],
+        &["C152", "A154"],
+        Some("TAIL_FREE_OCC"),
+    );
+    game.public.players[1].supply.food = 1;
+    game.public.players[1].supply.grain = 1;
+    let pile = game
+        .public
+        .accumulations
+        .get(&Space::TravelingPlayers)
+        .copied()
+        .unwrap_or(0);
+    let actor_food_before = game.public.players[0].supply.get(Good::Food);
+
+    let step = tail_apply(&mut game, Space::TravelingPlayers);
+    assert!(matches!(step, Transition::Paused(_)));
+    let step = game
+        .resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt {
+            detail: Some(crate::engine::Detail::PlayOccupation {
+                card_id: "TAIL_FREE_OCC".to_string(),
+            }),
+        })
+        .expect("C152 accept resolves");
+    assert!(matches!(step, Transition::Paused(_)), "{step:?}");
+    let (source, owner, _after, _cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("A154"), "A154 opens after C152 plays");
+    assert_eq!(owner, 1);
+    assert_eq!(
+        game.public.players[1]
+            .played_cards
+            .iter()
+            .filter(|id| id.as_str() == "TAIL_FREE_OCC")
+            .count(),
+        1,
+        "the free occupation is played exactly once"
+    );
+    assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Food),
+        actor_food_before + pile + 1,
+        "pile plus exactly one C152 food gift"
+    );
+
+    let step = game
+        .resolve_pending_and_resume(tail_accept(false))
+        .expect("A154 decline resolves");
+    assert_eq!(step, Transition::Completed);
+    assert_eq!(game.public.players[1].supply.get(Good::Grain), 1);
+}
+
+#[test]
+fn optional_tail_actor_after_pause_then_a159_a154() {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut game = tail_test_game(&["TAIL_AFTER2"], &["A159", "A154"], None);
+    game.public.players[1].supply.wood = 1;
+    game.public.players[1].supply.grain = 1;
+    let pile = game
+        .public
+        .accumulations
+        .get(&Space::Fishing)
+        .copied()
+        .unwrap_or(0);
+    let actor_before = game.public.players[0].supply.clone();
+
+    // The actor's two simultaneous After effects pause with a trigger-order
+    // choice before any cross-player scan can run.
+    let step = tail_apply(&mut game, Space::Fishing);
+    assert!(matches!(step, Transition::Paused(_)), "{step:?}");
+    match &game.pending.as_ref().expect("pending").kind {
+        PendingKind::ChooseTriggerOrder { phase, .. } => {
+            assert_eq!(*phase, crate::card_events::TriggerPhase::After);
+        }
+        other => panic!("expected the actor After trigger-order pause, got {other:?}"),
+    }
+
+    let step = game
+        .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+            chosen_order: vec![0, 1],
+        })
+        .expect("trigger order resolves");
+    assert!(
+        matches!(step, Transition::Paused(_)),
+        "the optional tail must open after the actor pause, got {step:?}"
+    );
+    let (source, owner, _after, _cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("A159"));
+    assert_eq!(owner, 1);
+
+    let step = game
+        .resolve_pending_and_resume(tail_accept(true))
+        .expect("A159 resolves");
+    assert!(matches!(step, Transition::Paused(_)), "{step:?}");
+    let (source, _owner, _after, _cursor) = tail_pending(&game);
+    assert_eq!(source.as_deref(), Some("A154"));
+
+    let step = game
+        .resolve_pending_and_resume(tail_accept(true))
+        .expect("A154 resolves");
+    assert_eq!(step, Transition::Completed);
+
+    let actor = &game.public.players[0];
+    assert_eq!(
+        actor.supply.get(Good::Food),
+        actor_before.food + pile + 1,
+        "the actor After food gain fired exactly once"
+    );
+    assert_eq!(
+        actor.supply.get(Good::Reed),
+        actor_before.reed + 1,
+        "the actor After reed gain fired exactly once"
+    );
+    assert_eq!(game.public.workers_placed[0], 1);
+}
