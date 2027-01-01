@@ -159,6 +159,7 @@ test("E025: one sown grain field rejects the Web play atomically", {
     nodes => nodes.map(node => node.value),
   );
   if (offered.includes("E025")) {
+    await ctx.page.locator("#minor").selectOption("E025");
     const refused = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
     assert.equal(refused.ok, false, "the confirm button is refused by the same validation");
   }
