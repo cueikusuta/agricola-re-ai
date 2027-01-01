@@ -102,8 +102,17 @@ class E2eScheduleTest(unittest.TestCase):
         with_game = self.plan(files, durations, shards=4, workers=1, full_game_shard=4)
         self.assertEqual(min(s["testMs"] for s in without["shards"]),
                          max(s["testMs"] for s in without["shards"]))
-        self.assertEqual(with_game["shards"][3]["fullGameMs"], 38000)
+        self.assertEqual(with_game["shards"][3]["fullGameMs"], 20000)
         self.assertLess(with_game["shards"][3]["testMs"], with_game["shards"][0]["testMs"])
+
+    def test_full_game_weight_scales_with_workers(self):
+        files = [f"tests/e2e/t{i:02d}.test.cjs" for i in range(64)]
+        durations = {file: 10000 for file in files}
+        one_worker = self.plan(files, durations, shards=4, workers=1, full_game_shard=4)
+        four_workers = self.plan(files, durations, shards=4, workers=4, full_game_shard=4)
+        self.assertLess(four_workers["shards"][3]["testMs"], one_worker["shards"][3]["testMs"])
+        walls = [shard["workerMaxMs"] for shard in four_workers["shards"]]
+        self.assertLessEqual(max(walls) - min(walls), 20000)
 
     def test_unknown_file_uses_measured_median(self):
         files = ["tests/e2e/known.test.cjs", "tests/e2e/new.test.cjs"]

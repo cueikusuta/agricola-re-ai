@@ -41,7 +41,7 @@ jobs:
       unit_shards: ${{ steps.build_plan.outputs.unit_shards || '[1]' }}
       unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || '1' }}
       main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}
-      main_batch_ref: ${{ steps.main_batch.outputs.ref }}
+      main_batch_ref: ${{ steps.main_batch.outputs.bucket_ref }}
     steps:
       # An explicit input is not authorization to skip Rust/runtime checks.
       # Only the status-only ledger bot branch may use this dispatch path.
@@ -159,18 +159,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: python3 scripts/ci_main_batch_gate.py
-      # Fetch only the tiny planner script on non-push events so we can decide
-      # before Rust compilation whether to split --lib vs --tests/--bins across
-      # 2-3 runners (split/split3) or fall back to 1 runner (single; only when
-      # fewer than 2 slots are free, because single compiles lib(test) at
-      # opt-level 1 and takes 430-500s vs ~240s for split).
-      - name: Checkout adaptive planner script
+      # Check out the repository on non-push events so the planner can read its
+      # script and the rustfmt gate below can run. The old sparse checkout of
+      # just the planner script left the workspace without Cargo.toml.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          sparse-checkout: |
-            scripts/ci_adaptive_shards.py
-          sparse-checkout-cone-mode: false
       - name: Plan adaptive test build topology
         id: build_plan
         if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
@@ -180,25 +173,34 @@ jobs:
           CI_ALLOW_SPLIT_BUILD: ${{ vars.CI_ALLOW_SPLIT_BUILD || 'true' }}
           CI_ALLOW_SPLIT3_BUILD: ${{ vars.CI_ALLOW_SPLIT3_BUILD || 'true' }}
         run: python3 scripts/ci_adaptive_shards.py plan-build
-
-  # Cheap formatting gate ahead of the heavy test jobs. A formatting violation
-  # stops the run after a ~15 s check instead of letting the unit/integration/
-  # benchmark jobs (12-18 runner minutes) run to completion alongside `lint`.
-  # That waste reappeared when the heavy jobs were decoupled from `lint`
-  # (2026-12-31, PR #4543): 9 of 11 lint failures in the six hours to 11:14Z
-  # were formatting-only and burned 159 heavy-minutes. Clippy stays in `lint`
-  # in parallel with the tests, and `rustfmt-autofix` still triggers from the
-  # `lint` failure exactly as before.
-  format-check:
-    name: rustfmt fast check
-    needs: [changes]
-    if: ${{ needs.changes.outputs.main_verify_due == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # The formatting gate runs inside `changes` instead of its own job: a
+      # separate `format-check` job added a second runner queue hop between the
+      # change detection and every heavy test job, and in congested windows that
+      # hop alone delayed the test jobs by a median of ~54 s (2026-12-31 22:04-
+      # 22:54Z, 19 split-mode PR runs). A formatting violation still fails
+      # before any heavy job starts.
+      - name: Decide whether the rustfmt check applies
+        id: fmt_gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          want=false
+          if [[ "${{ github.event_name }}" == "merge_group" ]]; then
+            want=true
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ "${{ github.event.inputs.data_specs_only }}" != "true" ]]; then
+              want=true
+            fi
+          else
+            if [[ "${{ steps.filter.outputs.rust }}" == "true" || "${{ steps.special.outputs.embedded }}" == "true" ]]; then
+              if [[ "${{ github.ref }}" != "refs/heads/main" || "${{ steps.main_batch.outputs.due || 'true' }}" == "true" ]]; then
+                want=true
+              fi
+            fi
+          fi
+          echo "needed=$want" >> "$GITHUB_OUTPUT"
       - name: Check Rust formatting
-        if: ${{ needs.changes.outputs.rust == 'true' }}
+        if: ${{ steps.fmt_gate.outputs.needed == 'true' }}
         shell: bash
         run: |
           set +e
@@ -209,10 +211,22 @@ jobs:
           fi
           exit "$fmt_status"
 
+  # Cheap formatting gate ahead of the heavy test jobs lives in `changes`: a
+  # formatting violation stops the run after a ~15 s check instead of letting
+  # the unit/integration/benchmark jobs (12-18 runner minutes) run to
+  # completion alongside `lint`. That waste reappeared when the heavy jobs were
+  # decoupled from `lint` (2026-12-31, PR #4543): 9 of 11 lint failures in the
+  # six hours to 11:14Z were formatting-only and burned 159 heavy-minutes.
+  # Clippy stays in `lint` in parallel with the tests, and `rustfmt-autofix`
+  # still triggers from the `lint` failure exactly as before.
+
   lint:
     name: rustfmt & clippy
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
+    # Runs even when `changes` failed its formatting check so the same rustfmt
+    # failure reaches `rustfmt-autofix` exactly as it did when the check was a
+    # separate job.
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -237,17 +251,24 @@ jobs:
         with:
           shared-key: clippy
       # Incremental compilation cache for the clippy check. rust-cache cannot
-      # refresh its immutable key, so this uses its own rolling key: restore the
-      # newest entry and save this run's under a unique key. Measured on
+      # refresh its immutable key, so this uses its own rolling key. Measured on
       # ubuntu-24.04 (2026-12-31): clippy after touching src/lib.rs drops from
       # 68 s to 22 s (a touched test file: 22 s), same all-targets scope.
-      - name: Cache Cargo incremental compilation
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # One entry is ~345 MB, so only the default branch saves, once per ISO
+      # week; PRs restore that entry read-only. Per-run keys stored 345 MB for
+      # every PR run (21 entries / 7.6 GB of the 10 GB cache cap on 2027-01-01).
+      - name: Compute clippy incremental cache week
+        id: clippy_incremental_week
+        shell: bash
+        run: echo "week=$(date -u +%G-week%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo incremental compilation
+        id: clippy_incremental
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/incremental
-          key: clippy-incremental-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}
           restore-keys: |
-            clippy-incremental-v1-${{ runner.os }}-
+            clippy-incremental-v2-${{ runner.os }}-
       # rust-cache prunes the sparse registry index. Restore a separate
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
       # This job restores without saving; the test job writes.
@@ -271,6 +292,12 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
         env:
           CARGO_INCREMENTAL: "1"
+      - name: Save Cargo incremental compilation
+        if: ${{ github.ref == 'refs/heads/main' && steps.clippy_incremental.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/incremental
+          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}
 
   # Rustfmt autofix used to be a separate workflow_run that fired for every
   # completed Rust CI run (successes and cancellations included). Calling it as
@@ -291,13 +318,13 @@ jobs:
     secrets: inherit
 
   # Heavy jobs (test, test-unit, test-integration, benchmark) start as soon as
-  # `changes` and the short `format-check` gate finish and run in parallel with
-  # `lint` (rustfmt & clippy), so the lint job's ~80s clippy is not added to
-  # the critical path of every run. `CI required` still requires lint success,
+  # `changes` (including the rustfmt gate) finishes and run in parallel with
+  # `lint` (rustfmt & clippy), so the lint job's clippy is not added to the
+  # critical path of every run. `CI required` still requires lint success,
   # so a formatting or clippy failure keeps failing the run exactly as before.
   test:
     name: cargo test
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
@@ -305,9 +332,13 @@ jobs:
       # Replace GNU ld with mold to dramatically cut link time across test binaries.
       - name: Setup mold linker
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      # Shared keys must name the Cargo profile they were built with: the key
+      # hash covers Cargo.lock and rustc but not [profile.*] settings, so a
+      # cache written by another profile (`ci-test-unit`) is restored as a full
+      # match yet leaves `target/ci-test` empty and every dependency rebuilds.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v2
+          shared-key: ci-test-deps-v3
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -361,7 +392,7 @@ jobs:
 
   test-unit:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split') }}
     runs-on: ubuntu-24.04
     strategy:
@@ -416,7 +447,7 @@ jobs:
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
@@ -429,7 +460,7 @@ jobs:
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: ci-test-deps-v2
+          shared-key: ci-test-deps-v3
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -483,10 +514,12 @@ jobs:
   # nextest archive (23 MB) is handed to both shards through the Actions cache
   # (PR workflows must not upload artifacts; restore takes ~1-2 s). Sharing
   # the integration archive was measured too (180 MB, -32 s/run) but made the
-  # critical path ~40 s longer, so only the unit build is shared.
+  # critical path ~40 s longer, so only the unit build is shared. The per-run
+  # key is deleted by cleanup-unit-archive once the shards finish so handoff
+  # entries do not pile up against the repository cache quota.
   build-unit-archive:
     name: build shared unit test archive
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -558,9 +591,34 @@ jobs:
           cargo nextest run --archive-file ci-archive/unit.tar.zst --workspace-remap . \
             --partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"
 
+  cleanup-unit-archive:
+    name: Delete the shared unit test archive cache
+    needs: [changes, build-unit-archive, test-unit-archive]
+    if: ${{ always() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the per-run unit archive cache entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: rust-ci-unit-archive-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The entry only exists for this run's build -> shard handoff. Deleting
+          # it is best effort: fork PRs get a read-only token, and a failed
+          # build never saved an entry in the first place.
+          if gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches?key=$CACHE_KEY" > /dev/null 2>&1; then
+            echo "deleted cache entry $CACHE_KEY"
+          else
+            echo "no cache entry deleted for $CACHE_KEY (absent or read-only token)"
+          fi
+
   benchmark:
     name: M1/M2/M7 seeded performance
-    needs: [changes, format-check]
+    needs: [changes]
     if: ${{ needs.changes.outputs.benchmark == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
@@ -638,6 +696,8 @@ jobs:
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     needs: [changes, lint, test, test-unit, test-integration, test-unit-archive, benchmark]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       CHANGES: ${{ needs.changes.result }}
       MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -646,6 +706,7 @@ jobs:
       BENCHMARK: ${{ needs.changes.outputs.benchmark }}
       BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
       MAIN_VERIFY_DUE: ${{ needs.changes.outputs.main_verify_due }}
+      MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
       TEST_UNIT: ${{ needs.test-unit.result }}
@@ -706,21 +767,26 @@ jobs:
           if [[ "$BENCHMARK" == true && "$MAIN_PUSH" != true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1
           fi
-
-  # Record the UTC 4-hour bucket tag only after the main push verification
-  # succeeded, so cancelled or failed runs do not consume the bucket slot.
-  record-main-batch:
-    name: Record main batch verification
-    needs: [changes, gate]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.main_verify_due == 'true' && needs.changes.outputs.main_batch_ref != '' && needs.gate.result == 'success' }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Record main batch verification tag
+      # Record the UTC 4-hour bucket tag only after the main push verification
+      # succeeded, so cancelled or failed runs do not consume the bucket slot.
+      - name: Record main batch verification
         env:
           GH_TOKEN: ${{ github.token }}
           MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}
+          MAIN_SHA: ${{ github.sha }}
         shell: bash
-        run: python3 scripts/ci_main_batch_gate.py --record
+        run: |
+          if [[ "${MAIN_PUSH:-}" != true || "${RUST:-}" != true || "${MAIN_VERIFY_DUE:-}" != true ]]; then
+            echo "main batch record: skipped"
+            exit 0
+          fi
+          if [[ -z "${MAIN_BATCH_REF:-}" ]]; then
+            echo "main batch record: no ref; skipping"
+            exit 0
+          fi
+          echo "main batch record: ref=$MAIN_BATCH_REF sha=$MAIN_SHA"
+          if gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=$MAIN_BATCH_REF" -f "sha=$MAIN_SHA" >/dev/null 2>&1; then
+            echo "main batch record: created $MAIN_BATCH_REF"
+          else
+            echo "main batch record: create failed (already recorded or API error); continuing"
+          fi
