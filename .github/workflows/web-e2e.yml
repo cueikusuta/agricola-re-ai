@@ -194,10 +194,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
         with:
+          # v2-rust: [profile.dev.package."*"] opt-level=2 changes dependency
+          # codegen, so the v1-rust entries no longer match the build.
           # v1-rust: the previous v0-rust cache was saved before the debuginfo
           # drop below and stayed an immutable full-key hit, so Cargo
           # recompiled every dependency on every run instead of reusing it.
-          prefix-key: v1-rust
+          prefix-key: v2-rust
           shared-key: web-e2e
       - name: Build local web server
         if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
