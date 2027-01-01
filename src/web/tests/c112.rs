@@ -546,10 +546,10 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     // playing it.
     let mut similar = c112_session(seed, 0);
     play_c112_from_hand(&mut similar);
-    let quiet_food = similar.game.public.players[0].supply.food;
-    let quiet_grain = similar.game.public.players[0].supply.grain;
     let reached = advance_to_placement(&mut similar, 4, false, Space::GrainSeeds, false);
     assert!(reached, "Grain Seeds must become legal for a seat-0 turn");
+    let quiet_food = similar.game.public.players[0].supply.food;
+    let quiet_grain = similar.game.public.players[0].supply.grain;
     similar
         .play(&json!({"space": Space::GrainSeeds, "detail": Detail::None}))
         .expect("Grain Seeds is legal");
@@ -751,11 +751,14 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
     session
         .resolve_decision(&accept(id))
         .expect("accept must settle before harvest");
+    // The final-worker answer is previewed and only committed when the queued
+    // harvest completes, so the live supply still shows the pre-exchange food;
+    // the exchange's pay and gain stay covered by the live canonical drive.
     assert_eq!(
         session.game.public.players[0].supply.food,
-        food_at_offer - 1
+        food_at_offer,
+        "the staged answer defers the exchange to the harvest commit"
     );
-    assert_eq!(session.game.public.players[0].supply.grain, 1);
     assert!(
         session.view()["harvest"].is_object(),
         "harvest follows the exchange"
