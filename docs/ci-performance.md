@@ -159,10 +159,10 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 `web-e2e.yml` は `select` ジョブで `scripts/select-e2e-tests.cjs` を実行し、PR の差分から実行する `tests/e2e/*.test.cjs` を決める。選択結果は `E2E_TEST_FILES` として `scripts/run-web-e2e-workers.cjs` に渡し、選択時は 1 shard だけ起動して Full Game は省略する。全件時は従来どおり 4 shard で、Full Game は shard 4 で実行する（#4587 以降）。
 
 - 全件（安全側）になる条件: `web/**`・`src/web.rs`・`src/web/**`・`package.json`・`.github/workflows/web-e2e.yml` など共有パス、本番に効く `src/**`・`scripts/**`・`data/` の一部などカード・テストに紐づかないパス、`tests/e2e/` の静的 `require()` 依存に現れないヘルパー・fixture・`full-game.cjs`、台帳の変更行からカード ID を読めない場合、git 差分の取得失敗・スクリプト例外。PR 以外のイベント（nightly、`workflow_dispatch`）は常に全件。
-- 選択になる条件: 変更された `tests/e2e/*.test.cjs` 本体、台帳（`data/bga-card-base-ledger.csv`）の `+/-` 行のカード ID に対応するテストファイル（ファイル名の `-` 区切りトークンがカード ID と一致）、`data/bga-card-specs/<ID>.json` 変更に対応するテストファイル、静的 `require()` の推移依存でそのヘルパーを使うテストファイル。`docs/**` と `*.md` は選択を広げない。
+- 選択になる条件: 変更された `tests/e2e/*.test.cjs` 本体、台帳（`data/bga-card-base-ledger.csv`）の `+/-` 行のカード ID に対応するテストファイル（ファイル名の `-` 区切りトークンがカード ID と一致。カード名を持たないバッチテストは `scripts/select-e2e-tests.cjs` の `CARD_TEST_FILES` 対応表で補う（B048 / C061 / C120 / D108 → `tests/e2e/card-batch1-web.test.cjs`））、`data/bga-card-specs/<ID>.json` 変更に対応するテストファイル、静的 `require()` の推移依存でそのヘルパーを使うテストファイル。`docs/**` と `*.md` は選択を広げない。
 - 選択を広げないパス（2027-01-01 追加。web サーバーのビルド成果物とブラウザシナリオに影響しない）: `.github/workflows/web-e2e.yml` 以外の `.github/**`、`data/bga-card-tests/**`、`scripts/e2e-durations.json`、`tests/e2e/**` 以外の `tests/**`（Rust 統合テスト・Python 契約テスト）、テスト専用の Rust ソース（`src/**/*_tests.rs`、`src/**/tests.rs`、`src/**/tests/**`。いずれも `#[cfg(test)]` 配下で E2E サーバーのバイナリには入らない）。
 - 該当するテストがないカード行だけの変更は `mode=none` となり shard ジョブを起動しない。
-- 選択の契約テストは `tests/test_web_e2e_selection.py`（19 件）。`CI required`・既存の必須チェック・PR の paths フィルタ・main/nightly/dispatch の全件実行は変更していない。
+- 選択の契約テストは `tests/test_web_e2e_selection.py`（19 件）と `tests/test_e2e_selection_inventory.py`（バッチテストしか持たないカードの spec 変更でも選択されること、バッチファイルにしかない E2E の対応表からの漏れ、duration 表の網羅を検査）。`CI required`・既存の必須チェック・PR の paths フィルタ・main/nightly/dispatch の全件実行は変更していない。
 - 2027-01-01 計測（2026-12-30T12:00Z〜2026-12-31T18:30Z の web-e2e PR run 119 件・select ジョブのログから全数）: 変更前は full 91 / selected 28。`full` の阻害理由のうち 44 件は今回追加した「選択を広げないパス」だけが最後の阻害理由で、その PR の変更パスで再判定すると 12 件が selected、6 件が none、残り 26 件は本番ソース変更のため full のまま（PR の現在の差分で再判定）。24h 換算で約 −12 件 full→selected・−6 件 full→none。報告済みの平均 runner 分（full 10.4 分、selected 1.98 分）で約 −200 分/日（選択 run の分数とテスト網羅は不変で、実行対象は減らないが full で走っていたケースが選択に変わる）。
 - 24時間計測（2026-12-30T01:19Z〜2026-12-31T01:19Z）: `web-e2e` は 547 run / 7,631 分。PR 起点は 439 run / 6,573 分・107 ブランチ。当時の PR ファイル一覧に選択器を適用すると 69 ブランチが全件（5,426 分）、38 ブランチが選択（1,141 分）、1 ブランチが判定不能（13 分）。選択ブランチは 4 shard→1 shard かつ対象テスト限定になるため、全件実行の 3 割程度（約 800 分/24時間、全体の約 10%）の削減見込み。共有 Web コードを触る修正 PR は従来どおり全件で、`src/web.rs` 等を含む PR の削減はこの変更では行わない。連続 push のキャンセル（AGRI-126）と併用すると選択対象ブランチの重複実行も減る。
 
@@ -1025,3 +1025,17 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 - コスト: バケット検証は 4 時間あたり最大 1 回（バッチング統合後の実測: 00:16Z / 04:07Z / 04:11Z の 3 回/6.9h ≒ 6〜7 回/日）。定常状態では rust-cache の `cache-hit` が true ならビルドをスキップするので、ジョブは checkout とキャッシュ復元のみの約 10〜15s（約 1〜1.5 ランナー分/日）。`Cargo.lock` や rustc の変更・キャッシュ退避で main に exact エントリが無いときだけビルドする（依存 20s + workspace lib 約 110s + セットアップ ≒ 約 2.5 分、発生は週数回以下）。`cache-on-failure` は既定 false のままにして、途中失敗したキャッシュを種にしない。
 - 設計メモ: Cargo は「依存だけ」をビルドする手段を提供しない（`cargo check` は `.rmeta` のみで `cargo build`/nextest の rlib に再利用されない）。そのため初回の種作りは workspace lib のコンパイル（ci-test、約 110s）を含むが、成果物は `cache-workspace-crates: 'false'` で保存対象から外れ、キャッシュ内容は PR の integration が保存するもの（依存のみ、約 40 MB）と同じになる。既存の `test-unit` ジョブに相乗りさせないのは、v3 キャッシュ（`ci-test-fast-deps-v3`）に `target/ci-test` の成果物が混入して main エントリが約 2 倍（80 MB 前後）になり、全 unit シャードの復元を重くするため。独立ジョブにして v4 キーだけを書き換える。キーの材料（`Cargo.lock`・rustc・RUSTFLAGS）は `test-integration` と同じ条件で、両ジョブとも job 環境（`RUSTC_BOOTSTRAP`・`RUSTFLAGS: -Z threads=4`）と `add-job-id-key: 'false'` を揃えている。
 - ゲートには含めない（`gate` の `needs` に追加しない）。キャッシュ・ウォームの失敗で `CI required` を赤にしないため。
+
+## web-e2e の成果物アップロード計測と成功時スクリーンショットの停止（2027-01-01）
+
+- 計測: `web-e2e.yml` には成果物アップロードのステップが無い。PR ワークフローは artifact を上げない規約（`tests/test_pre_pr_gate.py` の `test_no_pr_artifact_uploads`）で、Actions API の artifacts は成功 run（[53110803994](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53110803994)）と失敗 run（[53101507206](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53101507206)）のどちらも 0 件、サイズ 0 B・アップロード時間 0 秒だった。成功時に不要な成果物を上げている状態でも、失敗時に上げすぎている状態でもない。失敗時のスクリーンショットとログはランナー内の `artifacts/` に書かれるだけで外には出ない（失敗証跡を残すには規約側の見直しが要る）。
+- 一方で、成功時に参照用 PNG を書いて捨てるテストが 3 本あった（フル 1 run あたり 11 枚: `responsive-ui` 3・`bga-tabletop` 6・`contextual-ui` 2）。`tests/e2e/support/screenshots.cjs` を追加し、`CI` 環境では `E2E_SCREENSHOTS=1` を指定したときだけ書くようにした。ローカル実行は従来どおり書き出し、失敗時のキャプチャは無条件のまま。
+- 計測（`# e2e-file-durations` の中央値）:
+
+| テストファイル | before（成功 run 40 件、n=29） | after（PR #4720 の run [53113154877](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53113154877)、n=1） | 差 |
+| --- | ---: | ---: | ---: |
+| `responsive-ui.test.cjs` | 4690 ms | 3624 ms | −1066 ms |
+| `bga-tabletop.test.cjs` | 4880 ms | 3910 ms | −970 ms |
+| `contextual-ui.test.cjs` | 2793 ms | 2847 ms | +54 ms（ノイズ範囲） |
+
+- after は 1 サンプルずつで run 自体も 3 ファイルのみの選択実行のため絶対値は目安。合計では約 2 秒/フル run の短縮で、主にフルページの PNG 2 枚を書く 2 本に効いた。ランナー時間の削減は小さいが、CI で誰も読まないファイルを作らない状態になった。
