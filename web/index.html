@@ -3970,6 +3970,12 @@ return {pasture,stables,stable_extras,pet:val("arrPet")==="none"?null:val("arrPe
 function openFree(){
 openEditor("任意の操作","ワーカーを使わない操作です。","free",null);
 const fh=state.free_action_hints;if(fh){const p=document.createElement("p");p.className="minor";const crops=fh.convertible_crops.filter(x=>x[1]>0).map(x=>goods[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));const cook=fh.cookable_animals.map(x=>animals[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));p.textContent="通常のフリーアクションで変換可能: "+(crops.concat(cook).join("、")||"なし")+"（工房加工は収穫時の給餌で指定します）";$("fields").append(p);}
+if(fh?.d024_simultaneous){
+ const b=document.createElement("button");b.type="button";b.id="d024Declare";
+ b.textContent="兄弟愛：3人目と4人目を続けて配置する（同じスペースも可）";
+ b.onclick=async()=>{if(await request("/api/free",{action:fh.d024_simultaneous}))$("editor").close();};
+ $("fields").append(b);
+}
 if(fh?.granted_sow){
  const p=document.createElement("p");p.className="minor";p.textContent="C151 種まきの指導者：付与された種まきアクションがあります。";$("fields").append(p);
  plantFields();
