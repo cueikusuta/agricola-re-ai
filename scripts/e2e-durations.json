@@ -763,6 +763,7 @@
     "tests/e2e/e128-saddler.test.cjs": 272,
     "tests/e2e/e129-imitator.test.cjs": 641,
     "tests/e2e/e132-feeding-optional.test.cjs": 1976,
+    "tests/e2e/e133-champion-breeder.test.cjs": 950,
     "tests/e2e/e135-pickler.test.cjs": 6698,
     "tests/e2e/e137-flax-farmer.test.cjs": 353,
     "tests/e2e/e138-livestock-expert.test.cjs": 950,
