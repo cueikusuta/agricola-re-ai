@@ -794,7 +794,7 @@ impl Game {
                             next.public.card_uses_game = card_uses_game;
                             let mut child = p.as_ref().clone();
                             if let Some((parent, outer_tail)) = c025_parent.as_ref() {
-                                let mut saved = *parent;
+                                let mut saved = parent.clone();
                                 saved.space_applied = true;
                                 child.context["c025_parent_resume"] =
                                     serde_json::to_value(saved).map_err(|e| e.to_string())?;
@@ -858,7 +858,7 @@ impl Game {
                             next.public.card_uses_game = card_uses_game;
                             let mut child = p.as_ref().clone();
                             if let Some((parent, outer_tail)) = c025_parent.as_ref() {
-                                let mut saved = *parent;
+                                let mut saved = parent.clone();
                                 saved.space_applied = true;
                                 child.context["c025_parent_resume"] =
                                     serde_json::to_value(saved).map_err(|e| e.to_string())?;
@@ -911,7 +911,7 @@ impl Game {
                                 );
                                 synth.continuation = crate::pending::Continuation::PostWork {
                                     player,
-                                    resume: parent,
+                                    resume: parent.clone(),
                                     completion: Box::new(completion.clone()),
                                 };
                                 next.run_ordered_effects(&synth, order)?;

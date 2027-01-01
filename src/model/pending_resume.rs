@@ -117,7 +117,7 @@ impl Game {
                     resume,
                     completion,
                 } => {
-                    let mut resume = *resume;
+                    let mut resume = resume.clone();
                     resume.step = crate::pending::ChainStep::AfterCardPlay;
                     resume.phase = crate::card_events::TriggerPhase::After;
                     resume.after = position;
