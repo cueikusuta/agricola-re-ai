@@ -66,7 +66,11 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
     return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};
   };
 
-  // Set up a legal deal where the human owns A094 and starts with 3 persons.
+  // Set up a legal deal where the human plays A094 and has two actual placements left.
+  // Playing E064 at Meeting Place can make the human start every subsequent
+  // round, so also grow a third person through normal rooms and family growth.
+  // This avoids a circular requirement that the CPU already placed while
+  // the human still has both of their original workers unused.
   // The seed search only calls /api/new; every later state comes from legal
   // Web work actions.
   let view = null;
@@ -77,7 +81,7 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
       players: 2, seed, budget: 1, extra: false, card_set: deal,
     });
     if (!candidate.hand.includes("A094") || (minorMode && !candidate.hand.includes("E064"))) continue;
-    for (let step = 0; step < 30; step++) {
+    for (let step = 0; step < (minorMode ? 64 : 30); step++) {
       if (candidate.harvest) {
         candidate = await ui.api("/api/harvest",
           candidate.harvest.phase === "feeding" ? {feeding: feed} : {breeding: {births: []}});
@@ -95,8 +99,11 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
       const grain = me.supply.grain ?? 0;
       const hasOven = minorMode ? me.played_cards.includes("E064") : me.improvements.includes("fireplace2");
       const played = me.played_cards.includes("A094");
+      const rooms = me.farm.filter(cell => cell.tile === "Room").length;
+      const roomCell = candidate.detail_hints?.farm_expansion?.room_cells?.[0];
+      const quota = candidate.public.work_quota[0];
       lastTrace = `seed=${seed} step=${step} round=${candidate.public.round} revealed=${candidate.public.revealed.join(",")} ` +
-        `played=${played} oven=${hasOven} clay=${clay} grain=${grain} ` +
+        `played=${played} oven=${hasOven} clay=${clay} grain=${grain} rooms=${rooms} wood=${me.supply.wood ?? 0} reed=${me.supply.reed ?? 0} ` +
         `quota=${candidate.public.work_quota[0]} placed=${candidate.public.workers_placed[0]} legal=${candidate.legal.join(",")}`;
       if (played && hasOven && grain >= 1
         && candidate.legal.includes("grain_utilization")
@@ -114,12 +121,21 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
       } else if (candidate.legal.includes("clay_pit") && clay < 2) {
         action = {space: "clay_pit", detail: "None"};
       } else if (minorMode && !hasOven && clay >= 2 && ["meeting_place", "major_improvement"].some(id => candidate.legal.includes(id))) {
-        action = {space: candidate.legal.includes("meeting_place") ? "meeting_place" : "major_improvement", detail: {PlayMinor: {card_id: "E064"}}};
+        action = {space: candidate.legal.includes("major_improvement") ? "major_improvement" : "meeting_place", detail: {PlayMinor: {card_id: "E064"}}};
       } else if (!minorMode && candidate.legal.includes("major_improvement") && !hasOven && clay >= 2) {
         action = {
           space: "major_improvement",
           detail: {BuyWithMode: {improvement: "fireplace2", instant_baking: [], mode: "Pay"}},
         };
+      } else if (minorMode && hasOven && quota < 3 && rooms >= 3 && candidate.legal.includes("family_growth_with_room")) {
+        action = {space: "family_growth_with_room", detail: "None"};
+      } else if (minorMode && hasOven && rooms < 3 && candidate.legal.includes("farm_expansion") && roomCell != null
+          && (me.supply.wood ?? 0) >= 5 && (me.supply.reed ?? 0) >= 2) {
+        action = {space: "farm_expansion", detail: {Build: {rooms: [roomCell], stables: []}}};
+      } else if (minorMode && hasOven && rooms < 3 && (me.supply.wood ?? 0) < 5 && candidate.legal.includes("forest")) {
+        action = {space: "forest", detail: "None"};
+      } else if (minorMode && hasOven && rooms < 3 && (me.supply.reed ?? 0) < 2 && candidate.legal.includes("reed_bank")) {
+        action = {space: "reed_bank", detail: "None"};
       } else {
         const space = safeNoneSpaces.find(id => candidate.legal.includes(id));
         if (!space) break;
