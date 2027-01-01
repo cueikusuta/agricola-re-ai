@@ -621,7 +621,8 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // instead of stranding the session on a decision nobody can answer.
     let mut game = a154_web_game(0);
     // Direct installs like the chained-decisions test above (A159/A156
-    // are not Lessons-playable in round 1) on the proven seed-154 deal.
+    // are not Lessons-playable in round 1) on the proven seed-154 deal;
+    // seat 2 is given the 1 food the Buyer offer requires below.
     assert!(game.card_set.definition("A156").is_some());
     assert!(game.card_set.definition("A159").is_some());
     game.public.players[0].played_cards = vec!["A159".to_string()];
