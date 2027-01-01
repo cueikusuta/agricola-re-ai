@@ -838,7 +838,74 @@ impl PendingHarvest {
     }
 }
 
+struct FeedingViewStage {
+    projected: Game,
+    pre_harvest: PublicState,
+    preview: PublicState,
+    c070_receipt: u32,
+    vegetable_receipt: u32,
+}
+
 impl HarvestWork {
+    /// One final-work projection and harvest preview for the feeding stage,
+    /// shared by the feeding editor view, its hints, and the C054 quote.
+    fn feeding_view_stage(&self, game: &Game) -> Result<FeedingViewStage, String> {
+        let mut projected = self.final_work_projection(game)?;
+        projected.prepare_pre_harvest()?;
+        let vegetable_receipt = crate::cards::vegetable_yield(&projected.public.players[0]);
+        let owner = &projected.public.players[0];
+        let quote = if game.card_set.definition("C070").is_some()
+            && owner.played_cards.iter().any(|id| id == "C070")
+            && !owner.c108_next_harvest_skip.armed
+        {
+            let mut clone = owner.clone();
+            let receipt: u32 = crate::card_field::harvest_card_fields(&mut clone)
+                .iter()
+                .filter(|event| {
+                    event.card_id == "C070"
+                        && event.crop == crate::card_field::CardFieldCrop::Vegetable
+                })
+                .map(|event| event.amount)
+                .sum();
+            Some((clone, receipt))
+        } else {
+            None
+        };
+        let pre_harvest = projected.public.clone();
+        let preview = if self.b165_fields().is_empty() {
+            projected.project_harvest_after_preparation(None)?
+        } else {
+            let mut plans = vec![FeedingPlan::default(); game.config.players];
+            if let Some(plan) = plans.first_mut() {
+                plan.b165_grain_fields = self.b165_fields().to_vec();
+            }
+            projected.apply_before_harvest_plans(&plans)?;
+            projected.harvest_fields_for_preview_with_plan(&plans)?;
+            projected.public.clone()
+        };
+        let c070_receipt = quote.map_or(0, |(expected, receipt)| {
+            let field = |player: &crate::model::Player| {
+                player
+                    .card_fields
+                    .iter()
+                    .find(|field| field.spec.card_id == "C070")
+                    .cloned()
+            };
+            if field(&expected) == field(&preview.players[0]) {
+                receipt
+            } else {
+                0
+            }
+        });
+        Ok(FeedingViewStage {
+            projected,
+            pre_harvest,
+            preview,
+            c070_receipt,
+            vegetable_receipt,
+        })
+    }
+
     fn plays_minor_card(&self, card_id: &str) -> bool {
         match &self.action().detail {
             Detail::PlayMinor { card_id: played }
@@ -910,65 +977,6 @@ impl HarvestWork {
         projected.apply_before_harvest_plans(&plans)?;
         projected.harvest_fields_for_preview_with_plan(&plans)?;
         Ok(projected.public)
-    }
-
-    /// Quote only the actual C070 source field's harvest, not vegetables in
-    /// stock or on another field. The cloned card-field receipt must match
-    /// the real unconverted field projection, including the last crop.
-    /// The ordinary feeding form is quoted before its optional post-field
-    /// plan is submitted, so A059's trigger also comes from the true
-    /// projected board rather than standing crops after harvest.
-    fn feeding_preview_with_receipts(
-        &self,
-        game: &Game,
-    ) -> Result<(PublicState, u32, u32), String> {
-        let mut projected = self.final_work_projection(game)?;
-        projected.prepare_pre_harvest()?;
-        let vegetable_receipt = crate::cards::vegetable_yield(&projected.public.players[0]);
-        let owner = &projected.public.players[0];
-        let quote = if game.card_set.definition("C070").is_some()
-            && owner.played_cards.iter().any(|id| id == "C070")
-            && !owner.c108_next_harvest_skip.armed
-        {
-            let mut clone = owner.clone();
-            let receipt: u32 = crate::card_field::harvest_card_fields(&mut clone)
-                .iter()
-                .filter(|event| {
-                    event.card_id == "C070"
-                        && event.crop == crate::card_field::CardFieldCrop::Vegetable
-                })
-                .map(|event| event.amount)
-                .sum();
-            Some((clone, receipt))
-        } else {
-            None
-        };
-        let preview = if self.b165_fields().is_empty() {
-            projected.project_harvest_after_preparation(None)?
-        } else {
-            let mut plans = vec![FeedingPlan::default(); game.config.players];
-            if let Some(plan) = plans.first_mut() {
-                plan.b165_grain_fields = self.b165_fields().to_vec();
-            }
-            projected.apply_before_harvest_plans(&plans)?;
-            projected.harvest_fields_for_preview_with_plan(&plans)?;
-            projected.public.clone()
-        };
-        let count = quote.map_or(0, |(expected, receipt)| {
-            let field = |player: &crate::model::Player| {
-                player
-                    .card_fields
-                    .iter()
-                    .find(|field| field.spec.card_id == "C070")
-                    .cloned()
-            };
-            if field(&expected) == field(&preview.players[0]) {
-                receipt
-            } else {
-                0
-            }
-        });
-        Ok((preview, count, vegetable_receipt))
     }
 
     /// The owner's state immediately before the harvest field phase (after
@@ -10100,22 +10108,40 @@ impl Session {
     /// option to the live state immediately.
     fn harvest_spend_offer_resolved(
         &self,
+        quote: Option<&crate::model::Player>,
     ) -> Option<(String, Vec<crate::cards::ResolvedSpendOption>, bool)> {
         let (card_id, trigger, quote) = match &self.pending {
             Some(PendingHarvest::Feeding(action)) => {
-                let (preview, _, _) = action.feeding_preview_with_receipts(&self.game).ok()?;
+                let owner = match quote {
+                    Some(owner) => owner.clone(),
+                    None => action
+                        .feeding_view_stage(&self.game)
+                        .ok()?
+                        .preview
+                        .players
+                        .first()?
+                        .clone(),
+                };
                 (
                     "C054",
                     crate::cards::SpendResourceTrigger::HarvestFieldPhase,
-                    preview.players.first()?.clone(),
+                    owner,
                 )
             }
             Some(PendingHarvest::Breeding(action, feeding)) => {
-                let preview = action.preview(&self.game, Some(feeding)).ok()?;
+                let owner = match quote {
+                    Some(owner) => owner.clone(),
+                    None => action
+                        .preview(&self.game, Some(feeding))
+                        .ok()?
+                        .players
+                        .first()?
+                        .clone(),
+                };
                 (
                     "C041",
                     crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
-                    preview.players.first()?.clone(),
+                    owner,
                 )
             }
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => (
@@ -10172,8 +10198,8 @@ impl Session {
         None
     }
 
-    fn harvest_spend_offer(&self) -> Option<Value> {
-        let (card_id, options, optional) = self.harvest_spend_offer_resolved()?;
+    fn harvest_spend_offer(&self, quote: Option<&crate::model::Player>) -> Option<Value> {
+        let (card_id, options, optional) = self.harvest_spend_offer_resolved(quote)?;
         Some(json!({
             "type": "spend_resource",
             "player": 0,
@@ -11222,6 +11248,26 @@ impl Session {
                 _ => json!({"type": "unsupported"}),
             }),
         };
+        let feeding_stage = match &self.pending {
+            Some(PendingHarvest::Feeding(action)) => Some(
+                action
+                    .feeding_view_stage(&self.game)
+                    .expect("validated feeding stage"),
+            ),
+            _ => None,
+        };
+        let breeding_preview = match &self.pending {
+            Some(PendingHarvest::Breeding(action, feeding)) => {
+                Some(action.preview(&self.game, Some(feeding)).expect("validated plans"))
+            }
+            _ => None,
+        };
+        let breeding_buy_preview = match &self.pending {
+            Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => {
+                Some(work.preview(&self.game, Some(feeding)).expect("validated plans"))
+            }
+            _ => None,
+        };
         probe_mark("v_harvest_begin");
         let harvest = match &self.pending {
             None
@@ -11255,12 +11301,8 @@ impl Session {
                 view
             }),
             Some(PendingHarvest::Feeding(action)) => {
-                let mut projected = action
-                    .final_work_projection(&self.game)
-                    .expect("validated action");
-                projected
-                    .prepare_pre_harvest()
-                    .expect("validated harvest preparation");
+                let stage = feeding_stage.as_ref().expect("validated feeding stage");
+                let projected = &stage.projected;
                 let e112_fields = if projected.card_set.definition("E112").is_some()
                     && projected.public.players[0]
                         .played_cards
@@ -11287,27 +11329,11 @@ impl Session {
                     && owner.played_cards.iter().any(|id| id == "E110")
                     && !owner.c108_next_harvest_skip.armed
                     && owner.supply.wood >= 1;
-                let pre_harvest = projected.public.clone();
-                let preview = if action.b165_fields().is_empty() {
-                    projected
-                        .project_harvest_after_preparation(None)
-                        .expect("validated harvest")
-                } else {
-                    let mut plans = vec![FeedingPlan::default(); self.game.config.players];
-                    if let Some(plan) = plans.first_mut() {
-                        plan.b165_grain_fields = action.b165_fields().to_vec();
-                    }
-                    projected
-                        .apply_before_harvest_plans(&plans)
-                        .expect("validated B165");
-                    projected
-                        .harvest_fields_for_preview_with_plan(&plans)
-                        .expect("validated harvest");
-                    projected.public
-                };
+                let pre_harvest = &stage.pre_harvest;
+                let preview = &stage.preview;
                 let mut view = json!({
                     "phase": "feeding",
-                    "preview": &preview,
+                    "preview": preview,
                 });
                 if !e112_fields.is_empty() {
                     view["e112_fields"] = json!(e112_fields);
@@ -11389,21 +11415,30 @@ impl Session {
                 }
                 view
             }
-            Some(PendingHarvest::Breeding(action, feeding)) => json!({
+            Some(PendingHarvest::Breeding(_, feeding)) => json!({
                 "phase": "breeding",
-                "preview": action.preview(&self.game, Some(feeding)).expect("validated plans"),
+                "preview": breeding_preview.as_ref().expect("validated plans"),
                 "e058_skipped": feeding.first().is_some_and(|plan| plan.e058_skip_field_and_breeding),
             }),
-            Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => json!({
+            Some(PendingHarvest::BreedingBuy { .. }) => json!({
                 "phase": "breeding",
-                "preview": work.preview(&self.game, Some(feeding)).expect("validated plans"),
+                "preview": breeding_buy_preview.as_ref().expect("validated plans"),
             }),
         };
         probe_mark("v_harvest_end");
         probe_mark("v_offer_begin");
+        let harvest_quote = match &self.pending {
+            Some(PendingHarvest::Feeding(_)) => feeding_stage
+                .as_ref()
+                .and_then(|stage| stage.preview.players.first()),
+            Some(PendingHarvest::Breeding(_, _)) => breeding_preview
+                .as_ref()
+                .and_then(|preview| preview.players.first()),
+            _ => None,
+        };
         let decision = match decision {
             None => self
-                .harvest_spend_offer()
+                .harvest_spend_offer(harvest_quote)
                 .or_else(|| self.c064_plan_offer()),
             other => other,
         };
@@ -11851,15 +11886,13 @@ impl Session {
                 }
                 hints
             }
-            Some(PendingHarvest::Feeding(action)) => {
-                let pre_field_owner = action.pre_field_owner(&self.game);
-                action
-                    .feeding_preview_with_receipts(&self.game)
-                    .ok()
-                    .map(|(preview, c070_receipt, vegetable_receipt)| {
-                        probe_mark("v_hints_preview");
-                        let owner = &preview.players[0];
-                        let mut hints = feeding_hints_for_owner(owner);
+            Some(PendingHarvest::Feeding(_)) => feeding_stage.as_ref().map(|stage| {
+                let pre_field_owner = stage.pre_harvest.players.first().cloned();
+                let preview = &stage.preview;
+                let c070_receipt = stage.c070_receipt;
+                let vegetable_receipt = stage.vegetable_receipt;
+                let owner = &preview.players[0];
+                let mut hints = feeding_hints_for_owner(owner);
                         if let Some(pre_field) = pre_field_owner.as_ref() {
                             if let Some(quote) = d113_field_quote(pre_field, &self.game.card_set) {
                                 hints["d113_grain_quote"] = quote;
@@ -11939,10 +11972,8 @@ impl Session {
                                 hints["b165_grain_fields"] = json!(fields);
                             }
                         }
-                        hints
-                    })
-                    .unwrap_or(Value::Null)
-            }
+                hints
+            }),
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
@@ -11950,14 +11981,12 @@ impl Session {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => {
                 web_breeding_hints(&stage.staged.public.players[0])
             }
-            Some(PendingHarvest::Breeding(action, feeding)) => action
-                .preview(&self.game, Some(feeding))
-                .ok()
+            Some(PendingHarvest::Breeding(_, _)) => breeding_preview
+                .as_ref()
                 .map(|preview| web_breeding_hints(&preview.players[0]))
                 .unwrap_or(Value::Null),
-            Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => work
-                .preview(&self.game, Some(feeding))
-                .ok()
+            Some(PendingHarvest::BreedingBuy { .. }) => breeding_buy_preview
+                .as_ref()
                 .map(|preview| web_breeding_hints(&preview.players[0]))
                 .unwrap_or(Value::Null),
             _ => Value::Null,
@@ -14957,11 +14986,13 @@ impl Session {
             self.game.public.players[0].record_round_start_plan("C064", round, choice);
             return Ok(());
         }
-        if let Some(offer) = self.harvest_spend_offer() {
+        if let Some(offer) = self.harvest_spend_offer(None) {
             if input.get("decision_id").and_then(Value::as_u64)
                 == offer.get("decision_id").and_then(Value::as_u64)
             {
-                let Some((card_id, options, optional)) = self.harvest_spend_offer_resolved() else {
+                let Some((card_id, options, optional)) =
+                    self.harvest_spend_offer_resolved(None)
+                else {
                     return Err("現在の収穫の資源交換ではありません。".into());
                 };
                 let option_index: Option<usize> = match input.get("option_index") {
