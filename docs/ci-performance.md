@@ -1133,3 +1133,31 @@ main push の検証（UTC 4 時間バケットに 1 回）は `cargo test (unit 
 - 実装: `changes` に `Plan main push unit shards` ステップを追加し、main push がバケット検証の対象（`rust == true` かつ due）のときだけ `build_mode=split3`・`unit_shards=[1,2]`・`unit_shard_total=2` を出力する。`build-unit-archive`／`cleanup-unit-archive` の main push 除外を外し（`build-unit-archive` には `main_verify_due == 'true'` を追加）、`test-unit` は main push では `build_mode == 'single'`（計画ステップが走らなかったフォールバック）のときだけ実行する。`gate` は main push でも `BUILD_MODE == split3` なら `test-unit-archive` の成功を要求する。
 - 見込み: 検証 1 回あたり critical path −約 90 秒（−33%）、runner 時間 +6 秒（+2%、ほぼ中立）。バケットゲートで検証は最大 6 回/日なので日次では wall −5〜9 分・runner 分 +0.5 分程度と小さいが、main push の `CI required` が緑になるまでの待ちと、検証中に届いた push が二重検証される時間窓が約 3 割減る。
 - 未検証: main push 経路そのもの（`Plan main push unit shards` が走る分岐）は merge 後にしか動かせない。archive/shard の受け渡しと gate の判定は split3 の PR run と `tests/test_ci_lightweight_main.py` で確認した。
+
+## 2027-01-01: 補助 E2E ヘルパーの往復削減（バッチ 10）
+
+バッチ 9（共通ヘルパー）に続き、利用ファイルの少ない補助ヘルパーの残ったブラウザ往復を 1 回の `page.evaluate` にまとめた。対象は `tests/e2e/support/a020-double-turn-plow.cjs`・`verify-b-batch.cjs`・`verify-batch12.cjs`（`revealActionButton`）・`verify-batch15.cjs`。検証内容・アサーション・呼び出し回数は不変。
+
+- `a020`: `openCard`（可視確認ループ + タイルクリック + `#buyKind`/`#minor` の選択で最大 6 往復）を 1 回の evaluate に統合。`#minor`・`#buyKind` は change リスナー（A020 の農場ピッカー再構築）があるため `input`/`change` を同じ評価内で発火する。`choose`（拒否ボタン／マス選択と 3 マス目の disabled 確認）、`submit`（`#confirm` クリック + `#editor` の close 待ち）、`preview`（`#actionPreview` クリック）もそれぞれ 1 回の evaluate にまとめた。
+- `verify-b-batch`: `buildRoomViaUi`（`#rooms`/`#stables` の fill 2 回 + クリック）、`buyMajorViaUi`（`#buyKind`/`#buy` の selectOption 2 回 + クリック）、`revealActionButton`（count/isVisible/isEnabled/click のループ）を 1 回の evaluate に統合。`verify-batch12` の同名 `revealActionButton` も同じ実装に揃えた。
+- `verify-batch15`: `openHarvestEditor` は「収穫の詳細を指定」ボタンの探索・クリック・`#editor[open]` の確認を 1 回の evaluate（ボタンが現れるまでのページ内ポーリング付き）に統合し、`confirmHarvestUi` の `#confirm` クリックも evaluate に置き換えた。
+
+計測: 呼び出し回数と包含時間を出力する一時プローブ（`::notice::E2E_HELPER_METRICS`）を入れた PR #4747 の選択 E2E run（before = プローブのみの run [53133307880](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53133307880)、after = 変更 + プローブの run [53134045154](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53134045154)。どちらも 1 シャード 4 worker・377 ファイル・success）。値は 4 worker の合計と 1 回あたり。
+
+| ヘルパー（呼び出し数、両 run 同一） | before | after |
+| --- | ---: | ---: |
+| `a020.openCard`（16） | 1,183.4ms / 74.0ms | **216.9ms / 13.6ms（−82%）** |
+| `a020.choose`（8） | 570.0ms / 71.2ms | **84.1ms / 10.5ms（−85%）** |
+| `a020.preview`（8） | 619.9ms / 77.5ms | **357.6ms / 44.7ms（−42%）** |
+| `a020.submit`（22） | 2,744.9ms / 124.8ms | **2,136.5ms / 97.1ms（−22%）** |
+| `b.buildRoomViaUi`（2） | 369.2ms / 184.6ms | **148.9ms / 74.5ms（−60%）** |
+| `b.buyMajorViaUi`（2） | 321.9ms / 160.9ms | **233.9ms / 117.0ms（−27%）** |
+| `b.revealActionButton`（1） | 17.5ms / 17.5ms | **2.9ms / 2.9ms（−83%）** |
+| `b15.openHarvestEditor`（20） | 3,778.7ms / 188.9ms | **2,589.4ms / 129.5ms（−31%）** |
+| `b15.confirmHarvestUi`（15） | 820.4ms / 54.7ms | **535.5ms / 35.7ms（−35%）** |
+| `a020.load`（19、変更なしの対照） | 6,185.2ms / 325.5ms | 6,680.7ms / 351.6ms（+8%） |
+
+- 変更した 9 ヘルパーの合計は 10,425.9ms → 6,305.7ms（−39.5%）。`a020.load` は /api/load のサーバー再検証と UI 反映待ちが支配的で、変更していないのに after が +8% と遅く、ランナー差を含む。
+- 呼び出し回数が全ヘルパーで完全に一致したことは、操作回数・検証内容が変わっていないことの確認になる。`submit` の `#editor` close 待ちは同じ evaluate 内で最大 12 秒ポーリングし、閉じなければアサーションで失敗する（従来の waitFor hidden のタイムアウトと同じ判定）。
+- 選択 run の e2e 合計 wall は 89.4s → 97.9s（4 worker、`a020-double-turn-plow-almanac` のファイル時間 12.8s → 12.0s）。ランナー差が支配的で、全体への寄与は上のヘルパー差分（4 worker で約 4.1s）で見る。
+- 残るレバー: `a020.load`・`confirmHarvestUi` の /api 応答待ちはサーバー側再生コスト。`verify-b-batch`/`verify-batch15` の `reload`・`openSpace` はバッチ 9 で削減済みの共通実装を使う。

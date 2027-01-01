@@ -118,7 +118,7 @@ def _ensure_commit(sha: str) -> None:
     if check.returncode == 0:
         return
     fetch = subprocess.run(
-        ["git", "fetch", "--no-tags", "origin", sha],
+        ["git", "fetch", "--no-tags", "--depth=1", "origin", sha],
         cwd=ROOT,
         capture_output=True,
     )
@@ -211,7 +211,7 @@ def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> tuple[
 
 def fetch_pr_base_state(
     repo: str, pr: int, head_sha: str, expected_base_ref: str | None = None
-) -> tuple[str, str, str, int]:
+) -> tuple[str, str, str, int, str]:
     pr_data = json.loads(
         subprocess.check_output(
             ["gh", "api", f"repos/{repo}/pulls/{pr}"],
@@ -250,7 +250,9 @@ def fetch_pr_base_state(
             [
                 "gh", "api",
                 f"repos/{repo}/compare/{current_base}...{head_sha}",
-                "--jq", "{status:.status,behind_by:.behind_by}",
+                "--jq",
+                "{status:.status,behind_by:.behind_by,"
+                "merge_base_sha:(.merge_base_commit.sha // \"\")}",
             ],
             text=True,
             encoding="utf-8",
@@ -262,14 +264,66 @@ def fetch_pr_base_state(
         current_base,
         str(compare.get("status") or ""),
         int(compare.get("behind_by") or 0),
+        str(compare.get("merge_base_sha") or ""),
     )
 
 
-def create_synthetic_merge_head(base_sha: str, head_sha: str) -> str:
+def _commit_tree(sha: str) -> str:
+    tree = subprocess.run(
+        ["git", "rev-parse", f"{sha}^{{tree}}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if tree.returncode != 0:
+        raise GateError(f"cannot resolve tree for {sha}: {tree.stderr.strip()[:300]}")
+    value = tree.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise GateError(f"invalid tree sha for {sha}")
+    return value
+
+
+def _shallow_wrapper_commit(tree_sha: str, parent_sha: str) -> str:
+    content = (
+        f"tree {tree_sha}\n"
+        f"parent {parent_sha}\n"
+        "author Capy Gate <gate@example.invalid> 0 +0000\n"
+        "committer Capy Gate <gate@example.invalid> 0 +0000\n"
+        "\n"
+        "gate merge base wrapper\n"
+    )
+    written = subprocess.run(
+        ["git", "hash-object", "-w", "-t", "commit", "--stdin"],
+        cwd=ROOT,
+        input=content.encode("utf-8"),
+        capture_output=True,
+    )
+    if written.returncode != 0:
+        raise GateError(
+            "cannot write merge base wrapper commit: "
+            f"{written.stderr.decode('utf-8', errors='replace').strip()[:300]}"
+        )
+    wrapper_sha = written.stdout.decode("utf-8", errors="replace").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", wrapper_sha):
+        raise GateError("hash-object did not return a valid wrapper sha")
+    return wrapper_sha
+
+
+def create_synthetic_merge_head(
+    base_sha: str, head_sha: str, merge_base_sha: str | None = None
+) -> str:
     _ensure_commit(base_sha)
     _ensure_commit(head_sha)
+    base_tip = base_sha
+    head_tip = head_sha
+    if merge_base_sha:
+        _ensure_commit(merge_base_sha)
+        base_tip = _shallow_wrapper_commit(_commit_tree(base_sha), merge_base_sha)
+        head_tip = _shallow_wrapper_commit(_commit_tree(head_sha), merge_base_sha)
     merged = subprocess.run(
-        ["git", "merge-tree", "--write-tree", "--no-messages", base_sha, head_sha],
+        ["git", "merge-tree", "--write-tree", "--no-messages", base_tip, head_tip],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -345,7 +399,7 @@ def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int 
     head_sha = args.head_sha or ""
     base_sha = args.base_sha or ""
     for _ in range(max_retries + 1):
-        base_ref, current_base, status, behind_by = fetch_pr_base_state(
+        base_ref, current_base, status, behind_by, merge_base_sha = fetch_pr_base_state(
             args.repo, args.pr, head_sha, getattr(args, "base_ref", None)
         )
         if (
@@ -354,14 +408,16 @@ def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int 
             or behind_by != 0
         ):
             base_sha = current_base
-            eval_head_sha = create_synthetic_merge_head(base_sha, head_sha)
+            eval_head_sha = create_synthetic_merge_head(
+                base_sha, head_sha, merge_base_sha or None
+            )
         else:
             eval_head_sha = None
         eval_scope = refresh_scope_for_retry(
             args.repo, args.pr, base_ref, base_sha, head_sha
         )
         if eval_scope.get("kind") == "error" or eval_scope.get("error"):
-            latest_ref, latest_base, _, _ = fetch_pr_base_state(
+            latest_ref, latest_base, _, _, _ = fetch_pr_base_state(
                 args.repo, args.pr, head_sha, getattr(args, "base_ref", None)
             )
             if latest_ref == base_ref and latest_base != base_sha:
@@ -372,7 +428,7 @@ def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int 
             )
         args.evaluate_head_sha = eval_head_sha
         rc, verdict = evaluate(eval_scope, args)
-        latest_ref, latest_base, _, _ = fetch_pr_base_state(
+        latest_ref, latest_base, _, _, _ = fetch_pr_base_state(
             args.repo, args.pr, head_sha, getattr(args, "base_ref", None)
         )
         if latest_ref == base_ref and latest_base == base_sha:
