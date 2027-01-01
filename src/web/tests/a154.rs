@@ -499,8 +499,6 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
         .get(&Space::Fishing)
         .copied()
         .unwrap_or(0);
-    let owner_before = game.public.players[0].supply.clone();
-    let actor_before = game.public.players[1].supply.clone();
 
     // Seat 0 fills before the Session exists (so its turn is already spent);
     // seat 1's Fishing placement then goes through the Session staging path
@@ -509,6 +507,9 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
     // seats 1-3 immediately.)
     a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
     assert_eq!(game.public.active_player, 1);
+    // Snapshot after seat 0's filler (DayLaborer pays 2 food to seat 0).
+    let owner_before = game.public.players[0].supply.clone();
+    let actor_before = game.public.players[1].supply.clone();
 
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
