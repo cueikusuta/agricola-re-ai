@@ -612,7 +612,6 @@ fn a154_web_fishing_a159_then_a154_chained_decisions() {
     // counters); the engine-path tests assert the +1 placement count.
 }
 
-
 #[test]
 fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // Shared-tail P1 (mixed owners) through the real Web Session path:
