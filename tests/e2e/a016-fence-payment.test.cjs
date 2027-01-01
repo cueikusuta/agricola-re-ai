@@ -5,6 +5,8 @@ const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
 const {connectBrowser} = require("./support/browser.cjs");
+const {createProbe} = require("./support/probe-timings.cjs");
+const __probe = createProbe();
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 // Canonical seed-2 four-player games from the B145 Rust setup. The R6/R14
@@ -79,9 +81,16 @@ async function commit(page, before, payment, costs, fences = 4) {
   return event;
 }
 
+load = __probe.wrap("load", load);
+save = __probe.wrap("save", save);
+open = __probe.wrap("open", open);
+preview = __probe.wrap("preview", preview);
+commit = __probe.wrap("commit", commit);
+
 test("A016: the owner can choose clay for fences", async t => {
   const browser = await connectBrowser();
   t.after(() => browser.close());
+  t.after(() => __probe.report("a016"));
   const page = await browser.newPage({locale: "ja-JP", viewport: {width: 410, height: 760}});
   t.after(() => page.close());
   page.setDefaultTimeout(8000);

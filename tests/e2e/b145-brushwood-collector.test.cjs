@@ -6,6 +6,8 @@ const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
 const {connectBrowser} = require("./support/browser.cjs");
+const {createProbe} = require("./support/probe-timings.cjs");
+const __probe = createProbe();
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 function posted(page, endpoint) {
@@ -107,6 +109,18 @@ async function harvestStep(page) {
   return resolve(page, "/api/harvest");
 }
 
+confirm = __probe.wrap("confirm", confirm);
+load = __probe.wrap("load", load);
+view = __probe.wrap("view", view);
+post = __probe.wrap("post", post);
+save = __probe.wrap("save", save);
+openWork = __probe.wrap("openWork", openWork);
+preview = __probe.wrap("preview", preview);
+resolve = __probe.wrap("resolve", resolve);
+reloadGame = __probe.wrap("reload", reloadGame);
+harvestStep = __probe.wrap("harvest", harvestStep);
+checkPrice = __probe.wrap("checkPrice", checkPrice);
+
 async function checkPrice(select, material, reed, ordinary) {
   const options = await select.locator("option").allTextContents();
   assert.ok(options.includes("木で代用：" + material + "＋木1"));
@@ -116,6 +130,7 @@ async function checkPrice(select, material, reed, ordinary) {
 test("B145: choose how to pay for each room or renovation", async t => {
   const browser = await connectBrowser();
   t.after(() => browser.close());
+  t.after(() => __probe.report("b145"));
   const page = await browser.newPage({locale: "ja-JP", viewport: {width: 440, height: 780}});
   t.after(() => page.close());
   page.setDefaultTimeout(8000);

@@ -6,6 +6,8 @@ const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
 const {connectBrowser} = require("./support/browser.cjs");
+const {createProbe} = require("./support/probe-timings.cjs");
+const __probe = createProbe();
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 // Replayable four-seat games from an experimental deck. All begin with
@@ -161,10 +163,24 @@ async function cancel(page) {
   return res.json();
 }
 const count = p => p.farm.filter(c => c.tile?.Field).length;
+confirm = __probe.wrap("confirm", confirm);
+load = __probe.wrap("load", load);
+get = __probe.wrap("get", get);
+post = __probe.wrap("post", post);
+localSave = __probe.wrap("localSave", localSave);
+openMinor = __probe.wrap("openMinor", openMinor);
+previewWithoutCommit = __probe.wrap("preview", previewWithoutCommit);
+reject = __probe.wrap("reject", reject);
+openOffer = __probe.wrap("offer", openOffer);
+answerCube = __probe.wrap("answerCube", answerCube);
+choose = __probe.wrap("choose", choose);
+openAndConfirmHarvest = __probe.wrap("harvest", openAndConfirmHarvest);
+cancel = __probe.wrap("cancel", cancel);
 
 test("E018: only an explicit paid plow or decline may finish a minor play",async t=>{
   const browser = await connectBrowser();
   t.after(()=>browser.close());
+  t.after(()=>__probe.report("e018"));
   const page = await browser.newPage({viewport:{width:1130,height:810}});
   await page.goto(baseUrl);
   for(const kind of ["D066","D002","D003","R7","C098"]){

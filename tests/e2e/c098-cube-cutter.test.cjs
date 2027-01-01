@@ -6,6 +6,8 @@ const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test} = require("node:test");
 const {connectBrowser} = require("./support/browser.cjs");
+const {createProbe} = require("./support/probe-timings.cjs");
+const __probe = createProbe();
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
@@ -93,9 +95,23 @@ async function roundTrip(page, expected) {
   return JSON.parse(saved).game;
 }
 
+posted = __probe.wrap("posted", posted);
+json = __probe.wrap("json", json);
+post = __probe.wrap("post", post);
+state = __probe.wrap("state", state);
+click = __probe.wrap("click", click);
+submit = __probe.wrap("submit", submit);
+load = __probe.wrap("load", load);
+save = __probe.wrap("save", save);
+reject = __probe.wrap("reject", reject);
+openWork = __probe.wrap("openWork", openWork);
+step = __probe.wrap("step", step);
+roundTrip = __probe.wrap("roundTrip", roundTrip);
+
 test("C098 asks the owner and stages the real harvest", async t => {
   const browser = await connectBrowser();
   t.after(() => browser.close());
+  t.after(() => __probe.report("c098"));
   const page=await browser.newPage({viewport:{width:1280,height:800},locale:"ja-JP"});
   t.after(() => page.close());
   let booted=false;
