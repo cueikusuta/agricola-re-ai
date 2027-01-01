@@ -839,7 +839,6 @@ impl PendingHarvest {
 }
 
 struct FeedingViewStage {
-    projected: Game,
     pre_harvest: PublicState,
     preview: PublicState,
     c070_receipt: u32,
@@ -898,7 +897,6 @@ impl HarvestWork {
             }
         });
         Ok(FeedingViewStage {
-            projected,
             pre_harvest,
             preview,
             c070_receipt,
@@ -11305,19 +11303,19 @@ impl Session {
             }),
             Some(PendingHarvest::Feeding(action)) => {
                 let stage = feeding_stage.as_ref().expect("validated feeding stage");
-                let projected = &stage.projected;
-                let e112_fields = if projected.card_set.definition("E112").is_some()
-                    && projected.public.players[0]
+                let pre_harvest = &stage.pre_harvest;
+                let e112_fields = if self.game.card_set.definition("E112").is_some()
+                    && pre_harvest.players[0]
                         .played_cards
                         .iter()
                         .any(|id| id == "E112")
                 {
-                    crate::harvest::e112_standing_grain_fields(&projected.public.players[0])
+                    crate::harvest::e112_standing_grain_fields(&pre_harvest.players[0])
                 } else {
                     Vec::new()
                 };
-                let owner = &projected.public.players[0];
-                let e073_fields = if projected.card_set.definition("E073").is_some()
+                let owner = &pre_harvest.players[0];
+                let e073_fields = if self.game.card_set.definition("E073").is_some()
                     && owner.played_cards.iter().any(|id| id == "E073")
                     && !owner.c108_next_harvest_skip.armed
                 {
@@ -11325,14 +11323,13 @@ impl Session {
                 } else {
                     Vec::new()
                 };
-                let e058_available = projected.card_set.definition("E058").is_some()
+                let e058_available = self.game.card_set.definition("E058").is_some()
                     && owner.played_cards.iter().any(|id| id == "E058")
                     && !owner.c108_next_harvest_skip.armed;
-                let e110_deposit_available = projected.card_set.definition("E110").is_some()
+                let e110_deposit_available = self.game.card_set.definition("E110").is_some()
                     && owner.played_cards.iter().any(|id| id == "E110")
                     && !owner.c108_next_harvest_skip.armed
                     && owner.supply.wood >= 1;
-                let pre_harvest = &stage.pre_harvest;
                 let preview = &stage.preview;
                 let mut view = json!({
                     "phase": "feeding",
@@ -11975,7 +11972,8 @@ impl Session {
                     }
                 }
                 hints
-            }),
+            })
+            .unwrap_or(Value::Null),
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
