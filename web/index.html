@@ -1333,6 +1333,14 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,stable_cell:cell});
    $("actions").append(b);
   }
+ }else if(decision.type==="e148_place_triggered_reserved_stable"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：他のプレイヤーが"+(names[decision.trigger_space]||decision.trigger_space)+"を使用したため、無料の厩を建設するマスを必ず選んでください。";
+  decision.valid_sites.forEach((cell,site_index)=>{
+   const b=document.createElement("button");b.type="button";
+   b.textContent=`マス${cell}に厩を建てる（無料）`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,site_index});
+   $("actions").append(b);
+  });
  }else if(decision.type==="e148_reserve_stables"){
   const chosen=[];
   const list=document.createElement("div");
@@ -1529,6 +1537,10 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:option.index});
    $("actions").append(b);
   }
+  const decline=document.createElement("button");decline.type="button";decline.id="d027Decline";
+  decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+  $("actions").append(decline);
  
 }else if(decision.type==="c112_exchange"){
   $("notice").textContent=cardLabel(decision.source_card)+"："+(goods[decision.give]||decision.give)+decision.give_amount+"を払って"+(goods[decision.receive]||decision.receive)+decision.receive_amount+"を得ますか？";

@@ -279,9 +279,10 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | --- | --- | --- |
 | `CI_ALLOW_SPLIT_BUILD=false` | `single` | 1本（`cargo test` で全テスト） |
 | `CI_ALLOW_SPLIT3_BUILD=false`、API エラー、`queued > 0`、空きスロットが9未満 | `split` | 2本（`--lib` と 統合テスト1本） |
-| `queued == 0` かつ空きスロットが9以上 | `split3` | 4本（`--lib` を `slice` 2分割 + 統合テスト2本） |
+| `queued == 0` かつ空きスロットが12以上 | `split3` | 5本（`--lib` 共有ビルド1本 + `--lib` `slice` 2分割 + 統合テスト2本） |
 
 - 空きスロットは `CI_MAX_CONCURRENT_JOBS` から実行中ジョブ数（自ジョブ分を除く）を引いた値。`queued > 0` は「2本目のランナーまでは出すが3本目は出さない」という意味だけに使う。混雑時も `single` には落とさない。2026-12-31 の計測で、直近24件の Rust CI PR run のうち15件が `free_slots < 2` で `single` に落ち 477〜658秒かかっており、同じ期間の `split` はキュー待ちを含めても 226〜348秒だった。混雑時は `split` の2ジョブもキューに並ぶが、`single` は1本でも約10分ランナーを占有し合計ランナー時間でも不利。API エラー時は `split` に倒す。
+- `split3` の空きスロット閾値は 2027-01-01 の計測で 9 から 12 へ引き上げた（末尾「2027-01-01: split3 の費用対効果の再計測と閾値 9 → 12」）。split3 は `split` より 3 ジョブ多い 5 本構成で、test のランナー時間が +3.8 分（+46%）増える一方、critical path の短縮は約 58 秒（−17%）にとどまる。
 
 - `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total`、`unit_shards`、`unit_shard_total` を `changes` の出力に書く。`unit_shards` は `split3` のとき `[1, 2]`、それ以外は `[1]` で、`test-unit` は matrix で `--partition slice:M/N` を渡す。`test`（`cargo test`）ジョブは `single` のときだけ実行し、`split`／`split3` では `test-unit` と `test-integration` が実行される。集約ジョブ `CI required` はこの排他（`cargo test` が `skipped`、分割側が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
 - 統合テストの割り当ては `cargo metadata` から `[[test]]` と `#[test]` を持つ `[[bin]]` を動的に列挙し、`--test`／`--bin` のフラグに変換する。固定のテスト名一覧は持たず、新しい `[[test]]` を追加しても取りこぼさない。`split3` では2シャードが互いに素で全対象の和になる（`--shard K/N`）ことを Python テストで検査する。`Cargo.toml` に `autotests = false` を設定しているため、`tests/*.rs` は [build.rs](../build.rs) の `STANDALONE_TESTS` か `[[test]]` 登録のどちらかで必ず実行対象になる。単独 target にする場合は `STANDALONE_TESTS` と `[[test]]` の両方を同時に更新する。
@@ -975,3 +976,33 @@ paired 計測（同一ランナーで 2 回ずつ、`cargo rustc --lib --profile
 
 - 単発（別ランナー、run [53085730244](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53085730244)）では baseline 150.7s、threads=2 145.8s、threads=4 109.1s だったが、ランナー間の速度差が ±30% あるため paired の値（−8〜−23s、概ね −10〜15%）を根拠とする。
 - リスク: `-Z threads` は rustc の experimental 機能で、将来の toolchain 更新で仕様が変わる可能性がある。失敗した場合は該当 4 ジョブの env 2 行を外すだけで元に戻る。テスト実行時間・テスト範囲は変わらない（フロントエンドの並列化のみ）。
+
+## E2E duration テーブル再計測（2027-01-01、今日の CI 高速化反映）
+
+- 計測: 最新 main のフル web-e2e dispatch 4 run（[53087711512](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53087711512) main `39ec48cbb`、[53088127729](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53088127729) `90f01e6d8`、[53088411227](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53088411227) / [53088814411](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53088814411) `ca3e175e1`、すべて success、4 shard × 4 worker = 16 worker サンプル/run）のログから `node scripts/update-e2e-durations.cjs --run ...` でファイル別中央値を再生成した。780 ファイル（テーブル上の旧エントリは 777 で、うち 2 件は削除済みファイル）、テスト duration 合計は 1419.6s → **1542.8s**、中央値の既定値は 882ms → **950ms**。
+- run ごとの duration 合計は 1619.9 / 1527.4 / 1480.3 / 1530.9s で、旧テーブル（5 run 中央値）の run より全体に 4〜14% 遅い時間帯だった（同一テスト構成のまま）。個別ファイルでは E018 44.9s → 61.0s、B145 56.5s → 42.8s、A016 26.6s → 22.2s など、ランナー速度差と一部テスト変更の影響が混在する。
+- shard モデル（`scripts/e2e-schedule.cjs`、4 shard × 4 worker、Full Game 20s を shard 4、既定 worker 4）:
+  - 旧テーブル: 最長列 **94.1s**、worker 最大負荷 94.1s、shard 別テスト合計 376.0/376.0/376.0/296.0s（shard 4 の worker 最大 74.0s + Full Game 20s）。
+  - 新テーブル: 最長列 **101.7s**、worker 最大負荷 101.7s、shard 別テスト合計 406.3/406.1/406.1/326.1s（shard 4 の worker 最大 81.7s + Full Game 20s）。
+  - 各 shard の 4 worker 負荷は 101.4〜101.7s で揃っており（shard 4 は 81.5〜81.7s）、LPT 割り当ての偏りは最遅 ÷ 平均で 1.00。
+  - shard 数比較（新テーブル・Full Game 20s）: 3 shard 128.9s、4 shard **101.7s**、5 shard 81.4s。4 shard を維持する。
+- Full Game ステップの実測は 17 / 17 / 14 / 17s（4 run、shard 4 の Playwright 後に直列）で、`FULL_GAME_MS` 20,000ms は余裕込みで妥当。shard 4 のテスト壁 81.7s + 20s が他 shard の 101.6s と揃う。
+- 注意: 今回の 4 run は同一時間帯に連続実行したためランナー負荷が高めで、絶対値は前回テーブルより大きい。相対的なファイル間比率と、同一テーブル内での worker/shard 分散を表すための更新であり、CI 変更による減速ではない。
+
+## 2027-01-01: split3 の費用対効果の再計測と閾値 9 → 12
+
+当日の改修（unit build-once #4619、integration ターゲットのシャード限定、rustc 並列フロントエンド #4695、ホットパス #4682 #4684 #4686）の後で、`scripts/ci_adaptive_shards.py` の `split` / `split3` 判定を見直した。
+
+計測条件: Rust CI（`ci.yml`）の `pull_request` run 89 件（2026-12-31T22:59Z〜2027-01-01T04:40Z）のうち、unit または integration を実行した 79 件。build_mode は `Detect changed files` ジョブのログ（`plan-build` の reason）とジョブ名（`unit 1/1` か `unit 1/2`・`2/2`）で分類し、各 run の開始→終了時刻とランナー時間は Actions jobs API から集計した。「idle」は `queued == 0` の run。
+
+| モード | 構成 | run 数（成功） | critical path 中央値 | wall 中央値 | test ランナー分 中央値 | 最長 test job 中央値 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `split`（idle） | unit 1 + integration 1 | 14 | 338s | 306s | 8.3 分（unit 3.9 + int 4.3） | 276s |
+| `split3` | unit 共有ビルド + unit 2 + integration 2 | 24 | 279.5s | 276s | 12.1 分（unit 4.6 + int 7.4） | 244s |
+
+- 差: split3 は test ランナー時間が **+3.8 分/run（+46%）**増え、critical path は **−58.5s（−17%）**、wall は −30s になる。1 run あたり 3.8 ランナー分を払って 1 分弱の短縮であり、費用対効果は以前より悪化した。ベンチマークを実行しなかった成功 run だけでも全 job のランナー時間中央値は split 10.1 分（n=24）→ split3 13.7 分（n=13）で +3.6 分。
+- 内訳: 共有ビルド（`build shared unit test archive` 中央値 100.5s）+ unit 2 シャード（88s / 84s）の合計 272.5s は split の unit 1 本（234s）より +38.5s にすぎず、build-once の効果で unit 分割はほぼ無料になっている。一方 integration は 2 シャード合計 446.5s（209.5s + 237s）で、split の 1 本 256s に対して **+190s（+3.2 分）** 増える。両シャードが同じ lib をビルドするためで、テスト実行（49.2s / 47.6s）やシャード間のバランス（1/2 と 2/2 の差は中央値 4s）は問題ではない。critical path の改善は integration 2 シャード化で最長ジョブが 276s → 244s になる分だけで、unit 分割は（integration が最長のため）critical path に寄与していない。
+- `queued > 0` の split は中央値 401s、idle split は 338s で、混雑の影響は別枠。split3 の選択率は 79 件中 36 件（46%）で、その自由スロットは 9〜19 にほぼ一様に分布し、9〜11 の run が 9 件（25%）を占めた。
+- 決定: split3 の費用対効果が下がったため、閾値を 9 → 12 へ引き上げ、空きスロットが 12 未満（9〜11）のときは `split` を使う。`SPLIT3_MIN_FREE_SLOTS = 12`。split3 の 5 test ジョブで 12 枠のうち 7 枠を残し、閑散時だけ使う（既定の `CI_ALLOW_SPLIT3_BUILD=false` で完全に無効化できる）。観測した 5.7 時間で split3 から split へ移るのは 9 件（約 38 run/日）で、split3 1 run あたり +3.8 分の差から **約 140〜150 ランナー分/日** の削減見込み。代償はその run の critical path +58s 程度。テスト範囲は変えない。
+- 閾値は 2026-12-24 に split3 が 3 ランナー構成だった時点で決めた 9 のままで、その後 unit 2 シャード化（4 ランナー）と build-once（5 ランナー）で構成が変わっていた。今回の引き上げは構成の変化と再計測を反映したもの。
+- 残るレバー: integration の 2 シャード化をやめれば（unit 分割のみ）test ランナー時間は split 比 +0.6 分に抑えられるが critical path の改善は無くなる（split の最長は integration 256s、unit 2 分割側は最長 188s）。split3 自体の削減を進めるなら、リポジトリ変数 `CI_ALLOW_SPLIT3_BUILD=false` で無効化できる（その場合の見込み削減は約 550〜600 ランナー分/日、6 時間あたりの実測から試算）。
