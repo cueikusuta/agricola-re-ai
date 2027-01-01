@@ -721,7 +721,10 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
             .into_iter()
             .find(|space| game.legal_spaces().contains(space));
             let Some(space) = space else {
-                panic!("no deterministic filler for seat {}", game.public.active_player);
+                panic!(
+                    "no deterministic filler for seat {}",
+                    game.public.active_player
+                );
             };
             a129_use_space(&mut game, game.public.active_player, space, Detail::None);
         }
