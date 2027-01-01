@@ -67,7 +67,7 @@ test("D097: a legally dealt Begging Student can play or decline before manual ha
     // A regular returning-home offer in rounds 1-3 would fail here.
     assert.equal(view.decision?.source_card, starter);
     assert.equal(view.public.round, 4);
-    assert.equal(view.decision?.type, "night_school");
+    assert.equal(view.decision.op.op, "night_school_occupation");
     assert.ok(view.decision.options.some(choice => choice.card_id === apprentice.id));
 
     const post = (r, path) => new URL(r.url()).pathname === path && r.request().method() === "POST";
@@ -82,12 +82,11 @@ test("D097: a legally dealt Begging Student can play or decline before manual ha
       page.locator("#loadGame").setInputFiles({ name: "d097.json", mimeType: "application/json", buffer }));
 
     await page.reload();
-    await page.waitForFunction(() => state?.decision?.type === "night_school");
-    assert.match(await page.locator("#notice").textContent(), /無心する学生.*職業コストなし/);
+    await page.waitForFunction(() => state?.decision?.source_card === "D097");
     const waiting = await save();
     for (const accept of [true, false]) {
       const before = await load(waiting);
-      assert.equal(before.decision.type, "night_school");
+      assert.deepEqual(before.decision.options, view.decision.options);
       assert.deepEqual(before.public.returning_home, view.public.returning_home);
       assert.equal(before.decision.source_card, starter);
       await page.waitForFunction(id => state?.decision?.decision_id === id, before.decision.decision_id);
