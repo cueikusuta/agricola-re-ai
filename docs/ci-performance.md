@@ -660,6 +660,12 @@ Rust CI の critical path は `test-integration`（`ci-test`、lib 1 クレー�
 - shard あたり固定費は中央値 20 秒前後から 13〜17 秒へ。4 shard 合計で約 25〜35 ランナー秒/run の削減、critical path も最も重い shard で 5〜10 秒短くなる。テスト本体の壁（85〜140 秒）は run ごとのランナー速度差が大きく、固定費を除いた比較で確認した。
 - ログ確認: フォントステップは `apt-get update` を一度も実行せず、`fc-match 'Noto Sans CJK JP'` が `Noto Sans CJK JP` を返し、全 4 shard のテストと Full Game が成功した。
 
+## Script test suites の静的解析結果キャッシュ（2027-01-01）
+
+- 背景（実測 2026-12-31）: `Python unittest discovery` の直近成功 run [53056837746](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53056837746) は job 1 分 17 秒（プロファイル選択 4 秒、テスト実行 64 秒。`-v` の 849 テストを 62.7 秒で実行）。12-31 の Script test suites は 332 run / 465.1 runner 分（前日 12-30 は 503 run / 1,070.2 分）。無作為に抜いた 65 run のログでは 63 run が `full` プロファイル、2 run だけが `card` だった。フル実行でも約 60% の時間は、`validate_bga_card_specs.run()` の反復（全テストで約 14 回）が占め、1 回ごとに `SourceIndex` が 2 個作られ `index_cards(collect_sources())` が 2 回走っていた。
+- 変更パスによる対象絞り込みの検討（採用せず）: カード系モジュールは `src/**` の本番 Rust と `tests/*.rs`、`tests/e2e/**`（`check_card_test_status.web_test_evidence`）も読むため、Rust 変更だけの PR からカードデータ系モジュールを外すことは網羅性を落とす。full 専用モジュールのうち Rust 変更で不要と言えるのは 25 モジュール約 15 秒分だけで、`card` allowlist に `tests/e2e/**` を足しても 12-31 のサンプル 62 PR のうち `card` に移るのは 2→16 件と限定的だった（`src/engine.rs` など `src/` 本体の変更が最多の阻害要因）。
+- 実装: リポジトリの静的解析を内容キーのメモ化にした（`scripts/card_impl_diff.py` の `index_cards`、`scripts/check_bga_card_status_consistency.py` の `SourceIndex._scan_src` / `_scan_integration` と `_repository_definition_ids`）。キーはファイル名と本文の SHA-256 で、ソースが変われば必ずキャッシュミスになる。テストは同じリポジトリ状態で複数回 validator を回すため、2 回目以降は解析結果を使い回す。ワークフロー YAML は変更しない。
+- ローカル実測（Windows、同じ worktree を変更前後で使って計測、`scripts/run_script_tests.py`）: `--profile full` 849 テスト 78.5 秒 → 852 テスト 43.4 秒（−45%、テスト +3 は本変更の回帰テスト）、`--profile card` 426 テスト 53.0 秒 → 429 テスト 35.0 秒（−34%）。CI のテストステップ 62.7 秒は同じ比率なら約 35 秒になる見込み（マージ後に Actions の実測で確認する）。
 
 ## Browser UI E2E の select 直列区間と debug ビルド短縮（2027-01-01）
 
@@ -700,4 +706,3 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 - 早期失敗の確認: 未整形の `src/lib.rs` を含む検証ブランチの run [53053849160](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53053849160)（`workflow_dispatch`）は `changes` の `Check Rust formatting` で失敗し、unit / integration / benchmark / archive は skipped、`lint` は `!cancelled()` で実行され同じ整形違反で失敗、`CI required` も失敗した。
 - 運用上の注意: 整形違反は今後 `changes` ジョブ（`Detect changed files`）の失敗として現れ、`rustfmt fast check` というチェック名は無くなる。`rustfmt-autofix` は `lint` 失敗時に従来どおり起動する（`lint` の `if` に `!cancelled()` を追加）。docs-only PR では checkout も rustfmt も走らない。main push では 4 時間バケットが due のときだけ整形チェックを実行する。
 - ジョブ数は 1 run あたり 7 → 6 に減る。
-
