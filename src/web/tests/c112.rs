@@ -548,13 +548,7 @@ fn c112_web_three_spaces_purchase_precedes_sow_decline_zero_food_and_replay() {
     play_c112_from_hand(&mut similar);
     let quiet_food = similar.game.public.players[0].supply.food;
     let quiet_grain = similar.game.public.players[0].supply.grain;
-    let reached = advance_to_placement(
-        &mut similar,
-        4,
-        false,
-        Space::GrainSeeds,
-        false,
-    );
+    let reached = advance_to_placement(&mut similar, 4, false, Space::GrainSeeds, false);
     assert!(reached, "Grain Seeds must become legal for a seat-0 turn");
     similar
         .play(&json!({"space": Space::GrainSeeds, "detail": Detail::None}))
