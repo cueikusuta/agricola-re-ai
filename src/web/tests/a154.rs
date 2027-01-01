@@ -638,7 +638,10 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
 
     let first = session.view()["decision"].clone();
     assert_eq!(first["type"], "a159_joiner_of_the_sea", "{first}");
-    assert_eq!(first["actor"], 1, "the Reed Bank actor is offered to seat 0");
+    assert_eq!(
+        first["actor"], 1,
+        "the Reed Bank actor is offered to seat 0"
+    );
     let first_id = first["decision_id"].as_u64().unwrap();
     session
         .resolve_decision(&json!({"decision_id": first_id, "accept": true}))

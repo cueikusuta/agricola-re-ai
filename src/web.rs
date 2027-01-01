@@ -3743,10 +3743,7 @@ fn optional_tail_cpu_default(pending: &PendingDecision) -> Option<PendingResolut
         .or_else(|| a156_cpu_default(pending))
         .or_else(|| a154_cpu_default(pending))
         .or_else(|| {
-            if matches!(
-                &pending.kind,
-                PendingKind::C152PuppeteerInterrupt { .. }
-            ) {
+            if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
                 Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
             } else {
                 None
@@ -8670,8 +8667,7 @@ impl Session {
                 return Ok(false);
             };
             if offer.player == 0 {
-                if offer.is_optional_tail_offer()
-                    && post_work_sequence_offer(&staged, 0).is_some()
+                if offer.is_optional_tail_offer() && post_work_sequence_offer(&staged, 0).is_some()
                 {
                     self.pending = Some(PendingHarvest::PostWorkSequence {
                         game: Box::new(staged),

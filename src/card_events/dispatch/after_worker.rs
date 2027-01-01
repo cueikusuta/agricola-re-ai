@@ -160,12 +160,7 @@ fn capture_optional_tail_eligibility(
     players
         .iter()
         .enumerate()
-        .flat_map(|(seat, player)| {
-            player
-                .played_cards
-                .iter()
-                .map(move |id| (seat, id.clone()))
-        })
+        .flat_map(|(seat, player)| player.played_cards.iter().map(move |id| (seat, id.clone())))
         .collect()
 }
 
@@ -1995,13 +1990,12 @@ pub(crate) fn dispatch_optional_tail_from(
     cursor: u8,
     eligible: Option<crate::pending::OptionalTailEligibility>,
     miller_resumed: bool,
-) -> Result<
-    Option<(PendingDecision, u8, crate::pending::OptionalTailEligibility)>,
-    String,
-> {
+) -> Result<Option<(PendingDecision, u8, crate::pending::OptionalTailEligibility)>, String> {
     let eligible = eligible.unwrap_or_else(|| capture_optional_tail_eligibility(players));
-    let saved_played_cards: Vec<Vec<String>> =
-        players.iter().map(|player| player.played_cards.clone()).collect();
+    let saved_played_cards: Vec<Vec<String>> = players
+        .iter()
+        .map(|player| player.played_cards.clone())
+        .collect();
     for idx in cursor..crate::pending::OPTIONAL_TAIL_DONE {
         for (seat, player) in players.iter_mut().enumerate() {
             player
