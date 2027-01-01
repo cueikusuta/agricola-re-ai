@@ -481,3 +481,73 @@ fn a154_web_final_work_before_manual_harvest() {
         assert_session_replay(&mut branch);
     }
 }
+
+#[test]
+fn a154_web_fishing_a159_then_a154_chained_decisions() {
+    // Shared-tail regression through the real Web Session path: seat 0 owns
+    // both A159 and A154, seat 1 uses Fishing. Accepting (or declining) the
+    // A159 offer must surface the A154 offer as the next decision instead of
+    // completing the turn. Controlled install on the supplemental test deal,
+    // like the single-offer tests above; the pool hold is untouched.
+    let mut game = a154_web_game(0);
+    game.public.players[0].played_cards = vec!["A159".to_string(), "A154".to_string()];
+    game.public.players[0].supply.wood = 1;
+    game.public.players[0].supply.grain = 1;
+    let pile = game
+        .public
+        .accumulations
+        .get(&Space::Fishing)
+        .copied()
+        .unwrap_or(0);
+    let owner_before = game.public.players[0].supply.clone();
+    let actor_before = game.public.players[1].supply.clone();
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    a129_use_space(&mut session.game, 0, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut session.game, 1, Space::Fishing, Detail::None);
+
+    let first = session.view()["decision"].clone();
+    assert_eq!(first["type"], "a159_joiner_of_the_sea");
+    assert_eq!(first["player"], 0);
+    let first_id = first["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id": first_id, "accept": true}))
+        .unwrap();
+
+    let second = session.view()["decision"].clone();
+    assert_eq!(
+        second["type"], "a154_paymaster",
+        "A154 must open after A159 through the Web path: {second}"
+    );
+    assert_eq!(second["player"], 0);
+    let second_id = second["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id": second_id, "accept": true}))
+        .unwrap();
+
+    let players = &session.game.public.players;
+    assert_eq!(players[0].supply.get(Good::Wood), owner_before.wood - 1);
+    assert_eq!(
+        players[0].supply.get(Good::Food),
+        owner_before.food + 2,
+        "A159 Fishing food applied exactly once"
+    );
+    assert_eq!(players[0].supply.get(Good::Grain), owner_before.grain - 1);
+    assert_eq!(players[0].bonus_points, 1, "A154 bonus point applied once");
+    assert_eq!(
+        players[1].supply.get(Good::Wood),
+        actor_before.wood + 1
+    );
+    assert_eq!(
+        players[1].supply.get(Good::Grain),
+        actor_before.grain + 1
+    );
+    assert_eq!(
+        players[1].supply.get(Good::Food),
+        actor_before.food + pile,
+        "the Fishing pile is collected exactly once"
+    );
+    assert_eq!(session.game.public.workers_placed[1], 1);
+    assert!(session.game.pending.is_none());
+}
