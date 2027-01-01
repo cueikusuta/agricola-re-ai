@@ -9329,7 +9329,7 @@ fn d130_web_last_worker_and_manual_harvest() {
     }
 }
 
-fn d051_real_r4_archway_web_session() -> Session {
+fn d051_real_r4_archway_ready_game() -> Game {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(2, true);
     set.definitions.sort_by_key(|card| card.id != "D051");
@@ -9369,13 +9369,23 @@ fn d051_real_r4_archway_web_session() -> Session {
         (Space::Fishing, Detail::None),
         (Space::Forest, Detail::None),
         (Space::ClayPit, Detail::None),
-        (Space::Archway, Detail::None),
-        (Space::Fishing, Detail::None),
-        (Space::DayLaborer, Detail::None),
     ] {
         game.apply(Action { space, detail }).unwrap();
     }
     assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    game
+}
+
+fn d051_real_r4_archway_web_session() -> Session {
+    let mut game = d051_real_r4_archway_ready_game();
+    for space in [Space::Archway, Space::Fishing, Space::DayLaborer] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
     assert_eq!(game.public.active_player, 1);
     assert!(game.will_harvest_after_work());
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -9385,6 +9395,49 @@ fn d051_real_r4_archway_web_session() -> Session {
         detail: Detail::None
     }));
     session
+}
+
+#[test]
+fn d051_normal_web_archway_editor_and_session_agree_on_no_detail_action() {
+    // The embedded HTML must open a no-detail editor for this actual
+    // card space, rather than throwing "unsupported action" after opening.
+    let fields = INDEX
+        .split_once("function workFields(space,hints)")
+        .unwrap()
+        .1;
+    let no_detail = fields
+        .split_once("const none=[")
+        .unwrap()
+        .1
+        .split_once("];")
+        .unwrap()
+        .0;
+    assert!(no_detail.split(',').any(|space| space == "\"archway\""));
+    let detail = INDEX.split_once("function workDetail(space)").unwrap().1;
+    assert!(detail.contains("case \"archway\":return \"None\";"));
+
+    // Use that same payload on a real legally played D051 in its ordinary
+    // work window. The relocation tests below reuse this exact setup.
+    let game = d051_real_r4_archway_ready_game();
+    let food = game.public.players[0].supply.food;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.view()["legal"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("archway")));
+    session
+        .play(&json!({"space": "archway", "detail": "None"}))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].supply.food, food + 1);
+    assert_eq!(session.game.public.workers_placed[0], 1);
+    assert_eq!(session.view()["public"]["space_occupants"]["archway"], 1);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }
 
 #[test]
