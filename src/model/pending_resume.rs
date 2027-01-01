@@ -714,6 +714,25 @@ impl Game {
         )
     }
 
+    /// Resolve E148's mandatory free-stable placement on a disposable
+    /// final-worker projection, stopping before the manual harvest.
+    pub(crate) fn preview_resume_e148_reserved_stable(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::PlaceTriggeredReservedStable { trigger_space, .. } if *trigger_space == space)
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if completion.action.space == space)
+        }) {
+            return Err("expected the recorded E148 reserved-stable choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the C138 choice from the actual final Day Laborer placement.
     pub(crate) fn preview_resume_c138_choice(
         &mut self,

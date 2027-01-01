@@ -5469,6 +5469,11 @@ impl Game {
                             crate::pending::PendingKind::HarvestDecisionWindow(payload)
                                 if payload.offer.card_id == "D129"
                         ))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
+                        )))
             {
                 return Ok(step);
             }
