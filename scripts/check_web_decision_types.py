@@ -31,9 +31,7 @@ VIEW_SOURCES = (
 VIEW_SOURCE_GLOBS = ("src/web/*.rs",)
 SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
-UNHANDLED_ALLOWLIST = {
-    "apiary_sow": "existing unhandled view",
-}
+UNHANDLED_ALLOWLIST = {}
 UNHANDLED_PENDING_ALLOWLIST = {
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
