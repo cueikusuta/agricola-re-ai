@@ -1337,9 +1337,10 @@ impl Game {
         // passes, and simply does not grow when it does not. Running in
         // every post-work mode makes harvest previews on clones resolve the
         // same growth (and newborn feeding) as the commit, exactly like the
-        // generic after-worker scan. The `card_uses` marker (cleared at
-        // round start, like the D150 cap below) keeps a resumed chain from
-        // granting twice for one placement.
+        // generic after-worker scan. Scope the idempotence marker to the
+        // particular pre-commit placement, not the seat or round. The
+        // chronological history count also distinguishes a new placement
+        // after a worker was returned home and its quota ordinal reused.
         if action.space == Space::SheepMarket
             && self.public.round >= 5
             && self
@@ -1359,7 +1360,8 @@ impl Game {
                     )
                 })
             });
-            let marker = format!("B092:family_growth:{player}");
+            let placement_sequence = self.public.round_placement_history.records.len();
+            let marker = format!("B092:family_growth:{player}:{worker_ordinal}:{placement_sequence}");
             let can_grow = carries_b092_rule
                 && !self.public.card_uses.contains_key(&marker)
                 && self
