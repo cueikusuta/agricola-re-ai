@@ -98,13 +98,17 @@ jobs:
 
   build-server:
     # One Rust build feeds every shard; the debug binary is handed to the test
-    # jobs through the Actions cache (PR workflows upload no artifacts) so the
-    # test jobs do not each restore the Rust cache and compile.
+    # jobs through the source-hash Actions cache entry (PR workflows upload no
+    # artifacts) so the test jobs do not each restore the Rust cache and
+    # compile. Reusing that content-addressed entry for the in-run handoff
+    # avoids a second, per-run cache entry that would never be hit again.
     needs: select
     if: ${{ needs.select.outputs.mode != 'none' }}
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      server_hash: ${{ steps.rust_sources.outputs.hash }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Hash the server's Rust sources
@@ -150,11 +154,6 @@ jobs:
         with:
           path: target/debug/agricola-re-ai
           key: web-e2e-server-src-v1-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
-      - name: Share the built server with the E2E shards
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
 
   browser-ui:
     needs: [select, build-server]
@@ -221,7 +220,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+          key: web-e2e-server-src-v1-${{ runner.os }}-${{ needs.build-server.outputs.server_hash }}
       - name: Make the downloaded server executable
         run: chmod +x target/debug/agricola-re-ai
       - name: Launch server and wait for readiness

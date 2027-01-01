@@ -514,7 +514,9 @@ jobs:
   # nextest archive (23 MB) is handed to both shards through the Actions cache
   # (PR workflows must not upload artifacts; restore takes ~1-2 s). Sharing
   # the integration archive was measured too (180 MB, -32 s/run) but made the
-  # critical path ~40 s longer, so only the unit build is shared.
+  # critical path ~40 s longer, so only the unit build is shared. The per-run
+  # key is deleted by cleanup-unit-archive once the shards finish so handoff
+  # entries do not pile up against the repository cache quota.
   build-unit-archive:
     name: build shared unit test archive
     needs: [changes]
@@ -588,6 +590,31 @@ jobs:
         run: |
           cargo nextest run --archive-file ci-archive/unit.tar.zst --workspace-remap . \
             --partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"
+
+  cleanup-unit-archive:
+    name: Delete the shared unit test archive cache
+    needs: [changes, build-unit-archive, test-unit-archive]
+    if: ${{ always() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the per-run unit archive cache entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: rust-ci-unit-archive-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The entry only exists for this run's build -> shard handoff. Deleting
+          # it is best effort: fork PRs get a read-only token, and a failed
+          # build never saved an entry in the first place.
+          if gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches?key=$CACHE_KEY" > /dev/null 2>&1; then
+            echo "deleted cache entry $CACHE_KEY"
+          else
+            echo "no cache entry deleted for $CACHE_KEY (absent or read-only token)"
+          fi
 
   benchmark:
     name: M1/M2/M7 seeded performance
