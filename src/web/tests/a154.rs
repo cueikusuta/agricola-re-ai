@@ -605,25 +605,15 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // following A156 offer must be auto-declined by `advance_cpu_turns`
     // instead of stranding the session on a decision nobody can answer.
     let mut game = a159_a156_web_game();
-    a129_use_space(
-        &mut game,
-        0,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: "A159".into(),
-        },
-    );
-    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
-    a129_use_space(
-        &mut game,
-        2,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: "A156".into(),
-        },
-    );
-    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
-    a129_use_space(&mut game, 0, Space::Forest, Detail::None);
+    // Direct install like the chained-decisions test above (A159/A156 are
+    // not Lessons-playable in round 1); definitions are in the test set.
+    game.public.players[0].played_cards = vec!["A159".to_string()];
+    game.public.players[2].played_cards = vec!["A156".to_string()];
+    let mut avoid = FILLER_AVOID.to_vec();
+    avoid.push(Space::ReedBank);
+    for _ in 0..5 {
+        fill_one(&mut game, &avoid);
+    }
     assert_eq!(game.public.active_player, 1);
     game.public.players[0].supply.wood = 1;
     let owner_before = game.public.players[0].supply.clone();
@@ -678,24 +668,19 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     // present the human's A154 decision before the manual harvest, instead
     // of dropping it into the ordinary harvest queue.
     let mut game = a154_web_game(0);
-    // Seat 2 also holds A159 in this controlled deal (the same direct
-    // install as the chained-decisions test above; A159's definition is in
-    // this supplemental set).
+    // Direct installs like the chained-decisions test above; both
+    // definitions are in this supplemental set. The filler loop only needs
+    // to keep the two owners' trigger spaces (and Meeting Place, which
+    // would reorder the seats) free until seat 3's final Fishing.
+    game.public.players[0].played_cards = vec!["A154".to_string()];
     game.public.players[2].played_cards = vec!["A159".to_string()];
-    a129_use_space(
-        &mut game,
-        0,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: "A154".into(),
-        },
-    );
-    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
-    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
 
-    let mut avoid = FILLER_AVOID.to_vec();
-    avoid.push(Space::ReedBank);
+    let avoid = [
+        Space::Fishing,
+        Space::TravelingPlayers,
+        Space::ReedBank,
+        Space::MeetingPlace,
+    ];
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
