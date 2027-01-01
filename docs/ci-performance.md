@@ -1151,3 +1151,17 @@ Full Game（[#4687](https://github.com/cueikusuta/agricola-re-ai/pull/4687)）�
 - 判定: 再再生の省略は行わない。`integrity_hash` / `state_hash` は鍵なしハッシュで、改ざん保存は自己整合的に再計算できるため、再再生とイベント前後ハッシュの照合が唯一の「記録済みアクションから到達可能な状態」の証明になっている（`load_value` の改ざん拒否テストが依存）。同一内容の再読込を内容アドレスでキャッシュする案は安全だが、`a020.load` 19 回のうち同一内容の再読込は 3 件（136KB の `normal` フィクスチャ）だけで、削減は全体の 1〜2% にとどまり採用しない。
 - 変更（#4750）: `validate_loaded` の再再生ループで境界ハッシュを 1 回だけ計算し、`after` と次イベントの `before` の両方に照合する（`apply_recorded_at` / `apply_recorded` は従来どおり前後を検証する wrapper とし、検証済み境界用の `apply_recorded_at_verified` を追加）。初回イベントの `before` は初期状態ハッシュの計算を再利用する。検査内容・順序・エラーメッセージは不変。
 - 見込み: イベント数 × 状態ハッシュ 1 回分（36 イベントで約 65ms、`a020.load` の約 7%）. E2E サーバーを依存最適化プロファイルで build すると再再生全体が 2〜3 倍速くなる見込みだが、workflow の構造変更のため未実施（Captain 承認待ち）。
+
+## 2027-01-01: `/api/harvest` 系のサーバー内フェーズ計測（AGRI-218）
+
+AGRI-214 で残ったレバーとして挙がった `/api/harvest` のサーバー側コストを、一時プローブ（`src/web.rs` の `probe_mark` が `/api/harvest`・`/api/state`・`/api/load` のフェーズ別 ms を stderr に出し、E2E worker が `::notice::HARVEST_PROBE_SUMMARY` に worker 別平均で集計）で計測した。フル E2E 4 shard の run [53148250979](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53148250979)（probe のみ、main `05f6dfbc2`）。値はスイート全体の呼び出し数で重み付けした平均。
+
+| endpoint | 呼び出し数/スイート | サーバー処理 平均 | 内訳（平均） |
+| --- | ---: | ---: | --- |
+| `/api/harvest` | 2,071 | 9.46ms | clone 0.2ms、feeding preview 1.0ms、breeding preview 0.9ms、適用（`apply_with_plans` / `apply_web_round_boundary` 等）4.0ms、view 3.8ms（harvest preview 0.6ms・spend offer 0.5ms）、JSON 化 1.1ms |
+| `/api/state` | 2,002 | 5.13ms | view 3.4ms（feeding 状態では harvest preview の再計算を含む） |
+| `/api/load` | 1,233 | 84.6ms（import 再検証の前段）＋ view 3.0ms | AGRI-216 の内訳（replay・ハッシュ検証） |
+
+- `/api/harvest` は 1 回 10ms 未満、スイート合計でも約 20s（テスト実行時間合計 1,480s の約 1.3%）。支配的なのは収穫適用そのもの（4〜5ms）で、削減余地は小さい。
+- `view()` は breeding/feeding の pending 中に同じ harvest preview を複数回作っていた（harvest 編集用・`harvest_spend_offer` 用・feeding hints 用）。1 回の projection に共有化する変更を一時的に当てて計測（run [53151784453](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53151784453)）すると、`/api/harvest` の view は 3.8 → 3.4ms（spend offer 0.47 → 0.0ms、harvest preview 0.58 → 0.27ms）に下がったが、スイート全体では約 1〜2s（0.1%）で、run 間のランナー差（harvest の適用フェーズ 4.5 → 5.5ms、呼び出し数 2,071 → 2,127）に埋もれた。複雑な harvest 状態の view を触るリスクに見合わないため実装は採用せず、計測専用 PR [#4753](https://github.com/cueikusuta/agricola-re-ai/pull/4753) はクローズした。
+- 次のレバーは引き続き `/api/load`（import 再検証 85ms/回 × 1,233 回 ≈ 104s/スイート、E2E worker の wall の 2〜3 割）。AGRI-216 の判定どおり再再生の省略はできないため、E2E サーバーを依存最適化プロファイルで build する案（構造的ワークフロー変更、Captain 承認待ち）が最も効く。
