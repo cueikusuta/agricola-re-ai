@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, idle, playMinor, playOccupation, richOccupation, saveReload, start,
+  BASE, driveUntil, idle, playMinor, playOccupation, readSave, richOccupation, saveReload, start,
 } = require("./support/verify-batch24.cjs");
 
 const owner = view => view.public.players[0];
@@ -13,9 +13,8 @@ const setupIds = ["E2E_SETUP_E062_A", "E2E_SETUP_E062_B", "E2E_SETUP_E062_C"];
 // and 1 baking improvement, 1 printed point. Once per round, if every player
 // still has an unplaced person, may skip placing a person and take a Bake Bread
 // action instead.
-test("E062: with the prerequisites the Web offers the skip-placement bake action", {
+test("E062: choose a partial bake, skip a placement, continue CPU and replay", {
   timeout: 300000,
-  todo: "Web に E062 の「人物配置をスキップしてパンを焼く」anytime 操作の提示がなく、使えない",
 }, async t => {
   const definitions = Object.fromEntries(setupIds.map(id => [id, richOccupation(id)]));
   const ctx = await start(t, {
@@ -56,13 +55,60 @@ test("E062: with the prerequisites the Web offers the skip-placement bake action
   assert.ok(owner(view).played_cards.includes("E062"));
   assert.equal(view.standings.scores[0].categories.cards, 1, "printed 1 point");
 
-  const allHaveUnplaced = view.public.players.every((_, index) =>
-    view.public.workers_placed[index] < view.public.work_quota[index]);
-  assert.ok(allHaveUnplaced, "every player still has an unplaced person");
-  assert.ok(view.free_action_hints?.exchanges?.some(item => item.CardAnytime?.card_id === "E062"),
-    "the Web offers the Sour Dough skip-and-bake action");
-  await saveReload(ctx, loaded => {
-    assert.ok(loaded.public.players[0].played_cards.includes("E062"));
-  });
+  // Reach the owner's first placement in a subsequent round; every seat
+  // has two unplaced persons, so one remains even after the CPU move.
+  const playedRound = view.public.round;
+  const quiet = v => v.legal.includes("meeting_place") ? ["meeting_place", "None"] : idle(v);
+  view = await driveUntil(api, view, v =>
+    v.public.round > playedRound && v.public.active_player === 0 && !v.harvest && !v.decision &&
+    v.public.workers_placed.every(n => n === 0) &&
+    owner(v).supply.grain >= 2, quiet, 700);
+  assert.equal(view.public.finished, false, "reach a real eligible turn");
+  const sources = view.free_action_hints?.e062_bake_sources;
+  assert.ok(sources?.some(s => s.source.major === "fireplace2"), "owned paid oven is offered");
+  const bakeAction = grain => ({CardAnytime: {card_id: "E062", effect_index: 0,
+    payload: {action_detail: {BakeWithSources: {baking: [{source: {major: "fireplace2"}, grain}]}}}}});
+  const before = view.public, stock = owner(view).supply, round = before.round;
+  const saved = await readSave(ctx);
+  const excessive = bakeAction(stock.grain + 1);
+  assert.equal((await api("/api/preview", {kind: "free", action: excessive})).legal, false);
+  const bad = await page.request.post(new URL("/api/free", BASE).href, {data: {action: excessive}});
+  assert.equal(bad.ok(), false, "over-stock allocation rejects");
+  assert.deepEqual((await readSave(ctx)).game, saved.game, "failed choice is atomic");
+  assert.equal((await api("/api/preview", {kind: "free", action: bakeAction(1)})).legal, true);
+  assert.deepEqual((await readSave(ctx)).game, saved.game, "preview is read-only");
+
+  await ctx.reload();
+  await page.locator("#free").click();
+  await page.locator("#freeKind").selectOption("e062-bake");
+  const ovenIndex = sources.findIndex(s => s.source.major === "fireplace2");
+  await page.locator("#typedBake" + ovenIndex).fill("1");
+  await page.locator("#cancel").click();
+  assert.deepEqual((await readSave(ctx)).game, saved.game, "optional decline does not consume the offer or stock");
+  await page.locator("#free").click();
+  await page.locator("#freeKind").selectOption("e062-bake");
+  await page.locator("#typedBake" + ovenIndex).fill("1");
+  const baked = await ctx.uiPost("/api/free", () => page.locator("#confirm").click());
+  assert.equal(baked.ok, true, baked.text);
+  view = baked.view;
+  assert.equal(view.public.round, round);
+  assert.equal(owner(view).supply.grain, stock.grain - 1, "retain the unselected grain");
+  assert.equal(owner(view).supply.food, stock.food + 2, "actual Fireplace bread yield");
+  assert.equal(view.public.workers_placed[0], before.workers_placed[0], "no person consumed");
+  assert.equal(view.public.workers_placed[1], before.workers_placed[1] + 1, "CPU really placed");
+  assert.equal(view.public.active_player, 0);
+  assert.ok(view.public.workers_placed.every((n, i) => n < view.public.work_quota[i]),
+    "all seats still have a person, so the next rejection isolates the once-per-round rule");
+  assert.equal(view.free_action_hints?.e062_bake_sources, undefined, "offer consumed");
+  const committed = await readSave(ctx);
+  const repeated = await page.request.post(new URL("/api/free", BASE).href, {data: {action: bakeAction(1)}});
+  assert.equal(repeated.ok(), false, "once per round, even when every player has an unplaced person");
+  assert.deepEqual((await readSave(ctx)).game, committed.game);
+  await saveReload(ctx, loaded => assert.deepEqual(loaded.public, view.public));
+  assert.equal((await readSave(ctx)).game.log.integrity_hash, committed.game.log.integrity_hash);
+  const placement = quiet(view);
+  assert.ok(placement);
+  view = await api("/api/play", {space: placement[0], detail: placement[1]});
+  assert.equal(view.public.workers_placed[0], before.workers_placed[0] + 1);
   assert.deepEqual(errors, []);
 });
