@@ -156,8 +156,8 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   view = (await uiPlayChecked(page, "farmland",
     p => p.locator("#cell").fill("1"))).view;
   const id = expectOffer(view, {cancellable: false});
-  assert.equal(view.public.workers_placed[0], 0,
-    "the offer opens before the worker is placed and before the action resolves");
+  assert.equal(view.public.workers_placed[0], 1,
+    "only Lessons counts; the plow's worker is placed after the offer resolves");
   await page.locator("#notice").waitFor({state: "visible"});
   assert.match(await page.locator("#notice").textContent(), /脱穀者/);
   assert.match(await page.locator("#notice").textContent(), /食料1/);
