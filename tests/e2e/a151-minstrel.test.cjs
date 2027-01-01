@@ -114,11 +114,23 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
 }, async t => {
   const ctx = await start(t, {players: 4, cardIds: ["A151"], definitions: {A151}});
   const cardSet = ctx.deal.card_set;
+  const trace = {dealt: 0, played: 0, r4Offers: {}, r4HarvestWithoutOffer: 0, noAction: 0};
   async function reach(seed, order, ui = false) {
     let view = await ctx.api("/api/new", {players: 4, seed, budget: 1, card_set: cardSet});
     if (!view.hand.includes("A151")) return null;
+    trace.dealt++;
+    let played = false;
     for (let step = 0; step < 32; step++) {
+      if (!played && owner(view).played_cards.includes("A151")) {
+        trace.played++;
+        played = true;
+      }
+      if (view.public.round === 4 && offer(view)) {
+        const space = offer(view).op.space;
+        trace.r4Offers[space] = (trace.r4Offers[space] ?? 0) + 1;
+      }
       if (purchase(view)) return view;
+      if (view.harvest && view.public.round === 4 && played) trace.r4HarvestWithoutOffer++;
       if (view.public.round > 4 || view.harvest || view.public.finished) return null;
       if (view.decision) {
         assert.ok(offer(view), "only the dealt A151 can have an active card decision");
@@ -128,7 +140,7 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
         continue;
       }
       const action = selectAction(view, order);
-      if (!action) return null;
+      if (!action) { trace.noAction++; return null; }
       if (ui && action.detail?.PlayOccupation?.card_id === "A151") {
         view = await playOccupation(ctx, "A151", action.space);
         assert.ok(owner(view).played_cards.includes("A151"));
@@ -145,7 +157,7 @@ test("A151: real R4 unique unused space, rendered use/decline, manual harvest an
       seed = candidate; order = policy; break;
     }
   }
-  assert.ok(seed, "real legal seeded 4p game reaches a funded R4 A151 offer");
+  assert.ok(seed, `real legal seeded 4p game reaches a funded R4 A151 offer: ${JSON.stringify(trace)}`);
   const before = await reach(seed, order, true);
   assert.ok(before);
   const d = offer(before);
