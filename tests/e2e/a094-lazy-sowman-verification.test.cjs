@@ -117,15 +117,50 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   assert.ok(view.public.players[0].improvements.includes("fireplace2"));
 
   const before = view;
-  const preview = await postRaw("/api/preview", {
-    kind: "work", space: "grain_utilization", detail: typedBake,
-  });
-  assert.equal(preview.ok, true, preview.text);
-  assert.equal(preview.view.legal, true, "preview accepts the typed bake-only Sow decline");
+  // Previous regression used the typed BakeWithSources API directly.
+  // Exercise the actual ordinary Grain Utilization form now, including
+  // its source checkbox/quantity and preview payload.
+  await applyView(page, before);
+  await ui.openSpace("grain_utilization");
+  await page.locator("#typedBakingMode").selectOption("sources");
+  const sources = before.baking_source_hints;
+  assert.ok(Array.isArray(sources));
+  const ovenIndex = sources.findIndex(s => s.source.major === "fireplace2");
+  assert.ok(ovenIndex >= 0, "actual owned Fireplace source is rendered");
+  await page.locator("#typedBake"+ovenIndex).fill("1");
+  const beforeBakeSave = (await ui.api("/api/save", {})).save_text;
+  const [previewResponse] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === "/api/preview"
+      && r.request().method() === "POST"),
+    page.locator("#actionPreview").click(),
+  ]);
+  assert.equal(previewResponse.ok(), true);
+  const previewRequest = previewResponse.request().postDataJSON();
+  assert.equal(previewRequest.kind, "work");
+  assert.equal(previewRequest.space, "grain_utilization");
+  assert.deepEqual(previewRequest.detail, typedBake);
+  assert.equal((await previewResponse.json()).legal, true, "preview accepts the typed bake-only Sow decline");
+  await page.waitForFunction(() => document.querySelector("#actionPreviewStatus").textContent
+    === "実行できます。まだ確定していません。");
+  assert.equal((await ui.api("/api/save", {})).save_text, beforeBakeSave, "preview is read-only");
 
-  const declined = await ui.api("/api/play", {
-    space: "grain_utilization", detail: typedBake,
-  });
+  // The owner's explicit cancellation is not a Sow decline and must
+  // neither consume a person nor open the additional placement.
+  await page.locator("#cancel").click();
+  assert.equal((await ui.api("/api/save", {})).save_text, beforeBakeSave);
+  await ui.openSpace("grain_utilization");
+  await page.locator("#typedBakingMode").selectOption("sources");
+  await page.locator("#typedBake"+ovenIndex).fill("1");
+  const [bakeResponse] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === "/api/play"
+      && r.request().method() === "POST"),
+    page.locator("#confirm").click(),
+  ]);
+  const bakePayload = bakeResponse.request().postDataJSON();
+  assert.equal(bakePayload.space, "grain_utilization");
+  assert.deepEqual(bakePayload.detail, typedBake);
+  assert.equal(bakeResponse.ok(), true, await bakeResponse.text());
+  const declined = await bakeResponse.json();
   assert.equal(declined.public.active_player, 0, "the owner keeps the turn for the follow-up");
   assert.equal(declined.public.a094_followup_stage?.[0], 2,
     "A094 follow-up placement stage is open");
@@ -201,4 +236,5 @@ test("A094: Web typed-source bake-only Sow decline keeps the turn for an occupie
   const reloaded = JSON.parse(loadText);
   assert.equal(JSON.stringify(reloaded.public), JSON.stringify(finalView.public),
     "save/reload/event replay reproduces the exact public state");
+  assert.equal((await ui.api("/api/save", {})).save_text, saved.save_text, "canonical re-save matches");
 });
