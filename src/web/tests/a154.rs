@@ -668,19 +668,27 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
     // present the human's A154 decision before the manual harvest, instead
     // of dropping it into the ordinary harvest queue.
     let mut game = a154_web_game(0);
-    // Direct installs like the chained-decisions test above; both
-    // definitions are in this supplemental set. The filler loop only needs
-    // to keep the two owners' trigger spaces (and Meeting Place, which
-    // would reorder the seats) free until seat 3's final Fishing.
-    game.public.players[0].played_cards = vec!["A154".to_string()];
+    // Same proven opening as `a154_web_final_work_before_manual_harvest`
+    // (A154 played at Lessons in round 2), plus a direct A159 install for
+    // seat 2 (its definition is in this supplemental set). The filler loop
+    // additionally keeps Reed Bank free so no filler placement opens the
+    // CPU A159 prefix early.
     game.public.players[2].played_cards = vec!["A159".to_string()];
+    a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
+    a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
+    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
+    a129_use_space(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A154".into(),
+        },
+    );
 
-    let avoid = [
-        Space::Fishing,
-        Space::TravelingPlayers,
-        Space::ReedBank,
-        Space::MeetingPlace,
-    ];
+    let mut avoid = FILLER_AVOID.to_vec();
+    avoid.push(Space::ReedBank);
     while !(game.public.round == 4 && game.will_harvest_after_work()) {
         if game.public.active_player == 0 && game.legal_spaces().contains(&Space::DayLaborer) {
             a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
