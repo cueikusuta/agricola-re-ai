@@ -207,17 +207,29 @@ pub(crate) fn first_end_offer(
         (Some(owner), None) => crate::cards::per_card_generated::d130::offer(game, owner),
         (None, Some(owner)) => offer(game, owner),
         (Some(a), Some(b)) if a == b => {
-            let payload = serde_json::json!({"type":"e087_d130_order","cards":["D130","E087"]});
-            let mut decision = PendingDecision::new(
-                game.next_decision_id,
-                a,
-                PendingKind::Custom { source_card: ID.into(), payload: payload.clone() },
-                game.state_hash(),
-                payload,
-            );
-            game.next_decision_id += 1;
-            decision.continuation = Continuation::AfterWorkPhaseRooms;
-            Some(decision)
+            let saved_id = game.next_decision_id;
+            let d130_can = crate::cards::per_card_generated::d130::offer(game, a).is_some();
+            game.next_decision_id = saved_id;
+            let e087_can = !payment_options(game, b).is_empty();
+            match (d130_can, e087_can) {
+                (true, true) => {
+                    let payload =
+                        serde_json::json!({"type":"e087_d130_order","cards":["D130","E087"]});
+                    let mut decision = PendingDecision::new(
+                        game.next_decision_id,
+                        a,
+                        PendingKind::Custom { source_card: ID.into(), payload: payload.clone() },
+                        game.state_hash(),
+                        payload,
+                    );
+                    game.next_decision_id += 1;
+                    decision.continuation = Continuation::AfterWorkPhaseRooms;
+                    Some(decision)
+                }
+                (true, false) => next_end_offer(game, vec!["D130".into(), "E087".into()]),
+                (false, true) => next_end_offer(game, vec!["E087".into(), "D130".into()]),
+                (false, false) => None,
+            }
         }
         (Some(a), Some(b)) => {
             let seats = game.public.players.len();
@@ -497,5 +509,190 @@ mod tests {
                 assert_eq!(player.supply.stone, 3 - amount);
             }
         }
+    }
+
+    #[test]
+    fn e087_d130_same_owner_skips_order_prompt_when_one_or_neither_payable() {
+        // Neither payable: no phantom order decision and next_decision_id unchanged.
+        let mut none_game = scenario();
+        none_game.public.round = 7;
+        let p = &mut none_game.public.players[1];
+        p.played_cards.push("D130".into());
+        p.house = House::Stone;
+        p.supply.wood = 0;
+        let saved_id = none_game.next_decision_id;
+        assert!(none_game.pause_at_night_school().unwrap().is_none());
+        assert_eq!(none_game.next_decision_id, saved_id);
+
+        // Only D130 payable: offers D130 directly while keeping E087 queued.
+        let mut d130_only = scenario();
+        d130_only.public.round = 7;
+        let p = &mut d130_only.public.players[1];
+        p.played_cards.push("D130".into());
+        p.house = House::Stone;
+        p.supply.wood = 5;
+        p.supply.reed = 2;
+        let pending = take_offer(&mut d130_only);
+        assert!(matches!(
+            &pending.kind,
+            PendingKind::BuildRooms { source_card, .. } if source_card == "D130"
+        ));
+        assert_eq!(pending.context["e087_remaining"], serde_json::json!(["E087"]));
+
+        // Only E087 payable: offers E087 directly while keeping D130 queued.
+        let mut e087_only = scenario();
+        e087_only.public.round = 7;
+        let p = &mut e087_only.public.players[1];
+        p.played_cards.push("D130".into());
+        p.supply.wood = 0;
+        p.supply.clay = 2;
+        p.supply.reed = 1;
+        let pending = take_offer(&mut e087_only);
+        assert!(is_offer(&pending));
+        assert_eq!(pending.context["e087_remaining"], serde_json::json!(["D130"]));
+
+        // Both payable: keeps the simultaneous order prompt.
+        let mut both = scenario();
+        both.public.round = 7;
+        let p = &mut both.public.players[1];
+        p.played_cards.push("D130".into());
+        p.supply.wood = 5;
+        p.supply.clay = 2;
+        p.supply.reed = 2;
+        let pending = take_offer(&mut both);
+        assert!(is_order_offer(&pending));
+    }
+
+    #[test]
+    fn e087_d130_same_owner_e087_unlocks_clay_room_d130() {
+        let mut game = scenario();
+        game.public.round = 7;
+        let p = &mut game.public.players[1];
+        p.played_cards.push("D130".into());
+        p.house = House::Wood;
+        p.supply.wood = 0;
+        p.supply.clay = 7;
+        p.supply.reed = 3;
+        p.supply.stone = 0;
+        let pending = take_offer(&mut game);
+        assert!(is_offer(&pending));
+        assert_eq!(pending.context["e087_remaining"], serde_json::json!(["D130"]));
+        let Transition::Paused(next) = game
+            .resolve_pending_and_resume(PendingResolution::E087Renovation {
+                choice: E087RenovationChoice::Material,
+                target_house: Some(House::Clay),
+                manual: false,
+            })
+            .unwrap()
+        else {
+            panic!("renovating to clay must reopen the queued D130 room offer");
+        };
+        assert!(matches!(
+            &next.kind,
+            PendingKind::BuildRooms { source_card, .. } if source_card == "D130"
+        ));
+        assert_eq!(game.public.players[1].house, House::Clay);
+        assert_eq!(game.public.players[1].supply.clay, 6);
+        assert_eq!(game.public.players[1].supply.reed, 2);
+    }
+
+    #[test]
+    fn e087_d130_same_owner_d130_unlocks_c013_stone_e087() {
+        let mut game = scenario();
+        game.public.round = 7;
+        let p = &mut game.public.players[1];
+        p.played_cards.push("D130".into());
+        p.house = House::Wood;
+        for _ in 0..2 {
+            let site = crate::engine::room_build_candidates(p)[0];
+            p.farm[site].tile = crate::model::Tile::Room;
+        }
+        assert_eq!(p.rooms(), 4);
+        p.first_renovation_stone = Some(crate::model::FirstRenovationStoneDiscount {
+            min_wooden_rooms: 5,
+            discount: 2,
+            direct_to_stone: true,
+        });
+        p.supply.wood = 5;
+        p.supply.clay = 0;
+        p.supply.stone = 3;
+        p.supply.reed = 3;
+        let pending = take_offer(&mut game);
+        let PendingKind::BuildRooms {
+            source_card,
+            default_sites,
+            ..
+        } = pending.kind
+        else {
+            panic!("expected D130 room offer before C013 stone E087");
+        };
+        assert_eq!(source_card, "D130");
+        assert_eq!(pending.context["e087_remaining"], serde_json::json!(["E087"]));
+        let Transition::Paused(next) = game
+            .resolve_pending_and_resume(PendingResolution::WorkPhaseRoomsManual {
+                sites: vec![default_sites[0]],
+                wood_sites: vec![],
+            })
+            .unwrap()
+        else {
+            panic!("building the 5th wood room must reopen queued E087 for C013 stone");
+        };
+        assert!(is_offer(&next));
+        assert_eq!(game.public.players[1].rooms(), 5);
+        let options = payment_options(&game, 1);
+        assert_eq!(options.len(), 2);
+        assert!(options.iter().all(|option| option["target_house"] == "stone"));
+    }
+
+    #[test]
+    fn e087_d121_c122_and_d081_offer_exact_zero_cost_discount() {
+        let mut game = scenario();
+        let p = &mut game.public.players[1];
+        p.played_cards.push("D121".into());
+        p.played_cards.push("C122".into());
+        p.supply.clay = 0;
+        p.supply.reed = 0;
+        let reed_only = payment_options(&game, 1);
+        assert_eq!(reed_only.len(), 1);
+        assert_eq!(reed_only[0]["choice"], "reed");
+        assert_eq!(reed_only[0]["target_house"], "clay");
+        assert_eq!(reed_only[0]["stock"], serde_json::json!([]));
+        assert_eq!(reed_only[0]["e123_pile"], serde_json::json!([]));
+
+        game.public.players[1].renovation_reed_discount = 1;
+        let free = payment_options(&game, 1);
+        assert_eq!(free.len(), 1);
+        assert_eq!(free[0]["choice"], "no_resource_cost");
+        assert_eq!(free[0]["target_house"], "clay");
+        assert_eq!(free[0]["stock"], serde_json::json!([]));
+        assert_eq!(free[0]["e123_pile"], serde_json::json!([]));
+        let player = &mut game.public.players[1];
+        crate::engine::settle_e087_renovation(
+            player,
+            E087RenovationChoice::NoResourceCost,
+            Some(House::Clay),
+            &mut game.public.card_stacks,
+        )
+        .unwrap();
+        assert_eq!(player.house, House::Clay);
+        assert_eq!(player.supply.clay, 0);
+        assert_eq!(player.supply.reed, 0);
+    }
+
+    #[test]
+    fn e087_renovation_forbidden_offers_nothing_and_decline_rejects_target() {
+        let mut forbidden = scenario();
+        forbidden.public.round = 7;
+        forbidden.public.players[1].renovation_forbidden = true;
+        assert!(forbidden.pause_at_night_school().unwrap().is_none());
+
+        let mut game = scenario();
+        let err = crate::engine::settle_e087_renovation(
+            &mut game.public.players[1],
+            E087RenovationChoice::Decline,
+            Some(House::Clay),
+            &mut game.public.card_stacks,
+        );
+        assert!(err.is_err());
     }
 }
