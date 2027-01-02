@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
 const {
-  BASE, drive, idleAction, leftNeighborHand, playMinor, playOccupation, start,
+  BASE, drive, idleAction, leftNeighborHand, playMinor, playOccupation, saveReload, start,
 } = require("./support/verify-b-batch.cjs");
 
 // Issue #3921: B145 薪木集め prints "when you renovate, 1 wood may replace
@@ -56,6 +56,13 @@ test("B145: the Web offers and settles the wood renovation payment without a ree
     data: {decision_id: decision.decision_id, renovation_confirmed: true},
   });
   assert.equal(rejected.ok(), false, "the printed charge cannot be confirmed without a reed");
+
+  // A real save restores the same payment wait.
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.decision?.type, "renovate_offer", "the offer survives a save");
+    assert.equal(loaded.decision.ordinary, false);
+    assert.equal(loaded.decision.decision_id, decision.decision_id);
+  });
 
   await ctx.reload();
   const resolved = await ctx.uiPost("/api/decision", () => ctx.page.evaluate(() => {
