@@ -229,8 +229,8 @@ test("B145: choose how to pay for each room or renovation", async t => {
         }, sites.join(","));
       }
       for (const [k, id] of sites.entries()) {
-        const tender = await chooseTender(page, "#roomTender" + id, mode[k]);
-        checkPrice(tender.options, "木5", 2, quote.ordinary);
+        const choice = await chooseTender(page, "#roomTender" + id, mode[k]);
+        checkPrice(choice.options, "木5", 2, quote.ordinary);
       }
       await preview(page, v);
       const next = await resolve(page);
@@ -249,8 +249,8 @@ test("B145: choose how to pay for each room or renovation", async t => {
         assert.deepEqual([quote.material, quote.amount, quote.reed, quote.wood], ["clay", 2, 1, 1]);
         await openWork(page, space);
         assert.equal(await inputValue(page, "#renovationTender"), "reed");
-        const tender = await chooseTender(page, "#renovationTender", mode);
-        checkPrice(tender.options, "粘土2", 1, true);
+        const choice = await chooseTender(page, "#renovationTender", mode);
+        checkPrice(choice.options, "粘土2", 1, true);
         await preview(page, v);
         let next = await resolve(page);
         if (next.harvest) {
@@ -324,8 +324,8 @@ test("B145: choose how to pay for each room or renovation", async t => {
       async function select() {
         if (artist) {
           await clickButton(page, "塗装美術家：部屋を建てる");
-          const tender = await chooseTender(page, "#artistTender", pick === "decline" ? null : "wood");
-          checkPrice(tender.options, "木5", 1, ordinary);
+          const choice = await chooseTender(page, "#artistTender", pick === "decline" ? null : "wood");
+          checkPrice(choice.options, "木5", 1, ordinary);
           if (pick !== "decline") {
             await clickInPage(page, '[data-site="1"]');
             if (pick === "mixed") {
@@ -335,9 +335,9 @@ test("B145: choose how to pay for each room or renovation", async t => {
           }
         } else {
           await clickInPage(page, "#dwellingPlanDecision");
-          const tender = await chooseTender(page, "#dwellingPlanChoice", pick);
-          checkPrice(tender.options, "粘土2", 1, ordinary);
-          if (!ordinary) assert.equal(tender.values.includes("renovate"), false);
+          const choice = await chooseTender(page, "#dwellingPlanChoice", pick);
+          checkPrice(choice.options, "粘土2", 1, ordinary);
+          if (!ordinary) assert.equal(choice.values.includes("renovate"), false);
         }
         return resolve(page, "/api/decision");
       }
