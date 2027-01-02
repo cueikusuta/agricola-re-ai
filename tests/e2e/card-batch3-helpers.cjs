@@ -14,6 +14,15 @@ const FEED_PRIORITIES = [
 // Definitions for cards that are implemented in the engine/registry but are
 // not part of the 4-player "implemented" preset on this branch.
 const CUSTOM_CARD_DEFINITIONS = {
+  C035: {
+    id: "C035", kind: "minor_improvement", cost: [["wood", 1]], points: 7,
+    effects: [
+      {Prerequisite: {rule: {maximum_occupations: 0}}},
+      {Prerequisite: {rule: "no_hand_discard"}},
+      {Passive: {rule: "prohibit_hand_discard"}},
+      {EndGameBonus: {rule: "minus_per_hand_card"}},
+    ],
+  },
   C064: {
     id: "C064", kind: "minor_improvement", cost: [["wood", 1], ["clay", 2]], points: 1,
     effects: [

@@ -10,27 +10,29 @@ const IDLE_SPACES = [
   "traveling_players", "hollow", "copse", "grove", "forest",
 ];
 
-async function findNormalSeed(send, id, maxSeed = 400) {
-  for (let seed = 1; seed <= maxSeed; seed++) {
-    const view = await send("/api/new", {players: 2, seed, budget: 1, preset: "implemented"});
-    if (view.hand.includes(id)) return {seed, view};
-  }
-  throw new Error(`no normal implemented seed found for ${id}`);
+async function startC035Game(t, send) {
+  const found = await h.findSeed(send, 2, ["C035"], view => view.hand.includes("C035"));
+  await h.startGame(send, 2, found.cardSet, found.seed);
+  return found;
 }
 
 function idleSpace(view) {
   return IDLE_SPACES.find(space => view.legal.includes(space));
 }
 
-test("C035: normal implemented game penalizes hand at end scoring and survives save/replay", {
+// C035 is held out of the shared deal pool pending the separate pool-admission
+// step, so this controlled deal uses the real registered definition shape with
+// all printed rules: no occupations, no prior hand discard, no hand discard
+// while in play, and -1 point per remaining hand card at end scoring.
+test("C035: penalizes hand at end scoring and survives save/reload/replay", {
   timeout: 300000,
 }, async t => {
   const {page, errors, send} = await h.openPage(t);
-  const found = await findNormalSeed(send, "C035");
+  const found = await startC035Game(t, send);
   await h.syncPage(page);
 
   const definition = found.view.card_definitions.find(card => card.id === "C035");
-  assert.ok(definition, "C035 is part of the normal implemented card definitions");
+  assert.ok(definition, "C035 definition is supplied to the controlled game");
   assert.equal(definition.kind, "minor_improvement");
   assert.deepEqual(definition.cost, [["wood", 1]]);
   assert.equal(definition.points, 7);
@@ -74,7 +76,7 @@ test("C035: normal implemented game penalizes hand at end scoring and survives s
   assert.equal(resaved.game.log.integrity_hash, original.game.log.integrity_hash);
   assert.deepEqual(resaved.game.public, original.game.public);
 
-  // Drive the normal game to its real end; no additional card is played.
+  // Drive the game to its real end; no additional card is played.
   let view = loaded;
   for (let guard = 0; guard < 500 && !view.public.finished; guard++) {
     if (view.harvest) {
@@ -112,11 +114,11 @@ test("C035: normal implemented game penalizes hand at end scoring and survives s
   assert.deepEqual(errors, []);
 });
 
-test("C035: normal implemented game rejects play after an occupation was played", {
+test("C035: rejects play after an occupation was played", {
   timeout: 150000,
 }, async t => {
   const {page, errors, send} = await h.openPage(t);
-  const found = await findNormalSeed(send, "C035");
+  const found = await startC035Game(t, send);
   const definitions = new Map(found.view.card_definitions.map(card => [card.id, card]));
   const occupationId = found.view.hand.find(id => definitions.get(id)?.kind === "occupation");
   assert.ok(occupationId, "the starting hand also contains an occupation");
