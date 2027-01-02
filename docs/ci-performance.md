@@ -1522,7 +1522,11 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - `Build local web server` に `RUSTC_BOOTSTRAP: '1'` と `RUSTFLAGS: '-Z threads=4'` を追加（ci.yml の ci-test ビルドと同じ並列フロントエンド設定）。
 - `rust-cache` の `prefix-key` を `v2-rust` → `v3-rust` に更新。RUSTFLAGS が変わると既存エントリは復元できても fingerprint 不一致で全依存を再コンパイルするため、キーを分けて1回だけ cold にする。
 - 見込み: ウォームビルド 54 秒のうちリンクと並列化で 10〜15 秒の短縮（−18〜25%）。12h 138 ビルド換算で 23〜35 分/12h（日 45〜70 分）だが、実測はマージ後の build-server ログで確認する。
-- after 実測（1 回目 = v3-rust の cold、PR #4883 の run [53286256131](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286256131)）: build-server 76 秒、`cargo build` は依存をすべて再コンパイルして 60 秒（旧キャッシュキーでの cold は 67〜82 秒）。ウォーム値は次回の PR push で確認する。
+- マージ後実測（2027-01-02T10:58Z のマージ後、`v3-rust` の main primary が無い状態 = 各 PR の初回は cold）:
+  - cold（30 クレート再コンパイル、job 期間 11:00〜11:40Z の 9 件）: `cargo build` 37.6〜64.0 秒、中央値 51.2 秒（旧キー cold は 62〜82 秒、中央値 67 秒）。
+  - warm（workspace のみ 1 クレート、同じ PR の 2 回目以降: [53290379278](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53290379278) / [53291926085](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53291926085)）: `cargo build` **22.6 秒 / 35.9 秒**（旧 warm は 135 件で中央値 54.4 秒・最速 36.1 秒）。ただし n=2 で runner 速度の差を含む。
+  - 参考: PR #4883 自身の run（[53286256131](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286256131)）の cold は 60 秒、同一ソースの再 push（[53286517254](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286517254)）は事前ビルド済みサーバーヒットで 10 秒。
+  - `v3-rust` の main primary は次の main E2E 実行（schedule / nightly-gates-fallback）で作られる。それまでは PR の初回が cold（旧 warm と同程度）になる。
 
 ### 2027-01-02: E2E workflow_run の選択・checkout が main 先端を見ていた不具合の修正
 
