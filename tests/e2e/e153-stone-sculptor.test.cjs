@@ -93,11 +93,11 @@ async function setupWithStoneAndE153(t, {stone = 2, food = 20} = {}) {
   let view = await playOccupation(ctx, SETUP);
   assert.ok(owner(view).played_cards.includes(SETUP));
 
-  // Play E153 through the real Web UI.
+  // Play E153 through the real Web UI (lessons space shows the occupation select).
   view = await driveUntil(api, view,
-    v => !v.decision && !v.harvest && v.legal.includes("meeting_place"),
+    v => !v.decision && !v.harvest && v.legal.includes("lessons"),
     chooseNoCrop, 400);
-  view = await playOccupation(ctx, CARD, "meeting_place");
+  view = await playOccupation(ctx, CARD, "lessons");
   assert.ok(owner(view).played_cards.includes(CARD), "E153 moved to played_cards");
   assert.equal(view.hand.includes(CARD), false, "E153 removed from hand");
 
