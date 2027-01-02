@@ -237,16 +237,22 @@ test("E150: stone rooms cost 2 stone less per room in the real build UI", {
   const rooms = player => player.farm.filter(cell => cell.tile === "Room").length;
 
   // Wood -> clay -> stone through the real redevelopment UI; the printed
-  // renovation costs (1 material + 1 reed) are untouched by E150.
+  // renovation costs are untouched by E150: 1 new-house material per room
+  // (the initial 2-room hut here) plus 1 reed for the whole renovation.
   view = await driveTo(api, view, RENOVATE_READY);
+  const hutRooms = rooms(owner(view));
+  assert.ok(hutRooms >= 2, `the hut has ${hutRooms} rooms before renovating`);
   const beforeClay = owner(view).supply;
   view = await renovateThroughUi(ctx, view, "clay");
-  assert.equal(owner(view).supply.clay, beforeClay.clay - 1);
+  assert.equal(owner(view).supply.clay, beforeClay.clay - hutRooms,
+    "the clay renovation charges 1 clay per room");
   assert.equal(owner(view).supply.reed, beforeClay.reed - 1);
   view = await driveTo(api, view, RENOVATE_READY);
+  assert.equal(rooms(owner(view)), hutRooms, "no rooms were built before the stone renovation");
   const beforeStone = owner(view).supply;
   view = await renovateThroughUi(ctx, view, "stone");
-  assert.equal(owner(view).supply.stone, beforeStone.stone - 1);
+  assert.equal(owner(view).supply.stone, beforeStone.stone - hutRooms,
+    "the stone renovation charges 1 stone per room");
   assert.equal(owner(view).supply.reed, beforeStone.reed - 1);
 
   // One stone room through the build UI: the tender quote is the discounted
