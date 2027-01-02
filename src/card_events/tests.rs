@@ -8997,7 +8997,7 @@ fn optional_tail_fishing_a159_then_a154_accept_and_decline() {
         let (source, owner, _after, cursor) = tail_pending(&game);
         assert_eq!(source.as_deref(), Some("A154"));
         assert_eq!(owner, 1, "the second offer keeps the owner as decider");
-        assert_eq!(cursor, 9, "cursor exhausted after the A154 scan");
+        assert_eq!(cursor, 8, "cursor sits past A154 (A158 slot next)");
 
         let step = game
             .resolve_pending_and_resume(tail_accept(accept_first))
@@ -9141,7 +9141,7 @@ fn optional_tail_traveling_c152_then_a154() {
     assert!(matches!(step, Transition::Paused(_)), "{step:?}");
     let (source, owner, _after, cursor) = tail_pending(&game);
     assert_eq!(source.as_deref(), Some("A154"), "A154 must survive C152");
-    assert_eq!((owner, cursor), (1, 9));
+    assert_eq!((owner, cursor), (1, 8));
     assert_eq!(
         game.public.players[1].supply.get(Good::Food),
         owner_before.food,
@@ -9338,7 +9338,7 @@ fn optional_tail_c152_newly_played_a154_does_not_retrofire_same_placement() {
     );
     let (source, owner, _after, cursor) = tail_pending(&game);
     assert_eq!(source.as_deref(), Some("A154"));
-    assert_eq!((owner, cursor), (1, 9));
+    assert_eq!((owner, cursor), (1, 8));
 
     let step = game
         .resolve_pending_and_resume(tail_accept(true))
