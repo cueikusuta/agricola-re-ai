@@ -3467,13 +3467,10 @@ impl PendingDecision {
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
                 if self.d161_cabbage_buyer_offer().is_some() =>
             {
-                if payload
-                    .as_object()
-                    .is_some_and(|fields| {
-                        let accept = fields.get("accept").and_then(serde_json::Value::as_bool);
-                        fields.len() == 1 && accept.is_some()
-                    })
-                {
+                if payload.as_object().is_some_and(|fields| {
+                    let accept = fields.get("accept").and_then(serde_json::Value::as_bool);
+                    fields.len() == 1 && accept.is_some()
+                }) {
                     Ok(())
                 } else {
                     Err("D161 answer must be {\"accept\": bool}".into())
