@@ -28,7 +28,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {openBrowser, client, finishHarvest} = require("./optional-choice-helpers.cjs");
-const {loadSaveText} = require("./support/verify-batch2.cjs");
+const {BASE, loadSaveText} = require("./support/verify-batch2.cjs");
 
 const CARD = "E157";
 const OWN_OCC = "E2E_OWN_OCC_E157";
@@ -86,7 +86,7 @@ function expectedFee(space, playersCount, ownOccCountBefore) {
 }
 
 async function fetchState(ctx) {
-  const response = await ctx.page.request.get(new URL("/api/state", ctx.page.url()).href);
+  const response = await ctx.page.request.get(new URL("/api/state", BASE).href);
   assert.equal(response.ok(), true, await response.text());
   return response.json();
 }
@@ -526,20 +526,50 @@ test("E157: not-first occ plays legally for -1 fee and +0 food, and rejects at 0
   z = firstZero.view;
 
   z = await driveQuiet(api, z, v =>
-    v.public.round >= 5 && v.legal.includes("lessons") &&
+    v.public.round >= 5 && !v.public.used.includes("lessons") &&
     v.public.players[0].supply.food === 0 && otherOccupationsCount(v, 0) >= 1,
   NO_FOOD_SPACES);
+  assert.equal(z.public.finished, false, "game still active when checking 0-food rejection");
+  assert.equal(z.public.used.includes("lessons"), false, "lessons is unoccupied");
   assert.equal(z.public.players[0].supply.food, 0, "R4 feeding leaves owner with 0 food");
   assert.ok(otherOccupationsCount(z, 0) >= 1);
   assert.equal(playedByKind(z, 0, "occupation").length, 1);
 
   const preRejectSave = await saveText(ctx);
-  await openAndSelectOcc(ctx, "lessons", CARD);
-  assert.equal(await clickPreview(ctx), false, "0-food not-first E157 preview must report illegal");
-  const rejected = await submitOccUi(ctx, "lessons", CARD);
-  assert.equal(rejected.ok, false, "0-food not-first E157 submit must be rejected");
+  const inLegal = z.legal.includes("lessons");
+  let rejectedStatus = null;
+  if (inLegal) {
+    await openAndSelectOcc(ctx, "lessons", CARD);
+    assert.equal(await clickPreview(ctx), false, "0-food not-first E157 preview must report illegal");
+    const rejected = await submitOccUi(ctx, "lessons", CARD);
+    assert.equal(rejected.ok, false, "0-food not-first E157 submit must be rejected");
+    rejectedStatus = rejected.status;
+  } else {
+    await ctx.reload();
+    assert.equal(
+      await ctx.page.locator('#actions button[data-space="lessons"]').count(),
+      0,
+      "UI must not offer unaffordable Lessons button at 0 food",
+    );
+    const previewRes = await ctx.page.request.post(new URL("/api/preview", BASE).href, {
+      data: {
+        kind: "work",
+        space: "lessons",
+        detail: {PlayOccupation: {card_id: CARD}},
+        ...(z.clock?.work_revision !== undefined ? {work_revision: z.clock.work_revision} : {}),
+      },
+    });
+    const previewText = await previewRes.text();
+    assert.equal(previewRes.ok(), true, `/api/preview: ${previewText}`);
+    assert.equal(JSON.parse(previewText).legal, false, "0-food not-first E157 preview must report illegal");
+    const playRes = await ctx.page.request.post(new URL("/api/play", BASE).href, {
+      data: {space: "lessons", detail: {PlayOccupation: {card_id: CARD}}},
+    });
+    assert.equal(playRes.ok(), false, "0-food not-first E157 /api/play must be rejected");
+    rejectedStatus = playRes.status();
+  }
   assert.equal(await saveText(ctx), preRejectSave, "rejected play leaves state completely unchanged");
-  t.diagnostic(`not-first-zero-food 2p seed=${dealtZero.seed} R${z.public.round} otherOccs=${otherOccupationsCount(z, 0)} rejectedStatus=${rejected.status}`);
+  t.diagnostic(`not-first-zero-food 2p seed=${dealtZero.seed} R${z.public.round} inLegal=${inLegal} otherOccs=${otherOccupationsCount(z, 0)} rejectedStatus=${rejectedStatus}`);
 
   assert.deepEqual(errors, []);
 });
