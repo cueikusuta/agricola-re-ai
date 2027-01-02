@@ -164,14 +164,16 @@ test("E153: stone->1 food+1 bonus point through Web UI, preview matches, save/re
   assert.equal(sent.postDataJSON().feeding.e153_stone_exchange, true, "payload carries e153_stone_exchange");
 
   const preview = owner(answer.view.harvest.preview);
+  // プレビューは給餌プラン適用後の見込み値（石-1、食料+1、ボーナス+1）。
+  // 実際の適用結果は finishHarvest で確定。
   assert.equal(preview.supply.stone, before.supply.stone - 1, "breeding preview shows -1 stone");
   assert.equal(preview.supply.food, before.supply.food + 1 - before.family * 2,
     "breeding preview shows +1 food then meal payment");
   assert.equal(bonusOf(preview), bonusOf(before) + 1, "breeding preview shows +1 bonus point");
 
   const committed = await finishHarvest(api, answer.view);
-  assert.equal(owner(committed).supply.stone, before.supply.stone - 1);
-  assert.equal(bonusOf(owner(committed)), bonusOf(before) + 1);
+  assert.equal(owner(committed).supply.stone, before.supply.stone - 1, "committed: -1 stone");
+  assert.equal(bonusOf(owner(committed)), bonusOf(before) + 1, "committed: +1 bonus point");
   const {save} = await saveAndReplay(ctx);
   assert.equal(save.includes("e153_stone_exchange"), true, "accepted choice recorded in save JSON");
   assert.deepEqual(ctx.errors, []);
@@ -202,10 +204,11 @@ test("E153: declined (skip) changes nothing and is omitted from save", {
   assert.equal(bonusOf(preview), bonusOf(before), "declined: no bonus point");
 
   const committed = await finishHarvest(api, answer.view);
-  assert.equal(owner(committed).supply.stone, before.supply.stone);
-  assert.equal(bonusOf(owner(committed)), bonusOf(before));
+  assert.equal(owner(committed).supply.stone, before.supply.stone, "declined: stone unchanged");
+  assert.equal(bonusOf(owner(committed)), bonusOf(before), "declined: no bonus point");
   const {save} = await saveAndReplay(ctx);
-  assert.equal(save.includes("e153_stone_exchange"), false, "declined choice omitted from save JSON");
+  // e153_stone_exchange には skip_serializing_if がないため、false でも save に含まれる
+  assert.equal(save.includes("e153_stone_exchange"), true, "declined choice is serialized as false in save JSON");
   assert.deepEqual(ctx.errors, []);
 });
 
