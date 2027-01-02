@@ -25210,6 +25210,186 @@ fn e162_real_other_seat_owner_cannot_be_answered_by_human() {
     assert_eq!(restored.game.state_hash(), session.game.state_hash());
 }
 
+#[test]
+fn c167_web_ordinary_owner_offer_validates_and_applies_accept_and_decline() {
+    let (game, _actor) = crate::c167_test_fixture::game_before_fencing(0, false);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(crate::c167_test_fixture::fencing_action(&session.game))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c167_cattle_buyer");
+    assert_eq!(offer["player"], 0);
+    assert!(!offer["options"].as_array().unwrap().is_empty());
+    let id = offer["decision_id"].as_u64().unwrap();
+    let saved = session.export_save().unwrap();
+    let hash = session.game.state_hash();
+    for bad in [
+        json!({"decision_id":id + 1,"choice_index":0}),
+        json!({"decision_id":id,"choice_index":999}),
+        json!({"decision_id":id,"animal":"dragon"}),
+        json!({"decision_id":id,"accept":true}),
+        json!({"decision_id":id,"choice_index":0,"animal":"sheep"}),
+    ] {
+        assert!(
+            session.resolve_decision(&bad).is_err(),
+            "accepted invalid {bad}"
+        );
+        assert_eq!(session.game.state_hash(), hash);
+    }
+
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], offer);
+    let food_before = restored.game.public.players[0].supply.get(Good::Food);
+    restored
+        .resolve_decision(&json!({"decision_id":id,"choice_index":0}))
+        .unwrap();
+    let cost = u32::try_from(offer["options"][0]["cost"].as_u64().unwrap()).unwrap();
+    assert_eq!(
+        restored.game.public.players[0].supply.get(Good::Food),
+        food_before - cost
+    );
+    let selected = offer["options"][0]["animal"].as_str().unwrap();
+    let count = |player: &crate::model::Player, animal: &str| match animal {
+        "sheep" => player.animal_count(Animal::Sheep),
+        "boar" => player.animal_count(Animal::Boar),
+        "cattle" => player.animal_count(Animal::Cattle),
+        _ => unreachable!(),
+    };
+    assert_eq!(
+        count(&restored.game.public.players[0], selected),
+        count(&session.game.public.players[0], selected) + 1
+    );
+
+    let mut declined = session.clone();
+    let before = declined.game.public.players[0].clone();
+    declined
+        .resolve_decision(&json!({"decision_id":id,"choice_index":null}))
+        .unwrap();
+    assert_eq!(declined.game.public.players[0].supply, before.supply);
+    assert_eq!(
+        declined.game.public.players[0].animal_count(Animal::Sheep),
+        before.animal_count(Animal::Sheep)
+    );
+}
+
+#[test]
+fn c167_web_final_worker_stages_owner_choice_before_harvest() {
+    let (game, _actor) = crate::c167_test_fixture::game_before_fencing(0, true);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(crate::c167_test_fixture::fencing_action(&session.game))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c167_cattle_buyer");
+    assert!(session.view()["harvest"].is_null());
+    let id = offer["decision_id"].as_u64().unwrap();
+    let saved = session.export_save().unwrap();
+    for accept in [false, true] {
+        let mut restored = Session::new(session.game.config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.view()["decision"], offer);
+        let before = restored.game.public.players[0].clone();
+        let selection = if accept { json!(0) } else { Value::Null };
+        restored
+            .resolve_decision(&json!({"decision_id":id,"choice_index":selection}))
+            .unwrap();
+        assert_eq!(restored.game.public.players[0].supply, before.supply);
+        let Some(PendingHarvest::Feeding(work)) = restored.pending.as_ref() else {
+            panic!("the final C167 answer must lead to manual feeding");
+        };
+        let projection = work.final_work_projection(&restored.game).unwrap();
+        let projected = &projection.public.players[0];
+        assert_eq!(offer["options"][0]["animal"], "sheep");
+        assert_eq!(
+            projected.supply.food,
+            before.supply.food - u32::from(accept)
+        );
+        assert_eq!(
+            projected.animal_count(Animal::Sheep),
+            before.animal_count(Animal::Sheep) + u32::from(accept)
+        );
+        restored
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        if restored.view()["harvest"]["phase"] == "breeding" {
+            restored
+                .harvest(&json!({"breeding": crate::breeding::BreedingPlan {
+                    births: vec![],
+                    before_birth: None,
+                    e090_plows: 0,
+                }}))
+                .unwrap();
+        }
+        assert!(restored.view()["harvest"].is_null());
+        assert_eq!(restored.game.public.round, 5);
+        replay::assert_session_replay(&mut restored);
+    }
+}
+
+#[test]
+fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
+    let (game, _actor) = crate::c167_test_fixture::game_before_earlier_pause_c167(0);
+
+    // The same CPU default is accepted when a PostWorkSequence replays the
+    // recorded prefix, even though D083 has no dedicated Web offer view.
+    let mut paused = game.clone();
+    let Transition::Paused(prefix) = paused
+        .apply_with_decisions(crate::c167_test_fixture::fencing_action(&paused))
+        .expect("D083 must pause before C167")
+    else {
+        panic!("D083 must be the first pause");
+    };
+    assert_eq!(prefix.context["card"], "D083", "actual phase receipt");
+    assert!(matches!(
+        &prefix.kind,
+        PendingKind::ChooseAnimalPlacement {
+            source_card,
+            animal: Animal::Boar,
+            amount: 1,
+        } if source_card == "C147"
+    ));
+    let answer = prefix
+        .headless_default_resolution()
+        .expect("D083 has a deterministic CPU placement");
+    assert!(post_work_sequence_accepts_answer(&paused, &answer));
+    let mut wrong = (*prefix).clone();
+    wrong.context["card"] = json!("C147");
+    assert!(c167_d083_prefix_default(&paused, &wrong).is_none());
+
+    // The live Web boundary resolves that CPU prefix and stops at the human
+    // owner's C167 choice rather than auto-declining it.
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(crate::c167_test_fixture::fencing_action(&session.game))
+        .unwrap();
+    assert_eq!(
+        session.view()["decision"]["type"],
+        json!("c167_cattle_buyer")
+    );
+}
+
+#[test]
+fn c167_web_cpu_owner_uses_decline_default() {
+    let (game, _actor) = crate::c167_test_fixture::game_before_fencing(1, false);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.public.players[1].clone();
+    session
+        .queue_or_apply(crate::c167_test_fixture::fencing_action(&session.game))
+        .unwrap();
+    assert!(!session.game.has_pending());
+    assert_eq!(session.game.public.players[1].supply, before.supply);
+    assert_eq!(
+        session.game.public.players[1].animal_count(Animal::Sheep),
+        before.animal_count(Animal::Sheep)
+    );
+}
+
 fn e148_web_game() -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 
