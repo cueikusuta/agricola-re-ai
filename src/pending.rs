@@ -136,7 +136,7 @@ pub(crate) fn optional_tail_eligibility_from_context(
 
 /// Index one past the last scan of the canonical after-worker optional-tail
 /// order (see `PostWorkResume::optional_tail_next`).
-pub const OPTIONAL_TAIL_DONE: u8 = 9;
+pub const OPTIONAL_TAIL_DONE: u8 = 10;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1585,6 +1585,7 @@ impl PendingDecision {
                         | ("A159", Some("a159_joiner_of_the_sea"))
                         | ("A150", Some("a150_stagehand"))
                         | ("A158", Some("a158_culinary_artist"))
+                        | ("C167", Some("c167_cattle_buyer"))
                 )
             }
             _ => false,
@@ -1702,6 +1703,23 @@ impl PendingDecision {
             return None;
         };
         if source_card == "A132" && payload["type"] == "a132_publican" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// C167 家畜買い取り人: the owner's optional animal purchase after another
+    /// player's Fencing action. Keeping this as a custom payload preserves the
+    /// existing pending-decision serde shape and save compatibility.
+    pub(crate) fn c167_cattle_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "C167" && payload["type"] == "c167_cattle_buyer" {
             return Some((source_card, payload));
         }
         None
@@ -2672,6 +2690,17 @@ impl PendingKind {
                 source_card,
                 payload,
             } if source_card == "A132" && payload["type"] == "a132_publican" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // C167 家畜買い取り人: the printed purchase is optional. Headless
+            // and CPU policy decline it rather than spending food without a
+            // player choice; interactive Web callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C167" && payload["type"] == "c167_cattle_buyer" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })

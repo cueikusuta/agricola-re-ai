@@ -150,15 +150,30 @@ impl Game {
             Some(serde_json::Value::Bool(true)) => true,
             Some(_) => return Err("invalid recorded Web Wares Salesman mode".into()),
         };
-        let stamp = match (headless_b060, headless_post_work, web_wares_salesman) {
-            (true, false, false) => PostWorkStamp::B060,
-            (false, true, false)
+        let web_c167 = match event
+            .payload
+            .get("Work")
+            .and_then(|work| work.get("web_c167"))
+        {
+            None => false,
+            Some(serde_json::Value::Bool(true)) => true,
+            Some(_) => return Err("invalid recorded Web C167 mode".into()),
+        };
+        let stamp = match (
+            headless_b060,
+            headless_post_work,
+            web_wares_salesman,
+            web_c167,
+        ) {
+            (true, false, false, false) => PostWorkStamp::B060,
+            (false, true, false, false)
                 if next.is_some_and(|event| event.kind == "pending_resolution") =>
             {
                 PostWorkStamp::Default
             }
-            (false, false, true) if paused => PostWorkStamp::WebWaresSalesman,
-            (false, false, false) => PostWorkStamp::None,
+            (false, false, true, false) if paused => PostWorkStamp::WebWaresSalesman,
+            (false, false, false, true) if paused => PostWorkStamp::WebC167,
+            (false, false, false, false) => PostWorkStamp::None,
             _ => return Err("invalid recorded automatic post-work continuation".into()),
         };
         if paused {
@@ -362,6 +377,8 @@ impl Game {
                     harvest_policy,
                     if stamp == PostWorkStamp::WebWaresSalesman {
                         WorkResolution::ReplayWebWaresSalesman
+                    } else if stamp == PostWorkStamp::WebC167 {
+                        WorkResolution::ReplayWebC167
                     } else {
                         WorkResolution::ReplayPaused {
                             offer_trigger_order: stamp == PostWorkStamp::None,
@@ -384,6 +401,17 @@ impl Game {
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {
                     return Err("recorded B060 decision does not match Fishing".into());
+                }
+                if stamp == PostWorkStamp::WebC167
+                    && !matches!(
+                        &transition,
+                        Transition::Paused(pending)
+                            if pending.player == 0
+                                && pending.c167_cattle_buyer_offer().is_some()
+                                && matches!(pending.continuation, crate::pending::Continuation::PostWork { .. })
+                    )
+                {
+                    return Err("recorded Web C167 decision did not recur".into());
                 }
                 if stamp == PostWorkStamp::Default {
                     let Transition::Paused(pending) = &transition else {

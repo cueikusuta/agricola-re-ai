@@ -149,6 +149,7 @@ pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
     opening_offer(pending).is_some()
         || live_web_round_space_entry(pending).is_some()
         || is_c125_night_placement(pending)
+        || (pending.player == 0 && pending.c167_cattle_buyer_offer().is_some())
         || matches!(
             &pending.kind,
             PendingKind::Custom { payload, .. }

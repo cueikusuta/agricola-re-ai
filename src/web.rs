@@ -1074,6 +1074,8 @@ impl HarvestWork {
                             || livestock_double_options(p).is_some()
                             || e130_discounted_pending(p, 0)
                             || p.a159_joiner_offer().is_some()
+                            || p.c167_cattle_buyer_offer().is_some()
+                            || c167_d083_prefix_default(&projected, p).is_some()
                             || p.a132_publican_offer().is_some()
                             || p.a156_buyer_offer().is_some()
                             || p.a154_paymaster_offer().is_some()
@@ -2213,6 +2215,11 @@ fn preview_resume_post_work_sequence(
     space: Space,
     choice: PendingResolution,
 ) -> Result<Transition, String> {
+    if game.pending().is_some_and(|p| {
+        space == Space::Fencing && c167_d083_prefix_default(game, p).as_ref() == Some(&choice)
+    }) {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
@@ -2324,6 +2331,12 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| nail_basket_fences(p, p.player))
     {
         return game.preview_resume_nail_basket(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| p.c167_cattle_buyer_offer().is_some())
+    {
+        return game.preview_resume_c167_cattle_buyer(choice, space);
     }
     if game
         .pending()
@@ -2687,6 +2700,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_a048_exchange_default(pending).as_ref() == Some(answer)
                 || cpu_nail_basket_default(pending).as_ref() == Some(answer)
                 || optional_tail_cpu_default(pending).as_ref() == Some(answer)
+                || c167_d083_prefix_default(game, pending).as_ref() == Some(answer)
                 || a159_cpu_default(pending).as_ref() == Some(answer)
                 || a132_cpu_default(pending).as_ref() == Some(answer)
                 || a154_cpu_default(pending).as_ref() == Some(answer)
@@ -5596,6 +5610,142 @@ fn livestock_double_answer(
     })
 }
 
+/// C167 家畜買い取り人: the human owner's affordable animal choices after a
+/// rival's Fencing action. Housing is deliberately not a second client-side
+/// rule: the engine applies the standard pasture/stable/pet/discard path when
+/// the answer is resolved.
+fn c167_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (_, offer) = pending.c167_cattle_buyer_offer()?;
+    let actor = offer["actor"].as_u64()?;
+    let space: Space = serde_json::from_value(offer["space"].clone()).ok()?;
+    if space != Space::Fencing {
+        return None;
+    }
+    let player = game.public.players.get(pending.player)?;
+    let options: Vec<Value> = [
+        (Animal::Sheep, "sheep"),
+        (Animal::Boar, "boar"),
+        (Animal::Cattle, "cattle"),
+    ]
+    .into_iter()
+    .filter(|(animal, _)| player.supply.get(Good::Food) >= crate::other_player_interrupt_t3_ops::c167_food_cost(*animal))
+    .map(|(animal, name)| {
+        json!({"animal":name,"cost":crate::other_player_interrupt_t3_ops::c167_food_cost(animal)})
+    })
+    .collect();
+    if options.is_empty() {
+        return None;
+    }
+    Some(
+        json!({"type":"c167_cattle_buyer","decision_id":id,"player":0,
+        "source_card":"C167","actor":actor,"space":space,"options":options}),
+    )
+}
+
+fn c167_answer(
+    game: &Game,
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = c167_offer(game, pending, id).ok_or("現在の家畜買い取り人の選択ではありません")?;
+    let options = offer["options"]
+        .as_array()
+        .ok_or("家畜の選択肢がありません")?;
+    let animal_from_index = |value: &Value| -> Result<Option<String>, String> {
+        if value.is_null() {
+            return Ok(None);
+        }
+        let index = value
+            .as_u64()
+            .and_then(|number| usize::try_from(number).ok())
+            .ok_or("提示された家畜を選んでください")?;
+        let animal = options
+            .get(index)
+            .and_then(|option| option["animal"].as_str())
+            .ok_or("提示された家畜を選んでください")?;
+        Ok(Some(animal.to_owned()))
+    };
+    let animal_from_name = |value: &Value| -> Result<Option<String>, String> {
+        if value.is_null() {
+            return Ok(None);
+        }
+        let animal = value.as_str().ok_or("提示された家畜を選んでください")?;
+        if !options
+            .iter()
+            .any(|option| option["animal"].as_str() == Some(animal))
+        {
+            return Err("現在買える家畜ではありません".into());
+        }
+        Ok(Some(animal.to_owned()))
+    };
+    let object = input.as_object().ok_or("家畜を買うか辞退してください")?;
+    if object.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "decision_id" | "accept" | "choice_index" | "animal"
+        )
+    }) || (object.contains_key("choice_index") && object.contains_key("animal"))
+    {
+        return Err("家畜の選択肢を一つだけ指定してください".into());
+    }
+    let accept = object
+        .get("accept")
+        .map(|value| {
+            value
+                .as_bool()
+                .ok_or_else(|| "accept must be a boolean".to_string())
+        })
+        .transpose()?;
+    let selection = if let Some(value) = object.get("choice_index") {
+        animal_from_index(value)?
+    } else if let Some(value) = object.get("animal") {
+        animal_from_name(value)?
+    } else {
+        None
+    };
+    let has_selection = object.contains_key("choice_index") || object.contains_key("animal");
+    if (accept == Some(true) && selection.is_none())
+        || (accept == Some(false) && selection.is_some())
+        || (accept.is_none() && !has_selection)
+    {
+        return Err("家畜を買うか辞退してください".into());
+    }
+    Ok(PendingResolution::Custom {
+        payload: match selection {
+            Some(animal) => json!({"accept":true,"animal":animal}),
+            None => json!({"accept":false}),
+        },
+    })
+}
+
+// Only the real D083 animal-placement prefix on another seat's Fencing
+// may precede the C167 owner choice through this extra staged route.
+fn c167_d083_prefix_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0
+        && game.public.players[0].played_cards.iter().any(|id| id == "C167")
+        && matches!(&pending.kind, PendingKind::ChooseAnimalPlacement { source_card, .. } if source_card == "D083")
+        && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+            if completion.action.space == Space::Fencing)
+    {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+fn c167_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.c167_cattle_buyer_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
 fn a159_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -5771,6 +5921,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         _ => {}
     }
     if let Some(offer) = a159_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = c167_offer(game, decision, id) {
         return Some(offer);
     }
     if let Some(offer) = a156_buyer_offer(decision, id) {
@@ -6253,6 +6406,7 @@ impl Session {
                     || p.a156_buyer_offer().is_some()
                     || p.a154_paymaster_offer().is_some()
                     || is_a158_web_offer(p)
+                    || p.c167_cattle_buyer_offer().is_some()
                     || matches!(&p.kind, PendingKind::ClaimPlacedResourcePair { .. })
             }) {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
@@ -6299,6 +6453,12 @@ impl Session {
             Some("a159_joiner_of_the_sea") => a159_answer(
                 input,
                 game.pending().ok_or("海の指物師の選択がありません。")?,
+                *id,
+            )?,
+            Some("c167_cattle_buyer") => c167_answer(
+                game,
+                input,
+                game.pending().ok_or("家畜買い取り人の選択がありません。")?,
                 *id,
             )?,
             Some("a156_buyer") => a156_answer(
@@ -9055,7 +9215,9 @@ impl Session {
                 }
                 return Ok(false);
             }
-            let Some(answer) = optional_tail_cpu_default(offer) else {
+            let Some(answer) = optional_tail_cpu_default(offer)
+                .or_else(|| c167_d083_prefix_default(&staged, offer))
+            else {
                 return Ok(false);
             };
             match preview_resume_post_work_sequence(&mut staged, action.space, answer.clone()) {
@@ -9068,6 +9230,20 @@ impl Session {
     }
 
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
+        // On non-final Fencing the actual owner's first C167 offer is logged
+        // as an ordinary interactive pause. For an earlier CPU-owned prefix,
+        // the common live optional-tail guard preserves the later human offer.
+        if self.game.public.active_player != 0
+            && action.space == Space::Fencing
+            && !self.game.will_harvest_after_work()
+            && self.game.public.players[0].played_cards.iter().any(|id| id == "C167")
+            && self.game.probe_action(&action)?.1.pending().is_some_and(|p| {
+                p.player == 0 && p.c167_cattle_buyer_offer().is_some()
+            })
+        {
+            self.game.apply_with_decisions(action)?;
+            return Ok(());
+        }
         // A159 is the affected human's choice while a rival takes a marine
         // accumulation space. Never resolve that owner's choice in CPU policy.
         if self.game.public.active_player != 0
@@ -10240,6 +10416,10 @@ impl Session {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
+                if let Some(answer) = c167_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if let Some(answer) = a159_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
@@ -10987,6 +11167,8 @@ impl Session {
                 PendingKind::Custom { .. } if animal_teacher_offer(&self.game, pending.id).is_some() => {
                     animal_teacher_offer(&self.game, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if c167_offer(&self.game, pending, pending.id).is_some() =>
+                    c167_offer(&self.game, pending, pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if c153_offer(pending, pending.id).is_some() =>
                     c153_offer(pending, pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a159_offer(pending,pending.id).is_some() =>
@@ -12703,6 +12885,90 @@ impl Session {
         })))
     }
 
+    /// C167 uses the same pre-work replay contract as Paper Knife, but the
+    /// affected owner can be seat 0 while the final worker belongs to a CPU
+    /// seat. The sidecar therefore does not require a human active player.
+    fn c167_sidecar(&self) -> Result<Option<Value>, String> {
+        let Some(PendingHarvest::PostWorkSequence {
+            game,
+            action,
+            answers,
+            offer_id,
+        }) = self.pending.as_ref()
+        else {
+            return Ok(None);
+        };
+        let Some(decision) = game
+            .pending()
+            .filter(|pending| c167_offer(game, pending, pending.id).is_some())
+        else {
+            return Ok(None);
+        };
+        Ok(Some(json!({
+            "action":action, "answers":answers, "decision":decision,
+            "offer_id":offer_id, "staged_integrity":game.integrity_hash(),
+        })))
+    }
+
+    fn restore_c167_sidecar(&mut self, value: &Value) -> Result<(), String> {
+        if self.game.pending().is_some() || !self.game.will_harvest_after_work() {
+            return Err("C167 save does not precede a final harvest worker".into());
+        }
+        let action: Action =
+            serde_json::from_value(value["action"].clone()).map_err(|error| error.to_string())?;
+        if action.space != Space::Fencing {
+            return Err("C167 save has the wrong triggering action".into());
+        }
+        let answers: Vec<PendingResolution> =
+            serde_json::from_value(value["answers"].clone()).map_err(|error| error.to_string())?;
+        if answers.len() > crate::model::DEFAULT_EVENT_BUDGET as usize {
+            return Err("invalid C167 answer count".into());
+        }
+        let mut staged = self.game.clone();
+        staged.apply_with_decisions(action.clone())?;
+        for answer in &answers {
+            // Replay only the recorded prefix. Each answer must belong to the
+            // same post-work action; the generic engine continuation performs
+            // resolution validation and stops before the final harvest. Do
+            // not resolve the live C167 offer while looking for it below.
+            let post_work_prefix = staged.pending().is_some_and(|pending| {
+                matches!(
+                    &pending.continuation,
+                    crate::pending::Continuation::PostWork { completion, .. }
+                        if completion.action.space == action.space
+                ) && (optional_tail_cpu_default(pending).as_ref() == Some(answer)
+                    || c167_d083_prefix_default(&staged, pending).as_ref() == Some(answer)
+                    // E148 can be the earlier human owner choice on Fencing.
+                    // Replay its real stable answer through the same validator.
+                    || (pending.player == 0
+                        && matches!(&pending.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+                        && post_work_sequence_offer(&staged, pending.id).is_some()))
+            });
+            if !post_work_prefix {
+                return Err("C167 save crosses an unrelated decision".into());
+            }
+            preview_resume_post_work_sequence(&mut staged, action.space, answer.clone())?;
+        }
+        let pending = staged
+            .pending()
+            .filter(|pending| {
+                pending.player == 0 && c167_offer(&staged, pending, pending.id).is_some()
+            })
+            .ok_or("C167 save has no live owner choice")?;
+        if serde_json::to_value(pending).map_err(|error| error.to_string())? != value["decision"]
+            || value["staged_integrity"].as_str() != Some(staged.integrity_hash().as_str())
+        {
+            return Err("C167 saved decision differs from replay".into());
+        }
+        self.pending = Some(PendingHarvest::PostWorkSequence {
+            game: Box::new(staged),
+            action,
+            answers,
+            offer_id: value["offer_id"].as_u64(),
+        });
+        Ok(())
+    }
+
     fn restore_paper_knife_sidecar(&mut self, value: &Value) -> Result<(), String> {
         if self.game.pending().is_some()
             || !self.game.will_harvest_after_work()
@@ -12754,8 +13020,10 @@ impl Session {
     /// silently drop a decision, so the export is refused instead.
     fn save_blocker(&self) -> Option<&'static str> {
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
-            if game.pending().is_some_and(|p| crate::paper_knife::web_offer(p).is_some()))
-        {
+        if game.pending().is_some_and(|p| {
+            crate::paper_knife::web_offer(p).is_some()
+                || c167_offer(game, p, p.id).is_some()
+        })) {
             return None;
         }
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
@@ -13154,6 +13422,9 @@ impl Session {
         if let Some(sidecar) = self.paper_knife_sidecar()? {
             save["paper_knife"] = sidecar;
         }
+        if let Some(sidecar) = self.c167_sidecar()? {
+            save["c167"] = sidecar;
+        }
         // An unlimited match has no time to preserve, so its save keeps the
         // shape it always had. A timed clock sits beside `session` and is saved
         // paused, with the live turn banked up to now: the file holds no running
@@ -13318,6 +13589,8 @@ impl Session {
         self.pending = None;
         if let Some(sidecar) = save.get("paper_knife") {
             self.restore_paper_knife_sidecar(sidecar)?;
+        } else if let Some(sidecar) = save.get("c167") {
+            self.restore_c167_sidecar(sidecar)?;
         } else {
             self.sync_night_school_harvest()?;
         }
@@ -17290,6 +17563,14 @@ impl Session {
         }
         if c153_offer(pending, pending.id).is_some() {
             let answer = c153_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.c167_cattle_buyer_offer().is_some() {
+            let answer = c167_answer(&self.game, input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;

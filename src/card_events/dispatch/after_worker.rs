@@ -146,6 +146,7 @@ const TAIL_A159: u8 = 5;
 const TAIL_A156: u8 = 6;
 const TAIL_A154: u8 = 7;
 const TAIL_A158: u8 = 8;
+const TAIL_C167: u8 = 9;
 
 /// Snapshot the `(seat, card_id)` pairs currently in every played area.
 fn capture_optional_tail_eligibility(
@@ -263,6 +264,67 @@ fn dispatch_c152_puppeteer_interrupt(
                 },
                 String::new(),
                 serde_json::json!({ "card": "C152", "actor": actor, "phase": "Interrupt" }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
+}
+
+/// C167 家畜買い取り人: after another player's Fencing action, open the
+/// owner's optional purchase when at least the cheapest animal is affordable.
+/// The canonical optional-tail cursor consumes this scan once per placement.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_c167_cattle_buyer_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    if space != Space::Fencing {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_cattle_buyer = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::C167CattleBuyer
+                )
+            });
+            if !is_cattle_buyer {
+                continue;
+            }
+            // The printed effect is optional. With no food for even one sheep
+            // there is no performable purchase and no decision to force.
+            if players[owner].supply.get(Good::Food) < 1 {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "c167_cattle_buyer",
+                        "actor": actor,
+                        "space": space,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({"card": card_id, "actor": actor, "phase": "Interrupt"}),
             );
             return Ok(Some(decision));
         }
@@ -1753,6 +1815,27 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         }
     }
 
+    if matches!(interrupt_result, Transition::Completed) && space == Space::Fencing {
+        if let Some(mut decision) = dispatch_c167_cattle_buyer_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_C167 + 1,
+                &tail_eligible,
+            );
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+
     Ok(interrupt_result)
 }
 
@@ -2119,6 +2202,15 @@ fn scan_optional_tail_at(
             card_use_limits,
         )?,
         TAIL_A158 => dispatch_a158_culinary_artist_offer(
+            card_set,
+            actor,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?,
+        TAIL_C167 => dispatch_c167_cattle_buyer_offer(
             card_set,
             actor,
             space,

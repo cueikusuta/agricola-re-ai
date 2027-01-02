@@ -868,6 +868,29 @@ impl Game {
         )
     }
 
+    /// Resolve the actual C167 owner answer on a disposable final-work
+    /// projection, before the Web presents manual feeding.
+    pub(crate) fn preview_resume_c167_cattle_buyer(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if space != Space::Fencing
+            || !self.pending().is_some_and(|pending| {
+                pending.c167_cattle_buyer_offer().is_some()
+                    && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                        if completion.action.space == space)
+            })
+            || !matches!(&resolution, PendingResolution::Custom { .. })
+        {
+            return Err("expected the recorded C167 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the actual A159 owner answer on a disposable final-work projection.
     pub(crate) fn preview_resume_a159_joiner(
         &mut self,
@@ -3554,6 +3577,86 @@ impl Game {
         Ok(())
     }
 
+    /// C167 家畜買い取り人: resolve the owner's optional purchase after
+    /// another player's Fencing action. The answer is `{ "accept": false }`
+    /// to decline, or `{ "accept": true, "animal": "sheep" | "boar" |
+    /// "cattle" }` to buy one animal. The engine, rather than the client,
+    /// recomputes the standard accommodation and acquisition bonuses.
+    fn apply_c167_cattle_buyer_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let object = answer
+            .as_object()
+            .ok_or("C167 answer must be a JSON object")?;
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "accept" | "animal"))
+        {
+            return Err("C167 answer contains an unknown field".into());
+        }
+        let accept = object
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("C167 answer must be {\"accept\": bool}")?;
+        if (!accept && object.len() != 1) || (accept && object.len() != 2) {
+            return Err("C167 answer must contain exactly one animal choice or decline".into());
+        }
+        if !accept {
+            return Ok(());
+        }
+        let Some((source_card, offer)) = pending.c167_cattle_buyer_offer() else {
+            return Err("C167 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("C167 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            offer
+                .get("space")
+                .cloned()
+                .ok_or("C167 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "C167 offer names an unknown trigger space".to_string())?;
+        if space != Space::Fencing {
+            return Err("C167 triggers only on Fencing".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("C167 triggers only when another player uses Fencing".into());
+        }
+        let owner = self
+            .public
+            .players
+            .get(owner_seat)
+            .ok_or_else(|| format!("C167 owner {owner_seat} is not a valid player"))?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return Err("C167 owner no longer holds the card".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("C167 acting player {actor} is not a valid player"));
+        }
+        let animal = match answer.get("animal").and_then(serde_json::Value::as_str) {
+            Some("sheep") => Animal::Sheep,
+            Some("boar") => Animal::Boar,
+            Some("cattle") => Animal::Cattle,
+            _ => return Err("C167 answer must name sheep, boar, or cattle".into()),
+        };
+        let card_set = self.card_set.clone();
+        crate::other_player_interrupt_t3_ops::c167_buy_animal_with_card_set(
+            &mut self.public.players[owner_seat],
+            actor,
+            owner_seat,
+            space,
+            animal,
+            &card_set,
+        )?;
+        Ok(())
+    }
+
     /// A159 海の指物師 (Joiner of the Sea): resolve the owner's accept/decline
     /// answer for another player's Fishing / Reed Bank use. Accepting hands the
     /// acting player 1 of the owner's wood and takes 2 (Fishing) or 3 (Reed
@@ -4598,6 +4701,13 @@ impl Game {
                 if pending.c153_pattern_maker_offer().is_some() =>
             {
                 self.apply_c153_pattern_maker_offer(pending, payload)
+            }
+            // C167 家畜買い取り人: the owner chooses whether to buy one animal
+            // after another player's Fencing action.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.c167_cattle_buyer_offer().is_some() =>
+            {
+                self.apply_c167_cattle_buyer_offer(pending, payload)
             }
             // A159 海の指物師: the owner's accept/decline answer to another
             // player's Fishing / Reed Bank use. `{"accept": false}` is the
