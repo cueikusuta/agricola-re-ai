@@ -265,8 +265,14 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
     assert!(restored.view()["decision"].is_null());
     assert_eq!(restored.game.public, session.game.public);
     assert_eq!(restored.game.state_hash(), session.game.state_hash());
-    assert_eq!(restored.game.public.players[0].supply.stone, stone_before - 1);
-    assert_eq!(restored.game.public.players[0].supply.wood, wood_before + forest_pile + 3);
+    assert_eq!(
+        restored.game.public.players[0].supply.stone,
+        stone_before - 1
+    );
+    assert_eq!(
+        restored.game.public.players[0].supply.wood,
+        wood_before + forest_pile + 3
+    );
     assert_eq!(acc(&restored.game, Space::Forest), 0);
     assert_eq!(extra_stone(&restored.game, Space::Forest), 0);
     assert_session_replay(&mut restored);
@@ -280,7 +286,10 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
         .expect("declining E075 must resolve");
     assert!(declined.view()["decision"].is_null());
     assert_eq!(declined.game.public.players[0].supply.stone, stone_before);
-    assert_eq!(declined.game.public.players[0].supply.wood, wood_before + forest_pile);
+    assert_eq!(
+        declined.game.public.players[0].supply.wood,
+        wood_before + forest_pile
+    );
     assert_eq!(acc(&declined.game, Space::Forest), 0);
     assert_eq!(extra_stone(&declined.game, Space::Forest), 0);
     assert_session_replay(&mut declined);
@@ -294,7 +303,10 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
     play_human_space(&mut no_stone, Space::Forest);
     assert!(no_stone.view()["decision"].is_null());
     assert_eq!(no_stone.game.public.players[0].supply.stone, 0);
-    assert_eq!(no_stone.game.public.players[0].supply.wood, no_stone_wood + no_stone_pile);
+    assert_eq!(
+        no_stone.game.public.players[0].supply.wood,
+        no_stone_wood + no_stone_pile
+    );
     assert_session_replay(&mut no_stone);
 }
 
@@ -352,7 +364,10 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
         .resolve_decision(&json!({ "decision_id": id_forest, "confirmed": true }))
         .unwrap();
     assert_eq!(session.game.public.players[0].supply.stone, stone_0 - 1);
-    assert_eq!(session.game.public.players[0].supply.wood, wood_0 + forest_pile + 3);
+    assert_eq!(
+        session.game.public.players[0].supply.wood,
+        wood_0 + forest_pile + 3
+    );
     assert_eq!(acc(&session.game, Space::Forest), 0);
     assert_eq!(extra_stone(&session.game, Space::Forest), 0);
 
@@ -366,7 +381,10 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
     assert_eq!(session.game.public.players[0].supply.stone, owner_stone_mid);
     assert_eq!(session.game.public.players[0].supply.wood, owner_wood_mid);
     assert_eq!(session.game.public.players[1].supply.stone, 1);
-    assert_eq!(session.game.public.players[1].supply.wood, other_wood_before + grove_pile_r3);
+    assert_eq!(
+        session.game.public.players[1].supply.wood,
+        other_wood_before + grove_pile_r3
+    );
     apply_action(&mut session.game, 2, Space::DayLaborer, Detail::None);
 
     // Round 3, worker 2 (same round): owner uses Copse -> offers again and accepts.
@@ -378,8 +396,14 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
     session
         .resolve_decision(&json!({ "decision_id": id_copse, "confirmed": true }))
         .unwrap();
-    assert_eq!(session.game.public.players[0].supply.stone, stone_before_copse - 1);
-    assert_eq!(session.game.public.players[0].supply.wood, wood_before_copse + copse_pile + 3);
+    assert_eq!(
+        session.game.public.players[0].supply.stone,
+        stone_before_copse - 1
+    );
+    assert_eq!(
+        session.game.public.players[0].supply.wood,
+        wood_before_copse + copse_pile + 3
+    );
     assert_eq!(acc(&session.game, Space::Copse), 0);
     assert_eq!(extra_stone(&session.game, Space::Copse), 0);
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
@@ -397,8 +421,14 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
     session
         .resolve_decision(&json!({ "decision_id": id_grove, "confirmed": false }))
         .unwrap();
-    assert_eq!(session.game.public.players[0].supply.stone, stone_before_grove);
-    assert_eq!(session.game.public.players[0].supply.wood, wood_before_grove + grove_pile_r4);
+    assert_eq!(
+        session.game.public.players[0].supply.stone,
+        stone_before_grove
+    );
+    assert_eq!(
+        session.game.public.players[0].supply.wood,
+        wood_before_grove + grove_pile_r4
+    );
     assert_eq!(acc(&session.game, Space::Grove), 0);
     assert_eq!(extra_stone(&session.game, Space::Grove), 0);
     assert_session_replay(&mut session);
@@ -541,7 +571,10 @@ fn e075_web_cpu_owner_offer_is_hidden_and_declines_by_default() {
         .expect("headless decline must resume");
     assert_eq!(transition, Transition::Completed);
     assert_eq!(game.public.players[1].supply.stone, stone_before);
-    assert_eq!(game.public.players[1].supply.wood, wood_before + forest_pile);
+    assert_eq!(
+        game.public.players[1].supply.wood,
+        wood_before + forest_pile
+    );
     assert_eq!(acc(&game, Space::Forest), 0);
     assert_eq!(extra_stone(&game, Space::Forest), 0);
 
