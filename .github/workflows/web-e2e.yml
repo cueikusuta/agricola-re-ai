@@ -109,6 +109,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'workflow_run' && steps.arena_pr.outputs.base || github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARENA_DRAFT: ${{ steps.arena_pr.outputs.draft }}
         run: |
           set -euo pipefail
@@ -134,7 +135,14 @@ jobs:
             node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
               || node scripts/select-e2e-tests.cjs --full "selector failed"
           elif [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
+            # The checkout is GitHub's synthetic merge commit for the PR, so
+            # its first parent is the base tip that merge started from. The
+            # event's base.sha stays where the base branch was when the event
+            # fired, and diffing against it pulls base-branch commits merged
+            # since then into the selection. The selector prefers the merge's
+            # first parent when the second parent is the PR head.
             node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
+              --pr-head-sha "$PR_HEAD_SHA" \
               || node scripts/select-e2e-tests.cjs --full "selector failed"
           else
             node scripts/select-e2e-tests.cjs --full "${EVENT_NAME} runs the complete suite"

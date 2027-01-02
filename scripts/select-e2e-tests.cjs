@@ -45,6 +45,7 @@ function parseArgs(argv) {
     full: null,
     changedFile: null,
     ledgerCards: null,
+    prHeadSha: null,
     output: process.env.GITHUB_OUTPUT || null,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -55,6 +56,7 @@ function parseArgs(argv) {
     else if (flag === "--full") args.full = value, i++;
     else if (flag === "--changed-file") args.changedFile = value, i++;
     else if (flag === "--ledger-cards") args.ledgerCards = value, i++;
+    else if (flag === "--pr-head-sha") args.prHeadSha = value, i++;
     else if (flag === "--root") args.rootDir = path.resolve(value), i++;
     else if (flag === "--github-output") args.output = value, i++;
     else throw new Error(`unknown argument: ${flag}`);
@@ -126,14 +128,52 @@ function buildDependents(rootDir, allFiles) {
 
 // The CI selector checks out a shallow single commit, so the merge base of
 // base and head may be unavailable. Three-dot needs it; two-dot compares the
-// two trees directly and is exact for the pull request merge commit the
-// workflow selects against.
+// two trees directly, which is exact once base is the merge base.
 function diffWithFallback(rootDir, args, base, head, paths) {
   try {
     return git(rootDir, ["diff", ...args, `${base}...${head}`, ...paths]);
   } catch (error) {
     return git(rootDir, ["diff", ...args, `${base}..${head}`, ...paths]);
   }
+}
+
+function commitExists(rootDir, sha) {
+  try {
+    git(rootDir, ["cat-file", "-e", `${sha}^{commit}`]);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+// Pull request events check out GitHub's synthetic merge commit for the PR:
+// its second parent is the pull request head and its first parent is the base
+// branch tip the merge started from. The event's base.sha stays where the base
+// branch was when the event fired, so diffing against it absorbs every base
+// commit merged since then. Diffing against the merge's first parent keeps the
+// selection to the pull request's own changes; the shallow checkout does not
+// include that parent, so it is fetched on demand.
+function resolveDiffBase(rootDir, base, head, prHeadSha) {
+  if (!prHeadSha) return base;
+  let parents;
+  try {
+    parents = git(rootDir, ["cat-file", "-p", head]).split(/\r?\n/)
+      .filter(line => line.startsWith("parent "))
+      .map(line => line.slice("parent ".length).trim());
+  } catch (error) {
+    return base;
+  }
+  if (parents.length < 2 || parents[1].toLowerCase() !== prHeadSha.toLowerCase()) return base;
+  const mergeParent = parents[0];
+  if (mergeParent.toLowerCase() === base.toLowerCase()) return base;
+  if (!commitExists(rootDir, mergeParent)) {
+    try {
+      git(rootDir, ["fetch", "--no-tags", "--depth=1", "origin", mergeParent]);
+    } catch (error) {
+      return base;
+    }
+  }
+  return commitExists(rootDir, mergeParent) ? mergeParent : base;
 }
 
 function changedPaths(rootDir, base, head) {
@@ -177,14 +217,15 @@ function isRustTestOnly(file) {
   return base.endsWith("_tests.rs") || base === "tests.rs" || parts.slice(0, -1).includes("tests");
 }
 
-function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
+function decide({rootDir, base, head, full, changedFile, ledgerCards, prHeadSha}) {
   const tests = listTests(rootDir);
   if (full !== null) {
     return {mode: "full", files: [], reasons: [`full suite requested: ${full}`]};
   }
+  const diffBase = base && head ? resolveDiffBase(rootDir, base, head, prHeadSha) : base;
   const changed = changedFile
     ? fs.readFileSync(changedFile, "utf8").split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(toPosix)
-    : changedPaths(rootDir, base, head);
+    : changedPaths(rootDir, diffBase, head);
   const allFiles = listE2eFiles(rootDir);
   const dependents = buildDependents(rootDir, allFiles);
   const testSet = new Set(tests);
@@ -210,7 +251,7 @@ function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
       if (ledgerCards !== null) {
         ids = ledgerCards.split(",").map(id => id.trim().toUpperCase()).filter(Boolean);
       } else if (base && head) {
-        ids = [...ledgerCardIds(rootDir, base, head)];
+        ids = [...ledgerCardIds(rootDir, diffBase, head)];
         if (!ids.length) {
           fullReason = `ledger changed but no card rows were read from the diff: ${LEDGER_PATH}`;
           break;
@@ -285,6 +326,7 @@ function main() {
     full: null,
     changedFile: null,
     ledgerCards: null,
+    prHeadSha: null,
     output: process.env.GITHUB_OUTPUT || null,
   };
   let decision;
