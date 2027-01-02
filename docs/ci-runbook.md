@@ -23,7 +23,7 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 | `cargo test (integration 1/2)` / `cargo test (integration 2/2)` | Rust CI | 該当シャードの統合テスト失敗 | ログの失敗テスト名（`--test` / `--bin`）と期待値の差分を修正。`split3` が 2 シャード（`1/2`・`2/2`）で `build shared ci-test library` が作った `lib (ci-test)` を復元して実行する。`split` は 1 シャード（`1/1`）。main push と `single` では実行しない。シャード番号は再実行でずれることがあるので名前で追う |
 | `build shared ci-test library` | Rust CI | `split3` のみ実行。`lib (ci-test)` のビルドが失敗すると integration シャードは skipped になる | ログの `cargo build --lib --profile ci-test` のエラーを確認して修正し push。単発失敗なら再実行 |
 | `warm ci-test deps cache` | Rust CI | main push または `workflow_dispatch` のみ。必須チェックではない（`CI required` の対象外） | 失敗しても PR の合否には影響しない。キャッシュの種作りなのでログを確認し、必要なら再実行 |
-| `Delete the shared unit test archive cache` | Rust CI | `split3` の受け渡しキャッシュ削除。必須チェックではない | 削除に失敗しても合否には影響しない（fork PR の読み取り専用トークンでは削除できないのが正常）。ログに `deleted cache entry` または `no cache entry deleted` が出ているか確認 |
+| `CI required` の `Delete the per-run build handoff cache entries` ステップ | Rust CI | `split3` の受け渡しキャッシュ削除（2027-01-02 に別ジョブから gate 内ステップへ統合） | 削除に失敗しても合否には影響しない（fork PR の読み取り専用トークンでは削除できないのが正常）。gate のログに `deleted cache entry` または `no cache entry deleted` が出ているか確認 |
 | `cargo test`（`single` トポロジ時のみ） | Rust CI | `CI_ALLOW_SPLIT_BUILD=false` で `single` が選ばれ、全テストを 1 job で実行して失敗 | 上記 unit / integration と同じ原因。`split` に戻せば job 名は変わる |
 | `M1/M2/M7 seeded performance` | Rust CI | ベンチマークの失敗・数値逸脱 | 固定 seed の再現テストなので、ログのどの seed / 指標が外れたかを確認し、テストかベンチの期待値を修正。docs / tests-only 変更では skipped が正常 |
 | `Python unittest discovery` | Script test suites | ログの `FAIL:` / `ERROR:` のモジュール名、または収集エラー | 該当モジュールを `python -m unittest tests.test_<name> -v` で再現して修正。収集エラーは「scripts 配下に test_*.py」「tests のサブディレクトリ」「テスト 0 件」「全体 40 件未満」のいずれか |

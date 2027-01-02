@@ -105,8 +105,10 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("touch -d '2020-01-01T00:00:00Z'", shards)
         self.assertIn("target/ci-test/deps/libagricola_re_ai-*", shards)
         self.assertIn("target/ci-test/.fingerprint/agricola-re-ai-*", shards)
-        cleanup = self.job_block("cleanup-unit-archive")
-        self.assertIn("LIB_CACHE_KEY: rust-ci-integration-lib-v2", cleanup)
+        gate = self.job_block("gate")
+        self.assertIn("LIB_CACHE_KEY: rust-ci-integration-lib-v2", gate)
+        self.assertIn("CACHE_KEY: rust-ci-unit-archive-v1", gate)
+        self.assertNotIn("\n  cleanup-unit-archive:\n", self.workflow)
 
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
@@ -433,8 +435,9 @@ class LightweightMainCiContractTests(unittest.TestCase):
         archive = self.job_block("build-unit-archive")
         self.assertNotIn("!(github.event_name == 'push' && github.ref == 'refs/heads/main')", archive)
         self.assertIn("needs.changes.outputs.main_verify_due == 'true'", archive)
-        cleanup = self.job_block("cleanup-unit-archive")
-        self.assertNotIn("!(github.event_name == 'push' && github.ref == 'refs/heads/main')", cleanup)
+        gate = self.job_block("gate")
+        self.assertIn("Delete the per-run build handoff cache entries", gate)
+        self.assertNotIn("!(github.event_name == 'push' && github.ref == 'refs/heads/main')", gate)
 
     def test_gate_accepts_main_push_archived_unit_shards(self):
         result = self.run_gate(

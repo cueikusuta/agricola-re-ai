@@ -585,7 +585,7 @@ jobs:
   # 2027-01-01 03:06-04:48Z). Compile it once here and hand the artifacts over
   # through the Actions cache (~57 MB compressed, restore 1-3 s); each shard
   # then builds only its own bundle and runs its tests. The per-run key is
-  # deleted by cleanup-unit-archive once the shards finish.
+  # deleted by the `gate` job once the shards finish.
   build-integration-lib:
     name: build shared ci-test library
     needs: [changes, lint]
@@ -642,7 +642,7 @@ jobs:
   # split3 build-once path for the unit test binary: compiled once and the
   # nextest archive (23 MB) is handed to both shards through the Actions cache
   # (PR workflows must not upload artifacts; restore takes ~1-2 s). The
-  # per-run key is deleted by cleanup-unit-archive once the shards finish so
+  # per-run key is deleted by the `gate` job once the shards finish so
   # handoff entries do not pile up against the repository cache quota.
   build-unit-archive:
     name: build shared unit test archive
@@ -834,34 +834,6 @@ jobs:
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
           node --check /tmp/agricola-web.js
 
-  cleanup-unit-archive:
-    name: Delete the shared unit test archive cache
-    needs: [changes, build-unit-archive, test-shards, build-integration-lib]
-    if: ${{ always() && needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split3' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Delete the per-run unit archive cache entry
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_KEY: rust-ci-unit-archive-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
-          LIB_CACHE_KEY: rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The entries only exist for this run's build -> shard handoff. Deleting
-          # them is best effort: fork PRs get a read-only token, and a failed
-          # build never saved an entry in the first place.
-          for key in "$CACHE_KEY" "$LIB_CACHE_KEY"; do
-            if gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches?key=$key" > /dev/null 2>&1; then
-              echo "deleted cache entry $key"
-            else
-              echo "no cache entry deleted for $key (absent or read-only token)"
-            fi
-          done
-
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: [changes, lint]
@@ -944,6 +916,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     env:
       CHANGES: ${{ needs.changes.result }}
       MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -1063,3 +1036,27 @@ jobs:
           else
             echo "main batch record: create failed (already recorded or API error); continuing"
           fi
+      # The build -> shard handoff caches only exist for this run's split3
+      # handoff. Deleting them here instead of in a separate job removes one
+      # job per split3 run (measured 56 of 150 Rust CI runs, 4.6 s each) while
+      # the gate already waits for test-shards. Best effort: fork PRs get a
+      # read-only token and a failed build never saved an entry.
+      - name: Delete the per-run build handoff cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: rust-ci-unit-archive-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
+          LIB_CACHE_KEY: rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${RUST:-}" != true || "${BUILD_MODE:-}" != split3 ]]; then
+            echo "handoff cache cleanup: skipped (rust=${RUST:-} build_mode=${BUILD_MODE:-})"
+            exit 0
+          fi
+          for key in "$CACHE_KEY" "$LIB_CACHE_KEY"; do
+            if gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches?key=$key" > /dev/null 2>&1; then
+              echo "deleted cache entry $key"
+            else
+              echo "no cache entry deleted for $key (absent or read-only token)"
+            fi
+          done
