@@ -1340,10 +1340,32 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 計測窓 2027-01-01T21:34Z〜2027-01-02T05:34Z（8 時間、`ci.yml` 252 run のうち split3 57 run、run ごとに Actions jobs API を取得してジョブの開始・終了時刻から算出）。
 
 1. **split3 の suite 間空走**: unit シャードと integration シャードが別々の matrix ジョブだったため、`fail-fast` は同じ suite の兄弟シャードしかキャンセルせず、unit シャードが失敗した後も integration シャードが完走していた。split3 の 12 件（のべ 14 シャード）で **14.6 runner 分 / 8h（約 44 分/日）**。内訳はすべて unit 失敗 → integration 継続で、1 シャードあたり平均 1.2 分。最大例は run [53243301161](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53243301161)（unit シャード失敗後、integration 1/2 が 1.78 分・2/2 が 1.67 分継続）。
-   - 変更: `split3` の 4 シャードを 1 ジョブ `test-shards` の matrix（`include: ${{ fromJson(needs.changes.outputs.suite_matrix) }}`、`fail-fast: true`）にまとめた。`suite_matrix` は `plan-build`（`split3` のとき unit 1/2・2/2 + integration 1/2・2/2、それ以外は `[]`）と main push の `main_unit_plan`（unit 2 件のみ）が `changes` の出力に書く。チェック名は従来どおり `cargo test (unit 1/2)` / `cargo test (integration 1/2)`。各エントリは自分の suite の受け渡し（unit は `ci-archive/unit.tar.zst`、integration は共有 `ci-test` ライブラリ）だけを復元する。`test-integration` は `split` 専用（`needs: [changes, lint]`）に縮小した。
+   - 変更: `split3` の 4 シャードを 1 ジョブ `test-shards` の matrix（`include: ${{ fromJson(needs.changes.outputs.suite_matrix) }}`、`fail-fast: true`）にまとめた。`suite_matrix` は `plan-build`（`split3` のとき unit 1/2・2/2 + integration 1/2・2/2、それ以外は `[]`）と main push の `main_unit_plan`（unit 2 件のみ）が `changes` の出力に書く。チェック名は従来どおり `cargo test (unit 1/2)` / `cargo test (integration 1/2)`。各エントリは自分の suite の受け渡し（unit は `ci-archive/unit.tar.zst`、integration は共有 `ci-test` ライブラリ）だけを復元する。`test-unit-archive` と `test-integration` は削除した（`split` は `test-suite`、`split3` は `test-shards`、`single` は `test`、main push の unit は `test-shards` または `test-unit`）。
    - 制約: ジョブレベルの `if` では `matrix` コンテキストを参照できないため、共有ビルド（`build-unit-archive`／`build-integration-lib`）のどちらかが失敗した場合は全シャードを skip する（main push では `build-integration-lib` が skipped なので unit のみ）。以前は unit のビルドが失敗しても integration シャードは走っていたので、その場合の情報は減る（run は赤のまま）。
    - after 見込み: 兄弟は失敗から数秒〜十数秒でキャンセルされるため空走はほぼ 0（14.6 分 → キャンセル伝播 12 件 × 10 秒 ≒ 2 分 / 8h）。緑 run の critical path 増は、unit シャードが共有 `ci-test` ライブラリのビルド完了を待つ分だけで、緑の split3 33 run に対する試算で中央値 0 秒・最大 46 秒（integration が critical path の run が大多数）。
 
 2. **テスト失敗後も継続する benchmark**: `benchmark` は `needs: [changes, lint]` でテストと並列に走っていたため、テストが失敗した run でも完走していた。15 件 / **11.7 runner 分 / 8h（約 35 分/日）**。benchmark 自体の長さは中央値 2.95 分（最大 3.63 分）。
-   - 変更: `benchmark` の `needs` にテスト系ジョブ（`test` / `test-unit` / `test-integration` / `test-shards`）を追加し、すべてが `success` か `skipped` のときだけ実行する。テストが失敗した run では benchmark が起動しない。
+   - 変更: `benchmark` の `needs` にテスト系ジョブ（`test` / `test-unit` / `test-suite` / `test-shards`）を追加し、すべてが `success` か `skipped` のときだけ実行する。テストが失敗した run では benchmark が起動しない。
    - after 見込み: 空走は 0（11.7 分 → 約 0 分 / 8h）。代わりに benchmark を要求する run（`perf` ラベル PR、4 時間バケットの main push 検証、手動 dispatch）は benchmark の開始がテスト完了後になり、critical path が約 3 分延びる。PR の必須チェック（`CI required`）を待たせるのは `perf` ラベル PR だけで、main push と dispatch は待ち時間に影響しない。
+   - 実動作の確認: 使い捨てブランチで `split3` を強制した dispatch 2 件。
+     - 正常系 run [53255373851](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53255373851): `build shared unit test archive` 05:40:14→05:41:29、`build shared ci-test library` 05:40:14→05:42:24、`cargo test (unit 1/2)` 05:42:27→05:43:47、`(unit 2/2)` 05:42:26→05:44:01、`(integration 1/2)` 05:42:27→05:46:40、`(integration 2/2)` 05:42:27→05:45:48（4 シャードが 1 ジョブの matrix として並列 success）。benchmark は最後のテスト完了（05:46:40）直後の 05:46:42 に開始し success、`CI required` success。
+     - 失敗系 run [53256606940](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53256606940)（unit テストを 1 件失敗させた）: `cargo test (unit 2/2)` が 05:55:29 に失敗 → `(integration 1/2)` 05:55:31、`(integration 2/2)` と `(unit 1/2)` 05:55:45 に cancelled（伝播 2〜16 秒）。benchmark は skipped、`CI required` は failure。
+
+### 2027-01-02: a017 / draft-verified の DOM 往復を in-page 操作に集約（バッチ 14）
+
+バッチ 13 の次点だった `a017-reclamation-plow`（表の中央値 11.1s）と `draft-verified`（10.8s）のテスト側 DOM 往復を、バッチ 11〜13 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4841）:
+  - `tests/e2e/a017-reclamation-plow.test.cjs`: `sheep`（`#actionNav` のページ送り → 羊市場タイル → `#pet` チェック / `#discard` 入力 → `#confirm`）を 1 回の `waitForFunction` に集約し、`submit` / `settle` で `#confirm` in-page クリックと `#editor.open` 待ちを統合。`answer` は `#paidPlowDecision` の in-page クリック + `#paidPlowCell` の選択を 1 回の `waitForFunction` にまとめ、`#cancelPaidPlow`、収穫ボタン（`#actions button`）、`#saveGame` / `#quickSave` の disabled 確認も in-page に変更。
+  - `tests/e2e/draft-verified.test.cjs`: `startDraft` の 8 入力（`#draftMode` / `#draftPlayers` / `#draftSeed` / `#draftDirOcc` / `#draftDirMinor` / `#draftOccFirst` / `#draftPool` / `#draftAi`）と `#draftNew` クリックを 1 回の `waitForFunction` にまとめ、`takeOneRound` は `state.draft` の読み取り・候補ボタンのクリック・`#draftConfirm` クリックを 1 回の `evaluate` に集約（`finishDraft` の完了確認も同じ呼び出しに統合）。履歴の展開と読み取り、`#draftStartGame`、タブ切替、`#draftStatus` / `#turn` / `#hand` の読み取り、盤面アクション（`takeSimpleAction`）も in-page に変更。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
+
+| ファイル | before（[53251380195](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53251380195)） | after 1（[53253892032](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53253892032)） | after 2（[53254872720](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53254872720)） | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: |
+| a017-reclamation-plow.test.cjs | 5.1s | **4.1s** | 5.8s | 11.1s |
+| draft-verified.test.cjs | 6.3s | **3.9s** | 5.3s | 10.8s |
+
+- ファイル合計はブラウザ起動を含む最初の subtest のばらつきが大きく、2 回の平均では a017 −2%（5.06 → 4.97s）、draft-verified −27%（6.32 → 4.58s）。最初の subtest を除いた残り subtest の合計は a017 2.95s → 1.52s / 2.15s、draft-verified 3.16s → 1.22s / 1.88s と、いずれも明確に短縮された（a017 の最初の subtest は 2.05s → 2.54s / 3.59s と増えており、冷機のブラウザ起動とサーバー準備の揺れと判断した）。
+- after 1 は main が進んで選択が 4 ファイルに増えた run（[53252617611](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53252617611)）を避け、main を取り込んで 2 ファイル構成に戻してから測った。
+- `scripts/e2e-durations.json` の同 2 ファイルは after 2 回の平均（4,968 / 4,580ms）に更新した。
+- 判定: 採用。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地があり、表の上位は d099-final-harvest（10.4s）、c020-mole-plow（10.1s）、c112-thresher-web-verification（10.1s）。

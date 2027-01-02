@@ -34,30 +34,86 @@ async function save(page) {
   return (await r.json()).save_text;
 }
 
-async function submit(page, route) {
-  const reply = post(page, route);
-  await page.locator("#confirm").click();
+async function clickInPage(page, selector) {
+  await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) return false;
+    element.click();
+    return true;
+  }, selector);
+}
+
+async function clickButton(page, label) {
+  await page.waitForFunction(label => {
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(button => button.textContent.trim() === label);
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  }, label);
+}
+
+async function settle(page, reply) {
   const r = await reply;
   assert.ok(r.ok(), await r.text());
-  await page.locator("#editor").waitFor({state:"hidden"});
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
   return r.json();
 }
 
+async function submit(page, route) {
+  const reply = post(page, route);
+  await page.waitForFunction(() => {
+    const editor = document.querySelector("#editor");
+    const button = document.querySelector("#confirm");
+    if (!editor.open || !button || button.disabled) return false;
+    button.click();
+    return true;
+  });
+  return settle(page, reply);
+}
+
 async function sheep(page, take) {
-  const button = page.locator('#actions button[data-space="sheep_market"]');
-  for (let i = 0; i < 8 && !await button.isVisible(); i++) {
-    await page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true}).click();
-  }
-  await button.click();
-  if (take) await page.locator("#pet").check();
-  else await page.locator("#discard").fill("1");
-  return submit(page, "/api/play");
+  const reply = post(page, "/api/play");
+  await page.waitForFunction(take => {
+    if (!document.querySelector("#editor").open) {
+      const tile = document.querySelector('#actions button[data-space="sheep_market"]');
+      if (!tile) {
+        const next = [...document.querySelectorAll("#actionNav button")]
+          .find(button => button.textContent.trim() === "次へ");
+        if (!next || next.disabled) throw new Error("sheep_market is available");
+        next.click();
+        return false;
+      }
+      if (tile.disabled) return false;
+      tile.click();
+      return false;
+    }
+    const confirm = document.querySelector("#confirm");
+    const field = document.querySelector(take ? "#pet" : "#discard");
+    if (!confirm || confirm.disabled || !field) return false;
+    if (take) field.checked = true;
+    else {
+      field.value = "1";
+      field.dispatchEvent(new Event("input", {bubbles: true}));
+      field.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    confirm.click();
+    return true;
+  }, take);
+  return settle(page, reply);
 }
 
 async function answer(page, select) {
-  await page.locator("#paidPlowDecision").click();
-  assert.match(await page.locator("#editorTitle").textContent(), /開墾鋤/);
-  await page.locator("#paidPlowCell").selectOption(select);
+  await clickInPage(page, "#paidPlowDecision");
+  assert.match(await page.evaluate(() =>
+    document.querySelector("#editorTitle").textContent), /開墾鋤/);
+  await page.waitForFunction(value => {
+    const element = document.querySelector("#paidPlowCell");
+    if (!element || ![...element.options].some(option => option.value === value)) return false;
+    element.value = value;
+    element.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, select);
   return submit(page, "/api/decision");
 }
 
@@ -84,8 +140,8 @@ test("A017: only after housing every accumulated animal, the owner chooses or de
       assert.equal(waiting.decision.food_cost, 0);
       assert.deepEqual(frozen(waiting), frozen(initial));
       assert.equal(waiting.harvest, null);
-      assert.ok(await page.locator("#saveGame").isDisabled());
-      assert.ok(await page.locator("#quickSave").isDisabled());
+      assert.deepEqual(await page.evaluate(() =>
+        ["#saveGame", "#quickSave"].map(s => document.querySelector(s).disabled)), [true, true]);
       const refused = await send(page, "/api/save", {});
       assert.equal(refused.ok(), false);
       assert.match((await refused.json()).error, /開墾鋤/);
@@ -93,7 +149,7 @@ test("A017: only after housing every accumulated animal, the owner chooses or de
         paid_plow: true, decision_id: oldId, cell: 0, player: 1,
       })).ok(), false);
       const cancelled = post(page, "/api/decision");
-      await page.locator("#cancelPaidPlow").click();
+      await clickInPage(page, "#cancelPaidPlow");
       assert.ok((await cancelled).ok());
       assert.equal(await save(page), bytes);
       const retried = await sheep(page, true), id = retried.decision.decision_id;
@@ -116,7 +172,7 @@ test("A017: only after housing every accumulated animal, the owner chooses or de
           assert.deepEqual(frozen(done), frozen(initial));
           assert.deepEqual(fields(done.harvest.preview.players[0]), expected);
           assert.equal(done.harvest.preview.players[0].pet, "sheep");
-          await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+          await clickButton(page, "収穫の詳細を指定");
           done = await submit(page, "/api/harvest");
         }
         assert.equal(done.public.round, 8);
