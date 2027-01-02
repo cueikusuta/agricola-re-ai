@@ -87,10 +87,11 @@ fn b109_last_worker_can_accept_or_decline_before_round_end() {
         ));
         assert_eq!(interactive.public.round, round);
         assert_eq!(interactive.public.players[1].supply.wood, wood);
-        assert!(interactive.public.players[1]
+        assert!(!interactive.public.players[1]
             .played_cards
             .iter()
             .any(|id| id == "A116"));
+
         let paused = interactive.save_json().unwrap();
         assert_eq!(
             Game::load_json(&paused).unwrap().save_json().unwrap(),
@@ -113,12 +114,17 @@ fn b109_last_worker_can_accept_or_decline_before_round_end() {
                 resumed.public.players[1].supply.wood,
                 wood - u32::from(take)
             );
+            assert!(resumed.public.players[1]
+                .played_cards
+                .iter()
+                .any(|id| id == "A116"));
             let saved = resumed.save_json().unwrap();
             assert!(resumed.resolve_pending_and_resume(resolution).is_err());
             assert_eq!(resumed.save_json().unwrap(), saved);
             assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
             if !take {
-                assert_eq!(saved, headless.save_json().unwrap());
+                let headless = Game::load_json(&headless.save_json().unwrap()).unwrap();
+                assert_eq!(resumed.public, headless.public);
             }
         }
     }

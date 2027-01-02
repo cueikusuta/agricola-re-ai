@@ -1,12 +1,16 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {gunzipSync} = require("node:zlib");
+const {connectBrowser} = require("./support/browser.cjs");
+
+// Checked-in save keeps the browser gate free of a Rust test-profile build.
+// Regenerate with AGRICOLA_C019_FIXTURE_DIR=<dir> cargo test c019_fixture_for_browser
+// and pack before-plow.json into this fixture.
+const fixtures = JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures/c019-web-save.json.gz"))));
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -28,19 +32,9 @@ function c019Tiles(view) {
 }
 
 test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agricola-c019-e2e-"));
-  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
-  execFileSync("cargo", ["test", "c019_fixture_for_browser"], {
-    cwd: path.resolve(__dirname, "../.."),
-    env: {...process.env, AGRICOLA_C019_FIXTURE_DIR: dir},
-    stdio: "inherit",
-    timeout: 240_000,
-  });
-  const fixture = path.join(dir, "before-plow.json");
-  // Preserve 64-bit seeds by embedding the engine save without parsing it in JS.
-  const game = fs.readFileSync(fixture, "utf8");
-  fs.writeFileSync(fixture, `{"format":"agricola-web-save","schema_version":1,"game":${game}}`);
-  const browser = await chromium.launch({
+  // Preserve 64-bit seeds by embedding the engine save text without parsing it in JS.
+  const fixture = Buffer.from(`{"format":"agricola-web-save","schema_version":1,"game":${fixtures.before_plow}}`);
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });
@@ -53,7 +47,7 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
         await page.goto(base);
         await page.waitForFunction(() => state !== null && !busy);
         await postFrom(page, "/api/load", () =>
-          page.locator("#loadGame").setInputFiles(fixture));
+          page.locator("#loadGame").setInputFiles({name: "c019.json", mimeType: "application/json", buffer: fixture}));
         // The Web session stages the plow choice when the player submits Farmland.
         const farmland = page.locator('#actions button[data-space="farmland"]');
         for (let i = 0; i < 8 && !await farmland.isVisible(); i++) {

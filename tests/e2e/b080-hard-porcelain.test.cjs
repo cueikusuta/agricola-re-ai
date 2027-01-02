@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const url = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -35,7 +35,7 @@ async function trade(page) {
   return r.json();
 }
 test("B080: trade only affordable amounts without committing a worker", async t => {
-  const browser = await chromium.launch(chrome ? {executablePath:chrome} : {channel:"chrome"});
+  const browser = await connectBrowser(chrome ? {executablePath:chrome} : {channel:"chrome"});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width:390, height:844}, locale:"ja-JP"});
   page.setDefaultTimeout(8000);

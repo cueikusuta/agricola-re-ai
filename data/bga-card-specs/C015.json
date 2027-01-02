@@ -87,7 +87,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Before each own Pig Market use: one optional Build Fences action at normal wood cost."
   }
 }

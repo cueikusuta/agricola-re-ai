@@ -105,6 +105,8 @@
     "checked_by": "Official Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-26",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Rule semantics confirmed (Rules p.3, Compendium v4.1): paying 1 food lets an offspring gained this round take an action in the same round and clears newborn status (requires 2 food at harvest). Implemented (Issue #3339) through the engine post-work offer: the newborn delta is read against the pre-action snapshot, accepting pays the food, clears the newborn flag, expands the round quota by one and queues an immediate repeat turn; declining keeps the newborn rate. The former engine-foundation gap is closed by this wiring."
   }
 }

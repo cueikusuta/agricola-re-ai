@@ -29,6 +29,8 @@
 
 この表は**機械的整合ゲートの判定根拠**であり、`tested` 受入の証明ではない。`implemented`→`tested` の受入条件の正本は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) にある。
 
+`implementation_status` とは別に、カードごとのテスト実施状況を台帳と仕様JSONの `web_test_status` / `simulator_test_status` に記録する。値は `not_run` / `passed` / `failed` / `not_applicable`。`passed` の根拠は、Web テストでは `tests/e2e/` のカード別ブラウザ E2E ファイルまたは `src/web/tests.rs`・`src/web/tests/` のカード別テスト関数、シミュレータテストでは `SourceIndex` が検出する専用の Rust テストである。台帳を正本として仕様JSONを同期し、`scripts/check_card_test_status.py` と `scripts/validate_bga_card_specs.py` が値・一致・証拠を検査する。
+
 `--plan` は、食い違う2つの記録が「1回の編集で支持される値に寄る」場合に限り、その編集先を列挙する。高い主張は証拠まで下げ、両側が同じだけ過少なら上げ、`in_progress` は昇格させずに伝播させる。推測で新しい状態を作らない。
 
 ## 3. 2026-12-11 の是正

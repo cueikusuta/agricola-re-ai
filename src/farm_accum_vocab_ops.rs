@@ -87,6 +87,7 @@ pub fn rebuild_fences(
             cell.tile = Tile::Empty;
         }
         cell.stable_animal = None;
+        cell.stable_extra = 0;
     }
     next.pet = None;
 

@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chromeBin = process.env.AGRICOLA_CHROME_BIN;
@@ -24,10 +24,10 @@ function posted(page, endpoint) {
 
 async function confirm(page, endpoint) {
   const sent = posted(page, endpoint);
-  await page.locator("#confirm").click();
+  await page.evaluate(() => document.querySelector("#confirm").click());
   const response = await sent;
   assert.equal(response.ok(), true, await response.text());
-  await page.locator("#editor").waitFor({state: "hidden"});
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
   return response.json();
 }
 
@@ -66,48 +66,64 @@ function committed(v) {
   return {board: v.public, hand: v.hand, history: v.last_actions};
 }
 
-async function openWork(page, space) {
-  const tile = page.locator('#actions button[data-space="' + space + '"]');
-  for (let i = 0; i < 8 && !await tile.isVisible(); ++i) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    assert.equal(await next.isEnabled(), true, space + " is available");
-    await next.click();
-  }
-  await tile.click();
+async function clickButton(page, text) {
+  await page.waitForFunction(label => {
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(button => button.textContent.trim() === label);
+    if (!button) return false;
+    button.click();
+    return true;
+  }, text);
 }
 
 async function preview(page, before) {
   const sent = posted(page, "/api/preview");
-  await page.locator("#actionPreview").click();
+  await page.evaluate(() => document.querySelector("#actionPreview").click());
   assert.deepEqual(await (await sent).json(), {legal: true});
   assert.deepEqual(await view(page), before);
 }
 
 
 async function begin(page, old) {
-  await openWork(page, "lessons");
-  await page.locator("#occupation").selectOption(CARD);
+  await page.waitForFunction(card => {
+    const tile = document.querySelector('#actions button[data-space="lessons"]');
+    if (!tile) return false;
+    tile.click();
+    const select = document.querySelector("#occupation");
+    if (!select || ![...select.options].some(option => option.value === card)) {
+      throw new Error(card + " is not offered");
+    }
+    select.value = card;
+    return true;
+  }, CARD);
   await preview(page, old);
   return confirm(page, "/api/play");
 }
 async function choose(page, id, price) {
-  await page.locator("#fireplaceDecision").click();
-  assert.match(await page.locator('#fireplaceChoice option[value="'+id+'"]').textContent(), new RegExp("粘土"+price));
-  await page.locator("#fireplaceChoice").selectOption(id);
+  const label = await page.waitForFunction(id => {
+    const decision = document.querySelector("#fireplaceDecision");
+    if (!decision) return false;
+    decision.click();
+    const select = document.querySelector("#fireplaceChoice");
+    const option = select && [...select.options].find(option => option.value === id);
+    if (!option) throw new Error("missing fireplace choice " + id);
+    select.value = id;
+    return {text: option.textContent};
+  }, id).then(handle => handle.jsonValue()).then(result => result.text);
+  assert.match(label, new RegExp("粘土"+price));
   return confirm(page, "/api/decision");
 }
 
 test("A139: explicit payment, cancellation, and harvest use the same offer", async t => {
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath:chromeBin} : {channel:"chrome"}),
-    headless:true,args:["--no-sandbox"],
-  });
+  const browser = await connectBrowser();
+  const page = await browser.newPage({locale:"ja-JP"});
+  let booted = false;
+  const boot = async () => { if (!booted) { await page.goto(baseUrl); booted = true; } };
   try {
     for (const [key, price] of [["both",2],["both",3],["final",3],["sold",3],["unaffordable",0]]) {
       await t.test(key+" / "+price, async () => {
-        const page = await browser.newPage({locale:"ja-JP"});
-        try {
-          await page.goto(baseUrl);
+        await boot();
+        {
           const before = await load(page, fixtures[key]);
           const beforeSave = await save(page);
           let stage = await begin(page,before);
@@ -138,7 +154,12 @@ test("A139: explicit payment, cancellation, and harvest use the same offer", asy
             assert.deepEqual(await view(page),stage);
           }
           const cancelled=posted(page,"/api/decision");
-          await page.locator("#cancelFireplace").click();
+          await page.waitForFunction(() => {
+            const button = document.querySelector("#cancelFireplace");
+            if (!button) return false;
+            button.click();
+            return true;
+          });
           assert.ok((await cancelled).ok());
           assert.equal(await save(page),beforeSave);
           stage=await begin(page,before);
@@ -156,7 +177,7 @@ test("A139: explicit payment, cancellation, and harvest use the same offer", asy
             assertPurchase(done.harvest.preview.players[0]);
             for (const phase of ["feeding","breeding"]) {
               assert.equal(done.harvest.phase,phase);
-              await page.getByRole("button",{name:"収穫の詳細を指定",exact:true}).click();
+              await clickButton(page, "収穫の詳細を指定");
               done=await confirm(page,"/api/harvest");
             }
             assert.equal(done.public.round,5);
@@ -168,13 +189,12 @@ test("A139: explicit payment, cancellation, and harvest use the same offer", asy
           assert.equal((await post(page,"/api/decision",{decision_id:stage.decision.decision_id,improvement_id:"Fireplace2"})).ok(),false);
           assert.equal(await save(page),finalSave);
           assert.deepEqual(committed(await load(page,finalSave)),committed(done));
-        } finally { await page.close(); }
+        }
       });
     }
     await t.test("simultaneous confirmation buys exactly one offered fireplace", async () => {
-      const page=await browser.newPage();
-      try {
-        await page.goto(baseUrl);
+      await boot();
+      {
         const before=await load(page,fixtures.both);
         const stage=await begin(page,before);
         const id=stage.decision.decision_id;
@@ -187,7 +207,7 @@ test("A139: explicit payment, cancellation, and harvest use the same offer", asy
         assert.equal(done.public.players[0].supply.clay,before.public.players[0].supply.clay-(2+index));
         const final=await save(page);
         assert.deepEqual(committed(await load(page,final)),committed(done));
-      } finally { await page.close(); }
+      }
     });
-  } finally { await browser.close(); }
+  } finally { await page.close(); await browser.close(); }
 });

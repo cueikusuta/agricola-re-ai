@@ -98,6 +98,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "tested",
-    "notes": "May build Joinery (Carpenter's Workshop) as minor improvement. During harvest when using Joinery, may pay 1 food to plow 1 field. Stays in played area."
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "May build Joinery (Carpenter's Workshop) as minor improvement at normal cost (2 wood + 2 stone). During harvest when using Joinery, may pay 1 food to plow 1 chosen legal field. Stays in played area. Canonical Web path verified on GitHub Actions (PR #4672; e091-plow-builder.test.cjs, e091-plow-choice-replay.test.cjs); see also PR #4581."
   }
 }

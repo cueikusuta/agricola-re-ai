@@ -2,7 +2,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const simpleActions = new Set([
@@ -13,7 +13,7 @@ const simpleActions = new Set([
 test("ローカルWeb UIを実ブラウザで検証", async (t) => {
   // System Chrome is preinstalled on GitHub-hosted Ubuntu, avoiding browser downloads.
   const launchStarted = Date.now();
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   console.log("browser_launch_ms=" + (Date.now() - launchStarted));
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
   t.after(async () => {
