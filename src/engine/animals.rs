@@ -396,11 +396,12 @@ mod stable_rearrangement_tests {
                 let by_round = |card: RoundCard, limit: u8| {
                     soon.iter()
                         .position(|&c| c == card)
-                        .is_some_and(|pos| (pos as u8) + 1 <= limit)
+                        .is_some_and(|pos| (pos as u8) < limit)
                 };
-                by_round(RoundCard::GrainUtilization, 3)
+                (by_round(RoundCard::GrainUtilization, 3)
                     && by_round(RoundCard::SheepMarket, 5)
-                    && by_round(RoundCard::VegetableSeeds, 7).then_some(g)
+                    && by_round(RoundCard::VegetableSeeds, 7))
+                    .then_some(g)
             })
             .expect("legal revealed sow and sheep market with vegetable seeds by round seven");
         let work = |g: &mut Game, seat, space, detail| {
