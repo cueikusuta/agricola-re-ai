@@ -66,8 +66,10 @@ const scoringSetup = id => ({
   effects: [
     // adjacent: true — the scoring validator requires the fields to stay
     // connected (field_connectivity_is_legal), and this fixture is not the
-    // C017 detached-field exception.
-    {OnPlayPlowField: {fields: 2, adjacent: true, vegetable_only: false}},
+    // C017 detached-field exception. Four fields in one play (the
+    // auto-placement walks 9 → 14 → 13 → 12) avoid the once-per-round
+    // farmland space entirely.
+    {OnPlayPlowField: {fields: 4, adjacent: true, vegetable_only: false}},
     // Sowing takes the crop token from the supply, so grant both crops
     // before the sow effects.
     {OnPlayGain: {good: "grain", amount: 1}},
@@ -421,26 +423,10 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
     "scoring fixture play");
   assert.ok(owner(view).played_cards.includes("E2E_SETUP_E159_SCORE"), "the scoring fixture is played");
 
-  // Plow adaptively until four fields exist: the two fixture fields plus
-  // two farmland actions cover the remaining free cells (the two starting
-  // rooms, the six pastured cells and the three stables are already used).
-  const plowTarget = view => {
-    const farm = owner(view).farm;
-    const hasField = fieldCount(view) > 0;
-    for (let i = 0; i < 15; i++) {
-      if (farm[i].tile !== "Empty") continue;
-      if (hasField && !neighborsOf(i).some(j => isFieldTile(farm[j].tile))) continue;
-      return i;
-    }
-    return null;
-  };
-  while (fieldCount(view) < 4) {
-    assert.ok(!view.public.finished, "the game finished before the farmyard was complete");
-    view = await driveToGoal(ctx, view,
-      v => v.legal.includes("farmland") && plowTarget(v) !== null,
-      cur => tryPlay(ctx, {space: "farmland", detail: {Plow: {cell: plowTarget(cur)}}}),
-      "plow fields");
-  }
+  // The fixture plowed all four fields (9, 14, 13, 12 — one connected
+  // chain); the two starting rooms, the six pastured cells and the three
+  // stables cover the rest.
+  assert.equal(fieldCount(view), 4, "the fixture plowed four fields");
   let cats = view.standings.scores[0].categories;
   assert.equal(cats.unused, 0, "the farmyard is fully used");
   assert.equal(cats.fields, 3, "4 plowed fields score 3 points");
