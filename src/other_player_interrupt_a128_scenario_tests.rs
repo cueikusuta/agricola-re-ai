@@ -16,12 +16,16 @@
 //! `tests/` is a protected path in this change, so the scenarios live here
 //! (placement precedent: A095, `src/card_events/a095_angler_scenario_tests.rs`).
 //!
-//! The registry still classifies `OtherPlayerInterruptCard` as not called from
-//! live event dispatch (`registry::has_unwired_gameplay_effect`), so A128 stays
-//! out of the deal pool and no full-turn engine scenario is claimed here.
-//! These tests pin the implemented definition, its trigger gates, the
-//! target-scope boundaries, the payment, and the per-use timing of the
-//! handler the definition dispatches to.
+//! The live after-worker optional tail now opens the owner's cell-choice /
+//! decline offer when another seat uses Reed Bank
+//! (`dispatch_a128_riparian_builder_offer`); the full-turn engine scenarios
+//! live in `other_player_interrupt_a128_engine_scenario_tests`. A128 still
+//! stays out of every dealt pool: it is deliberately absent from the
+//! live-dispatch allowlist in `registry::has_unwired_gameplay_effect`, so
+//! pool inclusion remains a separate decision. These tests pin the
+//! implemented definition, its trigger gates, the target-scope boundaries,
+//! the payment, and the per-use timing of the handler the definition
+//! dispatches to.
 
 use crate::cards::{
     verified_band_a_cards, CardDefinition, CardEffect, CardKind, PostPlayDestination,

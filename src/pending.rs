@@ -97,7 +97,8 @@ pub struct PostWorkResume {
     /// for THIS placement: 0=E148 reserved stable, 1=A142 Cord Maker,
     /// 2=C152 Puppeteer, 3=A150 Stagehand, 4=E095 Miller, 5=A159 Joiner of
     /// the Sea, 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
-    /// 9=C167 Cattle Buyer, 10=D149 Casual Worker, 11=tail exhausted.
+    /// 9=C167 Cattle Buyer, 10=D149 Casual Worker, 11=A128 Riparian Builder,
+    /// 12=tail exhausted.
     /// Existing cursor positions stay fixed when later slots are appended.
     /// C167's own next cursor is tracked separately below.
     /// The cursor advances when an offer is
@@ -145,7 +146,7 @@ pub const OPTIONAL_TAIL_C167_NEXT: u8 = OPTIONAL_TAIL_C167 + 1;
 
 /// Index one past the last scan of the canonical after-worker optional-tail
 /// order (see `PostWorkResume::optional_tail_next`).
-pub const OPTIONAL_TAIL_DONE: u8 = 11;
+pub const OPTIONAL_TAIL_DONE: u8 = 12;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1572,7 +1573,7 @@ impl PendingDecision {
 
     /// True for the cross-player optional offers of the canonical
     /// after-worker optional tail (E148, A142, C152, A150, E095, A159, A156,
-    /// A154, A158, C167 and D149).
+    /// A154, A158, C167, D149 and A128).
     /// `commit_second_pause` uses this to keep the DECIDER as the card
     /// owner instead of rewriting the decision to the acting player.
     pub(crate) fn is_optional_tail_offer(&self) -> bool {
@@ -1595,6 +1596,7 @@ impl PendingDecision {
                         | ("A158", Some("a158_culinary_artist"))
                         | ("C167", Some("c167_cattle_buyer"))
                         | ("D149", Some("d149_casual_worker"))
+                        | ("A128", Some("a128_riparian_builder"))
                 )
             }
             _ => false,
@@ -1613,6 +1615,25 @@ impl PendingDecision {
             return None;
         };
         if source_card == "A154" && payload["type"] == "a154_paymaster" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// A128 岸辺の建築士 (Riparian Builder): `Some((source_card, offer))` when
+    /// this decision is the owner's room-cell choice (or decline) after
+    /// another player's Reed Bank use. Keeping this as a custom payload
+    /// preserves the existing pending-decision serde shape and save
+    /// compatibility.
+    pub(crate) fn a128_riparian_builder_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A128" && payload["type"] == "a128_riparian_builder" {
             return Some((source_card, payload));
         }
         None
@@ -2752,6 +2773,21 @@ impl PendingKind {
             } if source_card == "A132" && payload["type"] == "a132_publican" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A128 岸辺の建築士: the printed room build is optional, so the
+            // one-shot headless path DECLINES it (`{"cell": null}`) and
+            // simulations never spend building resources or place a room
+            // without the owner's decision. Interactive callers still
+            // receive the owner's cell choice / decline offer, and the
+            // decline travels as a real `pending_resolution` event so
+            // replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A128" && payload["type"] == "a128_riparian_builder" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"cell": null}),
                 })
             }
             // C167 家畜買い取り人: the printed purchase is optional. Headless

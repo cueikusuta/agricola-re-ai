@@ -95,8 +95,9 @@ pub enum A150ActionChoice {
     BuildRoom,
 }
 
-fn find_adjacent_empty_cell_for_room(player: &Player) -> Option<usize> {
+fn find_adjacent_empty_cells_for_room(player: &Player) -> Vec<usize> {
     const COLS: usize = 5;
+    let mut cells = Vec::new();
     for (idx, cell) in player.farm.iter().enumerate() {
         if cell.tile != Tile::Empty || cell.stable {
             continue;
@@ -120,14 +121,109 @@ fn find_adjacent_empty_cell_for_room(player: &Player) -> Option<usize> {
             adj = true;
         }
         if adj {
-            return Some(idx);
+            cells.push(idx);
         }
     }
-    None
+    cells
+}
+
+fn find_adjacent_empty_cell_for_room(player: &Player) -> Option<usize> {
+    find_adjacent_empty_cells_for_room(player)
+        .into_iter()
+        .next()
 }
 
 /// A128 岸辺の建築士 (Shore Architect): when another player uses `ReedBank`, owner may
 /// build 1 room with 1 Clay cheaper (4 Clay + 2 Reed) or 2 Stone cheaper (3 Stone + 2 Reed).
+///
+/// Every farm cell the owner may legally choose for that room, in scan order:
+/// an empty cell with no stable, outside every pasture, orthogonally adjacent
+/// to an existing room. This is the same site predicate the auto-selecting
+/// handler below has always used; the live interrupt offer advertises these
+/// cells so the owner picks the placement instead of the engine.
+///
+/// Known P2 (recorded, deliberately unchanged here): the predicate does not
+/// consult `future_site_locked` (B038 建設予定地), unlike the canonical
+/// `room_build_site_available` check. The predicate is shared with C149, so
+/// aligning it belongs to a shared-building-rule change, not this
+/// card-specific wiring.
+pub fn a128_valid_room_cells(owner: &Player) -> Vec<usize> {
+    find_adjacent_empty_cells_for_room(owner)
+}
+
+/// The discounted cost of the one room A128 lets the owner build right now,
+/// priced against the house material at trigger time through the shared
+/// `riparian_builder_room_cost` table (wood keeps the full price).
+pub fn a128_room_cost(owner: &Player) -> Vec<(Good, u32)> {
+    use crate::other_player_interrupt_ops::{riparian_builder_room_cost, RoomBuildMaterial};
+    let material = match owner.house {
+        House::Wood => RoomBuildMaterial::Wood,
+        House::Clay => RoomBuildMaterial::Clay,
+        House::Stone => RoomBuildMaterial::Stone,
+    };
+    riparian_builder_room_cost(material)
+}
+
+/// Whether the A128 interrupt is performable for `owner` when
+/// `acting_player` uses `space`: another player's Reed Bank use, at least one
+/// legal room cell, and the full discounted cost in supply. The live offer
+/// opens only when this holds, so insufficient resources or no legal site
+/// never force a decision (and never spend anything).
+pub fn a128_can_build_discounted_room(
+    owner: &Player,
+    acting_player: usize,
+    owner_seat: usize,
+    space: Space,
+) -> bool {
+    if acting_player == owner_seat || space != Space::ReedBank {
+        return false;
+    }
+    if a128_valid_room_cells(owner).is_empty() {
+        return false;
+    }
+    a128_room_cost(owner)
+        .iter()
+        .all(|&(good, required)| owner.supply.get(good) >= required)
+}
+
+/// Build the A128 room on the owner-chosen `cell`, paying the discounted cost
+/// atomically. The chosen cell is re-validated against the current farm (it
+/// must still be offered), and no resource is consumed when the cost cannot
+/// be paid in full.
+pub fn a128_build_discounted_room_at(
+    owner: &mut Player,
+    acting_player: usize,
+    owner_seat: usize,
+    space: Space,
+    cell: usize,
+) -> Result<usize, String> {
+    if acting_player == owner_seat || space != Space::ReedBank {
+        return Err("A128 triggers only when another player uses ReedBank".to_string());
+    }
+    if !a128_valid_room_cells(owner).contains(&cell) {
+        return Err(
+            "A128 requires the chosen cell to be an orthogonally adjacent empty farm cell"
+                .to_string(),
+        );
+    }
+    let cost = a128_room_cost(owner);
+    for &(good, required) in &cost {
+        if owner.supply.get(good) < required {
+            return Err(format!(
+                "A128 requires {required} {good:?} for the discounted room"
+            ));
+        }
+    }
+    for &(good, required) in &cost {
+        owner.supply.pay(good, required)?;
+    }
+    owner.farm[cell].tile = Tile::Room;
+    Ok(cell)
+}
+
+/// Auto-selecting A128 handler kept for the direct helper contracts: builds
+/// on the first legal cell in scan order. Live games go through
+/// [`a128_build_discounted_room_at`] with the owner's chosen cell.
 pub fn a128_build_discounted_room(
     owner: &mut Player,
     acting_player: usize,
@@ -139,31 +235,7 @@ pub fn a128_build_discounted_room(
     }
     let cell = find_adjacent_empty_cell_for_room(owner)
         .ok_or_else(|| "A128 requires an orthogonally adjacent empty farm cell".to_string())?;
-    match owner.house {
-        House::Clay => {
-            if owner.supply.get(Good::Clay) < 4 || owner.supply.get(Good::Reed) < 2 {
-                return Err("A128 requires 4 Clay and 2 Reed for a Clay room".to_string());
-            }
-            owner.supply.pay(Good::Clay, 4)?;
-            owner.supply.pay(Good::Reed, 2)?;
-        }
-        House::Stone => {
-            if owner.supply.get(Good::Stone) < 3 || owner.supply.get(Good::Reed) < 2 {
-                return Err("A128 requires 3 Stone and 2 Reed for a Stone room".to_string());
-            }
-            owner.supply.pay(Good::Stone, 3)?;
-            owner.supply.pay(Good::Reed, 2)?;
-        }
-        House::Wood => {
-            if owner.supply.get(Good::Wood) < 5 || owner.supply.get(Good::Reed) < 2 {
-                return Err("A128 requires 5 Wood and 2 Reed for a Wood room".to_string());
-            }
-            owner.supply.pay(Good::Wood, 5)?;
-            owner.supply.pay(Good::Reed, 2)?;
-        }
-    }
-    owner.farm[cell].tile = Tile::Room;
-    Ok(cell)
+    a128_build_discounted_room_at(owner, acting_player, owner_seat, space, cell)
 }
 
 /// A132 居酒屋の店主 (Tavern Keeper): before another player's unconditional Sow,
