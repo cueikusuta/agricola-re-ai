@@ -14,13 +14,15 @@
 //! `data/bga-card-specs/D161.json`.
 //!
 //! `tests/` is a protected path in this change, so the scenarios live here.
-//! D161 is live: the renovation owner-choice scan opens the owner's optional
-//! purchase after every completed renovation (`dispatch_other_player_renovation_cabbage_buyer`),
-//! and the registry lists it as wired (`registry::has_unwired_gameplay_effect`),
-//! so it joins the 4-player deal pool. The full-turn engine, Web and save/replay
-//! scenarios live in `tests/d161_cabbage_buyer_verification.rs`. These unit
-//! tests pin the definition, the improvement-size-based food price, and the
-//! size classification (`d161_size_tests` in the construction dispatch module).
+//! D161 has a live path: the renovation owner-choice scan opens the owner's
+//! optional purchase after every completed renovation
+//! (`dispatch_other_player_renovation_cabbage_buyer`). It is deliberately still
+//! held out of the shared deal pools (`registry::has_unwired_gameplay_effect`),
+//! so existing pool holds are unchanged. The full-turn engine, Web and
+//! save/replay scenarios live in `tests/d161_cabbage_buyer_verification.rs`.
+//! These unit tests pin the definition, the improvement-size-based food price,
+//! and the size classification (`d161_size_tests` in the construction dispatch
+//! module).
 
 use crate::cards::{
     verified_band_d_cards, CardDefinition, CardEffect, CardKind, PostPlayDestination,
