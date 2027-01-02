@@ -34,18 +34,12 @@ async function show(page, view) {
 }
 
 async function uiPlay(page, view, space, fields = {}, readSelector = null) {
+  await show(page, view);
   const waiting = page.waitForResponse(r =>
     new URL(r.url()).pathname === "/api/play" && r.request().method() === "POST");
-  const read = await page.waitForFunction(([view, space, fields, readSelector]) => {
+  const read = await page.waitForFunction(([space, fields, readSelector]) => {
     const editor = document.querySelector("#editor");
-    if (editor && editor.open) editor.close();
-    state = view;
-    busy = false;
-    selectedSpace = null;
-    mode = null;
-    actionPage = 0;
-    render();
-    if (!document.querySelector("#editor")?.open) {
+    if (!editor.open) {
       const tile = document.querySelector(`#actions button[data-space="${space}"]`);
       if (!tile) {
         const next = [...document.querySelectorAll("#actionNav button")]
@@ -71,7 +65,7 @@ async function uiPlay(page, view, space, fields = {}, readSelector = null) {
     if (!confirm || confirm.disabled) return false;
     confirm.click();
     return {text};
-  }, [view, space, fields, readSelector]);
+  }, [space, fields, readSelector]);
   const response = await waiting;
   const text = await response.text();
   assert.ok(response.ok(), `${space}: ${text.slice(0, 500)}`);
@@ -81,17 +75,10 @@ async function uiPlay(page, view, space, fields = {}, readSelector = null) {
 }
 
 async function confirmHarvest(page, view) {
+  await show(page, view);
   const waiting = page.waitForResponse(r =>
     r.request().method() === "POST" && new URL(r.url()).pathname === "/api/harvest");
-  await page.waitForFunction(next => {
-    const editor = document.querySelector("#editor");
-    if (editor && editor.open) editor.close();
-    state = next;
-    busy = false;
-    selectedSpace = null;
-    mode = null;
-    actionPage = 0;
-    render();
+  await page.waitForFunction(() => {
     const button = [...document.querySelectorAll("#actions button")]
       .find(candidate => candidate.textContent.trim() === "収穫の詳細を指定");
     if (!button || button.disabled) return false;
@@ -101,7 +88,7 @@ async function confirmHarvest(page, view) {
     if (!confirm || confirm.disabled) return false;
     confirm.click();
     return true;
-  }, view);
+  });
   const response = await waiting;
   const text = await response.text();
   return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};

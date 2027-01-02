@@ -36,18 +36,12 @@ async function show(page,view){
 }
 
 async function uiPlay(page,view,space,fields={},readTenders=false){
+  await show(page,view);
   const waiting=page.waitForResponse(response=>
     new URL(response.url()).pathname==="/api/play"&&response.request().method()==="POST");
-  const inspected=await page.waitForFunction(([view,space,fields,readTenders])=>{
+  const inspected=await page.waitForFunction(([space,fields,readTenders])=>{
     const editor=document.querySelector("#editor");
-    if(editor&&editor.open)editor.close();
-    state=view;
-    busy=false;
-    selectedSpace=null;
-    mode=null;
-    actionPage=0;
-    render();
-    if(!document.querySelector("#editor")?.open){
+    if(!editor.open){
       const tile=document.querySelector(`#actions button[data-space="${space}"]`);
       if(!tile){
         const next=[...document.querySelectorAll("#actionNav button")]
@@ -75,7 +69,7 @@ async function uiPlay(page,view,space,fields={},readTenders=false){
     if(!confirm||confirm.disabled)return false;
     confirm.click();
     return {options};
-  },[view,space,fields,readTenders]);
+  },[space,fields,readTenders]);
   const response=await waiting;
   const text=await response.text();
   assert.ok(response.ok(),`${space}: ${text.slice(0,500)}`);
