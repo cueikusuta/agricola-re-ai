@@ -789,3 +789,40 @@ fn state_hash_v5_stability_and_observation_visibility() {
     }
     assert!(!is_round_action_space_card(Space::Forest));
 }
+
+#[test]
+fn d064_offers_optional_bake_bread_on_non_harvest_rounds_only() {
+    let mut game = test_game(2);
+    game.replace_card_set(crate::cards::card_set_for_game(2, true));
+    game.public.players[0].played_cards.push("D064".into());
+    game.public.players[0].supply.grain = 2;
+
+    game.public.round = 1;
+    let effects = scheduled_round_end_effects(&game);
+    let offer = effects
+        .iter()
+        .find(|effect| effect.card_id == "D064")
+        .expect("D064 offers its round-end choice");
+    let ReturningHomeOp::Choice {
+        options,
+        allow_decline,
+    } = &offer.op
+    else {
+        panic!("D064 choice expected");
+    };
+    assert!(*allow_decline);
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].cost.get(&Good::Grain), Some(&1));
+    assert_eq!(options[0].gain_goods.get(&Good::Food), Some(&2));
+
+    game.public.round = 4;
+    assert!(!scheduled_round_end_effects(&game)
+        .iter()
+        .any(|effect| effect.card_id == "D064"));
+
+    game.public.round = 2;
+    game.public.players[0].supply.grain = 0;
+    assert!(!scheduled_round_end_effects(&game)
+        .iter()
+        .any(|effect| effect.card_id == "D064"));
+}

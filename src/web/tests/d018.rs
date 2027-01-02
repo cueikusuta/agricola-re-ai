@@ -51,6 +51,8 @@ fn d018_web_offers_farmland_before_the_manual_harvest() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
+        harvest_spend_choices: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             2,
             crate::game_clock::ClockPreset::Unlimited,

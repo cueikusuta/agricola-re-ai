@@ -5,8 +5,10 @@ fn last_human_major_via_minor_oven_offers_registered_sources() {
     use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     set.definitions
         .sort_by_key(|card| !matches!(card.id.as_str(), "D131" | "E064"));
     let mut hands = vec![Vec::new(); 3];

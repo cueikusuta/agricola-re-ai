@@ -111,6 +111,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Implemented in src/cards/per_card/c100.rs with ScoreBonusRule::RoomsExceedPeoplePlayedByRound11 and the existing Player::played_card_rounds ledger used by D099/E140. The on-play record and card_play_round_lte predicate replace the former raw_text blocker. Physical Tile::Room count is compared strictly with player.family; housing_capacity and the exclusive stone-house arbitration are not used. Sources: the printed ledger card_text is normative; third-party BGA wiki https://agricola.cloudfree.jp/?p=2989 (checked 2026-12-13, non-official) and Unofficial Compendium v4.1 p.33 https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 (checked 2026-12-13, non-official) agree on round <= 11, rooms > people, +4, and no play restriction in rounds 12-14. Cost: none. Prereq: none. Printed points: 0. Ban: none."
   }
 }

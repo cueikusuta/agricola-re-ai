@@ -6,7 +6,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
+const {resetSession} = require("./support/session.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
@@ -21,38 +22,64 @@ async function offeredButtons(page) {
 }
 
 async function startDraft(page, { mode, players = 2, seed, occFirst = true, dirOcc = "right", dirMinor = "right" }) {
-  await page.locator("#draftMode").selectOption(mode);
-  await page.locator("#draftPlayers").selectOption(String(players));
-  await page.locator("#draftSeed").fill(String(seed));
-  await page.locator("#draftDirOcc").selectOption(dirOcc);
-  await page.locator("#draftDirMinor").selectOption(dirMinor);
-  if (occFirst) await page.locator("#draftOccFirst").check();
-  else await page.locator("#draftOccFirst").uncheck();
-  await page.locator("#draftNew").click();
+  await page.evaluate(options => {
+    document.querySelector("#draftMode").value = options.mode;
+    document.querySelector("#draftPlayers").value = String(options.players);
+    document.querySelector("#draftSeed").value = String(options.seed);
+    document.querySelector("#draftDirOcc").value = options.dirOcc;
+    document.querySelector("#draftDirMinor").value = options.dirMinor;
+    document.querySelector("#draftOccFirst").checked = options.occFirst;
+    document.querySelector("#draftNew").click();
+  }, { mode, players, seed, occFirst, dirOcc, dirMinor });
   await page.waitForFunction(expected =>
     (document.querySelector("#draftStatus")?.textContent || "").includes("方式 " + expected),
   mode);
 }
 
-// Select the first required cards with the real buttons and confirm.
-// The server uses `minor_improvement`, while the rendered buttons use the
-// short `minor` data-kind.
-const domKind = kind => (kind === "minor_improvement" ? "minor" : kind);
+async function resetDraft(page) {
+  await page.evaluate(() => document.querySelector("#draftReset").click());
+  await page.waitForFunction(() => !busy && state && !state.draft);
+}
 
-async function takeOneRound(page) {
-  const draft = await page.evaluate(() => state.draft);
-  const required = draft.active_kind
-    ? [draft.active_kind]
-    : ["occupation", "minor_improvement"];
-  for (const kind of required) {
-    const button = page.locator(`#draftOffered button[data-kind="${domKind(kind)}"]:not([disabled])`).first();
-    await button.waitFor({ state: "visible" });
-    await button.click();
+// Select the offered cards with the real buttons and confirm. Each round is a
+// single page round trip: the server uses `minor_improvement`, while the
+// rendered buttons use the short `minor` data-kind.
+async function playToCompletion(page, guard = 40) {
+  for (let step = 0; step < guard; step += 1) {
+    const before = await page.evaluate(() => {
+      const draft = state && state.draft;
+      if (!draft || draft.complete) return { done: true };
+      if (draft.phase === "choosing") {
+        for (const kind of ["occupation", "minor"]) {
+          for (let i = 0; i < 7; i += 1) {
+            const button = document.querySelector(
+              `#draftOffered button[data-kind="${kind}"]:not([disabled]):not(.active)`);
+            if (!button) return { error: "10-7選択の候補が足りません: " + kind };
+            button.click();
+          }
+        }
+      } else {
+        const required = draft.active_kind
+          ? [draft.active_kind]
+          : ["occupation", "minor_improvement"];
+        for (const kind of required) {
+          const domKind = kind === "minor_improvement" ? "minor" : kind;
+          const button = document.querySelector(
+            `#draftOffered button[data-kind="${domKind}"]:not([disabled])`);
+          if (!button) return { error: "候補がありません: " + kind };
+          button.click();
+        }
+      }
+      const status = document.querySelector("#draftStatus")?.textContent || "";
+      document.querySelector("#draftConfirm").click();
+      return { done: false, status };
+    });
+    if (before.error) throw new Error(before.error);
+    if (before.done) return;
+    await page.waitForFunction(previous =>
+      (document.querySelector("#draftStatus")?.textContent || "") !== previous, before.status);
   }
-  const before = await page.locator("#draftStatus").innerText();
-  await page.locator("#draftConfirm").click();
-  await page.waitForFunction(previous =>
-    (document.querySelector("#draftStatus")?.textContent || "") !== previous, before);
+  throw new Error("draft did not finish within " + guard + " UI rounds");
 }
 
 // Click one ordinary resource space and submit whatever detail dialog it
@@ -82,31 +109,9 @@ async function takeSimpleAction(page) {
   return null;
 }
 
-async function playToCompletion(page, guard = 40) {
-  for (let step = 0; step < guard; step += 1) {
-    const complete = await page.evaluate(() => Boolean(state && state.draft && state.draft.complete));
-    if (complete) return;
-    const choosing = await page.evaluate(() => state?.draft?.phase === "choosing");
-    if (choosing) {
-      const occ = page.locator('#draftOffered button[data-kind="occupation"]:not([disabled])');
-      const minor = page.locator('#draftOffered button[data-kind="minor"]:not([disabled])');
-      for (let i = 0; i < 7; i += 1) {
-        await occ.nth(i).click();
-        await minor.nth(i).click();
-      }
-      const before = await page.locator("#draftStatus").innerText();
-      await page.locator("#draftConfirm").click();
-      await page.waitForFunction(previous =>
-        (document.querySelector("#draftStatus")?.textContent || "") !== previous, before);
-      continue;
-    }
-    await takeOneRound(page);
-  }
-  throw new Error("draft did not finish within " + guard + " UI rounds");
-}
-
 test("Issue #104: Japanese draft UI completes every pick", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  await resetSession();
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
   const browserErrors = [];
@@ -115,6 +120,7 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   async function scenario(name, run) {
     await t.test(name, async () => {
       try {
+        await resetDraft(page);
         await run();
       } catch (error) {
         fs.mkdirSync("artifacts", { recursive: true });
@@ -130,9 +136,10 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
     });
   }
 
+  await page.goto(baseUrl);
+  await page.waitForFunction(() => Boolean(state));
+
   await scenario("clockwise_direction_and_pre_draft_starter_are_fixed", async () => {
-    await page.goto(baseUrl);
-    await page.locator("#draftReset").click();
     await startDraft(page, { mode: "draft_7_7", seed: 100 });
     const view = await page.evaluate(() => state.draft);
     assert.equal(view.direction_occupation, "right");
@@ -142,7 +149,6 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   });
 
   await scenario("seven_seven_all_picks", async () => {
-    await page.goto(baseUrl);
     await startDraft(page, { mode: "draft_7_7", seed: 101 });
     assert.match(await page.locator("#draftStatus").innerText(), /実装済みカード/);
     const firstOffer = (await offeredButtons(page)).find(card => card.kind === "occupation");
@@ -174,7 +180,6 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   });
 
   await scenario("ten_seven_simultaneous_all_picks", async () => {
-    await page.goto(baseUrl);
     await startDraft(page, { mode: "draft_10_7_simultaneous", seed: 202 });
     await playToCompletion(page);
     const view = await page.evaluate(() => state.draft);
@@ -184,7 +189,6 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   });
 
   await scenario("ten_seven_choose_all_seven", async () => {
-    await page.goto(baseUrl);
     await startDraft(page, { mode: "choose_10_7", seed: 303 });
     const offered = await offeredButtons(page);
     assert.ok(
@@ -198,7 +202,6 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   });
 
   await scenario("normal_deal7_is_immediately_complete", async () => {
-    await page.goto(baseUrl);
     await startDraft(page, { mode: "deal_7", seed: 404 });
     await page.waitForFunction(() => Boolean(state && state.draft && state.draft.complete));
     const view = await page.evaluate(() => state.draft);
@@ -207,12 +210,13 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   });
 
   await scenario("draft_hand_seeds_real_game_and_manual_operation", async () => {
-    await page.goto(baseUrl);
     // The official pool is not yet large enough for a four-player draft; the
     // test fixture pool proves the draft-to-game path without promoting any
     // unverified card.
-    await page.locator("#draftPool").selectOption("test_fixture");
-    await page.locator("#draftAi").selectOption("card_value");
+    await page.evaluate(() => {
+      document.querySelector("#draftPool").value = "test_fixture";
+      document.querySelector("#draftAi").value = "card_value";
+    });
     await startDraft(page, { mode: "draft_7_7", seed: 505 });
     await playToCompletion(page);
     const drafted = await page.evaluate(() => state.draft);

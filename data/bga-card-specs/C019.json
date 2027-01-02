@@ -127,6 +127,8 @@
     "checked_by": "AI source comparison + 2026-12-28 C019 acceptance",
     "checked_on": "2026-11-13",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Requires 3 occupations and 3 wood. On play, 4 field tiles go on the card; each Farmland use may optionally plow up to 2 of them (limited by remaining tiles and legal sites)."
   }
 }

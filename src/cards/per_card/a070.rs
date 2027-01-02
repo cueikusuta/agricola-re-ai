@@ -225,6 +225,26 @@ mod tests {
         }
     }
 
+    /// Run the RoundEnd queue; when A070's optional field lift is offered,
+    /// resolve it with `index` (`None` declines).
+    fn round_end_choice(game: &mut Game, index: Option<usize>) {
+        let transition = game
+            .run_post_harvest_round_end_stage()
+            .expect("round-end stage");
+        if matches!(transition, crate::pending::Transition::Paused(_)) {
+            let resolution = match index {
+                Some(index) => {
+                    crate::returning_home::ReturningHomeResolution::ChooseOption { index }
+                }
+                None => crate::returning_home::ReturningHomeResolution::Decline,
+            };
+            game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::to_value(resolution).expect("resolution payload"),
+            })
+            .expect("returning-home choice resolves");
+        }
+    }
+
     /// Real move path: the play pays the printed 1 wood once, grants nothing
     /// immediately, and the first non-harvest round end lifts one vegetable
     /// from the (single) planted vegetable field into the supply.
@@ -262,7 +282,7 @@ mod tests {
         assert!(owner.played_cards.iter().any(|id| id == CARD));
         assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
 
-        game.dispatch_round_end().expect("round end");
+        round_end_choice(&mut game, Some(0));
         let owner = &game.public.players[0];
         assert_eq!(owner.supply.vegetable, 1, "one vegetable lifted");
         assert_eq!(
@@ -326,7 +346,7 @@ mod tests {
         }
         game.public.round = 5; // non-harvest round
 
-        game.dispatch_round_end().expect("round end");
+        round_end_choice(&mut game, Some(0));
 
         let owner = &game.public.players[0];
         assert_eq!(owner.supply.vegetable, 1, "owner_vegetable_delta == 1");
@@ -366,7 +386,7 @@ mod tests {
         }
         game.public.round = 7; // harvest round
 
-        game.dispatch_round_end().expect("round end");
+        round_end_choice(&mut game, None);
 
         let owner = &game.public.players[0];
         assert_eq!(owner.supply.vegetable, 0, "owner_vegetable_delta == 0");
@@ -400,7 +420,7 @@ mod tests {
         }
         game.public.round = 5; // non-harvest round
 
-        game.dispatch_round_end().expect("round end");
+        round_end_choice(&mut game, Some(0));
 
         let owner = &game.public.players[0];
         assert_eq!(owner.supply.vegetable, 1, "owner_vegetable_delta == 1");
@@ -410,7 +430,7 @@ mod tests {
                 crop: Some(Crop::Vegetable),
                 remaining: 1,
             },
-            "the lowest-index source field loses exactly one vegetable"
+            "the chosen source field loses exactly one vegetable"
         );
         assert_eq!(
             owner.farm[3].tile,
@@ -436,15 +456,23 @@ mod tests {
             owner.supply.set(Good::Vegetable, 0);
         }
         game.public.round = 5; // non-harvest round
-        let before = game.state_hash();
 
-        game.dispatch_round_end().expect("round end");
+        let transition = game
+            .run_post_harvest_round_end_stage()
+            .expect("round-end stage");
 
+        assert!(
+            matches!(transition, crate::pending::Transition::Completed),
+            "no source field means no optional offer"
+        );
         assert_eq!(game.public.players[0].supply.vegetable, 0);
         assert_eq!(
-            game.state_hash(),
-            before,
-            "no state change without a source"
+            game.public.players[0].farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 2,
+            },
+            "no field changes without a vegetable source"
         );
     }
 }

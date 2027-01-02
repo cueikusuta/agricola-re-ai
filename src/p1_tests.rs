@@ -27,7 +27,7 @@ use crate::engine::{Action, Detail};
                 placement: None,
                 harvest_plans: None,
                 breeding_plans: None,
-                site_manager_baked: false,
+                site_manager_baked: false, a097_bake_cancelled: false,
                 logged_before: String::new(),
             });
             let resume = PostWorkResume {
@@ -35,6 +35,8 @@ use crate::engine::{Action, Detail};
                 phase: crate::card_events::TriggerPhase::Interrupt,
                 after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
                 space_applied: false,
+                optional_tail_next: 0,
+                optional_tail_eligible: None,
             };
             game.pending = Some(crate::pending::PendingDecision {
                 id: 1,
@@ -150,7 +152,7 @@ use crate::engine::{Action, Detail};
             placement: None,
             harvest_plans: None,
             breeding_plans: None,
-            site_manager_baked: false,
+            site_manager_baked: false, a097_bake_cancelled: false,
             logged_before: String::new(),
         });
         let resume = PostWorkResume {
@@ -158,6 +160,8 @@ use crate::engine::{Action, Detail};
             phase: crate::card_events::TriggerPhase::Interrupt,
             after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
             space_applied: false,
+            optional_tail_next: 0,
+            optional_tail_eligible: None,
         };
         game.pending = Some(crate::pending::PendingDecision {
             id: 1,
@@ -895,7 +899,7 @@ fn p1_2_atomicity_extended_error_paths() {
             placement: None,
             harvest_plans: None,
             breeding_plans: None,
-            site_manager_baked: false,
+            site_manager_baked: false, a097_bake_cancelled: false,
             logged_before: String::new(),
         });
         let resume = PostWorkResume {
@@ -903,6 +907,8 @@ fn p1_2_atomicity_extended_error_paths() {
             phase: TriggerPhase::Interrupt,
             after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
             space_applied: false,
+            optional_tail_next: 0,
+            optional_tail_eligible: None,
         };
         game.pending = Some(crate::pending::PendingDecision {
             id: 1,
@@ -1020,7 +1026,7 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
         // Invalid harvest plan count (5 plans for 2 players) -> post-take failure.
         harvest_plans: Some(vec![FeedingPlan::default(); 5]),
         breeding_plans: None,
-        site_manager_baked: false,
+        site_manager_baked: false, a097_bake_cancelled: false,
         logged_before: String::new(),
     });
     let resume = PostWorkResume {
@@ -1028,6 +1034,8 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
         phase: TriggerPhase::Interrupt,
         after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
         space_applied: false,
+        optional_tail_next: 0,
+        optional_tail_eligible: None,
     };
     game.pending = Some(crate::pending::PendingDecision {
         id: 1,

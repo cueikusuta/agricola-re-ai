@@ -102,6 +102,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Houses 1 person until the round-9 returning-home phase; then removed if no other room exists."
   }
 }

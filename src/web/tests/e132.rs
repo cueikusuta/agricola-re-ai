@@ -88,20 +88,6 @@ fn e132_before_normal_harvest(target: u8, limited_grain: bool, with_d099: bool) 
     session
 }
 
-fn e132_finish_web_harvest(session: &mut Session, exchange: bool) {
-    session
-        .harvest(&json!({"feeding": FeedingPlan {
-            e132_exchange: exchange, ..FeedingPlan::default()
-        }}))
-        .unwrap();
-    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
-        panic!("manual breeding after the feeding decision");
-    };
-    let preview = work.preview(&session.game, Some(feeding)).unwrap();
-    let breeding = BreedingPlan::simple(&preview.players[0]);
-    session.harvest(&json!({"breeding": breeding})).unwrap();
-}
-
 #[test]
 fn e132_grain_and_vegetable_are_spent_once_per_harvest() {
     let initial = e132_before_normal_harvest(9, false, false);

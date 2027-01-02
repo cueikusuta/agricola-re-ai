@@ -117,6 +117,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "notes": "ルール解釈確定（Compendium v4.1 / PlayAgricola id=6664 / Official Rules p.11）: プレイ時に物乞いカード1枚（-3点）を即時取得する（食料1獲得ではない）。各収穫の開始時（畑フェイズ前）に任意で1回、手札から職業1枚を職業コスト（食料）なしで出せる（授業スペース使用扱いにはならないが、職業プレイ自体は通常通りカウント）。実装（Issue #3253, src/cards/per_card/d097.rs）: 物乞い獲得はカード効果 OnPlayGainBegging（2本の on-play 投影で適用）、収穫開始の無料職業プレイは CardEffect::HarvestStartFreeOccupation を returning_home::harvest_start_free_occupation_effects が HARVEST_ROUNDS に限定して収集し、ReturningHomeOp::NightSchoolOccupation を料率0で再利用（ヘッドレスは辞退、承認時は play_occupation_with_fee(..., 0, ...) で職業プレイとして通常カウント）。旧 review の V11/V05 語彙不足メモは当該カードの実装により解決済み。"
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "ルール解釈確定（Compendium v4.1 / PlayAgricola id=6664 / Official Rules p.11）: プレイ時に物乞いカード1枚（-3点）を即時取得する（食料1獲得ではない）。各収穫の開始時（畑フェイズ前）に任意で1回、手札から職業1枚を職業コスト（食料）なしで出せる（授業スペース使用扱いにはならないが、職業プレイ自体は通常通りカウント）。実装（Issue #3253, src/cards/per_card/d097.rs）: 物乞い獲得はカード効果 OnPlayGainBegging（2本の on-play 投影で適用）、収穫開始の無料職業プレイは CardEffect::HarvestStartFreeOccupation を returning_home::harvest_start_free_occupation_effects が HARVEST_ROUNDS に限定して収集し、ReturningHomeOp::NightSchoolOccupation を料率0で再利用（ヘッドレスは辞退、承認時は play_occupation_with_fee(..., 0, ...) で職業プレイとして通常カウント）。旧 review の V11/V05 語彙不足メモは当該カードの実装により解決済み。 Web実証: #4710 exact be0ded1abf0ae7e0ecb29da3182f86169fb5047b、Hosted Browser job164424790014、実定義の4人用合法制御配札でD097を授業からプレイして物乞い+1、R1–3不発、R4畑フェイズ前の無料職業の本人UI受諾/辞退、食料は成人2人分4だけ、R5保存再演一致。既存#4442/#2253 B088複合継続hold・他席専用Chromium/他収穫回の未証明は維持。"
   }
 }

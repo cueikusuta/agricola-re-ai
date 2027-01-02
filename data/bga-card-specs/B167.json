@@ -103,6 +103,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "notes": "On play: pay food 2 to gain sheep1/boar1/cattle1 if all fit on farm. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "On play: pay food 2 to gain sheep1/boar1/cattle1 if all fit on farm. bga_checked is third-party BGA wiki cross-check, not official Lookout verification. Web: the play pauses on the optional b167_stable_master decision (accept pays 2 food and places the three animals; decline is a no-op), covered by tests/e2e/b167-stable-sergeant.test.cjs."
   }
 }

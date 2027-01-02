@@ -133,6 +133,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "notes": "Confirmed via Compendium v4.1: after each Day Laborer use, gain 1 wood + 1 clay and optionally buy 1 stone for 1 food. See docs/rule-decisions.md."
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "Confirmed via Compendium v4.1: after each Day Laborer use, gain 1 wood + 1 clay and optionally buy 1 stone for 1 food. See docs/rule-decisions.md. 2026-12-31 Web fix: web_test passed: day_laborer with C126 presents the optional 1 food for 1 stone exchange and applies the 1 wood + 1 clay gain in Web."
   }
 }
