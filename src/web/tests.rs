@@ -25453,11 +25453,7 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
         "the generic fallback requires the exact headless-default answer"
     );
     let mut human_decision = paused.clone();
-    human_decision
-        .pending
-        .as_mut()
-        .expect("D083 pause")
-        .player = 0;
+    human_decision.pending.as_mut().expect("D083 pause").player = 0;
     assert!(
         !post_work_sequence_accepts_answer(&human_decision, fencing, &answer),
         "the generic CPU-prefix fallback cannot consume a human decision"

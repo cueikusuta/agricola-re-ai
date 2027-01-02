@@ -13036,7 +13036,8 @@ impl Session {
         if reconstructed_offer != value["offer"]
             || reconstructed_offer["decision_id"].as_u64() != Some(offer_id)
             || value["offer_integrity"].as_str() != Some(expected_offer_integrity.as_str())
-            || serde_json::to_value(pending).map_err(|error| error.to_string())? != value["decision"]
+            || serde_json::to_value(pending).map_err(|error| error.to_string())?
+                != value["decision"]
             || value["staged_integrity"].as_str() != Some(staged.integrity_hash().as_str())
         {
             return Err("C167 saved decision differs from replay".into());
@@ -13675,9 +13676,7 @@ impl Session {
             .get("session")
             .and_then(|session| session.get("c167_staged"))
         {
-            Some(value) => value
-                .as_bool()
-                .ok_or("invalid C167 staged marker")?,
+            Some(value) => value.as_bool().ok_or("invalid C167 staged marker")?,
             None => false,
         };
         if c167_staged && save.get("c167").is_none() {

@@ -3697,23 +3697,23 @@ impl Game {
         {
             return Err("C167 owner was not eligible for this trigger".into());
         }
-        let eligible_json =
-            serde_json::to_value(eligible).map_err(|error| error.to_string())?;
-        let context_number = |key: &str| {
-            pending
-                .context
-                .get(key)
-                .and_then(serde_json::Value::as_u64)
-        };
-        if context_number("card_index")
-            != Some(actor_player.played_cards.len() as u64)
+        let eligible_json = serde_json::to_value(eligible).map_err(|error| error.to_string())?;
+        let context_number =
+            |key: &str| pending.context.get(key).and_then(serde_json::Value::as_u64);
+        if context_number("card_index") != Some(actor_player.played_cards.len() as u64)
             || context_number("effect_index") != Some(0)
             || context_number("optional_tail_next")
                 != Some(u64::from(crate::pending::OPTIONAL_TAIL_DONE))
             || context_number("actor") != Some(actor as u64)
-            || pending.context.get("card").and_then(serde_json::Value::as_str)
+            || pending
+                .context
+                .get("card")
+                .and_then(serde_json::Value::as_str)
                 != Some(source_card.as_str())
-            || pending.context.get("phase").and_then(serde_json::Value::as_str)
+            || pending
+                .context
+                .get("phase")
+                .and_then(serde_json::Value::as_str)
                 != Some("Interrupt")
             || pending.context.get("optional_tail_eligible") != Some(&eligible_json)
         {

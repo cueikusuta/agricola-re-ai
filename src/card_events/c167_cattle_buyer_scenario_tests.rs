@@ -236,11 +236,8 @@ fn c167_forged_offer_cannot_be_declined() {
     game.apply_with_decisions(crate::c167_test_fixture::fencing_action(&game))
         .expect("open C167");
     let mut forged = game;
-    forged
-        .pending
-        .as_mut()
-        .expect("C167 pause")
-        .context["optional_tail_next"] = serde_json::json!(0);
+    forged.pending.as_mut().expect("C167 pause").context["optional_tail_next"] =
+        serde_json::json!(0);
     let before = forged.clone();
 
     assert!(forged
