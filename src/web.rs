@@ -5727,7 +5727,10 @@ fn c167_answer(
 // may precede the C167 owner choice through this extra staged route.
 fn c167_d083_prefix_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
     if pending.player != 0
-        && game.public.players[0].played_cards.iter().any(|id| id == "C167")
+        && game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "C167")
         && matches!(&pending.kind, PendingKind::ChooseAnimalPlacement { source_card, .. } if source_card == "D083")
         && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
             if completion.action.space == Space::Fencing)
@@ -9236,10 +9239,16 @@ impl Session {
         if self.game.public.active_player != 0
             && action.space == Space::Fencing
             && !self.game.will_harvest_after_work()
-            && self.game.public.players[0].played_cards.iter().any(|id| id == "C167")
-            && self.game.probe_action(&action)?.1.pending().is_some_and(|p| {
-                p.player == 0 && p.c167_cattle_buyer_offer().is_some()
-            })
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "C167")
+            && self
+                .game
+                .probe_action(&action)?
+                .1
+                .pending()
+                .is_some_and(|p| p.player == 0 && p.c167_cattle_buyer_offer().is_some())
         {
             self.game.apply_with_decisions(action)?;
             return Ok(());
