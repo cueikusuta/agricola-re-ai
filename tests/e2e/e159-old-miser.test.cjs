@@ -431,8 +431,8 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   assert.equal(cats.unused, 0, "the farmyard is fully used");
   assert.equal(cats.fields, 3, "4 plowed fields score 3 points");
   assert.equal(cats.pastures, 2, "2 pastures score 2 points");
-  assert.equal(cats.grain, 1, "the sown grain scores");
-  assert.equal(cats.vegetables, 1, "the sown vegetable scores");
+  assert.equal(cats.grain, 1, "the sown grain scores (at_least tiering: 3 tokens = 1 tier)");
+  assert.equal(cats.vegetables, 2, "the vegetable sow places 2 tokens (min(2, 4) = 2)");
   assert.equal(cats.sheep, 1, "the sheep scores");
   assert.equal(cats.boar, 1, "the boar scores");
   assert.equal(cats.cattle, 1, "the cattle scores");
