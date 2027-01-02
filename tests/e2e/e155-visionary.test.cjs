@@ -24,19 +24,20 @@ const openGrowth = view => view.public.revealed.includes(GROWTH)
 const housed = view => roomCount(owner(view)) > owner(view).family;
 const gain = setupOccupation(SETUP, {wood: 11, reed: 2, food: 30});
 
-async function start(api, seed, definitions) {
+async function start(api, seed, definitions, ai) {
   return api("/api/new", {
     players: 2, seed, budget: 1, card_set: {definitions},
+    ...(ai ? {ai} : {}),
   });
 }
 
-async function prepareDeal(api, e155, seed, fundedRival) {
+async function prepareDeal(api, e155, seed, fundedRival, ai) {
   const defs = ["occupation", "minor_improvement"].flatMap(kind =>
     Array.from({length: 14}, (_, i) => ({
       id: `E2E_${kind}_${i}`, kind, cost: [], points: 0,
       effects: [{Prerequisite: {rule: {minimum_round: 14}}}],
     })));
-  const trial = await start(api, seed, defs);
+  const trial = await start(api, seed, defs, ai);
   if (trial.public.start_player !== 0) return null;
   assert.equal(owner(trial).family, 2);
   assert.equal(rival(trial).family, 2);
@@ -94,19 +95,23 @@ async function play(api, space, detail = "None") {
   return api("/api/play", {space, detail});
 }
 
-async function seek(ctx, view, mode, actual) {
+async function seek(ctx, view, mode, actual, diagnostic = () => {}) {
   const {api, page} = ctx;
   let blockedSeen = false;
   let built = false;
   let fenced = false;
   let e155Played = false;
   let setupPlayed = false;
+  const abandon = reason => {
+    diagnostic(reason, view.public.round, rival(view).family, roomCount(rival(view)));
+    return null;
+  };
   for (let step = 0; step < 180; step++) {
     if (view.harvest) {
       view = await finishHarvestApi(api, view);
       continue;
     }
-    if (view.decision || view.public.finished || view.public.round > 11) return null;
+    if (view.decision || view.public.finished || view.public.round > 11) return abandon("round/decision boundary");
     const round = view.public.round;
     const p = owner(view);
     if (!e155Played && fenced && view.legal.includes("lessons") && round <= 4
@@ -119,7 +124,7 @@ async function seek(ctx, view, mode, actual) {
       e155Played = true;
       continue;
     }
-    if (!e155Played && round > 4) return null;
+    if (!e155Played && round > 4) return abandon("early E155 play not reached");
     if (!setupPlayed && view.legal.includes("lessons")) {
       view = actual ? await playOccupation(ctx, SETUP)
         : await play(api, "lessons", {PlayOccupation: {card_id: SETUP}});
@@ -178,13 +183,27 @@ async function seek(ctx, view, mode, actual) {
         if (mode === "escape" && round <= 10 && otherGrew) return view;
       }
     }
-    if (mode === "expiry" && rival(view).family > 2) return null;
-    if (mode === "escape" && round >= 11) return null;
-    const action = idleAction(view);
-    if (!action) return null;
+    if (mode === "expiry" && rival(view).family > 2) return abandon("rival already grew");
+    if (mode === "escape" && round >= 11) return abandon("early escape not reached");
+    // The expiry branch needs an independently observable counterfactual:
+    // the rival actually remains at family two. Claim scarce room resources
+    // with ordinary workers, rather than passively allowing the CPU to build
+    // and grow. Keep / regain start player before the round-11 release.
+    let action;
+    if (mode === "expiry" && (round === 10 || view.public.start_player !== 0)
+        && view.legal.includes("meeting_place")) {
+      action = ["meeting_place", "None"];
+    } else if (mode === "expiry" && view.legal.includes("reed_bank")) {
+      action = ["reed_bank", "None"];
+    } else if (mode === "expiry" && view.legal.includes("forest")) {
+      action = ["forest", "None"];
+    } else {
+      action = idleAction(view);
+    }
+    if (!action) return abandon("no quiet action");
     view = await play(api, action[0], action[1]);
   }
-  return null;
+  return abandon("step limit");
 }
 
 for (const mode of ["expiry", "escape"]) {
@@ -198,16 +217,27 @@ for (const mode of ["expiry", "escape"]) {
     const e155 = baseline.card_definitions.find(card => card.id === CARD);
     assert.ok(e155, "production E155 definition");
     let chosen = null;
-    for (let seed = 1; seed <= 96 && !chosen; seed++) {
-      const definitions = await prepareDeal(api, e155, seed, mode === "escape");
-      if (!definitions) continue;
-      const dealt = await start(api, seed, definitions);
-      if (!dealt.hand.includes(CARD) || !dealt.hand.includes(SETUP)) continue;
-      const reached = await seek(ctx, dealt, mode, false);
-      if (reached) chosen = {seed, definitions};
+    const blockers = {};
+    const record = (reason, round, family, rooms) => {
+      const key = `${reason}:R${round}/family${family}/rooms${rooms}`;
+      blockers[key] = (blockers[key] || 0) + 1;
+    };
+    // Keep the already proven early-escape scenario on the default CPU.
+    // MCTS budget 1 is an existing supported CPU path, not a state mutation.
+    for (const ai of mode === "expiry" ? ["mcts", null] : [null]) {
+      for (let seed = 1; seed <= 96 && !chosen; seed++) {
+        const definitions = await prepareDeal(api, e155, seed, mode === "escape", ai);
+        if (!definitions) continue;
+        const dealt = await start(api, seed, definitions, ai);
+        if (!dealt.hand.includes(CARD) || !dealt.hand.includes(SETUP)) continue;
+        const reached = await seek(ctx, dealt, mode, false, record);
+        if (reached) chosen = {seed, definitions, ai};
+      }
+      if (chosen) break;
     }
-    assert.ok(chosen, `a legal controlled deal must reach the actual ${mode} condition`);
-    let view = await start(api, chosen.seed, chosen.definitions);
+    assert.ok(chosen, `a legal controlled deal must reach the actual ${mode} condition: ${JSON.stringify(blockers)}`);
+    t.diagnostic(`E155 ${mode}: legal seed=${chosen.seed}, ai=${chosen.ai || "default"}`);
+    let view = await start(api, chosen.seed, chosen.definitions, chosen.ai);
     assert.equal(owner(view).family, 2);
     assert.equal(rival(view).family, 2);
     view = await seek(ctx, view, mode, true);
