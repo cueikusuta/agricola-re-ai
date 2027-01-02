@@ -45,7 +45,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             "TEST": "skipped",
             "TEST_UNIT": "skipped",
             "TEST_INTEGRATION": "skipped",
-            "TEST_UNIT_ARCHIVE": "skipped",
+            "TEST_SHARDS": "skipped",
             "PERFORMANCE": "skipped",
         }
         env.update(overrides)
@@ -79,11 +79,14 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("cargo fmt --all -- --check", changes)
         self.assertIn("if: ${{ steps.fmt_gate.outputs.needed == 'true' }}", changes)
         self.assertNotIn("\n  format-check:\n", self.workflow)
-        for name in ("test", "test-unit", "benchmark"):
+        for name in ("test", "test-unit"):
             self.assertIn("needs: [changes, lint]", self.job_block(name))
         integration = self.job_block("test-integration")
-        self.assertIn("needs: [changes, build-integration-lib, lint]", integration)
+        self.assertIn("needs: [changes, lint]", integration)
         self.assertIn("needs.changes.result == 'success'", integration)
+        shards = self.job_block("test-shards")
+        self.assertIn("needs: [changes, lint, build-unit-archive, build-integration-lib]", shards)
+        self.assertIn("needs.changes.result == 'success'", shards)
 
     def test_split3_shares_the_integration_library_build(self):
         build = self.job_block("build-integration-lib")
@@ -97,12 +100,12 @@ class LightweightMainCiContractTests(unittest.TestCase):
         # Cargo treats the restored rlib as unbuilt and recompiles the lib.
         self.assertIn("target/ci-test/deps/libagricola_re_ai-*", build)
         self.assertIn("target/ci-test/.fingerprint/agricola-re-ai-*", build)
-        integration = self.job_block("test-integration")
-        self.assertIn("Restore the shared ci-test library", integration)
-        self.assertIn("rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", integration)
-        self.assertIn("touch -d '2020-01-01T00:00:00Z'", integration)
-        self.assertIn("target/ci-test/deps/libagricola_re_ai-*", integration)
-        self.assertIn("target/ci-test/.fingerprint/agricola-re-ai-*", integration)
+        shards = self.job_block("test-shards")
+        self.assertIn("Restore the shared ci-test library", shards)
+        self.assertIn("rust-ci-integration-lib-v2-${{ runner.os }}-${{ github.run_id }}-${{ github.sha }}", shards)
+        self.assertIn("touch -d '2020-01-01T00:00:00Z'", shards)
+        self.assertIn("target/ci-test/deps/libagricola_re_ai-*", shards)
+        self.assertIn("target/ci-test/.fingerprint/agricola-re-ai-*", shards)
         cleanup = self.job_block("cleanup-unit-archive")
         self.assertIn("LIB_CACHE_KEY: rust-ci-integration-lib-v2", cleanup)
 
@@ -151,7 +154,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             gate,
         )
         self.assertIn(
-            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1',
+            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_SHARDS" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1',
             gate,
         )
         self.assertIn(
@@ -355,31 +358,31 @@ class LightweightMainCiContractTests(unittest.TestCase):
         )
         self.assertNotEqual(0, missing_benchmark.returncode)
 
-    def test_split3_gate_requires_the_archived_unit_job(self):
+    def test_split3_gate_requires_the_shared_shards_job(self):
         full = self.run_gate(
             RUST="true",
             BUILD_MODE="split3",
             LINT="success",
             TEST="skipped",
             TEST_UNIT="skipped",
-            TEST_INTEGRATION="success",
-            TEST_UNIT_ARCHIVE="success",
+            TEST_INTEGRATION="skipped",
+            TEST_SHARDS="success",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertEqual(0, full.returncode, full.stderr)
-        missing_archive = self.run_gate(
+        missing_shards = self.run_gate(
             RUST="true",
             BUILD_MODE="split3",
             LINT="success",
             TEST="skipped",
             TEST_UNIT="skipped",
-            TEST_INTEGRATION="success",
-            TEST_UNIT_ARCHIVE="failure",
+            TEST_INTEGRATION="skipped",
+            TEST_SHARDS="failure",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
-        self.assertNotEqual(0, missing_archive.returncode)
+        self.assertNotEqual(0, missing_shards.returncode)
         legacy_unit_ran = self.run_gate(
             RUST="true",
             BUILD_MODE="split3",
@@ -387,20 +390,28 @@ class LightweightMainCiContractTests(unittest.TestCase):
             TEST="skipped",
             TEST_UNIT="success",
             TEST_INTEGRATION="success",
-            TEST_UNIT_ARCHIVE="success",
+            TEST_SHARDS="success",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertNotEqual(0, legacy_unit_ran.returncode)
 
-    def test_split3_archived_unit_job_follows_the_shard_matrix(self):
-        unit = self.job_block("test-unit-archive")
-        self.assertIn("shard: ${{ fromJson(needs.changes.outputs.unit_shards) }}", unit)
+    def test_split3_shards_job_runs_both_suites_in_one_matrix(self):
+        shards = self.job_block("test-shards")
+        self.assertIn('name: cargo test (${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.total }})', shards)
+        self.assertIn("include: ${{ fromJson(needs.changes.outputs.suite_matrix) }}", shards)
+        self.assertIn("fail-fast: true", shards)
+        self.assertNotIn("matrix.suite ==", shards.split("steps:", 1)[0])
+        self.assertIn("--archive-file ci-archive/unit.tar.zst --workspace-remap .", shards)
         self.assertIn(
-            '--partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"',
-            unit,
+            '--partition "slice:${{ matrix.shard }}/${{ matrix.total }}"',
+            shards,
         )
-        self.assertIn("--archive-file ci-archive/unit.tar.zst --workspace-remap .", unit)
+        changes = self.job_block("changes")
+        self.assertIn(
+            "suite_matrix: ${{ steps.build_plan.outputs.suite_matrix || steps.main_unit_plan.outputs.suite_matrix || '[]' }}",
+            changes,
+        )
 
     def test_main_push_plans_the_shared_unit_archive_shards(self):
         changes = self.job_block("changes")
@@ -428,7 +439,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             LINT="success",
             TEST="skipped",
             TEST_UNIT="skipped",
-            TEST_UNIT_ARCHIVE="success",
+            TEST_SHARDS="success",
             TEST_INTEGRATION="skipped",
             PERFORMANCE="skipped",
         )
@@ -441,7 +452,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             LINT="success",
             TEST="skipped",
             TEST_UNIT="skipped",
-            TEST_UNIT_ARCHIVE="skipped",
+            TEST_SHARDS="skipped",
             TEST_INTEGRATION="skipped",
             PERFORMANCE="skipped",
         )
@@ -449,7 +460,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
 
     def test_warm_ci_test_deps_job_seeds_the_pr_dependency_cache(self):
         warm = self.job_block("warm-ci-test-deps")
-        integration = self.job_block("test-integration")
+        integration = self.job_block("test-shards")
         self.assertIn("needs: [changes]", warm)
         self.assertIn("needs.changes.outputs.main_verify_due == 'true'", warm)
         self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", warm)

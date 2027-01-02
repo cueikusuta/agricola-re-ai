@@ -243,6 +243,16 @@ def _positive_limit(name: str, default: int) -> int:
     return value
 
 
+def split3_suite_matrix(unit_shard_total: int, integration_shard_total: int) -> list[dict[str, Any]]:
+    """Matrix entries for the single `split3` test job (unit and integration shards)."""
+    entries: list[dict[str, Any]] = []
+    for shard in range(1, unit_shard_total + 1):
+        entries.append({"suite": "unit", "shard": shard, "total": unit_shard_total})
+    for shard in range(1, integration_shard_total + 1):
+        entries.append({"suite": "integration", "shard": shard, "total": integration_shard_total})
+    return entries
+
+
 def cmd_plan_build() -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     token = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -273,6 +283,10 @@ def cmd_plan_build() -> int:
     unit_shard_total = 2 if build_mode == "split3" else 1
     integration_shards = json.dumps(list(range(1, shard_total + 1)))
     unit_shards = json.dumps(list(range(1, unit_shard_total + 1)))
+    # `split3` hands both suites to one matrix job so a failing shard cancels
+    # the other suite's shards through `fail-fast`; every other mode keeps the
+    # separate jobs and gets an empty matrix.
+    suite_matrix = json.dumps(split3_suite_matrix(unit_shard_total, shard_total)) if build_mode == "split3" else "[]"
     _write_github_outputs(
         {
             "build_mode": build_mode,
@@ -280,6 +294,7 @@ def cmd_plan_build() -> int:
             "integration_shard_total": str(shard_total),
             "unit_shards": unit_shards,
             "unit_shard_total": str(unit_shard_total),
+            "suite_matrix": suite_matrix,
             "reason": reason,
         }
     )
