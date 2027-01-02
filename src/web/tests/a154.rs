@@ -817,9 +817,7 @@ fn a154_web_final_worker_cpu_a159_prefix_then_human_a154() {
                 fill_one_from(&mut game, NON_TRIGGER_FILLERS);
             }
         } else if game.public.active_player == 2
-            && !game
-                .public
-                .players[2]
+            && !game.public.players[2]
                 .played_cards
                 .contains(&"A159".to_string())
             && game.legal_spaces().contains(&Space::Lessons)
