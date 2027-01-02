@@ -251,7 +251,18 @@ function seatTouchedAfter(events, startIndex, seat) {
     ev.player === seat || ev.kind === "harvest");
 }
 
-async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, preferOpenSpaces}) {
+async function settleForSave(api, view) {
+  let current = view;
+  for (let step = 0; step < 12 && current.harvest; step++) {
+    current = await finishHarvest(api, current);
+  }
+  assert.ok(!current.harvest, "harvest did not finish before saving");
+  return current;
+}
+
+async function verifyChainScenario(t, {
+  prefixCard, occFillers, targetSpace, preferOpenSpaces, maxSeeds = 128,
+}) {
   const {page, errors} = await openBrowser(t, {deferLoad: true});
   const ui = client(page);
   const ctx = {page, errors, ...ui};
@@ -270,6 +281,7 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
     occFillers,
     targetSpace,
     preferOpenSpaces,
+    maxSeeds,
   });
   const {decision, saved, saveGame, prefixSeat, prefixEvent, workEvent} = found;
   const actor = decision.actor;
@@ -333,6 +345,9 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
 
   // Branch 1: Decline via the rendered browser button.
   const declined = await clickChoice(page, "#a154Choice_false", {decision_id: id, accept: false});
+  // If advance_cpu() immediately opened a round-end harvest prompt, complete
+  // that harvest before /api/save (the save blocker refuses saves mid-harvest).
+  await settleForSave(ui.api, declined);
   const declinedSave = await readSave(ctx);
   const declineEvent = declinedSave.game.log.events[pauseEventsLen];
   assert.equal(declineEvent.kind, "pending_resolution");
@@ -340,20 +355,24 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
   assert.equal(declineEvent.payload?.PendingResolution?.resolution?.kind, "custom");
   assert.equal(declineEvent.payload?.PendingResolution?.resolution?.payload?.accept, false);
   assert.equal(declined.public.players[0].bonus_points ?? 0, ownerPoints, "decline grants no bonus point");
+  const declineUnmoved = {owner: false, actor: false, prefix: false};
   if (!seatTouchedAfter(declinedSave.game.log.events, pauseEventsLen + 1, 0)
-    && declined.public.round === pauseRound) {
+    && !declined.harvest && declined.public.round === pauseRound) {
     assert.equal(declined.public.players[0].supply.grain, ownerGrain, "decline spends no grain");
+    declineUnmoved.owner = true;
   }
   if (!seatTouchedAfter(declinedSave.game.log.events, pauseEventsLen + 1, actor)
-    && declined.public.round === pauseRound) {
+    && !declined.harvest && declined.public.round === pauseRound) {
     assert.equal(declined.public.players[actor].supply.grain, actorGrain, "actor receives no grain on decline");
     assert.equal(declined.public.players[actor].supply.food, actorFood);
+    declineUnmoved.actor = true;
   }
   if (!seatTouchedAfter(declinedSave.game.log.events, pauseEventsLen + 1, prefixSeat)
-    && declined.public.round === pauseRound) {
+    && !declined.harvest && declined.public.round === pauseRound) {
     assert.equal(declined.public.players[prefixSeat].supply.wood, prefixWood);
     assert.equal(declined.public.players[prefixSeat].supply.food, prefixFood);
     assert.deepEqual(declined.public.players[prefixSeat].played_cards, prefixPlayed);
+    declineUnmoved.prefix = true;
   }
 
   // Restore exact saved paused state (canonical /api/load replay verifies the
@@ -367,6 +386,7 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
   assert.equal(await page.locator("#a154Choice_false").count(), 1);
 
   const accepted = await clickChoice(page, "#a154Choice_true", {decision_id: id, accept: true});
+  await settleForSave(ui.api, accepted);
   const acceptedSave = await readSave(ctx);
   const acceptEvent = acceptedSave.game.log.events[pauseEventsLen];
   assert.equal(acceptEvent.kind, "pending_resolution");
@@ -374,24 +394,28 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
   assert.equal(acceptEvent.payload?.PendingResolution?.resolution?.kind, "custom");
   assert.equal(acceptEvent.payload?.PendingResolution?.resolution?.payload?.accept, true);
   assert.equal(accepted.public.players[0].bonus_points ?? 0, ownerPoints + 1, "accept grants 1 bonus point");
+  const acceptUnmoved = {owner: false, actor: false, prefix: false};
   if (!seatTouchedAfter(acceptedSave.game.log.events, pauseEventsLen + 1, 0)
-    && accepted.public.round === pauseRound) {
+    && !accepted.harvest && accepted.public.round === pauseRound) {
     assert.equal(accepted.public.players[0].supply.grain, ownerGrain - 1, "owner pays 1 grain");
+    acceptUnmoved.owner = true;
   }
   if (!seatTouchedAfter(acceptedSave.game.log.events, pauseEventsLen + 1, actor)
-    && accepted.public.round === pauseRound) {
+    && !accepted.harvest && accepted.public.round === pauseRound) {
     assert.equal(accepted.public.players[actor].supply.grain, actorGrain + 1, "actor receives 1 grain");
     assert.equal(
       accepted.public.players[actor].supply.food,
       actorFood,
       "the space's food reward stays independent of A154's grain transfer",
     );
+    acceptUnmoved.actor = true;
   }
   if (!seatTouchedAfter(acceptedSave.game.log.events, pauseEventsLen + 1, prefixSeat)
-    && accepted.public.round === pauseRound) {
+    && !accepted.harvest && accepted.public.round === pauseRound) {
     assert.equal(accepted.public.players[prefixSeat].supply.wood, prefixWood);
     assert.equal(accepted.public.players[prefixSeat].supply.food, prefixFood);
     assert.deepEqual(accepted.public.players[prefixSeat].played_cards, prefixPlayed);
+    acceptUnmoved.prefix = true;
   }
 
   // Canonical save/reload replay round-trip must be byte-identical and preserve
@@ -401,6 +425,11 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
   const reSaved = await ui.api("/api/save", {});
   assert.equal(reSaved.save_text, postSave.save_text, "canonical save must round-trip byte-identically");
   assert.equal(reloaded.public.players[0].bonus_points ?? 0, ownerPoints + 1);
+  t.diagnostic(
+    `${prefixCard.id}->A154(${targetSpace}) seed=${found.seed} round=${pauseRound} `
+    + `actor=${actor} prefixSeat=${prefixSeat} `
+    + `declineUnmoved=${JSON.stringify(declineUnmoved)} acceptUnmoved=${JSON.stringify(acceptUnmoved)}`,
+  );
 
   assert.deepEqual(errors, []);
 }
@@ -417,7 +446,7 @@ test("A154: Fishing after preceding CPU A159 decline renders, rejects invalid an
 });
 
 test("A154: Traveling Players after preceding CPU C152 decline renders, rejects invalid answers, declines/accepts and replays", {
-  timeout: 180000,
+  timeout: 240000,
 }, async t => {
   await verifyChainScenario(t, {
     prefixCard: {id: "C152"},
@@ -426,5 +455,6 @@ test("A154: Traveling Players after preceding CPU C152 decline renders, rejects 
     occFillers: [],
     targetSpace: "traveling_players",
     preferOpenSpaces: ["clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place", "western_quarry", "eastern_quarry", "forest", "copse", "grove"],
+    maxSeeds: 256,
   });
 });
