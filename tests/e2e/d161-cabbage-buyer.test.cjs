@@ -9,7 +9,6 @@ const {
   loadSaveText,
   playOccupation,
   safe,
-  start,
 } = require("./support/verify-batch7.cjs");
 
 const OFFER_TYPE = "d161_cabbage_buyer";
@@ -66,11 +65,58 @@ function independentPriceFromSave(saveText, actorSeat) {
   };
 }
 
+// The injected D161 must carry the real registry effect (src/cards/band_d.rs):
+// the renovation interrupt dispatch reads the played definition's effects
+// (src/card_events/dispatch/construction.rs), so an empty-effects placeholder
+// can never open the owner's purchase.
+const D161_DEFINITION = {
+  id: "D161",
+  kind: "occupation",
+  cost: [],
+  points: 0,
+  effects: [{OtherPlayerInterruptCard: {kind: "d161_cabbage_buyer"}}],
+};
+
+// Inert high-round fillers deal a real 7+7 hand per seat; only D161 matters.
+function d161GameDefinitions() {
+  const fillers = kind => Array.from({length: 28}, (_, index) => ({
+    id: `E2E_${kind}_${index}`,
+    kind,
+    cost: [],
+    points: 0,
+    effects: [{Prerequisite: {rule: {minimum_round: 14}}}],
+  }));
+  return [D161_DEFINITION, ...fillers("occupation"), ...fillers("minor_improvement")];
+}
+
+async function startSeedGame(t, seed) {
+  const {page, errors} = await openBrowser(t, {deferLoad: true});
+  const ui = client(page);
+  const view = await ui.api("/api/new", {
+    players: 4,
+    seed,
+    budget: 1,
+    card_set: {definitions: d161GameDefinitions()},
+  });
+  return {page, errors, ...ui, view};
+}
+
+// The human stays off every wood/clay/reed/stone/vegetable/grain space so the
+// CPU seats can actually gather the 1 reed + 1 clay per room a renovation
+// needs; Day Laborer/Fishing/Traveling Players only convert into food.
+const HUMAN_SETUP_SPACES = ["day_laborer", "fishing", "traveling_players", "meeting_place"];
+
+function nonCompetingAction(view) {
+  const space = HUMAN_SETUP_SPACES.find(id => view.legal.includes(id));
+  return space ? [space, "None"] : safe(view) ?? idleAction(view);
+}
+
 // Drive real seeded play until a CPU renovation opens the human owner's D161
-// purchase. The owner never renovates here: it gathers food on Day Laborer
-// until the highest printed price (3 food) is payable, and otherwise uses
-// non-renovation setup spaces.
-async function driveToOffer(ctx, initial) {
+// purchase. The owner never renovates and never competes for renovation
+// materials: it only banks food and fills its worker quota on food spaces.
+// Returns null when the game ends without any CPU renovation, so the caller
+// can move on to the next seed.
+async function driveToCpuRenovationOffer(ctx, initial) {
   let view = initial;
   for (let step = 0; step < 600; step++) {
     if (view.decision?.type === OFFER_TYPE) return view;
@@ -82,15 +128,13 @@ async function driveToOffer(ctx, initial) {
       continue;
     }
     if (view.public.finished) {
-      throw new Error("game finished before a CPU renovation opened D161");
+      return null;
     }
-    const action = food(owner(view)) < 3 && view.legal.includes("day_laborer")
-      ? ["day_laborer", "None"]
-      : safe(view) ?? idleAction(view);
+    const action = nonCompetingAction(view);
     assert.ok(action, `no non-renovation setup action at round ${view.public.round}`);
     view = await ctx.api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
-  throw new Error("no CPU renovation produced a D161 owner offer");
+  return null;
 }
 
 async function clickDecision(ctx, selector, expected) {
@@ -132,20 +176,38 @@ test("D161: held out of the implemented deal pool for 2/3/4 players", {
 test("D161: rendered owner buy/decline from a real CPU renovation, with pre/post-answer save replay", {
   timeout: 600000,
 }, async t => {
+  // Deterministic seed scan: the human must hold D161, and a real CPU
+  // renovation (never the owner's own) must open the purchase. CPUs rank
+  // HouseRedevelopment high only from round 11 (src/policy.rs), so a seed
+  // whose game ends quietly is skipped and the next seed is tried. Both
+  // accept branches then replay exactly the found seed and reach the same
+  // offer through the identical deal and CPU play.
+  let scanned = null;
+  for (let seed = 1; seed <= 60 && !scanned; seed++) {
+    const probe = await startSeedGame(t, seed);
+    if (!probe.view.hand.includes("D161")) continue;
+    const played = await playOccupation(probe, "D161");
+    assert.ok(owner(played).played_cards.includes("D161"));
+    const offered = await driveToCpuRenovationOffer(probe, played);
+    if (offered) scanned = {seed};
+  }
+  assert.ok(scanned, "a CPU renovation must open D161 within the scanned seeds");
+
   for (const accept of [false, true]) {
-    // D161 は通常配布 pool から held のまま（pool 解除なし）。controlled card definition
-    // を definitions で注入し、真正に配札・プレイできるようにする（D053 茶屋 E2E と同パターン）。
-    const ctx = await start(t, {players: 4, cardIds: ["D161"], definitions: {
-      D161: {id: "D161", kind: "occupation", cost: [], points: 0, effects: []},
-    }});
+    // D161 は通常配布 pool から held のまま（pool 解除なし）。実レジストリ効果を持つ
+    // controlled definition で真正に配札・プレイする（D053 茶屋 E2E と同パターン）。
+    const ctx = await startSeedGame(t, scanned.seed);
+    assert.ok(ctx.view.hand.includes("D161"));
     let view = await playOccupation(ctx, "D161");
     assert.ok(owner(view).played_cards.includes("D161"));
-    view = await driveToOffer(ctx, view);
+    view = await driveToCpuRenovationOffer(ctx, view);
+    assert.ok(view, "the replayed seed reaches the identical D161 offer");
 
     const decision = view.decision;
     assert.equal(decision.player, 0, "the D161 owner is the human seat");
     assert.equal(decision.source_card, "D161");
     assert.equal(decision.vegetable, 1);
+    assert.notEqual(decision.actor_seat, 0, "the renovating actor is a CPU seat");
 
     const pausedSave = await ctx.api("/api/save", {});
     const independent = independentPriceFromSave(pausedSave.save_text, decision.actor_seat);

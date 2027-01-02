@@ -108,8 +108,14 @@ fn work(g: &mut Game, seat: usize, space: Space, detail: Detail) {
 
 /// Drive Rounds 1–4 through strictly legal actions (zero `supply.set`) so:
 /// - seat 0 holds D161 and starts Round 5 with exactly `owner_food` (1, 2, or 3);
-/// - seat 1 holds B007 & A016 in hand and starts Round 5 with 6 clay, 1 reed, 0 food;
+/// - seat 1 holds B007 & A016 in hand and starts Round 5 with 6 clay, 1 reed, 2 food;
 /// - seats 2 and 3 feed cleanly at Round 4 harvest and wait with 0 food.
+///
+/// MeetingPlace is only ever taken by seat 0 (Round 3, owner_food 1 or 2):
+/// the marker already sits on seat 0 and card-enabled games grant it no
+/// accumulated food, so that take is inert. Any other seat taking
+/// MeetingPlace would move the start player marker, and Round 5 would not
+/// open with seat 0.
 fn ready_other_seat_renovation(owner_food: u32) -> Game {
     assert!((1..=3).contains(&owner_food));
     let mut g = d161_game();
@@ -150,7 +156,7 @@ fn ready_other_seat_renovation(owner_food: u32) -> Game {
     let r3_s0 = if owner_food == 3 {
         Space::DayLaborer // S0: 5 -> 7
     } else {
-        Space::MeetingPlace // 0 food
+        Space::MeetingPlace // marker stays on seat 0, no accumulated food
     };
     work(&mut g, 0, r3_s0, Detail::None);
     work(&mut g, 1, Space::ResourceMarket, Detail::None); // S1: 3 -> 4 food
@@ -163,7 +169,9 @@ fn ready_other_seat_renovation(owner_food: u32) -> Game {
 
     // Round 4
     work(&mut g, 0, Space::Forest, Detail::None);
-    work(&mut g, 1, Space::MeetingPlace, Detail::None);
+    // DayLaborer, not MeetingPlace: seat 1 taking MeetingPlace would move the
+    // start player marker to seat 1 and Round 5 would not open with seat 0.
+    work(&mut g, 1, Space::DayLaborer, Detail::None); // S1: +2 food
     work(&mut g, 2, Space::Copse, Detail::None);
     work(&mut g, 3, Space::Grove, Detail::None);
     work(&mut g, 0, Space::GrainSeeds, Detail::None);
@@ -230,7 +238,9 @@ fn ready_owner_renovation() -> Game {
 
     // Round 4
     work(&mut g, 0, Space::Forest, Detail::None);
-    work(&mut g, 1, Space::MeetingPlace, Detail::None);
+    // DayLaborer, not MeetingPlace: seat 1 taking MeetingPlace would move the
+    // start player marker to seat 1 and Round 5 would not open with seat 0.
+    work(&mut g, 1, Space::DayLaborer, Detail::None); // S1: +2 food
     work(&mut g, 2, Space::Copse, Detail::None);
     work(&mut g, 3, Space::Grove, Detail::None);
     work(&mut g, 0, Space::GrainSeeds, Detail::None);
