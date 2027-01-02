@@ -132,7 +132,7 @@ fn e103_web_wolf_offer_preserves_order_decline_housing_and_replay() {
         &[Space::Forest, Space::Copse, Space::Grove, Space::Hollow],
     );
     assert!(
-        session.view().get("decision").is_none(),
+        session.view()["decision"].is_null(),
         "no offer on a mismatch"
     );
     assert!(session.game.public.players[0].supply.get(Good::Wood) > wood_before);
@@ -200,7 +200,7 @@ fn e103_web_wolf_offer_preserves_order_decline_housing_and_replay() {
     let grain_before = session.game.public.players[0].supply.get(Good::Grain);
     play_first_legal(&mut session, &[Space::GrainSeeds]);
     assert!(
-        session.view().get("decision").is_none(),
+        session.view()["decision"].is_null(),
         "empty pile must not trigger"
     );
     assert_eq!(
