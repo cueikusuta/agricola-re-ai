@@ -15,6 +15,9 @@ const {
   BASE, finishHarvest, loadSaveText, playMinor, playOccupation,
   safe, setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
+const {
+  client, definitionMap, makeSet, openBrowser,
+} = require("./optional-choice-helpers.cjs");
 
 const CARD = "E015";
 const WOOD_SPACE = "forest";
@@ -77,17 +80,53 @@ async function until(ctx, done, choose = quiet, maxSteps = 400) {
   throw new Error("did not reach the requested E015 setup state");
 }
 
-async function deal(t, withStone) {
-  // Real E015 definition from the implemented pool plus a controlled
-  // occupation for resources. No engine or rule override.
+// Deal the real E015 definition plus a controlled resource occupation into
+// the human hand. When `wantStartPlayer === 1`, seat 1 starts each round so
+// the human seat 0 acts last (the round's final worker in harvest rounds).
+async function deal(t, withStone, wantStartPlayer) {
   const setup = setupOccupation("E2E_SETUP_E015", {
     wood: 6, reed: 1, food: 30, ...(withStone ? {stone: 1} : {}),
   });
-  const context = await start(t, {
-    players: 2,
-    cardIds: [CARD, "E2E_SETUP_E015"],
-    definitions: {"E2E_SETUP_E015": setup},
-  });
+  const definitions = {"E2E_SETUP_E015": setup};
+  let context;
+  if (wantStartPlayer === undefined) {
+    context = await start(t, {
+      players: 2, cardIds: [CARD, "E2E_SETUP_E015"], definitions,
+    });
+  } else {
+    const {page, errors} = await openBrowser(t, {deferLoad: true});
+    const ui = client(page);
+    const {api} = ui;
+    const defs = await definitionMap(page, 2);
+    const real = [CARD, "E2E_SETUP_E015"].map(id => defs[id] ?? definitions[id]);
+    const fillers = kind => Array.from({length: 14}, (_, index) => ({
+      id: `E2E_${kind}_${index}`, kind, cost: [], points: 0,
+      effects: [{Prerequisite: {rule: {minimum_round: 14}}}],
+    }));
+    const base = [...fillers("occupation"), ...fillers("minor_improvement")];
+    let dealt = null;
+    for (let seed = 1; seed <= 96 && !dealt; seed++) {
+      const trial = await api("/api/new", {players: 2, seed, budget: 1,
+        card_set: {definitions: base}});
+      if (trial.public.start_player !== wantStartPlayer) continue;
+      const replace = new Map();
+      for (const kind of ["occupation", "minor_improvement"]) {
+        const wanted = real.filter(card => card.kind === kind);
+        const slots = trial.hand.filter(id => id.startsWith(`E2E_${kind}_`))
+          .slice(0, wanted.length);
+        if (slots.length < wanted.length) break;
+        slots.forEach((slot, index) => replace.set(slot, wanted[index]));
+      }
+      if (replace.size !== real.length) continue;
+      const withCards = base.map(card => replace.get(card.id) ?? card);
+      const candidate = await api("/api/new", {players: 2, seed, budget: 1,
+        card_set: {definitions: withCards}});
+      if (real.every(card => candidate.hand.includes(card.id))) dealt = candidate;
+    }
+    assert.ok(dealt, `could not deal E015 with start_player ${wantStartPlayer}`);
+    await ui.reload();
+    context = {page, errors, ...ui, view: dealt};
+  }
   let view = await playOccupation(context, "E2E_SETUP_E015");
   context.view = view;
   view = await until(context,
@@ -230,7 +269,8 @@ test("E015: decline leaves board untouched, stone shortage never offers, final w
 }, async t => {
   // 1) Decline on a genuine owner Forest use, then verify the final-worker
   //    staged choice right before harvest (with cancel + feeding preview).
-  const ctx = await deal(t, true);
+  //    start_player=1 makes the human seat 0 the last worker of each round.
+  const ctx = await deal(t, true, 1);
   const {api, errors, page} = ctx;
   await until(ctx,
     v => v.legal.includes(WOOD_SPACE) && v.public.active_player === 0 &&
