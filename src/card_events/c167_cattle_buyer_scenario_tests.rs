@@ -25,12 +25,12 @@ use crate::cards::{
     card_set_full_catalog, verified_band_c_cards, CardDefinition, CardEffect, CardKind, CardSet,
     PostPlayDestination,
 };
+use crate::harvest::SimpleHarvestDetails;
 use crate::model::{Animal, Good, Pasture, Player, Space, Tile};
 use crate::other_player_interrupt_t3_ops::{
     c167_buy_animal, c167_buy_animal_with_card_set, OtherPlayerInterruptCardKind,
 };
 use crate::pending::{PendingResolution, Transition};
-use crate::harvest::SimpleHarvestDetails;
 
 const SPEC: &str = include_str!("../../data/bga-card-specs/C167.json");
 
@@ -223,8 +223,34 @@ fn c167_live_fencing_offer_accepts_one_animal_and_survives_save_reload() {
     let owner = &restored.public.players[0];
     assert_eq!(owner.supply.get(Good::Food), food_before - 1);
     assert_eq!(owner.animal_count(Animal::Sheep), sheep_before + 1);
-    assert!(!restored.has_pending(), "the same Fencing action must not re-offer C167");
+    assert!(
+        !restored.has_pending(),
+        "the same Fencing action must not re-offer C167"
+    );
     assert_replay(&restored);
+}
+
+#[test]
+fn c167_forged_offer_cannot_be_declined() {
+    let (mut game, _actor) = crate::c167_test_fixture::game_before_fencing(0, false);
+    game.apply_with_decisions(crate::c167_test_fixture::fencing_action(&game))
+        .expect("open C167");
+    let mut forged = game;
+    let round = forged.public.round;
+    forged
+        .pending
+        .as_mut()
+        .expect("C167 pause")
+        .context["round"] = serde_json::json!(round + 1);
+    let before = forged.clone();
+
+    assert!(forged
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"accept":false}),
+        })
+        .is_err());
+    assert_eq!(forged.state_hash(), before.state_hash());
+    assert_eq!(forged.integrity_hash(), before.integrity_hash());
 }
 
 #[test]
@@ -237,7 +263,10 @@ fn c167_live_decline_is_a_no_op_and_headless_cpu_declines() {
         payload: serde_json::json!({"accept":false}),
     })
     .expect("decline C167");
-    assert_eq!(game.public.players[0].supply, before.public.players[0].supply);
+    assert_eq!(
+        game.public.players[0].supply,
+        before.public.players[0].supply
+    );
     assert_eq!(
         game.public.players[0].animal_count(Animal::Sheep),
         before.public.players[0].animal_count(Animal::Sheep)
@@ -274,8 +303,8 @@ fn c167_live_web_boundary_preserves_human_but_declines_cpu_owner() {
             && offer.c167_cattle_buyer_offer().is_some()
     ));
     let saved = human.save_json().expect("paused Web C167 save");
-    let mut restored = crate::model::Game::load_json(&saved)
-        .expect("Web C167 pause must survive save and replay");
+    let mut restored =
+        crate::model::Game::load_json(&saved).expect("Web C167 pause must survive save and replay");
     restored
         .resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"accept":false}),
@@ -413,28 +442,50 @@ fn c167_live_purchase_uses_pasture_stable_pet_and_overflow_accommodation() {
     card_owner.supply.set(Good::Food, 2);
     card_owner.pet = Some(Animal::Sheep);
     card_owner.played_cards.push("FIXTURE_HOLD".to_owned());
-    card_owner.card_animal_holdings.push(
-        crate::card_animal_hold::CardAnimalHolding::new(
+    card_owner
+        .card_animal_holdings
+        .push(crate::card_animal_hold::CardAnimalHolding::new(
             "FIXTURE_HOLD",
             crate::card_animal_hold::SlotKind::Mixed,
             crate::card_animal_hold::SlotCapacity::Fixed(1),
-        ),
-    );
-    c167_buy_animal_with_card_set(
-        &mut card_owner,
-        1,
-        0,
-        Space::Fencing,
-        Animal::Boar,
-        &cards,
-    )
-    .expect("card-held accommodation");
+        ));
+    c167_buy_animal_with_card_set(&mut card_owner, 1, 0, Space::Fencing, Animal::Boar, &cards)
+        .expect("card-held accommodation");
     assert_eq!(card_owner.pet, Some(Animal::Sheep));
     assert_eq!(
         card_owner.card_animal_holdings[0].animals,
         vec![Animal::Boar]
     );
     assert_eq!(card_owner.supply.get(Good::Food), 1);
+}
+
+#[test]
+fn c167_primitive_placement_failure_is_atomic() {
+    let mut owner = Player::new(0, 1);
+    owner.supply.set(Good::Food, 1);
+    owner.pet = Some(Animal::Boar);
+    let cells = vec![0, 1, 2, 3];
+    for cell in &cells {
+        owner.farm[*cell].tile = Tile::Pasture { id: 0 };
+    }
+    owner.pastures.push(Pasture {
+        id: 0,
+        cells,
+        animal: Some(Animal::Sheep),
+        // Deliberately invalid pre-existing overflow: the automatic plan can
+        // only discard the new animal, and placement must reject the farm.
+        quantity: 9,
+    });
+    let before = owner.clone();
+    assert!(c167_buy_animal(
+        &mut owner,
+        1,
+        0,
+        Space::Fencing,
+        Animal::Sheep,
+    )
+    .is_err());
+    assert_eq!(owner, before, "failed placement must roll back payment");
 }
 
 #[test]
@@ -454,15 +505,8 @@ fn c167_live_purchase_awards_real_acquisition_bonus_and_is_atomic_on_failure() {
         quantity: 6,
     });
     let food_before = owner.supply.get(Good::Food);
-    c167_buy_animal_with_card_set(
-        &mut owner,
-        1,
-        0,
-        Space::Fencing,
-        Animal::Sheep,
-        &cards,
-    )
-    .expect("seventh sheep crosses B154 threshold");
+    c167_buy_animal_with_card_set(&mut owner, 1, 0, Space::Fencing, Animal::Sheep, &cards)
+        .expect("seventh sheep crosses B154 threshold");
     assert_eq!(owner.pastures[0].quantity, 7);
     assert_eq!(owner.animal_acquisition_bonus_points, 3);
     assert_eq!(owner.supply.get(Good::Food), food_before - 1 + 2);
@@ -471,14 +515,12 @@ fn c167_live_purchase_awards_real_acquisition_bonus_and_is_atomic_on_failure() {
     let mut poor = Player::new(0, 1);
     poor.supply.set(Good::Food, 1);
     let before = poor.clone();
-    assert!(c167_buy_animal_with_card_set(
-        &mut poor,
-        1,
-        0,
-        Space::Fencing,
-        Animal::Cattle,
-        &cards,
-    )
-    .is_err());
-    assert_eq!(poor, before, "failed payment must not commit a partial purchase");
+    assert!(
+        c167_buy_animal_with_card_set(&mut poor, 1, 0, Space::Fencing, Animal::Cattle, &cards,)
+            .is_err()
+    );
+    assert_eq!(
+        poor, before,
+        "failed payment must not commit a partial purchase"
+    );
 }

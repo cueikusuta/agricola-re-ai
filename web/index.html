@@ -1699,6 +1699,14 @@ if(decision.type==="sow_one_field"){
   }
  }else if(decision.type==="c138_day_laborer_choice"){
   renderC138DayLaborerChoice(decision,$("actions"));
+ }else if(decision.type==="c167_cattle_buyer"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：相手が柵を建設したため、食料を払って家畜1頭を購入できます（任意）。";
+  for(const [index,option] of decision.options.entries()){
+   appendDecisionButton($("actions"),decision,"c167Choice_"+index,
+    (animals[option.animal]||option.animal)+"1頭を食料"+option.cost+"で購入",
+    {choice_index:index});
+  }
+  appendDecisionButton($("actions"),decision,"c167Decline","辞退する",{choice_index:null});
  }else if(decision.type==="a156_buyer"){
   $("notice").textContent="買い付け人：相手に食料1を渡して、同じ品物1つを共通のストックから得ますか？";
   for(const accept of [true,false]){

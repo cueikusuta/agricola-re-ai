@@ -3305,7 +3305,10 @@ impl Game {
         let object = answer
             .as_object()
             .ok_or("C167 answer must be a JSON object")?;
-        if object.keys().any(|key| !matches!(key.as_str(), "accept" | "animal")) {
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "accept" | "animal"))
+        {
             return Err("C167 answer contains an unknown field".into());
         }
         let accept = object
@@ -3315,9 +3318,11 @@ impl Game {
         if (!accept && object.len() != 1) || (accept && object.len() != 2) {
             return Err("C167 answer must contain exactly one animal choice or decline".into());
         }
-        if !accept {
-            return Ok(());
-        }
+
+        // Validate the offer before honoring either branch. In particular a
+        // decline is not a blanket bypass for a malformed or unrelated custom
+        // decision. The continuation belongs to the acting worker, while the
+        // pending decision belongs to the C167 owner.
         let Some((source_card, offer)) = pending.c167_cattle_buyer_offer() else {
             return Err("C167 offer is not a custom decision".into());
         };
@@ -3340,6 +3345,88 @@ impl Game {
         if owner_seat == actor {
             return Err("C167 triggers only when another player uses Fencing".into());
         }
+        let crate::pending::Continuation::PostWork {
+            player: continuing_actor,
+            resume,
+            completion,
+        } = &pending.continuation
+        else {
+            return Err("C167 offer requires a post-work continuation".into());
+        };
+        if *continuing_actor != actor || completion.action.space != space {
+            return Err("C167 offer does not match its triggering worker".into());
+        }
+        if !matches!(resume.phase, crate::card_events::TriggerPhase::Interrupt)
+            || !matches!(
+                resume.step,
+                crate::pending::ChainStep::AfterWorker
+                    | crate::pending::ChainStep::FinishPlacement
+            )
+            || resume.after.effect_index != crate::pending::C167_RESUME_EFFECT_INDEX
+        {
+            return Err("C167 offer has an invalid resume position".into());
+        }
+
+        let context_number = |key: &str| {
+            pending
+                .context
+                .get(key)
+                .and_then(serde_json::Value::as_u64)
+        };
+        let round = context_number("round")
+            .and_then(|value| u8::try_from(value).ok())
+            .ok_or("C167 offer is missing its round")?;
+        let worker_ordinal = context_number("worker_ordinal")
+            .and_then(|value| u8::try_from(value).ok())
+            .ok_or("C167 offer is missing its worker ordinal")?;
+        let card_index = context_number("card_index")
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or("C167 offer is missing its card cursor")?;
+        let context_owner = context_number("owner")
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or("C167 offer is missing its owner")?;
+        let actor_player = self.public.players.get(actor).ok_or_else(|| {
+            format!("C167 acting player {actor} is not a valid player")
+        })?;
+        if worker_ordinal == 0 {
+            return Err("C167 offer has an invalid worker ordinal".into());
+        }
+        let placement = completion
+            .placement
+            .as_ref()
+            .ok_or("C167 offer is missing its placement snapshot")?;
+        let expected_ordinal = placement.ordinal;
+        // The ordinal is frozen by the work-completion constructor.  It is a
+        // continuation identity, not proof of the worker's current location:
+        // card-hosted placements have no RoundPlacementHistory row, and a
+        // committed worker may subsequently have been retrieved or relocated.
+        // In particular, Fencing occupancy cannot identify one of several
+        // occupants.  Keep the snapshot/context checks, but do not infer
+        // placement state from history, `used`, or current occupancy here.
+        if expected_ordinal == 0
+            || context_owner != owner_seat
+            || self.public.round != round
+            || context_number("effect_index")
+                != Some(crate::pending::C167_RESUME_EFFECT_INDEX as u64)
+            || resume.after.card_index != card_index
+            || card_index != actor_player.played_cards.len()
+            || worker_ordinal != expected_ordinal
+            || pending.context.get("phase").and_then(serde_json::Value::as_str)
+                != Some("Interrupt")
+            || pending.context.get("card").and_then(serde_json::Value::as_str)
+                != Some(source_card.as_str())
+        {
+            return Err("C167 offer context is inconsistent".into());
+        }
+        let expected_marker =
+            crate::card_events::c167_offer_marker(round, actor, owner_seat, worker_ordinal);
+        if offer.get("offer_key").and_then(serde_json::Value::as_str)
+            != Some(expected_marker.as_str())
+            || self.public.card_uses.get(&expected_marker) != Some(&1)
+        {
+            return Err("C167 offer marker is invalid".into());
+        }
+
         let owner = self
             .public
             .players
@@ -3348,8 +3435,22 @@ impl Game {
         if !owner.played_cards.iter().any(|id| id == source_card) {
             return Err("C167 owner no longer holds the card".into());
         }
-        if self.public.players.get(actor).is_none() {
-            return Err(format!("C167 acting player {actor} is not a valid player"));
+        let has_c167_effect = self.card_set.definition(source_card).is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind
+                            == crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C167CattleBuyer
+                )
+            })
+        });
+        if !has_c167_effect {
+            return Err("C167 owner does not have the Cattle Buyer effect".into());
+        }
+
+        if !accept {
+            return Ok(());
         }
         let animal = match answer.get("animal").and_then(serde_json::Value::as_str) {
             Some("sheep") => Animal::Sheep,

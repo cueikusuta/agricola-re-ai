@@ -246,7 +246,10 @@ pub(crate) fn dispatch_c167_cattle_buyer_offer(
     round: u8,
     worker_ordinal: u8,
 ) -> Result<Option<PendingDecision>, String> {
-    if space != Space::Fencing {
+    if space != Space::Fencing || worker_ordinal == 0 {
+        // A zero ordinal cannot identify a per-action offer. In particular,
+        // legacy completions without a PlacementSnapshot must not manufacture
+        // a marker that the resolution validator would reject.
         return Ok(None);
     }
     for offset in 1..players.len() {
