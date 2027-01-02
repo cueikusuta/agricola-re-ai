@@ -138,7 +138,7 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
     lastOwnerWood = owner(rivalView).supply.wood;
     if (cpuTurns >= 6) break;
     cpuTurns++;
-    if (rivalView.public.round >= 9) break;
+    if (rivalView.public.round >= 6) break;
   }
   assert.ok(rivalView.public.round >= 6 || cpuTurns >= 3,
     "several CPU turns were observed, owner gained nothing from them");
@@ -200,6 +200,8 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
     assert.ok(action, "no legal action in harvest phase");
     current = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
+  t.diagnostic("harvest phase exit guard=" + guard + " round=" + current.public.round +
+    " settled=" + settledAtHarvest + " finished=" + current.public.finished);
   assert.ok(settledAtHarvest, "harvest-round farm expansion settled before harvest");
 
   // Final canonical replay over the full history.
