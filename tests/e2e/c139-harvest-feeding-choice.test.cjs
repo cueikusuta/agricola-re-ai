@@ -13,6 +13,7 @@ const feed = {
   preserve_pairs_first: true,
   extra_crafting: [],
 };
+let probe;
 const url = path => new URL(path, BASE).href;
 const owner = view => (view.harvest?.preview ?? view.public).players[0];
 const stage = view => typeof view.harvest?.decision_id === "number"
@@ -59,14 +60,22 @@ async function setup(t, players, cards) {
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(BASE);
   await page.waitForFunction(() => !!state && !busy);
-  const api = apiFor(page);
+  const rawApi = apiFor(page);
+  const api = async (...a) => {
+    const started = Date.now();
+    try { return await rawApi(...a); } finally { probe.api += Date.now() - started; }
+  };
+  probe.reloadStart = Date.now();
   let v = (await dealWithCards(api, {players, cardIds:cards})).view;
+  probe.deal = Date.now() - probe.reloadStart;
   for (const id of cards) {
     for (let i = 0; i < 100 && (v.harvest || v.decision || !v.legal.includes("lessons") || v.public.workers_placed[0] !== 0 || owner(v).supply.food < 2); i++) {
       v = v.harvest || v.decision ? await settle(api, v) : await work(api, v);
     }
     assert.ok(v.legal.includes("lessons") && v.hand.includes(id));
+    const reloadStart = Date.now();
     await reload(page);
+    probe.reload += Date.now() - reloadStart;
     const before = {...owner(v).supply};
     v = (await playOccupationWithUi(page, id)).view;
     if (id === CARD) {
@@ -133,6 +142,7 @@ for (const scenario of ["3p repeat", "4p decline", "C105 and E109", "C098 replan
     const cube = scenario === "C098 replan";
     const count = scenario === "4p decline" ? 0 : 2;
     const cards = compound ? [CARD,"C105","E109"] : cube ? [CARD,"C098"] : [CARD];
+    probe = {api:0,reload:0,ui:0,deal:0,t0:Date.now()};
     const ctx = await setup(t, scenario === "4p decline" ? 4 : 3, cards);
     let view = await feedingReady(ctx, compound, cube);
     const before = owner(view);
@@ -159,7 +169,10 @@ for (const scenario of ["3p repeat", "4p decline", "C105 and E109", "C098 replan
       assert.equal(await selector.locator(`option[value="${before.supply.reed+1}"]`).count(),0);
     }
     if(count)await selector.selectOption(String(count));
+    probe.ui += Date.now() - uiStart;
+    const uiPaidStart = Date.now();
     const paid=await uiPost(ctx.page,"/api/harvest",()=>ctx.page.locator("#confirm").click());
+    probe.ui += Date.now() - uiPaidStart;
     assert.equal(paid.payload.feeding.c139_reed_units??0,count);
     if(compound){
       assert.equal(paid.payload.feeding.c105_basket_carrier_purchase,true);
@@ -178,5 +191,6 @@ for (const scenario of ["3p repeat", "4p decline", "C105 and E109", "C098 replan
     assert.equal(owner(view).supply.reed,expectedReed,"committed feeding matches preview");
     assert.equal(owner(view).supply.food,expectedFood,"committed food matches preview");
     await replay(ctx,view);
+    console.log("PROBE C139 "+scenario,JSON.stringify({total:Date.now()-probe.t0,setup:probe.setup,api:probe.api,reload:probe.reload,ui:probe.ui,other:Date.now()-probe.t0-probe.api-probe.reload-probe.ui}));
   });
 }
