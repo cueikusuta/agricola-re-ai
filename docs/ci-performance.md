@@ -1398,3 +1398,16 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
   - `scripts/select-e2e-tests.cjs`: `--pr-head-sha` が与えられ、head がその PR head に対する synthetic merge commit（親が 2 つで第 2 親が PR head と一致）のとき、差分基準を第 1 親にする。shallow チェックアウトには第 1 親が入っていないので `git fetch --no-tags --depth=1 origin <第 1 親>` で取得し、取得できなければ従来の `base` にフォールバックする（選択は広がる方向にだけ倒れる）。台帳のカード ID 抽出も同じ基準を使う。head が merge commit でない場合（base と conflict して synthetic merge が作れない等）と `workflow_run`（arena）経路は従来どおり。
   - 契約テスト: `tests/test_web_e2e_selection.py` に 4 件追加。merge の第 1 親基準で base 側の変更が混ざらないこと、フラグなしでは従来どおり混ざること、head が merge commit でなければフラグを無視すること、shallow 1 commit クローンで第 1 親を fetch して選択できること。合計 24 件。
 - 計測（2027-01-01T10:26Z〜2027-01-02T06:52Z の web-e2e、select job が走った PR/arena run 128 件のログを全数、各 PR のファイル一覧と照合）: `full` 67 件のうち 22 件は reason のパスがすべて PR の変更外（base 側の変更だけが原因の偽 full）。`selected` 59 件のうち 7 件は選択ファイルが base 側の変更で膨らんでいた（例: 2 ファイルの PR が 4 ファイル選択）。残りは `none` 2 件。偽 full 1 件あたり full 10.4 分 − selected 1.98 分 ≈ 8.4 runner 分とすると、この 24 時間で約 −185 runner 分/日、テスト網羅は変わらない。
+
+### 2027-01-02: E2E フォント導入ステップの並列化と apt フォールバックの時間制限（P4）
+
+AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h（約 300 実行）」を固定費としていた。実測で切り分けた結果、大半は `web-e2e.yml` が APT で `fonts-noto-cjk`（61MB）を入れていた旧ステップの名残だった。
+
+- 計測（AGRI-241 と同じ 12h 窓の `jobs12h.json`、302 shard 実行）: 合計 32.85 分・平均 6.5s。内訳は 10s 以上が 28 実行（合計 20.8 分、うち 1 実行が 840s＝14 分）、残り 274 実行は平均 2.64s（ほぼ 2〜4s）。
+  - 840s の実行は [run 53216679434](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53216679434) の shard 4/4（job 164801122173）。ログでは `sudo apt-get install fonts-noto-cjk` が 23:47:19Z に 61.2MB の取得を始め、00:00:44Z に完了していた（13 分半）。
+  - 旧ステップが動いていたのは、base が `arena/*` ブランチの PR（head branch `dot/a090-d091-paid-plow-routing-followup` 等）で、そのブランチの workflow ファイルが 2027-01-01T01:11Z にマージ済みの #4681（`a73a0fa6a`、curl で 9MB のサブセット OTF を取得）より前の版だったため。現在の main のステップは 2〜4s で安定している。
+- 変更（`.github/workflows/web-e2e.yml` の `Install Japanese UI fonts for screenshot evidence` のみ）:
+  - Regular / Bold の curl を並行実行する（ローカル計測で 1.26s → 0.44s）。
+  - APT フォールバックの `apt-get download` と `apt-get update` に `timeout`（90s / 60s）、`dpkg-deb -x` に 30s、絵文字フォント導入に 120s を付け、失敗時は明示的に exit 1 する。以前は上限がなく 1 shard で 840s かかった。
+  - ステップに `timeout-minutes: 3` を設定。job 構成・トリガー・matrix・インストールするフォント・検証内容は不変。
+- 見込み: 現在の main の 302 実行換算で 32.85 分 → 約 13 分（旧ステップ分の 20.8 分が消える）、本変更で 2.6s → 約 2.0s/shard となり約 3 分/12h の追加削減。最大の効果は尾部で、840s 級の 1 実行が最大 3 分に抑えられる。PR の E2E run で after を実測して追記する。

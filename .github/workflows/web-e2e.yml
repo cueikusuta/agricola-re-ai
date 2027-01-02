@@ -250,6 +250,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install Japanese UI fonts for screenshot evidence
+        timeout-minutes: 3
         shell: bash
         run: |
           set -euo pipefail
@@ -258,33 +259,43 @@ jobs:
           # Japanese subset OTFs straight from a pinned tag (about 9MB in total
           # versus the 61MB fonts-noto-cjk .deb) and fall back to the apt
           # package, which still ships in the image's apt lists, when the
-          # download fails or the hashes differ.
+          # download fails or the hashes differ. Both faces download
+          # concurrently, and the apt fallback is time-bounded: an unbounded
+          # apt download once stalled for 840s on one shard (2027-01-02, AGRI-241).
           font_dir="$HOME/.local/share/fonts"
           mkdir -p "$font_dir"
           if ! [[ -f "$font_dir/NotoSansJP-Regular.otf" && -f "$font_dir/NotoSansJP-Bold.otf" ]]; then
             base_url="https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/JP"
-            if ! {
-              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Regular.otf" "$base_url/NotoSansJP-Regular.otf" &&
-              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Bold.otf" "$base_url/NotoSansJP-Bold.otf" &&
-              (cd "$font_dir" && printf '%s  %s\n' \
-                dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073 NotoSansJP-Regular.otf \
-                1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f NotoSansJP-Bold.otf \
-                | sha256sum --check --quiet -)
-            }; then
+            fetch_face() {
+              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-$1.otf" "$base_url/NotoSansJP-$1.otf"
+            }
+            fetch_face Regular & regular_pid=$!
+            fetch_face Bold & bold_pid=$!
+            regular_status=0
+            bold_status=0
+            wait "$regular_pid" || regular_status=$?
+            wait "$bold_pid" || bold_status=$?
+            if [[ "$regular_status" != 0 || "$bold_status" != 0 ]] || ! (cd "$font_dir" && printf '%s  %s\n' \
+              dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073 NotoSansJP-Regular.otf \
+              1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f NotoSansJP-Bold.otf \
+              | sha256sum --check --quiet -); then
               rm -f "$font_dir"/NotoSansJP-*.otf
               deb_dir="$HOME/.cache/noto-cjk-deb"
               mkdir -p "$deb_dir"
-              if ! (cd "$deb_dir" && apt-get download fonts-noto-cjk); then
-                sudo apt-get update -qq
-                (cd "$deb_dir" && apt-get download fonts-noto-cjk)
+              if ! timeout 90s bash -c 'cd "$1" && apt-get download fonts-noto-cjk' _ "$deb_dir"; then
+                sudo timeout 60s apt-get update -qq || true
+                if ! timeout 90s bash -c 'cd "$1" && apt-get download fonts-noto-cjk' _ "$deb_dir"; then
+                  echo "fonts-noto-cjk apt download failed or timed out" >&2
+                  exit 1
+                fi
               fi
-              dpkg-deb -x "$deb_dir"/fonts-noto-cjk_*.deb "$deb_dir/extract"
+              timeout 30s dpkg-deb -x "$deb_dir"/fonts-noto-cjk_*.deb "$deb_dir/extract"
               cp "$deb_dir"/extract/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$font_dir"/
             fi
             fc-cache -f "$font_dir"
           fi
           if ! dpkg -s fonts-noto-color-emoji > /dev/null 2>&1; then
-            sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+            sudo timeout 120s apt-get install -y --no-install-recommends fonts-noto-color-emoji
           fi
           fc-match 'Noto Sans JP' -f '%{family}\n'
           echo "Font setup finished in ${SECONDS}s"
