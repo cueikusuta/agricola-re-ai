@@ -423,7 +423,6 @@ fn owner_own_renovation_offers_the_owner_too() {
 }
 
 #[test]
-#[ignore = "bisect"]
 fn owner_short_of_the_price_is_never_offered_the_purchase() {
     let mut g = ready_other_seat_renovation();
     // The unbuilt-improvement price is 3 food; with 2 food there is no offer.
