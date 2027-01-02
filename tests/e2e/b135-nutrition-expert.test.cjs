@@ -126,10 +126,14 @@ test("B135: normal three-player opening exchange, owner chooses livestock, decli
     assert.deepEqual(replay.public,after.public);
     assert.equal((await api("/api/save",{})).save_text,saved);
     if(index!==null){
-      const forged=JSON.parse(saved);
-      forged.game.public.players[0].bonus_points += 2;
+      // Keep the serialized u64 seed/hash/event values byte-exact: parsing
+      // and stringifying through JavaScript rounds larger integers.
+      const bonus=/"bonus_points"\s*:\s*2\b/g;
+      assert.equal([...saved.matchAll(bonus)].length,1,"only the owner has this bonus");
+      const forged=saved.replace(bonus,match=>match.replace(/2$/,"4"));
+      assert.equal(JSON.parse(forged).game.public.players[0].bonus_points,4);
       const response=await ctx.page.request.post(new URL("/api/load",ctx.page.url()).href,{
-        headers:{"content-type":"application/json"},data:JSON.stringify(forged),
+        headers:{"content-type":"application/json"},data:forged,
       });
       assert.equal(response.ok(),false,"unaltered hash/log cannot authorize altered B135 bonus");
       assert.match(await response.text(),/bonus points/);
