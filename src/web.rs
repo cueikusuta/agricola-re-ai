@@ -9769,7 +9769,7 @@ impl Session {
             {
                 if self.game.will_harvest_after_work() {
                     let mut staged = self.game.clone();
-                    let Transition::Paused(offer) = staged.apply_with_decisions(action.clone())
+                    let Transition::Paused(offer) = staged.apply_with_decisions(action.clone())?
                     else {
                         return Err("臨時労働者の選択を再現できません。".into());
                     };
