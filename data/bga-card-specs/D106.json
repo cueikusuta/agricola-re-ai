@@ -126,7 +126,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-24",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Rule semantics confirmed by the ledger card_text, BGA wiki (?p=2815), and Official Rules PDF p.9-10: free occupation, 0 VP, stays in played_area; at any time (repeatable) pay 1 grain to place 4 food on the round space two rounds ahead, discarding targets past round 14 instead of clamping, and gain the food at that round start. The previously unresolved V10 anytime window contract is settled by the landed engine vocabulary: the effect is the canonical CardAnytime with AnytimeSpec window/frequency/commit metadata, using AnytimeActionKind::PlaceOnFutureRoundSpaces (Unlimited frequency, HardCommitImmediate per src/cards/types.rs) plus CardEffect::StartRoundCollectOwnRoundSpace for the round-start gain - the B069/D046 shape with a single +2 offset. The engine opens the two own-turn windows until the harvest sub-window wiring lands (Issue #2636), matching the B069/D046 declaration shape; the round-past-14 discard keeps the printed payment due, mirroring anytime_free_action_ops::apply_whisky_distiller_action. Implemented in src/cards/per_card/d106.rs (split from PR #3141) with unit tests covering both contract cases; implementation_status stays in lockstep with the base ledger row."
   }
