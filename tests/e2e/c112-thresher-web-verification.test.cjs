@@ -99,7 +99,10 @@ async function checkSaveReplay(send, page, view) {
 test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, final-worker harvest and replay", {
   timeout: 420000,
 }, async t => {
+  const t0 = Date.now();
+  const mark = label => t.diagnostic(`[c112-timing] ${label} +${Date.now() - t0}ms`);
   const {page, send, errors} = await h.openPage(t);
+  mark("openPage");
   const cardSet = await h.cardSetFor(send, 2, [CARD]);
   const startMcts = seed => send("/api/new", {
     players: 2, seed, budget: 1, ai: "mcts", extra: false, card_set: cardSet,
@@ -147,6 +150,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   assert.ok(found !== null,
     `a legal deal yields the C112 plow-then-sow path: ${JSON.stringify(samples)}`);
   const seed = found;
+  mark("phase1-seed-search " + seed);
 
   // --- Phase 1: Farmland plow decline, funded GrainUtilization sow,
   // accepted plow purchase, zero-food negative, Grain Seeds negative ---
@@ -253,6 +257,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
     assert.equal(h.player(view).supply.food, 0);
     assert.equal(h.player(view).supply.grain, 2);
   }
+  mark("phase1-ui");
 
   // --- Phase 2: final worker of a harvest round (PostWorkSequence) ---
   // The 2p work quota is 2 workers per seat, so seat 0's second placement is
@@ -290,9 +295,11 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   }
   assert.ok(finalSeed !== null,
     "a nearby seed reaches a seat-0 final-worker Farmland turn in a harvest round");
+  mark("phase2-seed-search " + finalSeed);
 
   let walk = await walkToFinalWorker(finalSeed);
   assert.ok(walk, "the final-worker walk replays deterministically");
+  mark("phase2-walk-replay");
   const roundBefore = walk.public.round;
   await h.syncPage(page);
 
@@ -316,6 +323,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   view = await h.resolveHarvest(send, declinedView);
   assert.equal(view.public.round, roundBefore + 1);
   await checkSaveReplay(send, page, view);
+  mark("phase2-ui");
 
   assert.deepEqual(errors, [], "no browser page errors");
 });

@@ -77,6 +77,8 @@ async function post(page, endpoint, data = {}) {
 test("Issue #104: a private draft survives restart without replacing or exposing a game", {
   skip: process.platform !== "linux" && "private draft storage is enabled only on Linux",
 }, async t => {
+  const t0 = Date.now();
+  const mark = label => t.diagnostic(`[resume-timing] ${label} +${Date.now() - t0}ms`);
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "agricola-draft-resume-"));
   t.after(() => fs.rm(root, {recursive: true, force: true}));
   const browser = await connectBrowser({
@@ -107,6 +109,7 @@ test("Issue #104: a private draft survives restart without replacing or exposing
       }
     }
     assert.deepEqual(await fs.readdir(publicDir), []);
+    mark("disabled-defaults");
   });
 
   for (const pool of ["test_fixture", "implemented"]) {
@@ -119,6 +122,7 @@ test("Issue #104: a private draft survives restart without replacing or exposing
       sub.after(() => page.close());
       await page.goto(server.base);
       await page.waitForFunction(() => state?.draft_checkpoint?.can_restore === true);
+      mark(pool + ":start");
 
       const original = await (await post(page, "/api/save")).json();
       assert.equal(typeof original.save_text, "string");
@@ -171,10 +175,12 @@ test("Issue #104: a private draft survives restart without replacing or exposing
       const continuous = (await readState(page)).draft;
       assert.equal(continuous.own_picked.length, 2);
       assert.deepEqual(await fs.readFile(slot), stored, "a pick is not an implicit save");
+      mark(pool + ":before-restart");
       await server.stop();
       server = await launch(sub, directory);
       await page.goto(server.base);
       await page.waitForFunction(() => state?.draft_checkpoint?.can_restore === true);
+      mark(pool + ":restarted");
       const fresh = await readState(page);
       assert.equal(fresh.draft, null);
       const restored = await clickRequest(page, "#draftCheckpointRestore", route + "restore");
@@ -225,6 +231,7 @@ test("Issue #104: a private draft survives restart without replacing or exposing
       assert.notDeepEqual(active, original);
       assert.equal((await post(page, route + "restore")).ok(), false);
       assert.deepEqual(await (await post(page, "/api/save")).json(), active);
+      mark(pool + ":done");
     });
   }
 });
