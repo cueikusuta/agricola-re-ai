@@ -21310,7 +21310,6 @@ fn reveal_rounds_to(game: &mut Game, round: u8) {
 
     while game.public.round < round {
         let card = game
-            .public
             .hidden_round_deck
             .pop()
             .expect("the round deck holds the unrevealed rounds");
