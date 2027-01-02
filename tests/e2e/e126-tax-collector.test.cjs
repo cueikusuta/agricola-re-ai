@@ -3,8 +3,9 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  RENOVATE, driveQuiet, loadSaveText, openHand, playOccupation, richOccupation, start,
+  RENOVATE, driveQuiet, openHand, playOccupation, richOccupation, start,
 } = require("./support/verify-batch25.cjs");
+const {loadSaveText} = require("./support/verify-batch2.cjs");
 
 // E126 収税官 (Tax Collector): once in a stone house, at the start of each
 // round choose one of 2 wood, 2 clay, 1 reed, or 1 stone.
