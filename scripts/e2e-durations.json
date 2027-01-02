@@ -785,6 +785,7 @@
     "tests/e2e/e150-rock-beater.test.cjs": 786,
     "tests/e2e/e154-margrave.test.cjs": 2239,
     "tests/e2e/e155-visionary.test.cjs": 786,
+    "tests/e2e/e157-usufructuary.test.cjs": 8187,
     "tests/e2e/e158-stone-custodian.test.cjs": 2694,
     "tests/e2e/e160-kelp-gatherer.test.cjs": 1589,
     "tests/e2e/e161-elder-baker.test.cjs": 824,
