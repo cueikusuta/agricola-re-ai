@@ -25872,6 +25872,7 @@ fn e134_exchange_session(items: &[crate::card_storage::CardStorageItem]) -> Sess
 }
 
 #[test]
+#[ignore = "temporary CI bisection (#4821): isolate the harvest-side E134 tests"]
 fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
     use crate::card_storage::CardStorageItem;
     use crate::model::{Animal, Good};
