@@ -1241,3 +1241,21 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 
 - `scripts/e2e-durations.json` の同 2 ファイルは after 2 run の平均（2,943 / 4,258ms）に更新した。
 - 判定: 採用。全件実行換算では約 −16s（12.1+11.2 → 2.9+4.3）、選択 E2E でも同 2 ファイルが対象になった PR では同程度短くなる。
+
+### 2027-01-02: d002 / a139 の DOM 往復を 1 回の in-page 操作に集約（バッチ 11）
+
+`reports/AGRI-224` の上位 6〜7 位（`d002-dwelling-plan` 14.2s、`a139-hollow-warden` 12.6s）のテスト側の余剰を削減した。内訳推定では両ファイルとも API 応答待ち（load/save の正準検証）約 7s / 約 5.5s、ブラウザ操作 約 7s で、後者を対象にした。検証内容・アサーション・`/api/*` の呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4797）:
+  - `tests/e2e/d002-dwelling-plan.test.cjs`: `#confirm` クリック + `#editor` 待機、アクションタイル + `#minor`（/ `#buyKind`）選択、`#dwellingPlanDecision` + `#dwellingPlanChoice` + `#confirm`、`#cancelDwellingPlan`、`#dwellingPlanDecision` + `#cancel`、A149 の 2 ボタン、`#saveGame`/`#quickSave` の有効確認、収穫ボタンを、それぞれ実 DOM クリック/選択を行う 1 回の `page.waitForFunction` / `page.evaluate` に集約。効果順未対応のヒント待ちは同じ `waitForFunction` が文字列を返すようにし、`textContent` の往復を削除。
+  - `tests/e2e/a139-hollow-warden.test.cjs`: `confirm`、`begin`（タイル + `#occupation` 選択）、`choose`（`#fireplaceDecision` + `#fireplaceChoice` のラベル確認 + 選択）、`#cancelFireplace`、収穫ボタンを同様に集約。`#actionNav` のページ送りループ（現行 UI ではボタンが入らない）を削除。
+  - 再描画直後に押すボタンは in-page ポーリングで存在を待ってから押す（従来の locator 自動待機と同じ意味論）。Playwright の actionability 待ち（安定性確認・スクロール等）を経ない実 DOM クリックになる。
+- 計測（before: `scripts/e2e-durations.json` の中央値、after: PR #4797 の選択 E2E [53221953520](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53221953520) の 2 attempt。1/1 shard・この 2 ファイルのみ、すべて success）:
+
+| ファイル | before（表の中央値） | after attempt 1 | after attempt 2 | 削減（中央値比） |
+| --- | ---: | ---: | ---: | ---: |
+| d002-dwelling-plan.test.cjs | 14.2s | **5.7s** | **7.8s** | −45〜60% |
+| a139-hollow-warden.test.cjs | 12.6s | **5.6s** | **7.8s** | −38〜55% |
+
+- `scripts/e2e-durations.json` の同 2 ファイルは after 2 run の平均（6,759 / 6,695ms）に更新した。
+- 判定: 採用。全件実行換算では約 −14s。d032-external-verification（11.3s、上位 8 位）は 4 ケースで計約 150 回の `/api/play`・`/api/harvest` を送る API 駆動が本体で、テスト側の DOM 往復は load/save と数回の UI 操作に限られるため今回は対象外とした。
