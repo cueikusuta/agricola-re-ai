@@ -64,13 +64,61 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      mode: ${{ steps.pick.outputs.mode }}
+      mode: ${{ steps.pick.outputs.mode || steps.gate.outputs.mode }}
       files: ${{ steps.pick.outputs.files }}
       shards: ${{ steps.pick.outputs.shards }}
       shard_total: ${{ steps.pick.outputs.shard_total }}
-      reason: ${{ steps.pick.outputs.reason }}
+      reason: ${{ steps.pick.outputs.reason || steps.gate.outputs.reason }}
     steps:
+      # Arena PRs reach this workflow through workflow_run, which has no path
+      # filter, so most runs belong to PRs that touch no web-e2e path (or are
+      # still drafts) and only end in mode=none. This API-only check decides
+      # that before the checkout and node setup so the remaining steps (and
+      # the same gate in build-server) can be skipped; it fails open to the
+      # checks below on any lookup error.
+      - name: Gate non-web arena PRs
+        id: gate
+        if: ${{ github.event_name == 'workflow_run' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "no pull request in the workflow_run payload; running as before"
+            exit 0
+          fi
+          if ! info="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.draft, .base.sha] | @tsv' 2>/dev/null)"; then
+            echo "pull request lookup failed; running as before"
+            exit 0
+          fi
+          read -r draft _ <<< "$info"
+          if [[ "$draft" == "true" ]]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "reason=arena draft PR runs its browser gate after ready_for_review" >> "$GITHUB_OUTPUT"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename' 2>/dev/null)"; then
+            echo "changed files lookup failed; running as before"
+            exit 0
+          fi
+          web_changed=0
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            case "$path" in
+              src/web/tests.rs) ;;
+              web/*|src/web.rs|src/web/*|tests/e2e/*|package.json|.github/workflows/web-e2e.yml) web_changed=1 ;;
+            esac
+          done <<< "$files"
+          if [[ "$web_changed" != 1 ]]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "reason=arena PR does not touch web-e2e paths" >> "$GITHUB_OUTPUT"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: ${{ steps.gate.outputs.skip != 'true' }}
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 1
@@ -82,7 +130,7 @@ jobs:
         run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
       - name: Resolve the arena PR base commit
         id: arena_pr
-        if: ${{ github.event_name == 'workflow_run' }}
+        if: ${{ github.event_name == 'workflow_run' && steps.gate.outputs.skip != 'true' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,10 +148,12 @@ jobs:
           echo "base=$merge_base" >> "$GITHUB_OUTPUT"
           git fetch --no-tags --depth=1 origin "$merge_base"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.gate.outputs.skip != 'true' }}
         with:
           node-version: '22'
       - name: Select e2e files from the diff
         id: pick
+        if: ${{ steps.gate.outputs.skip != 'true' }}
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -154,10 +204,10 @@ jobs:
           {
             echo "### E2E test selection"
             echo ""
-            echo "- mode: \`${{ steps.pick.outputs.mode }}\`"
+            echo "- mode: \`${{ steps.pick.outputs.mode || steps.gate.outputs.mode }}\`"
             echo "- tests: ${{ steps.pick.outputs.selected_count || 'all' }}"
             echo "- shards: ${{ steps.pick.outputs.shard_total }}"
-            echo "- reason: ${{ steps.pick.outputs.reason }}"
+            echo "- reason: ${{ steps.pick.outputs.reason || steps.gate.outputs.reason }}"
           } >> "$GITHUB_STEP_SUMMARY"
 
   build-server:
@@ -177,9 +227,56 @@ jobs:
     outputs:
       server_hash: ${{ steps.rust_sources.outputs.hash }}
     steps:
+      # Same fast path check as the select job: build-server starts alongside
+      # the selector to keep the critical path short, so it gates itself with
+      # the pull request's files instead of waiting for select. Non-web arena
+      # PRs skip the checkout, cache restore, and server build entirely.
+      - name: Gate non-web arena PRs
+        id: gate
+        if: ${{ github.event_name == 'workflow_run' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "no pull request in the workflow_run payload; running as before"
+            exit 0
+          fi
+          if ! info="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.draft, .base.sha] | @tsv' 2>/dev/null)"; then
+            echo "pull request lookup failed; running as before"
+            exit 0
+          fi
+          read -r draft _ <<< "$info"
+          if [[ "$draft" == "true" ]]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "reason=arena draft PR runs its browser gate after ready_for_review" >> "$GITHUB_OUTPUT"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename' 2>/dev/null)"; then
+            echo "changed files lookup failed; running as before"
+            exit 0
+          fi
+          web_changed=0
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            case "$path" in
+              src/web/tests.rs) ;;
+              web/*|src/web.rs|src/web/*|tests/e2e/*|package.json|.github/workflows/web-e2e.yml) web_changed=1 ;;
+            esac
+          done <<< "$files"
+          if [[ "$web_changed" != 1 ]]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "reason=arena PR does not touch web-e2e paths" >> "$GITHUB_OUTPUT"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: ${{ steps.gate.outputs.skip != 'true' }}
       - name: Hash the server's build inputs
         id: rust_sources
+        if: ${{ steps.gate.outputs.skip != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -196,12 +293,13 @@ jobs:
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
       - name: Restore a server built from identical inputs
         id: prebuilt_server
+        if: ${{ steps.gate.outputs.skip != 'true' }}
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
           key: web-e2e-server-src-v2-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        if: ${{ steps.gate.outputs.skip != 'true' && steps.prebuilt_server.outputs.cache-hit != 'true' }}
         with:
           # v2-rust: [profile.dev.package."*"] opt-level=2 changes dependency
           # codegen, so the v1-rust entries no longer match the build.
@@ -211,7 +309,7 @@ jobs:
           prefix-key: v2-rust
           shared-key: web-e2e
       - name: Build local web server
-        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        if: ${{ steps.gate.outputs.skip != 'true' && steps.prebuilt_server.outputs.cache-hit != 'true' }}
         env:
           # The E2E shards only execute the server binary; dropping debuginfo
           # shortens compilation, linking, and the cache transfer.
@@ -219,7 +317,7 @@ jobs:
         # Only the server, not the 11 analysis binaries under src/bin.
         run: cargo build --locked --bin agricola-re-ai
       - name: Cache the server by its build inputs
-        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        if: ${{ steps.gate.outputs.skip != 'true' && steps.prebuilt_server.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
