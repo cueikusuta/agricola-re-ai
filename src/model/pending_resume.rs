@@ -1482,7 +1482,10 @@ impl Game {
             .get("payment")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("ordinary");
-        if !matches!(payment, "ordinary" | "wood" | "frame_builder" | "clay_supports") {
+        if !matches!(
+            payment,
+            "ordinary" | "wood" | "frame_builder" | "clay_supports"
+        ) {
             return Err(format!("unsupported B087 payment: {payment}"));
         }
         let payments_key = match choice {

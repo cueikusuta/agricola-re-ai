@@ -935,13 +935,7 @@ fn room_charge_for_round_with_e123_stack(
         A123ChargeMode::Automatic
     };
     room_charge_for_round_mode_with_e123_stack(
-        p,
-        discount,
-        selected,
-        round,
-        stacks_key,
-        stacks,
-        a123_mode,
+        p, discount, selected, round, stacks_key, stacks, a123_mode,
     )
 }
 
@@ -1482,9 +1476,7 @@ pub(crate) fn build_room_paid_at_round_preference_with_e123_stack(
     } else {
         A123ChargeMode::Automatic
     };
-    build_room_paid_at_round_mode_with_e123_stack(
-        p, i, selected, round, a123_mode, stacks,
-    )
+    build_room_paid_at_round_mode_with_e123_stack(p, i, selected, round, a123_mode, stacks)
 }
 
 fn build_room_paid_at_round_mode_with_e123_stack(
@@ -1521,13 +1513,7 @@ fn build_room_paid_at_round_mode_with_e123_stack(
         return Err("future building site locks this space".into());
     }
     p.supply = room_charge_for_round_mode_with_e123_stack(
-        p,
-        0,
-        selected,
-        round,
-        stacks_key,
-        stacks_mut,
-        a123_mode,
+        p, 0, selected, round, stacks_key, stacks_mut, a123_mode,
     )?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
@@ -1774,9 +1760,12 @@ pub(crate) fn renovation_payment_candidate(
             None,
             A123ChargeMode::Disabled,
         ),
-        GrantedConstructionPayment::FrameBuilder => {
-            renovation_payment_with_frame_builder(p, crate::cards::RenovateCost::Normal, None, Some(&mut projected_stacks))
-        }
+        GrantedConstructionPayment::FrameBuilder => renovation_payment_with_frame_builder(
+            p,
+            crate::cards::RenovateCost::Normal,
+            None,
+            Some(&mut projected_stacks),
+        ),
         GrantedConstructionPayment::ClaySupports => return None,
     }?;
     finish_renovation(&mut projected, new, supply);
