@@ -1,14 +1,14 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const resources = ["day_laborer", "fishing", "traveling_players", "grain_seeds", "forest", "grove",
   "copse", "reed_bank", "clay_pit", "hollow", "resource_market", "western_quarry", "eastern_quarry"];
 
 test("D131 Meeting Place enables lower-row purchase; D117 food requires an explicit choice", async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   try {
     const page = await browser.newPage({ locale: "ja-JP" });
     await page.goto(base);

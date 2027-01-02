@@ -41,14 +41,17 @@ function animalCount(player, species) {
 async function finishHarvest(api, view) {
   let current = view;
   while (current.harvest) {
+    const stage = typeof current.harvest.decision_id === "number"
+      ? {decision_id: current.harvest.decision_id, cube_cutter: true}
+      : {};
     if (current.harvest.phase === "feeding") {
-      current = await api("/api/harvest", {feeding: FEED});
+      current = await api("/api/harvest", {...stage, feeding: FEED});
     } else if (current.harvest.phase === "breeding") {
       const player = current.public.players[0];
       const births = ["sheep", "boar", "cattle"]
         .filter(species => animalCount(player, species) >= 2)
         .map(species => ({species, destination: "Discard"}));
-      current = await api("/api/harvest", {breeding: {births}});
+      current = await api("/api/harvest", {...stage, breeding: {births}});
     } else {
       throw new Error(`unexpected harvest phase ${current.harvest.phase}`);
     }
@@ -70,7 +73,7 @@ async function driveUntil(api, view, done, choose = idle, maxSteps = 600) {
   let current = view;
   for (let step = 0; step < maxSteps; step++) {
     if (current.decision) {
-      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}`);
+      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}: ${JSON.stringify(current.decision)}`);
     }
     if (current.harvest) {
       current = await finishHarvest(api, current);
@@ -89,7 +92,7 @@ async function playOccupationWhenReady(ctx, view, cardId, choose = safe) {
   let current = view;
   for (let step = 0; step < 600; step++) {
     if (current.decision) {
-      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}`);
+      throw new Error(`unexpected decision ${current.decision.type} at round ${current.public.round}: ${JSON.stringify(current.decision)}`);
     }
     if (current.harvest) {
       current = await finishHarvest(ctx.api, current);

@@ -6,7 +6,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE,
   BUILDING_SPACES,
@@ -42,19 +42,23 @@ const GOOD_OF_SPACE = {
 };
 
 test("card batch1 web acceptance", {timeout: 900000}, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });
   t.after(() => browser.close());
 
+  let sharedPage = null;
+  const errors = [];
   async function newPage() {
-    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
-    const errors = [];
-    page.on("pageerror", error => errors.push(error.message));
-    await page.goto(base);
-    await page.waitForFunction(() => !!state && !busy);
-    return {page, errors};
+    errors.length = 0;
+    if (!sharedPage) {
+      sharedPage = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+      sharedPage.on("pageerror", error => errors.push(error.message));
+      await sharedPage.goto(base);
+      await sharedPage.waitForFunction(() => !!state && !busy);
+    }
+    return {page: sharedPage, errors};
   }
 
   async function lessonsRun(api, view, cardId) {
@@ -95,7 +99,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(used.view.public.card_accumulations["0"]["B048"].food, 1);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -123,7 +127,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(played.view.public.card_accumulations["0"]["B048"].food, 2);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -156,7 +160,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(used.view.public.card_accumulations["0"]["B055"].food, 2);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -184,7 +188,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.ok(owner(played.view).pastures.length >= 1);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -237,7 +241,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.ok(player.pastures.length >= 1);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -264,7 +268,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(after.supply.food, before.supply.food + ((pile === 2 || pile === 4) ? 1 : 0));
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -311,7 +315,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(accepted.view.standings.scores[0].categories.bonus_points, 1);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -341,7 +345,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(owner(occupation.view).supply.food, before.supply.food - 1);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -370,7 +374,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(grain.view.public.card_accumulations["0"]["C120"].clay, 7);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -402,7 +406,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(after.total, before.total + 1);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -442,7 +446,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(player.supply.food, before.supply.food + 3 - 4);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -470,7 +474,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(after.supply.food, before.supply.food + 1);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -562,7 +566,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.ok(done, `D165 did not trigger within the step budget (placements=${neighborPlacements}, revealed=${JSON.stringify(view.public.revealed ?? [])})`);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -594,7 +598,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       }
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -648,7 +652,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.ok(observed, "E056 never reached a round start");
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 
@@ -678,7 +682,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.equal(player.farm[cell].stable, true);
       assert.deepEqual(errors, []);
     } finally {
-      await page.close();
+      errors.length = 0;
     }
   });
 });

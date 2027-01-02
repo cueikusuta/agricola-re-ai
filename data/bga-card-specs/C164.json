@@ -91,7 +91,7 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Encoded using established after_worker_space + any_player + worker_space_used vocabulary per Compendium v4.1. See docs/rule-decisions.md."
   }

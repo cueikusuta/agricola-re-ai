@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -36,7 +36,7 @@ test("A142: using Reed Bank with 2+ reed shows the owner's grain/vegetable choic
   timeout: 120000,
   todo: "A142 の効果選択は Web に選択 UI がなく、食料2以上あると自動で野菜交換（食料-2・野菜+1）してしまう（ChooseGain の Web 表示が未配線）",
 }, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
   });
   t.after(() => browser.close());

@@ -38,7 +38,7 @@ mod mushroom;
 mod paid_plow;
 use decisions::{
     c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_choice,
-    e082_offer,
+    e082_offer, e146_answer, e146_offer,
 };
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
@@ -55,7 +55,119 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
         let max_buys = player.supply.food.min(crate::harvest::A118_MAX_WOOD_BUYS);
         view["a118_wood_buys"] = json!(max_buys);
     }
+    if !player.c108_next_harvest_skip.armed {
+        if player.played_cards.iter().any(|id| id == "C034") && player.supply.reed >= 1 {
+            view["c034_reed_exchange_available"] = json!(true);
+        }
+        if player.played_cards.iter().any(|id| id == "C055") {
+            let mut options = Vec::new();
+            if player.supply.get(Good::Wood) >= 1 {
+                options.push((Good::Wood, 2_u32));
+            }
+            if player.supply.get(Good::Clay) >= 1 {
+                options.push((Good::Clay, 2_u32));
+            }
+            if player.supply.get(Good::Stone) >= 1 {
+                options.push((Good::Stone, 3_u32));
+            }
+            if !options.is_empty() {
+                view["c055_convert_options"] = json!(options);
+            }
+        }
+        // C049 ビール屋台 (Beer Stall): at each harvest's feeding phase the owner
+        // may exchange 1 grain for 5 food per empty stable outside fences. The
+        // real executor clamps a larger request at both the stable count and the
+        // grain on hand, so the feeding form offers the same ceiling instead of a
+        // number the engine would silently reduce. Absent when nothing can be
+        // converted, matching the other optional-exchange hints.
+        if player.played_cards.iter().any(|id| id == "C049") {
+            let max_buys =
+                crate::harvest::c049_unfenced_empty_stables(player).min(player.supply.grain);
+            if max_buys > 0 {
+                view["c049_buys_max"] = json!(max_buys);
+            }
+        }
+    }
+    if crate::harvest::c139_feeding_units_available(player, card_set).is_some() {
+        let mut quote = player.clone();
+        crate::harvest::apply_automatic_feeding_gains(&mut quote, &card_set.definitions);
+        view["c139_reed_units_available"] = json!(quote.supply.reed);
+    }
+    // E091's geometry is available before feeding; final affordability and
+    // actual use of Joinery are validated by the feeding executor.
+    if player.played_cards.iter().any(|id| id == "E091")
+        && !player.c108_next_harvest_skip.armed
+        && player.improvements.contains(&Improvement::Joinery)
+    {
+        let mut quote = player.clone();
+        quote.supply.food = quote.field_tile_food_cost_per_tile;
+        let sites = crate::sow_hooks::valid_plow_sites_for_player(&quote);
+        if !sites.is_empty() {
+            view["e091_plow_sites"] = json!(sites);
+            view["e091_plow_food_cost"] = json!(1 + player.field_tile_food_cost_per_tile);
+        }
+    }
+    // D084 飼料ペレット (Feed Pellets): each feeding phase the owner may
+    // turn 1 vegetable into 1 animal of an already-owned type that can be
+    // placed. Only the legal animal types are offered.
+    if !player.c108_next_harvest_skip.armed
+        && player.played_cards.iter().any(|id| id == "D084")
+        && player.supply.vegetable >= 1
+    {
+        let animals = crate::harvest::d084_placeable_animals(player);
+        if !animals.is_empty() {
+            view["d084_animals"] = json!(animals);
+        }
+    }
+    // C105 かご運び (Basket Carrier): once per harvest, 2 food buys
+    // 1 wood + 1 reed + 1 grain. Offered only while the owner can pay.
+    if player.played_cards.iter().any(|id| id == "C105")
+        && !player.c108_next_harvest_skip.armed
+        && player.supply.food >= 2
+    {
+        view["c105_basket_carrier_purchase_available"] = json!(true);
+    }
     view
+}
+
+// D113 counts field tokens, not grain in supply (C105, E112 and other
+// bonuses are not field receipts). Quote the standing pre-field tokens and
+// actual card-field harvest events; the browser adjusts its field choices
+// before submitting the existing authoritative FeedingPlan.
+fn d113_field_quote(owner: &crate::model::Player, card_set: &CardSet) -> Option<Value> {
+    if owner.c108_next_harvest_skip.armed
+        || card_set.definition("D113").is_none()
+        || !owner.played_cards.iter().any(|id| id == "D113")
+    {
+        return None;
+    }
+    let fields: Vec<Value> = owner
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(cell, entry)| match &entry.tile {
+            crate::model::Tile::Field {
+                crop: Some(crate::model::Crop::Grain),
+                remaining,
+            } if *remaining > 0 => Some(json!({"cell":cell,"remaining":remaining})),
+            _ => None,
+        })
+        .collect();
+    let mut projected = owner.clone();
+    let mut card_grain = 0;
+    let mut card_last_grain = 0;
+    for event in crate::card_field::harvest_card_fields(&mut projected) {
+        if event.good == Good::Grain {
+            card_grain += event.amount;
+            if event.removed_last_good {
+                card_last_grain += event.amount;
+            }
+        }
+    }
+    if fields.is_empty() && card_grain == 0 {
+        return None;
+    }
+    Some(json!({"fields":fields,"card_grain":card_grain,"card_last_grain":card_last_grain}))
 }
 
 /// A166 草干し (Haydryer): the optional before-harvest cattle purchase and
@@ -232,6 +344,11 @@ pub struct Session {
     clock: crate::game_clock::GameClock,
     // A fresh epoch invalidates work forms from before new game or restore.
     clock_match_id: u64,
+    // C041/C054 harvest SpendResource offers already answered in the Web
+    // session, keyed by card id and the harvest round, plus the selected
+    // option waiting for the feeding plan submission (C054).
+    harvest_spend_done: Vec<(String, u8)>,
+    harvest_spend_choices: Vec<(String, usize)>,
 }
 
 const STALE_TIMED_WORK: &str = "手番が変わりました。現在の盤面から手を選び直してください。";
@@ -334,10 +451,26 @@ enum PendingHarvest {
     A073Sow {
         action: Action,
         id: Option<u64>,
+        source_card: String,
     },
     CubeCutter(CubeCutterHarvest),
     Feeding(HarvestWork),
     Breeding(HarvestWork, Vec<FeedingPlan>),
+    /// C124 石材輸入業者 (Stone Importer) shape: the breeding-phase optional
+    /// purchase offered before the breeding plan is confirmed. Mirrors
+    /// `Breeding`, while carrying the pending yes/no answer that the engine's
+    /// `HarvestDecisionWindow`(breeding_buy) offer resolves once the plan
+    /// submission runs the harvest.
+    BreedingBuy {
+        work: HarvestWork,
+        feeding: Vec<FeedingPlan>,
+        card_id: String,
+        cost: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        answer: Option<bool>,
+        id: u64,
+    },
     /// Extra plow from cards like A091/B090/B091 (AfterWorkerSpaces/IfUsed).
     /// Stores the engine's pending decision so we can resolve it via the
     /// headless default (first valid site) or present it to the human.
@@ -390,6 +523,10 @@ enum HarvestWork {
         offer_id: u64,
         choice: Box<PendingResolution>,
     },
+    B165GrainFields {
+        work: Box<HarvestWork>,
+        fields: Vec<usize>,
+    },
 }
 
 /// Staged real engine state: only the final breeding confirmation adopts it.
@@ -398,6 +535,8 @@ struct CubeCutterHarvest {
     staged: Box<Game>,
     work: HarvestWork,
     id: Option<u64>,
+    feeding: Option<Vec<FeedingPlan>>,
+    b165_fields: Vec<usize>,
 }
 
 impl CubeCutterHarvest {
@@ -409,7 +548,7 @@ impl CubeCutterHarvest {
             }
             pending.player == 0
                 && matches!(&pending.kind, PendingKind::HarvestDecisionWindow(window)
-                if matches!(window.offer.card_id.as_str(), "C098" | "B101")
+                if matches!(window.offer.card_id.as_str(), "C098" | "B101" | "C029")
                     && window.offer.stage == HarvestSubStage::FieldPhaseAfterFields
                     && window.offer.optional
                     && window.offer.follow_up == Some(HarvestFollowUpAction::BonusPointExchange))
@@ -700,10 +839,24 @@ impl PendingHarvest {
 }
 
 impl HarvestWork {
+    fn plays_minor_card(&self, card_id: &str) -> bool {
+        match &self.action().detail {
+            Detail::PlayMinor { card_id: played }
+            | Detail::PlayMinorChoice {
+                card_id: played, ..
+            }
+            | Detail::PlayMinorCostOption {
+                card_id: played, ..
+            } => played == card_id,
+            _ => false,
+        }
+    }
+
     fn action(&self) -> &Action {
         match self {
             Self::PaidPlow { prior, .. } => prior.action(),
             Self::Mushroom(work) => &work.action,
+            Self::B165GrainFields { work, .. } => work.action(),
             Self::Ordinary(action)
             | Self::NightSchool(action)
             | Self::A073Sow { action, .. }
@@ -714,9 +867,49 @@ impl HarvestWork {
         }
     }
 
+    fn into_base(self) -> Self {
+        match self {
+            Self::B165GrainFields { work, .. } => *work,
+            other => other,
+        }
+    }
+
+    fn b165_fields(&self) -> &[usize] {
+        match self {
+            Self::B165GrainFields { fields, .. } => fields,
+            _ => &[],
+        }
+    }
+
+    fn apply_b165_fields(&self, plan: &mut FeedingPlan) {
+        if plan.b165_grain_fields.is_empty() && !self.b165_fields().is_empty() {
+            plan.b165_grain_fields = self.b165_fields().to_vec();
+        }
+    }
+
     fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
-        self.final_work_projection(game)?
-            .project_harvest_after_final_work(feeding)
+        let mut projected = self.final_work_projection(game)?;
+        let fields = self.b165_fields();
+        if fields.is_empty() {
+            return projected.project_harvest_after_final_work(feeding);
+        }
+        if let Some(feeding) = feeding {
+            let mut plans = feeding.to_vec();
+            if let Some(plan) = plans.first_mut() {
+                if plan.b165_grain_fields.is_empty() {
+                    plan.b165_grain_fields = fields.to_vec();
+                }
+            }
+            return projected.project_harvest_after_final_work(Some(&plans));
+        }
+        projected.prepare_pre_harvest()?;
+        let mut plans = vec![FeedingPlan::default(); game.config.players];
+        if let Some(plan) = plans.first_mut() {
+            plan.b165_grain_fields = fields.to_vec();
+        }
+        projected.apply_before_harvest_plans(&plans)?;
+        projected.harvest_fields_for_preview_with_plan(&plans)?;
+        Ok(projected.public)
     }
 
     /// Quote only the actual C070 source field's harvest, not vegetables in
@@ -750,7 +943,17 @@ impl HarvestWork {
         } else {
             None
         };
-        let preview = projected.project_harvest_after_preparation(None)?;
+        let preview = if self.b165_fields().is_empty() {
+            projected.project_harvest_after_preparation(None)?
+        } else {
+            let mut plans = vec![FeedingPlan::default(); game.config.players];
+            if let Some(plan) = plans.first_mut() {
+                plan.b165_grain_fields = self.b165_fields().to_vec();
+            }
+            projected.apply_before_harvest_plans(&plans)?;
+            projected.harvest_fields_for_preview_with_plan(&plans)?;
+            projected.public.clone()
+        };
         let count = quote.map_or(0, |(expected, receipt)| {
             let field = |player: &crate::model::Player| {
                 player
@@ -838,7 +1041,8 @@ impl HarvestWork {
                     | Self::NightSchool(_)
                     | Self::A073Sow { .. }
                     | Self::WaresSalesman { .. }
-                    | Self::Mushroom(_) => {
+                    | Self::Mushroom(_)
+                    | Self::B165GrainFields { .. } => {
                         return Err("この選択の後に種子図鑑は使用できません。".into())
                     }
                 };
@@ -867,7 +1071,13 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || livestock_double_options(p).is_some()
+                            || e130_discounted_pending(p, 0)
                             || p.a159_joiner_offer().is_some()
+                            || p.a132_publican_offer().is_some()
+                            || p.a156_buyer_offer().is_some()
+                            || p.a154_paymaster_offer().is_some()
+                            || is_a158_web_offer(p)
                             || nail_basket_fences(p, 0)
                             || cpu_nail_basket_default(p).is_some()
                             || b015_pasture_pending(p, 0)
@@ -886,17 +1096,22 @@ impl HarvestWork {
                             || d096_improvement_offer(p, p.id).is_some()
                             || d027_swap_view(p, p.id).is_some()
                             || after_worker_optional_offer(p, p.id).is_some()
+                            || c072_improvement_offer(p, p.id).is_some()
+                            || c057_crudite_offer(p, p.id).is_some()
+                            || e053_final_work_offer(p, action.space)
+                            || b152_junior_artist_offer(p, p.id).is_some()
+                            || b150_move_offer_view(p, p.id).is_some()
                             || a096_entry(p).is_some()
                             || p.is_a092_adopt_newborn_offer()
                             || matches!(
                                 &p.kind,
                                 PendingKind::ChooseGain { source_card, .. }
-                                    if source_card == "A086"
+                                    if matches!(source_card.as_str(), "A086" | "E022")
                             )
                             || matches!(
                                 &p.kind,
                                 PendingKind::PlowFields { source_card, .. }
-                                    if matches!(source_card.as_str(), "A091" | "B091")
+                                    if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019")
                             )
                             || a137_take_other_accumulation_offer(p, p.id).is_some()
                             || a147_animal_purchase_offer(&projected, p.id).is_some()
@@ -921,9 +1136,13 @@ impl HarvestWork {
                             )
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || c146_offer(p, p.id).is_some()
+                            || c153_offer(p, p.id).is_some()
+                            || matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
                             || p.is_c138_day_laborer_offer()
+                            || e146_offer(p, p.id).is_some()
                             || p.is_e082_exchange_offer()
                             || is_e106_offer(p)
+                            || is_b167_offer(p)
                             || is_e148_reserve_stables(p)
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -950,7 +1169,18 @@ impl HarvestWork {
                             || crate::cards::per_card_generated::c080::web_sequence_pending(
                                 &projected, p,
                             )
-                            || cpu_c146_renovation_prefix_default(&projected, p).is_some()
+                            || cpu_renovation_prefix_default(&projected, p).is_some()
+                            // A111 壁装飾人 / A115 森林官: queue_or_apply が
+                            // 最終ワーカーで staging する 2 種の決択は、resume
+                            // （preview_resume_post_work_sequence）と offer
+                            // （post_work_sequence_offer）が対応済みのため、
+                            // 射影側の許可リストも staging 側と同じ条件で通す。
+                            || (p.player == 0
+                                && matches!(
+                                    &p.kind,
+                                    PendingKind::SowOneField { .. }
+                                        | PendingKind::A111RoomBuildRoundFood { .. }
+                                ))
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
@@ -975,11 +1205,28 @@ impl HarvestWork {
             Self::Construction { action, choice, .. } => {
                 game.preview_final_work_for_harvest(action, None, Some(choice), None)
             }
+            Self::B165GrainFields { work, .. } => work.final_work_projection(game),
         }
     }
 }
 
 type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
+
+fn e096_entry(pending: &PendingDecision) -> Option<usize> {
+    use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::RoundSpace { round: 1, entries } = &pending.kind else {
+        return None;
+    };
+    entries.iter().position(|entry| {
+        entry.card_id == "E096"
+            && matches!(&entry.payload, RoundSpacePayload::Marker)
+            && matches!(&entry.action, Some(RoundSpaceAction::ChooseAction { options })
+                if options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation])
+    })
+}
 
 fn b097_entry(pending: &PendingDecision) -> Option<usize> {
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
@@ -1150,7 +1397,11 @@ fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
                 )
             } else if count.is_some() {
                 (
-                    format!("{id}（選択肢{}）", option + 1),
+                    match (id.as_str(), option) {
+                        ("E052", 0) => "E052（葦1＋木1）".to_owned(),
+                        ("E052", 1) => "E052（葦1＋粘土1）".to_owned(),
+                        _ => format!("{id}（選択肢{}）", option + 1),
+                    },
                     Detail::PlayMinorChoice {
                         card_id: id.clone(),
                         option,
@@ -1212,6 +1463,79 @@ fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
             .collect()
     };
     Some((pending.id, index, food_cost, cells))
+}
+
+// A090 鋤職人 (Plow Driver): the stone-house round-start paid plow uses the
+// same owner-choice reservation shape as D091. The human owner picks a legal
+// cell or declines; the printed 1 food is paid only on acceptance.
+fn a090_entry(pending: &crate::pending::PendingDecision, current: u8) -> Option<(usize, u32)> {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    if *round != current {
+        return None;
+    }
+    entries
+        .iter()
+        .enumerate()
+        .find_map(|(index, entry)| match entry.action {
+            Some(RoundSpaceAction::Plow { food_cost })
+                if entry.card_id == "A090"
+                    && matches!(entry.payload, RoundSpacePayload::FieldTile) =>
+            {
+                Some((index, food_cost))
+            }
+            _ => None,
+        })
+}
+
+fn a090_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let (index, food_cost) = a090_entry(pending, game.public.round)?;
+    let player = &game.public.players[0];
+    let cells = if player.supply.food < food_cost {
+        Vec::new()
+    } else {
+        (0..crate::model::FARM_CELLS)
+            .filter(|&cell| {
+                let mut preview = player.clone();
+                preview.supply.pay(Good::Food, food_cost).is_ok()
+                    && crate::engine::plow_at(&mut preview, cell, true).is_ok()
+            })
+            .collect()
+    };
+    Some((pending.id, index, food_cost, cells))
+}
+
+/// The exact same paid-plow reservation must drive both presentation and
+/// answer routing. Keep the existing D091-first UI precedence when A090
+/// and D091 are grouped in one RoundSpace pending decision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PaidRoundPlowSource {
+    D091,
+    A090,
+}
+
+struct PaidRoundPlowOffer {
+    source: PaidRoundPlowSource,
+    id: u64,
+    entry: usize,
+    cost: u32,
+    cells: Vec<usize>,
+}
+
+fn paid_round_plow_offer(game: &Game) -> Option<PaidRoundPlowOffer> {
+    let (source, (id, entry, cost, cells)) = d091_offer(game)
+        .map(|offer| (PaidRoundPlowSource::D091, offer))
+        .or_else(|| a090_offer(game).map(|offer| (PaidRoundPlowSource::A090, offer)))?;
+    Some(PaidRoundPlowOffer {
+        source,
+        id,
+        entry,
+        cost,
+        cells,
+    })
 }
 
 // A096 受注生産職人 (Task Artisan): the granted Minor Improvement action
@@ -1412,6 +1736,54 @@ fn a076_answer(
         .ok_or("交換を適用するか辞退してください。")?;
     Ok(PendingResolution::Custom {
         payload: json!({"confirmed": confirmed}),
+    })
+}
+
+fn c103_round_start_exchange_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "C103"
+        || payload.get("type").and_then(Value::as_str) != Some("c103_round_start_exchange")
+    {
+        return None;
+    }
+    Some(json!({
+        "type": "c103_round_start_exchange",
+        "decision_id": id,
+        "source_card": "C103",
+        "player": 0,
+        "options": payload.get("options").cloned().unwrap_or(json!([])),
+    }))
+}
+
+fn c103_round_start_exchange_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if c103_round_start_exchange_offer(pending, id).is_none() {
+        return Err("現在の青果商の交換ではありません。".into());
+    }
+    if input.get("decline").and_then(Value::as_bool) == Some(true) {
+        return Ok(PendingResolution::Custom {
+            payload: json!({"choice": "decline"}),
+        });
+    }
+    let option_index = input
+        .get("option_index")
+        .and_then(Value::as_u64)
+        .ok_or("交換を選ぶか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"choice": "accept", "option_index": option_index}),
     })
 }
 
@@ -1675,7 +2047,10 @@ fn preview_resume_animal_purchase(
 /// Mandatory ops (Gain/GainIf/GrantToOthers/ExtraAction/WorkerlessSpaceUse/
 /// GainPointsPerNewbornFromSpace) never pause, so they never reach here,
 /// but the variants are still named so the wiring check sees coverage.
-fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Option<Value> {
+fn returning_home_decision_view(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> Option<Value> {
     use crate::returning_home::ReturningHomeOp;
     if pending.player != 0 || !crate::returning_home::is_returning_home_decision(pending) {
         return None;
@@ -1692,9 +2067,13 @@ fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Op
             serde_json::to_value(candidate_spaces).ok()?
         }
         ReturningHomeOp::ApiarySowOneField { options } => serde_json::to_value(options).ok()?,
-        ReturningHomeOp::CopyRoundSpace { .. }
-        | ReturningHomeOp::OptionalPayment { .. }
-        | ReturningHomeOp::PaidFarmlandUse { .. } => op["options"].clone(),
+        // Issue #3907: the copied space itself is the single option. The
+        // op payload carries no `options` field (only `space`), so expose
+        // `[space]` here instead of a null placeholder.
+        ReturningHomeOp::CopyRoundSpace { space } => json!([space]),
+        ReturningHomeOp::OptionalPayment { .. } | ReturningHomeOp::PaidFarmlandUse { .. } => {
+            op["options"].clone()
+        }
         ReturningHomeOp::Gain { .. }
         | ReturningHomeOp::GainIf { .. }
         | ReturningHomeOp::GrantToOthers { .. }
@@ -1702,14 +2081,50 @@ fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Op
         | ReturningHomeOp::WorkerlessSpaceUse { .. }
         | ReturningHomeOp::GainPointsPerNewbornFromSpace { .. } => serde_json::json!([]),
     };
-    Some(json!({
+    let mut view = json!({
         "type": "returning_home_decision",
         "player": 0,
         "decision_id": pending.id,
         "source_card": effect.card_id,
         "op": op,
         "options": options,
-    }))
+    });
+    // Issue #3907: accepting a copy offer supplies the ordinary action
+    // `Detail` for the copied space. The normal play editor reads its
+    // per-space hints from the top-level `detail_hints` map, which is
+    // only populated on the human's work turn, so attach the hints for
+    // the copied space to this decision view instead.
+    if let ReturningHomeOp::CopyRoundSpace { space } = &effect.op {
+        view["detail_hints"] = copy_round_space_detail_hints(game, *space);
+    }
+    Some(view)
+}
+
+/// Detail hints for the space an A151 copy offer would use, computed as
+/// if the deciding player (player 0 in the Web view) were the active
+/// player: `detail_hints` keys its payer off `active_player`, which is
+/// not necessarily the offer owner during the returning-home phase.
+fn copy_round_space_detail_hints(game: &crate::model::Game, space: crate::model::Space) -> Value {
+    let mut projected = game.clone();
+    projected.public.active_player = 0;
+    let hints = projected.detail_hints(space);
+    let mut value = serde_json::to_value(&hints).unwrap_or(Value::Null);
+    let player = &projected.public.players[0];
+    let set = &projected.card_set;
+    let quote = match space {
+        Space::HouseRedevelopment | Space::FarmRedevelopment => {
+            crate::engine::renovation_quote(player, set)
+        }
+        Space::FarmExpansion => crate::engine::room_quote(player, 0, set),
+        _ => None,
+    };
+    if let Some(quote) = quote {
+        value["payment"] = json!(quote);
+    }
+    if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+        value["renovation_payments"] = json!(projected.worker_renovation_quotes(space));
+    }
+    value
 }
 
 fn animal_teacher_offer(game: &Game, id: u64) -> Option<Value> {
@@ -1824,7 +2239,9 @@ fn preview_resume_post_work_sequence(
         return game.preview_resume_a131_after_craft(choice, space);
     }
     if game.pending().is_some_and(|p| {
-        c146_offer(p, p.id).is_some() || renovate_offer_view(game, p, p.id).is_some()
+        c146_offer(p, p.id).is_some()
+            || c153_offer(p, p.id).is_some()
+            || renovate_offer_view(game, p, p.id).is_some()
     }) {
         return game.preview_resume_card_before_harvest(choice, space);
     }
@@ -1836,15 +2253,27 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_card_before_harvest(choice, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. }))
+    {
+        return game.preview_resume_e148_reserved_stable(choice, space);
+    }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
         return game.preview_resume_e167_dairy(choice, space);
     }
     if game.pending().is_some_and(|p| {
-        (is_e106_offer(p) || is_e148_reserve_stables(p))
+        (is_e106_offer(p) || is_b167_offer(p) || is_e148_reserve_stables(p))
             && matches!(&p.continuation, crate::pending::Continuation::PostWork { completion, .. }
                 if completion.action.space == space)
     }) {
         return game.preview_resume_card_before_harvest(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| e146_offer(p, p.id).is_some())
+    {
+        return game.preview_resume_e146_printed_cost(choice, space);
     }
     if game
         .pending()
@@ -1855,8 +2284,8 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| {
         a096_entry(p).is_some()
             || p.is_a092_adopt_newborn_offer()
-            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091"))
-            || matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A086")
+            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019"))
+            || matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if matches!(source_card.as_str(), "A086" | "E022"))
             || matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108")
     }) {
         return game.preview_resume_card_before_harvest(choice, space);
@@ -1880,6 +2309,12 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
+        .is_some_and(|p| livestock_double_options(p).is_some())
+    {
+        return game.preview_resume_livestock_double(choice, space);
+    }
+    if game
+        .pending()
         .is_some_and(|p| c015_fences(p, 0) || p.player == 0 && p.is_c015_market_placement())
     {
         return game.preview_resume_c015_fences(choice, space);
@@ -1895,6 +2330,27 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| p.a159_joiner_offer().is_some())
     {
         return game.preview_resume_a159_joiner(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| p.a156_buyer_offer().is_some())
+    {
+        return game.preview_resume_a156_buyer(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| p.a132_publican_offer().is_some())
+    {
+        return game.preview_resume_a132_publican(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| p.a154_paymaster_offer().is_some())
+    {
+        return game.preview_resume_a154_paymaster(choice, space);
+    }
+    if game.pending().is_some_and(is_a158_web_offer) {
+        return game.preview_resume_card_before_harvest(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
@@ -1963,6 +2419,12 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
+        .is_some_and(|p| e130_discounted_pending(p, 0))
+    {
+        return game.preview_resume_e130_discounted(choice, space);
+    }
+    if game
+        .pending()
         .is_some_and(|p| c042_extra_accumulation_offer(game, p.id).is_some())
     {
         return game.preview_resume_c042(choice, space);
@@ -1977,6 +2439,16 @@ fn preview_resume_post_work_sequence(
         after_worker_optional_offer(p, p.id).is_some()
             || a137_take_other_accumulation_offer(p, p.id).is_some()
             || p.is_c003_offer()
+            // C022 籠椅子: the confirmed first-person move resolves through the
+            // same pre-harvest room-event resume as the other optional
+            // post-work offers, so the last placement of a harvest round
+            // still feeds afterwards.
+            || p.is_c022_offer()
+            || c072_improvement_offer(p, p.id).is_some()
+            || c057_crudite_offer(p, p.id).is_some()
+            || e053_final_work_offer(p, space)
+            || b152_junior_artist_offer(p, p.id).is_some()
+            || b150_move_offer_view(p, p.id).is_some()
     }) || game
         .pending()
         .is_some_and(|p| a147_animal_purchase_offer(game, p.id).is_some())
@@ -2042,7 +2514,7 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
-        .is_some_and(|pending| cpu_c146_renovation_prefix_default(game, pending).is_some())
+        .is_some_and(|pending| cpu_renovation_prefix_default(game, pending).is_some())
     {
         return game.preview_resume_card_before_harvest(choice, space);
     }
@@ -2214,12 +2686,18 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_bake_sequence_default(pending).as_ref() == Some(answer)
                 || cpu_a048_exchange_default(pending).as_ref() == Some(answer)
                 || cpu_nail_basket_default(pending).as_ref() == Some(answer)
+                || optional_tail_cpu_default(pending).as_ref() == Some(answer)
                 || a159_cpu_default(pending).as_ref() == Some(answer)
+                || a132_cpu_default(pending).as_ref() == Some(answer)
+                || a154_cpu_default(pending).as_ref() == Some(answer)
                 || mushroom::cpu_wood_choice_default(pending).as_ref() == Some(answer)
+                || cpu_c138_work_default(game, pending).as_ref() == Some(answer)
                 || e167_cpu_default(pending).as_ref() == Some(answer)
                 || e106_cpu_default(pending).as_ref() == Some(answer)
+                || b167_cpu_default(pending).as_ref() == Some(answer)
                 || e148_cpu_default(pending).as_ref() == Some(answer)
-                || cpu_c146_renovation_prefix_default(game, pending).as_ref() == Some(answer)
+                || cpu_renovation_prefix_default(game, pending).as_ref() == Some(answer)
+                || pending.cpu_renovation_owner_choice_default().as_ref() == Some(answer)
                 || (pending.player != 0
                     && matches!(
                         &pending.kind,
@@ -2292,20 +2770,28 @@ fn action_may_renovate(action: &Action) -> bool {
     ) || detail_may_renovate(&action.detail)
 }
 
-fn cpu_c146_renovation_prefix_default(
+fn human_renovation_owner_choice_available(game: &Game) -> bool {
+    let Some(human) = game.public.players.first() else {
+        return false;
+    };
+    let has_c146 = human.played_cards.iter().any(|id| id == "C146")
+        && game
+            .public
+            .card_storage(0, "C146")
+            .is_some_and(|storage| !storage.pairs.is_empty());
+    let has_c153 =
+        human.played_cards.iter().any(|id| id == "C153") && human.supply.get(Good::Wood) >= 2;
+    has_c146 || has_c153
+}
+
+fn cpu_renovation_prefix_default(
     game: &Game,
     pending: &PendingDecision,
 ) -> Option<PendingResolution> {
-    if pending.player == 0
-        || !game.public.players[0]
-            .played_cards
-            .iter()
-            .any(|id| id == "C146")
-        || !game
-            .public
-            .card_storage(0, "C146")
-            .is_some_and(|storage| !storage.pairs.is_empty())
-    {
+    // Keep the established C146 staging gate, extended to an affordable
+    // human C153. CPU-only renovations without either human owner choice do
+    // not take this special staging path.
+    if !human_renovation_owner_choice_available(game) {
         return None;
     }
     let matches_renovation_step = matches!(
@@ -2321,7 +2807,7 @@ fn cpu_c146_renovation_prefix_default(
                 | crate::pending::ChainStep::AfterWorker
         ) && action_may_renovate(&completion.action)
     );
-    if !matches_renovation_step {
+    if pending.player == 0 || !matches_renovation_step {
         return None;
     }
     if matches!(
@@ -2332,7 +2818,7 @@ fn cpu_c146_renovation_prefix_default(
     ) {
         return pending.headless_default_resolution();
     }
-    None
+    pending.cpu_renovation_owner_choice_default()
 }
 
 fn is_renovation_work_choice(pending: &PendingDecision) -> bool {
@@ -2401,6 +2887,46 @@ fn renovation_exchange_offer(decision: &PendingDecision, id: u64) -> Option<Valu
     Some(
         json!({"type":"a037_renovation_exchange","decision_id":id,"source_card":source_card,"give":give,"give_amount":give_amount,"receive":receive,"receive_amount":receive_amount,"bonus_points":bonus_points}),
     )
+}
+
+fn b152_junior_artist_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_junior_artist_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "b152_junior_artist",
+        "decision_id": id,
+        "source_card": "B152",
+        "space": payload.get("space"),
+        "targets": payload.get("targets"),
+        "cost_good": payload.get("cost_good"),
+        "cost_amount": payload.get("cost_amount"),
+    }))
+}
+
+fn b150_move_offer_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_b150_move_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "b150_move_to_other",
+        "decision_id": id,
+        "source_card": "B150",
+        "space": payload.get("space"),
+        "other_space": payload.get("other_space"),
+        "cost_good": payload.get("cost_good"),
+        "cost_amount": payload.get("cost_amount"),
+        "improvements": payload.get("improvements").cloned().unwrap_or(json!([])),
+        "minors": payload.get("minors").cloned().unwrap_or(json!([])),
+        "room_cells": payload.get("room_cells").cloned().unwrap_or(json!([])),
+        "stable_cells": payload.get("stable_cells").cloned().unwrap_or(json!([])),
+    }))
 }
 
 fn registered_bake_sequence_offer(
@@ -2559,6 +3085,88 @@ pub(crate) fn major_or_minor_improvement_answer(
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, pending.id)?;
     let PendingKind::MajorOrMinorImprovementAction {
+        options,
+        declinable,
+        ..
+    } = &pending.kind
+    else {
+        return Err("現在の進歩選択ではありません。".into());
+    };
+    let option = match input.get("option") {
+        Some(Value::Null) if *declinable => None,
+        Some(value) => {
+            let index = value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("進歩を選ぶか、辞退してください。")?;
+            if options.get(index).is_none() {
+                return Err("その進歩は選択できません。".into());
+            }
+            Some(index)
+        }
+        None => return Err("進歩を選ぶか、辞退してください。".into()),
+    };
+    Ok(PendingResolution::MajorOrMinorImprovementAction { option })
+}
+
+pub(crate) fn e130_discounted_pending(pending: &PendingDecision, player: usize) -> bool {
+    pending.player == player
+        && matches!(
+            &pending.kind,
+            PendingKind::DiscountedImprovementAction { source_card, .. }
+                if source_card == "E130"
+        )
+}
+
+pub(crate) fn e130_discounted_view(
+    game: &Game,
+    pending: &PendingDecision,
+    id: u64,
+    cancellable: bool,
+) -> Option<Value> {
+    let PendingKind::DiscountedImprovementAction {
+        source_card,
+        options,
+        trigger_space,
+        discount,
+        declinable,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if pending.player != 0
+        || !game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == source_card)
+    {
+        return None;
+    }
+    Some(json!({
+        "type": "e130_discounted_improvement",
+        "player": 0,
+        "source_card": source_card,
+        "decision_id": id,
+        "cancellable": cancellable,
+        "trigger_space": serde_json::to_value(trigger_space).ok()?,
+        "discount": discount,
+        "options": options,
+        "declinable": declinable,
+    }))
+}
+
+pub(crate) fn e130_discounted_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    decision_id: u64,
+) -> Result<PendingResolution, String> {
+    // Live answers carry the engine decision id; staged final-worker answers
+    // carry the session stage id (same contract as `a048_answer`).
+    check_construction_id(input, decision_id)?;
+    if !input.as_object().is_some_and(|v| v.len() == 2) {
+        return Err("進歩を選ぶか、辞退してください。".into());
+    }
+    let PendingKind::DiscountedImprovementAction {
         options,
         declinable,
         ..
@@ -2742,6 +3350,9 @@ fn d027_swap_answer(
     id: u64,
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
+    if pending.player != 0 || !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("提示された交換または辞退を選んでください。".into());
+    }
     let PendingKind::AfterTurnRetrainingSwapOffer { options, .. } = &pending.kind else {
         return Err("現在の再教育の交換ではありません。".into());
     };
@@ -2824,6 +3435,159 @@ fn occupation_play_options(
         }
     }
     options
+}
+
+// B131 装備品揃え (Equipper): after a wood accumulation space the owner may
+// play 1 minor improvement from hand at normal cost. The granted action is
+// answered by picking one hand minor or declining.
+fn b131_choice_count(card: &crate::cards::CardDefinition) -> Option<usize> {
+    use crate::cards::CardEffect;
+    let mut count: Option<usize> = None;
+    for effect in &card.effects {
+        let n = match effect {
+            CardEffect::OnPlayChoiceGain { options } => options.len(),
+            CardEffect::OnPlayPayAlternativeCost { options } => options.len(),
+            CardEffect::OnPlayBuyAnimalWithFood { options } => options.len() + 1,
+            CardEffect::OnPlayExchangeUpTo { max_amount, .. } => *max_amount as usize + 1,
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                if *max_exchanges >= 2 {
+                    13
+                } else if *max_exchanges == 1 {
+                    4
+                } else {
+                    1
+                }
+            }
+            CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => *max_stables as usize + 1,
+            _ => continue,
+        };
+        count = Some(count.map_or(n, |current: usize| current.max(n)));
+    }
+    count
+}
+
+fn b131_minor_options(game: &Game) -> Vec<(String, crate::engine::Detail, Option<usize>)> {
+    use crate::cards::{CardEffect, CardKind};
+    let mut options = Vec::new();
+    for id in &game.cards.hands[0] {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        if card.kind != CardKind::MinorImprovement {
+            continue;
+        }
+        let alternating = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { first, second, .. } => {
+                Some([*first, *second])
+            }
+            _ => None,
+        });
+        if let Some(payloads) = alternating {
+            for (option, first_payload) in payloads.into_iter().enumerate() {
+                let detail = crate::engine::Detail::PlayMinorRoundSpaceOrder {
+                    card_id: id.clone(),
+                    first_payload,
+                };
+                if game
+                    .clone()
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                        detail: Some(detail.clone()),
+                    })
+                    .is_ok()
+                {
+                    options.push((id.clone(), detail, Some(option)));
+                }
+            }
+        } else if let Some(count) = b131_choice_count(card) {
+            for option in 0..count {
+                let detail = crate::engine::Detail::PlayMinorChoice {
+                    card_id: id.clone(),
+                    option,
+                };
+                if game
+                    .clone()
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                        detail: Some(detail.clone()),
+                    })
+                    .is_ok()
+                {
+                    options.push((id.clone(), detail, Some(option)));
+                }
+            }
+        } else {
+            let detail = crate::engine::Detail::PlayMinor {
+                card_id: id.clone(),
+            };
+            if game
+                .clone()
+                .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                    detail: Some(detail.clone()),
+                })
+                .is_ok()
+            {
+                options.push((id.clone(), detail, None));
+            }
+        }
+    }
+    options
+}
+
+fn b131_minor_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::GrantedAction {
+        source_card,
+        action,
+        ..
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if *action != crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement
+        || source_card != "B131"
+    {
+        return None;
+    }
+    let options: Vec<Value> = b131_minor_options(game)
+        .into_iter()
+        .enumerate()
+        .map(|(index, (card_id, _, option))| {
+            json!({
+                "index": index,
+                "card_id": card_id,
+                "option": option,
+            })
+        })
+        .collect();
+    Some(json!({
+        "type": "b131_minor_improvement",
+        "player": 0,
+        "source_card": source_card,
+        "decision_id": id,
+        "options": options,
+    }))
+}
+
+fn b131_minor_answer(game: &Game, input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let value = input
+        .get("option")
+        .ok_or("小さい進歩を出すか、辞退してください。")?;
+    if value.is_null() {
+        return Ok(PendingResolution::GrantedAction { detail: None });
+    }
+    let index = value
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or("選べない小進歩です。")?;
+    let (_, detail, _) = b131_minor_options(game)
+        .into_iter()
+        .nth(index)
+        .ok_or("その小進歩は今出せません。")?;
+    Ok(PendingResolution::GrantedAction {
+        detail: Some(detail),
+    })
 }
 
 // The engine's existing C152 resolution is authoritative. Offer only choices
@@ -3085,6 +3849,106 @@ fn after_worker_occupation_answer(
     Ok(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail })
 }
 
+/// A154 主計官 (Paymaster): canonical Web view for the owner's optional
+/// 1-grain-for-1-bonus-point offer after another player's food accumulation
+/// space use. Only the human owner (seat 0) is shown this decision.
+fn a154_paymaster_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (_, offer) = pending.a154_paymaster_offer()?;
+    let space: crate::model::Space = serde_json::from_value(offer.get("space")?.clone()).ok()?;
+    if !matches!(
+        space,
+        crate::model::Space::Fishing | crate::model::Space::TravelingPlayers
+    ) {
+        return None;
+    }
+    Some(json!({
+        "type": "a154_paymaster",
+        "decision_id": id,
+        "source_card": "A154",
+        "player": 0,
+        "actor": offer.get("actor"),
+        "space": space,
+        "grain": 1,
+        "points": 1,
+    }))
+}
+
+fn a154_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    a154_paymaster_offer(pending, id).ok_or("現在の主計官の選択ではありません。")?;
+    if !input.as_object().is_some_and(|value| value.len() == 2) {
+        return Err("受諾または辞退を選んでください。".into());
+    }
+    let accept = input["accept"]
+        .as_bool()
+        .ok_or("受諾または辞退を選んでください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"accept": accept}),
+    })
+}
+
+fn a154_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.a154_paymaster_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+fn a156_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    a156_buyer_offer(pending, id).ok_or("現在の買い付け人の選択ではありません。")?;
+    if !input.as_object().is_some_and(|value| value.len() == 2) {
+        return Err("受諾または辞退を選んでください。".into());
+    }
+    let accept = input
+        .get("a156_accept")
+        .or_else(|| input.get("accept"))
+        .and_then(Value::as_bool)
+        .ok_or("受諾または辞退を選んでください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"accept": accept}),
+    })
+}
+
+fn a156_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.a156_buyer_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+/// Deterministic CPU answer for one cross-player optional-tail offer, used
+/// to record CPU-owned prefix offers before the first human tail decision.
+fn optional_tail_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player == 0 || !pending.is_optional_tail_offer() {
+        return None;
+    }
+    a159_cpu_default(pending)
+        .or_else(|| a156_cpu_default(pending))
+        .or_else(|| a154_cpu_default(pending))
+        .or({
+            if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
+                Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
+            } else {
+                None
+            }
+        })
+        .or_else(|| pending.headless_default_resolution())
+}
+
 fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -3108,6 +3972,93 @@ fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         "actor": payload.get("actor"),
         "space": space,
     }))
+}
+
+/// A158 台所の芸術家 (Culinary Artist): the owner's optional printed
+/// 1 wheat / sheep / vegetable -> 4 / 5 / 7 food exchange when another player
+/// uses Traveling Players. Only affordable options are advertised; the view
+/// records the exact give/receive rates so preview and settlement agree.
+fn is_a158_web_offer(pending: &PendingDecision) -> bool {
+    matches!(
+        &pending.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "A158"
+                && payload.get("type").and_then(Value::as_str) == Some("a158_culinary_artist")
+    )
+}
+
+fn a158_culinary_artist_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !is_a158_web_offer(pending) {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    let options = payload.get("options")?.as_array()?;
+    let mut choices = Vec::new();
+    for option in options {
+        let key = option.as_str()?;
+        let exchange = crate::other_player_interrupt_t3_ops::A158ExchangeChoice::from_key(key)?;
+        let (give, good) = match exchange {
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::Wheat => ("grain", "wheat"),
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::Sheep => ("sheep", "sheep"),
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::Vegetable => {
+                ("vegetable", "vegetable")
+            }
+        };
+        choices.push(json!({
+            "choice": key,
+            "give": give,
+            "good": good,
+            "give_amount": 1,
+            "food": exchange.food_reward(),
+        }));
+    }
+    Some(json!({
+        "type": "a158_culinary_artist",
+        "decision_id": id,
+        "source_card": "A158",
+        "player": 0,
+        "actor": payload.get("actor"),
+        "space": payload.get("space"),
+        "options": choices,
+    }))
+}
+
+fn a158_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = a158_culinary_artist_offer(pending, id)
+        .ok_or("現在の台所の芸術家の選択ではありません。")?;
+    let choice = input
+        .get("a158_choice")
+        .ok_or("交換する品物を選ぶか辞退してください。")?;
+    let payload = if choice.is_null() {
+        json!({ "choice": null })
+    } else {
+        let key = choice
+            .as_str()
+            .ok_or("交換する品物を選ぶか辞退してください。")?;
+        let offered = offer["options"]
+            .as_array()
+            .is_some_and(|options| options.iter().any(|option| option["choice"] == key));
+        if !offered {
+            return Err("提示された交換ではありません。".into());
+        }
+        json!({ "choice": key })
+    };
+    Ok(PendingResolution::Custom { payload })
+}
+
+fn a158_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && is_a158_web_offer(pending) {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
 }
 
 fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -3141,6 +4092,46 @@ fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
+fn e148_place_triggered_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::PlaceTriggeredReservedStable {
+        source_card,
+        trigger_space,
+        valid_sites,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    Some(json!({
+        "type": "e148_place_triggered_reserved_stable",
+        "decision_id": id,
+        "player": 0,
+        "source_card": source_card,
+        "trigger_space": trigger_space,
+        "valid_sites": valid_sites,
+    }))
+}
+
+fn e148_place_triggered_answer(
+    input: &Value,
+    id: u64,
+    valid_sites: &[usize],
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("提示された厩の建設場所を選んでください。".into());
+    }
+    let site_index = input
+        .get("site_index")
+        .and_then(Value::as_u64)
+        .and_then(|index| usize::try_from(index).ok())
+        .filter(|index| *index < valid_sites.len())
+        .ok_or("提示された厩の建設場所を選んでください。")?;
+    Ok(PendingResolution::PlaceTriggeredReservedStable { site_index })
+}
+
 fn build_stable_answer(
     input: &Value,
     pending: &PendingDecision,
@@ -3148,7 +4139,7 @@ fn build_stable_answer(
     let PendingKind::BuildStable { valid_sites, .. } = &pending.kind else {
         return Err("現在の厩建設の選択ではありません。".into());
     };
-    if build_stable_offer(pending, pending.id).is_none() {
+    if build_stable_offer(pending, pending.id).is_none() || input.get("wood_cost").is_some() {
         return Err("現在の厩建設の選択ではありません。".into());
     }
     let site_index: Option<usize> = match input.get("build_stable_site") {
@@ -3288,6 +4279,37 @@ fn c146_answer(
         }
         _ => Err("expected a C146 decision".into()),
     }
+}
+
+fn c153_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (source_card, offer) = pending.c153_pattern_maker_offer()?;
+    Some(json!({
+        "type":"c153_pattern_maker_exchange","player":0,"decision_id":id,
+        "source_card":source_card,"actor_seat":offer["actor_seat"],
+        "from_house":offer["from_house"],"to_house":offer["to_house"],
+        "wood_cost":2,"grain":1,"food":1,"bonus_points":1,
+    }))
+}
+
+fn c153_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    c153_offer(pending, id).ok_or("C153 decision belongs to another player")?;
+    if !input.as_object().is_some_and(|fields| fields.len() == 2) {
+        return Err("C153の交換または辞退を選んでください。".into());
+    }
+    let confirmed = input["confirmed"]
+        .as_bool()
+        .ok_or("C153の交換または辞退を選んでください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"confirmed": confirmed}),
+    })
 }
 
 fn is_e148_reserve_stables(pending: &PendingDecision) -> bool {
@@ -3742,6 +4764,64 @@ fn e106_answer(
     })
 }
 
+/// B167 厩舎長 (Stable Sergeant): the owner's optional pay-2-food bundle
+/// (1 sheep + 1 boar + 1 cattle), paused as a Custom decision on play when
+/// the owner can pay and house all three animals. The engine
+/// (`apply_b167_stable_master`) stays the final validator.
+fn is_b167_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+        if source_card == "B167" && payload["type"] == "b167_stable_master")
+}
+
+fn b167_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && is_b167_offer(pending) {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+fn b167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !is_b167_offer(pending) {
+        return None;
+    }
+    Some(json!({
+        "type": "b167_stable_master",
+        "decision_id": id,
+        "source_card": "B167",
+        "food_cost": 2,
+        "gains": [
+            {"animal": "sheep", "amount": 1},
+            {"animal": "boar", "amount": 1},
+            {"animal": "cattle", "amount": 1},
+        ],
+    }))
+}
+
+fn b167_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(id) {
+        return Err("現在の厩舎長の選択ではありません。".into());
+    }
+    let confirmed = input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or("食料2を払って羊・猪・牛を得るか、辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"type": "b167_stable_master", "confirmed": confirmed}),
+    })
+}
+
+fn cpu_c138_work_default(_game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player == 0 || !pending.is_c138_day_laborer_offer() {
+        return None;
+    }
+    if !matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if completion.action.space == Space::DayLaborer)
+    {
+        return None;
+    }
+    pending.headless_default_resolution()
+}
+
 fn d093_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_d093_return_placed_person_home_offer() {
         return None;
@@ -3839,7 +4919,79 @@ fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> 
     }))
 }
 
+const HARVEST_SPEND_DECISION_ID_BASE: u64 = 0x5EED_0000;
+
+fn harvest_spend_decision_id(round: u8) -> u64 {
+    HARVEST_SPEND_DECISION_ID_BASE + u64::from(round)
+}
+
+// D125 uses a typed Custom purchase; do not route it through SpendResource
+// or change the engine's recorded good/none continuation.
+fn d125_purchase_offer(
+    pending: &PendingDecision,
+    id: u64,
+    available_food: Option<u32>,
+) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "D125" || payload["type"] != "buy_building_resource" {
+        return None;
+    }
+    let ordinary = payload["wood_clay_reed_food_cost"].as_u64()?;
+    let stone = payload["stone_food_cost"].as_u64()?;
+    let options: Vec<Value> = [
+        ("wood", ordinary),
+        ("clay", ordinary),
+        ("reed", ordinary),
+        ("stone", stone),
+    ]
+    .into_iter()
+    .filter(|(_, cost)| available_food.is_none_or(|food| u64::from(food) >= *cost))
+    .map(|(good, cost)| json!({"good":good,"food_cost":cost}))
+    .collect();
+    Some(
+        json!({"type":"d125_buy_building_resource","source_card":"D125",
+        "decision_id":id,"player":0,"optional":true,"options":options}),
+    )
+}
+
+fn d125_purchase_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    d125_purchase_offer(pending, id, None).ok_or("現在の森林交易人の選択ではありません。")?;
+    if !input
+        .as_object()
+        .is_some_and(|object| object.len() == 2 && object.contains_key("good"))
+    {
+        return Err("建築資材を1つ選ぶか、辞退してください。".into());
+    }
+    let good = match &input["good"] {
+        Value::Null => "none",
+        Value::String(good) if matches!(good.as_str(), "wood" | "clay" | "reed" | "stone") => {
+            good.as_str()
+        }
+        _ => return Err("提示された建築資材を1つ選んでください。".into()),
+    };
+    Ok(PendingResolution::Custom {
+        payload: json!({"good":good}),
+    })
+}
+
 fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if let Some(offer) = d125_purchase_offer(pending, id, None) {
+        return Some(offer);
+    }
     if pending.player != 0 {
         return None;
     }
@@ -3878,6 +5030,24 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         return None;
     }
     let action = payload.get("action").and_then(Value::as_str)?;
+    if source_card == "E078" && action == "building_resource_exchange" {
+        return Some(json!({
+            "type": "after_worker_optional",
+            "decision_id": id,
+            "source_card": source_card,
+            "action": action,
+            "supply": payload.get("supply"),
+        }));
+    }
+    if source_card == "E127" && action == "optional_free_room" {
+        return Some(json!({
+            "type": "after_worker_optional",
+            "decision_id": id,
+            "source_card": source_card,
+            "action": action,
+            "room_sites": payload.get("room_sites"),
+        }));
+    }
     // C154 双子の研究者 rides the same shared decision shape: its handler
     // emits `after_worker_optional` / `buy_bonus_point` with the printed
     // 1 food -> 1 bonus point, and `points` is projected below. Without this
@@ -3890,8 +5060,24 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
             | ("B109", "optional_food_per_occupation")
             | ("A034", "after_fence_build_exchange")
             | ("A056", "optional_exchange")
+            | ("C126", "optional_exchange")
+            | ("C131", "play_occupation_for_food")
             | ("A138", "optional_food_per_person_and_good")
             | ("C154", "buy_bonus_point")
+            | ("B123", "optional_stone_per_room")
+            | ("B127", "optional_family_growth")
+            | ("B146", "discard_for_building_resource")
+            | ("B147", "optional_pay_good_gain_animal")
+            | ("C114", "space_return_or_place_exchange")
+            | ("C036", "space_return_or_place_exchange")
+            | ("C102", "space_return_or_place_exchange")
+            | ("D068", "space_return_or_place_exchange")
+            | ("D101", "space_return_or_place_exchange")
+            | ("D019", "space_return_or_place_exchange")
+            | ("C082", "optional_multi_exchange")
+            | ("C168", "c168_day_laborer_animals")
+            | ("D138", "animal_space_leave_one")
+            | ("D103", "place_person_on_card_for_resources")
     ) {
         return None;
     }
@@ -3914,6 +5100,22 @@ fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Val
         "food_per_person": payload.get("food_per_person"),
         "bonus_good": payload.get("bonus_good"),
         "bonus_amount": payload.get("bonus_amount"),
+        "animal": payload.get("animal"),
+        "animal_amount": payload.get("animal_amount"),
+        "animals": payload.get("animals"),
+        "remaining_harvests": payload.get("remaining_harvests"),
+        "good": payload.get("good"),
+        "amount": payload.get("amount"),
+        "gains": payload.get("gains"),
+        "hand": payload.get("hand"),
+        "place_on_space": payload.get("place_on_space"),
+        "gain_goods": payload.get("gain_goods"),
+        "gain_animal": payload.get("gain_animal"),
+        "gain_bonus_points": payload.get("gain_bonus_points"),
+        "is_extra_good": payload.get("is_extra_good"),
+        "plow_fields": payload.get("plow_fields"),
+        "cost_food": payload.get("cost_food"),
+        "reward_options": payload.get("reward_options"),
     }))
 }
 
@@ -3926,6 +5128,9 @@ fn after_worker_optional_answer(
     let Some(offer) = after_worker_optional_offer(pending, id) else {
         return Err("現在の任意効果の選択ではありません。".into());
     };
+    if offer["type"] == "d125_buy_building_resource" {
+        return d125_purchase_answer(input, pending, id);
+    }
     let confirmed = input
         .get("confirmed")
         .and_then(Value::as_bool)
@@ -3961,9 +5166,146 @@ fn after_worker_optional_answer(
             }),
         });
     }
+    if offer["source_card"] == "E078" && offer["action"] == "building_resource_exchange" {
+        let exchanges: Vec<(Good, Good)> = serde_json::from_value(
+            input
+                .get("exchanges")
+                .cloned()
+                .ok_or("交換する資材を指定してください。")?,
+        )
+        .map_err(|err| err.to_string())?;
+        return Ok(PendingResolution::Custom {
+            payload: json!({"confirmed": true, "exchanges": exchanges}),
+        });
+    }
+    if offer["source_card"] == "E127" && offer["action"] == "optional_free_room" {
+        let room_site = input
+            .get("room_site")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or("建設する部屋の位置を選択してください。")?;
+        if !offer["room_sites"].as_array().is_some_and(|sites| {
+            sites
+                .iter()
+                .any(|site| site.as_u64() == Some(room_site as u64))
+        }) {
+            return Err("提示された部屋の位置を選択してください。".into());
+        }
+        return Ok(PendingResolution::Custom {
+            payload: json!({"confirmed": true, "room_site": room_site}),
+        });
+    }
+    if offer["source_card"] == "D103" {
+        let reward = input
+            .get("reward")
+            .and_then(Value::as_str)
+            .ok_or("D103 の報酬を選んでください。")?;
+        let offered = offer["reward_options"]
+            .as_array()
+            .is_some_and(|options| options.iter().any(|option| option == reward));
+        if !offered {
+            return Err("提示された報酬を選んでください。".into());
+        }
+        return Ok(PendingResolution::Custom {
+            payload: json!({"confirmed": true, "reward": reward}),
+        });
+    }
     Ok(PendingResolution::Custom {
-        payload: json!({"confirmed": true}),
+        payload: match input.get("card_id").and_then(Value::as_str) {
+            Some(card_id) => json!({"confirmed": true, "card_id": card_id}),
+            None => json!({"confirmed": true}),
+        },
     })
+}
+
+/// E053 ボアスピア (Boar Spear): the optional conversion of newly gained wild
+/// boars into 4 food each. The engine offers it through
+/// `CardHooks::e053_boar_spear_offer`; without a Web view the offer fell
+/// through `stage_human_work` to the headless default and was declined.
+fn e053_boar_spear_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_e053_boar_spear_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "boar_spear_convert",
+        "decision_id": id,
+        "source_card": "E053",
+        "player": 0,
+        "max_boars": payload.get("max_boars").cloned().unwrap_or(json!(0)),
+    }))
+}
+
+// The final-worker Web preview must resume the same real FinishPlacement
+// offer without running the harvest before its feeding form is committed.
+fn e053_final_work_offer(pending: &PendingDecision, space: Space) -> bool {
+    pending.player == 0
+        && pending.is_e053_boar_spear_offer()
+        && matches!(
+            &pending.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if completion.action.space == space
+        )
+}
+
+fn e053_boar_spear_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer =
+        e053_boar_spear_offer(pending, id).ok_or("現在のボアスピアの選択ではありません。")?;
+    let max_boars = offer["max_boars"].as_u64().unwrap_or(0);
+    let count = input
+        .get("count")
+        .and_then(Value::as_u64)
+        .ok_or("変換する猪の数を指定してください。")?;
+    if count > max_boars {
+        return Err("得た頭数より多くの猪は変換できません。".into());
+    }
+    Ok(PendingResolution::Custom {
+        payload: json!({"count": count}),
+    })
+}
+
+fn c057_crudite_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::SpendResource {
+        source_card,
+        options,
+        optional,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if !matches!(source_card.as_str(), "C057" | "C143") || !*optional {
+        return None;
+    }
+    Some(json!({
+        "type": "spend_resource",
+        "decision_id": id,
+        "player": 0,
+        "source_card": source_card,
+        "options": options,
+        "optional": optional,
+    }))
+}
+
+fn c072_improvement_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    match &pending.kind {
+        PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "C072" => {
+            major_or_minor_improvement_view(pending, id)
+        }
+        _ => None,
+    }
 }
 
 fn a137_take_other_accumulation_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -4248,6 +5590,51 @@ fn before_worker_gain_or_exchange_answer(
     })
 }
 
+// E138 家畜の専門家 (Livestock Expert): the printed effect is a mandatory
+// species choice, and E138 is the only producer of `ChooseAnimalDouble`
+// today. The owner cannot decline, so the offer carries no decline path.
+fn livestock_double_options(pending: &PendingDecision) -> Option<&[(Animal, u32)]> {
+    match &pending.kind {
+        PendingKind::ChooseAnimalDouble {
+            source_card,
+            options,
+        } if source_card == "E138" => Some(options),
+        _ => None,
+    }
+}
+
+fn livestock_double_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    let options = livestock_double_options(pending)?;
+    Some(json!({"type":"e138_animal_double", "decision_id":id,
+        "source_card":"E138", "options":options}))
+}
+
+fn livestock_double_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if pending.player != 0
+        || !input
+            .as_object()
+            .is_some_and(|object| object.len() == 2 && object.contains_key("e138_option"))
+    {
+        return Err("現在の家畜の専門家の選択ではありません。".into());
+    }
+    let index = input["e138_option"]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or("家畜を選んでください。")?;
+    let (animal, _) = livestock_double_options(pending)
+        .and_then(|options| options.get(index))
+        .ok_or("選べない家畜です。")?;
+    Ok(PendingResolution::ChooseAnimalDouble {
+        animal: *animal,
+        animal_plan: None,
+    })
+}
+
 fn a159_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -4285,10 +5672,96 @@ fn a159_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     }
 }
 
+fn a132_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (_, offer) = pending.a132_publican_offer()?;
+    let actor = offer["actor"].as_u64()?;
+    Some(json!({"type":"a132_publican","decision_id":id,
+        "actor":actor,"grain":1,"bonus_points":1}))
+}
+fn a132_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    a132_offer(pending, id).ok_or("現在の居酒屋の店主の選択ではありません。")?;
+    if !input.as_object().is_some_and(|value| value.len() == 2) {
+        return Err("受諾または辞退を選んでください。".into());
+    }
+    let accept = input["accept"]
+        .as_bool()
+        .ok_or("受諾または辞退を選んでください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"accept":accept}),
+    })
+}
+fn a132_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.a132_publican_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+fn c142_bundle_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom { source_card, .. } = &pending.kind else {
+        return None;
+    };
+    if source_card != "C142"
+        || pending.context.get("type").and_then(Value::as_str)
+            != Some("after_worker_optional_bundle_gain")
+    {
+        return None;
+    }
+    Some(json!({
+        "type": "b166_c142_choice",
+        "decision_id": id,
+        "source_card": "C142",
+        "player": 0,
+        "owner_goods": pending.context.get("owner_goods"),
+        "others_good": pending.context.get("others_good"),
+        "others_amount": pending.context.get("others_amount"),
+    }))
+}
+
+/// C022 籠椅子 (Basket Chair): the one Web view for the owner's optional
+/// move of the first person placed this work phase. Shared by the
+/// post-work-sequence route (`post_work_sequence_offer`) and the
+/// live-game-pending route (`view`), so both routes always present the same
+/// answer shape (the same id/type the answer paths validate).
+fn c022_first_person_offer(pending: &crate::pending::PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_c022_offer() {
+        return None;
+    }
+    let from_space = match &pending.kind {
+        PendingKind::Custom { payload, .. } => payload.get("from_space").cloned(),
+        _ => None,
+    };
+    Some(json!({
+        "type": "c022_first_person",
+        "decision_id": id,
+        "source_card": "C022",
+        "player": 0,
+        "from_space": from_space,
+    }))
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(view) = livestock_double_view(decision, id) {
+        return Some(view);
+    }
     if let Some(entry) = a096_entry(decision) {
         return Some(a096_view(game, entry, id));
+    }
+    if let Some(offer) = b131_minor_offer(game, decision, id) {
+        return Some(offer);
     }
     if let Some(offer) = a092_offer(decision, id) {
         return Some(offer);
@@ -4326,9 +5799,29 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         PendingKind::BakeBread { source_card, .. } if source_card == "B108" => {
             return Some(b108_bake_view(game, decision, id));
         }
+        PendingKind::BakeBread { source_card, .. } if source_card == "C107" => {
+            return Some(json!({
+                "type": "c107_bake_bread",
+                "player": 0,
+                "decision_id": id,
+                "source_card": source_card,
+            }));
+        }
         _ => {}
     }
     if let Some(offer) = a159_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = a156_buyer_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = a132_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = a154_paymaster_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = a158_culinary_artist_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = build_stable_offer(decision, id) {
@@ -4338,6 +5831,18 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = c072_improvement_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = c057_crudite_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = b152_junior_artist_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = b150_move_offer_view(decision, id) {
         return Some(offer);
     }
     if decision.context.get("c025_before_bake").is_some() {
@@ -4392,7 +5897,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091") {
+        if matches!(
+            source_card.as_str(),
+            "A091" | "B091" | "D001" | "D090" | "E019"
+        ) {
             return Some(json!({
                 "type": "farmland_plow",
                 "player": 0,
@@ -4407,6 +5915,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c152_offer(game, decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e146_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = after_worker_occupation_offer(game, decision, id) {
         return Some(offer);
     }
@@ -4416,10 +5927,16 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = renovate_offer_view(game, decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e148_place_triggered_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = c146_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = c153_offer(decision, id) {
         return Some(offer);
     }
     if let PendingKind::ChooseGain {
@@ -4427,8 +5944,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         options,
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A086" | "E122" | "E163")
-            && !crate::baking_capability::oven_cottar_pending(decision)
+        if matches!(
+            source_card.as_str(),
+            "A086" | "E022" | "E122" | "E163" | "B156"
+        ) && !crate::baking_capability::oven_cottar_pending(decision)
             && !(source_card == "E122"
                 && crate::on_play_real_actions::shelter_preceding_cottar(game, decision))
         {
@@ -4447,7 +5966,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         optional,
     } = &decision.kind
     {
-        if source_card == "E054" {
+        if matches!(source_card.as_str(), "E054" | "D039" | "D073" | "D137") {
             return Some(json!({
                 "type": "spend_resource",
                 "player": 0,
@@ -4468,6 +5987,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = e106_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = b167_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = d093_offer(decision, id) {
@@ -4491,7 +6013,17 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = d151_extra_placement_offer(game, id) {
         return Some(offer);
     }
+    if let Some(offer) = d125_purchase_offer(
+        decision,
+        id,
+        Some(game.public.players[0].supply.get(Good::Food)),
+    ) {
+        return Some(offer);
+    }
     if let Some(offer) = after_worker_optional_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = e053_boar_spear_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = a137_take_other_accumulation_offer(decision, id) {
@@ -4504,6 +6036,12 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = d092_growth_offer(decision, id) {
+        return Some(offer);
+    }
+    // C022 籠椅子: the optional first-person move must stay answerable on the
+    // post-work-sequence route too (the last placement of a harvest round),
+    // not only on the live-game-pending route.
+    if let Some(offer) = c022_first_person_offer(decision, id) {
         return Some(offer);
     }
     if decision.is_c003_offer() {
@@ -4528,6 +6066,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     }
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
+    }
+    if e130_discounted_pending(decision, 0) {
+        return e130_discounted_view(game, decision, id, true);
     }
     if nail_basket_fences(decision, 0) {
         return Some(nail_basket_view(game, id, true));
@@ -4608,7 +6149,10 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         ..
     } = &decision.kind
     {
-        if matches!(source_card.as_str(), "A091" | "B091") {
+        if matches!(
+            source_card.as_str(),
+            "A091" | "B091" | "D001" | "D090" | "E019"
+        ) {
             return Some(json!({
                 "type": "farmland_plow",
                 "decision_id": id,
@@ -4715,11 +6259,8 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             Some(json!({ "type":"b166_trigger_order", "decision_id":id,
                 "cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>() }))
         }
-        PendingKind::Custom { source_card, .. }
-            if source_card == "C142"
-                && decision.context["type"] == "after_worker_optional_bundle_gain" =>
-        {
-            Some(json!({ "type":"b166_c142_choice", "decision_id":id }))
+        PendingKind::Custom { .. } if c142_bundle_offer(decision, id).is_some() => {
+            c142_bundle_offer(decision, id)
         }
         _ => None,
     }
@@ -4738,8 +6279,19 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
+            if game
+                .pending()
+                .is_some_and(|p| livestock_double_options(p).is_some())
+            {
+                return Err("家畜を1種類選んでください。".into());
+            }
             if game.pending().is_some_and(|p| {
                 p.a159_joiner_offer().is_some()
+                    || p.c153_pattern_maker_offer().is_some()
+                    || p.a132_publican_offer().is_some()
+                    || p.a156_buyer_offer().is_some()
+                    || p.a154_paymaster_offer().is_some()
+                    || is_a158_web_offer(p)
                     || matches!(&p.kind, PendingKind::ClaimPlacedResourcePair { .. })
             }) {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
@@ -4761,6 +6313,11 @@ impl Session {
             }) {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
+            if game.pending().is_some_and(|p| {
+                matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+            }) {
+                return Err("無料の厩建設は辞退できません。建設先を選んでください。".into());
+            }
             if game
                 .pending()
                 .and_then(crate::paper_knife::web_offer)
@@ -4773,9 +6330,39 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("e138_animal_double") => livestock_double_answer(
+                input,
+                game.pending().ok_or("家畜の専門家の選択がありません。")?,
+                *id,
+            )?,
             Some("a159_joiner_of_the_sea") => a159_answer(
                 input,
                 game.pending().ok_or("海の指物師の選択がありません。")?,
+                *id,
+            )?,
+            Some("a156_buyer") => a156_answer(
+                input,
+                game.pending().ok_or("買い付け人の選択がありません。")?,
+                *id,
+            )?,
+            Some("c153_pattern_maker_exchange") => c153_answer(
+                input,
+                game.pending().ok_or("C153の選択がありません。")?,
+                *id,
+            )?,
+            Some("a132_publican") => a132_answer(
+                input,
+                game.pending().ok_or("居酒屋の店主の選択がありません。")?,
+                *id,
+            )?,
+            Some("a154_paymaster") => a154_answer(
+                input,
+                game.pending().ok_or("主計官の選択がありません。")?,
+                *id,
+            )?,
+            Some("a158_culinary_artist") => a158_answer(
+                input,
+                game.pending().ok_or("台所の芸術家の選択がありません。")?,
                 *id,
             )?,
             Some("build_stable" | "build_stable_before_space") => {
@@ -4843,7 +6430,13 @@ impl Session {
                 let pending = game.pending().ok_or("任意効果の選択がありません。")?;
                 after_worker_optional_answer(input, pending, *id)?
             }
-            Some("a082_take_building_resource" | "a093_family_growth") => {
+            Some("boar_spear_convert") => {
+                let pending = game.pending().ok_or("ボアスピアの選択がありません。")?;
+                e053_boar_spear_answer(input, pending, *id)?
+            }
+            Some(
+                "a082_take_building_resource" | "a093_family_growth" | "d125_buy_building_resource",
+            ) => {
                 let pending = game.pending().ok_or("任意効果の選択がありません。")?;
                 after_worker_optional_answer(input, pending, *id)?
             }
@@ -4851,6 +6444,7 @@ impl Session {
                 let pending = game.pending().ok_or("養父母の選択がありません。")?;
                 a092_answer(input, pending, *id)?
             }
+            Some("b131_minor_improvement") => b131_minor_answer(game, input, *id)?,
             Some("a096_minor") => {
                 let pending = game.pending().ok_or("受注生産職人の選択がありません。")?;
                 let entry = a096_entry(pending).ok_or("受注生産職人の選択がありません。")?;
@@ -4901,6 +6495,10 @@ impl Session {
             Some("c015_fences") => c015_answer(input, *id)?,
             Some("c015_market_placement") => c015_market_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("e130_discounted_improvement") => {
+                let pending = game.pending().ok_or("現在の進歩選択ではありません。")?;
+                e130_discounted_answer(input, pending, *id)?
+            }
             Some("e015_fences") => nail_basket_answer(input, *id)?,
             Some("b015_pasture") => b015_pasture_answer(input, *id)?,
             Some("after_bake_bread_optional_exchange") => {
@@ -4962,7 +6560,20 @@ impl Session {
                 game.pending().ok_or("人形使いの選択がありません。")?,
                 *id,
             )?,
+            Some("e146_printed_cost_gain") => e146_answer(
+                input,
+                game.pending().ok_or("転売人の選択がありません。")?,
+                *id,
+            )?,
             Some("renovate_offer") => renovate_answer(input)?,
+            Some("e148_place_triggered_reserved_stable") => {
+                let pending = game.pending().ok_or("怠け者の厩建設選択がありません。")?;
+                let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } = &pending.kind
+                else {
+                    return Err("怠け者の厩建設選択がありません。".into());
+                };
+                e148_place_triggered_answer(input, *id, valid_sites)?
+            }
             Some("c138_day_laborer_choice") => c138_answer(
                 input,
                 game.pending().ok_or("日雇いの選択がありません。")?,
@@ -5030,6 +6641,7 @@ impl Session {
                 game.pending().ok_or("厩の予約選択がありません。")?,
                 *id,
             )?,
+            Some("b167_stable_master") => b167_answer(input, *id)?,
             Some("e106_emergency_seller") => e106_answer(
                 input,
                 game.pending().ok_or("急ぎの売り手の選択がありません。")?,
@@ -5099,6 +6711,48 @@ impl Session {
                     .ok_or("提示された小作農の資材を選んでください。")?
                     .clone();
                 PendingResolution::ChooseGain { chosen }
+            }
+            Some("b152_junior_artist") => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B152 の移動を行うか辞退してください。")?;
+                if !confirmed {
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": false}),
+                    }
+                } else {
+                    let pending = game.pending().ok_or("B152 の選択がありません。")?;
+                    let offer = b152_junior_artist_offer(pending, pending.id)
+                        .ok_or("B152 の選択を確認できません。")?;
+                    let target = input
+                        .get("target_space")
+                        .cloned()
+                        .or_else(|| {
+                            offer["targets"]
+                                .as_array()
+                                .and_then(|targets| targets.first().cloned())
+                        })
+                        .ok_or("移動先のスペースを選んでください。")?;
+                    let mut payload = json!({"confirmed": true, "target_space": target});
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                    PendingResolution::Custom { payload }
+                }
+            }
+            Some("b150_move_to_other") => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B150 の移動を行うか辞退してください。")?;
+                let mut payload = json!({"confirmed": confirmed});
+                if confirmed {
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                }
+                PendingResolution::Custom { payload }
             }
             Some("b130_fences") => {
                 if !input.as_object().is_some_and(|obj| obj.len() == 2) {
@@ -5260,6 +6914,12 @@ impl Session {
                     .ok_or("製パンまたは辞退を指定してください。")?;
                 PendingResolution::BakeBread { confirmed }
             }
+            Some("c107_bake_bread") => {
+                let confirmed = input["confirmed"]
+                    .as_bool()
+                    .ok_or("製パンまたは辞退を指定してください。")?;
+                PendingResolution::BakeBread { confirmed }
+            }
             Some("b166_c142_choice") => {
                 let confirmed = input
                     .get("confirmed")
@@ -5404,10 +7064,31 @@ impl Session {
                 answers.push(answer);
             }
         }
-        while let Some(answer) = trial
-            .pending()
-            .and_then(|p| e106_cpu_default(p).or_else(|| e148_cpu_default(p)))
-        {
+        let mut tail_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        while let Some(answer) = trial.pending().and_then(|p| {
+            optional_tail_cpu_default(p)
+                .or_else(|| b167_cpu_default(p))
+                .or_else(|| e106_cpu_default(p))
+                .or_else(|| e148_cpu_default(p))
+        }) {
+            if tail_budget == 0 {
+                return Err("optional tail choices did not converge".into());
+            }
+            tail_budget -= 1;
+            step = if harvesting {
+                preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
+            } else {
+                trial.resolve_pending_and_resume(answer.clone())?
+            };
+            answers.push(answer);
+        }
+        // C146 and C153 are independent owner decisions.  Drain only their
+        // CPU-owned forms (and the established renovation prefix choices),
+        // stopping as soon as the human's next actual offer is reached.
+        while let Some(answer) = trial.pending().and_then(|p| {
+            cpu_renovation_prefix_default(&trial, p)
+                .or_else(|| p.cpu_renovation_owner_choice_default())
+        }) {
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
             } else {
@@ -5521,6 +7202,579 @@ fn resolve_web_construction(
     game.resolve_pending_and_resume(choice)
 }
 
+/// CPU Archway: compare only simple native resource actions against a
+/// genuine decline. A disposable canonical resolution validates each move;
+/// this never consumes a later human decision or guesses a compound plan.
+fn cpu_d051_archway_choice(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Result<PendingResolution, String> {
+    if pending.player == 0 || !crate::returning_home::is_archway_offer(pending) {
+        return Err("not a CPU Archway offer".into());
+    }
+    let decline = PendingResolution::Custom {
+        payload: json!({"action":"decline","manual_harvest":true}),
+    };
+    let owner = pending.player;
+    let score = |g: &Game| -> u64 {
+        [
+            Good::Wood,
+            Good::Clay,
+            Good::Reed,
+            Good::Stone,
+            Good::Food,
+            Good::Grain,
+            Good::Vegetable,
+        ]
+        .into_iter()
+        .map(|good| u64::from(g.public.players[owner].supply.get(good)))
+        .sum()
+    };
+    let mut baseline = game.clone();
+    baseline.resolve_pending_and_resume(decline.clone())?;
+    let mut best = (score(&baseline), decline);
+    let Some(spaces) = pending.context["effect"]["op"]["candidate_spaces"].as_array() else {
+        return Ok(best.1);
+    };
+    for raw in spaces {
+        let Ok(space) = serde_json::from_value::<Space>(raw.clone()) else {
+            continue;
+        };
+        let details = match space {
+            Space::Forest
+            | Space::ClayPit
+            | Space::ReedBank
+            | Space::Fishing
+            | Space::Copse
+            | Space::Grove
+            | Space::Hollow
+            | Space::WesternQuarry
+            | Space::EasternQuarry
+            | Space::TravelingPlayers
+            | Space::GrainSeeds
+            | Space::VegetableSeeds => vec![Detail::None],
+            Space::ResourceMarket if game.config.players == 3 => vec![
+                Detail::MarketChoice(Good::Reed),
+                Detail::MarketChoice(Good::Stone),
+            ],
+            Space::ResourceMarket => vec![Detail::None],
+            Space::DayLaborer
+                if game.public.players[owner]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "A114") =>
+            {
+                vec![
+                    Detail::DayLaborerGain(Good::Grain),
+                    Detail::DayLaborerGain(Good::Vegetable),
+                ]
+            }
+            Space::DayLaborer => vec![Detail::None],
+            _ => continue,
+        };
+        for detail in details {
+            let choice = PendingResolution::Custom {
+                payload: json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
+            };
+            let mut trial = game.clone();
+            if trial.resolve_pending_and_resume(choice.clone()).is_ok()
+                && trial.public.round == baseline.public.round
+                && score(&trial) > best.0
+            {
+                best = (score(&trial), choice);
+            }
+        }
+    }
+    Ok(best.1)
+}
+
+/// Quote only Archway choices that can execute on the canonical game clone.
+fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecision) -> Vec<Value> {
+    if pending.player != 0 || !crate::returning_home::is_archway_offer(pending) {
+        return Vec::new();
+    }
+    let Some(spaces) = pending.context["effect"]["op"]["candidate_spaces"].as_array() else {
+        return Vec::new();
+    };
+    let mut options = Vec::new();
+    for raw in spaces {
+        let Ok(space) = serde_json::from_value::<Space>(raw.clone()) else {
+            continue;
+        };
+        let details = match space {
+            Space::Farmland => {
+                crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])
+                    .into_iter()
+                    .map(|cell| Detail::Plow { cell })
+                    .collect()
+            }
+            Space::Cultivation => {
+                // Ordinary plow-only and plow-and-sow on the new physical
+                // field. The same canonical probe validates each real plan.
+                let owner = &game.public.players[0];
+                let mut choices = Vec::new();
+                // The printed "and/or" also permits sowing an existing
+                // empty field without placing a new field tile.
+                for (cell, site) in owner.farm.iter().enumerate() {
+                    if matches!(
+                        site.tile,
+                        crate::model::Tile::Field {
+                            crop: None,
+                            remaining: 0
+                        }
+                    ) {
+                        for (good, crop) in [
+                            (Good::Grain, crate::model::Crop::Grain),
+                            (Good::Vegetable, crate::model::Crop::Vegetable),
+                        ] {
+                            if owner.supply.get(good) > 0 {
+                                choices.push(Detail::Cultivate {
+                                    plow: None,
+                                    plantings: vec![Plant {
+                                        cell,
+                                        crop,
+                                        extra: false,
+                                    }],
+                                });
+                            }
+                        }
+                    }
+                }
+                for cell in crate::sow_hooks::valid_plow_sites_for_player(owner) {
+                    choices.push(Detail::Cultivate {
+                        plow: Some(cell),
+                        plantings: vec![],
+                    });
+                    for (good, crop) in [
+                        (Good::Grain, crate::model::Crop::Grain),
+                        (Good::Vegetable, crate::model::Crop::Vegetable),
+                    ] {
+                        if owner.supply.get(good) > 0 {
+                            choices.push(Detail::Cultivate {
+                                plow: Some(cell),
+                                plantings: vec![Plant {
+                                    cell,
+                                    crop,
+                                    extra: false,
+                                }],
+                            });
+                        }
+                    }
+                }
+                choices
+            }
+            Space::Lessons | Space::ExtraLessons => game.cards.hands[0]
+                .iter()
+                .filter(|id| {
+                    game.card_set
+                        .definition(id)
+                        .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+                })
+                .map(|id| Detail::PlayOccupation {
+                    card_id: id.clone(),
+                })
+                .collect(),
+            Space::FamilyGrowthWithRoom => {
+                let mut choices = vec![Detail::None];
+                choices.extend(
+                    game.cards.hands[0]
+                        .iter()
+                        .filter(|id| {
+                            game.card_set.definition(id).is_some_and(|card| {
+                                card.kind == crate::cards::CardKind::MinorImprovement
+                            })
+                        })
+                        .map(|id| Detail::GrowWithMinor {
+                            card_id: id.clone(),
+                        }),
+                );
+                choices
+            }
+            Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth => vec![Detail::None],
+            Space::HouseRedevelopment => {
+                let mut choices = vec![Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                }];
+                for &improvement in &game.public.improvement_market {
+                    if matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5) {
+                        choices.push(Detail::RenovateDetailed {
+                            bonus_improvement: Some(improvement),
+                            instant_baking: vec![],
+                            purchase_mode: crate::engine::PurchaseMode::Pay,
+                            pastures: vec![],
+                            occupancy: None,
+                        });
+                        choices.extend(
+                            game.public.players[0]
+                                .improvements
+                                .iter()
+                                .copied()
+                                .filter(|owned| {
+                                    matches!(
+                                        owned,
+                                        Improvement::Fireplace2 | Improvement::Fireplace3
+                                    )
+                                })
+                                .map(|owned| Detail::RenovateDetailed {
+                                    bonus_improvement: Some(improvement),
+                                    instant_baking: vec![],
+                                    purchase_mode: crate::engine::PurchaseMode::Exchange(owned),
+                                    pastures: vec![],
+                                    occupancy: None,
+                                }),
+                        );
+                    } else {
+                        choices.push(Detail::Renovate {
+                            bonus_improvement: Some(improvement),
+                            instant_bake: 0,
+                            pastures: vec![],
+                        });
+                    }
+                }
+                choices.extend(
+                    game.cards.hands[0]
+                        .iter()
+                        .filter(|id| {
+                            game.card_set.definition(id).is_some_and(|card| {
+                                card.kind == crate::cards::CardKind::MinorImprovement
+                            })
+                        })
+                        .map(|id| Detail::RenovateAndPlayMinor {
+                            card_id: id.clone(),
+                            pastures: vec![],
+                        }),
+                );
+                choices
+            }
+            Space::FarmRedevelopment => vec![Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            }],
+            Space::MajorImprovement | Space::MeetingPlace => {
+                let mut choices: Vec<_> = game.cards.hands[0]
+                    .iter()
+                    .filter(|id| {
+                        game.card_set.definition(id).is_some_and(|card| {
+                            card.kind == crate::cards::CardKind::MinorImprovement
+                        })
+                    })
+                    .map(|id| Detail::PlayMinor {
+                        card_id: id.clone(),
+                    })
+                    .collect();
+                if space == Space::MajorImprovement {
+                    for &improvement in &game.public.improvement_market {
+                        if matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5) {
+                            choices.push(Detail::BuyWithMode {
+                                improvement,
+                                instant_baking: vec![],
+                                mode: crate::engine::PurchaseMode::Pay,
+                            });
+                            choices.extend(
+                                game.public.players[0]
+                                    .improvements
+                                    .iter()
+                                    .copied()
+                                    .filter(|owned| {
+                                        matches!(
+                                            owned,
+                                            Improvement::Fireplace2 | Improvement::Fireplace3
+                                        )
+                                    })
+                                    .map(|owned| Detail::BuyWithMode {
+                                        improvement,
+                                        instant_baking: vec![],
+                                        mode: crate::engine::PurchaseMode::Exchange(owned),
+                                    }),
+                            );
+                        } else {
+                            choices.push(Detail::Buy {
+                                improvement,
+                                instant_bake: 0,
+                            });
+                        }
+                    }
+                } else {
+                    choices.push(Detail::None);
+                }
+                choices
+            }
+            Space::Forest
+            | Space::ClayPit
+            | Space::ReedBank
+            | Space::Fishing
+            | Space::GrainSeeds
+            | Space::VegetableSeeds
+            | Space::Copse
+            | Space::Grove
+            | Space::Hollow
+            | Space::WesternQuarry
+            | Space::EasternQuarry
+            | Space::TravelingPlayers => vec![Detail::None],
+            Space::DayLaborer
+                if game.public.players[0]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "A114") =>
+            {
+                vec![
+                    Detail::DayLaborerGain(Good::Grain),
+                    Detail::DayLaborerGain(Good::Vegetable),
+                ]
+            }
+            Space::DayLaborer => vec![Detail::None],
+            Space::ResourceMarket if game.config.players == 3 => vec![
+                Detail::MarketChoice(Good::Reed),
+                Detail::MarketChoice(Good::Stone),
+            ],
+            Space::ResourceMarket => vec![Detail::None],
+            // Unsupported compound actions are not shown as executable options.
+            _ => Vec::new(),
+        };
+        for detail in details {
+            let payload =
+                json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true});
+            let mut probe = game.clone();
+            if probe
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })
+                .is_ok()
+            {
+                options.push(json!({"space":space,"detail":detail}));
+            }
+        }
+    }
+    options
+}
+
+/// Quote the ordinary construction editor only when at least one simple
+/// actual room/stable plan succeeds. The submitted multi-site plan is
+/// independently validated by the real relocation transaction.
+fn d051_archway_build_hints(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+) -> Option<Value> {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()?
+            .iter()
+            .any(|space| *space == json!(Space::FarmExpansion))
+    {
+        return None;
+    }
+    let mut quote = game.search_clone();
+    quote.public.active_player = 0;
+    let hints = quote.detail_hints(Space::FarmExpansion);
+    let details = hints
+        .room_cells
+        .iter()
+        .map(|site| Detail::Build {
+            rooms: vec![*site],
+            stables: vec![],
+        })
+        .chain(hints.stable_cells.iter().map(|site| Detail::Build {
+            rooms: vec![],
+            stables: vec![*site],
+        }));
+    let payable = details.into_iter().any(|detail| {
+        let mut probe = game.clone();
+        probe.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: json!({"action":"accept","space":Space::FarmExpansion,"detail":detail,"manual_harvest":true}),
+        }).is_ok()
+    });
+    payable.then(|| json!({"room_cells":hints.room_cells,"stable_cells":hints.stable_cells}))
+}
+
+/// Ordinary physical-field sowing is only offered when the genuine
+/// relocated transaction can complete without unresolved child choices.
+fn d051_archway_sow_available(game: &Game, pending: &PendingDecision) -> bool {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()
+            .is_some_and(|spaces| spaces.contains(&json!(Space::GrainUtilization)))
+    {
+        return false;
+    }
+    let owner = &game.public.players[0];
+    owner.farm.iter().enumerate().any(|(cell, site)| {
+        matches!(site.tile, crate::model::Tile::Field { crop: None, remaining: 0 })
+            && [(Good::Grain, crate::model::Crop::Grain), (Good::Vegetable, crate::model::Crop::Vegetable)]
+                .into_iter().any(|(good, crop)| {
+                    if owner.supply.get(good) == 0 { return false; }
+                    let detail = Detail::Sow { plantings: vec![Plant {cell,crop,extra:false}], bake:0 };
+                    let mut probe = game.clone();
+                    probe.resolve_pending_and_resume(PendingResolution::Custom {
+                        payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                    }).is_ok()
+                })
+    })
+}
+
+/// Ordinary physical baking only. Quote at least one actual owned-oven
+/// allocation, then submit the complete explicit allocation for validation.
+fn d051_archway_bake_available(game: &Game, pending: &PendingDecision) -> bool {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()
+            .is_some_and(|spaces| spaces.contains(&json!(Space::GrainUtilization)))
+    {
+        return false;
+    }
+    let owner = &game.public.players[0];
+    owner.supply.grain > 0 && owner.improvements.iter().any(|improvement| {
+        let detail=Detail::SowDetailed {
+            plantings: vec![],
+            baking: vec![crate::engine::BakeAllocation {improvement:*improvement,grain:1}],
+        };
+        let mut probe=game.clone();
+        probe.resolve_pending_and_resume(PendingResolution::Custom {
+            payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+        }).is_ok()
+    })
+}
+
+/// The two printed parts of Grain Utilization can be used together. Quote
+/// an actual joint plan, not merely two independently affordable choices.
+fn d051_archway_sow_and_bake_available(game: &Game, pending: &PendingDecision) -> bool {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()
+            .is_some_and(|spaces| spaces.contains(&json!(Space::GrainUtilization)))
+    {
+        return false;
+    }
+    let owner = &game.public.players[0];
+    owner.supply.grain > 0 && owner.farm.iter().enumerate().any(|(cell,site)| {
+        matches!(site.tile, crate::model::Tile::Field { crop: None, remaining: 0 })
+            && [(Good::Grain, crate::model::Crop::Grain), (Good::Vegetable, crate::model::Crop::Vegetable)]
+                .into_iter().any(|(good,crop)| {
+                    if owner.supply.get(good) == 0 { return false; }
+                    owner.improvements.iter().any(|improvement| {
+                        let detail=Detail::SowDetailed {
+                            plantings:vec![Plant { cell,crop,extra:false }],
+                            baking:vec![crate::engine::BakeAllocation { improvement:*improvement,grain:1 }],
+                        };
+                        let mut probe=game.clone();
+                        probe.resolve_pending_and_resume(PendingResolution::Custom {
+                            payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                        }).is_ok()
+                    })
+                })
+    })
+}
+
+/// Reuse canonical fencing proposals including splits. Keep only proposals
+/// that the actual relocation transaction can complete; the submitted plan
+/// is independently checked by that same transaction.
+fn d051_archway_fence_hints(game: &Game, pending: &PendingDecision) -> Option<Value> {
+    d051_archway_fence_hints_for_space(game, pending, Space::Fencing)
+}
+
+fn d051_archway_redevelopment_hints(game: &Game, pending: &PendingDecision) -> Option<Value> {
+    d051_archway_fence_hints_for_space(game, pending, Space::FarmRedevelopment)
+}
+
+fn d051_archway_redevelopment_detail(detail: Detail) -> Option<Detail> {
+    match detail {
+        Detail::Fence { pastures } if !pastures.is_empty() => Some(Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures,
+        }),
+        Detail::FenceDetailed {
+            pastures,
+            occupancy,
+        } if !pastures.is_empty() => Some(Detail::RenovateDetailed {
+            bonus_improvement: None,
+            instant_baking: vec![],
+            purchase_mode: crate::engine::PurchaseMode::Auto,
+            pastures,
+            occupancy: Some(occupancy),
+        }),
+        _ => None,
+    }
+}
+
+fn d051_archway_fence_hints_for_space(
+    game: &Game,
+    pending: &PendingDecision,
+    space: Space,
+) -> Option<Value> {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()?
+            .iter()
+            .any(|candidate| *candidate == json!(space))
+    {
+        return None;
+    }
+    let mut hints = Game::fence_hints_for_payer(&game.public.players[0]);
+    hints.proposals.retain(|proposal| {
+        let detail = match &proposal.occupancy {
+            Some(occupancy) => Detail::FenceDetailed {
+                pastures: proposal.pastures.clone(),
+                occupancy: occupancy.clone(),
+            },
+            None => Detail::Fence {
+                pastures: proposal.pastures.clone(),
+            },
+        };
+        let detail = if space == Space::FarmRedevelopment {
+            let Some(detail) = d051_archway_redevelopment_detail(detail) else {
+                return false;
+            };
+            detail
+        } else {
+            detail
+        };
+        let mut probe = game.clone();
+        probe.resolve_pending_and_resume(PendingResolution::Custom {
+            payload:json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
+        }).is_ok()
+    });
+    (!hints.proposals.is_empty()).then(|| json!(hints))
+}
+
+/// These actual animal-market routes support the native explicit placement
+/// editor. Quote a legal canonical discard plan (not a forced policy):
+/// the owner may keep/cook/return using the normal placement validator.
+fn d051_archway_animal_markets(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+) -> Vec<Space> {
+    if pending.player != 0 || !crate::returning_home::is_archway_offer(pending) {
+        return Vec::new();
+    }
+    pending.context["effect"]["op"]["candidate_spaces"].as_array().into_iter().flatten()
+        .filter_map(|raw| serde_json::from_value::<Space>(raw.clone()).ok())
+        .filter(|space| {
+            let species: &[Animal] = match space {
+                Space::SheepMarket => &[Animal::Sheep],
+                Space::PigMarket => &[Animal::Boar],
+                Space::CattleMarket => &[Animal::Cattle],
+                Space::AnimalMarket => &[Animal::Sheep, Animal::Boar, Animal::Cattle],
+                _ => return false,
+            };
+            let count = if *space == Space::AnimalMarket { 1 } else {
+                game.public.animal_accumulations.get(space).copied().unwrap_or(0)
+            };
+            species.iter().any(|animal| {
+                let mut probe = game.clone();
+                let detail = Detail::Animals(crate::engine::AnimalPlan::discard_all(*animal, count));
+                probe.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
+                }).is_ok()
+            })
+        }).collect()
+}
+
 /// CPU-only final bonus offers are resolved without touching the human's
 /// offer, regardless of which seat placed the final worker.
 fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
@@ -5528,6 +7782,10 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
         let Some(pending) = game.pending() else { break };
         if pending.player == 0 {
             break;
+        }
+        if let Some(answer) = pending.cpu_renovation_owner_choice_default() {
+            game.resolve_pending_and_resume(answer)?;
+            continue;
         }
         let answer = if pending.asset_value_options().is_some() {
             PendingResolution::Custom {
@@ -5539,6 +7797,12 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             PendingResolution::Custom {
                 payload: json!({"plantings":null}),
             }
+        } else if crate::round_boundary::is_breeding_optional_buy_offer(pending) {
+            // CPU-only C124 purchase: preserve the human's offer, but advance
+            // the recorded harvest window past an opponent's optional buy.
+            pending
+                .headless_default_resolution()
+                .ok_or("missing CPU breeding purchase decline")?
         } else if pending.is_d132_exemption_offer() {
             pending
                 .headless_default_resolution()
@@ -5603,6 +7867,7 @@ fn finish_ordinary_harvest_before_final_bonus(
         };
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
+            || pending.is_human_renovation_owner_choice()
             || crate::returning_home::is_ale_benches_offer(pending)
             || crate::returning_home::is_d102_return_stable_offer(pending)
             || crate::returning_home::is_d102_minor_child(pending)
@@ -5610,12 +7875,27 @@ fn finish_ordinary_harvest_before_final_bonus(
             || pending.is_d132_exemption_offer()
             || pending.is_e027_after_harvest_deposit()
             || pending.c071_sow_options().is_some()
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::HarvestDecisionWindow(payload)
+                        if payload.offer.card_id == "D129"
+                ))
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::SpendResource { source_card, optional: true, .. }
+                        if matches!(source_card.as_str(), "D039" | "D073" | "D137")
+                ))
             || pending.d115_sow_options().is_some()
             || crate::round_boundary::is_c125_night_placement(pending)
+            || (pending.player == 0
+                && crate::round_boundary::is_breeding_optional_buy_offer(pending))
         {
             return Ok(transition);
         }
         let default = crate::paper_knife::cpu_child_default(pending)
+            .or_else(|| pending.cpu_renovation_owner_choice_default())
             .or_else(|| pending.kind.default_resolution())
             .ok_or("the card decision before this harvest requires a choice")?;
         transition = game.resolve_pending_and_resume(default)?;
@@ -5623,9 +7903,70 @@ fn finish_ordinary_harvest_before_final_bonus(
     Err("card decisions before final harvest did not converge".into())
 }
 
-pub(crate) fn finish_web_followups(
+/// C124 石材輸入業者 (Stone Importer): the breeding-phase optional purchase
+/// the engine queues (`HarvestBreedingOptionalBuy` + `breeding_optional_buy_rule`)
+/// at the first harvest. Exposed ahead of the breeding plan so the Web shows
+/// the printed choice during the breeding phase.
+fn breeding_buy_stage_offer(
+    game: &Game,
+    preview: &crate::model::PublicState,
+) -> Option<(String, u32, Good, u32)> {
+    let harvest_idx = crate::harvest::harvest_index_for_round(game.public.round)?;
+    let player = preview.players.first()?;
+    if player.c108_next_harvest_skip.armed {
+        return None;
+    }
+    // C071 液体肥料 and D115 飼い葉の栽培人 queue their own breeding offers
+    // ahead of the C124 purchase. Defer to the engine's real window so those
+    // human choices stay in order instead of being pre-answered.
+    if player
+        .played_cards
+        .iter()
+        .any(|id| matches!(id.as_str(), "C071" | "D115"))
+    {
+        return None;
+    }
+    for card_id in &player.played_cards {
+        let Some((costs, gain_good, gain_amount)) =
+            crate::harvest::breeding_optional_buy_rule(&game.card_set, card_id)
+        else {
+            continue;
+        };
+        let Some(&cost) = costs.get(harvest_idx) else {
+            continue;
+        };
+        if player.supply.get(Good::Food) < cost {
+            continue;
+        }
+        return Some((card_id.clone(), cost, gain_good, gain_amount));
+    }
+    None
+}
+
+/// Keep a human C124 石材輸入業者 breeding-phase purchase open: the Web
+/// renders it during the staged harvest instead of auto-declining it.
+fn finish_web_followups_keeping_breeding_buy(
+    game: &mut Game,
+    transition: Transition,
+) -> Result<(), String> {
+    if let Transition::Paused(ref pending) = transition {
+        if pending.player == 0 && crate::round_boundary::is_breeding_optional_buy_offer(pending) {
+            return Ok(());
+        }
+    }
+    finish_web_followups(game, transition)
+}
+
+pub(crate) fn finish_web_followups(game: &mut Game, transition: Transition) -> Result<(), String> {
+    finish_web_followups_with_breeding_choice(game, transition, false)
+}
+
+// The seven answer_cards-based manual harvest paths must retain the real
+// owner C124 choice. Other callers keep their existing default-decline contract.
+fn finish_web_followups_with_breeding_choice(
     game: &mut Game,
     mut transition: Transition,
+    keep_breeding_buy: bool,
 ) -> Result<(), String> {
     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
         let Transition::Paused(pending) = transition else {
@@ -5633,6 +7974,7 @@ pub(crate) fn finish_web_followups(
         };
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
+            || pending.is_human_renovation_owner_choice()
             || pending.is_d132_exemption_offer()
             || pending.is_e027_after_harvest_deposit()
             || pending.c071_sow_options().is_some()
@@ -5640,13 +7982,39 @@ pub(crate) fn finish_web_followups(
         {
             return finish_cpu_final_bonus(game);
         }
-        if crate::round_boundary::keep_live_web_round_boundary(&pending)
+        if (keep_breeding_buy
+            && pending.player == 0
+            && crate::round_boundary::is_breeding_optional_buy_offer(&pending))
+            || crate::round_boundary::keep_live_web_round_boundary(&pending)
             || crate::returning_home::keep_live_web_home_offer(&pending)
             || (pending.player == 0
                 && matches!(
                     &pending.kind,
-                    PendingKind::ChooseGain { source_card, .. } if source_card == "A086"
+                    PendingKind::ChooseGain { source_card, .. }
+                        if matches!(source_card.as_str(), "A086" | "B156" | "E022")
                 ))
+            || (pending.player == 0
+                && (pending.is_junior_artist_offer() || pending.is_b150_move_offer()))
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::Custom { source_card, payload }
+                        if matches!(
+                            (source_card.as_str(), payload["action"].as_str()),
+                            ("B146", Some("discard_for_building_resource"))
+                                | ("B147", Some("optional_pay_good_gain_animal"))
+                        )
+                ))
+            || (pending.player == 0
+                && (c072_improvement_offer(&pending, pending.id).is_some()
+                    || c057_crudite_offer(&pending, pending.id).is_some()
+                    || matches!(
+                        &pending.kind,
+                        PendingKind::Custom { source_card, payload }
+                            if source_card == "C082"
+                                && payload.get("action").and_then(Value::as_str)
+                                    == Some("optional_multi_exchange")
+                    )))
             || (pending.player == 0
                 && matches!(
                     &pending.kind,
@@ -5661,17 +8029,49 @@ pub(crate) fn finish_web_followups(
                         )
                 ))
             || (pending.player == 0
+                && (after_worker_optional_offer(&pending, pending.id).is_some()
+                    || c142_bundle_offer(&pending, pending.id).is_some()))
+            || (pending.player == 0
                 && matches!(
                     &pending.kind,
                     PendingKind::PlowFields { source_card, .. }
-                        if matches!(source_card.as_str(), "A091" | "B091")
+                        if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019")
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::SpendResource { source_card, optional: true, .. }
+                        if matches!(source_card.as_str(), "D039" | "D073" | "D137")
+                ))
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::HarvestDecisionWindow(payload)
+                        if payload.offer.card_id == "D129"
+                ))
+            || (pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::GrantedAction {
+                        source_card,
+                        action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                        ..
+                    } if source_card == "B131"
+                ))
         {
             return Ok(());
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
             return Err("先に種子図鑑の支払いか辞退を確定してください。".into());
+        }
+        if pending.player == 0
+            && matches!(
+                &pending.kind,
+                PendingKind::AfterImprovementPrintedCostGain { .. }
+            )
+        {
+            return Ok(());
         }
         // #2715 gave ChooseTriggerOrder a one-shot headless default (offer
         // order) so seeded simulations never abort on a simultaneous-trigger
@@ -5683,7 +8083,11 @@ pub(crate) fn finish_web_followups(
         if matches!(pending.kind, PendingKind::ChooseTriggerOrder { .. }) {
             return Err("効果順の選択にはまだ対応していません。この手を取り消せます。".into());
         }
+        if d125_purchase_offer(&pending, pending.id, None).is_some() {
+            return Ok(());
+        }
         let Some(default) = crate::paper_knife::cpu_child_default(&pending)
+            .or_else(|| pending.cpu_renovation_owner_choice_default())
             .or_else(|| pending.kind.default_resolution())
         else {
             return Err("改築後の追加選択にはまだ対応していません。この手を取り消せます。".into());
@@ -6418,7 +8822,7 @@ fn a073_sow(pending: &crate::pending::PendingDecision, player: usize) -> bool {
         action: crate::turn_flow_ops::GrantedActionKind::Sow,
         optional: true,
         ..
-    } if source_card == "A073")
+    } if matches!(source_card.as_str(), "A073" | "D112"))
 }
 
 fn a073_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
@@ -6441,8 +8845,8 @@ fn a073_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     Ok(PendingResolution::GrantedAction { detail })
 }
 
-fn a073_view(id: u64) -> Value {
-    json!({"type":"a073_sow", "player":0, "source_card":"A073", "decision_id":id})
+fn a073_view(id: u64, source_card: &str) -> Value {
+    json!({"type":"a073_sow", "player":0, "source_card":source_card, "decision_id":id})
 }
 
 fn web_furrows_decision(decision_id: u64, options: &[Plant]) -> Value {
@@ -6512,29 +8916,24 @@ impl Session {
             draft: None,
             clock,
             clock_match_id: next_clock_match_id(),
+            harvest_spend_done: Vec::new(),
+            harvest_spend_choices: Vec::new(),
         };
         session.advance_cpu()?;
         Ok(session)
     }
-    /// Step past CPU-side renovation prefix decisions so a human C146 owner's
-    /// ClaimPlacedResourcePair decision is never auto-declined by the CPU loop.
-    fn stage_c146_cpu_renovation(&mut self, action: &Action) -> Result<bool, String> {
+    /// Step past CPU-side renovation prefix decisions so a human C146 or
+    /// C153 owner's choice is never auto-declined by the CPU loop.
+    fn stage_cpu_renovation_owner_choice(&mut self, action: &Action) -> Result<bool, String> {
         let actor = self.game.public.active_player;
         if actor == 0
-            || !self.game.public.players[0]
-                .played_cards
-                .iter()
-                .any(|id| id == "C146")
-            || !self
-                .game
-                .public
-                .card_storage(0, "C146")
-                .is_some_and(|storage| !storage.pairs.is_empty())
+            || !action_may_renovate(action)
+            || !human_renovation_owner_choice_available(&self.game)
         {
             return Ok(false);
         }
         let house_before = self.game.public.players[actor].house;
-        if house_before == crate::model::House::Stone || !action_may_renovate(action) {
+        if house_before == crate::model::House::Stone {
             return Ok(false);
         }
         let (step, _) = self.game.probe_action(action)?;
@@ -6549,12 +8948,11 @@ impl Session {
             let Some(offer) = staged.pending() else {
                 return Ok(false);
             };
-            if offer.player == 0
-                && matches!(&offer.kind, PendingKind::ClaimPlacedResourcePair { .. })
-            {
-                if staged.public.players[actor].house == house_before {
-                    return Ok(false);
-                }
+            let renovated = staged.public.players[actor].house != house_before;
+            let human_owner_choice = offer.player == 0
+                && renovated
+                && (offer.is_c146_claim_offer() || c153_offer(offer, offer.id).is_some());
+            if human_owner_choice {
                 if harvesting {
                     self.pending = Some(PendingHarvest::PostWorkSequence {
                         game: Box::new(staged),
@@ -6568,7 +8966,9 @@ impl Session {
                 }
                 return Ok(true);
             }
-            let Some(answer) = cpu_c146_renovation_prefix_default(&staged, offer) else {
+            let Some(answer) = cpu_renovation_prefix_default(&staged, offer)
+                .or_else(|| offer.cpu_renovation_owner_choice_default())
+            else {
                 return Ok(false);
             };
             if harvesting {
@@ -6578,7 +8978,7 @@ impl Session {
             }
             answers.push(answer);
         }
-        Err("工房の助手の選択が完了しません。".into())
+        Err("改築後の所有者の選択が完了しません。".into())
     }
 
     /// Keep an E167 affected human's choice before ordinary final-worker
@@ -6615,6 +9015,100 @@ impl Session {
         Err("酪農家の選択が完了しません。".into())
     }
 
+    /// Stage a final CPU action until E148's human-owner choice. CPU-owned
+    /// predecessors (notably C138 on Day Laborer) are replayed with the same
+    /// deterministic answers used by the harvest projection.
+    fn stage_e148_final_worker(&mut self, action: &Action) -> Result<bool, String> {
+        if !self.game.will_harvest_after_work() {
+            return Ok(false);
+        }
+        let mut staged = self.game.clone();
+        let mut step = staged.apply_with_decisions(action.clone())?;
+        let mut answers = Vec::new();
+        for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+            let Transition::Paused(pending) = &step else {
+                return Ok(false);
+            };
+            if pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::PlaceTriggeredReservedStable { .. }
+                )
+            {
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action: action.clone(),
+                    answers,
+                    offer_id: None,
+                });
+                self.bind_stage_id();
+                return Ok(true);
+            }
+            if pending.player == 0 {
+                return Ok(false);
+            }
+            let answer = cpu_c138_work_default(&staged, pending)
+                .or_else(|| e167_cpu_default(pending))
+                .or_else(|| cpu_paper_knife_work_default(&staged, pending))
+                .or_else(|| cpu_typed_bake_default(&staged, pending))
+                .or_else(|| cpu_c147_work_default(&staged, pending))
+                .or_else(|| cpu_c080_default(&staged, pending));
+            let Some(answer) = answer else {
+                return Ok(false);
+            };
+            step = preview_resume_post_work_sequence(&mut staged, action.space, answer.clone())?;
+            answers.push(answer);
+        }
+        Err("怠け者の厩建設選択が完了しません。".into())
+    }
+
+    /// Stage a final-work action until the first HUMAN optional-tail offer,
+    /// recording deterministic answers for CPU-owned tail offers ahead of
+    /// it (e.g. a CPU A159 decline before the human's A154). Returns false
+    /// without committing anything when the sequence does not reach a
+    /// human tail offer through CPU tail defaults alone; the existing
+    /// per-card final-worker paths remain responsible for those cases.
+    fn stage_optional_tail_final_worker(&mut self, action: &Action) -> Result<bool, String> {
+        if !self.game.will_harvest_after_work() {
+            return Ok(false);
+        }
+        let (step, _) = self.game.probe_action(action)?;
+        if !matches!(step, Transition::Paused(_)) {
+            return Ok(false);
+        }
+        let mut staged = self.game.clone();
+        let mut step = staged.apply_with_decisions(action.clone())?;
+        let mut answers = Vec::new();
+        for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+            let Transition::Paused(offer) = &step else {
+                return Ok(false);
+            };
+            if offer.player == 0 {
+                if offer.is_optional_tail_offer() && post_work_sequence_offer(&staged, 0).is_some()
+                {
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action: action.clone(),
+                        answers,
+                        offer_id: None,
+                    });
+                    self.bind_stage_id();
+                    return Ok(true);
+                }
+                return Ok(false);
+            }
+            let Some(answer) = optional_tail_cpu_default(offer) else {
+                return Ok(false);
+            };
+            match preview_resume_post_work_sequence(&mut staged, action.space, answer.clone()) {
+                Ok(next) => step = next,
+                Err(_) => return Ok(false),
+            }
+            answers.push(answer);
+        }
+        Err("optional tail choices before harvest did not converge".into())
+    }
+
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
         // A159 is the affected human's choice while a rival takes a marine
         // accumulation space. Never resolve that owner's choice in CPU policy.
@@ -6649,15 +9143,84 @@ impl Session {
                 return Ok(());
             }
         }
+        // A132 Publican is the affected human's choice while a rival performs
+        // an unconditional Sow. Keep that owner decision out of CPU policy.
+        if self.game.public.active_player != 0
+            && crate::sow_hooks::is_unconditional_sow_action(&action)
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "A132")
+        {
+            let (step, _) = self.game.probe_action(&action)?;
+            if matches!(&step, Transition::Paused(offer) if a132_offer(offer,offer.id).is_some()) {
+                if self.game.will_harvest_after_work() {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(offer) = staged.apply_with_decisions(action.clone())?
+                    else {
+                        return Err("居酒屋の店主の選択を再現できません。".into());
+                    };
+                    if a132_offer(&offer, offer.id).is_none() {
+                        return Err("居酒屋の店主の選択を再現できません。".into());
+                    }
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action,
+                        answers: Vec::new(),
+                        offer_id: None,
+                    });
+                    self.bind_stage_id();
+                } else {
+                    self.game.apply_with_decisions(action)?;
+                }
+                return Ok(());
+            }
+        }
+        // A154 is the affected human owner's choice while a rival uses a food
+        // accumulation space. Never resolve that owner's choice in CPU policy.
+        if self.game.public.active_player != 0
+            && matches!(action.space, Space::Fishing | Space::TravelingPlayers)
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "A154")
+        {
+            let (step, _) = self.game.probe_action(&action)?;
+            if matches!(&step, Transition::Paused(offer) if a154_paymaster_offer(offer,offer.id).is_some())
+            {
+                if self.game.will_harvest_after_work() {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(offer) = staged.apply_with_decisions(action.clone())?
+                    else {
+                        return Err("主計官の選択を再現できません。".into());
+                    };
+                    if a154_paymaster_offer(&offer, offer.id).is_none() {
+                        return Err("主計官の選択を再現できません。".into());
+                    }
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action,
+                        answers: Vec::new(),
+                        offer_id: None,
+                    });
+                    self.bind_stage_id();
+                } else {
+                    self.game.apply_with_decisions(action)?;
+                }
+                return Ok(());
+            }
+        }
         if self.game.public.active_player != 0
             && action.space == Space::TravelingPlayers
             && self.game.public.players[0]
                 .played_cards
                 .iter()
-                .any(|id| id == "C152")
+                .any(|id| id == "C152" || id == "A158")
         {
             let owner_interrupt = |p: &PendingDecision| {
-                p.player == 0 && matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                p.player == 0
+                    && (matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                        || is_a158_web_offer(p))
             };
             let (_, projection) = self.game.probe_action(&action)?;
             if projection.pending().is_some_and(owner_interrupt) {
@@ -6682,8 +9245,55 @@ impl Session {
                 return Ok(());
             }
         }
-        if self.stage_c146_cpu_renovation(&action)? {
+        if self.stage_cpu_renovation_owner_choice(&action)? {
             return Ok(());
+        }
+        // E148's other-player interrupt belongs to the human owner, not to
+        // the CPU actor. Preserve that pause instead of letting the live Web
+        // boundary consume its deterministic first-site default. The same
+        // staged form is required before a final worker's harvest.
+        let e148_reserved_trigger = self.game.public.active_player != 0
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E148")
+            && self.game.public.players[0]
+                .e148_reserved_spaces
+                .contains(&action.space);
+        if e148_reserved_trigger
+            && self.game.will_harvest_after_work()
+            && self.stage_e148_final_worker(&action)?
+        {
+            return Ok(());
+        }
+        if e148_reserved_trigger {
+            if let Ok((step, _)) = self.game.probe_action(&action) {
+                if matches!(&step, Transition::Paused(p) if p.player == 0 && matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. }))
+                {
+                    if self.game.will_harvest_after_work() {
+                        let mut staged = self.game.clone();
+                        let Transition::Paused(p) = staged.apply_with_decisions(action.clone())?
+                        else {
+                            return Err("怠け者の厩建設選択を再現できません。".into());
+                        };
+                        if p.player != 0
+                            || !matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+                        {
+                            return Err("怠け者の厩建設選択を再現できません。".into());
+                        }
+                        self.pending = Some(PendingHarvest::PostWorkSequence {
+                            game: Box::new(staged),
+                            action,
+                            answers: Vec::new(),
+                            offer_id: None,
+                        });
+                        self.bind_stage_id();
+                    } else {
+                        self.game.apply_with_decisions(action)?;
+                    }
+                    return Ok(());
+                }
+            }
         }
         if self.stage_e167_final_worker(&action)? {
             return Ok(());
@@ -7133,7 +9743,19 @@ impl Session {
                     }
                 }
             }
+            if self.stage_optional_tail_final_worker(&action)? {
+                return Ok(());
+            }
             self.queue_harvest(HarvestWork::Ordinary(action))
+        } else if self.game.public.active_player == 0
+            && matches!(action.space, Space::Forest | Space::Copse | Space::Grove)
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "B131")
+        {
+            self.game.apply_with_decisions(action)?;
+            Ok(())
         } else {
             self.game
                 .apply_web_round_boundary(action, &SimpleHarvestDetails)
@@ -7160,19 +9782,26 @@ impl Session {
         work: &HarvestWork,
         early_feeding: Option<Vec<FeedingPlan>>,
     ) -> Result<Option<Box<Game>>, String> {
+        let work = match work {
+            HarvestWork::B165GrainFields { work, .. } => work.as_ref(),
+            other => other,
+        };
         let mut staged = Box::new(self.game.clone());
         let action = work.action().clone();
         if early_feeding.is_none()
             && matches!(work, HarvestWork::Ordinary(_))
-            && crate::returning_home::may_open_pre_harvest_offer(&staged)
+            && (crate::returning_home::may_open_pre_harvest_offer(&staged)
+                || staged.public.card_action_spaces.get("D051").is_some())
         {
             // Probe Web's deterministic defaults (notably B060). Adopt
             // this route only if it reaches an actual A152/D018 owner decision.
             if staged
                 .apply_web_round_boundary(action.clone(), &SimpleHarvestDetails)
                 .is_ok()
-                && staged.pending().is_some_and(|p| {
-                    p.is_work_phase_rooms() || crate::returning_home::is_pre_harvest_offer(p)
+                && staged.pending().is_some_and(|pending| {
+                    pending.is_work_phase_rooms()
+                        || crate::returning_home::is_pre_harvest_offer(pending)
+                        || crate::returning_home::is_archway_offer(pending)
                 })
             {
                 return Ok(Some(staged));
@@ -7192,6 +9821,8 @@ impl Session {
                             .kind
                             .default_resolution()
                             .ok_or("CPU plow requires a legal default")?;
+                        staged.resolve_pending_and_resume(resolution)?;
+                    } else if let Some(resolution) = a132_cpu_default(p) {
                         staged.resolve_pending_and_resume(resolution)?;
                     }
                 }
@@ -7224,6 +9855,7 @@ impl Session {
                 }
                 resolve_web_construction(&mut staged, *decision_id, (**choice).clone())?;
             }
+            HarvestWork::B165GrainFields { .. } => return Ok(None),
         }
         Ok(Some(staged))
     }
@@ -7260,6 +9892,8 @@ impl Session {
                 staged: Box::new(self.game.clone()),
                 work,
                 id: None,
+                feeding: None,
+                b165_fields: Vec::new(),
             })
         } else {
             PendingHarvest::Feeding(work)
@@ -7268,23 +9902,44 @@ impl Session {
     }
 
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
-        let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
+        let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game)
+            || self.game.public.card_action_spaces.get("D051").is_some();
         let field_bonus_offer = self.has_cube_cutter_rule()
-            || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "B101").is_some();
-        if field_bonus_offer || might_offer {
+            || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "B101").is_some()
+            || crate::harvest::field_bonus_exchange_rule(&self.game.card_set, "C029").is_some();
+        let human_work = self.game.public.active_player == 0;
+        let pre_field_plan_cards = (human_work
+            && (work.plays_minor_card("C054")
+                || work.plays_minor_card("C063")
+                || work.plays_minor_card("E073")
+                || work.plays_minor_card("E058")))
+            || work.pre_field_owner(&self.game).is_some_and(|owner| {
+                owner
+                    .played_cards
+                    .iter()
+                    .any(|id| matches!(id.as_str(), "C054" | "C063" | "E073" | "E110" | "E058"))
+            });
+        if might_offer || (field_bonus_offer && !pre_field_plan_cards) {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
-                if staged.pending().is_some_and(|p| {
-                    p.is_work_phase_rooms() || crate::returning_home::is_pre_harvest_offer(p)
+                if staged.pending().is_some_and(|pending| {
+                    pending.is_work_phase_rooms()
+                        || crate::returning_home::is_pre_harvest_offer(pending)
+                        || crate::returning_home::is_archway_offer(pending)
                 }) {
                     self.game = *staged;
                     self.pending = None;
                     return Ok(());
                 }
-                if field_bonus_offer && CubeCutterHarvest::is_offer(&staged) {
+                if field_bonus_offer
+                    && !pre_field_plan_cards
+                    && CubeCutterHarvest::is_offer(&staged)
+                {
                     self.pending = Some(PendingHarvest::CubeCutter(CubeCutterHarvest {
                         staged,
                         work,
                         id: None,
+                        feeding: None,
+                        b165_fields: Vec::new(),
                     }));
                     return Ok(());
                 }
@@ -7501,10 +10156,67 @@ impl Session {
                     )?;
                     continue;
                 }
-                if let Some(answer) =
-                    e106_cpu_default(pending).or_else(|| e148_cpu_default(pending))
+                if pending.player != 0 && crate::returning_home::is_archway_c080_child(pending) {
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::SpendResource {
+                            option_index: None,
+                        })?;
+                    continue;
+                }
+                if pending.player != 0 && crate::returning_home::is_archway_b128_child(pending) {
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Renovate {
+                            confirmed: false,
+                        })?;
+                    continue;
+                }
+                if pending.player != 0 && crate::returning_home::is_archway_b063_child(pending) {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::BeforeWorkerExchange { take: false },
+                    )?;
+                    continue;
+                }
+                if pending.player != 0 && crate::returning_home::is_archway_b091_child(pending) {
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::PlowFields {
+                            site_indices: vec![],
+                        })?;
+                    continue;
+                }
+                if pending.player != 0 && crate::returning_home::is_archway_offer(pending) {
+                    let choice = cpu_d051_archway_choice(&self.game, pending)?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
+                if pending.player != 0
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterImprovementPrintedCostGain { source_card, .. }
+                            if source_card == "E146"
+                    )
+                {
+                    let answer = pending
+                        .headless_default_resolution()
+                        .ok_or("missing E146 printed-cost default")?;
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if let Some(answer) = b167_cpu_default(pending)
+                    .or_else(|| e106_cpu_default(pending))
+                    .or_else(|| e148_cpu_default(pending))
                 {
                     self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if pending.player != 0
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterTurnRetrainingSwapOffer { .. }
+                    )
+                {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::AfterTurnRetrainingSwapOffer { option: None },
+                    )?;
                     continue;
                 }
                 if let Some(answer) = e167_cpu_default(pending) {
@@ -7566,7 +10278,27 @@ impl Session {
                     )?;
                     continue;
                 }
+                if let Some(answer) = pending.cpu_renovation_owner_choice_default() {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if let Some(answer) = a159_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if let Some(answer) = a132_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if let Some(answer) = a154_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if let Some(answer) = a158_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if let Some(answer) = a156_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -7605,6 +10337,21 @@ impl Session {
                     let choice = pending
                         .headless_default_resolution()
                         .ok_or("missing round opening default")?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
+                if pending.player != 0
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::Custom { source_card, payload }
+                            if source_card == "C103"
+                                && payload.get("type").and_then(Value::as_str)
+                                    == Some("c103_round_start_exchange")
+                    )
+                {
+                    let choice = pending
+                        .headless_default_resolution()
+                        .ok_or("missing C103 exchange default")?;
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
@@ -7707,6 +10454,97 @@ impl Session {
             && self.game.log.events.iter().all(|event| event.player != Some(0))
     }
 
+    /// Resolve the Web-only optional harvest SpendResource offers (C054 in the
+    /// pre-feeding harvest stage, C041 after the feeding phase). The engine
+    /// executes these plan-driven from `FeedingPlan::spend_choices`; the Web
+    /// presents the printed exchange as a decision and applies the chosen
+    /// option to the live state immediately.
+    fn harvest_spend_offer_resolved(
+        &self,
+    ) -> Option<(String, Vec<crate::cards::ResolvedSpendOption>, bool)> {
+        let (card_id, trigger, quote) = match &self.pending {
+            Some(PendingHarvest::Feeding(action)) => {
+                let (preview, _, _) = action.feeding_preview_with_receipts(&self.game).ok()?;
+                (
+                    "C054",
+                    crate::cards::SpendResourceTrigger::HarvestFieldPhase,
+                    preview.players.first()?.clone(),
+                )
+            }
+            Some(PendingHarvest::Breeding(action, feeding)) => {
+                let preview = action.preview(&self.game, Some(feeding)).ok()?;
+                (
+                    "C041",
+                    crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                    preview.players.first()?.clone(),
+                )
+            }
+            Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => (
+                "C041",
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                stage.staged.public.players.first()?.clone(),
+            ),
+            _ => return None,
+        };
+        let owner = &quote;
+        let played_by_work = self.game.public.active_player == 0
+            && match &self.pending {
+                Some(PendingHarvest::Feeding(action))
+                | Some(PendingHarvest::Breeding(action, _)) => action.plays_minor_card(card_id),
+                Some(PendingHarvest::CubeCutter(stage)) => stage.work.plays_minor_card(card_id),
+                _ => false,
+            };
+        if owner.c108_next_harvest_skip.armed
+            || (!owner.played_cards.iter().any(|id| id.as_str() == card_id) && !played_by_work)
+        {
+            return None;
+        }
+        let round = self.game.public.round;
+        if self
+            .harvest_spend_done
+            .iter()
+            .any(|(done_card, done_round)| done_card.as_str() == card_id && *done_round == round)
+        {
+            return None;
+        }
+        let definition = self.game.card_set.definition(card_id)?;
+        for effect in &definition.effects {
+            let crate::cards::CardEffect::SpendResource {
+                trigger: effect_trigger,
+                options,
+                optional,
+            } = effect
+            else {
+                continue;
+            };
+            if *effect_trigger != trigger {
+                continue;
+            }
+            let resolved: Vec<_> = options
+                .iter()
+                .map(|option| option.resolve(&quote, None))
+                .filter(|option| option.is_affordable(&quote))
+                .collect();
+            if resolved.is_empty() {
+                return None;
+            }
+            return Some((card_id.to_string(), resolved, *optional));
+        }
+        None
+    }
+
+    fn harvest_spend_offer(&self) -> Option<Value> {
+        let (card_id, options, optional) = self.harvest_spend_offer_resolved()?;
+        Some(json!({
+            "type": "spend_resource",
+            "player": 0,
+            "source_card": card_id,
+            "decision_id": harvest_spend_decision_id(self.game.public.round),
+            "options": options,
+            "optional": optional,
+        }))
+    }
+
     /// C064 穀物蒸留酒製造所's optional round-start choice is recorded ahead
     /// of the round (the round-start dispatcher cannot pause). Offer the
     /// upcoming round's pay/skip decision while the owner can still answer.
@@ -7751,7 +10589,9 @@ impl Session {
         let decision = match &self.pending {
             Some(PendingHarvest::PaidPlow(offer))=>offer.view(),
             Some(PendingHarvest::MushroomSequence(stage)) => stage.view(),
-            Some(PendingHarvest::A073Sow { id, .. }) => id.map(a073_view),
+            Some(PendingHarvest::A073Sow { id, source_card, .. }) => {
+                id.map(|id| a073_view(id, source_card))
+            }
             Some(PendingHarvest::PostWorkSequence { game, offer_id, .. }) => offer_id.and_then(|id| post_work_sequence_offer(game, id)),
             Some(PendingHarvest::WaresSalesmanHarvest { offer, id, .. }) => Some(json!({
                 "type":"wares_salesman","source_card":"E144","decision_id":id,
@@ -7769,9 +10609,13 @@ impl Session {
                         .map(str::to_owned))
                         .unwrap_or_else(|| "C098".to_owned());
                     let e112_fields = self.cube_cutter_e112_fields(stage).unwrap_or_default();
+                    let b165_fields = self.cube_cutter_b165_fields(stage).unwrap_or_default();
                     let mut view = json!({"type":"cube_cutter","player":0,"source_card":source,"decision_id":id});
                     if !e112_fields.is_empty() {
                         view["e112_fields"] = json!(e112_fields);
+                    }
+                    if !b165_fields.is_empty() {
+                        view["b165_fields"] = json!(b165_fields);
                     }
                     view
                 }),
@@ -7780,6 +10624,11 @@ impl Session {
             // unsupported decision ahead of the feeding/breeding editor.
             Some(PendingHarvest::Feeding(HarvestWork::NightSchool(_)))
             | Some(PendingHarvest::Breeding(HarvestWork::NightSchool(_), _)) => None,
+            Some(PendingHarvest::Feeding(HarvestWork::B165GrainFields { work, .. }))
+                if matches!(work.as_ref(), HarvestWork::NightSchool(_)) =>
+            {
+                None
+            }
             Some(PendingHarvest::CubeCutter(stage))
                 if matches!(&stage.work, HarvestWork::NightSchool(_)) =>
             {
@@ -7808,46 +10657,93 @@ impl Session {
                 "amount": amount,
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
+            Some(PendingHarvest::BreedingBuy {
+                card_id,
+                cost,
+                gain_good,
+                gain_amount,
+                answer: None,
+                id,
+                ..
+            }) => Some(json!({
+                "type": "breeding_optional_buy",
+                "player": 0,
+                "source_card": card_id,
+                "decision_id": id,
+                "cost_good": "food",
+                "cost_amount": cost,
+                "gain_good": gain_good,
+                "gain_amount": gain_amount,
+            })),
+            Some(PendingHarvest::BreedingBuy { answer: Some(_), .. }) => None,
             Some(PendingHarvest::OccupationPurchase {
                 decision_id,
                 action,
+                card_id,
                 ..
             }) => {
-                let player = &self.game.public.players[0];
-                let occupations = player
-                    .played_cards
-                    .iter()
-                    .filter(|id| {
-                        self.game
-                            .card_set
-                            .definition(id)
-                            .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
-                    })
-                    .count();
-                let fee = match action.space {
-                    Space::Lessons => u32::from(occupations > 0),
-                    Space::ExtraLessons => {
-                        if self.game.config.players == 3 || occupations >= 2 {
-                            2
-                        } else {
-                            1
+                if card_id == "C085" {
+                    Some(json!({
+                        "type": "c085_housing",
+                        "player": 0,
+                        "source_card": "C085",
+                        "decision_id": decision_id,
+                        "cost_good": "grain",
+                        "cost_amount": 1,
+                        "food_amount": 2,
+                    }))
+                } else {
+                    let player = &self.game.public.players[0];
+                    let occupations = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            self.game
+                                .card_set
+                                .definition(id)
+                                .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+                        })
+                        .count();
+                    let fee = match action.space {
+                        Space::Lessons => u32::from(occupations > 0),
+                        Space::ExtraLessons => {
+                            if self.game.config.players == 3 || occupations >= 2 {
+                                2
+                            } else {
+                                1
+                            }
                         }
-                    }
-                    _ => 0,
-                };
-                let food = player.supply.food.saturating_sub(fee);
-                Some(json!({
-                    "type": "b113_purchase",
-                    "player": 0,
-                    "source_card": "B113",
-                    "decision_id": decision_id,
-                    "options": [
-                        {"index": 0, "label": "小麦1を得る（食料1を払う）", "affordable": food >= 1},
-                        {"index": 1, "label": "野菜1を得る（食料3を払う）", "affordable": food >= 3},
-                    ],
-                }))
+                        _ => 0,
+                    };
+                    let food = player.supply.food.saturating_sub(fee);
+                    Some(json!({
+                        "type": "b113_purchase",
+                        "player": 0,
+                        "source_card": "B113",
+                        "decision_id": decision_id,
+                        "options": [
+                            {"index": 0, "label": "小麦1を得る（食料1を払う）", "affordable": food >= 1},
+                            {"index": 1, "label": "野菜1を得る（食料3を払う）", "affordable": food >= 3},
+                        ],
+                    }))
+                }
             }
+            // An opponent's unplayed Elder is a private hand decision.
+            // Do not publish even an unsupported-decision notice for it.
+            _ if self.game.pending().is_some_and(|pending| {
+                pending.player != 0 && matches!(&pending.kind,
+                    PendingKind::RoundSpace { round: 1, entries }
+                        if !entries.is_empty() && entries.iter().all(|entry| entry.card_id == "E096"))
+            }) => None,
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::GrantedAction {
+                    source_card,
+                    action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                    ..
+                } if pending.player == 0 && source_card == "B131" => {
+                    b131_minor_offer(&self.game, pending, pending.id)
+                        .unwrap_or(json!({"type":"unsupported"}))
+                }
                 PendingKind::RoundSpace { .. } if d069_offer(&self.game).is_some() => {
                     let (id, entry, cost, can_buy) = d069_offer(&self.game).unwrap();
                     json!({"type":"d069_purchase","decision_id":id,"entry":entry,"cost":cost,"can_buy":can_buy})
@@ -7868,6 +10764,9 @@ impl Session {
                         view["c140_baking_sources"] = json!(baking);
                     }
                     view
+                },
+                PendingKind::RoundSpace { .. } if e096_entry(pending).is_some() => {
+                    json!({"type":"e096_free_play","decision_id":pending.id,"player":0,"source_card":"E096"})
                 },
                 PendingKind::RoundSpace { .. } if b097_entry(pending).is_some() => {
                     let entry = b097_entry(pending).unwrap();
@@ -7959,9 +10858,12 @@ impl Session {
                     if pending.player == 0 && pending.wares_salesman_options().is_some() =>
                     json!({"type":"wares_salesman","source_card":"E144","decision_id":pending.id,
                         "converter":pending.context["converter"],"options":options}),
-                PendingKind::RoundSpace { .. } if d091_offer(&self.game).is_some() => {
-                    let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
-                    json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells,"stables":d091_stable_offers(&self.game)})
+                PendingKind::RoundSpace { .. } if paid_round_plow_offer(&self.game).is_some() => {
+                    let offer = paid_round_plow_offer(&self.game).unwrap();
+                    match offer.source {
+                        PaidRoundPlowSource::D091 => json!({"type":"d091_plow","decision_id":offer.id,"cost":offer.cost,"cells":offer.cells,"stables":d091_stable_offers(&self.game)}),
+                        PaidRoundPlowSource::A090 => json!({"type":"d091_plow","decision_id":offer.id,"source_card":"A090","card_name":"鋤職人","cost":offer.cost,"cells":offer.cells,"stables":[]}),
+                    }
                 },
                 PendingKind::RoundSpace { .. } if !d091_stable_offers(&self.game).is_empty() => {
                     json!({"type":"d091_stable","decision_id":pending.id,"stables":d091_stable_offers(&self.game)})
@@ -8005,8 +10907,20 @@ impl Session {
                     after_worker_occupation_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::C152PuppeteerInterrupt { .. } =>
                     c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::PlaceTriggeredReservedStable { .. }
+                    if e148_place_triggered_offer(pending, pending.id).is_some() =>
+                {
+                    e148_place_triggered_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if a156_buyer_offer(pending, pending.id).is_some() => {
                     a156_buyer_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if is_a158_web_offer(pending) => {
+                    a158_culinary_artist_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::AfterImprovementPrintedCostGain { .. } if pending.player == 0 => {
+                    e146_offer(pending, pending.id)
+                        .unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
                 PendingKind::BuildStable { .. }
                     if build_stable_offer(pending, pending.id).is_some() =>
@@ -8033,6 +10947,9 @@ impl Session {
                 PendingKind::Custom { .. } if e106_offer(pending, pending.id).is_some() => {
                     e106_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if b167_offer(pending, pending.id).is_some() => {
+                    b167_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if d093_offer(pending, pending.id).is_some() => {
                     d093_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -8042,25 +10959,52 @@ impl Session {
                     amount,
                     cost,
                     ..
-                } if pending.player == 0 && matches!(source_card.as_str(), "A091" | "B091") => json!({
-                    "type": "farmland_plow",
-                    "decision_id": pending.id,
-                    "source_card": source_card,
-                    "valid_sites": valid_sites,
-                    "amount": amount,
-                    "cost": cost,
-                }),
+                } if pending.player == 0
+                    // The Archway returning-home B091 child keeps its native
+                    // archway_b091_plow view below; this arm serves the
+                    // ordinary (non-Archway) optional-plow choices.
+                    && !crate::returning_home::is_archway_b091_child(pending)
+                    && matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019") =>
+                {
+                    json!({
+                        "type": "farmland_plow",
+                        "decision_id": pending.id,
+                        "source_card": source_card,
+                        "valid_sites": valid_sites,
+                        "amount": amount,
+                        "cost": cost,
+                    })
+                }
                 PendingKind::Custom { .. } if a092_offer(pending, pending.id).is_some() => {
                     a092_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if a076_offer(pending, pending.id).is_some() => {
                     a076_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. }
+                    if c103_round_start_exchange_offer(pending, pending.id).is_some() =>
+                {
+                    c103_round_start_exchange_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if b085_center_stable_offer(pending, pending.id).is_some() => {
                     b085_center_stable_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if after_worker_optional_offer(pending, pending.id).is_some() => {
-                    after_worker_optional_offer(pending, pending.id).unwrap_or(Value::Null)
+                    d125_purchase_offer(
+                        pending, pending.id, Some(self.game.public.players[0].supply.get(Good::Food))
+                    ).or_else(|| after_worker_optional_offer(pending, pending.id)).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if e053_boar_spear_offer(pending, pending.id).is_some() => {
+                    e053_boar_spear_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
+                    c142_bundle_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if b152_junior_artist_offer(pending, pending.id).is_some() => {
+                    b152_junior_artist_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if b150_move_offer_view(pending, pending.id).is_some() => {
+                    b150_move_offer_view(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if a137_take_other_accumulation_offer(pending, pending.id).is_some() => {
                     a137_take_other_accumulation_offer(pending, pending.id).unwrap_or(Value::Null)
@@ -8085,8 +11029,14 @@ impl Session {
                 PendingKind::Custom { .. } if animal_teacher_offer(&self.game, pending.id).is_some() => {
                     animal_teacher_offer(&self.game, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if c153_offer(pending, pending.id).is_some() =>
+                    c153_offer(pending, pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a159_offer(pending,pending.id).is_some() =>
                     a159_offer(pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if a132_offer(pending,pending.id).is_some() =>
+                    a132_offer(pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if a154_paymaster_offer(pending,pending.id).is_some() =>
+                    a154_paymaster_offer(pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { .. }
@@ -8110,7 +11060,12 @@ impl Session {
                 PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_night_school_paper_maker(pending) =>
                 {
-                    json!({"type":"night_school_paper_maker", "decision_id":pending.id})
+                    let cancel_play = matches!(
+                        &pending.kind,
+                        PendingKind::Custom { payload, .. } if payload["a152_decline_cancels_play"] == true
+                    );
+                    json!({"type":"night_school_paper_maker", "decision_id":pending.id,
+                        "decline_cancels_play":cancel_play})
                 },
                 PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_night_school_offer(pending) =>
@@ -8201,7 +11156,7 @@ impl Session {
                 PendingKind::Custom { source_card, .. }
                     if matches!(
                         source_card.as_str(),
-                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089"
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162"
                     ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
@@ -8233,6 +11188,41 @@ impl Session {
                             "type":"b089_stable_build", "player":0, "source_card":source_card,
                             "decision_id":pending.id, "wood_cost":wood_cost, "cells":cells,
                         }),
+                        Some(RoundBoundaryOfferKind::Entrepreneur) => json!({
+                            "type":"e162_entrepreneur", "player":0, "source_card":"E162",
+                            "decision_id":pending.id,
+                            "can_deposit":self.game.public.players[0].supply.food > 0,
+                            "can_discard":crate::round_boundary::entrepreneur_food(&self.game, 0) > 0,
+                            "goods":crate::round_boundary::entrepreneur_missing_goods(&self.game.public.players[0]),
+                        }),
+                        Some(RoundBoundaryOfferKind::ResourceChoice { options }) => {
+                            let choices: Vec<Value> = options
+                                .iter()
+                                .enumerate()
+                                .map(|(index, bundle)| {
+                                    let (good, amount) = if bundle.grain > 0 {
+                                        ("grain", bundle.grain)
+                                    } else if bundle.vegetable > 0 {
+                                        ("vegetable", bundle.vegetable)
+                                    } else if bundle.food > 0 {
+                                        ("food", bundle.food)
+                                    } else if bundle.wood > 0 {
+                                        ("wood", bundle.wood)
+                                    } else if bundle.clay > 0 {
+                                        ("clay", bundle.clay)
+                                    } else if bundle.reed > 0 {
+                                        ("reed", bundle.reed)
+                                    } else {
+                                        ("stone", bundle.stone)
+                                    };
+                                    json!({"index":index, "good":good, "amount":amount})
+                                })
+                                .collect();
+                            json!({
+                                "type":"b114_resource_choice", "player":0, "source_card":"B114",
+                                "decision_id":pending.id, "options":choices,
+                            })
+                        }
                         _ => json!({"type":"unsupported"}),
                     }
                 },
@@ -8241,6 +11231,12 @@ impl Session {
                 {
                     e097_web_offer(&self.game, pending, pending.id).unwrap_or(json!({"type":"unsupported"}))
                 },
+                PendingKind::BeforeWorkerExchange {source_card,pay_good,pay_amount,gain_good,gain_amount,..}
+                    if pending.player==0 && crate::returning_home::is_archway_b063_child(pending) =>
+                {
+                    json!({"type":"archway_b063_exchange","source_card":source_card,"decision_id":pending.id,
+                        "pay_good":pay_good,"pay_amount":pay_amount,"gain_good":gain_good,"gain_amount":gain_amount})
+                }
                 PendingKind::BeforeWorkerExchange {
                     source_card,
                     pay_good: Good::Grain,
@@ -8297,6 +11293,25 @@ impl Session {
                 {
                     web_furrows_decision(pending.id, options)
                 }
+                PendingKind::PlowFields {source_card,valid_sites,amount,cost,..}
+                    if pending.player==0 && crate::returning_home::is_archway_b091_child(pending) =>
+                {
+                    json!({"type":"archway_b091_plow","decision_id":pending.id,"source_card":source_card,
+                        "valid_sites":valid_sites,"amount":amount,"cost":cost})
+                }
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_archway_offer(pending) =>
+                {
+                    json!({"type":"d051_archway","source_card":"D051","player":0,
+                        "decision_id":pending.id,"options":d051_archway_web_options(&self.game,pending),
+                        "build_hints":d051_archway_build_hints(&self.game,pending),
+                        "fence_hints":d051_archway_fence_hints(&self.game,pending),
+                        "redevelopment_hints":d051_archway_redevelopment_hints(&self.game,pending),
+                        "sow_available":d051_archway_sow_available(&self.game,pending),
+                        "bake_available":d051_archway_bake_available(&self.game,pending),
+                        "sow_and_bake_available":d051_archway_sow_and_bake_available(&self.game,pending),
+                        "animal_markets":d051_archway_animal_markets(&self.game,pending)})
+                }
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_d159_reed_seller_offer() =>
                 {
@@ -8336,11 +11351,54 @@ impl Session {
                 }
                 PendingKind::HarvestDecisionWindow(payload)
                     if pending.player == 0
+                        && payload.offer.card_id == "D129"
+                        && payload.offer.stage == HarvestSubStage::FieldPhase =>
+                {
+                    json!({
+                        "type": "d129_harvest_offer",
+                        "player": 0,
+                        "source_card": "D129",
+                        "decision_id": pending.id,
+                        "follow_up_choices": payload.follow_up_choices,
+                        "valid_room_sites": payload.valid_room_sites,
+                        "valid_stable_sites": payload.valid_stable_sites,
+                    })
+                }
+                PendingKind::HarvestDecisionWindow(payload)
+                    if pending.player == 0
                         && payload.offer.card_id == "C113"
                         && payload.offer.stage == HarvestSubStage::PostHarvestPurchase =>
                 {
                     json!({"type":"c113_after_harvest_purchase","player":0,
                         "source_card":"C113","decision_id":pending.id})
+                }
+                PendingKind::HarvestDecisionWindow(payload)
+                    if pending.player == 0
+                        && crate::round_boundary::is_breeding_optional_buy_offer(pending) =>
+                {
+                    let rule = crate::harvest::harvest_index_for_round(self.game.public.round)
+                        .and_then(|idx| {
+                            crate::harvest::breeding_optional_buy_rule(
+                                &self.game.card_set,
+                                &payload.offer.card_id,
+                            )
+                            .map(|(costs, gain_good, gain_amount)| {
+                                (costs[idx], gain_good, gain_amount)
+                            })
+                        });
+                    match rule {
+                        Some((cost, gain_good, gain_amount)) => json!({
+                            "type": "breeding_optional_buy",
+                            "player": 0,
+                            "source_card": &payload.offer.card_id,
+                            "decision_id": pending.id,
+                            "cost_good": "food",
+                            "cost_amount": cost,
+                            "gain_good": gain_good,
+                            "gain_amount": gain_amount,
+                        }),
+                        None => json!({"type": "unsupported"}),
+                    }
                 }
                 PendingKind::HarvestDecisionWindow(payload)
                     if pending.player == 0
@@ -8365,6 +11423,22 @@ impl Session {
                     json!({"type":"final_harvest_bonus","player":0,"source_card":card_id,
                         "decision_id":pending.id,"maximum":maximum})
                 }
+                PendingKind::Renovate { .. } | PendingKind::RenovationPayment { .. }
+                    if pending.player==0 && crate::returning_home::is_archway_b128_child(pending) =>
+                {
+                    let ordinary = !matches!(
+                        &pending.kind,
+                        PendingKind::RenovationPayment { ordinary: false, .. }
+                    );
+                    let wood = matches!(&pending.kind, PendingKind::RenovationPayment { .. });
+                    json!({"type":"archway_b128_renovation","decision_id":pending.id,
+                        "source_card":"B128","ordinary":ordinary,"wood":wood})
+                }
+                PendingKind::SpendResource { source_card, options, .. }
+                    if pending.player==0 && crate::returning_home::is_archway_c080_child(pending) =>
+                {
+                    json!({"type":"archway_c080_purchase","decision_id":pending.id,"source_card":source_card,"options":options})
+                }
                 PendingKind::SpendResource {
                     source_card,
                     options,
@@ -8380,13 +11454,17 @@ impl Session {
                 PendingKind::ChooseGain {
                     source_card,
                     options,
-                } if pending.player == 0 && source_card == "A086" => json!({
-                    "type": "choose_gain",
-                    "decision_id": pending.id,
-                    "player": pending.player,
-                    "source_card": source_card,
-                    "options": options,
-                }),
+                } if pending.player == 0
+                    && matches!(source_card.as_str(), "A086" | "B156" | "E022") =>
+                {
+                    json!({
+                        "type": "choose_gain",
+                        "decision_id": pending.id,
+                        "player": pending.player,
+                        "source_card": source_card,
+                        "options": options,
+                    })
+                }
                 PendingKind::ChooseGain {
                     source_card,
                     options,
@@ -8414,6 +11492,11 @@ impl Session {
                         "source_card":source_card,"animal":animal,"amount":amount,
                         "options":c147_animal_options(&self.game,pending).unwrap_or_default()})
                 }
+                PendingKind::ChooseAnimalDouble { .. }
+                    if pending.player == 0 && livestock_double_options(pending).is_some() =>
+                {
+                    livestock_double_view(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::BeforeWorkPhaseWorkerPlacement {source_card,options}
                     if pending.player==0 && crate::round_boundary::is_c125_night_placement(pending) =>
                     json!({"type":"c125_night_placement","decision_id":pending.id,"source_card":source_card,"options":options}),
@@ -8424,6 +11507,13 @@ impl Session {
                 PendingKind::AfterWorkerPlaceStoneBuildFences { .. } if nail_basket_fences(pending, 0) =>
                     nail_basket_view(&self.game, pending.id, false),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
+                _ if e130_discounted_pending(pending, 0) => e130_discounted_view(
+                    &self.game,
+                    pending,
+                    pending.id,
+                    false,
+                )
+                .unwrap_or(Value::Null),
                 _ if b015_pasture_pending(pending, 0) =>
                     b015_pasture_view(&self.game, pending, pending.id, false).unwrap_or(Value::Null),
                 _ if after_bake_bread_exchange_pending(pending, 0) =>
@@ -8442,20 +11532,8 @@ impl Session {
                     c112_exchange_view(pending, pending.id, false).unwrap_or(Value::Null)
                 }
                 _ if b026_fences(pending, 0) => b026_view(&self.game, pending.id),
-                PendingKind::Custom { .. }
-                    if pending.player == 0 && pending.is_c022_offer() =>
-                {
-                    let from_space = match &pending.kind {
-                        PendingKind::Custom { payload, .. } => payload.get("from_space").cloned(),
-                        _ => None,
-                    };
-                    json!({
-                        "type": "c022_first_person",
-                        "decision_id": pending.id,
-                        "source_card": "C022",
-                        "player": 0,
-                        "from_space": from_space,
-                    })
+                PendingKind::Custom { .. } if pending.is_c022_offer() => {
+                    c022_first_person_offer(pending, pending.id).unwrap_or(Value::Null)
                 },
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_c003_offer() =>
@@ -8494,13 +11572,29 @@ impl Session {
             {
                 b108_bake_view(&self.game, pending, pending.id)
             }
-            _ if a073_sow(pending, 0) => a073_view(pending.id),
+            PendingKind::BakeBread { source_card, .. }
+                if pending.player == 0 && source_card == "C107" =>
+            {
+                json!({
+                    "type": "c107_bake_bread",
+                    "player": 0,
+                    "decision_id": pending.id,
+                    "source_card": source_card,
+                })
+            }
+            _ if a073_sow(pending, 0) => {
+                let source_card = match &pending.kind {
+                    PendingKind::GrantedAction { source_card, .. } => source_card.as_str(),
+                    _ => "A073",
+                };
+                a073_view(pending.id, source_card)
+            }
                 PendingKind::Renovate { .. } | PendingKind::RenovationPayment { .. } => {
                     renovate_offer_view(&self.game, pending, pending.id)
                         .unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
                 _ if crate::returning_home::is_returning_home_decision(pending) =>
-                    returning_home_decision_view(pending).unwrap_or_else(|| json!({"type": "unsupported"})),
+                    returning_home_decision_view(&self.game, pending).unwrap_or_else(|| json!({"type": "unsupported"})),
                 _ => json!({"type": "unsupported"}),
             }),
         };
@@ -8518,9 +11612,22 @@ impl Session {
                 | PendingHarvest::OccupationPurchase { .. },
             ) => Value::Null,
             Some(PendingHarvest::CubeCutter(stage)) => stage.phase().map_or(Value::Null, |phase| {
-                json!({
+                let mut view = json!({
                     "phase":phase,"preview":&stage.staged.public,"decision_id":stage.id,
-                })
+                });
+                if !stage.b165_fields.is_empty() {
+                    view["b165_fields"] = json!(stage.b165_fields);
+                }
+                if phase == "breeding"
+                    && stage.staged.pending().is_some_and(|pending| {
+                        matches!(&pending.continuation,
+                        crate::pending::Continuation::HarvestReplan(replan)
+                        if replan.e058_skips_breeding(0))
+                    })
+                {
+                    view["e058_skipped"] = json!(true);
+                }
+                view
             }),
             Some(PendingHarvest::Feeding(action)) => {
                 let mut projected = action
@@ -8539,22 +11646,138 @@ impl Session {
                 } else {
                     Vec::new()
                 };
+                let owner = &projected.public.players[0];
+                let e073_fields = if projected.card_set.definition("E073").is_some()
+                    && owner.played_cards.iter().any(|id| id == "E073")
+                    && !owner.c108_next_harvest_skip.armed
+                {
+                    crate::harvest::e073_planted_fields(owner)
+                } else {
+                    Vec::new()
+                };
+                let e058_available = projected.card_set.definition("E058").is_some()
+                    && owner.played_cards.iter().any(|id| id == "E058")
+                    && !owner.c108_next_harvest_skip.armed;
+                let e110_deposit_available = projected.card_set.definition("E110").is_some()
+                    && owner.played_cards.iter().any(|id| id == "E110")
+                    && !owner.c108_next_harvest_skip.armed
+                    && owner.supply.wood >= 1;
+                let pre_harvest = projected.public.clone();
+                let preview = if action.b165_fields().is_empty() {
+                    projected
+                        .project_harvest_after_preparation(None)
+                        .expect("validated harvest")
+                } else {
+                    let mut plans = vec![FeedingPlan::default(); self.game.config.players];
+                    if let Some(plan) = plans.first_mut() {
+                        plan.b165_grain_fields = action.b165_fields().to_vec();
+                    }
+                    projected
+                        .apply_before_harvest_plans(&plans)
+                        .expect("validated B165");
+                    projected
+                        .harvest_fields_for_preview_with_plan(&plans)
+                        .expect("validated harvest");
+                    projected.public
+                };
                 let mut view = json!({
                     "phase": "feeding",
-                    "preview": projected.project_harvest_after_preparation(None).expect("validated harvest"),
+                    "preview": &preview,
                 });
                 if !e112_fields.is_empty() {
                     view["e112_fields"] = json!(e112_fields);
+                }
+                if !e073_fields.is_empty() {
+                    view["e073_fields"] = json!(e073_fields);
+                }
+                if e058_available {
+                    view["e058_skip_available"] = json!(true);
+                }
+                if e110_deposit_available {
+                    view["e110_deposit_available"] = json!(true);
+                }
+                if !action.b165_fields().is_empty() {
+                    view["b165_fields"] = json!(action.b165_fields());
+                }
+                let owner_before = &pre_harvest.players[0];
+                if owner_before.played_cards.iter().any(|id| id == "D070")
+                    && owner_before.supply.grain >= 1
+                {
+                    let fields: Vec<usize> = owner_before
+                        .farm
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(cell, slot)| match slot.tile {
+                            crate::model::Tile::Field {
+                                crop: Some(crate::model::Crop::Vegetable),
+                                remaining,
+                            } if remaining > 0 => Some(cell),
+                            _ => None,
+                        })
+                        .collect();
+                    if !fields.is_empty() {
+                        view["d070_fields"] = json!(fields);
+                    }
+                }
+                if owner_before.played_cards.iter().any(|id| id == "D072") {
+                    let max =
+                        crate::field_crop_batch3_ops::count_unfenced_stables(&owner_before.farm);
+                    let fields: Vec<usize> = owner_before
+                        .farm
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(cell, slot)| match slot.tile {
+                            crate::model::Tile::Field {
+                                crop: Some(_),
+                                remaining,
+                            } if remaining > 0 => Some(cell),
+                            _ => None,
+                        })
+                        .collect();
+                    if max > 0 && !fields.is_empty() {
+                        view["d072_fields"] = json!(fields);
+                        view["d072_max"] = json!(max);
+                    }
+                }
+                if owner_before.played_cards.iter().any(|id| id == "D071") {
+                    let fields: Vec<usize> = preview
+                        .players
+                        .first()
+                        .map(|player| {
+                            player
+                                .farm
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(cell, slot)| match slot.tile {
+                                    crate::model::Tile::Field {
+                                        crop: Some(_),
+                                        remaining: 1,
+                                    } => Some(cell),
+                                    _ => None,
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    if !fields.is_empty() {
+                        view["d071_fields"] = json!(fields);
+                    }
                 }
                 view
             }
             Some(PendingHarvest::Breeding(action, feeding)) => json!({
                 "phase": "breeding",
                 "preview": action.preview(&self.game, Some(feeding)).expect("validated plans"),
+                "e058_skipped": feeding.first().is_some_and(|plan| plan.e058_skip_field_and_breeding),
+            }),
+            Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => json!({
+                "phase": "breeding",
+                "preview": work.preview(&self.game, Some(feeding)).expect("validated plans"),
             }),
         };
         let decision = match decision {
-            None => self.c064_plan_offer(),
+            None => self
+                .harvest_spend_offer()
+                .or_else(|| self.c064_plan_offer()),
             other => other,
         };
         let straw_hat_owner = self.game.pending().is_some_and(|pending| {
@@ -8579,6 +11802,50 @@ impl Session {
                     if let Ok(mut value) = serde_json::to_value(&hints) {
                         let player = &self.game.public.players[0];
                         let set = &self.game.card_set;
+                        if space == Space::Collector {
+                            if let Some(space_state) =
+                                self.game.public.card_action_spaces.get("C104")
+                            {
+                                if let crate::card_action_space_ops::CardSpaceEffect::Collector {
+                                    uses,
+                                } = space_state.effect
+                                {
+                                    let goods = [
+                                        "wood",
+                                        "clay",
+                                        "reed",
+                                        "stone",
+                                        "food",
+                                        "grain",
+                                        "vegetable",
+                                        "sheep",
+                                        "boar",
+                                        "cattle",
+                                    ];
+                                    let mut options = Vec::new();
+                                    for index in 0.. {
+                                        let Ok(mask) =
+                                            crate::cards::per_card_generated::c104::selection(
+                                                uses, index,
+                                            )
+                                        else {
+                                            break;
+                                        };
+                                        let picked: Vec<&str> = goods
+                                            .iter()
+                                            .enumerate()
+                                            .filter(|(bit, _)| mask & (1u16 << bit) != 0)
+                                            .map(|(_, name)| *name)
+                                            .collect();
+                                        options.push(json!(picked));
+                                    }
+                                    value["uses"] = json!(uses);
+                                    value["required"] =
+                                        json!(if uses < 4 { 6 + u32::from(uses) } else { 0 });
+                                    value["options"] = json!(options);
+                                }
+                            }
+                        }
                         if !straw_hat_owner && hint_game.offers_swagman(0, space) {
                             let build = hint_game.detail_hints(Space::FarmExpansion);
                             if !build.room_cells.is_empty() || !build.stable_cells.is_empty() {
@@ -8604,6 +11871,16 @@ impl Session {
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
                         }
+                        if space == Space::FarmExpansion
+                            || (space == Space::GrainSeeds && value["swagman"] == true)
+                        {
+                            if let Some(supports) = crate::engine::clay_supports_room_quote(
+                                player,
+                                Some(self.game.public.round),
+                            ) {
+                                value["clay_supports"] = json!(supports);
+                            }
+                        }
                         if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
                             value["renovation_payments"] =
                                 json!(hint_game.worker_renovation_quotes(space));
@@ -8611,9 +11888,7 @@ impl Session {
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
                         }
-                        if space == Space::MeetingPlace
-                            && player.played_cards.iter().any(|id| id == "D131")
-                        {
+                        if space == Space::MeetingPlace && !hints.improvements.is_empty() {
                             value["d131_payments"] =
                                 json!(self.d131_meeting_place_payments(&hints.improvements));
                         }
@@ -8640,6 +11915,13 @@ impl Session {
         let human_player = &self.game.public.players[0];
         let free_action_hints = if human_turn {
             let mut hints = json!(crate::hints::free_action_hints(human_player));
+            // D024 is a turn declaration, not a resource exchange.
+            // The engine owns all eligibility and remaining-worker checks.
+            if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "D024")
+            }) {
+                hints["d024_simultaneous"] = json!(action);
+            }
             let exchanges: Vec<_> = self
                 .game
                 .legal_anytime_actions(0)
@@ -8655,7 +11937,27 @@ impl Session {
                     };
                     match payload {
                         crate::engine::AnytimePayload::RateMix(_)
-                        | crate::engine::AnytimePayload::FarmAnimalExchange(_) => true,
+                        | crate::engine::AnytimePayload::FarmAnimalExchange(_)
+                        | crate::engine::AnytimePayload::FieldGrainToVegetable { .. }
+                        | crate::engine::AnytimePayload::FieldVegetableDiscard { .. }
+                        | crate::engine::AnytimePayload::CardFieldVegetableDiscard { .. } => true,
+                        crate::engine::AnytimePayload::BuildStables { .. } => card_id == "C094",
+                        crate::engine::AnytimePayload::FarmCells(_) => self
+                            .game
+                            .card_set
+                            .definition(card_id)
+                            .and_then(|card| card.effects.get(usize::from(*effect_index)))
+                            .is_some_and(|effect| {
+                                matches!(
+                                    effect,
+                                    crate::cards::CardEffect::Anytime(spec)
+                                        if matches!(
+                                            spec.action,
+                                            crate::cards::AnytimeActionKind::BuildRoomWithoutPerson { .. }
+                                                | crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { .. }
+                                        )
+                                )
+                            }),
                         crate::engine::AnytimePayload::Quantity(_) => self
                             .game
                             .card_set
@@ -8672,7 +11974,8 @@ impl Session {
                                         )
                                 )
                             }),
-                        crate::engine::AnytimePayload::Simple => self
+                        crate::engine::AnytimePayload::Simple
+                        | crate::engine::AnytimePayload::PlaceGoodOnCard { .. } => self
                             .game
                             .card_set
                             .definition(card_id)
@@ -8684,6 +11987,10 @@ impl Session {
                                         if matches!(
                                             spec.action,
                                             crate::cards::AnytimeActionKind::TakeTopFromCardStack { .. }
+                                                | crate::cards::AnytimeActionKind::TakeCardCounterToSupply { .. }
+                                                | crate::cards::AnytimeActionKind::GrantCardCounterForSow { .. }
+                                                | crate::cards::AnytimeActionKind::FarmExchange(_)
+                                                | crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain { .. }
                                         )
                                 )
                             }),
@@ -8711,6 +12018,24 @@ impl Session {
             if !crop_moves.is_empty() {
                 hints["crop_moves"] = json!(crop_moves);
             }
+            let c018_actions: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime {
+                            card_id,
+                            payload: crate::engine::AnytimePayload::FieldClearAndPlow { .. },
+                            ..
+                        } if card_id == "C018"
+                    )
+                })
+                .collect();
+            if !c018_actions.is_empty() {
+                hints["c018_clear_field_and_plow"] = json!(c018_actions);
+            }
             let future_round_placements: Vec<_> = self
                 .game
                 .legal_anytime_actions(0)
@@ -8719,23 +12044,70 @@ impl Session {
                     matches!(
                         action,
                         FreeAction::CardAnytime { card_id, .. }
-                            if matches!(card_id.as_str(), "B069" | "D046" | "D106" | "C046")
+                            if matches!(
+                                card_id.as_str(),
+                                "B069" | "D046" | "D106" | "C046" | "B157"
+                            )
                     )
                 })
                 .collect();
             if !future_round_placements.is_empty() {
                 hints["future_round_placements"] = json!(future_round_placements);
             }
+            // E086 already has a canonical, logged free action. Expose
+            // precisely one printed deposit for the live human owner; do
+            // not change the general anytime/animal accommodation windows.
+            if human_player.supply.wood > 0
+                && human_player.played_cards.iter().any(|id| id == "E086")
+                && human_player.card_animal_holdings.iter().any(|holding| {
+                    holding.card_id == "E086"
+                        && holding.capacity
+                            == crate::card_animal_hold::SlotCapacity::TwoPerWoodOnCard
+                })
+            {
+                hints["e086_place_wood"] = json!(FreeAction::PlaceWoodOnCard {
+                    card_id: "E086".to_owned(),
+                    quantity: 1,
+                });
+            }
             if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
                 matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "B024")
             }) {
                 hints["b024_lasso"] = json!(action);
+            }
+            // D053 passes the current placement turn, not the worker itself.
+            // Only expose the engine's existing own-turn, once-per-round offer.
+            if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "D053")
+            }) {
+                hints["d053_skip"] = json!(action);
+            }
+            // E062's engine offer is the authority for the skip window.
+            // The Web sends a typed allocation, never the headless maximum.
+            if self.game.can_declare_e062(0) {
+                hints["e062_bake_sources"] = json!(crate::baking_capability::owned_baking_sources(
+                    &self.game.card_set.definitions,
+                    human_player,
+                )
+                .into_iter()
+                .filter_map(|source| source.profile().map(|profile| json!({
+                    "source": source,
+                    "max_grain": profile.max_grain,
+                    "food_per_grain": profile.food_per_grain,
+                })))
+                .collect::<Vec<_>>());
             }
             let renovation = self.game.legal_anytime_actions(0).into_iter().find(|action| {
                 matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "E013")
             });
             if let Some(action) = renovation {
                 hints["e013_renovation"] = json!(action);
+            }
+            let trowel = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "D013")
+            });
+            if let Some(action) = trowel {
+                hints["d013_renovation"] = json!(action);
             }
             if let Some(action) = self
                 .game
@@ -8787,23 +12159,26 @@ impl Session {
                 && owner
                     .played_cards
                     .iter()
-                    .any(|id| matches!(id.as_str(), "D133" | "D155"))
+                    .any(|id| matches!(id.as_str(), "D133" | "D155" | "C110" | "E109"))
             {
                 crate::harvest::apply_automatic_feeding_gains(
                     &mut quote,
                     &self.game.card_set.definitions,
                 );
                 // The live executor traverses the definitions in this order.
-                // These two existing options have fixed costs/goods only.
+                // These options have fixed costs/goods only, so the quote from
+                // the automatic gains above is enough to price each one.
                 for definition in &self.game.card_set.definitions {
-                    if !matches!(definition.id.as_str(), "D133" | "D155")
+                    if !matches!(definition.id.as_str(), "D133" | "D155" | "C110" | "E109")
                         || !owner.played_cards.contains(&definition.id)
                     {
                         continue;
                     }
                     for effect in &definition.effects {
                         if let crate::cards::CardEffect::SpendResource {
-                            trigger: crate::cards::SpendResourceTrigger::HarvestFeeding,
+                            trigger:
+                                crate::cards::SpendResourceTrigger::HarvestFeeding
+                                | crate::cards::SpendResourceTrigger::HarvestFieldPhase,
                             options,
                             optional: true,
                         } = effect
@@ -8827,7 +12202,26 @@ impl Session {
         };
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
-                feeding_hints_for_owner(&stage.staged.public.players[0])
+                let mut hints = feeding_hints_for_owner(&stage.staged.public.players[0]);
+                if let Some(pre_field) = stage.work.pre_field_owner(&self.game) {
+                    if self.game.card_set.definition("C063").is_some()
+                        && pre_field.played_cards.iter().any(|id| id == "C063")
+                        && !pre_field.c108_next_harvest_skip.armed
+                        && pre_field.supply.grain >= 1
+                        && pre_field.farm.iter().any(|cell| {
+                            matches!(
+                                &cell.tile,
+                                crate::model::Tile::Field {
+                                    crop: Some(crate::model::Crop::Grain),
+                                    remaining
+                                } if *remaining > 0
+                            )
+                        })
+                    {
+                        hints["c063_brew_available"] = json!(true);
+                    }
+                }
+                hints
             }
             Some(PendingHarvest::Feeding(action)) => {
                 let pre_field_owner = action.pre_field_owner(&self.game);
@@ -8837,6 +12231,27 @@ impl Session {
                     .map(|(preview, c070_receipt, vegetable_receipt)| {
                         let owner = &preview.players[0];
                         let mut hints = feeding_hints_for_owner(owner);
+                        if let Some(pre_field) = pre_field_owner.as_ref() {
+                            if let Some(quote) = d113_field_quote(pre_field, &self.game.card_set) {
+                                hints["d113_grain_quote"] = quote;
+                            }
+                            if self.game.card_set.definition("C063").is_some()
+                                && pre_field.played_cards.iter().any(|id| id == "C063")
+                                && !pre_field.c108_next_harvest_skip.armed
+                                && pre_field.supply.grain >= 1
+                                && pre_field.farm.iter().any(|cell| {
+                                    matches!(
+                                        &cell.tile,
+                                        crate::model::Tile::Field {
+                                            crop: Some(crate::model::Crop::Grain),
+                                            remaining
+                                        } if *remaining > 0
+                                    )
+                                })
+                            {
+                                hints["c063_brew_available"] = json!(true);
+                            }
+                        }
                         if c070_receipt > 0 {
                             hints["c070_harvested_vegetables"] = json!(c070_receipt);
                         }
@@ -8872,6 +12287,29 @@ impl Session {
                             hints["a166_cattle_buy_cost"] = a166["cost"].clone();
                             hints["a166_cattle_buy_options"] = a166["options"].clone();
                         }
+                        if let Some(owner) = pre_field_owner.as_ref().filter(|owner| {
+                            owner.played_cards.iter().any(|id| id == "B165")
+                                && !owner.c108_next_harvest_skip.armed
+                        }) {
+                            let fields: Vec<usize> = owner
+                                .farm
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, cell)| {
+                                    matches!(
+                                        cell.tile,
+                                        crate::model::Tile::Field {
+                                            crop: Some(crate::model::Crop::Grain),
+                                            remaining,
+                                        } if remaining >= 1
+                                    )
+                                })
+                                .map(|(index, _)| index)
+                                .collect();
+                            if !fields.is_empty() {
+                                hints["b165_grain_fields"] = json!(fields);
+                            }
+                        }
                         hints
                     })
                     .unwrap_or(Value::Null)
@@ -8879,10 +12317,16 @@ impl Session {
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
+            _ if harvest["e058_skipped"] == true => Value::Null,
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => {
                 web_breeding_hints(&stage.staged.public.players[0])
             }
             Some(PendingHarvest::Breeding(action, feeding)) => action
+                .preview(&self.game, Some(feeding))
+                .ok()
+                .map(|preview| web_breeding_hints(&preview.players[0]))
+                .unwrap_or(Value::Null),
+            Some(PendingHarvest::BreedingBuy { work, feeding, .. }) => work
                 .preview(&self.game, Some(feeding))
                 .ok()
                 .map(|preview| web_breeding_hints(&preview.players[0]))
@@ -8911,7 +12355,7 @@ impl Session {
                 "hand": &self.game.cards.hands[0],
                 "card_definitions": &self.game.card_set.definitions,
                 "card_enabled": self.game.card_set.enabled(),
-                "public": &self.game.public,
+                "public": self.game.public_for_player(0),
                 "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
                 "available": available,
                 "detail_hints": detail_hints,
@@ -8929,7 +12373,12 @@ impl Session {
                     Ok(standings) => json!(standings),
                     Err(error) => json!({ "error": error.to_string() }),
                 },
-                "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
+                "last_actions": self.game.log.events.iter().rev().filter(|e| {
+                    // A hidden opening decline must not publish the owner's
+                    // identity through the abbreviated action history.
+                    !(e.player != Some(0)
+                        && e.payload["PendingResolution"]["round_space"]["delivery"]["card_id"] == "E096")
+                }).take(5).map(|e| json!({
                     "player": e.player,
                     "kind": &e.kind,
                     "space": e.payload.get("Work").and_then(|w| w.get("action"))
@@ -9009,7 +12458,6 @@ impl Session {
         &self,
         candidates: &[Improvement],
     ) -> std::collections::BTreeMap<Improvement, Vec<u32>> {
-        use crate::alt_action_access::MajorBoardRow;
         use crate::model::{CostSubstitutionEntry, CostSubstitutionPlan, CostSubstitutionScope};
 
         let owner = &self.game.public.players[0];
@@ -9021,7 +12469,6 @@ impl Session {
         candidates
             .iter()
             .copied()
-            .filter(|&item| MajorBoardRow::of(item) == MajorBoardRow::Lower)
             .filter_map(|item| {
                 // Meeting Place's existing purchase uses via_minor=true and
                 // no space-scoped argument. Quote that same cost on the payer.
@@ -9354,6 +12801,13 @@ impl Session {
             return None;
         }
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
+            if game.pending().is_some_and(|p| e130_discounted_pending(p, 0)))
+        {
+            return Some(
+                "やり手の割引進歩の選択と収穫を確定するか、手を取り消してから保存してください",
+            );
+        }
+        if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
             if game.pending().is_some_and(|p| c016_fences(p, 0) || b015_pasture_pending(p, 0) || nail_basket_fences(p, 0)))
         {
             return Some("柵の選択と収穫を確定するか、手を取り消してから保存してください");
@@ -9412,6 +12866,12 @@ impl Session {
             }
             Some(OwnerPlowSource::ReclamationPlow) => {
                 return Some("開墾鋤の選択と必要な収穫を確定してから保存してください。");
+            }
+            Some(OwnerPlowSource::FieldWatchman) => {
+                return Some("畑番の選択を確定してから保存してください。");
+            }
+            Some(OwnerPlowSource::PlowHero) => {
+                return Some("耕作の英雄の選択を確定してから保存してください。");
             }
             _ => {}
         }
@@ -9723,8 +13183,7 @@ impl Session {
         }
         // Stamp the live state through the engine's canonical save path,
         // rather than copying a possibly stale stamp from the imported log.
-        let game: Value =
-            serde_json::from_str(&self.game.save_json()?).map_err(|error| error.to_string())?;
+        let game: Value = self.game.save_value()?;
         let mut session = serde_json::Map::new();
         session.insert("mcts".into(), json!(self.mcts));
         session.insert("budget".into(), json!(self.budget));
@@ -9829,11 +13288,10 @@ impl Session {
         let game = save
             .get("game")
             .ok_or("保存ファイルにゲーム状態がありません")?;
-        let text = serde_json::to_string(game).map_err(|error| error.to_string())?;
         // Reuses the engine's own validator: version/config/card-set metadata,
         // the initial state snapshot and every event hash are re-checked.
         let game =
-            Game::load_json(&text).map_err(|error| format!("保存データが不正です: {error}"))?;
+            Game::load_value(game).map_err(|error| format!("保存データが不正です: {error}"))?;
         let session = save.get("session").cloned().unwrap_or(Value::Null);
         let mcts = session
             .get("mcts")
@@ -9845,6 +13303,8 @@ impl Session {
         }
         self.game = game;
         self.clock_match_id = next_clock_match_id();
+        self.harvest_spend_done.clear();
+        self.harvest_spend_choices.clear();
         self.mcts = mcts;
         self.budget = budget as usize;
         // Restore the saved clock when present. A legacy save without a
@@ -9951,11 +13411,48 @@ impl Session {
             draft: None,
             clock,
             clock_match_id: next_clock_match_id(),
+            harvest_spend_done: Vec::new(),
+            harvest_spend_choices: Vec::new(),
         };
         next.advance_cpu()?;
         *self = next;
         Ok(())
     }
+    /// C085 ねぐら作り: the optional 1 grain + 2 food housing payment can be
+    /// offered after the printed cost and Lessons fee are payable.
+    fn c085_occupation_purchase_available(&self, space: Space) -> bool {
+        let player = &self.game.public.players[0];
+        if !matches!(
+            player.house,
+            crate::model::House::Clay | crate::model::House::Stone
+        ) || player.supply.get(Good::Grain) < 1
+        {
+            return false;
+        }
+        let occupations = player
+            .played_cards
+            .iter()
+            .filter(|id| {
+                self.game
+                    .card_set
+                    .definition(id)
+                    .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+            })
+            .count();
+        let fee = match space {
+            Space::Lessons => u32::from(occupations > 0),
+            Space::ExtraLessons => {
+                if self.game.config.players == 3 || occupations >= 2 {
+                    2
+                } else {
+                    1
+                }
+            }
+            _ => 0,
+        };
+        player.supply.get(Good::Food) >= 2u32.saturating_add(fee)
+    }
+
     /// Apply only the human part of a turn to a working copy. The same
     /// checks and engine path serve both confirmation and the read-only probe.
     fn stage_human_work(&mut self, input: &Value) -> Result<(), String> {
@@ -9978,27 +13475,42 @@ impl Session {
         let action = Action { space, detail };
         if input.get("b113_purchase_resolved").and_then(Value::as_bool) != Some(true)
             && matches!(action.space, Space::Lessons | Space::ExtraLessons)
-            && matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "B113")
         {
-            let prior = self.game.clone();
-            self.pending = Some(PendingHarvest::OccupationPurchase {
-                prior: Box::new(prior),
-                action,
-                card_id: "B113".into(),
-                decision_id: Self::next_stage_id(),
-            });
-            return Ok(());
+            let occupation_purchase = match &action.detail {
+                Detail::PlayOccupation { card_id } if card_id == "B113" => Some("B113"),
+                Detail::PlayOccupation { card_id }
+                    if card_id == "C085" && self.c085_occupation_purchase_available(space) =>
+                {
+                    Some("C085")
+                }
+                _ => None,
+            };
+            if let Some(card_id) = occupation_purchase {
+                let prior = self.game.clone();
+                self.pending = Some(PendingHarvest::OccupationPurchase {
+                    prior: Box::new(prior),
+                    action,
+                    card_id: card_id.to_string(),
+                    decision_id: Self::next_stage_id(),
+                });
+                return Ok(());
+            }
         }
         let (probe, projection) = self.game.probe_action(&action)?;
         let optional_card_choice = matches!(&probe, Transition::Paused(p)
             if p.player == 0
                 && (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. }
-                        if matches!(source_card.as_str(), "A086" | "C073" | "E122" | "E163"))
+                        if matches!(source_card.as_str(), "A086" | "C073" | "E022" | "E122" | "E163" | "B156"))
                     || matches!(&p.kind, PendingKind::SpendResource { source_card, .. }
-                        if matches!(source_card.as_str(), "A040" | "E054"))
+                        if matches!(source_card.as_str(), "A040" | "E054" | "D039" | "D073" | "D137"))
+                    || matches!(&p.kind, PendingKind::BakeBread { source_card, .. }
+                        if source_card == "C107")
                     || p.is_e082_exchange_offer()
                     || matches!(&p.kind, PendingKind::Custom { source_card, payload }
-                        if source_card == "C056" && payload["type"] == "c056_stable_cost_choice")));
+                        if (source_card == "C056" && payload["type"] == "c056_stable_cost_choice")
+                            || (source_card == "D138"
+                                && payload.get("action").and_then(Value::as_str)
+                                    == Some("animal_space_leave_one")))));
         if optional_card_choice {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -10021,7 +13533,7 @@ impl Session {
             p.player == 0
                 && (a096_entry(p).is_some()
                     || p.is_a092_adopt_newborn_offer()
-                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091")))
+                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019")))
         }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -10169,6 +13681,7 @@ impl Session {
         if projection.pending().is_some_and(|p| {
             c138_offer(p, p.id).is_some()
                 || c146_offer(p, p.id).is_some()
+                || c153_offer(p, p.id).is_some()
                 || renovate_offer_view(&projection, p, p.id).is_some()
                 || after_worker_occupation_offer(&projection, p, p.id).is_some()
         }) {
@@ -10189,7 +13702,9 @@ impl Session {
             return Ok(());
         }
         if projection.pending().is_some_and(|p| {
-            e106_offer(p, p.id).is_some() || e148_reserve_stables_offer(p, p.id).is_some()
+            e106_offer(p, p.id).is_some()
+                || b167_offer(p, p.id).is_some()
+                || e148_reserve_stables_offer(p, p.id).is_some()
         }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -10204,6 +13719,26 @@ impl Session {
                 });
             } else {
                 self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| e146_offer(p, p.id).is_some())
+        {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("転売人の選択を再現できません。".into());
+            };
+            if self.game.will_harvest_after_work() {
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game = staged;
             }
             return Ok(());
         }
@@ -10265,6 +13800,46 @@ impl Session {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                     return Err("ペーパーナイフの抽選を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| p.player == 0 && livestock_double_options(p).is_some())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("家畜の専門家の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| e130_discounted_pending(p, 0))
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("やり手の割引進歩選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -10463,15 +14038,57 @@ impl Session {
             return Ok(());
         }
         if projection.pending().is_some_and(|p| {
+            c072_improvement_offer(p, p.id).is_some() || c057_crudite_offer(p, p.id).is_some()
+        }) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("カードの選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+                self.bind_stage_id();
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|p| {
             after_worker_optional_offer(p, p.id).is_some()
+                || c142_bundle_offer(p, p.id).is_some()
                 || a137_take_other_accumulation_offer(p, p.id).is_some()
                 || a147_animal_purchase_offer(&projection, p.id).is_some()
                 || p.is_c003_offer()
+                || p.is_c022_offer()
         }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                     return Err("任意効果の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| p.player == 0 && p.is_e053_boar_spear_offer())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("ボアスピアの選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -10582,7 +14199,39 @@ impl Session {
         }
         if projection.pending().is_some_and(|p| a073_sow(p, 0)) {
             if self.game.will_harvest_after_work() {
-                self.pending = Some(PendingHarvest::A073Sow { action, id: None });
+                let source_card = match projection.pending().map(|p| &p.kind) {
+                    Some(PendingKind::GrantedAction { source_card, .. }) => source_card.clone(),
+                    _ => "A073".to_owned(),
+                };
+                self.pending = Some(PendingHarvest::A073Sow {
+                    action,
+                    id: None,
+                    source_card,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|pending| {
+            pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::MajorOrMinorImprovementAction { source_card, .. }
+                        if source_card == "C096"
+                )
+        }) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("販売人の進歩選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
             } else {
                 self.game.apply_with_decisions(action)?;
             }
@@ -10630,6 +14279,8 @@ impl Session {
         }
         if projection.pending().is_some_and(|pending| {
             registered_bake_sequence_offer(&projection, pending, 0).is_some()
+                || b152_junior_artist_offer(pending, 0).is_some()
+                || b150_move_offer_view(pending, 0).is_some()
                 || (pending.player == 0 && pending.context.get("c025_before_bake").is_some())
         }) {
             let mut staged = self.game.clone();
@@ -10642,6 +14293,29 @@ impl Session {
                 answers: Vec::new(),
                 offer_id: None,
             });
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|pending| {
+            pending.player == 0
+                && matches!(
+                    &pending.kind,
+                    PendingKind::PlowFields { source_card, .. } if source_card == "D020"
+                )
+        }) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("折り返し鋤の追加耕作を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
             return Ok(());
         }
         if projection.pending().is_some_and(|pending| {
@@ -10697,7 +14371,10 @@ impl Session {
                             | "farmland_trigger_order"
                     )
                 ) || (value["type"] == "farmland_plow"
-                    && matches!(value["source_card"].as_str(), Some("C019" | "A018")))
+                    && matches!(
+                        value["source_card"].as_str(),
+                        Some("C019" | "D020" | "A018")
+                    ))
             })
         {
             // The probe omits events for previews; rebuild the staged
@@ -10930,6 +14607,17 @@ impl Session {
     pub fn free(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         next.stage_human_free(input)?;
+        // Tea House and Sour Dough pass the owner's turn. Ordinary free
+        // actions keep their existing behavior; these accepted declarations
+        // need the same CPU continuation as a worker placement.
+        if matches!(
+            input
+                .pointer("/action/CardAnytime/card_id")
+                .and_then(Value::as_str),
+            Some("D053" | "E062")
+        ) {
+            next.advance_cpu()?;
+        }
         *self = next;
         Ok(())
     }
@@ -11035,7 +14723,23 @@ impl Session {
         if !matching_kind {
             return Err("現在の収穫の選択ではありません。画面を再表示してください。".into());
         }
+        let (pending, breeding_buy) = match pending {
+            PendingHarvest::BreedingBuy {
+                work,
+                feeding,
+                card_id,
+                answer,
+                ..
+            } => (
+                PendingHarvest::Breeding(work, feeding),
+                Some((card_id, answer)),
+            ),
+            other => (other, None),
+        };
         match pending {
+            PendingHarvest::BreedingBuy { .. } => {
+                return Err("繁殖フェイズの購入を確定してください。".into())
+            }
             PendingHarvest::CubeCutter(mut stage) => {
                 stage.check_id(input)?;
                 match stage.phase() {
@@ -11043,12 +14747,22 @@ impl Session {
                         if input.get("breeding").is_some() {
                             return Err("先に給餌を確定してください。".into());
                         }
-                        let plan: FeedingPlan = serde_json::from_value(
+                        let mut plan: FeedingPlan = serde_json::from_value(
                             input.get("feeding").cloned().ok_or("feeding is required")?,
                         )
                         .map_err(|e| e.to_string())?;
+                        if plan.b165_grain_fields.is_empty() && !stage.b165_fields.is_empty() {
+                            plan.b165_grain_fields = stage.b165_fields.clone();
+                        }
                         let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                         plans[0] = plan;
+                        for (chosen_card, chosen_index) in &next.harvest_spend_choices {
+                            if chosen_card == "C041" {
+                                plans[0]
+                                    .spend_choices
+                                    .insert(chosen_card.clone(), *chosen_index);
+                            }
+                        }
                         if let Some(crate::pending::Continuation::HarvestReplan(replan)) =
                             stage.staged.pending().map(|p| &p.continuation)
                         {
@@ -11081,6 +14795,11 @@ impl Session {
                                 .ok_or("breeding is required")?,
                         )
                         .map_err(|e| e.to_string())?;
+                        let e058_skipped = stage.staged.pending().is_some_and(|pending| {
+                            matches!(&pending.continuation,
+                                crate::pending::Continuation::HarvestReplan(replan)
+                                if replan.e058_skips_breeding(0))
+                        });
                         let mut plans: Vec<_> = stage
                             .staged
                             .public
@@ -11088,12 +14807,28 @@ impl Session {
                             .iter()
                             .map(BreedingPlan::simple)
                             .collect();
-                        plans[0] = choice;
+                        // The engine retains its canonical nominal plan for a skipped
+                        // owner; no births from that plan are actually applied.
+                        if !e058_skipped {
+                            plans[0] = choice;
+                        }
+                        if let Some(pending) = stage.staged.pending_mut() {
+                            if let crate::pending::Continuation::HarvestReplan(replan) =
+                                &mut pending.continuation
+                            {
+                                for (chosen_card, chosen_index) in &next.harvest_spend_choices {
+                                    if chosen_card == "C041" {
+                                        replan.set_spend_choice(0, chosen_card, *chosen_index);
+                                    }
+                                }
+                            }
+                        }
                         let transition = stage.staged.resolve_pending_and_resume(
                             PendingResolution::HarvestBreedingPlans { plans },
                         )?;
-                        finish_web_followups(&mut stage.staged, transition)?;
+                        finish_web_followups_keeping_breeding_buy(&mut stage.staged, transition)?;
                         next.game = *stage.staged;
+                        next.harvest_spend_choices.clear();
                         finish_cpu_final_bonus(&mut next.game)?;
                         next.advance_cpu()?;
                     }
@@ -11120,15 +14855,73 @@ impl Session {
                 return Err("先に職業の購入選択を確定してください。".into())
             }
             PendingHarvest::Feeding(action) => {
-                let plan: FeedingPlan = serde_json::from_value(
+                let mut plan: FeedingPlan = serde_json::from_value(
                     input.get("feeding").cloned().ok_or("feeding is required")?,
                 )
                 .map_err(|e| e.to_string())?;
+                for (chosen_card, chosen_index) in &next.harvest_spend_choices {
+                    if chosen_card == "C054" {
+                        plan.spend_choices
+                            .insert(chosen_card.clone(), *chosen_index);
+                    }
+                }
+                action.apply_b165_fields(&mut plan);
                 plan.validate()?;
                 let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                 plans[0] = plan;
-                action.preview(&next.game, Some(&plans))?;
-                next.pending = Some(PendingHarvest::Breeding(action, plans));
+                let preview = action.preview(&next.game, Some(&plans))?;
+                let field_bonus_offer = next.has_cube_cutter_rule()
+                    || crate::harvest::field_bonus_exchange_rule(&next.game.card_set, "B101")
+                        .is_some()
+                    || crate::harvest::field_bonus_exchange_rule(&next.game.card_set, "C029")
+                        .is_some();
+                let human_work = next.game.public.active_player == 0;
+                let pre_field_plan_cards = (human_work
+                    && (action.plays_minor_card("C054")
+                        || action.plays_minor_card("C063")
+                        || action.plays_minor_card("E073")
+                        || action.plays_minor_card("E058")))
+                    || action.pre_field_owner(&next.game).is_some_and(|owner| {
+                        owner.played_cards.iter().any(|id| {
+                            matches!(id.as_str(), "C054" | "C063" | "E073" | "E110" | "E058")
+                        })
+                    });
+                if field_bonus_offer && pre_field_plan_cards {
+                    if let Some(staged) = next.replay_final_work_to_card_offer_with_feeding(
+                        &action,
+                        Some(plans.clone()),
+                    )? {
+                        if CubeCutterHarvest::is_offer(&staged) {
+                            next.pending = Some(PendingHarvest::CubeCutter(CubeCutterHarvest {
+                                staged,
+                                work: action,
+                                id: None,
+                                feeding: Some(plans),
+                                b165_fields: Vec::new(),
+                            }));
+                            next.bind_stage_id();
+                            *self = next;
+                            return Ok(());
+                        }
+                    }
+                }
+                let action = action.into_base();
+                let buy_offer = (!plans[0].e058_skip_field_and_breeding)
+                    .then(|| breeding_buy_stage_offer(&next.game, &preview))
+                    .flatten();
+                next.pending = Some(match buy_offer {
+                    Some((card_id, cost, gain_good, gain_amount)) => PendingHarvest::BreedingBuy {
+                        work: action,
+                        feeding: plans,
+                        card_id,
+                        cost,
+                        gain_good,
+                        gain_amount,
+                        answer: None,
+                        id: Self::next_stage_id(),
+                    },
+                    None => PendingHarvest::Breeding(action, plans),
+                });
             }
             PendingHarvest::Breeding(action, feeding) => {
                 let choice: BreedingPlan = serde_json::from_value(
@@ -11139,13 +14932,21 @@ impl Session {
                 )
                 .map_err(|e| e.to_string())?;
                 let preview = action.preview(&next.game, Some(&feeding))?;
-                choice.apply(&mut preview.players[0].clone())?;
+                let e058_skipped = feeding
+                    .first()
+                    .is_some_and(|plan| plan.e058_skip_field_and_breeding);
+                if !e058_skipped {
+                    choice.apply(&mut preview.players[0].clone())?;
+                }
+                // A skipped phase still has a canonical nominal breeding plan in
+                // the engine's policy/replay contract. The harvest executor
+                // ignores it for this owner; it must not contain UI choices.
                 let breeding: Vec<BreedingPlan> = preview
                     .players
                     .iter()
                     .enumerate()
                     .map(|(i, player)| {
-                        if i == 0 {
+                        if i == 0 && !e058_skipped {
                             choice.clone()
                         } else {
                             BreedingPlan::simple(player)
@@ -11163,7 +14964,7 @@ impl Session {
                                 .resolve_pending_and_resume(PendingResolution::Custom {
                                     payload: json!({ "feeding": feeding, "breeding": breeding }),
                                 })?;
-                        finish_web_followups(&mut next.game, transition)?;
+                        finish_web_followups_keeping_breeding_buy(&mut next.game, transition)?;
                         next.game
                             .pending()
                             .map_or(Transition::Completed, |pending| {
@@ -11175,7 +14976,8 @@ impl Session {
                     | HarvestWork::WaresSalesman { .. }
                     | HarvestWork::Mushroom(_)
                     | HarvestWork::A073Sow { .. }
-                    | HarvestWork::Construction { .. }) => {
+                    | HarvestWork::Construction { .. }
+                    | HarvestWork::B165GrainFields { .. }) => {
                         let first = next.game.apply_with_plans(
                             work.action().clone(),
                             Some(feeding),
@@ -11183,8 +14985,18 @@ impl Session {
                             &policy,
                         )?;
                         let step = work.answer_cards(&mut next.game, first)?;
-                        finish_web_followups(&mut next.game, step)?;
-                        Transition::Completed
+                        finish_web_followups_with_breeding_choice(&mut next.game, step, true)?;
+                        next.game
+                            .pending()
+                            .filter(|pending| {
+                                pending.player == 0
+                                    && crate::round_boundary::is_breeding_optional_buy_offer(
+                                        pending,
+                                    )
+                            })
+                            .map_or(Transition::Completed, |pending| {
+                                Transition::Paused(Box::new(pending.clone()))
+                            })
                     }
                     work @ HarvestWork::Furrows { .. } => {
                         let first = next.game.apply_with_plans(
@@ -11239,6 +15051,7 @@ impl Session {
                 };
                 finish_cpu_final_bonus(&mut next.game)?;
                 next.pending = None;
+                next.harvest_spend_choices.clear();
                 match transition {
                     Transition::Completed => next.advance_cpu()?,
                     Transition::Paused(_)
@@ -11255,14 +15068,61 @@ impl Session {
                 }
             }
         }
+        if let Some((card_id, answer)) = breeding_buy {
+            if next.pending.is_none() {
+                let confirmed = answer.ok_or_else(|| {
+                    format!("先に {card_id} の繁殖フェイズの購入を適用するか辞退してください。")
+                })?;
+                let offer = next.game.pending().filter(|pending| {
+                    pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            PendingKind::HarvestDecisionWindow(payload)
+                                if payload.offer.card_id == card_id
+                                    && payload.offer.stage
+                                        == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
+                        )
+                });
+                if offer.is_none() {
+                    return Err(format!("{card_id} の繁殖フェイズの購入を確認できません。"));
+                }
+                let choice = if confirmed {
+                    crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept
+                } else {
+                    crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline
+                };
+                let transition = next.game.resolve_pending_and_resume(
+                    PendingResolution::HarvestDecisionWindow {
+                        choice,
+                        chosen_follow_up: None,
+                        sites: Vec::new(),
+                    },
+                )?;
+                finish_web_followups(&mut next.game, transition)?;
+                finish_cpu_final_bonus(&mut next.game)?;
+                next.advance_cpu()?;
+            }
+        }
         *self = next;
         Ok(())
+    }
+
+    /// E073/E110/E058 use the existing early full-plan path. Once submitted,
+    /// their pre-field decisions (including declines) are frozen together;
+    /// never reopen E112/B165 against that staged receipt.
+    fn early_field_plan_frozen(stage: &CubeCutterHarvest) -> bool {
+        stage.feeding.is_some()
+            && stage.staged.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| matches!(id.as_str(), "E073" | "E110" | "E058"))
     }
 
     /// A C098 stage has already projected the fields. For ordinary work,
     /// recompute the pre-field board before accepting an E112 selection.
     fn cube_cutter_e112_fields(&self, stage: &CubeCutterHarvest) -> Result<Vec<usize>, String> {
-        if !matches!(stage.work, HarvestWork::Ordinary(_))
+        if Self::early_field_plan_frozen(stage)
+            || !matches!(stage.work, HarvestWork::Ordinary(_))
             || !CubeCutterHarvest::is_offer(&stage.staged)
             || !self.game.public.players[0]
                 .played_cards
@@ -11277,6 +15137,39 @@ impl Session {
         Ok(crate::harvest::e112_standing_grain_fields(
             &projected.public.players[0],
         ))
+    }
+
+    fn cube_cutter_b165_fields(&self, stage: &CubeCutterHarvest) -> Result<Vec<usize>, String> {
+        if Self::early_field_plan_frozen(stage)
+            || !CubeCutterHarvest::is_offer(&stage.staged)
+            || matches!(stage.work, HarvestWork::NightSchool(_))
+        {
+            return Ok(Vec::new());
+        }
+        let mut projected = stage.work.final_work_projection(&self.game)?;
+        projected.prepare_pre_harvest()?;
+        let owner = &projected.public.players[0];
+        if owner.c108_next_harvest_skip.armed
+            || !owner.played_cards.iter().any(|id| id == "B165")
+            || projected.card_set.definition("B165").is_none()
+        {
+            return Ok(Vec::new());
+        }
+        Ok(owner
+            .farm
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| {
+                matches!(
+                    cell.tile,
+                    crate::model::Tile::Field {
+                        crop: Some(crate::model::Crop::Grain),
+                        remaining,
+                    } if remaining >= 1
+                )
+            })
+            .map(|(index, _)| index)
+            .collect())
     }
 
     fn resolve_cube_cutter(&mut self, input: &Value) -> Result<(), String> {
@@ -11297,8 +15190,9 @@ impl Session {
                     stage.id = None;
                     next.pending = Some(PendingHarvest::CubeCutter(stage));
                 } else if next.game.public.active_player != 0 {
+                    let feeding = stage.feeding.clone();
                     stage.staged = next
-                        .replay_final_work_to_card_offer(&stage.work)?
+                        .replay_final_work_to_card_offer_with_feeding(&stage.work, feeding)?
                         .filter(|game| CubeCutterHarvest::is_offer(game))
                         .ok_or("サイコロ彫りの選択を再現できません。")?;
                     stage.id = None;
@@ -11306,23 +15200,63 @@ impl Session {
                 }
             }
             (None, Some(Value::Bool(confirmed))) if CubeCutterHarvest::is_offer(&stage.staged) => {
-                if let Some(raw) = input.get("e112_leave_crop_fields") {
-                    let fields: Vec<usize> =
-                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
-                    if !fields.is_empty() {
-                        let candidates = next.cube_cutter_e112_fields(&stage)?;
-                        if fields.iter().any(|field| !candidates.contains(field)) {
-                            return Err("小麦を残せる畑を指定してください。".into());
-                        }
-                        let mut feeding = vec![FeedingPlan::default(); next.game.config.players];
-                        feeding[0].e112_leave_crop_fields = fields;
-                        stage.staged = next
-                            .replay_final_work_to_card_offer_with_feeding(
-                                &stage.work,
-                                Some(feeding),
-                            )?
-                            .filter(|game| CubeCutterHarvest::is_offer(game))
-                            .ok_or("この畑の指定ではサイコロ彫りの選択を再現できません。")?;
+                let e112_fields: Vec<usize> = match input.get("e112_leave_crop_fields") {
+                    Some(raw) => serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?,
+                    None => Vec::new(),
+                };
+                let b165_fields: Vec<usize> = match input.get("b165_grain_fields") {
+                    Some(raw) => serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?,
+                    None => stage.b165_fields.clone(),
+                };
+                if Self::early_field_plan_frozen(&stage)
+                    && (input.get("e058_skip_field_and_breeding").is_some()
+                        || input.get("e110_deposit_wood").is_some()
+                        || input.get("e073_full_harvest_field").is_some()
+                        || input.get("e112_leave_crop_fields").is_some()
+                        || input.get("b165_grain_fields").is_some())
+                {
+                    return Err("収穫前に確定した畑の指定は変更できません。".into());
+                }
+                if !e112_fields.is_empty() {
+                    let candidates = next.cube_cutter_e112_fields(&stage)?;
+                    if e112_fields.iter().any(|field| !candidates.contains(field)) {
+                        return Err("小麦を残せる畑を指定してください。".into());
+                    }
+                }
+                if !b165_fields.is_empty() {
+                    let candidates = next.cube_cutter_b165_fields(&stage)?;
+                    if b165_fields.iter().any(|field| !candidates.contains(field)) {
+                        return Err("B165 で小麦を捨てる畑を指定してください。".into());
+                    }
+                }
+                if !e112_fields.is_empty()
+                    || !b165_fields.is_empty()
+                    || input.get("b165_grain_fields").is_some()
+                {
+                    let mut feeding = vec![FeedingPlan::default(); next.game.config.players];
+                    feeding[0].e112_leave_crop_fields = e112_fields.clone();
+                    feeding[0].b165_grain_fields = b165_fields.clone();
+                    let plans = if e112_fields.is_empty() && b165_fields.is_empty() {
+                        None
+                    } else {
+                        Some(feeding)
+                    };
+                    let replayed = next
+                        .replay_final_work_to_card_offer_with_feeding(&stage.work, plans)?
+                        .filter(|game| CubeCutterHarvest::is_offer(game));
+                    if let Some(replayed) = replayed {
+                        stage.staged = replayed;
+                        stage.b165_fields = b165_fields;
+                    } else if !b165_fields.is_empty() {
+                        next.pending =
+                            Some(PendingHarvest::Feeding(HarvestWork::B165GrainFields {
+                                work: Box::new(stage.work),
+                                fields: b165_fields,
+                            }));
+                        *self = next;
+                        return Ok(());
+                    } else {
+                        return Err("収穫前の指定ではサイコロ彫りの選択を再現できません。".into());
                     }
                 }
                 stage.staged.resolve_pending_and_resume(
@@ -11341,7 +15275,21 @@ impl Session {
                         }
                     }
                 }
-                if stage.phase() != Some("feeding") && !CubeCutterHarvest::is_offer(&stage.staged) {
+                // Keep the early field/feeding plan until the actual
+                // feeding checkpoint, even if another field offer follows.
+                if matches!(
+                    stage.staged.pending().map(|pending| &pending.kind),
+                    Some(PendingKind::HarvestFeedingPlans)
+                ) {
+                    if let Some(feeding) = stage.feeding.take() {
+                        stage.staged.resolve_pending_and_resume(
+                            PendingResolution::HarvestFeedingPlans { plans: feeding },
+                        )?;
+                    }
+                }
+                if !matches!(stage.phase(), Some("feeding" | "breeding"))
+                    && !CubeCutterHarvest::is_offer(&stage.staged)
+                {
                     return Err("畑の選択後の給餌前の盤面を確認できません。".into());
                 }
                 stage.id = None;
@@ -11376,6 +15324,43 @@ impl Session {
             };
             self.game.public.players[0].record_round_start_plan("C064", round, choice);
             return Ok(());
+        }
+        if let Some(offer) = self.harvest_spend_offer() {
+            if input.get("decision_id").and_then(Value::as_u64)
+                == offer.get("decision_id").and_then(Value::as_u64)
+            {
+                let Some((card_id, options, optional)) = self.harvest_spend_offer_resolved() else {
+                    return Err("現在の収穫の資源交換ではありません。".into());
+                };
+                let option_index: Option<usize> = match input.get("option_index") {
+                    None => return Err("提示された資源交換を選ぶか、辞退してください。".into()),
+                    Some(Value::Null) => None,
+                    Some(value) => Some(
+                        value
+                            .as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .ok_or("提示された資源交換を選んでください。")?,
+                    ),
+                };
+                if option_index.is_some_and(|index| index >= options.len()) {
+                    return Err("提示された資源交換を選んでください。".into());
+                }
+                if option_index.is_none() && !optional {
+                    return Err("この資源交換は辞退できません。".into());
+                }
+                if let Some(index) = option_index {
+                    if let Some(PendingHarvest::Breeding(_, plans)) = &mut self.pending {
+                        if let Some(plan) = plans.first_mut() {
+                            plan.spend_choices.insert(card_id.clone(), index);
+                        }
+                    } else {
+                        self.harvest_spend_choices.push((card_id.clone(), index));
+                    }
+                }
+                self.harvest_spend_done
+                    .push((card_id, self.game.public.round));
+                return Ok(());
+            }
         }
         if let Some(PendingHarvest::OccupationPurchase {
             prior,
@@ -11417,6 +15402,26 @@ impl Session {
             next.stage_human_work(&work_input)?;
             next.advance_cpu()?;
             *self = next;
+            return Ok(());
+        }
+        if let Some(PendingHarvest::BreedingBuy {
+            card_id,
+            answer,
+            id,
+            ..
+        }) = &mut self.pending
+        {
+            if input.get("decision_id").and_then(Value::as_u64) != Some(*id) {
+                return Err("現在の繁殖フェイズの購入ではありません。".into());
+            }
+            if answer.is_some() {
+                return Err("この繁殖フェイズの購入は確定済みです。".into());
+            }
+            let confirmed = input
+                .get("confirmed")
+                .and_then(Value::as_bool)
+                .ok_or(format!("{} の購入を適用するか辞退してください。", card_id))?;
+            *answer = Some(confirmed);
             return Ok(());
         }
         if let Some(value) = input.get("c147_animal_option") {
@@ -11501,6 +15506,7 @@ impl Session {
         if let Some(PendingHarvest::A073Sow {
             action,
             id: Some(id),
+            ..
         }) = &self.pending
         {
             let work = HarvestWork::A073Sow {
@@ -11535,6 +15541,27 @@ impl Session {
                     entry,
                     detail: Some(Detail::BakeWithSources { baking }),
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("e096_play") {
+            let entry = self
+                .game
+                .pending()
+                .filter(|pending| input["decision_id"].as_u64() == Some(pending.id))
+                .and_then(e096_entry)
+                .ok_or("現在の長老の選択ではありません。")?;
+            if !input.as_object().is_some_and(|object| object.len() == 2) {
+                return Err("長老を出すか辞退してください。".into());
+            }
+            let accept = value.as_bool().ok_or("長老を出すか辞退してください。")?;
+            let detail = accept.then(|| Detail::PlayOccupation {
+                card_id: "E096".to_owned(),
+            });
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -11704,23 +15731,32 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if input.get("a158_choice").is_some() {
+            if matches!(self.pending, Some(PendingHarvest::PostWorkSequence { .. })) {
+                return self.resolve_post_work_sequence(input);
+            }
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の台所の芸術家の選択ではありません。")?;
+            let answer = a158_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if input.get("a156_accept").is_some() {
+            if matches!(self.pending, Some(PendingHarvest::PostWorkSequence { .. })) {
+                return self.resolve_post_work_sequence(input);
+            }
             let pending = self
                 .game
                 .pending()
                 .ok_or("現在の買い付け人の選択ではありません。")?;
-            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
-                return Err("現在の買い付け人の選択ではありません。".into());
-            }
-            let accept = input
-                .get("a156_accept")
-                .and_then(Value::as_bool)
-                .ok_or("買い付け人の受諾か辞退を指定してください。")?;
+            let answer = a156_answer(input, pending, pending.id)?;
             let mut next = self.clone();
-            next.game
-                .resolve_pending_and_resume(PendingResolution::Custom {
-                    payload: json!({ "accept": accept }),
-                })?;
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -11936,9 +15972,13 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if let Some((id, entry, _, cells)) = d091_offer(&self.game) {
-            if input["decision_id"].as_u64() != Some(id) {
-                return Err("現在の鋤手の選択ではありません。".into());
+        if let Some(offer) = paid_round_plow_offer(&self.game) {
+            let name = match offer.source {
+                PaidRoundPlowSource::D091 => "鋤手",
+                PaidRoundPlowSource::A090 => "鋤職人",
+            };
+            if input["decision_id"].as_u64() != Some(offer.id) {
+                return Err(format!("現在の{name}の選択ではありません。"));
             }
             let detail = match input.get("d091_cell") {
                 Some(Value::Null) => None,
@@ -11946,15 +15986,18 @@ impl Session {
                     let cell = value
                         .as_u64()
                         .and_then(|v| usize::try_from(v).ok())
-                        .filter(|cell| cells.contains(cell))
-                        .ok_or("鋤手で選べる空きマスを指定してください。")?;
+                        .filter(|cell| offer.cells.contains(cell))
+                        .ok_or_else(|| format!("{name}で選べる空きマスを指定してください。"))?;
                     Some(Detail::Plow { cell })
                 }
-                None => return Err("鋤手の耕作か辞退を指定してください。".into()),
+                None => return Err(format!("{name}の耕作か辞退を指定してください。")),
             };
             let mut next = self.clone();
             next.game
-                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry: offer.entry,
+                    detail,
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -12201,6 +16244,50 @@ impl Session {
             return Ok(());
         }
         if matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+            if payload.offer.card_id == "D129"
+                && payload.offer.stage == HarvestSubStage::FieldPhase)
+        {
+            use crate::harvest_window_and_adjacency::{
+                HarvestDecisionChoice, HarvestFollowUpAction,
+            };
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の材木の名手の選択ではありません。".into());
+            }
+            let accept = input
+                .get("d129_accept")
+                .and_then(Value::as_bool)
+                .ok_or("木材を捨てて建設するか、辞退してください。")?;
+            let (chosen_follow_up, sites) = if accept {
+                let follow_up = match input.get("d129_follow_up").and_then(Value::as_str) {
+                    Some("build_stables") => HarvestFollowUpAction::BuildStables,
+                    Some("build_room") => HarvestFollowUpAction::BuildRoom,
+                    _ => return Err("厩または木の部屋の建設を選んでください。".into()),
+                };
+                let sites: Vec<usize> = serde_json::from_value(
+                    input.get("sites").cloned().unwrap_or_else(|| json!([])),
+                )
+                .map_err(|e| format!("invalid sites: {e}"))?;
+                (Some(follow_up), sites)
+            } else {
+                (None, Vec::new())
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice: if accept {
+                        HarvestDecisionChoice::Accept
+                    } else {
+                        HarvestDecisionChoice::Decline
+                    },
+                    chosen_follow_up,
+                    sites,
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
             if payload.offer.card_id == "E027"
                 && payload.offer.stage == HarvestSubStage::PostHarvestPurchase)
         {
@@ -12241,6 +16328,30 @@ impl Session {
                 .get("c113_buy")
                 .and_then(Value::as_bool)
                 .ok_or("野菜を購入するか、辞退してください。")?;
+            let choice = if buy {
+                HarvestDecisionChoice::Accept
+            } else {
+                HarvestDecisionChoice::Decline
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up: None,
+                    sites: Vec::new(),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.player == 0 && crate::round_boundary::is_breeding_optional_buy_offer(pending) {
+            use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+            check_construction_id(input, pending.id)?;
+            let buy = input
+                .get("confirmed")
+                .and_then(Value::as_bool)
+                .ok_or("繁殖フェイズの購入を適用するか辞退してください。")?;
             let choice = if buy {
                 HarvestDecisionChoice::Accept
             } else {
@@ -12476,6 +16587,263 @@ impl Session {
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(resolution)?;
             finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_c080_child(pending) {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|obj| obj.len() != 2)
+            {
+                return Err("現在の門の岩石地帯の選択ではありません。".into());
+            }
+            let option_index: Option<usize> = serde_json::from_value(
+                input
+                    .get("option_index")
+                    .cloned()
+                    .ok_or("購入か辞退を選んでください。")?,
+            )
+            .map_err(|_| "現在の購入を選んでください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::SpendResource { option_index })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_b128_child(pending) {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|obj| obj.len() != 2)
+            {
+                return Err("現在の門の改築選択ではありません。".into());
+            }
+            let answer = match input["payment"].as_str() {
+                Some("decline") => PendingResolution::Renovate { confirmed: false },
+                Some("ordinary") => PendingResolution::Renovate { confirmed: true },
+                Some("wood") => PendingResolution::RenovateWithWood,
+                _ => return Err("改築の支払いか辞退を選んでください。".into()),
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_b063_child(pending) {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|obj| obj.len() != 2)
+            {
+                return Err("現在の門の味見ではありません。".into());
+            }
+            let take = input["confirmed"]
+                .as_bool()
+                .ok_or("交換するか辞退を選んでください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_b091_child(pending) {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|obj| obj.len() != 2)
+            {
+                return Err("現在の門の追加耕しではありません。".into());
+            }
+            let PendingKind::PlowFields { valid_sites, .. } = &pending.kind else {
+                unreachable!()
+            };
+            let site_indices = match input.get("cell") {
+                Some(Value::Null) => vec![],
+                Some(value) => {
+                    let cell = value
+                        .as_u64()
+                        .and_then(|v| usize::try_from(v).ok())
+                        .ok_or("畑を指定してください。")?;
+                    vec![valid_sites
+                        .iter()
+                        .position(|site| *site == cell)
+                        .ok_or("この場所には畑を作れません。")?]
+                }
+                None => return Err("畑を選ぶか、辞退してください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の門の移動選択ではありません。".into());
+            }
+            if [
+                "d051_archway",
+                "d051_archway_build",
+                "d051_archway_animal",
+                "d051_archway_fence",
+                "d051_archway_sow",
+                "d051_archway_bake",
+                "d051_archway_sow_and_bake",
+                "d051_archway_redevelopment",
+            ]
+            .iter()
+            .filter(|key| input.get(**key).is_some())
+            .count()
+                != 1
+            {
+                return Err("移動先は一つだけ指定してください。".into());
+            }
+            if let Some(raw) = input.get("d051_archway_sow_and_bake") {
+                if !d051_archway_sow_and_bake_available(&self.game, pending) {
+                    return Err("現在の門の種まき・パン焼き選択ではありません。".into());
+                }
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::SowDetailed {plantings,baking} if !plantings.is_empty()&&!baking.is_empty())
+                {
+                    return Err("種まき先とパンを焼く改善を両方指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
+            if let Some(raw) = input.get("d051_archway_bake") {
+                if !d051_archway_bake_available(&self.game, pending) {
+                    return Err("現在の門のパン焼き選択ではありません。".into());
+                }
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail,Detail::SowDetailed {plantings,baking} if plantings.is_empty()&&!baking.is_empty())
+                {
+                    return Err("パンを焼く改善と麦の個数を指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
+            if let Some(raw) = input.get("d051_archway_sow") {
+                if !d051_archway_sow_available(&self.game, pending) {
+                    return Err("現在の門の種まき選択ではありません。".into());
+                }
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Sow { plantings, bake: 0 } if !plantings.is_empty()) {
+                    return Err("種をまく畑を指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
+            if let Some(raw) = input.get("d051_archway_redevelopment") {
+                if d051_archway_redevelopment_hints(&self.game, pending).is_none() {
+                    return Err("現在の門の農場再開発選択ではありません。".into());
+                }
+                let fence: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                let detail = d051_archway_redevelopment_detail(fence)
+                    .ok_or("建てる牧場を指定してください。")?;
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::FarmRedevelopment,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
+            if let Some(raw) = input.get("d051_archway_fence") {
+                if d051_archway_fence_hints(&self.game, pending).is_none() {
+                    return Err("現在の門の柵建設選択ではありません。".into());
+                }
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Fence { pastures } | Detail::FenceDetailed { pastures, .. } if !pastures.is_empty())
+                {
+                    return Err("建てる牧場を指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::Fencing,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
+            if let Some(raw) = input.get("d051_archway_animal") {
+                if input.get("d051_archway").is_some() || input.get("d051_archway_build").is_some()
+                {
+                    return Err("移動先は一つだけ指定してください。".into());
+                }
+                let action: Action =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !d051_archway_animal_markets(&self.game, pending).contains(&action.space)
+                    || !matches!(&action.detail, Detail::Animals(_))
+                {
+                    return Err("現在の門の家畜市場選択ではありません。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":action.space,"detail":action.detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
+            if let Some(raw) = input.get("d051_archway_build") {
+                if input.get("d051_archway").is_some()
+                    || d051_archway_build_hints(&self.game, pending).is_none()
+                {
+                    return Err("現在の門の建築選択ではありません。".into());
+                }
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Build { rooms, stables } if !rooms.is_empty() || !stables.is_empty())
+                {
+                    return Err("建てる部屋または厩を指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::FarmExpansion,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
+            }
+            let option = input
+                .get("d051_archway")
+                .ok_or("移動先を選ぶか、辞退してください。")?;
+            let payload = if option.is_null() {
+                json!({"action":"decline","manual_harvest":true})
+            } else {
+                let index = option
+                    .as_u64()
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or("この移動先は選択できません。")?;
+                let options = d051_archway_web_options(&self.game, pending);
+                let selected = options.get(index).ok_or("この移動先は選択できません。")?;
+                json!({"action":"accept","space":selected["space"],"detail":selected["detail"],"manual_harvest":true})
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -12767,7 +17135,7 @@ impl Session {
                     }
                 }
                 ReturningHomeOp::CopyRoundSpace { .. } => {
-                    if response.is_null() {
+                    let mut choice = if response.is_null() {
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
                     } else {
@@ -12779,7 +17147,11 @@ impl Session {
                             .map_err(|e| e.to_string())?;
                         p["detail"] = serde_json::to_value(detail).map_err(|e| e.to_string())?;
                         p
-                    }
+                    };
+                    // A151 answers before the harvest. Keep the Web user's
+                    // manual feeding/breeding just as for C092's home offer.
+                    choice["manual_harvest"] = json!(true);
+                    choice
                 }
                 ReturningHomeOp::OptionalPayment { .. } => {
                     let accept = response.as_bool().ok_or("支払うか、辞退してください。")?;
@@ -12819,7 +17191,26 @@ impl Session {
             {
                 return Err("現在の購入選択ではありません。".into());
             }
-            let choice = if offer.card_id == "C143" {
+            let choice = if offer.card_id == "E162" {
+                let action = input
+                    .get("e162_action")
+                    .and_then(Value::as_str)
+                    .ok_or("食料を預ける、破棄する、または辞退してください。")?;
+                if action == "decline" {
+                    RoundBoundaryResolution::Decline
+                } else if matches!(action, "deposit" | "discard") {
+                    let good = serde_json::from_value::<Option<Good>>(
+                        input.get("good").cloned().ok_or("資材を選んでください。")?,
+                    )
+                    .map_err(|_| "資材の選択が不正です。")?;
+                    RoundBoundaryResolution::AcceptEntrepreneur {
+                        deposit: action == "deposit",
+                        good,
+                    }
+                } else {
+                    return Err("起業家の選択が不正です。".into());
+                }
+            } else if offer.card_id == "C143" {
                 let buy = input
                     .get("c143_buy")
                     .and_then(Value::as_bool)
@@ -12829,6 +17220,13 @@ impl Session {
                 } else {
                     RoundBoundaryResolution::Decline
                 }
+            } else if offer.card_id == "B114" {
+                let option_index = input
+                    .get("option_index")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("小麦か野菜を選んでください。")?;
+                RoundBoundaryResolution::AcceptResourceChoice { option_index }
             } else if offer.card_id == "B070" {
                 let buy = input
                     .get("b070_buy")
@@ -12906,6 +17304,17 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } = &pending.kind {
+            if pending.player != 0 {
+                return Err("the pending decision does not belong to the human player".into());
+            }
+            let answer = e148_place_triggered_answer(input, pending.id, valid_sites)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
             let answer = c152_answer(&self.game, input, pending, pending.id)?;
             let mut next = self.clone();
@@ -12957,6 +17366,14 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if c153_offer(pending, pending.id).is_some() {
+            let answer = c153_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.a159_joiner_offer().is_some() {
             let answer = a159_answer(input, pending, pending.id)?;
             let mut next = self.clone();
@@ -12965,11 +17382,51 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if pending.a132_publican_offer().is_some() {
+            let answer = a132_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.a154_paymaster_offer().is_some() {
+            let answer = a154_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.a156_buyer_offer().is_some() {
+            let answer = a156_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.player == 0
+            && self.game.public.active_player == 0
+            && matches!(&pending.kind, PendingKind::BakeBread { source_card, .. } if source_card == "C107")
+        {
+            check_construction_id(input, pending.id)?;
+            let confirmed = input
+                .get("confirmed")
+                .and_then(Value::as_bool)
+                .ok_or("パンを焼くか辞退するかを指定してください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.player != 0 || self.game.public.active_player != 0 {
             return Err("the pending decision does not belong to the human player".into());
         }
         if matches!(&pending.kind, PendingKind::PlowFields { source_card, .. }
-            if matches!(source_card.as_str(), "A091" | "B091"))
+            if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019"))
         {
             check_construction_id(input, pending.id)?;
             let PendingKind::PlowFields {
@@ -13014,6 +17471,11 @@ impl Session {
             PendingKind::MajorOrMinorImprovementAction { .. } => {
                 major_or_minor_improvement_answer(input, pending)?
             }
+            PendingKind::ChooseAnimalDouble { .. }
+                if livestock_double_options(pending).is_some() =>
+            {
+                livestock_double_answer(input, pending, pending.id)?
+            }
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
             }
@@ -13025,6 +17487,9 @@ impl Session {
             }
             _ if c015_fences(pending, 0) => c015_answer(input, pending.id)?,
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
+            _ if e130_discounted_pending(pending, 0) => {
+                e130_discounted_answer(input, pending, pending.id)?
+            }
             _ if nail_basket_fences(pending, 0) => nail_basket_answer(input, pending.id)?,
             _ if b015_pasture_pending(pending, 0) => b015_pasture_answer(input, pending.id)?,
             _ if after_bake_bread_exchange_pending(pending, 0) => {
@@ -13040,6 +17505,9 @@ impl Session {
                 c112_exchange_answer(input, pending, pending.id)?
             }
             _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
+            PendingKind::AfterImprovementPrintedCostGain { .. } => {
+                e146_answer(input, pending, pending.id)?
+            }
             PendingKind::BakeBread { source_card, .. } if source_card == "B108" => {
                 check_construction_id(input, pending.id)?;
                 if let Some(value) = input.get("baking_sources") {
@@ -13102,6 +17570,13 @@ impl Session {
                 if source_card == "E106" && pending.player == 0 =>
             {
                 e106_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { source_card, .. }
+                if source_card == "B167"
+                    && pending.player == 0
+                    && input["decision_id"].as_u64() == Some(pending.id) =>
+            {
+                b167_answer(input, pending.id)?
             }
             PendingKind::Custom { source_card, .. } if source_card == "E097" => {
                 let offer = e097_web_offer(&self.game, pending, pending.id)
@@ -13169,6 +17644,11 @@ impl Session {
                 a076_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. }
+                if c103_round_start_exchange_offer(pending, pending.id).is_some() =>
+            {
+                c103_round_start_exchange_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. }
                 if b085_center_stable_offer(pending, pending.id).is_some() =>
             {
                 b085_center_stable_answer(input, pending, pending.id)?
@@ -13196,6 +17676,62 @@ impl Session {
                 if after_worker_optional_offer(pending, pending.id).is_some() =>
             {
                 after_worker_optional_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. } if e053_boar_spear_offer(pending, pending.id).is_some() => {
+                e053_boar_spear_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
+                check_construction_id(input, pending.id)?;
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("てき屋の受諾か辞退を選んでください。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
+                }
+            }
+            PendingKind::Custom { .. }
+                if b152_junior_artist_offer(pending, pending.id).is_some() =>
+            {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B152 の移動を行うか辞退してください。")?;
+                if !confirmed {
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": false}),
+                    }
+                } else {
+                    let offer = b152_junior_artist_offer(pending, pending.id)
+                        .ok_or("B152 の選択を確認できません。")?;
+                    let target = input
+                        .get("target_space")
+                        .cloned()
+                        .or_else(|| {
+                            offer["targets"]
+                                .as_array()
+                                .and_then(|targets| targets.first().cloned())
+                        })
+                        .ok_or("移動先のスペースを選んでください。")?;
+                    let mut payload = json!({"confirmed": true, "target_space": target});
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                    PendingResolution::Custom { payload }
+                }
+            }
+            PendingKind::Custom { .. } if b150_move_offer_view(pending, pending.id).is_some() => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("B150 の移動を行うか辞退してください。")?;
+                let mut payload = json!({"confirmed": confirmed});
+                if confirmed {
+                    if let Some(detail) = input.get("detail").filter(|value| !value.is_null()) {
+                        payload["detail"] = detail.clone();
+                    }
+                }
+                PendingResolution::Custom { payload }
             }
             PendingKind::Custom { .. }
                 if animal_teacher_offer(&self.game, pending.id).is_some() =>
@@ -13240,6 +17776,21 @@ impl Session {
                     .get("confirmed")
                     .and_then(Value::as_bool)
                     .ok_or("馬車旅行の追加配置を受諾するか辞退します。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
+                }
+            }
+            // C022 籠椅子 (Basket Chair): the live work-phase offer of the
+            // first-person move. `apply_c022_basket_chair` (inside the resume
+            // transaction) re-validates the owner, the played card and the
+            // offered origin space, so this arm only parses the answer for
+            // the human owner's own offer.
+            PendingKind::Custom { .. } if pending.is_c022_offer() && pending.player == 0 => {
+                check_construction_id(input, pending.id)?;
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("籠椅子の移動を受諾するか辞退してください。")?;
                 PendingResolution::Custom {
                     payload: json!({"confirmed": confirmed}),
                 }
@@ -13300,6 +17851,13 @@ impl Session {
                     .and_then(Value::as_bool)
                     .ok_or("食料を置くか辞退するかを選んでください。")?;
                 PendingResolution::A111RoomBuildRoundFood { accept }
+            }
+            PendingKind::GrantedAction {
+                source_card,
+                action: crate::turn_flow_ops::GrantedActionKind::PlayMinorImprovement,
+                ..
+            } if pending.player == 0 && source_card == "B131" => {
+                b131_minor_answer(&self.game, input, pending.id)?
             }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())

@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -38,7 +38,7 @@ test("A156: another player's eligible accumulation use offers the browser buyer 
   timeout: 120000,
   todo: "A156 の a156_buyer 決定は LiveWebRoundBoundary の適用中に既定の辞退で自動解決され、CPU が対象スペースを使っても Web に選択が表示されない",
 }, async t => {
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
   });
   t.after(() => browser.close());

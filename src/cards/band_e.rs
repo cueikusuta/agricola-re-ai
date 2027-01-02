@@ -857,8 +857,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![CardEffect::WorkPhaseEndOfferSow {
-                max_plantings: 2,
-                allow_bake: true,
+                max_plantings: crate::e026_sundial::MAX_PLANTINGS,
+                allow_bake: crate::e026_sundial::ALLOW_BAKE,
                 round_min: None,
                 round_max: None,
                 allowed_rounds: Some(vec![7, 9]),
@@ -1897,7 +1897,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![],
+            effects: vec![
+                CardEffect::CardActionSpace {
+                    space: Space::ElderBaker,
+                    access: crate::card_action_space_ops::SpaceAccess::OwnerOnly,
+                    availability: crate::card_action_space_ops::SpaceAvailability::Always,
+                    non_owner_toll: None,
+                    effect: crate::card_action_space_ops::CardSpaceEffect::FixedResources(vec![(Good::Grain, 3)]),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::AllowMajorViaMinorScoped {
+                        scope: super::MajorViaMinorScope::Only(vec![
+                            crate::model::Improvement::StoneOven,
+                        ]),
+                        cost_override: None,
+                        cost_mode: Some(super::MajorCostOverrideMode::Override),
+                    },
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

@@ -6,15 +6,15 @@ mod construction;
 mod harvest_and_bake;
 mod play;
 
-pub(crate) use after_worker::{
-    cord_maker_offer, dispatch_after_worker_cross_player_tail,
-    dispatch_e148_reserved_stable_trigger,
-};
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,
     dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_board_spaces_and_accumulations, dispatch_after_worker_with_previous,
+};
+pub(crate) use after_worker::{
+    dispatch_after_worker_cross_player_tail,
+    dispatch_after_worker_with_board_spaces_and_accumulations_from, dispatch_optional_tail_from,
 };
 pub use construction::{
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
@@ -22,9 +22,9 @@ pub use construction::{
 };
 pub(crate) use construction::{
     dispatch_clay_construction_phases, dispatch_other_player_renovation,
-    dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
+    dispatch_other_player_renovation_owner_choice, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions,
-    dispatch_stable_build_rewards,
+    dispatch_stable_build_rewards, RenovationOwnerChoiceSuppression,
 };
 pub(crate) use harvest_and_bake::{
     c025_has_before_bake_enabler_with_market, c025_next_before_bake_offer,
@@ -736,6 +736,7 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
+    start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
     space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
@@ -758,7 +759,12 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     // and the generic scan does not apply it.
     let player_count = players.len();
     let all_players = players.to_vec();
-    let actor = all_players[0].id;
+    // Use the real round starter for work-phase turn-order conditions.
+    let actor = if start_player < player_count {
+        start_player
+    } else {
+        all_players[0].id
+    };
     let trigger = boundary_trigger(EventKind::WorkPhaseStart, used_spaces, revealed_round_cards);
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
@@ -1696,6 +1702,69 @@ pub fn dispatch_before_work_step(
                     crate::pending::BeforeWorkStage::OtherPlayers,
                     start_card_index,
                     0,
+                )));
+            }
+        }
+    }
+    // A132 居酒屋の店主 (Publican): before another player's unconditional Sow,
+    // each other seat may hand the sower 1 grain for 1 bonus point. Scanned
+    // clockwise from the acting seat after the actor's own before-work
+    // triggers. Returning `OtherPlayers` with the next seat offset makes the
+    // resume re-enter this scan before the worker executes, so an accepted
+    // grain is already in the sower's supply when the sow pays its seed.
+    if crate::sow_hooks::is_unconditional_sow_action(action) {
+        let first_offset =
+            if stage == crate::pending::BeforeWorkStage::OtherPlayers && start_owner > 0 {
+                start_owner
+            } else {
+                1
+            };
+        for offset in first_offset..players.len() {
+            let owner = (actor + offset) % players.len();
+            let played_cards = players[owner].played_cards.clone();
+            for card_id in &played_cards {
+                let Some(card) = card_set.definition(card_id) else {
+                    continue;
+                };
+                let is_publican = card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::OtherPlayerInterruptCard { kind }
+                            if *kind
+                                == crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::A132TavernKeeper
+                    )
+                });
+                if !is_publican || players[owner].supply.get(crate::model::Good::Grain) == 0 {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                let decision = PendingDecision::new(
+                    0,
+                    owner,
+                    crate::pending::PendingKind::Custom {
+                        source_card: card_id.clone(),
+                        payload: serde_json::json!({
+                            "type": "a132_publican",
+                            "actor": actor,
+                            "grain": 1,
+                            "bonus_points": 1,
+                        }),
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "card_index": start_card_index,
+                        "effect_index": 0,
+                        "phase": "Interrupt",
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::OtherPlayers,
+                    start_card_index,
+                    offset + 1,
                 )));
             }
         }

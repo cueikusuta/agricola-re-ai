@@ -606,6 +606,7 @@ pub(super) fn effect_condition_holds(
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayChoiceAndBonusGain { .. }
         | CardEffect::OnPlayImmediateAction { .. }
         | CardEffect::OnPlayEachPlayerChooseGain { .. }
         | CardEffect::OnPlayPlaceResourcePairsOnImprovements
@@ -1466,6 +1467,7 @@ fn on_play_condition_holds(
         CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => true,
         CardEffect::FreePlayRoundOneLaborStart => true,
         CardEffect::OnPlayChoiceGain { .. } => true,
+        CardEffect::OnPlayChoiceAndBonusGain { .. } => true,
         CardEffect::OnPlayImmediateAction { .. } => true,
         CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
@@ -1507,7 +1509,7 @@ fn round_phase_condition_holds(
     effect: &CardEffect,
     trigger: &PhaseTriggerData,
     ctx: &DispatchContext<'_>,
-    _card_id: &str,
+    card_id: &str,
     _player_count: usize,
 ) -> bool {
     let player = &*ctx.player;
@@ -1555,7 +1557,13 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundMoveAllFromCardInRounds { rounds, .. } => {
             trigger.site == EventKind::RoundStart && rounds.matches(round)
         }
-        CardEffect::StartRoundPlowFieldIfHouse { .. } => false,
+        // A090 鋤職人: the owner's round start in a stone house can open
+        // the optional paid plow offer. Food affordability and a legal empty
+        // field cell are checked by the handler when it queues the
+        // reservation, so a failed condition simply stays a no-op.
+        CardEffect::StartRoundPlowFieldIfHouse { house, .. } => {
+            trigger.site == EventKind::RoundStart && player.house == *house
+        }
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => true,
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
@@ -1566,11 +1574,7 @@ fn round_phase_condition_holds(
         }
         CardEffect::StartRoundCollectOwnRoundSpace => trigger.site == EventKind::RoundStart,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
-        CardEffect::NonHarvestRoundEndBakeBread => {
-            trigger.site == EventKind::RoundEnd
-                && !crate::model::HARVEST_ROUNDS.contains(&round)
-                && crate::engine::can_bake_bread(player)
-        }
+        CardEffect::NonHarvestRoundEndBakeBread => false,
         // A070 掘り取り機: the printed lift offer only exists at the end of
         // a non-harvest round AND while the owner still has a planted
         // vegetable field to lift from; otherwise the round end declines.
@@ -1650,8 +1654,19 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        // E056 ローマ土器: the printed timing is the start of each work phase
+        // (spec trigger `work_phase_start`, docs/rule-decisions.md 2026-12-14),
+        // so E056 fires only at the distinct `EventKind::WorkPhaseStart`
+        // site, never at `RoundStart`. Round-start effects (for example
+        // StartRoundGainIfFoodAtLeastRound) are judged before the work phase
+        // opens and must not see food moved from the card.
         CardEffect::StartRoundGainFromCard { condition, .. } => {
-            trigger.site == EventKind::RoundStart
+            let site = if card_id == "E056" {
+                EventKind::WorkPhaseStart
+            } else {
+                EventKind::RoundStart
+            };
+            trigger.site == site
                 && match condition {
                     crate::cards::RoundStartCardCondition::None => true,
                     crate::cards::RoundStartCardCondition::LastInTurnOrder => true,

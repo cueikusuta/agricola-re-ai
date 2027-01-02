@@ -100,7 +100,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Printed D052: 1 wood and 1 occupation; each returning-home phase before harvest, gain 1 food if clay in supply exceeds wood."
   }

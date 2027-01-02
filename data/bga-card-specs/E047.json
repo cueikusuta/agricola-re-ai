@@ -81,7 +81,7 @@
         {
           "predicate": "action_space_name_in",
           "params": {
-            "spaces": ["Forest", "Copse", "Grove", "ForestClayGap"]
+            "spaces": ["Forest", "Copse", "Grove", "ForestClayGap", "ForestOwner"]
           }
         }
       ],
@@ -103,7 +103,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you place a worker on a wood-giving action space (Forest, Copse, Grove, or ForestClayGap), place 1 food on the next round space. Wood gained from cards during the same work turn does not trigger this. If triggered in round 14, no round 15 exists and the food is not placed."
+      "notes": "Each time you place a worker on a wood-giving action space (Forest, Copse, Grove, ForestClayGap, or ForestOwner), place 1 food on the next round space. Wood gained from cards during the same work turn does not trigger this. If triggered in round 14, no round 15 exists and the food is not placed."
     },
     {
       "trigger": "round_start",
@@ -156,8 +156,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Cost confirmed as fixed 1 wood + 1 stone via BGA wiki (?p=2706) and Compendium v4.1. Implemented with existing vocabulary: `after_worker_space` trigger with `action_space_name_in` condition for [Forest, Copse, Grove, ForestClayGap] spaces, `place_on_round_spaces` operation with offsets: [1], plus `round_start` trigger with `round_space_has_placed_good` condition and `take_all_goods_from_round_space` operation. The trigger is space membership rather than wood-gain detection because wood granted by a card during a work turn does not count as gained from an action space (BGG thread 3448283, 2025-01-26). D116's owner-only wood space has no reachable Action and is a recorded boundary. Owning unit tests: src/cards/per_card/e047.rs (e047_*), contract cases data/bga-card-tests/E047.json. Non-on_play V09 round-space placement mechanism is not yet formalized in the engine."
+    "notes": "Cost confirmed as fixed 1 wood + 1 stone via BGA wiki (?p=2706) and Compendium v4.1. Implemented with existing vocabulary: `after_worker_space` trigger with `action_space_name_in` condition for [Forest, Copse, Grove, ForestClayGap, ForestOwner] spaces, `place_on_round_spaces` operation with offsets: [1], plus `round_start` trigger with `round_space_has_placed_good` condition and `take_all_goods_from_round_space` operation. The trigger is space membership rather than wood-gain detection because wood granted by a card during a work turn does not count as gained from an action space (BGG thread 3448283, 2025-01-26). D116's owner-only wood space has no reachable Action, C162's passive +1 wood share to an unacting owner is not dispatched as WorkerPlaced, and B042/C104 are not tracked by space membership alone; all are recorded boundaries. Owning unit tests: src/cards/per_card/e047.rs (e047_*), contract cases data/bga-card-tests/E047.json. Non-on_play V09 round-space placement mechanism is not yet formalized in the engine. 2026-12-31: web_test_status promoted to passed — card-specific web e2e (tests/e2e/e047-syrup-tap.test.cjs from PR #4513 and tests/e2e/e047-syrup-tap-card-spaces.test.cjs from PR #4604) passed CI web runs at head 9e9b79e5 with both trigger routes verified through the browser: C162 forest_owner used r3 and collected r4, and A162 forest_clay_gap used r13 (opened after the round-12 Urgent Wish for Children card, round-ledger exact 1-food receipts + save/replay integrity). No over-claim: D116/C162/B042/C104 boundaries above remain recorded."
   }
 }

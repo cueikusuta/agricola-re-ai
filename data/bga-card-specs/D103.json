@@ -102,7 +102,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Cost: none. Prereq: none. Points: 0. Effect: Each time using Fishing or Reed Bank, may pay 1 food to place a person on this card and gain either 3 stone OR 1 grain + 1 vegetable. Trigger: after_worker_space (Fishing/Reed Bank). 2026-12-27 (Issue #3984): the space identification item is resolved — fishing and reed_bank are registered space ids — and the effect is implemented and tested (CardEffect::AfterWorkerSpacePlacePersonOnCardForResources in src/cards/per_card/d103.rs, handler in card_events::worker, resolution Game::apply_d103_place_person_on_card). The implementation places an unplaced person from home, counts it against the work quota and returns it home at the Returning Home phase. The printed person source / card person limit / persistence stay unresolved in unresolved_fields (U8), so review.status stays needs_resolution while implementation_status is tested."
   }

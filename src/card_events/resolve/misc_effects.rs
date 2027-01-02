@@ -203,9 +203,11 @@ pub(super) fn resolve_misc_effects(
         CardEffect::NonHarvestRoundEndChooseExchange { options } => {
             handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
         }
-        CardEffect::NonHarvestRoundEndBakeBread => {
-            handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
-        }
+        // D064 焼き菓子教室: the optional Bake Bread action is offered by
+        // the resumable round-end queue (`returning_home::
+        // scheduled_round_end_effects`), so the non-pausing scan stays a
+        // no-op and never bakes on the owner's behalf.
+        CardEffect::NonHarvestRoundEndBakeBread => EffectResult::Resolved,
         // A070 掘り取り機: the printed optional field choice is offered by
         // the resumable round-end queue (`returning_home::
         // scheduled_round_end_effects`), never by the non-pausing round-end

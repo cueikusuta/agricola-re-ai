@@ -8,8 +8,8 @@
 //! to Issue #2254.
 
 use agricola_re_ai::card_events::{
-    dispatch_after_worker_with_previous, resolve_discard_for_building_resource, DispatchContext,
-    PhaseTriggerData,
+    apply_after_worker_optional_decision_with_board, dispatch_after_worker_with_previous,
+    resolve_discard_for_building_resource, DispatchContext, PhaseTriggerData,
 };
 use agricola_re_ai::cards::{
     building_resource_accumulation_spaces, card_set_for_game, verified_band_b_cards, CardEffect,
@@ -17,7 +17,7 @@ use agricola_re_ai::cards::{
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Player, Space};
-use agricola_re_ai::pending::Transition;
+use agricola_re_ai::pending::{PendingKind, Transition};
 use agricola_re_ai::registry::EventKind;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,7 +91,36 @@ impl Table {
             Vec::new(),
         )
         .unwrap();
-        assert!(matches!(transition, Transition::Completed));
+        match transition {
+            Transition::Completed => {}
+            Transition::Paused(pending) => {
+                assert!(matches!(
+                    &pending.kind,
+                    PendingKind::Custom { source_card, payload }
+                        if source_card == "B146"
+                            && payload["action"] == "discard_for_building_resource"
+                ));
+                let mut delayed = BTreeMap::new();
+                let mut schedule = BTreeMap::new();
+                apply_after_worker_optional_decision_with_board(
+                    &pending,
+                    &mut self.players[OWNER],
+                    &mut delayed,
+                    &mut schedule,
+                    None,
+                    None,
+                    None,
+                    Some(&mut self.cards),
+                    Some(&self.set),
+                    None,
+                    3,
+                    5,
+                    true,
+                    &serde_json::json!({}),
+                )
+                .unwrap();
+            }
+        }
         assert!(piles.is_empty(), "the emptied space is left alone");
     }
 }

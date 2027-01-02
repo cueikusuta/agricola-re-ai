@@ -2732,6 +2732,18 @@ mod passive_cards_tests {
             p.supply.wood = 5;
             p.supply.reed = 5;
             p.supply.food = 5;
+            if card == "E016" {
+                // E016 茨の垣根 carries the printed prerequisite
+                // 「各種類の家畜それぞれ1匹」: sheep, boar and cattle.
+                for (cell, animal) in [
+                    (1, crate::model::Animal::Sheep),
+                    (2, crate::model::Animal::Boar),
+                    (3, crate::model::Animal::Cattle),
+                ] {
+                    p.farm[cell].stable = true;
+                    p.farm[cell].stable_animal = Some(animal);
+                }
+            }
             activate(card, &mut p);
             let set = match field {
                 "palisade_perimeter_fences" => p.palisade_perimeter_fences,
@@ -2746,6 +2758,14 @@ mod passive_cards_tests {
         }
         let mut p = Player::new(0, 0);
         p.supply.wood = 5;
+        // E036 ハーブ園 carries the printed prerequisite 「牧場1」.
+        let pasture = crate::model::Pasture {
+            id: 0,
+            cells: vec![2],
+            animal: None,
+            quantity: 0,
+        };
+        p.pastures.push(pasture);
         activate("E036", &mut p);
         assert_eq!(
             p.must_have_empty_pasture, 1,
@@ -3046,10 +3066,8 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::AnySite,
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed 「左隣に渡す」: passes to the left neighbor's hand.
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // E001 簡易納屋 (Pole Barns): cost 2 wood and requires 15 fence
         // segments; on play build up to 3 free stables (the printed "up to"
@@ -3071,10 +3089,8 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                     scope: StablePlacementScope::AnySite,
                 },
             ],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed 「左隣に渡す」: passes to the left neighbor's hand.
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }

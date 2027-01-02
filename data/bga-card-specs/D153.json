@@ -81,8 +81,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "解釈確定（Compendium v4.1）: 第1〜6収穫の開始時、小麦畑がそれぞれ1/2/3/4/5/6以上あればボーナス1点を得る。"
+    "notes": "解釈確定（Compendium v4.1）: 第1〜6収穫の開始時、小麦畑がそれぞれ1/2/3/4/5/6以上あればボーナス1点を得る。 2026-12-31 Web 実機検証: passed (tests/e2e/d153*.test.cjs)."
   }
 }

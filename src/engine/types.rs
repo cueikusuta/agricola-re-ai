@@ -473,6 +473,18 @@ pub enum ConstructionPayment {
         #[serde(default)]
         use_clay: bool,
     },
+    /// D015 クレイ・サポート (Clay Supports): the owner's explicit choice to
+    /// pay the printed substitute bundle (clay 2 + wood 1 + reed 1) for each
+    /// listed clay-room site instead of the standard clay-room cost. Optional
+    /// per room; unlisted rooms still use the standard bundle or a normal
+    /// discount. Appended at the enum tail so existing serialized payments
+    /// stay unchanged.
+    RoomsWithTenders {
+        #[serde(default)]
+        wood_sites: Vec<usize>,
+        #[serde(default)]
+        clay_supports_sites: Vec<usize>,
+    },
 }
 
 /// Materials that may result from renovating: a wooden destination is invalid.
@@ -558,6 +570,9 @@ pub struct DetailHints {
     /// mislabel stone sowing as wood.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sow_stone_fields: Vec<usize>,
+    /// D025's empty standard card-field slots (grain/vegetable, not wood).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sow_d025_fields: Vec<usize>,
     pub occupations: Vec<String>,
     pub minors: Vec<String>,
     pub improvements: Vec<Improvement>,

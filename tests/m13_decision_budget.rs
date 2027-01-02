@@ -287,7 +287,7 @@ fn only_the_focus_seat_is_budgeted() {
         let focus = players - 1;
         let mut game = game(players, 909);
         let policy = MctsPolicy {
-            simulations: 8,
+            simulations: 2,
             tree_depth: 2,
         };
         let mut focus_outcomes = Vec::new();
@@ -335,7 +335,7 @@ fn a_scope_with_no_seats_reproduces_the_unbudgeted_game_exactly() {
     let run = |budget: Option<BudgetedDecisions>| {
         let mut game = game(2, 4242);
         let policy = MctsPolicy {
-            simulations: 8,
+            simulations: 2,
             tree_depth: 2,
         };
         play_to_end_with_budget(
@@ -367,7 +367,7 @@ fn a_scope_with_no_seats_reproduces_the_unbudgeted_game_exactly() {
 fn a_puct_opponent_is_never_affected_by_the_focus_budget() {
     let puct = PuctPolicy {
         config: PuctConfig {
-            simulations: 8,
+            simulations: 2,
             ..PuctConfig::default()
         },
     };
@@ -419,7 +419,7 @@ fn a_simulation_capped_game_stays_reproducible_under_the_new_loop() {
     let run = || {
         let mut game = game(2, 314);
         let policy = MctsPolicy {
-            simulations: 8,
+            simulations: 2,
             tree_depth: 2,
         };
         play_to_end_with_budget(

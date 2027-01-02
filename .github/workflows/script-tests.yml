@@ -13,8 +13,8 @@ on:
       - 'src/cards/**'
       - 'src/registry.rs'
       - 'src/registry/**'
-      - 'build.rs'
       - 'data/**'
+      - 'schemas/bga-card-*.schema.json'
       - 'docs/card-catalog-ae-*.csv'
   workflow_dispatch:
 

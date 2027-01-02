@@ -1,8 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {after, test} = require("node:test");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const chrome = process.env.AGRICOLA_CHROME_BIN;
@@ -12,15 +12,27 @@ const feed = {
   preserve_pairs_first: false,
 };
 
-async function withPage(t) {
-  const browser = await chromium.launch({
-    ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
-  });
-  t.after(() => browser.close());
-  const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
-  page.setDefaultTimeout(12000);
-  return page;
+let sharedPage = null;
+async function withPage() {
+  if (!sharedPage) {
+    const browser = await connectBrowser({
+      ...(chrome ? {executablePath: chrome} : {channel: "chrome"}), headless: true,
+    });
+    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+    page.setDefaultTimeout(12000);
+    sharedPage = {browser, page};
+  }
+  return sharedPage.page;
 }
+
+after(async () => {
+  if (!sharedPage) return;
+  const {browser, page} = sharedPage;
+  sharedPage = null;
+  cachedDefinitions = null;
+  await page.close().catch(() => {});
+  await browser.close().catch(() => {});
+});
 
 async function api(page, path, data) {
   const response = await page.request.post(new URL(path, base).href, {data: data ?? {}});
@@ -29,9 +41,13 @@ async function api(page, path, data) {
   return JSON.parse(text);
 }
 
+let cachedDefinitions = null;
 async function implementedDefinitions(page) {
-  const view = await api(page, "/api/new", {players: 2, seed: 42, budget: 1, preset: "implemented"});
-  return new Map(view.card_definitions.map(card => [card.id, card]));
+  if (!cachedDefinitions) {
+    const view = await api(page, "/api/new", {players: 2, seed: 42, budget: 1, preset: "implemented"});
+    cachedDefinitions = new Map(view.card_definitions.map(card => [card.id, card]));
+  }
+  return cachedDefinitions;
 }
 
 const filler = (kind, i) => ({id: "F_" + kind + "_" + i, kind, cost: [], points: 0, effects: []});
@@ -67,9 +83,10 @@ async function openSpace(page, space) {
   await tile.click();
 }
 
-async function confirm(page, endpoint) {
+async function confirm(page, endpoint, timeout) {
   const sent = page.waitForResponse(r =>
-    new URL(r.url()).pathname === endpoint && r.request().method() === "POST");
+    new URL(r.url()).pathname === endpoint && r.request().method() === "POST",
+    timeout ? {timeout} : undefined);
   await page.locator("#confirm").click();
   const response = await sent;
   const text = await response.text();
@@ -99,7 +116,7 @@ test("B014: round 12 stone-house reservation offers the free room from the Web",
   timeout: 120000,
   todo: "B014 のラウンド12部屋建設は live_web_round_space_entry 未登録で、石の家でもラウンド12に無料部屋の選択が Web に表示されない（保留は既定辞退で消費される）",
 }, async t => {
-  const page = await withPage(t);
+  const page = await withPage();
   const defs = await implementedDefinitions(page);
   const setup = {
     id: "S_ALL", kind: "occupation", cost: [], points: 0,
@@ -153,7 +170,7 @@ test("B015: after Forest the Web offers the gained-wood pasture build", {
   timeout: 120000,
   todo: "B015 の AfterWorkerSpaceBuildPastureFromGainedWood は Web ビューがなく、森林で得た木材での1牧場建設の選択が表示されない（保留が既定辞退される）",
 }, async t => {
-  const page = await withPage(t);
+  const page = await withPage();
   const defs = await implementedDefinitions(page);
   const b015 = simplified(defs.get("B015"));
   let {view} = await deal(page, [b015], ["B015"]);
@@ -171,7 +188,7 @@ test("B017: after Forest the Web offers pay 2 wood to plow 1 field", {
   timeout: 120000,
   todo: "B017 の AfterWorkerSpendPlowField は after_worker_optional の Web ビューがなく、木材2を払って1畑を耕す任意選択が表示されない",
 }, async t => {
-  const page = await withPage(t);
+  const page = await withPage();
   const defs = await implementedDefinitions(page);
   const b017 = simplified(defs.get("B017"));
   let {view} = await deal(page, [b017], ["B017"]);
@@ -188,7 +205,7 @@ test("B017: after Forest the Web offers pay 2 wood to plow 1 field", {
 test("B028: after Forest the Web offers returning 2 wood to play an occupation free", {
   timeout: 120000,
 }, async t => {
-  const page = await withPage(t);
+  const page = await withPage();
   const defs = await implementedDefinitions(page);
   const b028 = simplified(defs.get("B028"));
   let {view} = await deal(page, [b028], ["B028"]);
@@ -213,14 +230,16 @@ test("B041: playing from the Web offers the alternating first-good choice", {
   timeout: 120000,
   todo: "B041 の PlayMinor は選択必須で 400 になり、Web は PlayMinorChoice を送らないため OnPlayPlaceAlternatingPayloads の選択が表示されず配置も実体化されない",
 }, async t => {
-  const page = await withPage(t);
+  const page = await withPage();
   const defs = await implementedDefinitions(page);
   const b041 = simplified(defs.get("B041"));
   await deal(page, [b041], ["B041"]);
   await loadUi(page);
   await openSpace(page, "meeting_place");
   await page.locator("#minor").selectOption("B041");
-  const result = await confirm(page, "/api/play");
+  // The known todo failure is that the Web sends no /api/play request at all;
+  // wait just long enough to notice a real response instead of the 12s default.
+  const result = await confirm(page, "/api/play", 2000);
   assert.equal(result.ok, true, "B041 should let the player choose wood-first or boar-first: " + result.text);
 });
 
@@ -228,7 +247,7 @@ test("B060: after Fishing the Web offers paying 1 grain for six round foods", {
   timeout: 120000,
   todo: "B060 の AfterWorkerPayToScheduleFood は after_worker_optional の Web ビューがなく、漁で穀物1を払って6ラウンド先まで食料を置く任意選択が表示されない",
 }, async t => {
-  const page = await withPage(t);
+  const page = await withPage();
   const defs = await implementedDefinitions(page);
   const b060 = simplified(defs.get("B060"));
   const grainSetup = {

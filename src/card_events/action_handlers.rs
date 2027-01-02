@@ -91,6 +91,7 @@ pub(super) fn handle_open_air_farmer(
         if cell.stable && removed < 3 {
             cell.stable = false;
             cell.stable_animal = None;
+            cell.stable_extra = 0;
             removed += 1;
         }
     }
@@ -533,19 +534,6 @@ pub(super) fn handle_non_harvest_round_end_choose_exchange(
         ctx.player
             .supply
             .set(recv, cur_recv.saturating_add(recv_amt));
-    }
-    Ok(EffectResult::Resolved)
-}
-
-pub(super) fn handle_non_harvest_round_end_bake_bread(
-    ctx: &mut DispatchContext<'_>,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    if crate::engine::can_bake_bread(ctx.player) {
-        crate::engine::bake_bread_max(ctx.player)?;
     }
     Ok(EffectResult::Resolved)
 }

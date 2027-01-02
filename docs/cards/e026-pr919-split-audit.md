@@ -127,3 +127,7 @@ PR 本文にレビュー対象 HEAD のチェック名・結論・run URL を記
 - 本文に `Part of #919` と E026 を含むオープンの切り分けPR: 着手時 **0件**。
 - Hermes の実行は running ではない（atelier:meta の outcome が終了状態、`atelier:in-progress` なし）。
 - 追跡: 労働フェイズ終了時の任意オファー機構（#2168 / #2171）への E026 接続を Issue #2700 に記録。
+
+## 2027-01-01 補訂：種まきとパン焼きは別アクション
+
+旧記録の『最大2植え付け＋パン焼き』は印刷制限ではない。[Lookout公式の改訂版ルール・補足](https://www.lookout-spiele.de/en/news/rule-clarification-agricola-decks.html) と [公式 Anniversary Appendix](https://www.lookout-spiele.de/upload/de_15jahreagricolajubilaeumsbox.html_Argicola_Aniversery_Appendix_155_EN_WEB.pdf) の Sow action の定義、[日本語カード本文](https://agricola.cloudfree.jp/cardlist_698/) を再照合。E026は無制限の種まきのみを与え、Grain Utilization の別アクションであるパン焼きは与えない。既存のラウンド7/9・任意選択・共有継続経路・配布holdは維持する。上記移植時記録は履歴として残す。

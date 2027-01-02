@@ -124,8 +124,19 @@ struct Options {
     mcts_simulations: usize,
     mcts_tree_depth: usize,
     puct: PuctConfig,
+    baseline_puct_simulations: Option<usize>,
     smoke: bool,
     code_sha: Option<String>,
+}
+
+impl Options {
+    fn baseline_puct(&self) -> PuctConfig {
+        let mut config = PuctConfig::default();
+        if let Some(simulations) = self.baseline_puct_simulations {
+            config.simulations = simulations;
+        }
+        config
+    }
 }
 
 fn parse_draft_ai(name: &str) -> Result<DraftAiKind, String> {
@@ -185,6 +196,7 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         "puct-leaf",
         "puct-root-limit",
         "puct-final-prior",
+        "baseline-puct-simulations",
         "smoke",
         "code-sha",
     ];
@@ -343,6 +355,14 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
             "invalid puct-final-prior",
         )?,
     };
+    let baseline_puct_simulations = match values.get("baseline-puct-simulations") {
+        Some(value) => Some(
+            value
+                .parse::<usize>()
+                .map_err(|_| "invalid baseline-puct-simulations".to_string())?,
+        ),
+        None => None,
+    };
     let smoke = values.contains_key("smoke");
     let code_sha = values.get("code-sha").cloned();
     Ok(Options {
@@ -366,6 +386,7 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         mcts_simulations,
         mcts_tree_depth,
         puct,
+        baseline_puct_simulations,
         smoke,
         code_sha,
     })
@@ -417,7 +438,18 @@ fn validate(options: &Options) -> Result<(), String> {
                 .into(),
         );
     }
-    let baseline_puct = PuctConfig::default();
+    if let Some(simulations) = options.baseline_puct_simulations {
+        if !options.smoke {
+            return Err(
+                "--baseline-puct-simulations is a smoke-only test override; the frozen baseline is fixed for non-smoke runs"
+                    .into(),
+            );
+        }
+        if simulations == 0 {
+            return Err("baseline simulation counts must be positive".into());
+        }
+    }
+    let baseline_puct = options.baseline_puct();
     let same_game_policy = options.candidate == options.baseline;
     let same_draft_policy = options.candidate_draft_ai == options.baseline_draft_ai;
     let distinct_puct = options.candidate == Ai::Puct
@@ -520,7 +552,7 @@ fn run(options: &Options) -> Result<(), String> {
         &SimpleDetails
     };
 
-    let baseline_puct = baseline_puct();
+    let baseline_puct = options.baseline_puct();
     let candidate_puct = options.puct;
     let candidate_id = policy_id(options.candidate, &candidate_puct);
     let baseline_id = policy_id(options.baseline, &baseline_puct);
@@ -1056,10 +1088,6 @@ fn run(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-fn baseline_puct() -> PuctConfig {
-    PuctConfig::default()
-}
-
 #[allow(clippy::too_many_arguments)]
 fn run_one_game(
     options: &Options,
@@ -1310,6 +1338,7 @@ fn run_one_game(
             }),
         ),
     };
+    let baseline_puct = options.baseline_puct();
     let mut record = json!({
         "schema_version": 2,
         "condition_id": condition_id,
@@ -1326,7 +1355,7 @@ fn run_one_game(
         "card_set_count": card_set.definitions.len(),
         "card_set_hash": card_set.content_hash(),
         "candidate_puct_config_id": puct_config_id(&options.puct),
-        "baseline_puct_config_id": puct_config_id(&PuctConfig::default()),
+        "baseline_puct_config_id": puct_config_id(&baseline_puct),
         "puct_config_id": puct_config_id(&options.puct),
         "focus_puct_config_id": if focus_ai == Ai::Puct {
             json!(puct_config_id(&focus_puct_config))
@@ -1335,7 +1364,7 @@ fn run_one_game(
         },
         // The scalar puct_* fields always describe the **candidate** config,
         // matching schema v1. The focus seat's actual config is identified by
-        // `focus_puct_config_id`, and the frozen baseline by `baseline_puct_*`.
+        // `focus_puct_config_id`, and the baseline by `baseline_puct_*`.
         "puct_simulations_config": options.puct.simulations,
         "puct_tree_depth": options.puct.tree_depth,
         "puct_c": options.puct.c_puct,
@@ -1347,17 +1376,17 @@ fn run_one_game(
         },
         "puct_root_limit": options.puct.root_candidate_limit,
         "puct_final_prior_weight": options.puct.final_prior_weight,
-        "baseline_puct_simulations": PuctConfig::default().simulations,
-        "baseline_puct_tree_depth": PuctConfig::default().tree_depth,
-        "baseline_puct_c": PuctConfig::default().c_puct,
-        "baseline_puct_prior_temperature": PuctConfig::default().prior_temperature,
-        "baseline_puct_value_temperature": PuctConfig::default().value_temperature,
-        "baseline_puct_leaf": match PuctConfig::default().leaf_mode {
+        "baseline_puct_simulations": baseline_puct.simulations,
+        "baseline_puct_tree_depth": baseline_puct.tree_depth,
+        "baseline_puct_c": baseline_puct.c_puct,
+        "baseline_puct_prior_temperature": baseline_puct.prior_temperature,
+        "baseline_puct_value_temperature": baseline_puct.value_temperature,
+        "baseline_puct_leaf": match baseline_puct.leaf_mode {
             LeafMode::Heuristic => "heuristic",
             LeafMode::Terminal => "terminal",
         },
-        "baseline_puct_root_limit": PuctConfig::default().root_candidate_limit,
-        "baseline_puct_final_prior": PuctConfig::default().final_prior_weight,
+        "baseline_puct_root_limit": baseline_puct.root_candidate_limit,
+        "baseline_puct_final_prior": baseline_puct.final_prior_weight,
         "game_policy_id_by_seat": game_policy_by_seat,
         "finished": true,
         "rounds_completed": game.public.round as usize,

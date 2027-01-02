@@ -931,8 +931,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_optional_plow",
             &[WorkerPlaced],
         ),
+        // D112 若い農夫: the optional Sow follows the printed grain gain, so
+        // it resolves in the Interrupt phase after the After-phase gains and
+        // never competes with them for a simultaneous trigger order.
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => row(
-            TriggerPhase::After,
+            TriggerPhase::Interrupt,
             "after_worker_space_grant_sow_on_space",
             &[WorkerPlaced],
         ),
@@ -1356,6 +1359,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayChoiceGain { .. } => {
             row(TriggerPhase::Before, "on_play_choice_gain", &[CardPlayed])
         }
+        CardEffect::OnPlayChoiceAndBonusGain { .. } => row(
+            TriggerPhase::Before,
+            "on_play_choice_and_bonus_gain",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayEachPlayerChooseGain { .. } => row(
             TriggerPhase::Before,
             "on_play_each_player_choose_gain",
@@ -1771,9 +1779,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGain { .. } => {
             row(TriggerPhase::After, "start_round_gain", &[RoundStart])
         }
-        CardEffect::StartRoundGainFromCard { .. } => {
-            row(TriggerPhase::After, "start_round_gain_from_card", &[])
-        }
+        // The E056 Roman Pot instance fires at WorkPhaseStart; preserve
+        // RoundStart for other definitions using this existing effect.
+        CardEffect::StartRoundGainFromCard { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_from_card",
+            &[RoundStart, WorkPhaseStart],
+        ),
         CardEffect::StartRoundGainAccumulationDifference { .. } => row(
             TriggerPhase::After,
             "start_round_gain_accumulation_difference",

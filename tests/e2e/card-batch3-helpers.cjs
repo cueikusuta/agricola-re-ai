@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const endpoint = route => new URL(route, origin).href;
@@ -64,6 +64,14 @@ const CUSTOM_CARD_DEFINITIONS = {
     id: "C151", kind: "occupation", cost: [], points: 0,
     effects: [{OtherPlayerInterruptCard: {kind: "c151_sow_instructor"}}],
   },
+  // C153 原型製作者 (Pattern Maker): each time another player renovates, the
+  // owner may exchange exactly 2 wood for 1 grain, 1 food and 1 bonus point.
+  // Same unwired tier-3 kind as C149: engine/registry only, never dealt into
+  // an ordinary pool, so the Web verification seats it explicitly.
+  C153: {
+    id: "C153", kind: "occupation", cost: [], points: 0,
+    effects: [{OtherPlayerInterruptCard: {kind: "c153_pattern_maker"}}],
+  },
   D009: {
     id: "D009", kind: "minor_improvement", cost: [], points: 0,
     effects: [
@@ -88,7 +96,7 @@ const baseDefinitionsByPlayers = new Map();
 
 function launchBrowser(t) {
   const chrome = process.env.AGRICOLA_CHROME_BIN;
-  return chromium.launch({
+  return connectBrowser({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
   });

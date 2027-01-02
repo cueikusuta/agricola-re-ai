@@ -1763,6 +1763,7 @@ pub enum CardEffect {
         good: Good,
     },
     /// Gain a counter from this card at the start of each round (with conditions).
+    /// E056 ローマ土器 instead uses the printed work-phase-start event site.
     StartRoundGainFromCard {
         good: Good,
         amount: u32,
@@ -4396,6 +4397,16 @@ pub enum CardEffect {
     /// bytes and `CardSet::content_hash` stay byte-identical for
     /// unaffected cards.
     AfterLastAccumulationSpaceBakeBread,
+    /// E105 開拓者 (Pioneer): on play, gain `bonus_amount` of `bonus_good`
+    /// from the general supply, then the owner chooses one of `options`
+    /// (a building resource in the printed text). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayChoiceAndBonusGain {
+        options: Vec<ChoiceGainOption>,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -4472,6 +4483,9 @@ pub(crate) fn apply_on_play_with_receipts(
     let card = set.definition(id).ok_or("unknown card")?;
     if let Some(round) = round {
         crate::bonus_scoring_ops::record_play_round_for_scoring(card, player, id, round);
+        if id == "C143" && (1..=14).contains(&round) {
+            crate::bonus_scoring_ops::record_card_play_round(player, id, round);
+        }
     }
     if round.is_none()
         && card.effects.iter().any(|effect| {
@@ -5128,13 +5142,15 @@ pub(crate) fn apply_on_play_with_receipts(
                 )?;
             }
             CardEffect::OnPlayImmediateAction { kind } => {
-                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
-                    player,
-                    set,
-                    None,
-                    round.unwrap_or(1),
-                    *kind,
-                )?;
+                if !crate::on_play_immediate_batch_ops::is_deferred_optional_on_play(*kind) {
+                    crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                        player,
+                        set,
+                        None,
+                        round.unwrap_or(1),
+                        *kind,
+                    )?;
+                }
             }
             CardEffect::OnPlayAddGoodToSingleRemainingFields => {
                 crate::pass_left_special_ops::apply_c008_plant_fertilizer(player);
@@ -5184,6 +5200,20 @@ pub(crate) fn apply_on_play_with_receipts(
                 if matches!(id, "B113" | "B141" | "C085") {
                     continue;
                 }
+                if let Some(opt) = options.first() {
+                    let amount = match opt.per_animal {
+                        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
+                        None => opt.amount,
+                    };
+                    safe_gain(player, opt.good, amount)?;
+                }
+            }
+            CardEffect::OnPlayChoiceAndBonusGain {
+                options,
+                bonus_good,
+                bonus_amount,
+            } => {
+                safe_gain(player, *bonus_good, *bonus_amount)?;
                 if let Some(opt) = options.first() {
                     let amount = match opt.per_animal {
                         Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
@@ -6242,9 +6272,14 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         // src/cards/per_card/D036.rs since Issue #2799.
         (
             "E016",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::FreeOuterEdgeFences,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AllAnimalTypes,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::FreeOuterEdgeFences,
+                },
+            ],
         ),
         (
             "E033",
@@ -6260,9 +6295,15 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ),
         (
             "E036",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::RequireEmptyPasture,
-            }],
+            vec![
+                // E036 ハーブ園 carries the printed prerequisite 「牧場1」.
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::RequireEmptyPasture,
+                },
+            ],
         ),
         ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
     ]
