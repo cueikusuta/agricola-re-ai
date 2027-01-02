@@ -91,33 +91,53 @@ async function driveToGoal(ctx, view, ready, act, label, maxSteps = 900) {
   throw new Error(`${label}: not reached within ${maxSteps} steps`);
 }
 
-// Resolves the harvest that follows a family growth in the same round. The
-// feeding editor only stages when the human makes the round's final
-// placement (will_harvest_after_work + queue_harvest): then the owed-food
-// hint is asserted directly. When a CPU places the round's last worker
-// first, the feeding is auto-resolved with the default plan for every seat;
-// the outcome asserts at the call site still pin the discounted owed
-// amount. Returns whether the hint path was exercised.
-async function resolveGrowthHarvest(ctx, view, expectedOwed, label) {
+// Grows the family as the round's FINAL placement inside a harvest round.
+// The feeding stages for the human only when the human makes the round's
+// final placement (will_harvest_after_work + queue_harvest): a CPU-final
+// round resolves every seat's feeding with the default policy inside the
+// CPU's apply and never stages an editor. The earlier growth gives the
+// human a 3-worker quota against the CPUs' 2, which makes the human's last
+// placement the round-final one. The growth response then stages the
+// feeding with the newborn still flagged; the owed hint and the resolved
+// outcome are asserted at the call site. Returns the fed view plus the
+// pre-feeding anchors.
+async function growNewbornAndFeed(ctx, view, label) {
   const {api} = ctx;
   let cur = view;
-  const growthRound = cur.public.round;
   let rejections = 0;
   for (let i = 0; i < 900; i++) {
-    if (cur.harvest) {
-      assert.equal(cur.harvest.phase, "feeding", `${label}: the feeding phase is staged`);
-      assert.equal(cur.feeding_hints?.owed_food, expectedOwed,
-        `${label}: the feeding hint honors the newborn discount`);
-      cur = await finishHarvest(api, cur);
-      return true;
-    }
-    if (cur.public.round !== growthRound || cur.public.finished) {
-      return false;
-    }
+    if (cur.harvest) { cur = await finishHarvest(api, cur); continue; }
     assert.equal(cur.decision, null, `${label}: unexpected decision`);
-    const action = safe(cur);
-    assert.ok(action, `${label}: a filler action exists at round ${cur.public.round}`);
-    const attempt = await tryPlay(ctx, {space: action[0], detail: action[1] ?? "None"});
+    if (cur.public.finished) throw new Error(`${label}: the game finished first`);
+    const myLeft = cur.public.work_quota[0] - cur.public.workers_placed[0];
+    const totalLeft = cur.public.work_quota.reduce((a, b) => a + b, 0)
+      - cur.public.workers_placed.reduce((a, b) => a + b, 0);
+    if (cur.public.active_player === 0 && myLeft === 1 && totalLeft === 1
+        && HARVEST_ROUNDS.includes(cur.public.round)
+        && cur.legal.includes("family_growth_with_room")) {
+      const attempt = await tryPlay(ctx, {space: "family_growth_with_room", detail: "None"});
+      if (attempt.view) {
+        const grown = attempt.view;
+        assert.ok(grown.harvest, `${label}: the final-placement growth stages the feeding`);
+        assert.equal(grown.harvest.phase, "feeding", `${label}: the feeding phase is staged`);
+        assert.equal(owner(grown).newborns, 1, `${label}: the newborn joined this round`);
+        const family = owner(grown).family;
+        // Adults owe family-1 × (2-1) and the newborn owes max(1-1, 0).
+        const owed = family - 1;
+        assert.equal(grown.feeding_hints?.owed_food, owed,
+          `${label}: the staged feeding owes ${owed} = ${family - 1} adults × 1 + newborn × 0`);
+        const foodBefore = owner(grown).supply.food;
+        const beggingBefore = owner(grown).begging;
+        const fed = await finishHarvest(api, grown);
+        return {fed, foodBefore, beggingBefore, family};
+      }
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      cur = await serverView(ctx);
+      continue;
+    }
+    const filler = safe(cur);
+    assert.ok(filler, `${label}: a filler action exists at round ${cur.public.round}`);
+    const attempt = await tryPlay(ctx, {space: filler[0], detail: filler[1] ?? "None"});
     if (attempt.view) {
       cur = attempt.view;
     } else {
@@ -125,7 +145,7 @@ async function resolveGrowthHarvest(ctx, view, expectedOwed, label) {
       cur = await serverView(ctx);
     }
   }
-  throw new Error(`${label}: the growth harvest did not resolve`);
+  throw new Error(`${label}: no final-placement growth within the step budget`);
 }
 
 // Saves the finished state, reloads it and asserts the public state and the
@@ -161,7 +181,9 @@ test("E159: the 4-player feeding owes 1 food per adult and 0 for the newborn", {
   assert.equal(cats.card_bonus, -2, "the replacement subtracts 1 point per member via card_bonus");
   assert.equal(view.standings.scores[0].total, sumCategories(cats), "total equals the category sum");
 
-  // A room first (any round before the growth), so the family can expand.
+  // A room, then a first growth as early as the space allows: the third
+  // family member also raises the human work quota to 3 against the CPUs'
+  // 2, which makes the human's last placement the round-final one.
   view = await driveToGoal(ctx, view,
     v => v.legal.includes("farm_expansion"),
     cur => tryPlay(ctx, {
@@ -169,33 +191,30 @@ test("E159: the 4-player feeding owes 1 food per adult and 0 for the newborn", {
       detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
     }),
     "room build");
-
-  // Grow the family inside a harvest round: a member gained in the harvest
-  // round still counts as a newborn for that round's feeding phase.
   view = await driveToGoal(ctx, view,
-    v => HARVEST_ROUNDS.includes(v.public.round) && v.legal.includes("family_growth_with_room"),
+    v => v.legal.includes("family_growth_with_room"),
     () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
-    "family growth");
+    "first growth");
   assert.equal(owner(view).family, 3);
-  assert.equal(owner(view).newborns, 1, "a newborn joined the family this round");
   cats = view.standings.scores[0].categories;
   assert.equal(cats.family, 9, "still 3 per member in the family category");
   assert.equal(cats.card_bonus, -3, "the delta tracks the grown family 1:1");
 
-  // Feeding of this harvest: 2 adults owe 1 each and the newborn owes 0.
-  const foodBefore = owner(view).supply.food;
-  const hintAsserted = await resolveGrowthHarvest(ctx, view, 2, "feeding");
-  view = await serverView(ctx);
-  assert.equal(owner(view).supply.food, foodBefore - 2,
-    `only the discounted owed food is eaten${hintAsserted ? "" : " (CPU-final auto-resolved feeding)"}`);
-  assert.equal(owner(view).begging, 0, "no begging markers with enough food");
-  assert.equal(owner(view).newborns, 0, "the newborn is reset after the feeding");
-  cats = view.standings.scores[0].categories;
-  assert.equal(cats.family, 9, "family 3 members stay 3 points each after the harvest");
-  assert.equal(cats.card_bonus, -3, "the 2-per-member replacement persists");
-  assert.equal(view.standings.scores[0].total, sumCategories(cats));
+  // Second growth as the round's FINAL placement of a harvest round: the
+  // newborn joins with the feeding of the same harvest still ahead, and the
+  // staged feeding is resolved by the human.
+  const {fed, foodBefore, beggingBefore, family} = await growNewbornAndFeed(ctx, view, "newborn growth");
+  assert.equal(owner(fed).family, family, "the grown family stays");
+  assert.equal(owner(fed).newborns, 0, "the newborn is reset after the feeding");
+  assert.equal(owner(fed).supply.food, foodBefore - (family - 1),
+    `only the discounted owed food is eaten (${family - 1} adults × 1 + newborn × 0)`);
+  assert.equal(owner(fed).begging, beggingBefore, "no begging markers with enough food");
+  cats = fed.standings.scores[0].categories;
+  assert.equal(cats.family, family * 3, "the family category itself stays 3 points per member");
+  assert.equal(cats.card_bonus, -family, "the 2-per-member replacement tracks the family 1:1");
+  assert.equal(fed.standings.scores[0].total, sumCategories(cats), "total equals the category sum");
 
-  await assertReplayIdentical(ctx, view);
+  await assertReplayIdentical(ctx, fed);
   assert.deepEqual(errors, []);
 });
 
@@ -218,26 +237,24 @@ test("E159: a food shortage takes begging cards for the discounted owed amount o
     }),
     "room build");
   view = await driveToGoal(ctx, view,
-    v => HARVEST_ROUNDS.includes(v.public.round) && v.legal.includes("family_growth_with_room"),
+    v => v.legal.includes("family_growth_with_room"),
     () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
-    "family growth");
-  assert.equal(owner(view).newborns, 1);
+    "first growth");
+  assert.equal(owner(view).family, 3);
 
-  const beggingBefore = owner(view).begging;
-  await resolveGrowthHarvest(ctx, view, 2, "feeding");
-  view = await serverView(ctx);
+  const {fed, beggingBefore, family} = await growNewbornAndFeed(ctx, view, "newborn growth");
   // The owed amount floors at 0 per newborn instead of underflowing: the
-  // shortage converts exactly the 2 adult food into 2 more begging cards
-  // (never 3, and never a negative marker count).
-  assert.equal(owner(view).begging, beggingBefore + 2,
-    "only the discounted owed amount becomes begging cards");
-  assert.equal(owner(view).supply.food, 0);
-  assert.equal(owner(view).newborns, 0);
-  const cats = view.standings.scores[0].categories;
-  assert.equal(cats.begging, -3 * owner(view).begging, "each begging card costs 3 points");
-  assert.equal(view.standings.scores[0].total, sumCategories(cats));
+  // shortage converts exactly the adults' discounted food into begging
+  // cards (the newborn adds nothing, and the marker count stays positive).
+  assert.equal(owner(fed).begging, beggingBefore + (family - 1),
+    `only the discounted owed amount becomes begging cards (${family - 1} adults × 1 + newborn × 0)`);
+  assert.equal(owner(fed).supply.food, 0);
+  assert.equal(owner(fed).newborns, 0);
+  const cats = fed.standings.scores[0].categories;
+  assert.equal(cats.begging, -3 * owner(fed).begging, "each begging card costs 3 points");
+  assert.equal(fed.standings.scores[0].total, sumCategories(cats));
 
-  await assertReplayIdentical(ctx, view);
+  await assertReplayIdentical(ctx, fed);
   assert.deepEqual(errors, []);
 });
 
@@ -256,9 +273,11 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   // A clean farmyard keeps every base scoring category non-negative: two
   // fenced pasture blocks (14 of the 15 fences; farmland is usable once per
   // round, so fields stay few) plus 7 plowed fields cover all 13 free cells
-  // around the starting wooden house. With no negative component except
-  // E159's bounded replacement, C135's all-players +3 must still reach the
-  // owner — the printed replacement is not a negative-points component.
+  // around the starting wooden house. Each new field touches an existing
+  // one (fields 3 → 4 → 9 → 8 → 13 → 12 → 14). With no negative component
+  // except E159's bounded replacement, C135's all-players +3 must still
+  // reach the owner — the printed replacement is not a negative-points
+  // component.
   view = await driveToGoal(ctx, view,
     v => !v.public.used.includes("lessons") && v.legal.includes("lessons"),
     () => tryPlay(ctx, {space: "lessons", detail: {PlayOccupation: {card_id: "C135"}}}),
@@ -272,7 +291,7 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
     v => v.legal.includes("fencing"),
     () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[10, 11]]}}}),
     "pasture pair");
-  for (const cell of [3, 4, 8, 9, 12, 13, 14]) {
+  for (const cell of [3, 4, 9, 8, 13, 12, 14]) {
     view = await driveToGoal(ctx, view,
       v => v.legal.includes("farmland"),
       () => tryPlay(ctx, {space: "farmland", detail: {Plow: {cell}}}),
