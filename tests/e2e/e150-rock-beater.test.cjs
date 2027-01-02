@@ -203,7 +203,7 @@ async function buildRoomsThroughUi(ctx, count) {
   // A player without B145/D015 gets no per-room payment tenders: the editor
   // sends the plain Build detail and the engine settles the ordinary
   // (E150-discounted) cost, asserted through the supply deltas by the caller.
-  const before = owner(await api("/api/state", {}));
+  const before = owner(await state(ctx.page));
   const built = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(built.ok, true, built.text);
   return {view: built.view, stoneBefore: before.supply.stone, reedBefore: before.supply.reed};
