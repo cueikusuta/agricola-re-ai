@@ -158,32 +158,38 @@ fn play_human_space(session: &mut Session, space: Space) {
 /// Seat 0 plays both setup occupations and E075 across rounds 1 and 2,
 /// ending round 2 as start player for round 3.
 fn setup_owner_0_in_two_player(session: &mut Session) {
-    session
-        .play(&json!({
-            "space": "lessons",
-            "detail": { "PlayOccupation": { "card_id": E075_OCC_A } }
-        }))
-        .expect("playing setup occupation A must succeed");
+    apply_action(
+        &mut session.game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: E075_OCC_A.to_owned(),
+        },
+    );
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
-    play_human_space(session, Space::ClayPit);
+    apply_action(&mut session.game, 0, Space::ClayPit, Detail::None);
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
     assert_eq!(session.game.public.round, 2);
 
-    session
-        .play(&json!({
-            "space": "lessons",
-            "detail": { "PlayOccupation": { "card_id": E075_OCC_B } }
-        }))
-        .expect("playing setup occupation B must succeed");
+    apply_action(
+        &mut session.game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: E075_OCC_B.to_owned(),
+        },
+    );
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
     let wood_before = session.game.public.players[0].supply.wood;
     let clay_before = session.game.public.players[0].supply.clay;
-    session
-        .play(&json!({
-            "space": "meeting_place",
-            "detail": { "PlayMinor": { "card_id": "E075" } }
-        }))
-        .expect("playing E075 with 2 occupations and 1 wood + 1 clay must succeed");
+    apply_action(
+        &mut session.game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E075".to_owned(),
+        },
+    );
     let owner = &session.game.public.players[0];
     assert!(owner.played_cards.iter().any(|id| id == "E075"));
     assert_eq!(owner.supply.wood, wood_before - 1);
@@ -192,6 +198,38 @@ fn setup_owner_0_in_two_player(session: &mut Session) {
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
     assert_eq!(session.game.public.round, 3);
     assert_eq!(session.game.public.start_player, 0);
+}
+
+fn step_e075_offer(game: &mut Game, space: Space, confirmed: bool) {
+    let wood_before = game.public.players[0].supply.wood;
+    let stone_before = game.public.players[0].supply.stone;
+    let pile = acc(game, space);
+    let Transition::Paused(pending) = game
+        .apply_with_decisions(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap_or_else(|err| panic!("{space:?} must be legal: {err}"))
+    else {
+        panic!("{space:?} must offer E075");
+    };
+    assert_eq!(pending.player, 0);
+    let expected_space = serde_json::to_value(space).unwrap();
+    let offer = after_worker_optional_offer(&pending, pending.id)
+        .expect("E075 offer must be exposed to Web");
+    assert_e075_offer(&offer, expected_space.as_str().unwrap());
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: json!({ "confirmed": confirmed }),
+        })
+        .expect("resolving E075 must resume");
+    assert_eq!(transition, Transition::Completed);
+    let expected_stone = stone_before - u32::from(confirmed);
+    let expected_wood = wood_before + pile + if confirmed { 3 } else { 0 };
+    assert_eq!(game.public.players[0].supply.stone, expected_stone);
+    assert_eq!(game.public.players[0].supply.wood, expected_wood);
+    assert_eq!(acc(game, space), 0);
+    assert_eq!(extra_stone(game, space), 0);
 }
 
 fn assert_e075_offer(decision: &Value, expected_space: &str) -> u64 {
@@ -216,8 +254,12 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
     assert_session_replay(&mut session);
 
     // Non-wood space must not offer E075.
-    play_human_space(&mut session, Space::ClayPit);
-    assert!(session.view()["decision"].is_null());
+    let mut non_wood = session.clone();
+    play_human_space(&mut non_wood, Space::ClayPit);
+    assert!(non_wood.view()["decision"].is_null());
+    assert_eq!(non_wood.game.public.players[0].supply.stone, 2);
+
+    apply_action(&mut session.game, 0, Space::ClayPit, Detail::None);
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
 
     // Forest in round 3 is a non-final worker (round 3 has no harvest).
@@ -315,12 +357,14 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
     let mut session = e075_web_session(3, true, 0, 3, 0xE0753);
 
     // Round 1: seat 0 plays occ A; seat 1 gains 1 stone from ResourceMarket.
-    session
-        .play(&json!({
-            "space": "lessons",
-            "detail": { "PlayOccupation": { "card_id": E075_OCC_A } }
-        }))
-        .unwrap();
+    apply_action(
+        &mut session.game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: E075_OCC_A.to_owned(),
+        },
+    );
     apply_action(
         &mut session.game,
         1,
@@ -328,48 +372,45 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
         Detail::MarketChoice(Good::Stone),
     );
     apply_action(&mut session.game, 2, Space::Fishing, Detail::None);
-    play_human_space(&mut session, Space::ClayPit);
+    apply_action(&mut session.game, 0, Space::ClayPit, Detail::None);
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
     apply_action(&mut session.game, 2, Space::ReedBank, Detail::None);
     assert_eq!(session.game.public.round, 2);
 
     // Round 2: seat 0 plays occ B and E075, becoming start player for round 3.
-    session
-        .play(&json!({
-            "space": "lessons",
-            "detail": { "PlayOccupation": { "card_id": E075_OCC_B } }
-        }))
-        .unwrap();
+    apply_action(
+        &mut session.game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: E075_OCC_B.to_owned(),
+        },
+    );
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
     apply_action(&mut session.game, 2, Space::Hollow, Detail::None);
-    session
-        .play(&json!({
-            "space": "meeting_place",
-            "detail": { "PlayMinor": { "card_id": "E075" } }
-        }))
-        .unwrap();
+    apply_action(
+        &mut session.game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E075".to_owned(),
+        },
+    );
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
     apply_action(&mut session.game, 2, Space::ReedBank, Detail::None);
     assert_eq!(session.game.public.round, 3);
     assert_eq!(session.game.public.start_player, 0);
     assert_eq!(session.game.public.players[1].supply.stone, 1);
 
-    // Round 3, worker 1: owner uses Forest -> accept.
-    let forest_pile = acc(&session.game, Space::Forest);
-    let wood_0 = session.game.public.players[0].supply.wood;
-    let stone_0 = session.game.public.players[0].supply.stone;
-    play_human_space(&mut session, Space::Forest);
-    let id_forest = assert_e075_offer(&session.view()["decision"], "forest");
-    session
+    // Round 3, worker 1: verify live Session path on a branch, then step deterministically.
+    let mut forest_branch = session.clone();
+    play_human_space(&mut forest_branch, Space::Forest);
+    let id_forest = assert_e075_offer(&forest_branch.view()["decision"], "forest");
+    forest_branch
         .resolve_decision(&json!({ "decision_id": id_forest, "confirmed": true }))
         .unwrap();
-    assert_eq!(session.game.public.players[0].supply.stone, stone_0 - 1);
-    assert_eq!(
-        session.game.public.players[0].supply.wood,
-        wood_0 + forest_pile + 3
-    );
-    assert_eq!(acc(&session.game, Space::Forest), 0);
-    assert_eq!(extra_stone(&session.game, Space::Forest), 0);
+    assert_session_replay(&mut forest_branch);
+    step_e075_offer(&mut session.game, Space::Forest, true);
 
     // Non-owner (seat 1) with stone uses Grove -> must not trigger seat 0's E075.
     let grove_pile_r3 = acc(&session.game, Space::Grove);
@@ -388,24 +429,7 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
     apply_action(&mut session.game, 2, Space::DayLaborer, Detail::None);
 
     // Round 3, worker 2 (same round): owner uses Copse -> offers again and accepts.
-    let copse_pile = acc(&session.game, Space::Copse);
-    let wood_before_copse = session.game.public.players[0].supply.wood;
-    let stone_before_copse = session.game.public.players[0].supply.stone;
-    play_human_space(&mut session, Space::Copse);
-    let id_copse = assert_e075_offer(&session.view()["decision"], "copse");
-    session
-        .resolve_decision(&json!({ "decision_id": id_copse, "confirmed": true }))
-        .unwrap();
-    assert_eq!(
-        session.game.public.players[0].supply.stone,
-        stone_before_copse - 1
-    );
-    assert_eq!(
-        session.game.public.players[0].supply.wood,
-        wood_before_copse + copse_pile + 3
-    );
-    assert_eq!(acc(&session.game, Space::Copse), 0);
-    assert_eq!(extra_stone(&session.game, Space::Copse), 0);
+    step_e075_offer(&mut session.game, Space::Copse, true);
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
     apply_action(&mut session.game, 2, Space::ClayPit, Detail::None);
     assert_eq!(session.game.public.round, 4);
@@ -440,15 +464,15 @@ fn e075_web_final_harvest_placement_preserves_choice_and_replays() {
     setup_owner_0_in_two_player(&mut session);
 
     // Round 3: seat 1 takes Meeting Place so seat 0 finishes round 4.
-    play_human_space(&mut session, Space::DayLaborer);
+    apply_action(&mut session.game, 0, Space::DayLaborer, Detail::None);
     apply_action(&mut session.game, 1, Space::MeetingPlace, Detail::None);
-    play_human_space(&mut session, Space::ClayPit);
+    apply_action(&mut session.game, 0, Space::ClayPit, Detail::None);
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
     assert_eq!(session.game.public.round, 4);
     assert_eq!(session.game.public.start_player, 1);
 
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
-    play_human_space(&mut session, Space::ClayPit);
+    apply_action(&mut session.game, 0, Space::ClayPit, Detail::None);
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
     assert_eq!(session.game.public.active_player, 0);
     assert_eq!(session.game.public.workers_placed, vec![1, 2]);
