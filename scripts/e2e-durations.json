@@ -1,6 +1,6 @@
 {
   "source_runs": [
-    "53294632010"
+    "53300477729"
   ],
   "files": {
     "tests/e2e/a002-shifting-cultivation.test.cjs": 1752,
@@ -570,7 +570,7 @@
     "tests/e2e/d086-sheep-agent.test.cjs": 491,
     "tests/e2e/d087-master-builder.test.cjs": 604,
     "tests/e2e/d088-millwright-fence.test.cjs": 2238,
-    "tests/e2e/d089-stablehand-web.test.cjs": 7363,
+    "tests/e2e/d089-stablehand-web.test.cjs": 5965,
     "tests/e2e/d090-plow-maker.test.cjs": 633,
     "tests/e2e/d091-reserved-plow.test.cjs": 5821,
     "tests/e2e/d094-henpecked-husband.test.cjs": 5357,
