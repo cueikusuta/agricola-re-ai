@@ -520,17 +520,19 @@ mod tests {
         p.played_cards.push("D130".into());
         p.house = House::Stone;
         p.supply.wood = 0;
+        p.supply.stone = 0;
         let saved_id = none_game.next_decision_id;
         assert!(none_game.pause_at_night_school().unwrap().is_none());
         assert_eq!(none_game.next_decision_id, saved_id);
 
-        // Only D130 payable: offers D130 directly while keeping E087 queued.
+        // Only D130 payable: stone room costs 5 stone + 2 reed; keeps E087 queued.
         let mut d130_only = scenario();
         d130_only.public.round = 7;
         let p = &mut d130_only.public.players[1];
         p.played_cards.push("D130".into());
         p.house = House::Stone;
-        p.supply.wood = 5;
+        p.supply.wood = 0;
+        p.supply.stone = 5;
         p.supply.reed = 2;
         let pending = take_offer(&mut d130_only);
         assert!(matches!(
