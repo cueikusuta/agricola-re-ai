@@ -1,4 +1,3 @@
-// batch23 before measurement
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -19,8 +18,6 @@ const quiet = v => {
 const ready = (v, space) => v.legal.includes(space) && v.public.workers_placed[0] === 0 &&
   v.public.active_player === 0 && !v.harvest && !v.decision;
 const sheep = v => animalCount(owner(v), "sheep");
-let uiMs = 0;
-const timed = async fn => { const t0 = Date.now(); try { return await fn(); } finally { uiMs += Date.now() - t0; } };
 
 function markers(v, card, rounds) {
   const records = Object.entries(owner(v).round_space_deliveries ?? {})
@@ -36,10 +33,10 @@ async function replay(ctx, view, card, expected) {
   const raw = (await ctx.api("/api/save", {})).save_text;
   const before = JSON.parse(raw);
   assert.ok(before.game.log.integrity_hash);
-  const restored = await timed(() => saveReload(ctx, loaded => {
+  const restored = await saveReload(ctx, loaded => {
     assert.deepEqual(loaded.public, view.public);
     markers(loaded, card, expected);
-  }));
+  });
   const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
   assert.equal(after.game.log.integrity_hash, before.game.log.integrity_hash);
   return restored;
@@ -81,7 +78,7 @@ async function prepare(t, card, late) {
   }
   const ctx = await start(t, {players: 2, cardIds, definitions});
   let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
-  view = await timed(() => playOccupation(ctx, setup));
+  view = await playOccupation(ctx, setup);
   if (card === "D044") {
     view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place"), quiet);
     const snapshot = view.public;
@@ -93,15 +90,13 @@ async function prepare(t, card, late) {
     view = await ctx.page.evaluate(() => state);
     assert.deepEqual(view.public, snapshot, "rejection is atomic");
     view = await driveUntil(ctx.api, view, v => ready(v, "lessons"), quiet);
-    view = await timed(() => playOccupation(ctx, second));
+    view = await playOccupation(ctx, second);
   } else {
     view = await driveUntil(ctx.api, view, v => ready(v, "fencing"), quiet);
-    const fenced = await timed(async () => {
     await ctx.reload();
     await ctx.openSpace("fencing");
     await ctx.page.locator("#pastures").fill("1,2,6,7");
-    return ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
-    });
+    const fenced = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
     assert.equal(fenced.ok, true, fenced.text);
     view = fenced.view;
     assert.equal(owner(view).pastures[0].cells.length, 4);
@@ -109,13 +104,11 @@ async function prepare(t, card, late) {
       v.public.animal_accumulations.sheep_market >= 2, quiet);
     const pile = view.public.animal_accumulations.sheep_market;
     const kept = Math.min(3, pile);
-    const taken = await timed(async () => {
     await ctx.reload();
     await ctx.openSpace("sheep_market");
     await ctx.page.locator("#animalPastures").fill(owner(view).pastures[0].id + ":" + kept);
     await ctx.page.locator("#discard").fill(String(pile - kept));
-    return ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
-    });
+    const taken = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
     assert.equal(taken.ok, true, taken.text);
     view = taken.view;
     assert.equal(sheep(view), kept, "real market sheep placed in legal pasture");
@@ -134,7 +127,7 @@ async function prepare(t, card, late) {
   const animals = sheep(view);
   assert.ok(view.hand.includes(card));
   const meetingFood = view.public.accumulations.meeting_place ?? 0;
-  view = await timed(() => playMinor(ctx, card));
+  view = await playMinor(ctx, card);
   assert.equal(view.public.round, round);
   assert.ok(owner(view).played_cards.includes(card));
   assert.equal(view.hand.includes(card), false);
@@ -156,7 +149,6 @@ async function prepare(t, card, late) {
     markers(view, card, []);
   }
   await replay(ctx, view, card, []);
-  console.log("BATCH23_UI_MS_BEFORE d044 " + uiMs);
   assert.deepEqual(ctx.errors, []);
 }
 
@@ -166,4 +158,3 @@ for (const card of ["D044", "D045"]) {
       {timeout: 300000}, t => prepare(t, card, late));
   }
 }
-// batch23 before remeasure
