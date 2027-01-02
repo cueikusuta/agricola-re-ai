@@ -19004,17 +19004,13 @@ fn b087_real_web_final_worker_nested_renovation_precedes_manual_harvest() {
     assert_eq!(committed.bonus_points, expected.bonus_points);
     assert_eq!(committed.farm, expected.farm);
     // The last placement triggers a harvest; completing breeding starts the
-    // next round (or ends the game in round 14) and clears all placements.
+    // next round (or ends the game in round 14). CPU seats may already have
+    // new-round placements, but seat 0's consumed placement is cleared.
     assert_eq!(
         session.game.public.round,
         if round == 14 { round } else { round + 1 }
     );
-    assert!(session
-        .game
-        .public
-        .workers_placed
-        .iter()
-        .all(|&count| count == 0));
+    assert_eq!(session.game.public.workers_placed[0], 0);
 
     let replay = Game::replay_with_setup_and_start_player(
         config,
