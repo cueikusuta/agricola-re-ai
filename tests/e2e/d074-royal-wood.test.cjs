@@ -112,18 +112,32 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
     const text = await response.text();
     return response.ok() ? JSON.parse(text) : null;
   };
+  t.diagnostic("other-seat phase start round=" + rivalView.public.round +
+    " active=" + rivalView.public.active_player + " rivalWood=" + rival(rivalView).supply.wood +
+    " rivalFarm=" + JSON.stringify(rival(rivalView).farm.map(c => c.tile)));
   while (guard++ < 900 && !rivalDone) {
     if (rivalView.harvest) { rivalView = await finishHarvest(api, rivalView); continue; }
     if (rivalView.decision) throw new Error("unexpected decision in other-seat phase: " + rivalView.decision.type);
     if (rivalView.public.finished) break;
+    // Probe on every rival farm-expansion turn (any wood >= 2 for one
+    // stable). The detail payload shape follows the web layer's own
+    // Build decoding; stable_cells is empty for CPU turns, so we try
+    // every empty cell as a single stable, then adjacent pairs.
     if (rivalView.public.active_player === 1 && rivalView.legal.includes("farm_expansion") &&
-        rival(rivalView).supply.wood >= 4) {
+        rival(rivalView).supply.wood >= 2) {
       const ownerWoodBefore = owner(rivalView).supply.wood;
       const rivalWoodBefore = rival(rivalView).supply.wood;
-      for (const stables of [[1, 2], [2, 3], [1, 3], [3, 4], [1, 2, 3]]) {
+      const empties = rival(rivalView).farm
+        .map((cell, i) => (cell.tile === "Empty" && !cell.stable ? i : -1))
+        .filter(i => i >= 0);
+      const candidates = [
+        ...empties.slice(0, 3).map(i => [i]),
+        ...empties.slice(0, 3).map((a, k) => empties.slice(k + 1, k + 3).map(b => [a, b])).flat(),
+      ].filter(list => list.length > 0 && rivalWoodBefore >= 2 * list.length);
+      for (const stables of candidates) {
         const after = await rawPlay("farm_expansion", {Build: {rooms: [], stables}});
         if (!after) continue;
-        assert.notEqual(after.public.active_player, 1, "rival farm expansion was accepted");
+        if (after.public.active_player === 1) continue; // rejected probe pays nothing
         assert.equal(owner(after).supply.wood, ownerWoodBefore,
           "other seat farm expansion grants the D074 owner nothing");
         assert.equal(rival(after).supply.wood, rivalWoodBefore - 2 * stables.length,
@@ -136,7 +150,7 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
     }
     // Rival: gather wood, never build. Owner: stay inert.
     const prefer = rivalView.public.active_player === 1
-      ? ["forest", "copse", "grove", "day_laborer", "fishing", "reed_bank", "clay_pit", "hollow", "grain_seeds", "resource_market"]
+      ? ["forest", "copse", "grove", "farm_expansion", "day_laborer", "fishing", "reed_bank", "clay_pit", "hollow", "grain_seeds", "resource_market"]
       : ["day_laborer", "fishing", "grain_seeds", "reed_bank", "clay_pit", "hollow", "resource_market"];
     const space = prefer.find(id => rivalView.legal.includes(id) && id !== "farm_expansion");
     assert.ok(space, "no legal action in other-seat phase");

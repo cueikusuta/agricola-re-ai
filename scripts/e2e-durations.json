@@ -556,6 +556,7 @@
     "tests/e2e/d071-changeover.test.cjs": 658,
     "tests/e2e/d072-stable-manure.test.cjs": 553,
     "tests/e2e/d073-supply-boat.test.cjs": 311,
+    "tests/e2e/d074-royal-wood.test.cjs": 1230,
     "tests/e2e/d075-wood-field.test.cjs": 1224,
     "tests/e2e/d076-social-benefits.test.cjs": 553,
     "tests/e2e/d077-recycled-brick.test.cjs": 1011,
