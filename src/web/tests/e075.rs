@@ -315,7 +315,8 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
         restored.game.public.players[0].supply.wood,
         wood_before + forest_pile + 3
     );
-    assert_eq!(acc(&restored.game, Space::Forest), 0);
+    assert_eq!(restored.game.public.round, 4);
+    assert_eq!(acc(&restored.game, Space::Forest), 3);
     assert_eq!(extra_stone(&restored.game, Space::Forest), 0);
     assert_session_replay(&mut restored);
 
@@ -332,7 +333,8 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
         declined.game.public.players[0].supply.wood,
         wood_before + forest_pile
     );
-    assert_eq!(acc(&declined.game, Space::Forest), 0);
+    assert_eq!(declined.game.public.round, 4);
+    assert_eq!(acc(&declined.game, Space::Forest), 3);
     assert_eq!(extra_stone(&declined.game, Space::Forest), 0);
     assert_session_replay(&mut declined);
 
@@ -354,7 +356,8 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
 
 #[test]
 fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
-    let mut session = e075_web_session(3, true, 0, 3, 0xE0753);
+    // 4-player regular board includes Forest, Copse, Grove, and ResourceMarket.
+    let mut session = e075_web_session(4, false, 0, 3, 0xE0753);
 
     // Round 1: seat 0 plays occ A; seat 1 gains 1 stone from ResourceMarket.
     apply_action(
@@ -365,16 +368,13 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
             card_id: E075_OCC_A.to_owned(),
         },
     );
-    apply_action(
-        &mut session.game,
-        1,
-        Space::ResourceMarket,
-        Detail::MarketChoice(Good::Stone),
-    );
+    apply_action(&mut session.game, 1, Space::ResourceMarket, Detail::None);
     apply_action(&mut session.game, 2, Space::Fishing, Detail::None);
+    apply_action(&mut session.game, 3, Space::TravelingPlayers, Detail::None);
     apply_action(&mut session.game, 0, Space::ClayPit, Detail::None);
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
     apply_action(&mut session.game, 2, Space::ReedBank, Detail::None);
+    apply_action(&mut session.game, 3, Space::Hollow, Detail::None);
     assert_eq!(session.game.public.round, 2);
 
     // Round 2: seat 0 plays occ B and E075, becoming start player for round 3.
@@ -387,7 +387,8 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
         },
     );
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
-    apply_action(&mut session.game, 2, Space::Hollow, Detail::None);
+    apply_action(&mut session.game, 2, Space::TravelingPlayers, Detail::None);
+    apply_action(&mut session.game, 3, Space::Hollow, Detail::None);
     apply_action(
         &mut session.game,
         0,
@@ -398,6 +399,7 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
     );
     apply_action(&mut session.game, 1, Space::DayLaborer, Detail::None);
     apply_action(&mut session.game, 2, Space::ReedBank, Detail::None);
+    apply_action(&mut session.game, 3, Space::ClayPit, Detail::None);
     assert_eq!(session.game.public.round, 3);
     assert_eq!(session.game.public.start_player, 0);
     assert_eq!(session.game.public.players[1].supply.stone, 1);
@@ -427,11 +429,13 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
         other_wood_before + grove_pile_r3
     );
     apply_action(&mut session.game, 2, Space::DayLaborer, Detail::None);
+    apply_action(&mut session.game, 3, Space::TravelingPlayers, Detail::None);
 
     // Round 3, worker 2 (same round): owner uses Copse -> offers again and accepts.
     step_e075_offer(&mut session.game, Space::Copse, true);
     apply_action(&mut session.game, 1, Space::Fishing, Detail::None);
     apply_action(&mut session.game, 2, Space::ClayPit, Detail::None);
+    apply_action(&mut session.game, 3, Space::ReedBank, Detail::None);
     assert_eq!(session.game.public.round, 4);
     assert_session_replay(&mut session);
 
