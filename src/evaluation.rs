@@ -634,7 +634,11 @@ fn project_action_with_card_set(
             let normal = p.room_material_cost.unwrap_or(5);
             let room_cost = match p.house {
                 House::Wood => normal.min(p.wooden_room_cost.unwrap_or(5)),
-                House::Stone => normal.saturating_sub(p.stone_cost_discount),
+                // E150 石打ち: the owner's per-stone-room discount must price
+                // the projection exactly like the engine settlement.
+                House::Stone => normal
+                    .saturating_sub(p.stone_cost_discount)
+                    .saturating_sub(p.stone_room_cost_discount),
                 House::Clay => normal,
             };
             for &cell in rooms {
@@ -1968,5 +1972,65 @@ mod minor_oven_projection_tests {
         game.apply(action).unwrap();
         assert_eq!(game.public.players[0].supply.food, food);
         assert_eq!(game.public.players[0].supply.grain, grain);
+    }
+}
+
+#[cfg(test)]
+mod e150_stone_room_projection_tests {
+    use super::*;
+
+    /// E150 石打ち (Rock Beater): the AI projection must price a stone room
+    /// with the owner's `stone_room_cost_discount`, so the projected supply
+    /// after one stone-room build matches the engine settlement exactly
+    /// (5 stone + 2 reed -> 3 stone + 0 reed, reed per room unchanged).
+    #[test]
+    fn e150_stone_room_projection_matches_engine_settlement() {
+        let mut game = Game::new(Config::default());
+        let mut obs = game.observation(0).unwrap();
+        {
+            let owner = &mut obs.public.players[0];
+            owner.house = House::Stone;
+            owner.stone_room_cost_discount = 2;
+            owner.supply.stone = 5;
+            owner.supply.reed = 2;
+        }
+        let site = (0..15)
+            .find(|&i| {
+                let cell = &obs.public.players[0].farm[i];
+                if !matches!(cell.tile, Tile::Empty) || cell.stable {
+                    return false;
+                }
+                let (row, col) = (i / 5, i % 5);
+                [
+                    (row < 2).then_some(i + 5),
+                    (row > 0).then_some(i - 5),
+                    (col < 4).then_some(i + 1),
+                    (col > 0).then_some(i - 1),
+                ]
+                .into_iter()
+                .flatten()
+                .any(|j| matches!(obs.public.players[0].farm[j].tile, Tile::Room))
+            })
+            .expect("the starting house always has an adjacent empty build site");
+        let action = Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![site],
+                stables: vec![],
+            },
+        };
+        let projected = project_action(&obs, &action).unwrap();
+        assert_eq!(
+            projected.player.supply.stone, 3,
+            "the projection must charge the E150-discounted 3 stone"
+        );
+        assert_eq!(projected.player.supply.reed, 0, "reed stays at 2 per room");
+
+        game.apply(action).unwrap();
+        assert_eq!(
+            game.public.players[0].supply.stone, 3,
+            "the engine settles the same discounted stone cost"
+        );
+        assert_eq!(game.public.players[0].supply.reed, 0);
     }
 }

@@ -3738,7 +3738,7 @@ function openBuildRooms(){
   if(q)return q;
   const house=player.house,material=house==="wood"?"wood":house==="clay"?"clay":"stone";
   const normal=player.room_material_cost??5;
-  const amount=house==="wood"?Math.min(normal,player.wooden_room_cost??5):house==="stone"?Math.max(0,normal-(player.stone_cost_discount??0)):normal;
+  const amount=house==="wood"?Math.min(normal,player.wooden_room_cost??5):house==="stone"?Math.max(0,normal-(player.stone_cost_discount??0)-(player.stone_room_cost_discount??0)):normal;
   return {material,amount,reed:Math.max(0,2-(decision.reed_discount_per_room??0))};
  };
  const draw=()=>{
