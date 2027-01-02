@@ -1595,7 +1595,12 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn apply_night_loot_effects(&mut self, player: usize, card_id: &str) -> Result<()> {
+    pub(crate) fn apply_night_loot_effects(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        play_space: Option<Space>,
+    ) -> Result<()> {
         use crate::cards::CardEffect;
         let counts: Vec<u8> = self
             .card_set
@@ -1613,6 +1618,18 @@ impl Game {
             })
             .unwrap_or_default();
         for count in counts {
+            if self.card_set.definition(card_id).is_some_and(|card| {
+                crate::on_play_real_actions::can_defer_e005(
+                    card,
+                    &self.public.accumulations,
+                    self.public.players.len(),
+                    play_space,
+                )
+            }) {
+                // Ordinary worker play pauses in the post-work scan so the
+                // owner chooses the two resource types.
+                continue;
+            }
             // E005 夜の戦利品: `dispatch_play_with_accumulations_and_space`
             // receives board accumulations read-only
             // (`DispatchContext.accumulations == None`), so execute it
@@ -1669,7 +1686,7 @@ impl Game {
                 )?;
             }
         }
-        self.apply_night_loot_effects(player, card_id)?;
+        self.apply_night_loot_effects(player, card_id, play_space)?;
 
         if card_id == "B022" {
             self.grant_b022_extra_person(player);

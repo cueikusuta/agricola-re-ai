@@ -62,7 +62,7 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -79,8 +79,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "passed",
+    "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. Web test status passed (2027-01-02, PR #4887): distinct-resource taking, rejection of same-type/invalid/insufficient types or food, pass-left, save/reload and replay are covered by tests/e005_night_loot.rs and tests/e2e/e005-night-loot.test.cjs."
+    "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. Web verification pending on the owner-choice implementation (PR #4887)."
   }
 }

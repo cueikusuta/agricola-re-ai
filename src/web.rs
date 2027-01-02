@@ -1121,6 +1121,7 @@ impl HarvestWork {
                                 PendingKind::PlowFields { source_card, .. }
                                     if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004")
                             )
+                            || matches!(&p.kind, PendingKind::NightLoot { source_card, .. } if source_card == "E005")
                             || a137_take_other_accumulation_offer(p, p.id).is_some()
                             || a147_animal_purchase_offer(&projected, p.id).is_some()
                             || a027_oven_offer(p, p.id).is_some()
@@ -2217,6 +2218,45 @@ fn farmland_plow_resolution(input: &Value, offer: &Value) -> Result<PendingResol
     Ok(PendingResolution::PlowFields { site_indices })
 }
 
+fn e005_night_loot_view(pending: &crate::pending::PendingDecision, id: u64) -> Option<Value> {
+    let crate::pending::PendingKind::NightLoot {
+        source_card,
+        available_goods,
+        count,
+        ..
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if pending.player != 0 || source_card != "E005" {
+        return None;
+    }
+    Some(json!({
+        "type": "e005_night_loot",
+        "player": 0,
+        "decision_id": id,
+        "source_card": source_card,
+        "available_goods": available_goods,
+        "count": count,
+    }))
+}
+
+fn e005_night_loot_resolution(input: &Value, offer: &Value) -> Result<PendingResolution, String> {
+    let goods: Vec<Good> = serde_json::from_value(
+        input
+            .get("goods")
+            .cloned()
+            .ok_or("取る建築資材を選んでください。")?,
+    )
+    .map_err(|_| "建築資材の選択が正しくありません。")?;
+    let offered: Vec<Good> = serde_json::from_value(offer["available_goods"].clone())
+        .map_err(|_| "提示された建築資材がありません。")?;
+    if goods.iter().any(|good| !offered.contains(good)) {
+        return Err("提示された建築資材を選んでください。".into());
+    }
+    Ok(PendingResolution::NightLoot { goods })
+}
+
 fn preview_resume_post_work_sequence(
     game: &mut Game,
     space: Space,
@@ -2299,6 +2339,7 @@ fn preview_resume_post_work_sequence(
         a096_entry(p).is_some()
             || p.is_a092_adopt_newborn_offer()
             || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004"))
+            || matches!(&p.kind, PendingKind::NightLoot { source_card, .. } if source_card == "E005")
             || matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if matches!(source_card.as_str(), "A086" | "E022"))
             || matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108")
     }) {
@@ -6465,6 +6506,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = b085_center_stable_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e005_night_loot_view(decision, id) {
+        return Some(offer);
+    }
     match &decision.kind {
         PendingKind::SowOneField { options, .. } => {
             return Some(json!({
@@ -7052,6 +7096,7 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("e005_night_loot") => e005_night_loot_resolution(input, &offer)?,
             Some("e138_animal_double") => livestock_double_answer(
                 input,
                 game.pending().ok_or("家畜の専門家の選択がありません。")?,
@@ -8795,6 +8840,8 @@ fn finish_web_followups_with_breeding_choice(
                     PendingKind::PlowFields { source_card, .. }
                         if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004")
                 ))
+            || (pending.player == 0
+                && matches!(&pending.kind, PendingKind::NightLoot { source_card, .. } if source_card == "E005"))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
             || (pending.player == 0
                 && (pending.a150_stagehand_offer().is_some() || pending.is_a150_stagehand_child()))
@@ -12225,6 +12272,12 @@ impl Session {
                 {
                     web_furrows_decision(pending.id, options)
                 }
+                PendingKind::NightLoot { .. }
+                    if e005_night_loot_view(pending, pending.id).is_some() =>
+                {
+                    e005_night_loot_view(pending, pending.id)
+                        .unwrap_or_else(|| json!({"type": "unsupported"}))
+                }
                 PendingKind::PlowFields {source_card,valid_sites,amount,cost,..}
                     if pending.player==0 && crate::returning_home::is_archway_b091_child(pending) =>
                 {
@@ -14591,7 +14644,8 @@ impl Session {
             p.player == 0
                 && (a096_entry(p).is_some()
                     || p.is_a092_adopt_newborn_offer()
-                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004")))
+                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004"))
+                    || matches!(&p.kind, PendingKind::NightLoot { source_card, .. } if source_card == "E005"))
         }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -18515,6 +18569,25 @@ impl Session {
         }
         if pending.player != 0 || self.game.public.active_player != 0 {
             return Err("the pending decision does not belong to the human player".into());
+        }
+        if matches!(&pending.kind, PendingKind::NightLoot { source_card, .. } if source_card == "E005") {
+            check_construction_id(input, pending.id)?;
+            if input.get("cancel").and_then(Value::as_bool) == Some(true) {
+                return Err("この手の取消はできません。".into());
+            }
+            let offer = e005_night_loot_view(pending, pending.id)
+                .ok_or("現在の夜の戦利品の選択ではありません。")?;
+            let resolution = e005_night_loot_resolution(input, &offer)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(resolution)?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            if next.game.has_pending() {
+                next.bind_stage_id();
+            } else {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
         }
         if matches!(&pending.kind, PendingKind::PlowFields { source_card, .. }
             if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019" | "E128" | "E004"))

@@ -10,9 +10,11 @@
 // Note (P0 fixed in src/engine.rs): previously `dispatch_play_with_accumulations_and_space`
 // passed `DispatchContext.accumulations = None`, making E005 a silent no-op that
 // charged 2 food and took 0 resources.
-// Note (P2): when 3+ distinct building resource types exist, `apply_e005_night_loot_auto`
-// deterministically chooses Stone > Reed > Clay > Wood (no player-choice UI;
-// `E005.json` records `decision_owner: "none"`).
+// When 3+ distinct building resource types exist, ordinary worker play pauses
+// on the owner's `e005_night_loot` pending decision: the UI shows one checkbox
+// per available type, rejects invalid answers, and submits the owner's chosen
+// pair (`E005.json` records `decision_owner: "owner"`). With exactly two types
+// the single legal pair resolves without a choice.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
@@ -21,6 +23,8 @@ const {
 } = require("./support/verify-batch7.cjs");
 
 const BUILDING_PRIORITY = ["stone", "reed", "clay", "wood"];
+const BUILDING_GOODS = ["wood", "clay", "reed", "stone"];
+const GOOD_LABELS = {wood: "木", clay: "粘土", reed: "葦", stone: "石"};
 const SPACE_GOOD = {
   forest: "wood",
   copse: "wood",
@@ -48,19 +52,14 @@ function distinctBuildingTypes(accumulations) {
   return types.size;
 }
 
-function expectedSelections(accumulations, count = 2) {
-  const picked = [];
-  for (const good of BUILDING_PRIORITY) {
+function expectedSelectionsForGoods(accumulations, goods) {
+  return goods.map(good => {
     const candidates = Object.entries(accumulations ?? {})
       .filter(([space, stock]) => stock >= 1 && SPACE_GOOD[space] === good)
       .sort((a, b) => b[1] - a[1]);
-    if (candidates.length > 0) {
-      picked.push({space: candidates[0][0], good});
-      if (picked.length === count) break;
-    }
-  }
-  assert.equal(picked.length, count, "expected at least 2 distinct building resource types");
-  return picked;
+    assert.ok(candidates.length > 0, `expected stocked space for chosen ${good}`);
+    return {space: candidates[0][0], good};
+  });
 }
 
 async function assertRejectedAtomically(ctx, view, space, reason) {
@@ -85,7 +84,7 @@ async function stepSpace(ctx, view, space) {
   return ctx.api("/api/play", {space, detail: "None"});
 }
 
-test("E005: Night Loot takes 2 distinct building resources from accumulations, pays 2 food, passes left", {
+test("E005: owner chooses 2 of 3+ building resources in the Web UI, pays 2 food, passes left", {
   timeout: 180000,
 }, async t => {
   const ctx = await start(t, {players: 2, cardIds: ["E005"]});
@@ -102,7 +101,7 @@ test("E005: Night Loot takes 2 distinct building resources from accumulations, p
       trial.public.workers_placed[0] === 0 &&
       trial.legal.includes("meeting_place") &&
       !trial.available.includes("major_improvement") &&
-      distinctBuildingTypes(trial.public.accumulations) >= 2 &&
+      distinctBuildingTypes(trial.public.accumulations) >= 3 &&
       trial.public.players[0].supply.food >= 2) {
       view = trial;
       break;
@@ -119,21 +118,87 @@ test("E005: Night Loot takes 2 distinct building resources from accumulations, p
   const beforeSupply = {...view.public.players[0].supply};
   const beforeAcc = {...view.public.accumulations};
   const prevAction = view.last_actions[0];
-  const expected = expectedSelections(beforeAcc, 2);
-  const takenSpaces = new Set(expected.map(item => item.space));
-  const takenGoods = new Set(expected.map(item => item.good));
 
   view = await playMinor(ctx, "E005", "meeting_place");
+  const decision = view.decision;
+  assert.equal(decision?.type, "e005_night_loot",
+    "E005 with 3+ types must pause on the owner's resource choice");
+  assert.equal(decision.source_card, "E005");
+  assert.equal(decision.count, 2);
+  const offered = decision.available_goods;
+  assert.equal(offered.length, distinctBuildingTypes(beforeAcc));
+  assert.ok(offered.length >= 3, "3+ building resource types must be offered");
+  const chosenGoods = offered.slice(-2);
+  const takenGoods = new Set(chosenGoods);
+  assert.notDeepEqual([...chosenGoods].sort(), offered.slice(0, 2).sort(),
+    "the owner must choose a pair different from the fixed-priority default");
+  const expected = expectedSelectionsForGoods(beforeAcc, chosenGoods);
+  const takenSpaces = new Set(expected.map(item => item.space));
+
+  // While pending, the owner has not paid or taken anything yet.
+  assert.equal(view.public.players[0].supply.food, beforeSupply.food);
+  assert.deepEqual(view.public.accumulations, beforeAcc);
+  assert.equal(await ctx.page.locator("#actions input[type=checkbox]").count(), offered.length);
+  for (const good of offered) {
+    assert.equal(await ctx.page.locator("#actions label").filter({hasText: GOOD_LABELS[good]}).count(), 1,
+      `UI lists checkbox for ${good}`);
+  }
+  const submit = ctx.page.locator("#actions").getByRole("button", {name: "選んだ資材2つを取る", exact: true});
+  assert.equal(await submit.count(), 1);
+  assert.equal(await submit.isDisabled(), true, "submit waits for exactly two choices");
+  assert.equal(await ctx.page.locator("#actions").getByRole("button", {name: "辞退する", exact: true}).count(), 0,
+    "E005 is mandatory; no decline button");
+  assert.equal(await ctx.page.locator("#actions").getByRole("button", {name: "この手を取り消す", exact: true}).count(), 0,
+    "E005 is mandatory; no cancel button");
+
+  // Invalid answers fail atomically and keep the same pending decision.
+  const invalidAnswers = [
+    {decision_id: decision.decision_id + 1, goods: chosenGoods},
+    {decision_id: decision.decision_id, goods: [chosenGoods[0], chosenGoods[0]]},
+    {decision_id: decision.decision_id, goods: [chosenGoods[0]]},
+    {decision_id: decision.decision_id, goods: [chosenGoods[0], chosenGoods[1], offered[0]]},
+    {decision_id: decision.decision_id, goods: ["food", chosenGoods[0]]},
+    {decision_id: decision.decision_id},
+  ];
+  const missing = BUILDING_GOODS.find(good => !offered.includes(good));
+  if (missing) {
+    invalidAnswers.push({decision_id: decision.decision_id, goods: [chosenGoods[0], missing]});
+  }
+  for (const bad of invalidAnswers) {
+    const response = await ctx.page.request.post(new URL("/api/decision", BASE).href, {data: bad});
+    assert.equal(response.ok(), false, `invalid E005 answer must be rejected: ${JSON.stringify(bad)}`);
+  }
+  await ctx.reload();
+  await ctx.page.waitForFunction(
+    id => typeof state !== "undefined" && state?.decision?.decision_id === id && !busy,
+    decision.decision_id,
+  );
+  assert.equal(await ctx.page.evaluate(() => state.decision.type), "e005_night_loot");
+  assert.equal(await ctx.page.evaluate(() => state.decision.available_goods.length), offered.length);
+  assert.equal(await ctx.page.evaluate(() => state.public.players[0].supply.food), beforeSupply.food);
+
+  // Select the LAST two offered types and submit through the real UI buttons.
+  for (const good of chosenGoods) {
+    await ctx.page.locator("#actions label")
+      .filter({hasText: GOOD_LABELS[good]})
+      .locator("input[type=checkbox]")
+      .check();
+  }
+  assert.equal(await submit.isDisabled(), false, "submit enables after two choices");
+  const played = await ctx.uiPost("/api/decision", () => submit.click());
+  assert.equal(played.ok, true, played.text);
+  view = played.view;
+  assert.equal(view.decision, null, "the E005 choice is resolved");
   assert.equal(view.public.round, 1, "Round 1 must stay open after P0 plays E005 on worker 1");
   const afterSupply = view.public.players[0].supply;
   const afterAcc = view.public.accumulations;
 
   assert.equal(afterSupply.food, beforeSupply.food - 2, "E005 costs 2 food");
   let totalBuildingDelta = 0;
-  for (const good of BUILDING_PRIORITY) {
+  for (const good of BUILDING_GOODS) {
     const delta = afterSupply[good] - beforeSupply[good];
     const want = takenGoods.has(good) ? 1 : 0;
-    assert.equal(delta, want, `${good} delta must be ${want}`);
+    assert.equal(delta, want, `${good} delta must follow the owner's UI choice`);
     totalBuildingDelta += delta;
   }
   assert.equal(totalBuildingDelta, 2, "E005 must grant exactly 2 distinct building resources");
@@ -173,7 +238,7 @@ test("E005: Night Loot takes 2 distinct building resources from accumulations, p
   const savedPublic = JSON.stringify(save.game.public);
 
   await saveReload(ctx, loaded => {
-    for (const good of ["food", ...BUILDING_PRIORITY]) {
+    for (const good of ["food", ...BUILDING_GOODS]) {
       assert.equal(loaded.public.players[0].supply[good], afterSupply[good]);
     }
     assert.deepEqual(loaded.public.accumulations, afterAcc);

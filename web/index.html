@@ -1231,6 +1231,18 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,pair});
    $("actions").append(b);
   }
+ }else if(decision.type==="e005_night_loot"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：累積スペースから異なる種類の建築資材を2つ取ります。取る2種類を選んでください。";
+  const picked=new Set(), submit=document.createElement("button");
+  submit.type="button";submit.textContent="選んだ資材2つを取る";submit.disabled=true;
+  for(const good of decision.available_goods){
+   const label=document.createElement("label"), box=document.createElement("input");
+   box.type="checkbox";label.append(box,document.createTextNode(goods[good]||good));
+   box.onchange=()=>{if(box.checked)picked.add(good);else picked.delete(good);submit.disabled=picked.size!==decision.count;};
+   $("actions").append(label);
+  }
+  submit.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,goods:[...picked]});
+  $("actions").append(submit);
  }else if(decision.type==="farmland_plow"||decision.type==="archway_b091_plow"){
   const isE004=decision.source_card==="E004";
   const cost=decision.cost?`（${goods[decision.cost[0]]||decision.cost[0]}${decision.cost[1]}）`:"";

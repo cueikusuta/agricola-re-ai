@@ -2788,9 +2788,10 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [special("take_from_accumulations", count=2,
-                                       distinct_types=True)]),
+                                       distinct_types=True)],
+                   decision="owner"),
         ],
-        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. Web test status passed (2027-01-02, PR #4887): distinct-resource taking, rejection of same-type/invalid/insufficient types or food, pass-left, save/reload and replay are covered by tests/e005_night_loot.rs and tests/e2e/e005-night-loot.test.cjs.",
+        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. Web verification pending on the owner-choice implementation (PR #4887).",
         "tests": [
             case("E005-normal", {"forest_wood": 2, "clay_pit_clay": 1},
                  {"play": "E005", "take": ["wood", "clay"]},

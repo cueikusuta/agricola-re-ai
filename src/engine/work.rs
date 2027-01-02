@@ -317,7 +317,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
-                        self.apply_night_loot_effects(player, card_id)?;
+                        self.apply_night_loot_effects(player, card_id, None)?;
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
