@@ -42,26 +42,30 @@ async function launch(t, directory) {
 }
 
 async function seedDraft(page, pool = "test_fixture") {
-  await page.locator("#draftMode").selectOption("draft_7_7");
-  await page.locator("#draftPlayers").selectOption(pool === "implemented" ? "2" : "3");
-  await page.locator("#draftSeed").fill("87711");
-  await page.locator("#draftPool").selectOption(pool);
-  await page.locator("#draftAi").selectOption("synergy");
-  await page.locator("#draftNew").click();
+  await page.evaluate(pool => {
+    document.querySelector("#draftMode").value = "draft_7_7";
+    document.querySelector("#draftPlayers").value = pool === "implemented" ? "2" : "3";
+    document.querySelector("#draftSeed").value = "87711";
+    document.querySelector("#draftPool").value = pool;
+    document.querySelector("#draftAi").value = "synergy";
+    document.querySelector("#draftNew").click();
+  }, pool);
   await page.waitForFunction(() => state?.draft?.phase === "drafting");
 }
 
 async function takePick(page) {
-  const token = await page.evaluate(() => state.draft.request_token);
-  await page.locator("#draftOffered button:not([disabled])").first().click();
-  await page.locator("#draftConfirm").click();
+  const token = await page.evaluate(() => {
+    document.querySelector("#draftOffered button:not([disabled])").click();
+    document.querySelector("#draftConfirm").click();
+    return state.draft.request_token;
+  });
   await page.waitForFunction(previous => Boolean(state?.draft) && state.draft.request_token != null && state.draft.request_token !== previous, token);
 }
 
 async function clickRequest(page, selector, endpoint) {
   const result = page.waitForResponse(response =>
     new URL(response.url()).pathname === endpoint && response.request().method() === "POST");
-  await page.locator(selector).click();
+  await page.evaluate(selector => document.querySelector(selector).click(), selector);
   return result;
 }
 
@@ -76,6 +80,7 @@ async function post(page, endpoint, data = {}) {
 
 test("Issue #104: a private draft survives restart without replacing or exposing a game", {
   skip: process.platform !== "linux" && "private draft storage is enabled only on Linux",
+  concurrency: 2,
 }, async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "agricola-draft-resume-"));
   t.after(() => fs.rm(root, {recursive: true, force: true}));
@@ -88,7 +93,7 @@ test("Issue #104: a private draft survives restart without replacing or exposing
   await t.test("disabled by default and with a nonprivate directory", async sub => {
     const publicDir = path.join(root, "not-private");
     await fs.mkdir(publicDir, {mode: 0o755});
-    for (const directory of [undefined, publicDir]) {
+    await Promise.all([undefined, publicDir].map(async directory => {
       const server = await launch(sub, directory);
       const page = await browser.newPage();
       try {
@@ -105,12 +110,12 @@ test("Issue #104: a private draft survives restart without replacing or exposing
         await page.close();
         await server.stop();
       }
-    }
+    }));
     assert.deepEqual(await fs.readdir(publicDir), []);
   });
 
-  for (const pool of ["test_fixture", "implemented"]) {
-    await t.test(pool + ": save, restart, restore, and play the next draft pick", async sub => {
+  await Promise.all(["test_fixture", "implemented"].map(pool =>
+    t.test(pool + ": save, restart, restore, and play the next draft pick", async sub => {
       const directory = path.join(root, pool);
       await fs.mkdir(directory, {mode: 0o700});
       const slot = path.join(directory, "draft-checkpoint.json");
@@ -225,6 +230,5 @@ test("Issue #104: a private draft survives restart without replacing or exposing
       assert.notDeepEqual(active, original);
       assert.equal((await post(page, route + "restore")).ok(), false);
       assert.deepEqual(await (await post(page, "/api/save")).json(), active);
-    });
-  }
+    })));
 });

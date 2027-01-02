@@ -119,7 +119,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. 4+ player occupation, no cost, 0 VP. On play, place up to 1 unbuilt stable on each of Grain Seeds, Farmland, Day Laborer, and Farm Expansion; reserved stables are isolated from the owner's unbuilt supply. When another player uses a reserved space, consume that reservation and build the stable for free on a legal farm site, or return it to the unbuilt supply if no legal site exists (BGA ruling #136140). Stays in played area. Implemented via CardEffect::LazybonesReserveStables with PendingKind::ReserveStablesOnActionSpaces / PlaceTriggeredReservedStable (tests/e148_lazybones.rs)."
   }

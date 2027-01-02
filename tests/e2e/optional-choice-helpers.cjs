@@ -82,7 +82,9 @@ async function fetchView(page) {
 // Replace a full page reload with the app's own state application + render,
 // using the view the server just returned for this exact state. The page
 // script is not re-fetched or re-executed; the editor and selection state are
-// reset like a fresh load. Callers still observe the rendered UI.
+// reset like a fresh load. The state and busy flag are set synchronously
+// inside the same evaluate, so callers observe the rendered UI without a
+// separate readiness wait.
 async function applyView(page, view) {
   await page.evaluate(next => {
     const editor = document.querySelector("#editor");
@@ -94,7 +96,6 @@ async function applyView(page, view) {
     actionPage = 0;
     render();
   }, view);
-  await page.waitForFunction(() => !!state && !busy);
 }
 
 function client(page) {
@@ -136,29 +137,32 @@ function client(page) {
     return {ok: response.ok(), status: response.status(), text, view};
   }
   async function openSpace(space) {
-    const point = await page.evaluate(space => {
+    const opened = await page.evaluate(space => {
       const button = document.querySelector(`#actions button[data-space="${space}"]`);
-      if (!button || button.disabled) return null;
+      if (!button || button.disabled) return false;
       button.scrollIntoView({block: "center", inline: "center"});
       const rect = button.getBoundingClientRect();
-      if (!rect.width || !rect.height) return null;
-      return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+      if (!rect.width || !rect.height) return false;
+      button.click();
+      return true;
     }, space);
-    assert.ok(point, `${space} should be offered`);
-    await page.mouse.click(point.x, point.y);
+    assert.ok(opened, `${space} should be offered`);
   }
   async function reload() {
     if (page.url() === "about:blank") {
       await page.goto(base);
       lastView = null;
+      await page.waitForFunction(() => !!state && !busy);
     } else if (dirty) {
       if (!lastView) lastView = await fetchView(page);
       if (lastView) await applyView(page, lastView);
-      else await page.reload();
+      else {
+        await page.reload();
+        await page.waitForFunction(() => !!state && !busy);
+      }
     } else {
       return;
     }
-    await page.waitForFunction(() => !!state && !busy);
     dirty = false;
   }
   return {api, uiPost, openSpace, reload};

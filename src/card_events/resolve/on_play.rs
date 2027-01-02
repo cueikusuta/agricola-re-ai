@@ -533,7 +533,19 @@ pub(super) fn resolve_on_play(
             EffectResult::Resolved
         }
         CardEffect::OnPlayPlowZigzagField => {
-            crate::pass_left_special_ops::apply_d001_zigzag_plow(ctx.player);
+            // Ordinary worker plays pause in the post-work AfterCardPlay scan
+            // so the owner can choose a zigzag completion or decline; every
+            // other route keeps the deterministic first-candidate plow.
+            let defer_to_owner_choice = match ctx.card_set.definition(card_id) {
+                Some(card) => {
+                    crate::on_play_real_actions::can_defer_d001(card, &*ctx.player)
+                        && crate::on_play_real_actions::d001_work_space(trigger_data.space)
+                }
+                None => false,
+            };
+            if !defer_to_owner_choice {
+                crate::pass_left_special_ops::apply_d001_zigzag_plow(ctx.player);
+            }
             EffectResult::Resolved
         }
         CardEffect::OnPlayReturnWorkerFromSpace { .. } => {

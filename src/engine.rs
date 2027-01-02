@@ -810,6 +810,7 @@ pub(super) enum WorkResolution {
     LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
     ReplayWebWaresSalesman,
+    ReplayWebC167,
     ReplayComplete,
 }
 
@@ -819,6 +820,7 @@ pub(super) enum PostWorkStamp {
     B060,
     Default,
     WebWaresSalesman,
+    WebC167,
 }
 
 impl PostWorkStamp {
@@ -844,6 +846,7 @@ impl PostWorkStamp {
             Self::B060 => Some("headless_b060_fishing"),
             Self::Default => Some("headless_post_work"),
             Self::WebWaresSalesman => Some("web_wares_salesman"),
+            Self::WebC167 => Some("web_c167"),
         }
     }
 }
@@ -1634,6 +1637,7 @@ impl Game {
         &mut self,
         player: usize,
         card_id: &str,
+        play_space: Option<Space>,
     ) -> Result<()> {
         let Some(card) = self.card_set.definition(card_id).cloned() else {
             return Ok(());
@@ -1709,6 +1713,7 @@ impl Game {
                         .map(Some)
                 }
                 Some(_) => None,
+                None if play_space == Some(Space::MeetingPlace) => None,
                 None => Some(None),
             };
             if let Some(from_space) = offer_from_space {
@@ -2237,6 +2242,16 @@ impl Game {
             | Detail::WithConstructionPayment { detail, .. } => detail.as_ref(),
             detail => detail,
         };
+        // Typed baking on 「穀物活用」 is the same bake-only decline of the
+        // printed Sow as `Sow`/`SowDetailed` with empty plantings: the Web
+        // editor offers this route whenever a registered oven is owned, and
+        // the engine accepts it as a standalone bake without any sowing.
+        if action.space == Space::GrainUtilization
+            && matches!(detail, Detail::BakeWithSources { baking } if !baking.is_empty())
+        {
+            self.note_a094_declined_sow(player);
+            return;
+        }
         let plantings = match (action.space, detail) {
             (Space::GrainUtilization, Detail::Sow { plantings, .. })
             | (Space::GrainUtilization, Detail::SowDetailed { plantings, .. })
@@ -4071,6 +4086,29 @@ impl Game {
                 .chain(wood_sow_cells(me))
                 .collect();
             hints.sow_stone_fields = stone_sow_cells(me).collect();
+            // D025's existing standard field role can take grain or vegetables.
+            // Expose only that field here; the other virtual-field contracts
+            // and the wood/stone hint channels remain unchanged.
+            hints.sow_d025_fields = me
+                .card_fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| {
+                    field.spec.card_id == "D025"
+                        && (me.supply.grain > 0
+                            && field.allows_crop(crate::card_field::CardFieldCrop::Grain)
+                            || me.supply.vegetable > 0
+                                && field.allows_crop(crate::card_field::CardFieldCrop::Vegetable))
+                })
+                .flat_map(|(index, field)| {
+                    field
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, slot)| slot.is_none())
+                        .map(move |(slot, _)| card_field_sow_cell(index, slot))
+                })
+                .collect();
         }
         let occupations = me
             .played_cards
@@ -4409,7 +4447,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
-            WorkResolution::ReplayWebWaresSalesman => (true, false),
+            WorkResolution::ReplayWebWaresSalesman | WorkResolution::ReplayWebC167 => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
@@ -4941,7 +4979,17 @@ impl Game {
                 // precise Err below: `next` is NOT committed, so the game is
                 // byte-for-byte unchanged.
                 let original = self.clone();
-                let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
+                let post_work_stamp = if pending.c167_cattle_buyer_offer().is_some() {
+                    if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                        && pending.player == 0
+                    {
+                        PostWorkStamp::WebC167
+                    } else {
+                        PostWorkStamp::Default
+                    }
+                } else {
+                    PostWorkStamp::from_headless(action.space, &pending)
+                };
                 crate::a144_milestone::settle(&mut next, &a144_before);
                 let result = self
                     .commit_pause_decision(
@@ -4964,7 +5012,16 @@ impl Game {
             }
             Transition::Paused(pending) => {
                 // Preserve the original headless post-work entry in replayed saves.
-                let post_work_stamp = if matches!(
+                let post_work_stamp = if pending.c167_cattle_buyer_offer().is_some() {
+                    match resolution {
+                        WorkResolution::ReplayWebC167 => PostWorkStamp::WebC167,
+                        WorkResolution::ReplayPaused {
+                            offer_trigger_order: false,
+                        } => PostWorkStamp::Default,
+                        _ if offer_trigger_order => PostWorkStamp::None,
+                        _ => PostWorkStamp::from_headless(action.space, &pending),
+                    }
+                } else if matches!(
                     resolution,
                     WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayWebWaresSalesman
                 ) && pending.player == 0
@@ -5144,6 +5201,7 @@ impl Game {
                 };
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
+                        || pending.is_human_renovation_owner_choice()
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || crate::returning_home::is_d102_return_stable_offer(pending)
                         || crate::returning_home::is_d102_minor_child(pending)
@@ -5154,6 +5212,7 @@ impl Game {
                                 pending,
                             ))
                         || pending.asset_value_options().is_some()
+                        || (pending.player == 0 && pending.is_optional_tail_offer())
                         || pending.is_d132_exemption_offer()
                         || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
@@ -5270,9 +5329,15 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
+                    || pending.is_human_renovation_owner_choice()
                     || (pending.player == 0
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
+                    // Human-owned optional-tail offers stay live at the
+                    // Web round boundary instead of being defaulted away
+                    // after a CPU prefix offer (e.g. CPU A159 declined,
+                    // then the human's A154 opens).
+                    || (pending.player == 0 && pending.is_optional_tail_offer())
                     || pending.is_d132_exemption_offer()
                     || pending.is_e027_after_harvest_deposit()
                     || pending.c071_sow_options().is_some()
@@ -5283,6 +5348,11 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::Custom { payload, .. }
                                 if payload["type"] == "before_worker_gain_or_exchange"
+                        ))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
                         ))
                     // E148 怠け者: the human's on-play reservation is an
                     // optional choice Web renders, so keep it live instead of
@@ -5335,13 +5405,13 @@ impl Game {
                                     )
                                 )
                         ))
-                    // A091 焼畑農家: the optional paid plow after a wood
-                    // accumulation space is the human's choice.
+                    // A091 焼畑農家 / B091 助手の耕作者 / D001 ジグザグ鍬:
+                    // the optional plow is the human owner's choice.
                     || (pending.player == 0
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::PlowFields { source_card, .. }
-                                if matches!(source_card.as_str(), "A091" | "B091")
+                                if matches!(source_card.as_str(), "A091" | "B091" | "D001")
                         ))
                     // A092 養父母: the optional 1-food same-round adoption is
                     // presented to the human owner.
@@ -5362,6 +5432,18 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::RoundSpace { entries, .. }
                                 if entries.iter().any(|entry| entry.card_id == "A096")
+                        ))
+                    // A158 台所の芸術家: the printed 〜できる exchange stays
+                    // open for the human owner instead of being auto-declined
+                    // when a CPU's Traveling Players use is staged before a
+                    // harvest.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if source_card == "A158"
+                                    && payload.get("type").and_then(serde_json::Value::as_str)
+                                        == Some("a158_culinary_artist")
                         ))
                     // A115 森林官: the granted single-field sow is an explicit
                     // human choice in the Web UI.
@@ -5659,7 +5741,8 @@ impl Game {
         let decision_id = self.next_decision_id;
         self.next_decision_id += 1;
         pending.id = decision_id;
-        pending.state_hash_before = self.state_hash();
+        let paused_hash = self.state_hash();
+        pending.state_hash_before = paused_hash.clone();
         // Build continuation from the pause context (card index, effect index)
         // and the work completion data needed to finish the action.
         let after = pending
@@ -5704,6 +5787,14 @@ impl Game {
             // bookkeeping has NOT been applied yet (it happens at
             // completion in `resume_post_work`).
             space_applied: false,
+            optional_tail_next: pending
+                .context
+                .get("optional_tail_next")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u8,
+            optional_tail_eligible: crate::pending::optional_tail_eligibility_from_context(
+                &pending.context,
+            ),
         };
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
@@ -5746,7 +5837,7 @@ impl Game {
                 kind: "work".into(),
                 payload,
                 before,
-                after: self.state_hash(),
+                after: paused_hash,
             });
         }
         Ok(Transition::Paused(pending))
@@ -5790,7 +5881,8 @@ impl Game {
         let decision_id = self.next_decision_id;
         self.next_decision_id += 1;
         pending.id = decision_id;
-        pending.state_hash_before = self.state_hash();
+        let paused_hash = self.state_hash();
+        pending.state_hash_before = paused_hash.clone();
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
             previous_player,
@@ -5826,7 +5918,7 @@ impl Game {
                 kind: "work".into(),
                 payload,
                 before,
-                after: self.state_hash(),
+                after: paused_hash,
             });
         }
         Ok(Transition::Paused(pending))
@@ -5991,6 +6083,14 @@ impl Game {
                     phase: pause_phase,
                     after,
                     space_applied: false,
+                    optional_tail_next: pending
+                        .context
+                        .get("optional_tail_next")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as u8,
+                    optional_tail_eligible: crate::pending::optional_tail_eligibility_from_context(
+                        &pending.context,
+                    ),
                 },
                 completion: Box::new(updated_completion),
             };
@@ -6270,6 +6370,22 @@ impl Game {
         }
         if grants_furrows {
             crate::on_play_real_actions::finish_furrows(&mut next, id, planting)?;
+        }
+        // D001 has no preview-supplied choice: project the same deterministic
+        // first-candidate default the headless path uses, and pass left, so
+        // the discarded preview clone never stalls on the owner's choice.
+        let has_d001 = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "D001");
+        let grants_d001 = !has_d001(&self.public.players[id])
+            && has_d001(&next.public.players[id])
+            && next.card_set.definition("D001").is_some_and(|card| {
+                crate::on_play_real_actions::can_defer_d001(card, &next.public.players[id])
+            });
+        if grants_d001 {
+            let site =
+                crate::pass_left_special_ops::zigzag_plow_candidates(&next.public.players[id])
+                    .into_iter()
+                    .next();
+            crate::on_play_real_actions::finish_d001(&mut next, id, site)?;
         }
         let fireplace_choice = match construction {
             Some(crate::pending::PendingResolution::ImprovementAction { improvement_index }) => {
