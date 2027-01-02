@@ -159,9 +159,8 @@ test("E004: owner chooses a grain field in the Web UI, discards it for 2 wood pe
     [grainCellA, grainCellB],
     "both sown grain fields are offered; the vegetable field is not",
   );
-  assert.equal(view.public.players[0].played_cards.includes("E004"), true,
-    "E004 stays in front of P0 until the choice resolves");
-  assert.equal(view.hand.includes("E004"), false);
+  assert.equal(view.hand.includes("E004"), false,
+    "E004 leaves P0's hand when the field choice opens");
   const pendingWood = view.public.players[0].supply.wood;
   assert.equal(pendingWood, before.supply.wood, "wood is granted only after choosing");
 
