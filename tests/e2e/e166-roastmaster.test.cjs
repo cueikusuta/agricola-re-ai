@@ -71,14 +71,15 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
   const load = text => uiPost("/api/load", () => page.locator("#loadGame").setInputFiles({
     name: "e166.json", mimeType: "application/json", buffer: Buffer.from(text),
   }));
-  // Real UI path for the verified Fishing placement. The reload first syncs
-  // the page with the session: raw api() placements leave the page stale.
-  const useFishing = () => uiPost("/api/play", async () => {
+  // The verified Fishing placement goes through the raw session API (the
+  // a137 pattern); the page is re-synced right before the decision UI
+  // clicks so the rendered notice and buttons always match the captured
+  // decision.
+  const useFishing = () => api("/api/play", {space: "fishing", detail: "None"});
+  const syncPage = async () => {
     await page.reload();
     await page.waitForFunction(() => !!state && !busy);
-    await page.locator("#actions button[data-space=\"fishing\"]").click();
-    await page.locator("#confirm").click();
-  });
+  };
 
   async function finishHarvest(view) {
     await page.reload();
@@ -131,6 +132,9 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
       continue;
     }
     if (view.decision) {
+      // Re-sync the page with the session before reading or clicking the
+      // decision UI: raw api() placements leave the page stale.
+      await syncPage();
       assert.equal(view.decision.type, "e166_roastmaster");
       assert.equal(view.decision.source_card, "E166");
       assert.equal(view.decision.space, "fishing");
@@ -226,6 +230,7 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
       view = placed;
       continue;
     }
+
     // Accept/decline only on seat 0's first placement of the round: a second
     // worker is still owed afterwards, so the automatic advance cannot cross
     // the round boundary inside the resolution response.

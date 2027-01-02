@@ -5367,14 +5367,42 @@ mod e166_roastmaster_tests {
             "E166 pauses on the optional exchange"
         );
 
+        // The direct accumulation edits above are baked into the recorded
+        // events' prestate hashes, so `Game::load_json`'s organic replay from
+        // the deal-time initial state cannot reconstruct them (the E130/E023/
+        // D150/B025 hand-rigged fixture precedent). Assert the canonical save
+        // path instead: the save/deserialize round trip preserves both hashes
+        // and the open E166 decision, and the reloaded decision resolves to
+        // exactly the accepted exchange. The organic replay of a genuinely
+        // web-driven game is covered by `assert_session_replay` in the web
+        // tests and by the browser E2E save/reload.
+        let saved = game.save_json().expect("E166 game saves");
+        let mut reloaded: Game = serde_json::from_str(&saved).expect("deserialize the save");
+        assert_eq!(
+            reloaded.state_hash(),
+            game.state_hash(),
+            "save/reload preserves the state hash"
+        );
+        assert_eq!(
+            reloaded.integrity_hash(),
+            game.integrity_hash(),
+            "save/reload preserves the integrity stamp"
+        );
+        let pending = reloaded
+            .pending
+            .as_ref()
+            .expect("the E166 decision survives the save/reload round trip");
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending
+                .context
+                .get("type")
+                .and_then(serde_json::Value::as_str),
+            Some("e166_roastmaster")
+        );
         let answer = crate::pending::PendingResolution::Custom {
             payload: serde_json::json!({"confirmed": true, "plan": cattle_pet_plan()}),
         };
-        let mut reloaded = Game::load_json(&game.save_json().unwrap()).expect("E166 game saves");
-        assert!(
-            reloaded.pending.is_some(),
-            "the E166 decision survives the save/reload round trip"
-        );
         game.resolve_pending_and_resume(answer.clone())
             .expect("direct resolve");
         reloaded
