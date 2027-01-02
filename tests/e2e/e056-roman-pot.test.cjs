@@ -183,8 +183,10 @@ test("E056 Roman Pot Web verification", {timeout: 900000}, async t => {
     }
   }
 
-  await t.test("2p last in turn order: 4 food on card, 1 moves per round 4->0, empty stays 0, save/load", async () => {
+  await t.test("2p last in turn order: 4 food on card, 1 moves per round 4->0, empty stays 0, save/load", async t => {
+    const started = Date.now();
     const {page, errors} = await newPage();
+    t.diagnostic(`timing 2p: newPage=${Date.now() - started}`);
     try {
       const api = apiFor(page);
       const deal = await dealWithCards(api, {
@@ -244,9 +246,11 @@ test("E056 Roman Pot Web verification", {timeout: 900000}, async t => {
     }
   });
 
-  await t.test("not last in turn order: Meeting Place keeps the owner first and moves nothing (2/3/4p)", async () => {
+  await t.test("not last in turn order: Meeting Place keeps the owner first and moves nothing (2/3/4p)", async t => {
     for (const players of [2, 3, 4]) {
+      const pageStart = Date.now();
       const {page, errors} = await newPage();
+      t.diagnostic(`timing notlast ${players}p: newPage=${Date.now() - pageStart}`);
       try {
         const api = apiFor(page);
         const deal = await dealWithCards(api, {
@@ -302,9 +306,11 @@ test("E056 Roman Pot Web verification", {timeout: 900000}, async t => {
     }
   });
 
-  await t.test("3p and 4p: play stores 4 on the card and each boundary follows last-in-turn-order", async () => {
+  await t.test("3p and 4p: play stores 4 on the card and each boundary follows last-in-turn-order", async t => {
     for (const players of [3, 4]) {
+      const pageStart = Date.now();
       const {page, errors} = await newPage();
+      t.diagnostic(`timing 3p4p ${players}p: newPage=${Date.now() - pageStart}`);
       try {
         const api = apiFor(page);
         const deal = await dealWithCards(api, {

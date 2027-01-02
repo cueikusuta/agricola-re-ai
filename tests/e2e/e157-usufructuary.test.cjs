@@ -112,7 +112,10 @@ async function dealControlled(api, {players, ownOccs = [], ownMinors = [], oppOc
   const occFillers = Array.from({length: players * 7}, (_, i) => filler("occupation", i));
   const minorFillers = Array.from({length: players * 7}, (_, i) => filler("minor_improvement", i));
   const baseDefs = [...occFillers, ...minorFillers];
+  let scannedSeeds = 0;
+  const scanStart = Date.now();
   for (let seed = minSeed; seed <= maxSeed; seed++) {
+    scannedSeeds++;
     const trial = await api("/api/new", {players, seed, budget: 1, card_set: {definitions: baseDefs}});
     const humanOccSlots = trial.hand.filter(id => id.startsWith("E2E_FILL_occupation_"));
     const humanMinorSlots = trial.hand.filter(id => id.startsWith("E2E_FILL_minor_improvement_"));
@@ -132,7 +135,7 @@ async function dealControlled(api, {players, ownOccs = [], ownMinors = [], oppOc
     const dealt = await api("/api/new", {players, seed, budget: 1, card_set: {definitions}});
     const wanted = [...ownOccs, ...ownMinors].map(card => card.id);
     if (wanted.every(id => dealt.hand.includes(id))) {
-      return {seed, view: dealt};
+      return {seed, view: dealt, scannedSeeds, scanElapsedMs: Date.now() - scanStart};
     }
   }
   throw new Error(`could not create controlled ${players}p deal`);
@@ -243,7 +246,10 @@ test("E157: ordinary implemented 2p deal plays real E157 through Lessons UI with
   const {api} = ctx;
 
   let chosen = null;
+  let scannedSeeds = 0;
+  const scanStart = Date.now();
   for (let seed = 1; seed <= 400; seed++) {
+    scannedSeeds++;
     const view = await api("/api/new", {players: 2, seed, budget: 1, preset: "implemented"});
     if (!view.hand.includes(CARD)) continue;
     if (!view.legal.includes("lessons") || view.decision || view.harvest) continue;
@@ -255,6 +261,7 @@ test("E157: ordinary implemented 2p deal plays real E157 through Lessons UI with
     break;
   }
   assert.ok(chosen, "found an ordinary preset='implemented' 2p seed dealing E157 with Lessons open");
+  t.diagnostic(`ordinary scan: seed=${chosen.seed} scanned=${scannedSeeds} elapsedMs=${Date.now() - scanStart}`);
 
   const card = defMap(chosen.view).get(CARD);
   assert.deepEqual(card.effects, [{OnPlayGainPerOtherOccupationIfFirstOwn: {good: "food", cap: 7}}]);
@@ -329,7 +336,7 @@ test("E157: first occ with minor played and 0 other occs yields +0 food", {
     "0 other occupations yields +0 food");
   assert.ok(played.view.public.players[0].played_cards.includes(CARD));
 
-  t.diagnostic(`zero-others 2p seed=${dealt.seed} R${before.public.round} minorPlayed=1 otherOccs=0 food ${foodBefore}->${played.view.public.players[0].supply.food}`);
+  t.diagnostic(`zero-others 2p seed=${dealt.seed} scanned=${dealt.scannedSeeds} scanMs=${dealt.scanElapsedMs} R${before.public.round} minorPlayed=1 otherOccs=0 food ${foodBefore}->${played.view.public.players[0].supply.food}`);
   await verifySaveAndReplay(ctx, "lessons", CARD, prePlaySave, played.view);
   assert.deepEqual(errors, []);
 });
@@ -392,7 +399,7 @@ test("E157: 4p first occ grants exact food for 2..6 others (minor ignored) and c
     const foodAfter = played.view.public.players[0].supply.food;
     assert.equal(foodAfter, foodBefore - fee + others,
       `4p mid-range E157 delta (space=${space}, fee=${fee}, others=${others})`);
-    t.diagnostic(`mid-range 4p seed=${dealt.seed} R${before.public.round} space=${space} fee=${fee} minorPlayed=1 otherOccs=${others} seats=${[1, 2, 3].map(s => playedByKind(before, s, "occupation").length).join("/")} food ${foodBefore}->${foodAfter}`);
+    t.diagnostic(`mid-range 4p seed=${dealt.seed} scanned=${dealt.scannedSeeds} scanMs=${dealt.scanElapsedMs} attempt=${attempt + 1} R${before.public.round} space=${space} fee=${fee} minorPlayed=1 otherOccs=${others} seats=${[1, 2, 3].map(s => playedByKind(before, s, "occupation").length).join("/")} food ${foodBefore}->${foodAfter}`);
     await verifySaveAndReplay(ctx, space, CARD, prePlaySave, played.view);
     midDone = true;
   }
@@ -405,7 +412,10 @@ test("E157: 4p first occ grants exact food for 2..6 others (minor ignored) and c
     const minorFillers = Array.from({length: 4 * 7}, (_, i) => filler("minor_improvement", i));
     const baseDefs = [...occFillers, ...minorFillers];
     let dealt = null;
+    const capScanStart = Date.now();
+    let capScanned = 0;
     for (let seed = startSeed; seed < startSeed + 30; seed++) {
+      capScanned++;
       const trial = await api("/api/new", {players: 4, seed, budget: 1, card_set: {definitions: baseDefs}});
       const humanOccSlots = trial.hand.filter(id => id.startsWith("E2E_FILL_occupation_"));
       const humanOccSet = new Set(humanOccSlots);
@@ -432,7 +442,7 @@ test("E157: 4p first occ grants exact food for 2..6 others (minor ignored) and c
     const space = ["lessons", "extra_lessons"].find(s =>
       view.legal.includes(s) && view.public.players[0].supply.food >= expectedFee(s, 4, 0));
     if (!space || view.public.workers_placed[0] !== 0 || others < 8) {
-      t.diagnostic(`cap attempt seed=${dealt.seed} ended R${view.public.round} maxOthers=${others}`);
+      t.diagnostic(`cap attempt seed=${dealt.seed} scanned=${capScanned} scanMs=${Date.now() - capScanStart} ended R${view.public.round} maxOthers=${others}`);
       continue;
     }
 
@@ -451,7 +461,7 @@ test("E157: 4p first occ grants exact food for 2..6 others (minor ignored) and c
     const foodAfter = played.view.public.players[0].supply.food;
     assert.equal(foodAfter, foodBefore - fee + 7,
       `4p cap E157 delta (space=${space}, fee=${fee}, others=${others})`);
-    t.diagnostic(`cap 4p seed=${dealt.seed} R${before.public.round} space=${space} fee=${fee} otherOccs=${others} seats=${[1, 2, 3].map(s => playedByKind(before, s, "occupation").length).join("/")} food ${foodBefore}->${foodAfter}`);
+    t.diagnostic(`cap 4p seed=${dealt.seed} scanned=${capScanned} scanMs=${Date.now() - capScanStart} R${before.public.round} space=${space} fee=${fee} otherOccs=${others} seats=${[1, 2, 3].map(s => playedByKind(before, s, "occupation").length).join("/")} food ${foodBefore}->${foodAfter}`);
     await verifySaveAndReplay(ctx, space, CARD, prePlaySave, played.view);
     capDone = true;
   }
@@ -506,7 +516,7 @@ test("E157: not-first occ plays legally for -1 fee and +0 food, and rejects at 0
   const foodAfter = played.view.public.players[0].supply.food;
   assert.equal(foodAfter, foodBefore - 1,
     `not-first E157 pays 1 food fee and grants +0 food (others=${others})`);
-  t.diagnostic(`not-first 2p seed=${dealt.seed} R${before.public.round} ownOccs=1 otherOccs=${others} food ${foodBefore}->${foodAfter}`);
+  t.diagnostic(`not-first 2p seed=${dealt.seed} scanned=${dealt.scannedSeeds} scanMs=${dealt.scanElapsedMs} R${before.public.round} ownOccs=1 otherOccs=${others} food ${foodBefore}->${foodAfter}`);
   await verifySaveAndReplay(ctx, "lessons", CARD, prePlaySave, played.view);
 
   // Sub-case B: not-first occupation with 0 food after R4 feeding -> cannot use E157 to pay fee.
@@ -543,7 +553,7 @@ test("E157: not-first occ plays legally for -1 fee and +0 food, and rejects at 0
   assert.equal(rejected.ok, false, "0-food not-first E157 submit must be rejected");
   const rejectedStatus = rejected.status;
   assert.equal(await saveText(ctx), preRejectSave, "rejected play leaves state completely unchanged");
-  t.diagnostic(`not-first-zero-food 2p seed=${dealtZero.seed} R${z.public.round} inLegal=${inLegal} otherOccs=${otherOccupationsCount(z, 0)} rejectedStatus=${rejectedStatus}`);
+  t.diagnostic(`not-first-zero-food 2p seed=${dealtZero.seed} scanned=${dealtZero.scannedSeeds} scanMs=${dealtZero.scanElapsedMs} R${z.public.round} inLegal=${inLegal} otherOccs=${otherOccupationsCount(z, 0)} rejectedStatus=${rejectedStatus}`);
 
   assert.deepEqual(errors, []);
 });
