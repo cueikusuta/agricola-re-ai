@@ -14,11 +14,13 @@
 //! `data/bga-card-specs/D161.json`.
 //!
 //! `tests/` is a protected path in this change, so the scenarios live here.
-//! The registry still classifies `OtherPlayerInterruptCard` as not called from
-//! live event dispatch (`registry::has_unwired_gameplay_effect`), so D161
-//! stays out of the deal pool and no full-turn engine scenario is claimed
-//! here. These tests pin the implemented definition, its any-player trigger,
-//! and the improvement-size-based food price.
+//! D161 is live: the renovation owner-choice scan opens the owner's optional
+//! purchase after every completed renovation (`dispatch_other_player_renovation_cabbage_buyer`),
+//! and the registry lists it as wired (`registry::has_unwired_gameplay_effect`),
+//! so it joins the 4-player deal pool. The full-turn engine, Web and save/replay
+//! scenarios live in `tests/d161_cabbage_buyer_verification.rs`. These unit
+//! tests pin the definition, the improvement-size-based food price, and the
+//! size classification (`d161_size_tests` in the construction dispatch module).
 
 use crate::cards::{
     verified_band_d_cards, CardDefinition, CardEffect, CardKind, PostPlayDestination,

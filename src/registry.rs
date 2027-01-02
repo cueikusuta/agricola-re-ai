@@ -201,6 +201,10 @@ impl RegisteredCard {
                         | OtherPlayerInterruptCardKind::C152Puppeteer
                         | OtherPlayerInterruptCardKind::D139Chairman
                         | OtherPlayerInterruptCardKind::E095Miller
+                        // D161 Cabbage Buyer is called from the renovation
+                        // owner-choice scan after every completed renovation
+                        // (`dispatch_other_player_renovation_owner_choice`).
+                        | OtherPlayerInterruptCardKind::D161CabbageBuyer
                 );
             }
             matches!(

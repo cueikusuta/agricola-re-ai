@@ -688,12 +688,17 @@ pub enum D161ImprovementSize {
     Major,
 }
 
-pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Result<(), String> {
-    let price = match size {
+/// The printed food price of D161's 1 vegetable for each improvement size.
+pub fn d161_price(size: D161ImprovementSize) -> u32 {
+    match size {
         D161ImprovementSize::None => 3,
         D161ImprovementSize::Minor => 2,
         D161ImprovementSize::Major => 1,
-    };
+    }
+}
+
+pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Result<(), String> {
+    let price = d161_price(size);
     owner.supply.pay(Good::Food, price)?;
     owner.supply.gain(Good::Vegetable, 1);
     Ok(())

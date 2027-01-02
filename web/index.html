@@ -1811,6 +1811,14 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,space});
    $("actions").append(b);
   }
+ }else if(decision.type==="d161_cabbage_buyer"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：改築後、進歩の大きさに応じて食料"+decision.price+"を払い野菜1を買えます。買うか、辞退してください。";
+  for(const accept of [true,false]){
+   const b=document.createElement("button");b.type="button";b.id="d161Choice_"+accept;
+   b.textContent=accept?"食料"+decision.price+"を払って野菜1を買う":"辞退";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,accept});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a159_joiner_of_the_sea"){
   $("notice").textContent="海の指物師：相手に木材1を渡して食料"+decision.food+"を得ますか？";
   for(const accept of [true,false]){

@@ -1925,6 +1925,7 @@ impl Game {
                 // storage.
                 || p.is_c146_claim_offer()
                 || p.c153_pattern_maker_offer().is_some()
+                || p.d161_cabbage_buyer_offer().is_some()
                 || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
             {
                 p.player
