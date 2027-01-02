@@ -310,7 +310,7 @@ fn e005_web_b131_grant_opens_owner_choice_and_drops_e005_below_two_types() {
         restored.game.log.events.iter().any(|event| {
             event.kind == "work"
                 && event.player == Some(0)
-                && event.payload["space"] == serde_json::json!(Space::Forest)
+                && event.payload["Work"]["action"]["space"] == serde_json::json!(Space::Forest)
         }),
         "the Forest worker step commits after the child E005 answer"
     );
