@@ -757,13 +757,15 @@ pub(super) fn handle_after_worker_day_laborer_build_or_renovate(
     let payment_name = |payment: crate::engine::GrantedConstructionPayment| match payment {
         crate::engine::GrantedConstructionPayment::Ordinary => "ordinary",
         crate::engine::GrantedConstructionPayment::ReedForWood => "wood",
+        crate::engine::GrantedConstructionPayment::FrameBuilder => "frame_builder",
+        crate::engine::GrantedConstructionPayment::ClaySupports => "clay_supports",
     };
     // Exactly one room is printed. Only sites that are legal right now can be
     // built by this grant; `room_build_candidates` also lists cells that would
     // become reachable through further builds, which a single room cannot use.
-    // Estimate each site's ordinary and B145 candidates through the same
-    // canonical kernel used for settlement. In particular, an E123-funded
-    // ordinary payment is not evidence that a `wood` substitution exists.
+    // Estimate each site's ordinary and explicit substitution candidates through
+    // the same canonical kernel used for settlement. In particular, an E123-funded
+    // ordinary payment is not evidence that a B145 `wood` substitution exists.
     let build_candidates: Vec<(usize, crate::engine::GrantedConstructionPayment)> =
         if max_rooms == 1 {
             crate::engine::room_build_candidates(player)

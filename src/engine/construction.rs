@@ -345,7 +345,9 @@ fn construction_charge_with_a123_preference(
                 // D015 first: on a clay room its bundle is never combined
                 // with D121's ordinary bundle, and trying it before A123
                 // keeps the cheaper reed component when both cards apply.
-                if clay_supports_applies(player, material, scope) {
+                if a123_mode != A123ChargeMode::Disabled
+                    && clay_supports_applies(player, material, scope)
+                {
                     if let Ok(after) = clay_supports_charge(player, amount, reed_due) {
                         return Ok(after);
                     }
@@ -927,6 +929,31 @@ fn room_charge_for_round_with_e123_stack(
     stacks_key: Option<&crate::card_stack::CardStackKey>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
 ) -> Result<Supply> {
+    let a123_mode = if prefer_frame_builder {
+        A123ChargeMode::Prefer
+    } else {
+        A123ChargeMode::Automatic
+    };
+    room_charge_for_round_mode_with_e123_stack(
+        p,
+        discount,
+        selected,
+        round,
+        stacks_key,
+        stacks,
+        a123_mode,
+    )
+}
+
+fn room_charge_for_round_mode_with_e123_stack(
+    p: &Player,
+    discount: u32,
+    selected: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    stacks_key: Option<&crate::card_stack::CardStackKey>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    a123_mode: A123ChargeMode,
+) -> Result<Supply> {
     construction_charge_with_a123_preference(
         stacks_key,
         stacks,
@@ -936,11 +963,7 @@ fn room_charge_for_round_with_e123_stack(
         crate::persistent_effects::effective_room_reed_cost_for_round(p, discount, round),
         crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
         selected,
-        if prefer_frame_builder {
-            A123ChargeMode::Prefer
-        } else {
-            A123ChargeMode::Automatic
-        },
+        a123_mode,
     )
 }
 
@@ -1454,6 +1477,24 @@ pub(crate) fn build_room_paid_at_round_preference_with_e123_stack(
     prefer_frame_builder: bool,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
+    let a123_mode = if prefer_frame_builder {
+        A123ChargeMode::Prefer
+    } else {
+        A123ChargeMode::Automatic
+    };
+    build_room_paid_at_round_mode_with_e123_stack(
+        p, i, selected, round, a123_mode, stacks,
+    )
+}
+
+fn build_room_paid_at_round_mode_with_e123_stack(
+    p: &mut Player,
+    i: usize,
+    selected: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    a123_mode: A123ChargeMode,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
     let key = crate::card_stack::CardStackKey {
         player: p.id,
         card_id: "E123".to_owned(),
@@ -1479,14 +1520,14 @@ pub(crate) fn build_room_paid_at_round_preference_with_e123_stack(
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
-    p.supply = room_charge_for_round_with_e123_stack(
+    p.supply = room_charge_for_round_mode_with_e123_stack(
         p,
         0,
         selected,
         round,
-        prefer_frame_builder,
         stacks_key,
         stacks_mut,
+        a123_mode,
     )?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
@@ -1638,13 +1679,24 @@ pub(crate) fn settle_renovation_decision_with_e123_stack(
     }
 }
 
-/// The two payment choices exposed by a granted construction action. `wood`
-/// always means B145's explicit reed-for-wood choice, never merely an
-/// affordable ordinary charge funded by E123.
+/// The payment choices exposed by a granted construction action. Each
+/// substitution is explicit: an E123-funded ordinary charge is not B145 wood,
+/// and an automatic A123/D015 fallback is not an ordinary payment choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GrantedConstructionPayment {
     Ordinary,
     ReedForWood,
+    FrameBuilder,
+    ClaySupports,
+}
+
+impl GrantedConstructionPayment {
+    fn a123_mode(self) -> A123ChargeMode {
+        match self {
+            Self::FrameBuilder => A123ChargeMode::Force,
+            _ => A123ChargeMode::Disabled,
+        }
+    }
 }
 
 /// A canonical payment candidate, including the exact projected state produced
@@ -1667,16 +1719,24 @@ pub(crate) fn room_payment_candidate(
 ) -> Option<GrantedConstructionCandidate> {
     let mut projected = p.clone();
     let mut projected_stacks = stacks.clone();
+    if payment == GrantedConstructionPayment::ClaySupports {
+        build_room_clay_supports_at_round(&mut projected, site, round).ok()?;
+        return Some(GrantedConstructionCandidate {
+            payment,
+            player: projected,
+            stacks: projected_stacks,
+        });
+    }
     let selected = match payment {
-        GrantedConstructionPayment::Ordinary => None,
         GrantedConstructionPayment::ReedForWood => Some(set),
+        _ => None,
     };
-    build_room_paid_at_round_preference_with_e123_stack(
+    build_room_paid_at_round_mode_with_e123_stack(
         &mut projected,
         site,
         selected,
         round,
-        false,
+        payment.a123_mode(),
         &mut projected_stacks,
     )
     .ok()?;
@@ -1695,23 +1755,31 @@ pub(crate) fn renovation_payment_candidate(
 ) -> Option<GrantedConstructionCandidate> {
     let mut projected = p.clone();
     let mut projected_stacks = stacks.clone();
-    let choice = match payment {
-        GrantedConstructionPayment::Ordinary => {
-            crate::pending::PendingResolution::Renovate { confirmed: true }
+    let (new, supply) = match payment {
+        GrantedConstructionPayment::Ordinary => renovation_payment_with_explicit_discount_mode(
+            p,
+            crate::cards::RenovateCost::Normal,
+            None,
+            None,
+            Some(&mut projected_stacks),
+            None,
+            A123ChargeMode::Disabled,
+        ),
+        GrantedConstructionPayment::ReedForWood => renovation_payment_with_explicit_discount_mode(
+            p,
+            crate::cards::RenovateCost::Normal,
+            None,
+            Some(set),
+            Some(&mut projected_stacks),
+            None,
+            A123ChargeMode::Disabled,
+        ),
+        GrantedConstructionPayment::FrameBuilder => {
+            renovation_payment_with_frame_builder(p, crate::cards::RenovateCost::Normal, None, Some(&mut projected_stacks))
         }
-        GrantedConstructionPayment::ReedForWood => {
-            crate::pending::PendingResolution::RenovateWithWood
-        }
-    };
-    settle_renovation_decision_with_e123_stack(
-        &mut projected,
-        set,
-        crate::cards::RenovateCost::Normal,
-        None,
-        &choice,
-        &mut projected_stacks,
-    )
-    .ok()?;
+        GrantedConstructionPayment::ClaySupports => return None,
+    }?;
+    finish_renovation(&mut projected, new, supply);
     Some(GrantedConstructionCandidate {
         payment,
         player: projected,
@@ -1719,9 +1787,8 @@ pub(crate) fn renovation_payment_candidate(
     })
 }
 
-/// Estimate both legal payment candidates for one room site. A wood candidate
-/// is omitted when it has exactly the same observable result as ordinary
-/// payment; it is not a distinct choice in that case.
+/// Estimate every distinct legal payment candidate for one room site. Two
+/// names are not separate choices when they produce the same player and stack.
 pub(crate) fn room_payment_candidates(
     p: &Player,
     site: usize,
@@ -1729,29 +1796,18 @@ pub(crate) fn room_payment_candidates(
     set: &crate::cards::CardSet,
     stacks: &crate::card_stack::CardStackRegistry,
 ) -> Vec<GrantedConstructionCandidate> {
-    let ordinary = room_payment_candidate(
-        p,
-        site,
-        round,
-        set,
-        stacks,
+    let mut candidates: Vec<GrantedConstructionCandidate> = Vec::new();
+    for payment in [
         GrantedConstructionPayment::Ordinary,
-    );
-    let wood = room_payment_candidate(
-        p,
-        site,
-        round,
-        set,
-        stacks,
         GrantedConstructionPayment::ReedForWood,
-    );
-    let mut candidates = Vec::new();
-    if let Some(candidate) = ordinary.clone() {
-        candidates.push(candidate);
-    }
-    if let Some(candidate) = wood {
-        let distinct = ordinary.as_ref().is_none_or(|ordinary| {
-            ordinary.player != candidate.player || ordinary.stacks != candidate.stacks
+        GrantedConstructionPayment::FrameBuilder,
+        GrantedConstructionPayment::ClaySupports,
+    ] {
+        let Some(candidate) = room_payment_candidate(p, site, round, set, stacks, payment) else {
+            continue;
+        };
+        let distinct = candidates.iter().all(|existing| {
+            existing.player != candidate.player || existing.stacks != candidate.stacks
         });
         if distinct {
             candidates.push(candidate);
@@ -1760,24 +1816,24 @@ pub(crate) fn room_payment_candidates(
     candidates
 }
 
-/// Estimate both legal renovation payment candidates with the same canonical
-/// settlement used by `apply_b087_build_or_renovate`.
+/// Estimate every distinct legal renovation payment candidate with the same
+/// canonical settlement used by `apply_b087_build_or_renovate`.
 pub(crate) fn renovation_payment_candidates(
     p: &Player,
     set: &crate::cards::CardSet,
     stacks: &crate::card_stack::CardStackRegistry,
 ) -> Vec<GrantedConstructionCandidate> {
-    let ordinary =
-        renovation_payment_candidate(p, set, stacks, GrantedConstructionPayment::Ordinary);
-    let wood =
-        renovation_payment_candidate(p, set, stacks, GrantedConstructionPayment::ReedForWood);
-    let mut candidates = Vec::new();
-    if let Some(candidate) = ordinary.clone() {
-        candidates.push(candidate);
-    }
-    if let Some(candidate) = wood {
-        let distinct = ordinary.as_ref().is_none_or(|ordinary| {
-            ordinary.player != candidate.player || ordinary.stacks != candidate.stacks
+    let mut candidates: Vec<GrantedConstructionCandidate> = Vec::new();
+    for payment in [
+        GrantedConstructionPayment::Ordinary,
+        GrantedConstructionPayment::ReedForWood,
+        GrantedConstructionPayment::FrameBuilder,
+    ] {
+        let Some(candidate) = renovation_payment_candidate(p, set, stacks, payment) else {
+            continue;
+        };
+        let distinct = candidates.iter().all(|existing| {
+            existing.player != candidate.player || existing.stacks != candidate.stacks
         });
         if distinct {
             candidates.push(candidate);

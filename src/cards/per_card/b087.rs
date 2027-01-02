@@ -783,6 +783,123 @@ pub(crate) mod tests {
         assert_eq!(loaded.public, game.public);
     }
 
+    /// A123's optional substitution must not be silently relabeled as the
+    /// ordinary payment when the ordinary clay cost is unaffordable.
+    #[test]
+    fn b087_a123_room_payment_is_explicit_not_ordinary() {
+        let mut game = setup_with(&["A123"]);
+        game.public.players[0].house = House::Clay;
+        game.public.players[0].frame_builder_substitution = true;
+        game.public.players[0].supply.set(Good::Clay, 3);
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Reed, 2);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        let pays: Vec<&str> = payload["build_payments"]
+            .as_array()
+            .expect("build_payments")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(pays, ["frame_builder"], "{pays:?}");
+        let site = build_sites(&payload)[0];
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"build_room","site":site,"payment":"frame_builder"}),
+        })
+        .expect("explicit A123 room payment resolves");
+        let player = &game.public.players[0];
+        assert_eq!(room_count(&game, 0), 3);
+        assert_eq!(player.supply.get(Good::Clay), 0);
+        assert_eq!(player.supply.get(Good::Wood), 0);
+        assert_eq!(player.supply.get(Good::Reed), 0);
+    }
+
+    /// A123 renovation uses its own explicit choice too; ordinary payment must
+    /// not silently fall back to 1 wood in place of 2 clay.
+    #[test]
+    fn b087_a123_renovation_payment_is_explicit_not_ordinary() {
+        let mut game = setup_with(&["A123"]);
+        game.public.players[0].frame_builder_substitution = true;
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Reed, 1);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        let pays: Vec<&str> = payload["renovate_payments"]
+            .as_array()
+            .expect("renovate_payments")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(pays, ["frame_builder"], "{pays:?}");
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"renovate","payment":"frame_builder"}),
+        })
+        .expect("explicit A123 renovation resolves");
+        let player = &game.public.players[0];
+        assert_eq!(player.house, House::Clay);
+        assert_eq!(player.supply.get(Good::Wood), 0);
+        assert_eq!(player.supply.get(Good::Reed), 0);
+    }
+
+    /// Ordinary, B145 and A123 renovation payments have different observable
+    /// costs and must remain separately choosable.
+    #[test]
+    fn b087_a123_and_b145_renovation_payments_stay_distinct() {
+        let mut game = setup_with(&["A123", "B145"]);
+        game.public.players[0].frame_builder_substitution = true;
+        game.public.players[0].supply.set(Good::Wood, 2);
+        game.public.players[0].supply.set(Good::Clay, 2);
+        game.public.players[0].supply.set(Good::Reed, 1);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        let pays: Vec<&str> = payload["renovate_payments"]
+            .as_array()
+            .expect("renovate_payments")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(pays, ["ordinary", "wood", "frame_builder"], "{pays:?}");
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"renovate","payment":"frame_builder"}),
+        })
+        .expect("A123 choice resolves without consuming the B145/ordinary payment");
+        let player = &game.public.players[0];
+        assert_eq!(player.house, House::Clay);
+        assert_eq!(player.supply.get(Good::Clay), 2, "A123 replaces the 2 clay");
+        assert_eq!(player.supply.get(Good::Wood), 1);
+        assert_eq!(player.supply.get(Good::Reed), 0);
+    }
+
+    /// D015 has a separate printed room-payment bundle. It must not disappear
+    /// into the ordinary choice or be hidden by an automatic fallback.
+    #[test]
+    fn b087_d015_room_payment_is_explicit_not_ordinary() {
+        let mut game = setup_with(&["D015"]);
+        game.public.players[0].house = House::Clay;
+        game.public.players[0].supply.set(Good::Clay, 2);
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Reed, 1);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        let pays: Vec<&str> = payload["build_payments"]
+            .as_array()
+            .expect("build_payments")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(pays, ["clay_supports"], "{pays:?}");
+        let site = build_sites(&payload)[0];
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"build_room","site":site,"payment":"clay_supports"}),
+        })
+        .expect("explicit D015 room payment resolves");
+        let player = &game.public.players[0];
+        assert_eq!(room_count(&game, 0), 3);
+        assert_eq!(player.supply.get(Good::Clay), 0);
+        assert_eq!(player.supply.get(Good::Wood), 0);
+        assert_eq!(player.supply.get(Good::Reed), 0);
+    }
+
     /// B087's build is resolved in the after-worker phase. B111's room reward
     /// belongs to the common post-resolution dispatcher and must fire once.
     #[test]
@@ -1072,6 +1189,26 @@ pub(crate) mod tests {
             .expect_err("an unknown choice must be rejected");
         assert!(err.contains("unsupported B087 choice"), "{err}");
         assert_eq!(room_count(&game, 0), 2);
+    }
+
+    /// A missing choice is not an implicit decline: malformed answers fail
+    /// closed and leave the pending decision and every resource untouched.
+    #[test]
+    fn b087_missing_choice_is_rejected_atomically() {
+        let mut game = setup();
+        game.public.players[0].supply.set(Good::Wood, 5);
+        game.public.players[0].supply.set(Good::Reed, 2);
+        let tr = use_day_laborer(&mut game);
+        assert_offer_payload(&tr);
+        let before = game.save_json().expect("save before missing choice");
+        let error = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({}),
+            })
+            .expect_err("a missing choice must not decline implicitly");
+        assert!(error.contains("choice is required"), "{error}");
+        assert_eq!(game.save_json().expect("save after missing choice"), before);
+        assert!(game.pending().is_some());
     }
 
     /// The headless default takes the first available option in printed order

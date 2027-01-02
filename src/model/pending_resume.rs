@@ -1461,7 +1461,7 @@ impl Game {
         let choice = payload
             .get("choice")
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("none");
+            .ok_or("B087 choice is required")?;
         if choice == "none" {
             return Ok(());
         }
@@ -1482,7 +1482,7 @@ impl Game {
             .get("payment")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("ordinary");
-        if !matches!(payment, "ordinary" | "wood") {
+        if !matches!(payment, "ordinary" | "wood" | "frame_builder" | "clay_supports") {
             return Err(format!("unsupported B087 payment: {payment}"));
         }
         let payments_key = match choice {
@@ -1527,6 +1527,8 @@ impl Game {
                 let payment_choice = match payment {
                     "ordinary" => crate::engine::GrantedConstructionPayment::Ordinary,
                     "wood" => crate::engine::GrantedConstructionPayment::ReedForWood,
+                    "frame_builder" => crate::engine::GrantedConstructionPayment::FrameBuilder,
+                    "clay_supports" => crate::engine::GrantedConstructionPayment::ClaySupports,
                     _ => unreachable!("validated above"),
                 };
                 let options = kind_payload
@@ -1581,6 +1583,8 @@ impl Game {
                 let payment_choice = match payment {
                     "ordinary" => crate::engine::GrantedConstructionPayment::Ordinary,
                     "wood" => crate::engine::GrantedConstructionPayment::ReedForWood,
+                    "frame_builder" => crate::engine::GrantedConstructionPayment::FrameBuilder,
+                    "clay_supports" => crate::engine::GrantedConstructionPayment::ClaySupports,
                     _ => unreachable!("validated above"),
                 };
                 let candidate = crate::engine::renovation_payment_candidate(
