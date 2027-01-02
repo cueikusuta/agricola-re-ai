@@ -460,6 +460,83 @@ fn c099_tampered_placements_are_refused_without_spending() {
 }
 
 #[test]
+fn c099_eight_food_scores_zero_but_spends_and_plants() {
+    // Genuine R14: 8 food on one field is a legal arbitrary amount
+    // (spec any_amount=true). It spends 8 food, scores 0 (not 1/4/7),
+    // and the field counts as planted for the empty-field count.
+    let mut game = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut game, false, true);
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
+    let (fields, food_before, bonus_before) = c099_offer(&game);
+    assert!(food_before >= 8, "food gathered all game: {food_before}");
+    let placements = BTreeMap::from([(fields[0], 8)]);
+    game.resolve_pending_and_resume(c099_resolution(&placements))
+        .unwrap();
+    assert!(game.public.finished && !game.has_pending());
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.get(Good::Food), food_before - 8);
+    assert_eq!(owner.bonus_points, bonus_before);
+    assert_eq!(owner.garden_designer_food_on_fields, placements);
+    assert!(
+        !crate::bonus_scoring_ops::empty_field_indices(owner).contains(&fields[0]),
+        "8-food placement is considered planted"
+    );
+    let standings = crate::score::standings_for_game(&game).unwrap();
+    let again = crate::score::standings_for_game(&game).unwrap();
+    assert_eq!(again.scores[0], standings.scores[0]);
+}
+
+#[test]
+fn c099_external_queued_offer_is_rejected() {
+    // P1(2): an externally queued C099 offer must never produce a second
+    // canonical offer. The maybe_pause guard rejects any queued C099
+    // (fail-closed, D115 precedent), and the save loader rejects a
+    // saved external queue. Decline-then-reoffer and split acceptance
+    // onto another empty field are therefore impossible.
+    use crate::harvest_window_and_adjacency::{
+        HarvestDecisionOffer, HarvestFollowUpAction, QueuedHarvestOffer,
+    };
+    let mut game = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut game, false, true);
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    // Forge a second C099 offer for another empty field (split acceptance)
+    // and for a decline-then-reoffer path; both use the canonical
+    // owner/stage/custom shape.
+    game.enqueue_harvest_offer(QueuedHarvestOffer {
+        offer: HarvestDecisionOffer {
+            offer_id: "external-c099".into(),
+            card_id: "C099".into(),
+            player: 0,
+            stage: HarvestSubStage::EndOfHarvest,
+            discard_down_to: vec![],
+            follow_up: Some(HarvestFollowUpAction::Custom(
+                "c099_garden_designer_food_placement".to_string(),
+            )),
+            optional: true,
+        },
+        follow_up_choices: vec![],
+    });
+    let forged_before = game.save_json().unwrap();
+    assert!(
+        Game::load_json(&forged_before).is_err(),
+        "saved external C099 queue must be rejected on load"
+    );
+    assert!(
+        game.apply_with_decisions(last).is_err(),
+        "queued C099 must be rejected at the harvest window"
+    );
+    assert_eq!(game.save_json().unwrap(), forged_before);
+    assert!(!game.public.finished);
+    assert!(game.public.players[0]
+        .garden_designer_food_on_fields
+        .is_empty());
+}
+
+#[test]
 fn c099_no_offer_without_empty_fields() {
     // Same owner, same card, but never plowed: no empty field exists at
     // scoring time, so the final harvest completes with no decision.

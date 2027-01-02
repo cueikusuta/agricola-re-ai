@@ -6947,6 +6947,91 @@ fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
 }
 
 #[test]
+fn c099_web_eight_food_and_overspend() {
+    use crate::card_events::c099_garden_designer_scenario_tests::c099_web_final_worker;
+
+    // Genuine R14 via the normal WebSession harvest: 8 food on one field
+    // spends 8, scores 0, and counts as planted; overspending the food
+    // budget is refused without touching the save.
+    let (game, last) = c099_web_final_worker(0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&last));
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
+        panic!("normal manual breeding must follow feeding");
+    };
+    let preview = action.preview(&session.game, Some(feeding)).unwrap();
+    let breeding = BreedingPlan::simple(&preview.players[0]);
+    session.harvest(&json!({"breeding": breeding})).unwrap();
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "c099_garden_designer");
+    let id = decision["decision_id"].as_u64().unwrap();
+    let fields: Vec<u64> = decision["fields"]
+        .as_array()
+        .expect("C099 fields")
+        .iter()
+        .map(|field| field.as_u64().expect("field index"))
+        .collect();
+    assert!(fields.len() >= 2);
+    let food_before = session.game.public.players[0].supply.food;
+    let bonus_before = session.game.public.players[0].bonus_points;
+    assert!(food_before >= 8, "food gathered all game: {food_before}");
+    assert_eq!(decision["food"].as_u64(), Some(u64::from(food_before)));
+
+    let saved = session.export_save().unwrap();
+    // Overspend (food_before + 1 on one field) is refused, save unchanged.
+    let overspend: serde_json::Map<String, serde_json::Value> =
+        [(fields[0].to_string(), json!(food_before + 1))].into_iter().collect();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "placements": overspend}))
+        .is_err());
+    assert_eq!(session.export_save().unwrap(), saved);
+    // Split overspend across two fields is also refused.
+    let split_overspend: serde_json::Map<String, serde_json::Value> = [
+        (fields[0].to_string(), json!(food_before)),
+        (fields[1].to_string(), json!(1)),
+    ]
+    .into_iter()
+    .collect();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "placements": split_overspend}))
+        .is_err());
+    assert_eq!(session.export_save().unwrap(), saved);
+
+    // 8 food on one field: spends 8, scores 0, planted.
+    let place_eight: serde_json::Map<String, serde_json::Value> =
+        [(fields[0].to_string(), json!(8))].into_iter().collect();
+    session
+        .resolve_decision(&json!({"decision_id": id, "placements": place_eight}))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.supply.food, food_before - 8);
+    assert_eq!(owner.bonus_points, bonus_before);
+    assert_eq!(
+        owner
+            .garden_designer_food_on_fields
+            .get(&(fields[0] as usize)),
+        Some(&8)
+    );
+    assert!(session.game.public.finished);
+
+    // Committed 8-food record survives save/import; tampered record fails.
+    let saved = session.export_save().unwrap();
+    session.import_save(&saved).unwrap();
+    assert_eq!(session.export_save().unwrap(), saved);
+    let mut tampered = saved.clone();
+    let field_key = fields[0].to_string();
+    tampered["game"]["public"]["players"][0]["garden_designer_food_on_fields"]
+        [field_key.as_str()] = json!(7);
+    assert!(session.import_save(&tampered).is_err());
+    assert_eq!(session.export_save().unwrap(), saved);
+}
+
+#[test]
 fn b082_owner_choices_survive_ordinary_r4_web_breeding_and_replay() {
     use crate::card_events::b082_asset_value_scenario_tests::b082_before_r4_web_final_worker;
 

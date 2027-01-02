@@ -2206,24 +2206,40 @@ if(decision.type==="sow_one_field"){
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[]});
   $("actions").append(accept,decline);
  }else if(decision.type==="c099_garden_designer"){
-  $("notice").textContent="ガーデンデザイナー：空いている畑に食料を置けます。1個で1点、4個で2点、7個で3点です（それ以外の数は0点）。置いた食料のある畑は「空の畑」として数えません。";
-  const selects=[];
+  const food=Number(decision.food||0);
+  $("notice").textContent="ガーデンデザイナー：空いている畑に食料を置けます。1個で1点、4個で2点、7個で3点です（それ以外の数は0点）。置いた食料のある畑は「空の畑」として数えません。食料は合計"+food+"個まで置けます。";
+  const inputs=[];
   for(const field of decision.fields){
-   const label=document.createElement("label"),select=document.createElement("select");
-   select.id=`c099Field_${field}`;
-   for(let amount=0;amount<=7;amount++){
-    const option=document.createElement("option");option.value=String(amount);option.textContent=`食料${amount}個`;
-    select.append(option);
-   }
-   label.append(select,document.createTextNode(` 畑 ${field}`));
-   $("actions").append(label);selects.push([field,select]);
+   const label=document.createElement("label"),box=document.createElement("input");
+   box.type="number";box.min="0";box.max=String(food);box.step="1";box.value="0";
+   box.id=`c099Field_${field}`;
+   label.append(box,document.createTextNode(` 畑 ${field}`));
+   $("actions").append(label);inputs.push([field,box]);
   }
+  const status=document.createElement("p");status.className="minor";$("actions").append(status);
   const accept=document.createElement("button"),decline=document.createElement("button");
   accept.type=decline.type="button";accept.textContent="置く";accept.id="c099PlaceFood";
   decline.textContent="辞退する";
+  const sync=()=>{
+   let total=0,valid=true;
+   for(const [,box] of inputs){
+    const v=Number(box.value);
+    if(!Number.isInteger(v)||v<0){valid=false;break;}
+    total+=v;
+   }
+   for(const [,box] of inputs){
+    const own=Number(box.value);
+    const other=Number.isInteger(own)&&own>=0?total-own:total;
+    box.max=String(Math.max(0,food-other));
+   }
+   status.textContent=valid?`合計 ${total} / ${food} 個`:"数を入れてください（0以上の整数）";
+   accept.disabled=!valid||total===0||total>food;
+  };
+  for(const [,box] of inputs)box.oninput=sync;
+  sync();
   accept.onclick=()=>{
    const placements={};
-   for(const [field,select] of selects){if(Number(select.value)>0)placements[field]=Number(select.value);}
+   for(const [field,box] of inputs){const v=Number(box.value);if(Number.isInteger(v)&&v>0)placements[field]=v;}
    request("/api/decision",{decision_id:decision.decision_id,placements});
   };
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,placements:null});

@@ -139,39 +139,59 @@ test("C099: place food through the normal final-harvest UI, then reload", { time
   const [firstField, secondField] = offer.decision.fields;
   assert.ok(Number.isInteger(firstField), "an empty field is offered at scoring");
   const foodAtOffer = offer.public.players[0].supply.food;
-  // Adapt the placement to whatever food ordinary play accumulated: the
-  // point of this test is the owner's UI choice reaching the engine, and
-  // the Rust web/scenario tests pin every threshold amount exactly.
-  const plan = foodAtOffer >= 8 && Number.isInteger(secondField) ? [[firstField, 7], [secondField, 1]]
-    : foodAtOffer >= 7 ? [[firstField, 7]]
-    : foodAtOffer >= 4 ? [[firstField, 4]]
-    : foodAtOffer >= 1 ? [[firstField, 1]]
-    : null;
-  const spend = plan ? plan.reduce((sum, [, amount]) => sum + amount, 0) : 0;
+  const bonusAtOffer = offer.public.players[0].bonus_points;
+  assert.ok(Number.isInteger(secondField), "two empty fields are offered at scoring");
+  assert.ok(foodAtOffer >= 8, `ordinary play must accumulate 8 food, got ${foodAtOffer}`);
+  // Genuine R14 Chromium coverage (P1(1)): 8 on one field (0 points,
+  // planted), mixed 7+1 (4 points), and decline. The Rust scenario/web
+  // tests pin 1/4/7, mixed, non-threshold, overspend, and replay exactly;
+  // this test proves the number-input UI with the whole-food budget
+  // reaches the engine for the 8 case.
+  const cases = [
+    { name: "eight", plan: [[firstField, 8]], bonus: 0 },
+    { name: "mixed", plan: [[firstField, 7], [secondField, 1]], bonus: 4 },
+    { name: "decline", plan: null, bonus: 0 },
+  ];
   const waiting = await save();
 
-  for (const accept of [true, false]) {
+  for (const { name, plan, bonus } of cases) {
     const before = await load(waiting);
     assert.deepEqual(before.decision, offer.decision);
+    assert.equal(before.public.players[0].supply.food, foodAtOffer);
+    assert.equal(before.public.players[0].bonus_points, bonusAtOffer);
     await page.waitForFunction(() => state?.decision?.type === "c099_garden_designer" && !busy);
     const place = page.locator("#c099PlaceFood");
     await place.waitFor({ state: "visible" });
-    const doAccept = accept && plan !== null;
-    if (doAccept) {
+    // Insufficient rejection via the API: placements exceeding the food
+    // budget must fail and leave the save unchanged.
+    const overspend = await page.request.post(url("/api/decision"), {
+      data: { decision_id: offer.decision.decision_id, placements: { [String(firstField)]: foodAtOffer + 1 } },
+    });
+    assert.ok(!overspend.ok(), `overspend must be rejected (${name})`);
+    const afterOverspend = await page.request.get(url("/api/state"));
+    assert.ok(afterOverspend.ok(), await afterOverspend.text());
+    assert.equal((await afterOverspend.json()).decision?.type, "c099_garden_designer");
+    if (plan) {
       for (const [field, amount] of plan) {
-        await page.locator(`#c099Field_${field}`).selectOption(String(amount));
+        await page.locator(`#c099Field_${field}`).fill(String(amount));
       }
+      await page.waitForFunction(() => !document.querySelector("#c099PlaceFood").disabled);
     }
+    const spend = plan ? plan.reduce((sum, [, amount]) => sum + amount, 0) : 0;
     const after = await clickPost("/api/decision", () =>
-      (doAccept ? place : actions.getByRole("button", { name: "辞退する", exact: true })).click());
+      (plan ? place : actions.getByRole("button", { name: "辞退する", exact: true })).click());
     assert.equal(after.public.finished, true);
     assert.equal(after.decision, null);
     assert.equal(
       after.public.players[0].supply.food,
-      before.public.players[0].supply.food - (doAccept ? spend : 0),
+      before.public.players[0].supply.food - spend,
+    );
+    assert.equal(
+      after.public.players[0].bonus_points,
+      before.public.players[0].bonus_points + bonus,
     );
     const garden = after.public.players[0].garden_designer_food_on_fields ?? {};
-    if (doAccept) {
+    if (plan) {
       for (const [field, amount] of plan) {
         assert.equal(garden[String(field)], amount);
       }

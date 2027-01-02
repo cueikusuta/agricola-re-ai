@@ -1724,6 +1724,17 @@ impl Game {
         {
             return Err("breeding-phase sow offer must come from actual breeding".into());
         }
+        // C099 is derived only once from the played card at the round-14
+        // EndOfHarvest window. Public queued offers cannot fabricate a
+        // placement or repeat it (decline-then-reoffer, or split
+        // acceptance onto another empty field).
+        if self
+            .queued_harvest_offers
+            .iter()
+            .any(|queued| queued.offer.card_id == "C099")
+        {
+            return Err("garden designer placement must come from the played card".into());
+        }
         let mut due = Vec::new();
         let mut rest = Vec::new();
         for queued in std::mem::take(&mut self.queued_harvest_offers) {
