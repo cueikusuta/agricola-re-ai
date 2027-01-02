@@ -140,6 +140,24 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
       assert.equal(view.decision.animal, "cattle");
       assert.equal(view.decision.animal_amount, 1);
       assert.ok(view.decision.plan, "the offer shows the derived placement plan");
+      // The page re-renders asynchronously (the live-clock poll can land
+      // between the response and a synchronous read); wait for the decision
+      // UI and dump the page-side state if it never shows up.
+      await page
+        .waitForFunction(
+          () => (document.querySelector("#notice")?.textContent ?? "").includes("牛1頭を受け取りますか"),
+          null, {timeout: 10000},
+        )
+        .catch(async error => {
+          const pageState = await page.evaluate(() => ({
+            decision: window.state?.decision ?? null,
+            notice: document.querySelector("#notice")?.textContent ?? null,
+            active_player: window.state?.public?.active_player ?? null,
+          })).catch(() => ({}));
+          throw new Error(
+            `the e166 decision UI never rendered: ${error.message} page=${JSON.stringify(pageState)} pageErrors=${JSON.stringify(errors)}`,
+          );
+        });
       const notice = await page.locator("#notice").textContent();
       assert.match(notice, /牛1頭を受け取りますか/);
       if (!got.accept) {
