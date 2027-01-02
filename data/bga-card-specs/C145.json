@@ -93,11 +93,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: relational occupancy predicate 'other_of_pair_occupied' (V03 proposal other_of_pair([grove, forest])) is not registered in the core vocabulary or implemented in the engine",
-      "effects[0].conditions: pre-placement unoccupied check ('uses the unoccupied Grove or Forest accumulation space', excluding ignore_occupation reuse of an already-occupied space) has no registered predicate"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C145-pair-condition",
       "C145-owner-uses-grove-while-forest-occupied",
@@ -108,6 +105,8 @@
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki)",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2944): each time after any player (including owner) uses the previously unoccupied Grove or Forest accumulation space while the other of the pair is occupied, owner gains 1 reed. Kept needs_resolution pending V03 relational pair-occupancy and pre-placement unoccupied predicates."
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2944): each time after any player (including owner) uses the previously unoccupied Grove or Forest accumulation space while the other of the pair is occupied, owner gains 1 reed. Kept needs_resolution pending V03 relational pair-occupancy and pre-placement unoccupied predicates. 2026-12-29: the former predicate/engine hold is stale; C145 is implemented as an other-player reaction rule in src/other_player_reaction_ops.rs and src/other_player_reactions.rs, with tests in that module."
   }
 }

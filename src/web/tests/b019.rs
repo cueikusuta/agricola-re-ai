@@ -111,6 +111,8 @@ fn b019_farmland_c026_keeps_real_source_and_bake_choice_in_web() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
+        harvest_spend_choices: Vec::new(),
         clock: fresh_match_clock(&json!({}), 2).unwrap(),
     };
     session
@@ -314,6 +316,8 @@ fn b019_farmland_optional_plows_preserve_order(b090: bool, c020: bool) {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
+        harvest_spend_choices: Vec::new(),
         clock: fresh_match_clock(&json!({}), 2).unwrap(),
     };
     session

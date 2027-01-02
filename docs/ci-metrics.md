@@ -17,6 +17,9 @@ python scripts/ci_metrics.py --hours 24 --json --out ci-metrics.json
 # 取得結果を保存して、あとでオフライン集計する
 python scripts/ci_metrics.py --hours 24 --save-input snapshot.json
 python scripts/ci_metrics.py --input snapshot.json
+
+# skipped run を含める旧 critical path 定義も出せる
+python scripts/ci_metrics.py --include-skipped-in-critical-path
 ```
 
 - 前提: `gh` がログイン済みで、対象リポジトリの Actions を読めること（`repo` スコープ）。
@@ -42,14 +45,14 @@ python scripts/ci_metrics.py --input snapshot.json
 | bot 起点 | `triggering_actor.login`（空なら `actor.login`）が `[bot]` で終わる run。`workflow_run`・`schedule`・bot アカウントの `workflow_dispatch` が該当する |
 | PR 起点 run | `pull_requests` が空でない run |
 | event 別 | run の `event`（`pull_request` / `push` / `workflow_run` / `workflow_dispatch` / `issue_comment` など） |
-| PR critical path | PR 番号と `head_sha` の組ごとに、その head に紐づく観測 run の最初の `created_at` から最後の `updated_at` までの経過を出す。PR ごとに残すのは、head ごとの最初の run の作成時刻が最も遅い head（窓内で最後に観測した head）で、全観測 run が完了した head だけを集計し、中央値・p90（nearest-rank）・最大と最も遅い head の一覧を出す |
+| PR critical path | PR 番号と `head_sha` の組ごとに、その head に紐づく観測 run の最初の `created_at` から最後の `updated_at` までの経過を出す。`conclusion == skipped` の run は既定で除外する（ラベル・コメント起点の空実行が壁時計を延ばさないようにするため）。PR ごとに残すのは、head ごとの最初の run の作成時刻が最も遅い head（窓内で最後に観測した head）で、全観測 run が完了した head だけを集計し、中央値・p90（nearest-rank）・最大と最も遅い head の一覧を出す |
 
 ### 定義上の注意
 
 - 実行時間は workflow run の壁時計です。同じ run 内の複数ジョブは並列なので「ランナー消費分数」の合計ではなく、run 単位の比較（before/after の相対変化）に使います。
 - 失敗・キャンセル・スキップの合計は完了 run と一致します。`other` は `neutral` や `action_required` など上記以外です。
 - bot 起点はログイン名だけで判定します。人間が `workflow_dispatch` した run や、人間の push で起動した `pull_request` は bot に数えません。`github-actions[bot]` が push したコミットで起動した `pull_request` run は `triggering_actor` が bot になるため bot 起点です。
-- PR critical path は `pull_requests` が付いた run だけを対象にします。閉じた PR や、API が `pull_requests` を返さない run（ブランチだけの push など）は含まれないため、PR 数が少なく出ることがあります。PR の総数・マージ待ち時間ではなく、**Actions が同じ PR head 上で消費した時間**の指標です。
+- PR critical path は `pull_requests` が付いた run だけを対象にします。閉じた PR や、API が `pull_requests` を返さない run（ブランチだけの push など）は含まれないため、PR 数が少なく出ることがあります。PR の総数・マージ待ち時間ではなく、**Actions が同じ PR head 上で消費した時間**の指標です。`skipped` の run は既定で除外されます（旧定義と同じく含める場合は `--include-skipped-in-critical-path` を指定）。
 - PR critical path の `complete` は「その head で観測した全 run に結論が出た」ことだけを意味し、PR の現在の head であること、`CI required` などの必須チェックが合格したこと、マージ可能であることは意味しません。必須チェックの結果は GitHub の PR チェック一覧で確認してください。
 - 同じ PR でも head が複数観測された場合、採用するのは**その head の最初の run が最も遅い** head です。各 head の run の時刻だけが窓内にある場合、最後の push と一致しないことがあります（後行 run や head 間で期間が重なる場合）。
 - `run_attempt > 1` の再実行は 1 件の run として最新 attempt の状態だけが返ります。過去 attempt の時間は含みません。

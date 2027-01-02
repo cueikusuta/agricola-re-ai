@@ -377,7 +377,10 @@ mod tests {
         assert_eq!(spec["identity"]["name_en"], "Earth Oven");
         assert_eq!(spec["play"]["action"], "special");
         assert_eq!(spec["play"]["cost"], serde_json::json!([]));
-        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(
+            spec["play"]["prerequisites"],
+            serde_json::json!([{"predicate": "has_improvement", "params": {"kind": "fireplace"}}])
+        );
         assert_eq!(spec["play"]["printed_points"], 3);
         assert_eq!(spec["play"]["cost_expr"]["item"]["kind"], "return_improvement");
         assert_eq!(

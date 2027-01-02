@@ -6,6 +6,25 @@
 
 use crate::cards::{card_set_for_game, verified_band_a_cards};
 use crate::model::{Animal, Config, Crop, Game, Pasture, Tile};
+use crate::pending::{PendingResolution, Transition};
+use crate::returning_home::ReturningHomeResolution;
+
+fn accept_choice(game: &mut Game, index: Option<usize>) {
+    let transition = game
+        .run_post_harvest_round_end_stage()
+        .expect("round-end stage");
+    if matches!(transition, Transition::Paused(_)) {
+        let resolution = match index {
+            Some(index) => ReturningHomeResolution::ChooseOption { index },
+            None => ReturningHomeResolution::Decline,
+        };
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::to_value(resolution).unwrap(),
+        })
+        .expect("choice resolves");
+    }
+    game.dispatch_round_end().expect("round end dispatch");
+}
 
 fn a084_game(round: u8) -> Game {
     let mut set = card_set_for_game(2, true);
@@ -66,9 +85,9 @@ fn a084_uses_supply_grain_first_and_breeds_only_one_species_in_priority_order() 
         quantity: 2,
     });
 
-    game.dispatch_round_end().expect("round end dispatch");
+    accept_choice(&mut game, Some(0));
     let player = &game.public.players[0];
-    assert_eq!(player.pastures[0].quantity, 3, "sheep have priority");
+    assert_eq!(player.pastures[0].quantity, 3, "chosen sheep breeds");
     assert_eq!(player.pastures[1].quantity, 2, "only one species breeds");
     assert_eq!(player.supply.grain, 0, "supply grain is spent first");
     assert_eq!(
@@ -90,7 +109,7 @@ fn a084_uses_field_grain_when_supply_is_empty_and_repeats_each_non_harvest_round
     };
     house_animals(&mut game, Animal::Boar, 2);
 
-    game.dispatch_round_end().expect("first non-harvest round");
+    accept_choice(&mut game, Some(0));
     assert_eq!(game.public.players[0].pastures[0].quantity, 3);
     assert_eq!(
         game.public.players[0].farm[2].tile,
@@ -100,7 +119,8 @@ fn a084_uses_field_grain_when_supply_is_empty_and_repeats_each_non_harvest_round
         }
     );
     game.public.round = 2;
-    game.dispatch_round_end().expect("second non-harvest round");
+    game.public.returning_home = Default::default();
+    accept_choice(&mut game, Some(0));
     assert_eq!(game.public.players[0].pastures[0].quantity, 4);
     assert_eq!(
         game.public.players[0].farm[2].tile,
@@ -116,14 +136,15 @@ fn a084_does_not_fire_on_harvest_rounds_or_without_an_eligible_birth() {
     let mut game = a084_game(4);
     game.public.players[0].supply.grain = 2;
     house_animals(&mut game, Animal::Sheep, 2);
-    game.dispatch_round_end().expect("harvest round dispatch");
+    accept_choice(&mut game, Some(0));
     assert_eq!(game.public.players[0].pastures[0].quantity, 2);
     assert_eq!(game.public.players[0].supply.grain, 2);
 
     game.public.round = 5;
+    game.public.returning_home = Default::default();
     game.public.players[0].pastures[0].quantity = 4;
     game.public.players[0].pet = Some(Animal::Sheep);
-    game.dispatch_round_end().expect("full pasture dispatch");
+    accept_choice(&mut game, None);
     assert_eq!(game.public.players[0].pastures[0].quantity, 4);
     assert_eq!(
         game.public.players[0].supply.grain, 2,
@@ -135,7 +156,7 @@ fn a084_does_not_fire_on_harvest_rounds_or_without_an_eligible_birth() {
 fn a084_does_not_fire_without_grain_even_when_animal_capacity_is_available() {
     let mut game = a084_game(3);
     house_animals(&mut game, Animal::Cattle, 2);
-    game.dispatch_round_end().expect("round end dispatch");
+    accept_choice(&mut game, None);
     assert_eq!(game.public.players[0].pastures[0].quantity, 2);
     assert_eq!(game.public.players[0].supply.grain, 0);
 }

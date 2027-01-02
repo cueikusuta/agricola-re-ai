@@ -11,7 +11,7 @@ serde_json = "1.0"
 rand = "0.8"
 rand_chacha = { version = "0.3", features = ["serde1"] }
 sha2 = "0.10"
-thiserror = "1.0"
+thiserror = "2.0"
 
 [features]
 # Build the perf_baseline harness with the counting global allocator ON, so
@@ -22,15 +22,25 @@ perf-count-alloc = []
 
 [dev-dependencies]
 
+[profile.dev.package."*"]
+# E2E server build: keep workspace crates at dev opt-level 0 while compiling
+# dependencies (serde_json, sha2, ...) optimized. Measured in the E2E workflow
+# for /api/load (docs/ci-performance.md).
+opt-level = 2
+
 [profile.ci-test]
 # Fast CI test build profile: keep dependencies fully optimized (cached once),
-# while compiling workspace + bundled test targets at opt-level=1 with high
-# codegen-units. Measured on GitHub Actions: opt-level=2/cgu=16 regressed
-# build time (3m54s -> 8m17s) without speeding up test execution.
+# while compiling workspace + bundled test targets at opt-level=1.
+# Measured on GitHub Actions: opt-level=2/cgu=16 regressed build time
+# (3m54s -> 8m17s) without speeding up test execution. codegen-units above 4
+# also regressed (2026-12-31 sweep: cgu=32 library 150s/4 bundles 208s vs
+# cgu=4 library 113s/4 bundles 116s on the 4-vCPU runner); 4 matches the
+# runner's core count, so each CGU still gets its own core while avoiding
+# duplicated monomorphization across many small units.
 inherits = "release"
 opt-level = 1
 debug = 0
-codegen-units = 32
+codegen-units = 4
 
 [profile.ci-test.package."*"]
 opt-level = 3
@@ -38,10 +48,12 @@ opt-level = 3
 [profile.ci-test-unit]
 # Fast compile profile for split --lib unit tests: keep external deps fully
 # optimized (cached once) while compiling workspace lib(test) at opt-level=0
-# with high codegen-units so the ~135s lib(test) compile drops dramatically.
+# so the ~135s lib(test) compile drops dramatically. Measured on GitHub
+# Actions (2026-12-31 sweep): cgu=16 built in 68-82s and ran in 112-119s,
+# while cgu=64 took 99s to build and 204s to run.
 inherits = "ci-test"
 opt-level = 0
-codegen-units = 64
+codegen-units = 16
 
 [profile.ci-test-unit.package."*"]
 opt-level = 3

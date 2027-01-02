@@ -3,8 +3,10 @@ use super::*;
 fn final_b130_registered_sibling_game(owner: usize) -> (Game, usize) {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     let featured = ["B130", "E064"];
     set.definitions
         .sort_by_key(|card| !featured.contains(&card.id.as_str()));

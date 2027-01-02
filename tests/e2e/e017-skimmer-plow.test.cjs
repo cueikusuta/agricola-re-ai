@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const fixtures = JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname,"fixtures/e017-web-saves.json.gz"))));
@@ -55,74 +55,71 @@ async function workEditor(page, cultivation) {
 
 test("E017: choose one or two ordered fields; sow each with one fewer good", async t => {
   const chromeBin = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}), headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
+  let sharedPage = null;
+  async function openPage() {
+    if (!sharedPage) {
+      sharedPage = await browser.newPage();
+      await sharedPage.goto(origin);
+    }
+    return sharedPage;
+  }
+  t.after(() => sharedPage?.close());
   for (const [kind, two] of [
     ["farmland", true], ["farmland", false], ["harvest", true], ["cultivation", true],
   ]) await t.test(`${kind} two=${two}`, async () => {
-    const page = await browser.newPage();
-    try {
-      await page.goto(origin);
-      const initial = await load(page, fixtures[kind]), bytes = await save(page);
-      const cultivate = kind === "cultivation";
-      await workEditor(page, cultivate);
-      const extra = page.locator("#skimmerSecond");
-      assert.ok(await extra.isVisible());
-      assert.deepEqual(await extra.inputValue(), "");
-      assert.equal(await extra.locator('option[value="14"]').count(), 0);
-      assert.equal(await extra.locator('option[value="7"]').count(), 0);
-      assert.equal(await extra.locator('option[value="13"]').count(), 1);
-      await page.locator("#cancel").click();
-      assert.equal(await save(page), bytes);
-      const forbidden = await send(page, "/api/play", cultivate
-        ? {space: "cultivation", detail: {CultivateTwo: {cells:[14,7], plantings:[]}}}
-        : {space: "farmland", detail: {PlowTwo: {cells:[14,14]}}});
-      assert.equal(forbidden.ok(), false);
-      assert.equal(await save(page), bytes);
-      await workEditor(page, cultivate);
-      if (two) await extra.selectOption("13");
-      if (cultivate) await page.locator("#plants").fill("14:小麦,13:小麦");
-      let done = await submit(page, "/api/play");
-      const expected = two ? [13,14] : [14];
-      if (kind === "harvest") {
-        for (const phase of ["feeding","breeding"]) {
-          assert.equal(done.harvest.phase, phase);
-          assert.deepEqual(frozen(done), frozen(initial));
-          assert.deepEqual(fields(done.harvest.preview.players[0]), expected);
-          await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
-          done = await submit(page, "/api/harvest");
-        }
+    const page = await openPage();
+    const initial = await load(page, fixtures[kind]), bytes = await save(page);
+    const cultivate = kind === "cultivation";
+    await workEditor(page, cultivate);
+    const extra = page.locator("#skimmerSecond");
+    assert.ok(await extra.isVisible());
+    assert.deepEqual(await extra.inputValue(), "");
+    assert.equal(await extra.locator('option[value="14"]').count(), 0);
+    assert.equal(await extra.locator('option[value="7"]').count(), 0);
+    assert.equal(await extra.locator('option[value="13"]').count(), 1);
+    await page.locator("#cancel").click();
+    assert.equal(await save(page), bytes);
+    const forbidden = await send(page, "/api/play", cultivate
+      ? {space: "cultivation", detail: {CultivateTwo: {cells:[14,7], plantings:[]}}}
+      : {space: "farmland", detail: {PlowTwo: {cells:[14,14]}}});
+    assert.equal(forbidden.ok(), false);
+    assert.equal(await save(page), bytes);
+    await workEditor(page, cultivate);
+    if (two) await extra.selectOption("13");
+    if (cultivate) await page.locator("#plants").fill("14:小麦,13:小麦");
+    let done = await submit(page, "/api/play");
+    const expected = two ? [13,14] : [14];
+    if (kind === "harvest") {
+      for (const phase of ["feeding","breeding"]) {
+        assert.equal(done.harvest.phase, phase);
+        assert.deepEqual(frozen(done), frozen(initial));
+        assert.deepEqual(fields(done.harvest.preview.players[0]), expected);
+        await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+        done = await submit(page, "/api/harvest");
       }
-      assert.equal(done.decision, null);
-      assert.deepEqual(fields(done.public.players[0]), expected);
-      if (cultivate) {
-        for (const cell of [13,14]) {
-          assert.deepEqual(done.public.players[0].farm[cell].tile.Field, {crop:"grain",remaining:2});
-        }
-      }
-      const after = await save(page);
-      assert.deepEqual(frozen(await load(page, after)), frozen(done));
-      assert.equal(await save(page), after);
-    } finally {
-      await page.close();
     }
+    assert.equal(done.decision, null);
+    assert.deepEqual(fields(done.public.players[0]), expected);
+    if (cultivate) {
+      for (const cell of [13,14]) {
+        assert.deepEqual(done.public.players[0].farm[cell].tile.Field, {crop:"grain",remaining:2});
+      }
+    }
+    const after = await save(page);
+    assert.deepEqual(frozen(await load(page, after)), frozen(done));
+    assert.equal(await save(page), after);
   });
   await t.test("not active while E017 is in hand", async () => {
-    const page = await browser.newPage();
-    try {
-      await page.goto(origin);
-      await load(page, fixtures.inactive);
-      const saved=await save(page);
-      await workEditor(page, false);
-      assert.equal(await page.locator("#skimmerSecond").count(), 0);
-      const illegal = await send(page, "/api/play", {space:"farmland", detail:{PlowTwo:{cells:[14,13]}}});
-      assert.equal(illegal.ok(), false);
-      await page.locator("#cancel").click();
-      assert.equal(await save(page), saved);
-    } finally {
-      await page.close();
-    }
+    const page = await openPage();
+    await load(page, fixtures.inactive);
+    const saved=await save(page);
+    await workEditor(page, false);
+    assert.equal(await page.locator("#skimmerSecond").count(), 0);
+    const illegal = await send(page, "/api/play", {space:"farmland", detail:{PlowTwo:{cells:[14,13]}}});
+    assert.equal(illegal.ok(), false);
+    await page.locator("#cancel").click();
+    assert.equal(await save(page), saved);
   });
 });

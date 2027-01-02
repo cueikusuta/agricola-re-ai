@@ -145,6 +145,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Up to twice: spend any combination of 2/3/4 building resources for 1 sheep/wild boar/cattle respectively; pass left."
   }
 }

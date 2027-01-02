@@ -126,7 +126,7 @@ fn a036_normal_exchanges_food_for_points_uncapped() {
 
     assert_eq!(players[0].supply.clay, 0, "printed clay cost must be paid");
     assert_eq!(players[0].supply.food, 0, "food_delta -3 (exchange 3)");
-    assert_eq!(players[0].card_points, 3, "points_delta +3 (exchange 3)");
+    assert_eq!(players[0].bonus_points, 3, "points_delta +3 (exchange 3)");
     assert_eq!(
         players[0].played_cards,
         vec!["A036".to_string()],
@@ -153,7 +153,7 @@ fn a036_capped_at_completed_harvests() {
         players[0].supply.food, 1,
         "food_delta -2 (exchange clamped to 2 completed harvests)"
     );
-    assert_eq!(players[0].card_points, 2, "points_delta +2");
+    assert_eq!(players[0].bonus_points, 2, "points_delta +2");
 }
 
 /// Round 1-3 have no completed harvest yet, so even a full food stock cannot
@@ -172,7 +172,7 @@ fn a036_cannot_exchange_before_the_first_harvest() {
         players[0].supply.food, 5,
         "cap 0: no exchange before the first harvest"
     );
-    assert_eq!(players[0].card_points, 0);
+    assert_eq!(players[0].bonus_points, 0);
 }
 
 /// A036 is optional: with no food the exchange simply does not happen and the
@@ -189,7 +189,7 @@ fn a036_optional_declines_without_food() {
 
     assert_eq!(players[0].supply.food, 0, "nothing to exchange");
     assert_eq!(
-        players[0].card_points, 0,
+        players[0].bonus_points, 0,
         "declined exchange grants nothing"
     );
     assert_eq!(players[0].played_cards, vec!["A036".to_string()]);

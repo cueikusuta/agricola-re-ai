@@ -127,6 +127,19 @@ mod tests {
             .contains(&card_id));
     }
 
+    /// Drive the real round start and resolve the resumable B081 offer with
+    /// its deterministic default (the legacy headless auto-take).
+    fn start_round_resolving(game: &mut Game) {
+        game.start_round().expect("round 1 start");
+        while let Some(pending) = game.pending().cloned() {
+            let answer = pending
+                .headless_default_resolution()
+                .expect("B081 offer has a deterministic default");
+            game.resolve_pending_and_resume(answer)
+                .expect("resolve B081 take");
+        }
+    }
+
     /// B081-take-wood: Forest starts at 3 wood, the round-1 refill adds 3
     /// (total 6 >= 6), and the work-phase-start take grants 1 wood and leaves
     /// 5 on Forest.
@@ -135,7 +148,7 @@ mod tests {
         let mut game = b081_game(2313);
         game.public.accumulations.insert(Space::Forest, 3);
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.wood, 1);
         assert_eq!(
             game.public.accumulations.get(&Space::Forest).copied(),
@@ -151,7 +164,7 @@ mod tests {
         let mut game = b081_game(2314);
         game.public.accumulations.insert(Space::ClayPit, 4);
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.clay, 1);
         assert_eq!(
             game.public.accumulations.get(&Space::ClayPit).copied(),
@@ -166,7 +179,7 @@ mod tests {
         let mut game = b081_game(2315);
         game.public.accumulations.insert(Space::Forest, 2);
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.wood, 0);
         assert_eq!(
             game.public.accumulations.get(&Space::Forest).copied(),
@@ -180,7 +193,7 @@ mod tests {
         let mut game = b081_game(2316);
         game.public.accumulations.insert(Space::ReedBank, 3);
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.reed, 1);
         assert_eq!(
             game.public.accumulations.get(&Space::ReedBank).copied(),
@@ -194,7 +207,7 @@ mod tests {
         let mut game = b081_game(2317);
         game.public.accumulations.insert(Space::WesternQuarry, 4);
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(
             game.public
@@ -217,7 +230,7 @@ mod tests {
             .space_extra_goods
             .insert(Space::Forest, BTreeMap::from([(Good::Wood, 1)]));
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.wood, 1);
         assert_eq!(
             game.public.accumulations.get(&Space::Forest).copied(),
@@ -241,7 +254,7 @@ mod tests {
             .space_extra_goods
             .insert(Space::Copse, BTreeMap::from([(Good::Wood, 6)]));
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.wood, 1);
         assert_eq!(
             game.public.space_extra_goods.get(&Space::Copse),
@@ -258,7 +271,7 @@ mod tests {
         game.public.accumulations.insert(Space::Forest, 3);
         game.public.accumulations.insert(Space::ReedBank, 3);
 
-        game.start_round().expect("round 1 start");
+        start_round_resolving(&mut game);
         assert_eq!(game.public.players[0].supply.reed, 1);
         assert_eq!(game.public.players[0].supply.wood, 0);
         assert_eq!(

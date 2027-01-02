@@ -96,6 +96,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost 1 wood. Before each Bake Bread, gain 1 grain per own family member on an accumulation space. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

@@ -81,6 +81,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost: free. Prereq: play by round 13. 0 points. Effect: reveal the round 14 action space card early and use it privately until it is placed on the board. Implementation (2026-12-27): `Game::space_pool` adds `Space::FarmRedevelopment` for the B023 owner during rounds 1-13 while the card remains in the owner's played area; the normal round 14 reveal then makes the card public for every player. The prerequisite is enforced by `CardRequirement::RoundIn(1..=13)`. Tests: tests/b023_final_scenario.rs and the B023 per-card tests."
   }
 }

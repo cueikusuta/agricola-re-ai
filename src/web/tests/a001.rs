@@ -17,6 +17,8 @@ fn a001_shelter_web_validates_the_offer_before_building() {
         )
         .unwrap(),
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
+        harvest_spend_choices: Vec::new(),
     };
     session
         .play(&serde_json::to_value(shelter_action()).unwrap())

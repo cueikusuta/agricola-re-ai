@@ -980,7 +980,7 @@ pub(crate) fn place_received_animals_default(
     amount: u32,
 ) -> Result<(), String> {
     let mut remaining = amount;
-    if remaining > 0 && player.pet.is_none() {
+    if remaining > 0 && player.pet.is_none() && !player.forbids_house_animals() {
         player.pet = Some(animal);
         remaining -= 1;
     }

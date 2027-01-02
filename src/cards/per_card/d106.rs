@@ -57,6 +57,9 @@ pub fn card_definition() -> CardDefinition {
                 allowed_windows: vec![
                     AnytimeWindowKind::OwnTurnBeforeWork,
                     AnytimeWindowKind::OwnTurnAfterWork,
+                    AnytimeWindowKind::HarvestFeeding,
+                    AnytimeWindowKind::HarvestBeforeBreeding,
+                    AnytimeWindowKind::OtherPlayerTurn,
                 ],
                 frequency: AnytimeFrequency::Unlimited,
                 commit_boundary: CommitBoundary::HardCommitImmediate,
@@ -117,6 +120,9 @@ mod tests {
                     vec![
                         AnytimeWindowKind::OwnTurnBeforeWork,
                         AnytimeWindowKind::OwnTurnAfterWork,
+                        AnytimeWindowKind::HarvestFeeding,
+                        AnytimeWindowKind::HarvestBeforeBreeding,
+                        AnytimeWindowKind::OtherPlayerTurn,
                     ]
                 );
                 assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
@@ -354,19 +360,18 @@ mod tests {
         assert_eq!(d106_food(&game, 0, 7), 0);
     }
 
-    /// The anytime window stays closed on another player's turn (the
-    /// printed timing across other turns is deferred to the V10 boundary
-    /// wiring, Issue #2636, exactly as for B069/D046).
+    /// The printed "anytime" timing also opens on another player's turn.
     #[test]
-    fn d106_is_rejected_outside_the_owners_turn() {
+    fn d106_is_accepted_on_another_players_turn() {
         let mut game = game_with_d106();
         advance_to_round(&mut game, 5);
         stock_owner(&mut game, 1, 0);
         game.public.active_player = 1;
-        assert!(!game.legal_anytime_actions(0).contains(&d106_move()));
-        assert!(game.apply_free(0, d106_move()).is_err());
-        assert_eq!(game.public.players[0].supply.grain, 1);
-        assert_eq!(d106_food(&game, 0, 7), 0);
+        assert!(game.legal_anytime_actions(0).contains(&d106_move()));
+        game.apply_free(0, d106_move())
+            .expect("D106 is printed at any time, including another player's turn");
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(d106_food(&game, 0, 7), 1);
     }
 
     /// Contract D106-round-boundary-14: activating in round 13 targets
