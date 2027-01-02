@@ -1627,6 +1627,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         worker_ordinal,
         animal_accumulations_mut: Some(animal_accumulations),
         space_extra_goods: Some(space_extra_goods),
+        card_stacks: Some(&*card_stacks),
         player_count,
     };
     let after_result = if let Some(after) = resume_after {
@@ -1673,6 +1674,44 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         card_stacks,
     )?;
 
+    // C117 補助作業員 (Legworker): after the worker is placed, if the owner
+    // already had orthogonal_adjacent_wood before this placement began and the
+    // newly used space is orthogonally adjacent to another space where the
+    // owner already has a worker this round, gain 1 wood (once per placement).
+    // Uses the existing BoardLayout::revised_2016 coordinates so revealed round
+    // cards and base/round-card seams are checked without introducing a new
+    // shared geometry model; board_geometry/V11 remain unresolved holds.
+    // Runs before Interrupt so an Interrupt pause cannot drop the gain.
+    let _ = additional_enabled;
+    let c117_was_active = match trigger.previous_player.as_ref() {
+        Some(prev) => prev.orthogonal_adjacent_wood,
+        None => true,
+    };
+    if players[player].orthogonal_adjacent_wood && c117_was_active {
+        if let Some(player_used) = used_by_player.get(player) {
+            let revealed_spaces: Vec<Space> = trigger
+                .revealed_round_cards
+                .iter()
+                .copied()
+                .map(Space::from)
+                .collect();
+            let layout = crate::harvest_window_and_adjacency::BoardLayout::revised_2016(
+                player_count,
+                &revealed_spaces,
+            );
+            let has_adjacent_own_worker = layout
+                .adjacent_spaces(
+                    space,
+                    crate::harvest_window_and_adjacency::AdjacencyAxis::Orthogonal,
+                )
+                .into_iter()
+                .any(|neighbor| player_used.contains(&neighbor));
+            if has_adjacent_own_worker {
+                players[player].supply.gain(Good::Wood, 1);
+            }
+        }
+    }
+
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
     let _player_count = players.len();
     let mut ctx = DispatchContext {
@@ -1702,6 +1741,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         worker_ordinal,
         animal_accumulations_mut: Some(animal_accumulations),
         space_extra_goods: Some(space_extra_goods),
+        card_stacks: Some(&*card_stacks),
         player_count,
     };
 
@@ -1733,30 +1773,6 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         &all_players,
         allow_choose_trigger_order_pause,
     )?;
-
-    // C117 補助作業員 (Legworker): after the worker is placed, if the player has
-    // the orthogonal_adjacent_wood passive and the newly used space is
-    // orthogonally adjacent to a space where the player already has a worker
-    // (in used_by_player for this round), gain 1 wood.
-    if players[player].orthogonal_adjacent_wood {
-        // Get the player's previously used spaces this round (excluding the new one)
-        if let Some(player_used) = used_by_player.get(player) {
-            // Check if the new space is orthogonally adjacent to any previously used space
-            let neighbors = crate::model::action_board_orthogonal_neighbors(
-                space,
-                player_count,
-                additional_enabled,
-            );
-            for neighbor in neighbors {
-                if player_used.contains(&neighbor) {
-                    // Adjacent space found - gain 1 wood
-                    let p = &mut players[player];
-                    p.supply.gain(Good::Wood, 1);
-                    break; // Only gain once per action, even if multiple adjacent workers
-                }
-            }
-        }
-    }
 
     // Freeze trigger-time eligibility for every optional-tail scan below:
     // cards entering a played area during this placement's interrupts

@@ -872,6 +872,45 @@ impl Game {
                                 Some(crate::pending::ChainStep::AfterCardPlay),
                             ));
                         }
+                        // E004 落雷: the owner chooses which sown grain field
+                        // to discard. Pause only for ordinary worker plays;
+                        // other routes keep the deterministic auto-selection.
+                        if matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                        ) && crate::on_play_real_actions::is_e004(card)
+                            && crate::on_play_real_actions::e004_work_space(Some(action.space))
+                            && crate::on_play_real_actions::can_defer_e004(
+                                card,
+                                &self.public.players[player],
+                            )
+                        {
+                            let valid_sites = crate::on_play_real_actions::e004_grain_cells(
+                                &self.public.players[player],
+                            );
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::PlowFields {
+                                    source_card: card_id.clone(),
+                                    valid_sites,
+                                    amount: 1,
+                                    trigger_space: action.space,
+                                    once_per_game: false,
+                                    cost: None,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
                         if card_id == "D095"
                             && matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
                         {
@@ -1305,6 +1344,7 @@ impl Game {
                 | Space::Cultivation
                 | Space::Farmland
                 | Space::FarmExpansion
+                | Space::ResourceMarket
         ) {
             Some(action.detail.clone())
         } else {
@@ -1844,6 +1884,21 @@ impl Game {
         action: &Action,
         previous: &Player,
     ) {
+        self.apply_post_worker_space_reactions_at(
+            player,
+            action,
+            previous,
+            self.public.workers_placed[player],
+        );
+    }
+
+    pub(crate) fn apply_post_worker_space_reactions_at(
+        &mut self,
+        player: usize,
+        action: &Action,
+        previous: &Player,
+        turn_index_in_round: u8,
+    ) {
         // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions
         // from other players' cards that respond to this action space use.
@@ -1880,12 +1935,12 @@ impl Game {
             };
             let action_uid = format!(
                 "r{}-t{}-p{}",
-                self.public.round, self.public.workers_placed[player], player
+                self.public.round, turn_index_in_round, player
             );
             let ctx = crate::other_player_reactions::ActionSpaceReactionContext {
                 action_uid,
                 round: self.public.round,
-                turn_index_in_round: self.public.workers_placed[player] as usize,
+                turn_index_in_round: turn_index_in_round as usize,
                 acting_player: player,
                 used_space: action.space,
                 performed_family_growth,

@@ -16,6 +16,10 @@ on:
         description: 'Run only the data-specs test path (used for ledger-sync bot PRs)'
         type: boolean
         default: false
+      autofix_pr:
+        description: 'PR number of a rustfmt/clippy autofix rerun; skips the seeded benchmark and joins the PR concurrency group'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -23,7 +27,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: rust-ci-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || github.event.pull_request.number || github.ref }}
+  group: rust-ci-${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.autofix_pr != '' && github.event.inputs.autofix_pr || format('dispatch-{0}', github.ref)) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,8 +41,9 @@ jobs:
       # Seeded benchmarks are no longer a per-PR check: a PR runs them only with
       # the `perf` label, while main pushes run them once per 4-hour verify
       # bucket (and only when runtime-relevant paths changed). Manual dispatch
-      # and merge_group still always run them.
-      benchmark: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.perf.outputs.benchmark == 'true') || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf'))) && 'true' || 'false' }}
+      # and merge_group still always run them; a rustfmt/clippy autofix rerun
+      # (`autofix_pr`) is not a benchmark request and skips them.
+      benchmark: ${{ ((github.event_name == 'workflow_dispatch' && github.event.inputs.autofix_pr == '' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.perf.outputs.benchmark == 'true') || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf'))) && 'true' || 'false' }}
       build_mode: ${{ steps.build_plan.outputs.build_mode || steps.main_unit_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
@@ -717,6 +722,14 @@ jobs:
     # skipped on main pushes, which only need the unit archive).
     if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && needs.changes.outputs.build_mode == 'split3' && needs.build-unit-archive.result == 'success' && (needs.build-integration-lib.result == 'success' || needs.build-integration-lib.result == 'skipped') }}
     runs-on: ubuntu-24.04
+    env:
+      # Job-level, like the split/single test jobs: Swatinem/rust-cache folds
+      # these into its cache key, and with them only on the build and test
+      # steps the integration shards missed the `ci-test-deps` cache and
+      # rebuilt the dependencies (build step 31 s -> 127 s, measured
+      # 2027-01-02). The unit entries never compile here.
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: "-Z threads=4"
     strategy:
       # A failing shard cancels every sibling entry, the other suite included
       # (measured 12 cases / 14.6 runner-min in 8 h on 2027-01-01/02). Green
@@ -799,12 +812,6 @@ jobs:
       - name: Build Rust integration & bin test binaries (nextest ci-test)
         if: ${{ matrix.suite == 'integration' }}
         shell: bash
-        env:
-          # Parallelize the rustc frontend (expansion, type check, borrow check,
-          # crate metadata) across the 4 vCPUs. Paired same-runner measurement
-          # of the ci-test lib compile: 150s -> 127s and 136s -> 129s.
-          RUSTC_BOOTSTRAP: "1"
-          RUSTFLAGS: "-Z threads=4"
         run: |
           set -euo pipefail
           read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard "${{ matrix.shard }}/${{ matrix.total }}" --with-tested-bins)"
@@ -821,9 +828,6 @@ jobs:
       - name: Run integration & bin tests
         if: ${{ matrix.suite == 'integration' }}
         shell: bash
-        env:
-          RUSTC_BOOTSTRAP: "1"
-          RUSTFLAGS: "-Z threads=4"
         run: |
           set -euo pipefail
           read -r -a test_flags <<< "$INTEGRATION_TEST_FLAGS"

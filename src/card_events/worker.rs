@@ -735,6 +735,107 @@ pub(super) fn handle_after_worker_day_laborer_choice(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// B087 日雇い農夫 (Cottager): after the owner uses the Day Laborer space, the
+// owner may build exactly `max_rooms` room (printed: 1) at the normal payment,
+// or renovate once at the normal payment. Both options are gated on the normal
+// affordability/site checks at offer time; the stamped `can_*` flags gate the
+// resolution again (`model::pending_resume`). A decline (`none`) changes
+// nothing, and when neither option is available no decision is offered.
+pub(super) fn handle_after_worker_day_laborer_build_or_renovate(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    max_rooms: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(Space::DayLaborer) {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let player: &Player = ctx.player;
+    let empty_stacks = crate::card_stack::CardStackRegistry::default();
+    let stacks = ctx.card_stacks.unwrap_or(&empty_stacks);
+    let payment_name = |payment: crate::engine::GrantedConstructionPayment| match payment {
+        crate::engine::GrantedConstructionPayment::Ordinary => "ordinary",
+        crate::engine::GrantedConstructionPayment::ReedForWood => "wood",
+        crate::engine::GrantedConstructionPayment::FrameBuilder => "frame_builder",
+        crate::engine::GrantedConstructionPayment::ClaySupports => "clay_supports",
+    };
+    // Exactly one room is printed. Only sites that are legal right now can be
+    // built by this grant; `room_build_candidates` also lists cells that would
+    // become reachable through further builds, which a single room cannot use.
+    // Estimate each site's ordinary and explicit substitution candidates through
+    // the same canonical kernel used for settlement. In particular, an E123-funded
+    // ordinary payment is not evidence that a B145 `wood` substitution exists.
+    let build_candidates: Vec<(usize, crate::engine::GrantedConstructionPayment)> =
+        if max_rooms == 1 {
+            crate::engine::room_build_candidates(player)
+                .into_iter()
+                .filter(|&site| crate::engine::room_build_site_available(player, site))
+                .flat_map(|site| {
+                    crate::engine::room_payment_candidates(
+                        player,
+                        site,
+                        Some(ctx.round),
+                        ctx.card_set,
+                        stacks,
+                    )
+                    .into_iter()
+                    .map(move |candidate| (site, candidate.payment))
+                    .collect::<Vec<_>>()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+    let renovate_candidates =
+        crate::engine::renovation_payment_candidates(player, ctx.card_set, stacks);
+    let can_build_room = !build_candidates.is_empty();
+    let can_renovate = !renovate_candidates.is_empty();
+    let mut build_sites: Vec<usize> = Vec::new();
+    let mut build_payments: Vec<&str> = Vec::new();
+    let mut build_options = Vec::new();
+    for (site, payment) in &build_candidates {
+        if !build_sites.contains(site) {
+            build_sites.push(*site);
+        }
+        let name = payment_name(*payment);
+        if !build_payments.contains(&name) {
+            build_payments.push(name);
+        }
+        build_options.push(serde_json::json!({"site": site, "payment": name}));
+    }
+    let mut renovate_payments: Vec<&str> = Vec::new();
+    for candidate in &renovate_candidates {
+        let name = payment_name(candidate.payment);
+        if !renovate_payments.contains(&name) {
+            renovate_payments.push(name);
+        }
+    }
+    if !can_build_room && !can_renovate {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "b087_build_or_renovate",
+        "card": card_id,
+        "max_rooms": max_rooms,
+        "can_build_room": can_build_room,
+        "can_renovate": can_renovate,
+        "build_sites": build_sites,
+        "build_payments": build_payments,
+        // Keep the exact site/payment tuples as well as the legacy payment
+        // lists. The Web layer must not combine every site with every payment.
+        "build_options": build_options,
+        "renovate_payments": renovate_payments,
+        "owner": owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // B147 緑衣の狩人: after the owner uses `space` (a wood accumulation space —
 // Forest / Copse / Grove), the owner MAY pay `pay_amount` of `pay_good` (1
 // grain) to gain `amount` of `animal` (1 boar).
@@ -4027,19 +4128,51 @@ pub(super) fn handle_after_any_worker_gain_by_count_if_not_actor(
 /// E033 ビーバーの巣 (Beaver Colony), second half: +1 bonus point each time the
 /// owner gains reeds from an action space. Bonus points accumulate on
 /// `Player::card_points` like other card-driven mid-game bonuses.
+pub(super) fn after_worker_bonus_points_applies(
+    trigger: &PhaseTriggerData,
+    ctx: &DispatchContext<'_>,
+    space: Option<Space>,
+    player_count: usize,
+) -> bool {
+    if trigger.event_kind != crate::registry::EventKind::WorkerPlaced {
+        return false;
+    }
+    let Some(expected) = space else {
+        return true;
+    };
+    if trigger.space != Some(expected) {
+        return false;
+    }
+    match expected {
+        Space::ReedBank => {
+            if let Some(prev_acc) = ctx.previous_accumulations {
+                prev_acc.get(&Space::ReedBank).copied().unwrap_or(0) > 0
+            } else if let Some(prev) = trigger.previous_player.as_ref() {
+                ctx.player.supply.reed > prev.supply.reed
+            } else {
+                true
+            }
+        }
+        Space::ResourceMarket => match player_count {
+            4 => true,
+            3 => matches!(
+                trigger.sow_detail,
+                Some(crate::engine::Detail::MarketChoice(Good::Reed))
+            ),
+            _ => false,
+        },
+        _ => true,
+    }
+}
+
 pub(super) fn handle_after_worker_bonus_points(
     ctx: &mut DispatchContext<'_>,
     space: Option<Space>,
     amount: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.event_kind != crate::registry::EventKind::WorkerPlaced {
+    if !after_worker_bonus_points_applies(trigger, ctx, space, ctx.player_count) {
         return Ok(EffectResult::Resolved);
-    }
-    if let Some(expected) = space {
-        if trigger.space != Some(expected) {
-            return Ok(EffectResult::Resolved);
-        }
     }
     let p = &mut ctx.player;
     p.bonus_points = p

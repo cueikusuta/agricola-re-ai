@@ -18,6 +18,8 @@ mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
 pub(crate) use construction::available_field;
+#[cfg(test)]
+pub(crate) use construction::build_room_paid_at_round_preference_with_e123_stack;
 pub(crate) use construction::renovation_payment_with_e123_stack;
 pub(crate) use construction::room_build_site_available;
 use construction::*;
@@ -30,9 +32,10 @@ pub(crate) use construction::{
     default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
     hammer_crusher_before_stone_renovation, hammer_crusher_boosted, hammer_crusher_room_offer,
     renovate_for_action, renovate_for_action_with_e123_stack, renovate_with_cost, renovation_offer,
-    renovation_quote, room_build_candidates, room_quote, settle_e087_renovation,
-    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
-    work_renovation_quotes, ConstructionQuote,
+    renovation_payment_candidate, renovation_payment_candidates, renovation_quote,
+    room_build_candidates, room_payment_candidate, room_payment_candidates, room_quote,
+    settle_e087_renovation, settle_renovation_decision_with_e123_stack, stable_site_available,
+    take_clay_from_cells, work_renovation_quotes, ConstructionQuote, GrantedConstructionPayment,
 };
 mod fencing;
 use fencing::*;
@@ -6386,6 +6389,23 @@ impl Game {
                     .into_iter()
                     .next();
             crate::on_play_real_actions::finish_d001(&mut next, id, site)?;
+        }
+        // E004 preview: project the first candidate and pass left so the
+        // preview clone never stalls on the owner's field choice.
+        let has_e004 = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "E004");
+        let grants_e004 = !has_e004(&self.public.players[id])
+            && has_e004(&next.public.players[id])
+            && next.card_set.definition("E004").is_some_and(|card| {
+                crate::on_play_real_actions::can_defer_e004(card, &next.public.players[id])
+            });
+        if grants_e004 {
+            if let Some(site) =
+                crate::on_play_real_actions::e004_grain_cells(&next.public.players[id])
+                    .into_iter()
+                    .next()
+            {
+                crate::on_play_real_actions::finish_e004(&mut next, id, site)?;
+            }
         }
         let fireplace_choice = match construction {
             Some(crate::pending::PendingResolution::ImprovementAction { improvement_index }) => {

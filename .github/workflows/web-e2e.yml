@@ -158,7 +158,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'workflow_run' && steps.arena_pr.outputs.base || github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARENA_DRAFT: ${{ steps.arena_pr.outputs.draft }}
         run: |
@@ -224,6 +224,12 @@ jobs:
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Arena PRs arrive through workflow_run, which GitHub treats as a low-trust
+    # trigger: its cache token is read-only regardless of the permissions block,
+    # so the content-addressed server save failed and the shards restored
+    # nothing (run 53312143388). This job only saves the binary built from
+    # this repository's own arena branch sources under a source-hash key.
+    cache-mode: write
     outputs:
       server_hash: ${{ steps.rust_sources.outputs.hash }}
     steps:
@@ -274,6 +280,8 @@ jobs:
           fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: ${{ steps.gate.outputs.skip != 'true' }}
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Hash the server's build inputs
         id: rust_sources
         if: ${{ steps.gate.outputs.skip != 'true' }}
@@ -301,19 +309,30 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ steps.gate.outputs.skip != 'true' && steps.prebuilt_server.outputs.cache-hit != 'true' }}
         with:
+          # v3-rust: the dev build now sets RUSTFLAGS, and a restored entry
+          # built with different flags is an immutable full-key hit that makes
+          # Cargo recompile every dependency (same trap as v0-rust below).
           # v2-rust: [profile.dev.package."*"] opt-level=2 changes dependency
           # codegen, so the v1-rust entries no longer match the build.
           # v1-rust: the previous v0-rust cache was saved before the debuginfo
           # drop below and stayed an immutable full-key hit, so Cargo
           # recompiled every dependency on every run instead of reusing it.
-          prefix-key: v2-rust
+          prefix-key: v3-rust
           shared-key: web-e2e
+      # mold replaces GNU ld for the workspace crate's final link. Only runs
+      # when the server is actually built (a prebuilt hit skips the install).
+      - name: Setup mold linker
+        if: ${{ steps.gate.outputs.skip != 'true' && steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - name: Build local web server
         if: ${{ steps.gate.outputs.skip != 'true' && steps.prebuilt_server.outputs.cache-hit != 'true' }}
         env:
           # The E2E shards only execute the server binary; dropping debuginfo
           # shortens compilation, linking, and the cache transfer.
           CARGO_PROFILE_DEV_DEBUG: '0'
+          # Same parallel-frontend flags as the ci-test build in ci.yml.
+          RUSTC_BOOTSTRAP: '1'
+          RUSTFLAGS: '-Z threads=4'
         # Only the server, not the 11 analysis binaries under src/bin.
         run: cargo build --locked --bin agricola-re-ai
       - name: Cache the server by its build inputs
@@ -344,6 +363,8 @@ jobs:
         shard: ${{ fromJSON(needs.select.outputs.shards) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'

@@ -209,8 +209,12 @@ impl Game {
             .and_then(|()| {
                 // A confirmed farm change earns the milestone before any remaining effects.
                 crate::a144_milestone::settle(self, &a144_before);
-                let room_event =
-                    self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
+                let room_event = self.settle_a149_room_event(
+                    &state_snapshot,
+                    &pending,
+                    &resolution,
+                    room_source,
+                )?;
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
@@ -220,6 +224,11 @@ impl Game {
                     if let Some(child) = self.pending.as_mut() {
                         if crate::paper_knife::is_child(child) {
                             child.context["ordered_effects"] = tail.clone();
+                        } else if child.context.get("b087_parent_continuation").is_some() {
+                            // The ordered suffix is serialized with the child
+                            // so every nested renovation pause resumes it after
+                            // the child's own continuation is complete.
+                            child.context["b087_ordered_suffix"] = tail.clone();
                         } else if child.context.get("c025_parent_resume").is_some()
                             || child.context.get("c025_before_bake").is_some()
                             || child.context.get("c025_must_bake").is_some()
@@ -365,6 +374,7 @@ impl Game {
                 player,
                 previous,
                 resume_interrupt,
+                parent,
             } => {
                 // Same queued on-play choice contract as the PostWork arm
                 // below (the ordered-suffix precedent supports exactly
@@ -382,9 +392,18 @@ impl Game {
                     player,
                     previous: previous.clone(),
                     resume_interrupt,
+                    parent: parent.clone(),
                 };
                 let owner_choice_suppressed =
                     crate::card_events::RenovationOwnerChoiceSuppression::from_decision(&pending);
+                let b087_parent: Option<crate::pending::Continuation> = match parent {
+                    Some(p) => Some((*p).clone()),
+                    None => pending
+                        .context
+                        .get("b087_parent_continuation")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok()),
+                };
                 let next = if !queued.is_empty() {
                     queued_handed_off = true;
                     if self.pending.is_some() {
@@ -395,14 +414,12 @@ impl Game {
                 } else if let Some(child) = self.pending() {
                     Ok(Transition::Paused(Box::new(child.clone())))
                 } else if owner_choice_suppressed.owner_choice_only || resume_interrupt {
-                    // Continue after the answered owner choice. An
-                    // Interrupt-pass choice uses owner-choice-only mode so
-                    // the actor's scan is not run a second time.
-                    self.advance_free_renovation(
+                    self.advance_free_renovation_with_parent(
                         player,
                         &previous,
                         crate::card_effect_meta::TriggerPhase::Interrupt,
                         owner_choice_suppressed,
+                        b087_parent.clone(),
                     )
                 } else {
                     Ok(Transition::Completed)
@@ -440,6 +457,61 @@ impl Game {
                                     self.pending().map_or(Transition::Completed, |next| {
                                         Transition::Paused(Box::new(next.clone()))
                                     })
+                                }
+                            }
+                        } else if let Some(parent_cont) = b087_parent.clone() {
+                            match transition {
+                                Transition::Paused(_) => {
+                                    let child = self.pending.as_mut().expect("renovation paused");
+                                    if let Some(p) = &b087_parent {
+                                        child.context["b087_parent_continuation"] =
+                                            serde_json::to_value(p)
+                                                .map_err(|e| e.to_string())
+                                                .unwrap_or(serde_json::Value::Null);
+                                    }
+                                    if let Some(s) = pending.context.get("b087_ordered_suffix") {
+                                        child.context["b087_ordered_suffix"] = s.clone();
+                                    }
+                                    Transition::Paused(Box::new(child.clone()))
+                                }
+                                Transition::Completed => {
+                                    let resume_result = (|| -> Result<Transition, String> {
+                                        if let Some(suffix) =
+                                            pending.context.get("b087_ordered_suffix")
+                                        {
+                                            let order: OrderedEffects =
+                                                serde_json::from_value(suffix.clone())
+                                                    .map_err(|e| e.to_string())?;
+                                            if !order.effects.is_empty() {
+                                                let mut synthetic = pending.clone();
+                                                synthetic.continuation = parent_cont.clone();
+                                                self.run_ordered_effects(&synthetic, order)?;
+                                                if let Some(child) = self.pending() {
+                                                    return Ok(Transition::Paused(Box::new(
+                                                        child.clone(),
+                                                    )));
+                                                }
+                                            }
+                                        }
+                                        match parent_cont {
+                                            crate::pending::Continuation::PostWork { player, resume, completion } => {
+                                                let stop = match room_source {
+                                                    RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+                                                    RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                                                    _ => None,
+                                                };
+                                                self.resume_post_work(player, resume, *completion, stop, false, None, false, crate::card_events::RenovationOwnerChoiceSuppression::default())
+                                            }
+                                            other => Err(format!("unsupported B087 renovation parent continuation: {other:?}")),
+                                        }
+                                    })();
+                                    match resume_result {
+                                        Ok(t) => t,
+                                        Err(error) => {
+                                            *self = state_snapshot;
+                                            return Err(error);
+                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -717,6 +789,7 @@ impl Game {
                         || decision.context.get("c025_outer_ordered_effects").is_some()
                         || decision.context.get("c025_before_bake").is_some()
                         || decision.context.get("c025_must_bake").is_some()
+                        || decision.context.get("b087_parent_continuation").is_some()
                         // A150 舞台の裏方: the sub-action decision spawned by
                         // the owner's accepted branch suspends the actor's
                         // work step until the owner answers it.

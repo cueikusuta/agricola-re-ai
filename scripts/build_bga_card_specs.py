@@ -2763,7 +2763,8 @@ CARDS = {
     "E004": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play", [special("discard_field_grain", wood_per_grain=2)]),
+            effect("on_play", [special("discard_field_grain", wood_per_grain=2)],
+                   decision="owner"),
         ],
         "checked_on": "2026-12-04",
         "extra_references": [
@@ -2774,7 +2775,7 @@ CARDS = {
                 "note": "Unofficial Compendium v4.1 E004 entry: mandatory immediate removal of all grain from one field.",
             },
         ],
-        "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left.",
+        "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left. Web test status passed (2027-01-02, PR #4887): owner field selection via the mandatory farmland_plow decision (source_card E004), rejection of empty/unoffered/multi-field answers, pass-left, save/reload and replay are covered by tests/e004_thunderbolt.rs and tests/e2e/e004-thunderbolt.test.cjs.",
         "tests": [
             case("E004-normal", {"grain_on_one_field": 3}, {"play": "E004", "discard": 3},
                  {"grain_delta": -3, "wood_delta": 6}),
@@ -2789,7 +2790,7 @@ CARDS = {
             effect("on_play", [special("take_from_accumulations", count=2,
                                        distinct_types=True)]),
         ],
-        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left.",
+        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. web_test_status remains not_run (PR #4508/#4517 hold preserved): (1) B131 GrantedActionKind::PlayMinorImprovement (src/engine.rs:3563-3749) does not call check_night_loot_prereqs/apply_night_loot_effects and dispatch_play_with_accumulations_and_space passes DispatchContext.accumulations=None (src/card_events/dispatch/play.rs:675), silently dropping the resource gain after paying 2 food and passing left; (2) when 3+ building resource types have stock >= 1, apply_e005_night_loot_auto picks Stone > Reed > Clay > Wood with no Web owner-selection pending/UI; (3) tests/e2e/e005-night-loot.test.cjs covers the meeting_place happy path (pass-left, save/reload), food < 2 rejection, and < 2 distinct resource types rejection (not same-type rejection, B131, or 3+ type owner choice). tests/e005_night_loot.rs covers real-play auto-selection, prereq rejections, direct apply_e005_night_loot_selected rejections, pass-left, save/reload, and replay.",
         "tests": [
             case("E005-normal", {"forest_wood": 2, "clay_pit_clay": 1},
                  {"play": "E005", "take": ["wood", "clay"]},
@@ -3114,12 +3115,20 @@ CARDS = {
                 "note": "Unofficial Compendium v4.1 E033 entry: Each time you get reed from an action space, you get 1 bonus point.",
             },
         ],
-        "notes": "One pasture with a stable cannot hold animals; each time you get reed from any action space gives 1 bonus point.",
+        "notes": "Requires 1 fenced stable. One pasture with a stable cannot hold animals; each time you get reed from any action space (Reed Bank, or Resource Market in 3p reed choice / 4p) gives 1 bonus point.",
         "tests": [
             case("E033-normal", {"pastures_with_stable": 2}, {"play": "E033"},
                  {"usable_pastures_with_stable": 1}),
+            case("E033-no-fenced-stable", {"pastures_with_stable": 0}, {"play": "E033"},
+                 {"play_rejected": True}),
             case("E033-point", {"points": 0}, {"use_space": "reed_bank"},
                  {"points_delta": 1}),
+            case("E033-resource-market-reed", {"players": 3, "points": 0},
+                 {"use_space": "resource_market", "choice": "reed"},
+                 {"points_delta": 1}),
+            case("E033-resource-market-stone", {"players": 3, "points": 0},
+                 {"use_space": "resource_market", "choice": "stone"},
+                 {"points_delta": 0}),
             case("E033-not-triggered", {"points": 0}, {"use_space": "forest"},
                  {"points_delta": 0}),
         ],

@@ -247,7 +247,12 @@ pub(super) fn resolve_start_round(
         // E126 収税官: stone-house-gated round-start choice gain
         // (handler judges the house, like StartRoundBuildStableIfStoneHouse).
         CardEffect::StartRoundChooseGainIfStoneHouse { options } => {
-            handle_start_round_choose_gain_if_stone_house(ctx, options)?
+            if card_id == "E126" {
+                // The mandatory choice is settled by the opening offer queue.
+                EffectResult::Resolved
+            } else {
+                handle_start_round_choose_gain_if_stone_house(ctx, options)?
+            }
         }
         CardEffect::StartRoundBuyGoodForFamilyFood { .. } if card_id == "E102" => {
             EffectResult::Resolved

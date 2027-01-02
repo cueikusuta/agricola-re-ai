@@ -98,6 +98,90 @@ pub(super) fn c138_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
+pub(super) fn b087_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_b087_build_or_renovate_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    let mut options = Vec::new();
+    if payload["can_build_room"] == true {
+        if let Some(build_options) = payload["build_options"].as_array() {
+            // New offers carry the exact canonical tuples. Do not take the
+            // Cartesian product of sites and payments: affordability can differ
+            // by site when E123 and B145 are combined.
+            for option in build_options {
+                let Some(site) = option.get("site").and_then(Value::as_u64) else {
+                    continue;
+                };
+                let Some(payment) = option.get("payment").and_then(Value::as_str) else {
+                    continue;
+                };
+                options.push(json!({"choice":"build_room","site":site,"payment":payment}));
+            }
+        }
+        // Older payloads did not record which payment belongs to which site.
+        // Never invent a Cartesian product of those legacy lists; new engine
+        // offers always carry exact build_options.
+    }
+    if payload["can_renovate"] == true {
+        let pays: Vec<&str> = payload["renovate_payments"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_else(|| vec!["ordinary"]);
+        for p in pays {
+            options.push(json!({"choice":"renovate","payment":p}));
+        }
+    }
+    Some(json!({
+        "type":"b087_build_or_renovate",
+        "decision_id":id,
+        "options":options,
+    }))
+}
+
+pub(super) fn b087_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = b087_offer(pending, id).ok_or("現在の日雇い農夫の選択ではありません。")?;
+    let choice = input["choice"]
+        .as_str()
+        .ok_or("部屋を建てるか、改築するか、辞退してください。")?;
+    if choice == "none" {
+        return Ok(PendingResolution::Custom {
+            payload: json!({"choice":"none"}),
+        });
+    }
+    let site = input.get("site").and_then(Value::as_u64);
+    let payment = input
+        .get("payment")
+        .and_then(Value::as_str)
+        .unwrap_or("ordinary");
+    let offered = offer["options"].as_array().is_some_and(|options| {
+        options.iter().any(|option| {
+            option["choice"] == choice
+                && option.get("site").and_then(Value::as_u64) == site
+                && option
+                    .get("payment")
+                    .and_then(Value::as_str)
+                    .unwrap_or("ordinary")
+                    == payment
+        })
+    });
+    if !offered {
+        return Err("提示された選択ではありません。".into());
+    }
+    let mut payload = json!({"choice":choice,"payment":payment});
+    if let Some(site) = site {
+        payload["site"] = json!(site);
+    }
+    Ok(PendingResolution::Custom { payload })
+}
+
 pub(super) fn c138_answer(
     input: &Value,
     pending: &PendingDecision,
