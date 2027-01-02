@@ -44,6 +44,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             "LINT": "skipped",
             "TEST": "skipped",
             "TEST_UNIT": "skipped",
+            "TEST_SUITE": "skipped",
             "TEST_INTEGRATION": "skipped",
             "TEST_UNIT_ARCHIVE": "skipped",
             "PERFORMANCE": "skipped",
@@ -273,8 +274,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="false",
             PERFORMANCE="skipped",
         )
@@ -289,8 +289,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
@@ -319,41 +318,49 @@ class LightweightMainCiContractTests(unittest.TestCase):
         )
         self.assertNotEqual(0, integration_ran.returncode)
 
-    def test_pr_full_gate_requires_integration_and_benchmark(self):
+    def test_pr_full_gate_requires_the_suite_and_benchmark(self):
         full = self.run_gate(
             RUST="true",
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertEqual(0, full.returncode, full.stderr)
         self.assertIn("validation_scope=full", full.stdout)
-        missing_integration = self.run_gate(
+        missing_suite = self.run_gate(
             RUST="true",
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="failure",
+            TEST_SUITE="failure",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
-        self.assertNotEqual(0, missing_integration.returncode)
+        self.assertNotEqual(0, missing_suite.returncode)
         missing_benchmark = self.run_gate(
             RUST="true",
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="true",
             PERFORMANCE="failure",
         )
         self.assertNotEqual(0, missing_benchmark.returncode)
+
+    def test_split_path_runs_unit_and_integration_as_a_fail_fast_matrix(self):
+        suite = self.job_block("test-suite")
+        self.assertIn("fail-fast: true", suite)
+        self.assertIn("suite: [unit, integration]", suite)
+        self.assertIn("name: cargo test (${{ matrix.suite }} 1/1)", suite)
+        self.assertIn("needs.changes.outputs.build_mode == 'split'", suite)
+        unit = self.job_block("test-unit")
+        integration = self.job_block("test-integration")
+        self.assertNotIn("needs.changes.outputs.build_mode == 'split'", unit)
+        self.assertNotIn("needs.changes.outputs.build_mode == 'split'", integration)
 
     def test_split3_gate_requires_the_archived_unit_job(self):
         full = self.run_gate(

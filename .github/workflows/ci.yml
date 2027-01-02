@@ -375,7 +375,7 @@ jobs:
   test-unit:
     name: cargo test (unit ${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }})
     needs: [changes, lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.build_mode == 'single') || needs.changes.outputs.build_mode == 'split') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.build_mode == 'single' }}
     runs-on: ubuntu-24.04
     env:
       # Parallelize the rustc frontend (expansion, type check, borrow check,
@@ -433,6 +433,93 @@ jobs:
         run: |
           cargo nextest run --cargo-profile ci-test-unit --locked --lib \
             --partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"
+
+  # 1/1 (`split`) topology: the unit and integration suites run as two matrix
+  # entries of one job with `fail-fast: true`. A failure in one suite cancels
+  # the sibling instead of letting it run to completion (measured on
+  # 2027-01-01/02: 43.7 runner-min in 24 failing 1/1 runs over 7 h, almost all
+  # unit failure -> integration still running). Green runs execute both entries
+  # in parallel, exactly like the two former independent jobs, and the matrix
+  # keeps the display names `cargo test (unit 1/1)` / `cargo test (integration 1/1)`.
+  test-suite:
+    name: cargo test (${{ matrix.suite }} 1/1)
+    needs: [changes, lint]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.rust == 'true' && needs.changes.outputs.main_verify_due == 'true' && needs.changes.outputs.build_mode == 'split' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    env:
+      # Parallelize the rustc frontend (expansion, type check, borrow check,
+      # crate metadata) across the 4 vCPUs. Paired same-runner measurement of
+      # the ci-test lib compile: 150s -> 127s and 136s -> 129s with threads=4.
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: "-Z threads=4"
+    strategy:
+      # The run is red anyway once one suite fails; cancel the sibling suite
+      # (measured 43.7 runner-min / 7 h on 2027-01-01/02).
+      fail-fast: true
+      matrix:
+        suite: [unit, integration]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      # Unit runs on the `ci-test-unit` profile (ci-test-fast-deps-v3), the
+      # integration suite on `ci-test` (ci-test-deps-v5). Shared keys must name
+      # the profile they were built with or the restored cache rebuilds deps.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: ${{ matrix.suite == 'unit' && 'ci-test-fast-deps-v3' || 'ci-test-deps-v5' }}
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
+      - name: Restore Cargo registry index
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
+        with:
+          tool: nextest@0.9.151
+      - name: Build Rust unit test binary (nextest ci-test-unit --lib)
+        if: ${{ matrix.suite == 'unit' }}
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
+      - name: Build Rust integration & bin test binaries (nextest ci-test)
+        if: ${{ matrix.suite == 'integration' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard 1/1 --with-tested-bins)"
+          echo "INTEGRATION_TEST_FLAGS=${test_flags[*]}" >> "$GITHUB_ENV"
+          cargo nextest run --no-run --timings --cargo-profile ci-test --locked "${test_flags[@]}"
+      - name: Summarize Cargo build timings
+        run: python3 scripts/ci_adaptive_shards.py timings
+      - name: Run Rust unit tests (--lib)
+        if: ${{ matrix.suite == 'unit' }}
+        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
+      - name: Run integration & bin tests
+        if: ${{ matrix.suite == 'integration' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a test_flags <<< "$INTEGRATION_TEST_FLAGS"
+          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}"
+      - name: Check inline browser JavaScript syntax
+        if: ${{ matrix.suite == 'integration' }}
+        run: |
+          sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
+          node --check /tmp/agricola-web.js
 
   # Seed the `ci-test` dependency cache on main. PR branches cannot see each
   # other's caches, so without a main entry every new PR branch rebuilds the 29
@@ -493,7 +580,7 @@ jobs:
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
     needs: [changes, build-integration-lib, lint]
-    if: ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') && (needs.changes.outputs.build_mode == 'split' || needs.build-integration-lib.result == 'success') && (needs.lint.result == 'success' || needs.lint.result == 'skipped') }}
+    if: ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && needs.changes.outputs.build_mode == 'split3' && needs.build-integration-lib.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') }}
     runs-on: ubuntu-24.04
     env:
       # Parallelize the rustc frontend (expansion, type check, borrow check,
@@ -844,7 +931,7 @@ jobs:
   gate:
     name: CI required
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
-    needs: [changes, lint, lint-parallel, test, test-unit, test-integration, test-unit-archive, benchmark]
+    needs: [changes, lint, lint-parallel, test, test-unit, test-suite, test-integration, test-unit-archive, benchmark]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -861,6 +948,7 @@ jobs:
       LINT_PARALLEL: ${{ needs.lint-parallel.result }}
       TEST: ${{ needs.test.result }}
       TEST_UNIT: ${{ needs.test-unit.result }}
+      TEST_SUITE: ${{ needs.test-suite.result }}
       TEST_INTEGRATION: ${{ needs.test-integration.result }}
       TEST_UNIT_ARCHIVE: ${{ needs.test-unit-archive.result }}
       PERFORMANCE: ${{ needs.benchmark.result }}
@@ -872,6 +960,7 @@ jobs:
           MAIN_VERIFY_DUE="${MAIN_VERIFY_DUE:-true}"
           LINT="${LINT:-skipped}"
           LINT_PARALLEL="${LINT_PARALLEL:-skipped}"
+          TEST_SUITE="${TEST_SUITE:-skipped}"
           if [[ "$MAIN_PUSH" == true && "$RUST" == true ]]; then
             if [[ "$MAIN_VERIFY_DUE" == false ]]; then
               validation_scope=main-batch-skipped
@@ -900,7 +989,7 @@ jobs:
             LINT_EFFECTIVE=success
           fi
           echo "changed-files=$CHANGES main_push=$MAIN_PUSH rust=$RUST main_verify_due=$MAIN_VERIFY_DUE data_specs=$DATA_SPECS benchmark=$BENCHMARK build_mode=$BUILD_MODE"
-          echo "rustfmt_and_clippy=$LINT_EFFECTIVE (arena_lint=$LINT parallel_lint=$LINT_PARALLEL) test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION test_unit_archive=$TEST_UNIT_ARCHIVE benchmark=$PERFORMANCE"
+          echo "rustfmt_and_clippy=$LINT_EFFECTIVE (arena_lint=$LINT parallel_lint=$LINT_PARALLEL) test=$TEST test_unit=$TEST_UNIT test_suite=$TEST_SUITE test_integration=$TEST_INTEGRATION test_unit_archive=$TEST_UNIT_ARCHIVE benchmark=$PERFORMANCE"
           echo "validation_scope=$validation_scope"
           if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
             echo "validation_scope=$validation_scope" >> "$GITHUB_STEP_SUMMARY"
@@ -927,7 +1016,7 @@ jobs:
                   [[ "$PERFORMANCE" == skipped ]] || exit 1
                 fi
               elif [[ "$BUILD_MODE" == split ]]; then
-                [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success && "$TEST_UNIT_ARCHIVE" == skipped ]] || exit 1
+                [[ "$TEST" == skipped && "$TEST_SUITE" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped && "$TEST_UNIT_ARCHIVE" == skipped ]] || exit 1
               elif [[ "$BUILD_MODE" == split3 ]]; then
                 [[ "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == success && "$TEST_UNIT_ARCHIVE" == success ]] || exit 1
               elif [[ "$BUILD_MODE" == single ]]; then
