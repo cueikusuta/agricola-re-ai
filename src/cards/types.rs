@@ -2079,6 +2079,10 @@ pub enum CardRequirement {
     /// (A060/D059/E063/E064) through `baking_capability::owned_baking_count`.
     /// Appended at the enum tail for serde stability.
     HasBakingImprovement,
+    /// E033 ビーバーの巣 (Beaver Colony): at least `n` stables standing
+    /// inside fenced pastures. Unlike `MinimumStables`, unfenced stables
+    /// do not count. Appended at the enum tail for serde stability.
+    MinimumFencedStables(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
