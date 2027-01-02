@@ -8563,8 +8563,17 @@ impl Session {
                     found_c167 = true;
                     break;
                 }
+                if harvesting && offer.player == 0 {
+                    // Harvest preview may choose a deterministic default for a
+                    // human-owned optional effect. Never fall through to that
+                    // path with an earlier human prefix: this branch has no
+                    // generic Web stage for it (notably E148's placement), so
+                    // reject explicitly instead of silently skipping the choice.
+                    // A direct C167 offer was handled above, and CPU prefixes
+                    // continue through the recorded-default path below.
+                    return Err("C167 final-work chain has an unsupported human decision".into());
+                }
                 if !harvesting
-                    || offer.player == 0
                     || !matches!(
                         &offer.continuation,
                         crate::pending::Continuation::PostWork { completion, .. }

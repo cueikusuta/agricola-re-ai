@@ -231,6 +231,33 @@ fn c167_live_fencing_offer_accepts_one_animal_and_survives_save_reload() {
 }
 
 #[test]
+fn c167_zero_worker_ordinal_cannot_create_a_legacy_offer() {
+    let cards = CardSet::new(vec![c167()]);
+    let mut players = vec![Player::new(0, 1), Player::new(1, 0)];
+    players[0].played_cards.push("C167".to_owned());
+    let mut budget = 8;
+    let mut uses = std::collections::BTreeMap::new();
+    let limits = std::collections::BTreeMap::new();
+
+    let offer = crate::card_events::dispatch_c167_cattle_buyer_offer(
+        &cards,
+        1,
+        Space::Fencing,
+        &mut players,
+        &mut budget,
+        &mut uses,
+        &limits,
+        4,
+        0,
+    )
+    .expect("zero ordinal is ignored without an error");
+
+    assert!(offer.is_none());
+    assert!(uses.is_empty(), "no legacy marker may be written");
+    assert_eq!(budget, 8, "an unperformable legacy offer spends no budget");
+}
+
+#[test]
 fn c167_forged_offer_cannot_be_declined() {
     let (mut game, _actor) = crate::c167_test_fixture::game_before_fencing(0, false);
     game.apply_with_decisions(crate::c167_test_fixture::fencing_action(&game))
