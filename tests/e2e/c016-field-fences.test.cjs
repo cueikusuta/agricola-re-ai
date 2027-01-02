@@ -143,3 +143,5 @@ test("C016: choose or decline immediate field-adjacent fencing in Chromium", asy
     });
   }
 });
+
+// Batch 21 before measurement marker.
