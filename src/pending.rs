@@ -3392,11 +3392,7 @@ impl PendingKind {
                 ..
             } => {
                 let count = *count as usize;
-                let goods: Vec<Good> = available_goods
-                    .iter()
-                    .take(count)
-                    .copied()
-                    .collect();
+                let goods: Vec<Good> = available_goods.iter().take(count).copied().collect();
                 (goods.len() == count).then_some(PendingResolution::NightLoot { goods })
             }
             // Optional spend_resource defaults to decline on the one-shot
