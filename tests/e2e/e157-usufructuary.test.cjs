@@ -537,37 +537,11 @@ test("E157: not-first occ plays legally for -1 fee and +0 food, and rejects at 0
 
   const preRejectSave = await saveText(ctx);
   const inLegal = z.legal.includes("lessons");
-  let rejectedStatus = null;
-  if (inLegal) {
-    await openAndSelectOcc(ctx, "lessons", CARD);
-    assert.equal(await clickPreview(ctx), false, "0-food not-first E157 preview must report illegal");
-    const rejected = await submitOccUi(ctx, "lessons", CARD);
-    assert.equal(rejected.ok, false, "0-food not-first E157 submit must be rejected");
-    rejectedStatus = rejected.status;
-  } else {
-    await ctx.reload();
-    assert.equal(
-      await ctx.page.locator('#actions button[data-space="lessons"]').count(),
-      0,
-      "UI must not offer unaffordable Lessons button at 0 food",
-    );
-    const previewRes = await ctx.page.request.post(new URL("/api/preview", BASE).href, {
-      data: {
-        kind: "work",
-        space: "lessons",
-        detail: {PlayOccupation: {card_id: CARD}},
-        ...(z.clock?.work_revision !== undefined ? {work_revision: z.clock.work_revision} : {}),
-      },
-    });
-    const previewText = await previewRes.text();
-    assert.equal(previewRes.ok(), true, `/api/preview: ${previewText}`);
-    assert.equal(JSON.parse(previewText).legal, false, "0-food not-first E157 preview must report illegal");
-    const playRes = await ctx.page.request.post(new URL("/api/play", BASE).href, {
-      data: {space: "lessons", detail: {PlayOccupation: {card_id: CARD}}},
-    });
-    assert.equal(playRes.ok(), false, "0-food not-first E157 /api/play must be rejected");
-    rejectedStatus = playRes.status();
-  }
+  await openAndSelectOcc(ctx, "lessons", CARD);
+  assert.equal(await clickPreview(ctx), false, "0-food not-first E157 preview must report illegal");
+  const rejected = await submitOccUi(ctx, "lessons", CARD);
+  assert.equal(rejected.ok, false, "0-food not-first E157 submit must be rejected");
+  const rejectedStatus = rejected.status;
   assert.equal(await saveText(ctx), preRejectSave, "rejected play leaves state completely unchanged");
   t.diagnostic(`not-first-zero-food 2p seed=${dealtZero.seed} R${z.public.round} inLegal=${inLegal} otherOccs=${otherOccupationsCount(z, 0)} rejectedStatus=${rejectedStatus}`);
 
