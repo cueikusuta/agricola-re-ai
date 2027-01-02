@@ -12083,7 +12083,7 @@ impl Session {
                 PendingKind::Custom { source_card, .. }
                     if matches!(
                         source_card.as_str(),
-                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162" | "E126"
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162" | "E126" | "B135"
                     ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
@@ -12121,6 +12121,10 @@ impl Session {
                             "can_deposit":self.game.public.players[0].supply.food > 0,
                             "can_discard":crate::round_boundary::entrepreneur_food(&self.game, 0) > 0,
                             "goods":crate::round_boundary::entrepreneur_missing_goods(&self.game.public.players[0]),
+                        }),
+                        Some(RoundBoundaryOfferKind::NutritionExpert { animals }) => json!({
+                            "type":"b135_nutrition_expert", "player":0, "source_card":"B135",
+                            "decision_id":pending.id, "animals":animals,
                         }),
                         Some(RoundBoundaryOfferKind::ResourceChoice { options }) => {
                             let choices: Vec<Value> = options
@@ -18262,6 +18266,17 @@ impl Session {
                     RoundBoundaryResolution::AcceptExchange
                 } else {
                     RoundBoundaryResolution::Decline
+                }
+            } else if offer.card_id == "B135" {
+                if input.get("decline").and_then(Value::as_bool) == Some(true) {
+                    RoundBoundaryResolution::Decline
+                } else {
+                    let option_index = input
+                        .get("option_index")
+                        .and_then(Value::as_u64)
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or("交換する家畜を選ぶか、辞退してください。")?;
+                    RoundBoundaryResolution::AcceptAnimalChoice { option_index }
                 }
             } else if matches!(offer.card_id.as_str(), "B114" | "E126") {
                 let option_index = input

@@ -2098,6 +2098,17 @@ if(decision.type==="sow_one_field"){
   }
   const b=document.createElement("button");b.type="button";b.id="e162Decline";b.textContent="辞退する";
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e162_action:"decline"});$("actions").append(b);
+ }else if(decision.type==="b135_nutrition_expert"){
+  $("notice").textContent="栄養士：家畜1・小麦1・野菜1を食料5と2点に交換できます。";
+  for(const [index,animal] of decision.animals.entries()){
+   const b=document.createElement("button");b.type="button";b.id="b135Choice_"+index;
+   b.textContent=({sheep:"羊",boar:"猪",cattle:"牛"}[animal]||animal)+"1を交換する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:index});
+   $("actions").append(b);
+  }
+  const b=document.createElement("button");b.type="button";b.id="b135Decline";b.textContent="辞退する";
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,decline:true});
+  $("actions").append(b);
  }else if(decision.type==="e126_resource_choice"){
   $("notice").textContent="収税官：ラウンド開始時に木2、レンガ2、葦1、石1から1つ選んでください。";
   for(const option of decision.options){
