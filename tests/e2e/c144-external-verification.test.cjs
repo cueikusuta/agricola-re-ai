@@ -318,6 +318,8 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
   const cardSet = await h.cardSetFor(send, 4, [CARD]);
   let completed = false;
   let drives = 0;
+  let winningSeed = 0;
+  const startedAt = Date.now();
 
   for (let seed = 1; seed <= 80 && !completed && drives < 12; seed++) {
     let view = await dealAndPlay4(page, send, cardSet, seed);
@@ -388,9 +390,11 @@ test("C144: other-seat renovations each grant the owner 1 reed (4-player)", {
     } catch (error) {
       if (!(error instanceof SeedAbort)) throw error;
     }
+    if (completed) winningSeed = seed;
   }
 
   assert.ok(completed, "no 4-player game with a tracked other-seat renovation completed");
+  t.diagnostic(`C144 other-seat renovation: driveSeed=${winningSeed} drives=${drives} elapsedMs=${Date.now() - startedAt}`);
   assert.deepEqual(errors, []);
 });
 
