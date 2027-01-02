@@ -1399,6 +1399,24 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
   - 契約テスト: `tests/test_web_e2e_selection.py` に 4 件追加。merge の第 1 親基準で base 側の変更が混ざらないこと、フラグなしでは従来どおり混ざること、head が merge commit でなければフラグを無視すること、shallow 1 commit クローンで第 1 親を fetch して選択できること。合計 24 件。
 - 計測（2027-01-01T10:26Z〜2027-01-02T06:52Z の web-e2e、select job が走った PR/arena run 128 件のログを全数、各 PR のファイル一覧と照合）: `full` 67 件のうち 22 件は reason のパスがすべて PR の変更外（base 側の変更だけが原因の偽 full）。`selected` 59 件のうち 7 件は選択ファイルが base 側の変更で膨らんでいた（例: 2 ファイルの PR が 4 ファイル選択）。残りは `none` 2 件。偽 full 1 件あたり full 10.4 分 − selected 1.98 分 ≈ 8.4 runner 分とすると、この 24 時間で約 −185 runner 分/日、テスト網羅は変わらない。
 
+### 2027-01-02: c112 / draft-resume の in-page 集約とシード探索・サブテスト並列化（バッチ 16）
+
+バッチ 15 の次レバーだった `c112-thresher-web-verification`（表の中央値 10.1s）と、draft 系の残り `draft-resume`（6.3s）を削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- before 計測で in-file の timing diagnostic を取り、c112（12.85s）の内訳は openPage 3.0s / phase1 シード探索 4.8s / phase1 UI 2.6s / phase2 シード探索 1.0s / final-worker の walk 再実行 1.0s / phase2 UI 0.4s だった。draft-resume（8.78s）は server 起動と 4 サブテストの直列実行が中心だった。
+- 変更（`tests/e2e` と docs / scripts のみ、PR #4853）:
+  - `tests/e2e/c112-thresher-web-verification.test.cjs`: `uiPlayChecked` を盤面クリック・入力・事前確認・確定まで in-page の 1 待ちずつに集約（共有 helper は不変更）。既知の good seed（18）と final-worker seed（seed+2）を先頭に試し、全走査はフォールバックとして残した。phase 2 は探索で得た walk をそのまま UI 再開に使い、同じ walk の再実行を削除。
+  - `tests/e2e/draft-resume.test.cjs`: `seedDraft` / `takePick` / `clickRequest` を in-page 化し、`disabled by default` の 2 ディレクトリと 2 プールのサブテストを `concurrency: 2` + `Promise.all` で並列化（それぞれ専用サーバー・専用ディレクトリ・専用ページ）。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は timing diagnostic 追加のみの HEAD）:
+
+| ファイル | before（[53264806655](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53264806655)） | after 1（[53267202654](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53267202654)） | after 2（[53268587948](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53268587948)） | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: |
+| c112-thresher-web-verification.test.cjs | 12.9s | **7.0s** | **4.6s** | 10.1s |
+| draft-resume.test.cjs | 8.8s | **5.3s** | **2.7s** | 6.3s |
+
+- 表の before 中央値と after 2 回平均では c112 10.09 → 5.80s（−42%）、draft-resume 6.27 → 4.01s（−36%）。`scripts/e2e-durations.json` の同 2 ファイルは after 2 回の平均（5,802 / 4,008ms）に更新した。
+- 判定: 採用。next レバーは残る上位ファイルと、c112 の共有 helper（`card-batch3-helpers.cjs`）側の in-page 化（別途、依存ファイル込みの選択になるため単独 PR で）。
+
 ### 2027-01-02: E2E フォント導入ステップの並列化と apt フォールバックの時間制限（P4）
 
 AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h（約 300 実行）」を固定費としていた。実測で切り分けた結果、大半は `web-e2e.yml` が APT で `fonts-noto-cjk`（61MB）を入れていた旧ステップの名残だった。
