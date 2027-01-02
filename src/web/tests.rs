@@ -25342,10 +25342,22 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
     else {
         panic!("D083 must be the first pause");
     };
+    assert_eq!(prefix.context["card"], "D083", "actual phase receipt");
+    assert!(matches!(
+        &prefix.kind,
+        PendingKind::ChooseAnimalPlacement {
+            source_card,
+            animal: Animal::Boar,
+            amount: 1,
+        } if source_card == "C147"
+    ));
     let answer = prefix
         .headless_default_resolution()
         .expect("D083 has a deterministic CPU placement");
     assert!(post_work_sequence_accepts_answer(&paused, &answer));
+    let mut wrong = (*prefix).clone();
+    wrong.context["card"] = json!("C147");
+    assert!(c167_d083_prefix_default(&paused, &wrong).is_none());
 
     // The live Web boundary resolves that CPU prefix and stops at the human
     // owner's C167 choice rather than auto-declining it.

@@ -5731,9 +5731,29 @@ fn c167_d083_prefix_default(game: &Game, pending: &PendingDecision) -> Option<Pe
             .played_cards
             .iter()
             .any(|id| id == "C167")
-        && matches!(&pending.kind, PendingKind::ChooseAnimalPlacement { source_card, .. } if source_card == "D083")
-        && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
-            if completion.action.space == Space::Fencing)
+        // The shared animal-gain handler still labels its typed kind C147.
+        // The phase dispatcher stamps the actual card and resume position.
+        // Validate that genuine D083 receipt instead of broadening the gate.
+        && pending.context["card"] == "D083"
+        && matches!(
+            &pending.kind,
+            PendingKind::ChooseAnimalPlacement {
+                source_card,
+                animal: Animal::Boar,
+                amount: 1,
+            } if source_card == "C147" || source_card == "D083"
+        )
+        && matches!(
+            &pending.continuation,
+            crate::pending::Continuation::PostWork { player, resume, completion }
+                if *player == pending.player
+                    && completion.action.space == Space::Fencing
+                    && resume.phase == crate::card_events::TriggerPhase::After
+                    && game.public.players[*player]
+                        .played_cards
+                        .get(resume.after.card_index)
+                        .is_some_and(|id| id == "D083")
+        )
     {
         pending.headless_default_resolution()
     } else {
