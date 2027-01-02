@@ -1523,3 +1523,11 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - `rust-cache` の `prefix-key` を `v2-rust` → `v3-rust` に更新。RUSTFLAGS が変わると既存エントリは復元できても fingerprint 不一致で全依存を再コンパイルするため、キーを分けて1回だけ cold にする。
 - 見込み: ウォームビルド 54 秒のうちリンクと並列化で 10〜15 秒の短縮（−18〜25%）。12h 138 ビルド換算で 23〜35 分/12h（日 45〜70 分）だが、実測はマージ後の build-server ログで確認する。
 - after 実測（1 回目 = v3-rust の cold、PR #4883 の run [53286256131](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286256131)）: build-server 76 秒、`cargo build` は依存をすべて再コンパイルして 60 秒（旧キャッシュキーでの cold は 67〜82 秒）。ウォーム値は次回の PR push で確認する。
+
+### 2027-01-02: E2E workflow_run の選択・checkout が main 先端を見ていた不具合の修正
+
+`arena/**` PR の E2E は Rust CI 成功後の `workflow_run` で起動するが、`workflow_run` の文脈では `github.sha` が main 先端になる。`select` の `Select e2e files from the diff` の `HEAD_SHA` が `${{ github.sha }}` のままで、web を触る arena PR でも差分が空 → `mode=none` となり、サーバーだけビルドして shard が 1 本も走っていなかった（2027-01-01 の順序ゲート以降）。あわせて `build-server` と `browser-ui` の checkout も `github.sha` だったため、仮に shard が走っても main のコードをビルド・テストしていた（例: run [53281306604](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53281306604) の build-server は main `028a749dd` を checkout、PR #4865 の head は `aef83cbf`）。
+
+- 変更（`.github/workflows/web-e2e.yml`）: `HEAD_SHA` と 3 か所の checkout（`select` は既存どおり、`build-server`・`browser-ui` に追加）を `${{ github.event.workflow_run.head_sha || github.sha }}` にした。`pull_request` イベントでは従来どおり `github.sha`（合成マージコミット）になる。
+- 契約テスト: `tests/test_ci_arena_ordering.py` の `WebE2eArenaOrderingContract` に、`HEAD_SHA` が `github.sha` でないことと 3 ジョブの checkout ref を確認する 1 件を追加。
+- コスト: これまで mode=none で捨てていた web arena PR の E2E が実際に走るようになる分、shard 分が増える（観測窓 2.53h で workflow_run 3 件 ≒ 1.2 件/h、正しくビルド＋4 shard で 1 件あたり数分の見込み）。無駄なビルドのみだった現状より正しい動作。

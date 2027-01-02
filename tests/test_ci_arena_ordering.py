@@ -124,6 +124,12 @@ class WebE2eArenaOrderingContract(unittest.TestCase):
         self.assertIn("running as before", block)
         self.assertIn("gh api --paginate", block)
 
+    def test_workflow_run_jobs_use_the_run_head_instead_of_main(self):
+        self.assertNotIn("HEAD_SHA: ${{ github.sha }}", self.workflow)
+        self.assertIn("HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}", self.workflow)
+        for job in ("select", "build-server", "browser-ui"):
+            self.assertIn("ref: ${{ github.event.workflow_run.head_sha || github.sha }}", self.job_block(job), job)
+
 
 if __name__ == "__main__":
     unittest.main()

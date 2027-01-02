@@ -158,7 +158,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'workflow_run' && steps.arena_pr.outputs.base || github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARENA_DRAFT: ${{ steps.arena_pr.outputs.draft }}
         run: |
@@ -274,6 +274,8 @@ jobs:
           fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: ${{ steps.gate.outputs.skip != 'true' }}
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Hash the server's build inputs
         id: rust_sources
         if: ${{ steps.gate.outputs.skip != 'true' }}
@@ -355,6 +357,8 @@ jobs:
         shard: ${{ fromJSON(needs.select.outputs.shards) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
