@@ -216,7 +216,11 @@ fn ready_other_seat_renovating(owner_food: u32, play_d161: bool) -> Game {
     assert_eq!(g.public.players[0].supply.get(Good::Vegetable), 0);
     assert_eq!(g.public.players[1].supply.get(Good::Clay), 8);
     assert_eq!(g.public.players[1].supply.get(Good::Reed), 2);
-    assert!(g.public.players[0].played_cards.iter().any(|id| id == D161));
+    if play_d161 {
+        assert!(g.public.players[0].played_cards.iter().any(|id| id == D161));
+    } else {
+        assert!(g.cards.hands[0].iter().any(|id| id == D161));
+    }
     assert!(g.cards.hands[1].iter().any(|id| id == B007));
     assert!(g.cards.hands[1].iter().any(|id| id == A016));
     g
