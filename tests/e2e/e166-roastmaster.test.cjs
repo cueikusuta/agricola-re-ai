@@ -189,16 +189,23 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
     }
     if (view.legal.includes("fishing") && !got.empty && pile(view, "fishing") === 0) {
       const placed = await useFishing();
+      // The empty pile before the placement is the evidence; the answer must
+      // simply be silence (the response may already show a later stage).
       assert.equal(
         placed.decision, null,
         "an empty Fishing must not offer the exchange",
       );
-      assert.equal(pile(placed, "fishing"), 0);
       got.empty = true;
       view = placed;
       continue;
     }
-    if (view.legal.includes("fishing") && pile(view, "fishing") >= 1) {
+    // Accept/decline only on seat 0's first placement of the round: a second
+    // worker is still owed afterwards, so the automatic advance cannot cross
+    // the round boundary inside the resolution response.
+    if (
+      view.legal.includes("fishing") && pile(view, "fishing") >= 1 &&
+      view.public.workers_placed[0] === 0
+    ) {
       view = await useFishing();
       continue;
     }

@@ -5670,8 +5670,11 @@ fn a137_take_other_accumulation_answer(
 /// offer only surfaces the decision. Like A164, the derived placement plan is
 /// shown to the owner and the engine re-derives the same plan when the answer
 /// carries no explicit plan.
-fn e166_roastmaster_offer(game: &Game, id: u64) -> Option<Value> {
-    let pending = game.pending()?;
+fn e166_roastmaster_offer_pending(
+    game: &Game,
+    pending: &PendingDecision,
+    id: u64,
+) -> Option<Value> {
     if pending.player != 0 {
         return None;
     }
@@ -5705,6 +5708,11 @@ fn e166_roastmaster_offer(game: &Game, id: u64) -> Option<Value> {
     }))
 }
 
+fn e166_roastmaster_offer(game: &Game, id: u64) -> Option<Value> {
+    let pending = game.pending()?;
+    e166_roastmaster_offer_pending(game, pending, id)
+}
+
 fn e166_roastmaster_answer(
     game: &Game,
     input: &Value,
@@ -5712,7 +5720,7 @@ fn e166_roastmaster_answer(
     id: u64,
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
-    if e166_roastmaster_offer(game, id).is_none() {
+    if e166_roastmaster_offer_pending(game, pending, id).is_none() {
         return Err("現在の肉焼き名人の選択ではありません。".into());
     }
     let confirmed = input

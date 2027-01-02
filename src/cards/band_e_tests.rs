@@ -5245,6 +5245,12 @@ mod e166_roastmaster_tests {
         assert_eq!(pending.player, 0);
         let food_at_offer = game.public.players[0].supply.get(Good::Food);
         let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
+        let paired_before = game
+            .public
+            .accumulations
+            .get(&Space::TravelingPlayers)
+            .copied()
+            .unwrap_or(0);
 
         // A placement plan naming a pasture the owner does not have must fail
         // the whole exchange: no food payment, no accumulation move, no cattle.
@@ -5278,8 +5284,8 @@ mod e166_roastmaster_tests {
                 .get(&Space::TravelingPlayers)
                 .copied()
                 .unwrap_or(0),
-            0,
-            "the paired accumulation stays empty"
+            paired_before,
+            "the paired accumulation keeps its natural value"
         );
         assert!(game.pending.is_some(), "the decision stays resolvable");
 
