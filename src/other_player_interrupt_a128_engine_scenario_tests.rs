@@ -680,13 +680,42 @@ fn a128_engine_no_legal_site_never_opens_offer() {
     gather_until(&mut game, Good::Reed, 2, &[Space::ReedBank]);
 
     // Plow every orthogonally adjacent empty cell of the two starting rooms
-    // (cells 1, 6 and 10) through ordinary logged Farmland placements;
-    // filler plows during the waits may already occupy some of them.
-    for cell in [1usize, 6, 10] {
-        if matches!(game.public.players[0].farm[cell].tile, Tile::Field { .. }) {
-            continue;
+    // (cells 1, 6 and 10) through ordinary logged Farmland placements.
+    // Fields must touch existing fields, so pick each cell from the legal
+    // plow hints at the owner's turn: a target cell when one is plowable,
+    // otherwise a legal bridge cell next to a target, otherwise any legal
+    // plow (the field network grows until a bridge opens).
+    fn orthogonally_adjacent(a: usize, b: usize) -> bool {
+        let (row_a, col_a) = (a / 5, a % 5);
+        let (row_b, col_b) = (b / 5, b % 5);
+        (row_a == row_b && col_a.abs_diff(col_b) == 1)
+            || (col_a == col_b && row_a.abs_diff(row_b) == 1)
+    }
+    for _ in 0..40 {
+        let targets = a128_valid_room_cells(&game.public.players[0]);
+        if targets.is_empty() {
+            break;
         }
-        take_as_owner(&mut game, Space::Farmland, Detail::Plow { cell });
+        until_seat_can(&mut game, 0, Space::Farmland);
+        let legal_plows = game.detail_hints(Space::Farmland).plow_cells.clone();
+        let cell = legal_plows
+            .iter()
+            .copied()
+            .find(|cell| targets.contains(cell))
+            .or_else(|| {
+                legal_plows
+                    .iter()
+                    .copied()
+                    .find(|cell| targets.iter().any(|target| orthogonally_adjacent(*cell, *target)))
+            })
+            .or_else(|| legal_plows.first().copied())
+            .expect("a legal Farmland placement must offer a plow cell");
+        apply_log(
+            &mut game,
+            Space::Farmland,
+            Detail::Plow { cell },
+            "owner plow-out",
+        );
     }
     assert!(
         a128_valid_room_cells(&game.public.players[0]).is_empty(),
