@@ -1356,9 +1356,18 @@ impl Game {
         let mut chosen = Vec::new();
         let source = match (&pending.kind, resolution) {
             (
-                PendingKind::PlowFields { valid_sites, .. },
+                PendingKind::PlowFields {
+                    source_card,
+                    valid_sites,
+                    ..
+                },
                 PendingResolution::PlowFields { site_indices },
             ) => {
+                // E004 discards grain from an existing field; it does not
+                // plow a new field, so it must not trigger plow field gains.
+                if source_card == "E004" {
+                    return Ok(());
+                }
                 chosen.extend(site_indices.iter().map(|&i| valid_sites[i]));
                 FieldGainSource::CardPlow
             }
@@ -6957,6 +6966,21 @@ impl Game {
                         _ => return Err("D001 offers at most one zigzag field".into()),
                     };
                     return crate::on_play_real_actions::finish_d001(self, pending.player, site);
+                }
+                if source_card == "E004" {
+                    if !crate::on_play_real_actions::is_e004_pending(self, pending, pending.player)
+                    {
+                        return Err(
+                            "E004 grain-field choice requires its real on-play offer".into()
+                        );
+                    }
+                    let [index] = site_indices.as_slice() else {
+                        return Err("E004 requires exactly one grain field".into());
+                    };
+                    let site = *valid_sites
+                        .get(*index)
+                        .ok_or("E004 grain-field choice is not offered")?;
+                    return crate::on_play_real_actions::finish_e004(self, pending.player, site);
                 }
                 // An empty choice declines the optional effect (nothing paid,
                 // nothing plowed); otherwise the positions address the offered

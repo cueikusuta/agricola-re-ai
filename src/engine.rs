@@ -6387,6 +6387,23 @@ impl Game {
                     .next();
             crate::on_play_real_actions::finish_d001(&mut next, id, site)?;
         }
+        // E004 preview: project the first candidate and pass left so the
+        // preview clone never stalls on the owner's field choice.
+        let has_e004 = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "E004");
+        let grants_e004 = !has_e004(&self.public.players[id])
+            && has_e004(&next.public.players[id])
+            && next.card_set.definition("E004").is_some_and(|card| {
+                crate::on_play_real_actions::can_defer_e004(card, &next.public.players[id])
+            });
+        if grants_e004 {
+            if let Some(site) =
+                crate::on_play_real_actions::e004_grain_cells(&next.public.players[id])
+                    .into_iter()
+                    .next()
+            {
+                crate::on_play_real_actions::finish_e004(&mut next, id, site)?;
+            }
+        }
         let fireplace_choice = match construction {
             Some(crate::pending::PendingResolution::ImprovementAction { improvement_index }) => {
                 construction = None;
