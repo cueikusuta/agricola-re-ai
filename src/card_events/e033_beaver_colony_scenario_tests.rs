@@ -5,10 +5,10 @@
 //! `data/bga-card-specs/E033.json`): 厩のある牧場1つに家畜を飼えない。アクション
 //! スペースから葦を得るたび、ボーナス点1。Cost: none. Printed points: 1.
 //!
-//! Playing the card sets `must_have_empty_stable_pasture` (Passive
-//! DisableOneStablePasture) and the after-worker dispatcher awards 1 bonus
-//! point when the owner takes reed from an action space (`AfterWorkerBonusPoints`
-//! for Reed Bank).
+//! Playing the card requires 1 fenced stable (`MinimumFencedStables(1)`), sets
+//! `must_have_empty_stable_pasture` (Passive DisableOneStablePasture), and
+//! awards 1 bonus point when the owner gains reed from Reed Bank or Resource
+//! Market (3p reed choice / 4p).
 
 use crate::cards::{verified_basic_card_set, CardKind, CardSet};
 use crate::engine::{Action, Detail};
@@ -97,7 +97,7 @@ fn game_with_e033_in_seat0_hand() -> Game {
 }
 
 fn place(game: &mut Game, player: usize, space: Space, why: &str) {
-    game.public.active_player = player;
+    assert_eq!(game.public.active_player, player, "{why}: active player");
     assert_eq!(
         game.apply_with_plans(
             Action {
@@ -113,35 +113,101 @@ fn place(game: &mut Game, player: usize, space: Space, why: &str) {
     );
 }
 
-/// Seat 0 plays E033 from hand at the Meeting Place; seat 1 takes one filler
-/// placement, so seat 0 is active again with the passive flag set.
+fn idle_space(game: &Game, avoid: &[Space]) -> Space {
+    let available = game.available_spaces();
+    [
+        Space::DayLaborer,
+        Space::Fishing,
+        Space::ClayPit,
+        Space::GrainSeeds,
+        Space::ReedBank,
+        Space::Forest,
+        Space::MeetingPlace,
+    ]
+    .into_iter()
+    .find(|space| !avoid.contains(space) && available.contains(space))
+    .expect("an idle space must remain available")
+}
+
+/// Drive real worker actions until seat 0 has built and fenced a stable on
+/// cell 13, played E033 at the Meeting Place, and starts a turn where both
+/// Reed Bank and Forest are available.
 fn game_with_e033_played() -> Game {
     let mut game = game_with_e033_in_seat0_hand();
-    game.public.active_player = 0;
-    assert_eq!(
-        game.apply_with_plans(
+    for _ in 0..240 {
+        let seat = game.public.active_player;
+        let p = &game.public.players[seat];
+        let available = game.available_spaces();
+        if seat == 0
+            && p.played_cards.contains(&CARD.to_string())
+            && available.contains(&Space::ReedBank)
+            && available.contains(&Space::Forest)
+        {
+            assert!(
+                p.must_have_empty_stable_pasture,
+                "playing E033 sets the empty-stable-pasture restriction"
+            );
+            return game;
+        }
+        let action = if seat == 0 && !p.played_cards.contains(&CARD.to_string()) {
+            let has_stable = p.farm[13].stable;
+            let has_pasture = !p.pastures.is_empty();
+            if has_pasture && available.contains(&Space::MeetingPlace) {
+                Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: CARD.into(),
+                    },
+                }
+            } else if !has_stable && p.supply.wood >= 2 && available.contains(&Space::FarmExpansion)
+            {
+                Action {
+                    space: Space::FarmExpansion,
+                    detail: Detail::Build {
+                        rooms: vec![],
+                        stables: vec![13],
+                    },
+                }
+            } else if has_stable
+                && !has_pasture
+                && p.supply.wood >= 4
+                && available.contains(&Space::Fencing)
+            {
+                Action {
+                    space: Space::Fencing,
+                    detail: Detail::Fence {
+                        pastures: vec![vec![13]],
+                    },
+                }
+            } else if !has_pasture && p.supply.wood < 6 && available.contains(&Space::Forest) {
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                }
+            } else {
+                Action {
+                    space: idle_space(&game, &[Space::MeetingPlace]),
+                    detail: Detail::None,
+                }
+            }
+        } else {
+            let avoid: &[Space] = if seat == 1 {
+                &[Space::ReedBank, Space::Forest]
+            } else {
+                &[]
+            };
             Action {
-                space: Space::MeetingPlace,
-                detail: Detail::PlayMinor {
-                    card_id: CARD.into(),
-                },
-            },
-            None,
-            None,
-            &SimpleHarvestDetails
-        ),
-        Ok(Transition::Completed),
-        "playing E033 from hand must complete"
-    );
-    assert!(game.public.players[0]
-        .played_cards
-        .contains(&CARD.to_string()));
-    assert!(
-        game.public.players[0].must_have_empty_stable_pasture,
-        "playing E033 sets the empty-stable-pasture restriction"
-    );
-    place(&mut game, 1, Space::Fishing, "seat 1 filler");
-    game
+                space: idle_space(&game, avoid),
+                detail: Detail::None,
+            }
+        };
+        assert_eq!(
+            game.apply_with_plans(action, None, None, &SimpleHarvestDetails),
+            Ok(Transition::Completed),
+            "setup action must complete"
+        );
+    }
+    panic!("setup did not reach E033 ready state");
 }
 
 #[test]

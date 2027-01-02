@@ -39,7 +39,6 @@ CARD_PROFILE = (
     "ledger_data_dispatch_guard",
     "ledger_override_check",
     "ledger_premerge_gate",
-    "ledger_premerge_report_only",
     "ledger_pr_scope",
     "ledger_sync_ci_gate",
     "legacy_effect_coverage",

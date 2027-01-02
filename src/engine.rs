@@ -5405,13 +5405,13 @@ impl Game {
                                     )
                                 )
                         ))
-                    // A091 焼畑農家 / B091 助手の耕作者 / D001 ジグザグ鍬:
+                    // A091 焼畑農家 / B091 助手の耕作者 / D001 ジグザグ鍬 / E128 馬具屋:
                     // the optional plow is the human owner's choice.
                     || (pending.player == 0
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::PlowFields { source_card, .. }
-                                if matches!(source_card.as_str(), "A091" | "B091" | "D001")
+                                if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "E128")
                         ))
                     // A092 養父母: the optional 1-food same-round adoption is
                     // presented to the human owner.

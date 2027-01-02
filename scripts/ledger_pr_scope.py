@@ -18,6 +18,21 @@ SHARED_PREFIXES = ("src/", "tests/", "scripts/", "web/")
 LEDGER_PATH = "data/bga-card-base-ledger.csv"
 LEDGER_CARD_COLUMN_RE = re.compile(r"^([A-E][0-9]{3}),")
 SPEC_PATH_RE = re.compile(r"(?i)^data/bga-card-specs/([a-e][0-9]{3})\.json$")
+LEDGER_RELEVANT_PREFIXES = (
+    "data/bga-card-specs/",
+    "src/cards/",
+    "src/registry/",
+    "tests/card_scenarios/",
+)
+LEDGER_RELEVANT_PATHS = frozenset({
+    LEDGER_PATH,
+    "src/registry.rs",
+    "scripts/sync_card_ledger.py",
+    "scripts/card_impl_diff.py",
+    "scripts/check_bga_card_status_consistency.py",
+    "scripts/ledger_pr_scope.py",
+    "scripts/ledger_premerge_gate.py",
+})
 
 
 def ledger_ids_from_patch(patch: str) -> list[str]:
@@ -89,6 +104,22 @@ def cards_from_changed_files(changed_files: list[str]) -> set[str]:
             continue
         cards.update(match.upper() for match in PATH_CARD_RE.findall(path))
     return cards
+
+
+def ledger_relevant_paths(changed_files: list[str]) -> list[str]:
+    """Paths whose change can alter the ledger pre-merge gate verdict."""
+    hits: set[str] = set()
+    for raw_path in changed_files:
+        path = raw_path.strip().replace("\\", "/")
+        if not path:
+            continue
+        if (
+            PATH_CARD_RE.search(path)
+            or path in LEDGER_RELEVANT_PATHS
+            or path.startswith(LEDGER_RELEVANT_PREFIXES)
+        ):
+            hits.add(path)
+    return sorted(hits)
 
 
 def _is_shared_path(path: str) -> bool:
@@ -178,10 +209,11 @@ def _gh_files(repo: str, pr: int) -> list[dict]:
     return files
 
 
-def _write_output(path: Path, kind: str, cards: list[str]) -> None:
+def _write_output(path: Path, kind: str, cards: list[str], ledger_relevant: bool) -> None:
     with path.open("a", encoding="utf-8") as handle:
         handle.write(f"scope_kind={kind}\n")
         handle.write(f"cards={','.join(cards)}\n")
+        handle.write(f"ledger_relevant={'true' if ledger_relevant else 'false'}\n")
 
 
 def _write_summary(path: Path | None, lines: list[str]) -> None:
@@ -240,7 +272,7 @@ def resolve_github_pr_scope(
             f"Reason: {reason}",
         ])
         if github_output is not None:
-            _write_output(github_output, "error", [])
+            _write_output(github_output, "error", [], True)
         if scope_json is not None:
             scope_json.write_text(
                 json.dumps(
@@ -332,6 +364,7 @@ def resolve_github_pr_scope(
         if (before.get("changed_files") != after.get("changed_files")):
             return error("PR changed_files count changed while fetching files")
         scope = classify_scope(body, files, ledger_ids=ledger_ids)
+        relevant = ledger_relevant_paths(files)
         scope["head_sha"] = expected_head
         scope["base_sha"] = expected_base_sha
         if allow_stale_pr_base and base_sha_before != expected_base_sha:
@@ -342,13 +375,14 @@ def resolve_github_pr_scope(
         return error(f"{type(exc).__name__}: {exc}")
 
     if github_output is not None:
-        _write_output(github_output, scope["kind"], scope["cards"])
+        _write_output(github_output, scope["kind"], scope["cards"], bool(relevant))
     if scope_json is not None:
         scope_json.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
     summary_lines = [
         f"ledger scope kind: {scope['kind']}",
         f"ledger scope cards: {','.join(scope['cards']) or '(none)'}",
         f"ledger scope ledger ids: {','.join(scope.get('ledger_ids', [])) or '(none)'}",
+        f"ledger relevant paths: {len(relevant) or '(none)'}",
     ]
     if scope["shared_paths"]:
         summary_lines.append(f"ledger shared paths: {len(scope['shared_paths'])}")
