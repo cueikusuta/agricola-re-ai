@@ -22,8 +22,9 @@ const {
 const CARD = "E015";
 const WOOD_SPACE = "forest";
 const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
-// Ordinary non-wood accumulation / plow spaces with no follow-up choices.
-const IDLE = ["clay_pit", "reed_bank", "hollow", "farmland", "fishing", "grain_seeds"];
+// Ordinary non-wood accumulation / food spaces with no follow-up choices
+// (farmland is excluded because it requires explicit plow details).
+const IDLE = ["clay_pit", "reed_bank", "hollow", "fishing", "grain_seeds", "day_laborer"];
 const owner = v => v.public.players[0];
 const cpu = v => v.public.players[1];
 const extraStone = (v, space = WOOD_SPACE) =>
