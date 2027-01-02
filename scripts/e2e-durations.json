@@ -796,6 +796,7 @@
     "tests/e2e/e163-patroness.test.cjs": 259,
     "tests/e2e/e164-mountain-plowman.test.cjs": 521,
     "tests/e2e/e165-master-huntsman.test.cjs": 207,
+    "tests/e2e/e166-roastmaster.test.cjs": 742,
     "tests/e2e/e167-mandatory-gift.test.cjs": 559,
     "tests/e2e/e168-animal-tamers-apprentice.test.cjs": 2238,
     "tests/e2e/farm-picker.test.cjs": 6747,
