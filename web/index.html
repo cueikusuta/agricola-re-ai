@@ -4419,7 +4419,7 @@ if($("c049Buys")){
  // clamps the submitted count at settlement).
  const beerStall=$("c049Buys");
  const earlierGrain=()=>{
-  let spent=num("a062Grain")+num("d062Grain");
+  let spent=($("a062Grain")?num("a062Grain"):0)+($("d062Grain")?num("d062Grain"):0);
   if(!$("e058Skip")?.checked){
    if($("a061Bake")?.checked)spent+=1;
    if($("c063Brew")?.checked)spent+=1;
