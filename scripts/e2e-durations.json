@@ -656,6 +656,7 @@
     "tests/e2e/e011-petting-zoo.test.cjs": 845,
     "tests/e2e/e014-room-site-choice.test.cjs": 1904,
     "tests/e2e/e014-wood-saw.test.cjs": 1618,
+    "tests/e2e/e015-nail-basket.test.cjs": 786,
     "tests/e2e/e016-briar-hedge.test.cjs": 1172,
     "tests/e2e/e017-skimmer-plow.test.cjs": 5234,
     "tests/e2e/e018-seed-almanac.test.cjs": 35790,
