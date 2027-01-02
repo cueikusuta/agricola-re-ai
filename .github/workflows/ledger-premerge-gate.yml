@@ -1,8 +1,12 @@
 name: Ledger pre-merge gate
 
 # All pull requests run this gate so it can become a required check even for
-# PRs that touch no audited paths. Report mode is the default; required mode
-# is enabled only after an explicit vars.LEDGER_PRE_MERGE_REQUIRED change.
+# PRs that touch no audited paths. The job always reports its check, but the
+# base/head fetch and the gate evaluation run only when the PR touches a
+# ledger-relevant path (card definitions or ledger/spec paths reported by
+# scripts/ledger_pr_scope.py as `ledger_relevant`); other PRs skip them and
+# the check stays green. Report mode is the default; required mode is enabled
+# only after an explicit vars.LEDGER_PRE_MERGE_REQUIRED change.
 #
 # Runs are created only when the head commit or the PR itself changes.
 # PR body edits do not rerun the gate because the gate scope ignores the PR
@@ -54,17 +58,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
-      - name: Fetch PR base and head commits
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
       - name: Prepare body-independent scope input
         run: |
           : > "$RUNNER_TEMP/ledger-pr-body.md"
       - name: Resolve PR card scope
+        id: scope
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.identity.outputs.pr_number }}
@@ -80,9 +78,27 @@ jobs:
             --expected-base-ref "$BASE_REF" \
             --allow-stale-pr-base \
             --body-file "$RUNNER_TEMP/ledger-pr-body.md" \
+            --github-output "$GITHUB_OUTPUT" \
             --scope-json "$RUNNER_TEMP/ledger-scope.json" \
             --summary "$GITHUB_STEP_SUMMARY"
+      - name: Record ledger scope skip
+        if: steps.scope.outputs.ledger_relevant == 'false'
+        env:
+          SCOPE_KIND: ${{ steps.scope.outputs.scope_kind }}
+        run: |
+          echo "### Ledger pre-merge gate skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "No ledger-relevant files changed (ledger scope kind: $SCOPE_KIND)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch PR base and head commits
+        if: steps.scope.outputs.ledger_relevant != 'false'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
       - name: Evaluate ledger pre-merge gate
+        if: steps.scope.outputs.ledger_relevant != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.identity.outputs.pr_number }}
