@@ -25456,11 +25456,25 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
     human_decision.pending.as_mut().expect("D083 pause").player = 0;
     assert!(
         !post_work_sequence_accepts_answer(&human_decision, fencing, &answer),
-        "the generic CPU-prefix fallback cannot consume a human decision"
+        "the CPU-prefix gate cannot consume a human decision"
     );
-    let mut wrong = (*prefix).clone();
-    wrong.context["card"] = json!("C147");
-    assert!(c167_d083_prefix_default(&paused, &wrong).is_none());
+    let mut wrong_context = paused.clone();
+    wrong_context
+        .pending
+        .as_mut()
+        .expect("D083 pause")
+        .context["card"] = json!("C147");
+    let wrong_pending = wrong_context.pending().expect("D083 pause");
+    assert!(c167_d083_prefix_default(&wrong_context, wrong_pending).is_none());
+    assert!(
+        !post_work_sequence_accepts_answer(&wrong_context, fencing, &answer),
+        "a forged card receipt cannot authorize CPU prefix replay"
+    );
+    let mut wrong_preview = wrong_context;
+    assert!(
+        preview_resume_post_work_sequence(&mut wrong_preview, fencing, answer.clone()).is_err(),
+        "a forged card receipt cannot resume the preview"
+    );
 
     // The live Web boundary resolves that CPU prefix and stops at the human
     // owner's C167 choice rather than auto-declining it.
