@@ -891,7 +891,10 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
             | ("B070", RoundBoundaryOfferKind::OptionalExchange { .. })
             | ("B081", RoundBoundaryOfferKind::AccumulationTake { .. })
             | ("B089", RoundBoundaryOfferKind::StoneHouseStable { .. })
-            | ("B114" | "E126", RoundBoundaryOfferKind::ResourceChoice { .. })
+            | (
+                "B114" | "E126",
+                RoundBoundaryOfferKind::ResourceChoice { .. }
+            )
             | ("E162", RoundBoundaryOfferKind::Entrepreneur)
     );
     (valid && offer.player == pending.player
