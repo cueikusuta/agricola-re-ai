@@ -31,6 +31,8 @@ const {openBrowser, client, finishHarvest} = require("./optional-choice-helpers.
 const {BASE, loadSaveText} = require("./support/verify-batch2.cjs");
 
 const CARD = "E157";
+const uiTime = {total: 0, parts: {}};
+const timed = async (name, fn) => { const t0 = Date.now(); try { return await fn(); } finally { const ms = Date.now() - t0; uiTime.total += ms; uiTime.parts[name] = (uiTime.parts[name] ?? 0) + ms; } };
 const OWN_OCC = "E2E_OWN_OCC_E157";
 const OWN_MINOR = "E2E_OWN_MINOR_E157";
 const SAFE_SPACES = [
@@ -139,14 +141,17 @@ async function dealControlled(api, {players, ownOccs = [], ownMinors = [], oppOc
 }
 
 async function openAndSelectOcc(ctx, space, cardId) {
-  await ctx.reload();
-  await ctx.openSpace(space);
-  const select = ctx.page.locator("#occupation");
-  await select.selectOption(cardId);
-  assert.equal(await select.inputValue(), cardId);
+  await timed("occUi", async () => {
+    await ctx.reload();
+    await ctx.openSpace(space);
+    const select = ctx.page.locator("#occupation");
+    await select.selectOption(cardId);
+    assert.equal(await select.inputValue(), cardId);
+  });
 }
 
 async function clickPreview(ctx) {
+  return timed("preview", async () => {
   const [response] = await Promise.all([
     ctx.page.waitForResponse(r =>
       r.request().method() === "POST" && new URL(r.url()).pathname === "/api/preview"),
@@ -163,9 +168,11 @@ async function clickPreview(ctx) {
     expectedText,
   );
   return result.legal;
+  });
 }
 
 async function submitOccUi(ctx, space, cardId) {
+  return timed("submit", async () => {
   const [request, result] = await Promise.all([
     ctx.page.waitForRequest(r =>
       r.method() === "POST" && new URL(r.url()).pathname === "/api/play"),
@@ -176,18 +183,22 @@ async function submitOccUi(ctx, space, cardId) {
     detail: {PlayOccupation: {card_id: cardId}},
   });
   return result;
+  });
 }
 
 async function playMinorUi(ctx, cardId) {
+  return timed("minorUi", async () => {
   await ctx.reload();
   await ctx.openSpace("meeting_place");
   await ctx.page.locator("#minor").selectOption(cardId);
   const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
   return played.view;
+  });
 }
 
 async function verifySaveAndReplay(ctx, space, cardId, prePlaySave, committedView) {
+  await timed("replay", async () => {
   const postSave = await saveText(ctx);
   const loaded = await loadSaveText(ctx, postSave);
   assert.deepEqual(loaded.public, committedView.public, "post-play reload preserves public state");
@@ -201,6 +212,7 @@ async function verifySaveAndReplay(ctx, space, cardId, prePlaySave, committedVie
   assert.equal(replayed.ok, true, replayed.text);
   assert.deepEqual(replayed.view.public, committedView.public, "pre-play save + UI replay matches public state");
   assert.equal(await saveText(ctx), postSave, "replayed save is byte-identical");
+  });
 }
 
 async function driveQuiet(api, view, done, preferredSpaces = SAFE_SPACES, maxSteps = 220) {
@@ -287,6 +299,7 @@ test("E157: ordinary implemented 2p deal plays real E157 through Lessons UI with
   t.diagnostic(`ordinary 2p seed=${chosen.seed} R${before.public.round} start=${before.public.start_player} otherOccs=${otherOccsBefore} food ${foodBefore}->${foodAfter} (expected +${expected}) rivalNew=${rivalNew.join(",") || "none"} rivalFoodShare=${rivalFoodShare}`);
 
   await verifySaveAndReplay(ctx, "lessons", CARD, prePlaySave, played.view);
+  t.diagnostic("UI_TIMING E157 " + JSON.stringify(uiTime));
   assert.deepEqual(errors, []);
 });
 
@@ -331,6 +344,7 @@ test("E157: first occ with minor played and 0 other occs yields +0 food", {
 
   t.diagnostic(`zero-others 2p seed=${dealt.seed} R${before.public.round} minorPlayed=1 otherOccs=0 food ${foodBefore}->${played.view.public.players[0].supply.food}`);
   await verifySaveAndReplay(ctx, "lessons", CARD, prePlaySave, played.view);
+  t.diagnostic("UI_TIMING E157 " + JSON.stringify(uiTime));
   assert.deepEqual(errors, []);
 });
 
@@ -456,6 +470,7 @@ test("E157: 4p first occ grants exact food for 2..6 others (minor ignored) and c
     capDone = true;
   }
   assert.equal(capDone, true, "reached genuine 4p cap scenario (>=8 other occupations)");
+  t.diagnostic("UI_TIMING E157 " + JSON.stringify(uiTime));
   assert.deepEqual(errors, []);
 });
 
@@ -544,6 +559,7 @@ test("E157: not-first occ plays legally for -1 fee and +0 food, and rejects at 0
   const rejectedStatus = rejected.status;
   assert.equal(await saveText(ctx), preRejectSave, "rejected play leaves state completely unchanged");
   t.diagnostic(`not-first-zero-food 2p seed=${dealtZero.seed} R${z.public.round} inLegal=${inLegal} otherOccs=${otherOccupationsCount(z, 0)} rejectedStatus=${rejectedStatus}`);
+  t.diagnostic("UI_TIMING E157 " + JSON.stringify(uiTime));
 
   assert.deepEqual(errors, []);
 });

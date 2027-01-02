@@ -18,6 +18,8 @@ const ready = (v, space) => v.public.active_player === 0 && v.public.workers_pla
   v.legal.includes(space) && !v.decision && !v.harvest;
 const fieldCrop = (p, cell) => p.farm[cell].tile.Field?.crop;
 const countGrain = p => p.farm.filter(c => c.tile.Field?.crop === "grain" && c.tile.Field.remaining > 0).length;
+const uiTime = {total: 0, parts: {}};
+const timed = async (name, fn) => { const t0 = Date.now(); try { return await fn(); } finally { const ms = Date.now() - t0; uiTime.total += ms; uiTime.parts[name] = (uiTime.parts[name] ?? 0) + ms; } };
 
 for (const [positive, cardField] of [[true, false], [false, false], [true, true], [false, true]]) {
   test("D061: real Web " + (cardField
@@ -28,11 +30,11 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     const ctx = await start(t, {players: 2, cardIds: [CARD, setup, ...(cardField ? ["D025"] : [])],
       definitions: {[setup]: setupOccupation(setup, {food: 30, grain: 3, vegetable: 1})}});
     let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
-    view = await playOccupation(ctx, setup);
+    view = await timed("playOcc", () => playOccupation(ctx, setup));
     view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place"), quiet);
     const beforePlay = {...owner(view).supply};
     const meetingFood = view.public.accumulations.meeting_place ?? 0;
-    view = await playMinor(ctx, CARD);
+    view = await timed("playMinor", () => playMinor(ctx, CARD));
     assert.ok(owner(view).played_cards.includes(CARD));
     assert.equal(owner(view).supply.food, beforePlay.food + meetingFood, "no immediate card food");
     assert.equal(countGrain(owner(view)), 0);
@@ -42,7 +44,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     // are independent and deliberately not changed.
     if (cardField) {
       view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place") && v.hand.includes("D025"), quiet);
-      view = await playMinor(ctx, "D025");
+      view = await timed("playMinor", () => playMinor(ctx, "D025"));
       assert.ok(owner(view).played_cards.includes("D025"));
       assert.equal(owner(view).card_fields.length, 1);
       assert.equal(owner(view).card_fields[0].spec.card_id, "D025");
@@ -56,10 +58,10 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
         (v.detail_hints?.farmland?.plow_cells ?? []).length > 0, quiet);
       const cell = view.detail_hints.farmland.plow_cells[0];
       assert.ok(!cells.includes(cell));
-      await ctx.reload();
-      await ctx.openSpace("farmland");
-      await ctx.page.locator("#cell").fill(String(cell));
-      const plowed = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+      await timed("reload", () => ctx.reload());
+      await timed("open", () => ctx.openSpace("farmland"));
+      await timed("fill", () => ctx.page.locator("#cell").fill(String(cell)));
+      const plowed = await timed("post", () => ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()));
       assert.equal(plowed.ok, true, plowed.text);
       view = plowed.view;
       assert.ok(owner(view).farm[cell].tile.Field);
@@ -69,21 +71,21 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     view = await driveUntil(ctx.api, view, v => ready(v, "grain_utilization"), quiet);
     const grainBefore = owner(view).supply.grain;
     const vegBefore = owner(view).supply.vegetable;
-    await ctx.reload();
-    await ctx.openSpace("grain_utilization");
+    await timed("reload", () => ctx.reload());
+    await timed("open", () => ctx.openSpace("grain_utilization"));
     const cardCell = cardField
       ? view.detail_hints.grain_utilization.sow_d025_fields?.[0]
       : null;
     if (cardField) {
       assert.ok(Number.isInteger(cardCell) && cardCell >= 15, "the legal sow hint includes the real D025 card slot");
-      assert.match(await ctx.page.locator("#detailHint").textContent(),
+      assert.match(await timed("read", () => ctx.page.locator("#detailHint").textContent()),
         new RegExp("魔女の踊り場（小麦/野菜）: " + cardCell), "the real editor labels the card slot as crop, not wood");
     }
     const plants = cells.map((cell, i) => cell + ":" +
       (!cardField && !positive && i === 2 ? "野菜" : "小麦"));
     if (cardField && positive) plants.push(cardCell + ":小麦");
-    await ctx.page.locator("#plants").fill(plants.join(","));
-    const sown = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+    await timed("fill", () => ctx.page.locator("#plants").fill(plants.join(",")));
+    const sown = await timed("post", () => ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()));
     assert.equal(sown.ok, true, sown.text);
     view = sown.view;
     const farmGrain = !cardField && positive ? 3 : 2;
@@ -128,8 +130,10 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     assert.ok(!view.harvest.preview.players[1].played_cards.includes(CARD));
     const owed = preview.family * 2;
     assert.ok(preview.supply.food >= owed);
-    await openHarvestEditor(ctx.page);
-    const fed = await confirmHarvestUi(ctx.page);
+    const fed = await timed("harvestUi", async () => {
+      await openHarvestEditor(ctx.page);
+      return confirmHarvestUi(ctx.page);
+    });
     assert.equal(fed.ok, true, fed.text);
     const completed = await finishHarvest(ctx.api, fed.view);
     assert.equal(completed.harvest ?? null, null);
@@ -161,9 +165,10 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     }
     assert.equal(cpuPreview - cpuBefore, cpuBoardFood,
       "only independently recorded ordinary board food reaches the other seat; no D061 food");
-    await saveReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public));
+    await timed("saveReload", () => saveReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public)));
     const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
     assert.equal(after.game.log.integrity_hash, raw.game.log.integrity_hash);
+    t.diagnostic("UI_TIMING D061 " + JSON.stringify(uiTime));
     assert.deepEqual(ctx.errors, []);
   });
 }
