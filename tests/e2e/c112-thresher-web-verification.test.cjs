@@ -39,8 +39,8 @@ function isFinalWorkerTurn(view) {
     JSON.stringify(placed) === JSON.stringify(view.public.work_quota);
 }
 
-// The board click, field entry and the preview / confirm clicks are one
-// in-page wait each (batch 16), so the same assertions need fewer DOM round
+// The board click, field entry and the preview / confirm clicks each run as
+// one in-page wait (batch 16), so the same assertions need fewer DOM round
 // trips than locator-by-locator interaction.
 let commitToken = 0;
 async function uiPlayChecked(page, space, fields = []) {
