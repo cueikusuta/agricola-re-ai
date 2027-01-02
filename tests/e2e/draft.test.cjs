@@ -110,8 +110,6 @@ async function takeSimpleAction(page) {
 }
 
 test("Issue #104: Japanese draft UI completes every pick", async (t) => {
-  const t0 = Date.now();
-  const mark = label => t.diagnostic(`[draft-timing] ${label} +${Date.now() - t0}ms`);
   await resetSession();
   const browser = await connectBrowser({ channel: "chrome", headless: true });
   t.after(() => browser.close());
@@ -124,7 +122,6 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
       try {
         await resetDraft(page);
         await run();
-        mark(name);
       } catch (error) {
         fs.mkdirSync("artifacts", { recursive: true });
         await page.screenshot({
@@ -141,7 +138,6 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
 
   await page.goto(baseUrl);
   await page.waitForFunction(() => Boolean(state));
-  mark("open");
 
   await scenario("clockwise_direction_and_pre_draft_starter_are_fixed", async () => {
     await startDraft(page, { mode: "draft_7_7", seed: 100 });
