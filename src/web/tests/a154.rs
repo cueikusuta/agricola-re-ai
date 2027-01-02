@@ -42,9 +42,7 @@ fn a154_web_game_deal(owner_seat: usize, start_player: usize, a159_owner: Option
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| {
-            card.kind == kind
-                && card.id != "A154"
-                && a159_owner.is_none_or(|_| card.id != "A159")
+            card.kind == kind && card.id != "A154" && a159_owner.is_none_or(|_| card.id != "A159")
         });
         for hand in hands.iter_mut() {
             let have = hand
