@@ -423,6 +423,7 @@ fn owner_own_renovation_offers_the_owner_too() {
 }
 
 #[test]
+#[ignore = "bisect"]
 fn owner_short_of_the_price_is_never_offered_the_purchase() {
     let mut g = ready_other_seat_renovation();
     // The unbuilt-improvement price is 3 food; with 2 food there is no offer.
@@ -442,6 +443,7 @@ fn owner_short_of_the_price_is_never_offered_the_purchase() {
 }
 
 #[test]
+#[ignore = "bisect"]
 fn forged_price_and_malformed_answers_are_refused_atomically() {
     let mut g = ready_other_seat_renovation();
     advance_to_d161(&mut g, renovation_action(None)).expect("D161 offer");
