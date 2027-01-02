@@ -4,6 +4,8 @@ CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run�
 
 2026-12-31 にマージした高速化の before/after、24h 再計測、再計測手順は [ci-after-2026-12-31.md](ci-after-2026-12-31.md) にまとめています。
 
+2027-01-02 にマージした CI/E2E 最適化の before/after と実測の総括は [2027-01-02 総括](#2027-01-02-総括) にまとめています。
+
 赤いチェックからの復旧手順は [ci-runbook.md](ci-runbook.md) を参照してください。
 
 `arena/*` PR の 24h 計測と順序ゲート（fail-fast ordering）の設計は [ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md) にあります（2027-01-01 に `arena/*` PR 限定で実装済み。#4732 / #4739）。
@@ -1730,3 +1732,86 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - 変更: `scripts/e2e-durations.json` を最新フル run 53312192009 の 800 ファイル実測で再生成した（run 後に追加された 3 ファイルは既存値、0ms 測定の 2 ファイルはテーブル中央値で補完、803 ファイル）。run より後に変更されたバッチ 27 の D095 / E114 は main の after 実測（2,799 / 4,411ms、source_runs 53316456440 / 53313207954）を保持した。モデル予測（4 shard × 4 worker、Full Game 20s on shard 4）は shard 別テスト合計 368.3 / 368.3 / 368.4 / 288.4s、worker 最大負荷 92.1 / 92.1 / 92.1 / 92.1s、最長列 **92s** で全 shard が揃う。
 - バックテスト: 上記 3 run のファイル別実測を各割り当てに当てて再計算すると、最長列は旧テーブル 160 / 170 / 127s → 新テーブル **120 / 115 / 114s**（−25〜32%）。実測 job 壁の最長 151 / 160 / 152s より低い水準になる。runner 間の速度差 ±15% は残る。
 - 注意: duration テーブルは full run（`mode=full` の 4 shard 完走）から更新する。選択 run を `--run` に渡すと、その run に含まれないファイルが古い値のまま `source_runs` だけ進むため、追加直後の遅いファイルを未計測のまま残す。
+
+## 2027-01-02 総括
+
+2027-01-02（UTC）にマージした CI/E2E 最適化の before/after を、各節の実測から1か所に集めた節です。個別の計測条件・run URL・検証範囲は各見出し（「2027-01-02: ...」および 2027-01-02 の各仕様節）を参照してください。数値はすべて計測窓の実測、または「見込み」と明記した試算で、窓の長さと単位は行ごとに異なります。
+
+### 水準の基準（変更前の棚卸し）
+
+- 24h 再計測（2027-01-01T05:35Z〜2027-01-02T05:35Z、前日同窓比。#4837 等の変更前を含むため水準確認）: run 2,734 → 2,834（+3.7%）、run 時間合計 6,052.3 → 4,903.8 分（−19.0%）、1 run 平均 2.21 → 1.73 分（−21.8%）、スキップ除外成功率 82.6% → 85.8%、E2E 実行 228 run の平均 5.26 → 3.17 分（−40%）、Rust CI は 5.2 分/run で横ばい、PR critical path は median 6.4 分 / p90 18.2 分（前回 7.1 / 20.0）。
+- 12h 棚卸し（2027-01-01T19:27Z〜2027-01-02T07:27Z、1,582 run、job 実時間 3,444.5 分 ≒ 6,890 分/日）: pull_request 2,416.1 分（70.1%）／workflow_dispatch 896.8 分（26.0%）／push 74.0 分（2.1%）／workflow_run 47.7 分（1.4%）／schedule 9.9 分（0.3%）。workflow 別は Rust CI 2,311.0 分（67.1%）、Browser UI E2E 738.1 分（21.4%）、Script test suites 114.0 分、Ledger pre-merge gate 77.5 分、Card and player audits 71.2 分、Pipeline Gates 37.4 分。job 固定費（setup / checkout / cache 等）は 399.9 分（11.6%）。
+- 同 12h 窓の時刻分割: #4837 前（19:27〜04:53Z）Rust CI 234 run / 1,833.3 分（平均 7.84 分）、#4838・#4843 後（05:49〜07:27Z）39 run / 233.0 分（平均 5.97 分）。失敗 run の「最初の失敗後の継続実行」は 139.3 → 1.0 分/12h、`M1/M2/M7 seeded performance` は 242.3 分 → 0 分/12h。
+- 6h スナップショット（2027-01-01T21:13Z〜2027-01-02T03:13Z、971 run、job 実時間 2,190.8 分）: Rust CI 1,444.6 分（integration 459・unit 407・lint 系 255・benchmark 185.2・その他）、E2E 476.2 分（4 シャード重い run 45 件 / 426.3 分）、workflow_dispatch 526.1 分（24.0%）。
+
+### ワークフロー・ジョブの削減（マージ済み）
+
+| PR | 対象 | before（実測） | after（実測 / 見込み） | 根拠の窓 |
+| --- | --- | --- | --- | --- |
+| #4837 | `M1/M2/M7 seeded performance` を PR は `perf` ラベル時のみ、main は UTC 4h バケットかつ性能対象パス変更時のみに限定 | PR 実走 36 件 / 99.1 分・`workflow_dispatch` 33 件 / 89.5 分・main push 4 件 / 0 分（合計 73 件 / 188.5 分 / 6h） | PR 分が消失、main バケット実行が最大 2 件 / 約 5 分増で **正味 −95 分/6h 見込み**（約 −380 分/日）。マージ後 main バケット run 53298077106 で 2 分 51 秒の実走と `CI required` success を確認 | 6h（21:13〜03:13Z） |
+| #4838 | `split` 1/1 の unit / integration を 1 matrix（`fail-fast: true`）に統合、rustfmt autofix に fmt-only 経路 | 兄弟空走 24 件 / 43.72 分 / 7h（失敗 run 中央値 2.05 分継続）。autofix 30 件 / 67.23 分 / 7h（fmt-only 22 件は平均 2.12 分/件） | 失敗 split run 5 件すべて 8〜17 秒で兄弟キャンセル（中央値 16 秒 ≒ 0.27 分/件）。fmt-only autofix 6 件は平均 0.48 分/件（成功案件の中央値 26 秒、約 −80%） | after 3.1h（05:49〜08:57Z、74 run） |
+| #4843 | `split3` 4 シャードを 1 matrix に統合し suite 間 fail-fast、benchmark をテスト系 `needs` で直列化 | suite 間空走 12 件 / 14.6 分 / 8h（失敗 run あたり 1.56 分）、テスト失敗後の benchmark 完走 15 件 / 11.7 分 / 8h | 失敗 run 15 件すべてで兄弟 cancelled、suite 間残余 9.30 分 / 8h（失敗 run あたり 0.62 分）、benchmark 残余 3 件 / 0.95 分 / 8h（失敗 24 run で skipped） | before 8h（21:34〜05:34Z）、after 8h（06:48〜14:51Z） |
+| #4912 | #4843 でステップレベルの `RUSTFLAGS` が rust-cache キーを変えた回帰を修正（ジョブ env へ戻す） | integration シャードの build ステップ 31 秒 → 127 秒、緑 split3 の changes→gate 中央値 286 → 368 秒 | 検証 run 53315154280 で build 29 秒、integration シャード 69〜88 秒（回帰窓 191〜204 秒）、unit シャード 82〜94 秒 | 回帰窓 8h / 検証 1 run |
+| #4854 | E2E 選択の差分基準を PR merge commit の第 1 親に固定 | web-e2e select 128 run 中 `full` 67 件のうち 22 件（33%）が base 側変更だけの偽 full、`selected` 59 件中 7 件が選択膨張 | 偽 full 解消（汚染 run 53255997981 を第 1 親基準で再実行すると 2 ファイル選択に戻る）。**約 −185 runner 分/日 見込み**、テスト網羅は不変 | 2027-01-01T10:26Z〜2027-01-02T06:52Z |
+| #4855 | E2E `workflow_run` の `select` / `build-server` 先頭に API 専用の事前 path ゲート | workflow_run 98 run（稼働 32）で job 実時間 38.1 分 / 12h（build-server 31.7・select 6.5）、browser-ui 実行 0 | 非該当 run は 8〜9 分 / 12h へ（**約 −29〜30 分/12h = −60 分/日 見込み**）。マージ後 2.53h（08:05〜10:37Z）の workflow_run exec は 3 件 / 3.4 分（導入前 32 件 / 9.5h） | before 12h（19:16〜07:16Z） |
+| #4859 | PR 系 Python ゲート 3 本のパス限定と重複報告削除 | Ledger gate 77.5 / Card audits 71.2 / Pipeline Gates 37.4 = **186.1 分 / 12h** | 73.9 / 41.9 / 12.3 = **128.1 分 / 12h 見込み**（−58 分/12h ≒ −116 分/日）。マージ後、Ledger gate の skip 経路は 6 秒で success、Pipeline Gates は 8 ブランチ中 3 ブランチ非起動を確認 | 12h（19:27〜07:27Z） |
+| #4880 | autofix 再実行に `autofix_pr` 入力を追加し PR の concurrency へ合流・benchmark を skip | autofix 68.0 分/12h（#4838 後は約 15 分見込み）＋ bot 再実行 23 件 / 265.3 job-min（benchmark 23/23 件 62.5 分、古い HEAD の再実行 13 件 113.8 分） | **244.3 → 約 15 分/12h 見込み**（−176〜229 分/12h ≒ −350〜460 分/日）。マージ後 4.5h の bot 起点 7 run / 81.2 分のうち、入力付き 6 件は benchmark skipped、PR run と重なった dispatch は同一 `rust-ci-<PR>` で cancelled | 12h（19:27〜07:27Z）、after 4.5h |
+| #4883 | E2E `build-server` に mold リンカと `-Z threads=4` | `cargo build` warm 中央値 54.4 秒（n=135）、cold 62〜82 秒（中央値 67 秒）、build-server 121.8 分/12h の 78% が cargo build | warm 22.6 / 35.9 秒（n=2）、cold 37.6〜64.0 秒（中央値 51.2 秒、n=9）、job warm 32 秒。**約 −23〜35 分/12h ≒ −45〜70 分/日 見込み** | 12.1h（22:30〜10:37Z）＋マージ後実測 |
+| #4905 | 閉じた PR / 削除済みブランチの Actions キャッシュを掃除（`cache-prune.yml`） | 使用量 9.67 GiB / 10 GiB（287 件）、うち死んだ ref が 194 件 / 5.17 GiB（52%） | sweep（run 53316546537）で 207 件対象・202 件削除・5.30 GiB 解放 → 一覧 API で 93 件 / 4.58 GiB | 2027-01-02T13:2xZ / 15:19〜15:21Z |
+| #4914 | `workflow_run` では actions/cache 保存が既定で読み取り専用になるため `build-server` に `cache-mode: write` | arena PR で `Cache the server` が `cache write denied: token has no writable scopes` で失敗し、4 シャードが `Cache not found` で落ちる | 修正（マージ済み）。次回の arena PR の E2E run で保存・restore を確認する | #4914 |
+| #4916 | `scripts/e2e-durations.json` を最新フル run の 800 ファイル実測で再生成 | 選択 run の `source_runs` で未計測ファイルが旧値のまま（a154 80〜86 秒に対し 786ms、a158 62 秒に対し 5,102ms、e018 38〜45 秒に対し 17,309ms）。実測 job 壁の最長 151/160/152 秒 | モデル最長列 92 秒（4 shard 均等）。3 フル run へのバックテストは 160/170/127 秒 → **120/115/114 秒**（−25〜32%） | 既存フル run 3 本 |
+| #4885 | E2E `workflow_run` の `HEAD_SHA` と checkout を `github.event.workflow_run.head_sha` に修正 | `github.sha`（main 先端）で差分が空になり、web を触る arena PR でも `mode=none` で shard 0 本、サーバーだけビルド（観測 2.53h で 3 件 / 3.4 分） | 正しく PR head を選択・checkout する（arena web PR で shard が走る分は増えるが正しい動作） | 2027-01-02 の観測 |
+
+### 運用（dispatch 節約ルール）の効果
+
+- 2027-01-02T07:15Z 前後の 6h 比較（`event=workflow_dispatch` のみ）: run 73 → 13（−82.2%）、runner 分 684.8 → 147.2（−78.5%）。前日同時間帯比でも 38 → 13 run（−65.8%）、342.7 → 147.2 分（−57.0%）。
+- 削減の主成分は E2E dispatch −224.3 分（26 → 1 run）と Rust CI −250.6 分（41 → 12 run）。同一 SHA・同一 workflow で PR run が先行済みの重複 dispatch は 5 run / 39.8 分 → 1 run / 9.6 分。
+- 残った 13 run のうち 11 run / 118.7 分（81%）は `github-actions[bot]` 起点（#4880 マージ前の `rustfmt-autofix` による 1 回の再検証 dispatch）。#4880 のマージ後 4.5h（12:12〜16:45Z）では bot 起点 7 run / 81.2 分で、seeded benchmark は入力付き 6 件すべて skipped、重なった PR run は cancelled。旧ブランチは自分の ci.yml（`autofix_pr` なし）で動くため、リベースまで benchmark 付き fallback dispatch が残る。
+
+### E2E 往復削減バッチ 12〜28（テスト側の短縮）
+
+各バッチは選択 E2E（1/1 shard）の before/after 実測（一部はファイル内 UI フェーズの一時計測）。検証内容・アサーション・`/api/*` 呼び出し回数は不変で、`scripts/e2e-durations.json` を after 値に更新しています。
+
+| バッチ | PR | ファイル | before | after | 削減 | 手法 |
+| ---: | --- | --- | ---: | ---: | ---: | --- |
+| 12 | #4835 | b145-brushwood-collector | 45.8s | 17.0s | −63% | in-page 集約 |
+| 12 | #4835 | e018-seed-almanac | 35.8s | 17.3s | −52% | in-page 集約 |
+| 13 | #4840 | c098-cube-cutter | 14.5s | 9.2 / 8.5s | −36〜41% | in-page 集約 |
+| 13 | #4840 | a016-fence-payment | 12.5s | 8.6 / 8.0s | −31〜36% | in-page 集約 |
+| 14 | #4841 | a017-reclamation-plow | 5.1s | 4.97s 平均 | −2%（subtest 合計 −38%） | in-page 集約 |
+| 14 | #4841 | draft-verified | 6.3s | 4.58s 平均 | −27% | in-page 集約 |
+| 15 | #4847 | c020-mole-plow | 10.0s | 6.15s 平均 | −39% | in-page 集約 |
+| 15 | #4847 | d099-final-harvest | 9.5s | 6.61s 平均 | −31% | in-page 集約 |
+| 16 | #4853 | c112-thresher-web-verification | 12.85s | 5.80s 平均 | −42%（表中央値比） | in-page ＋ seed ヒント |
+| 16 | #4853 | draft-resume | 8.78s | 4.01s 平均 | −36%（表中央値比） | in-page ＋ サブテスト並列 |
+| 17 | #4863 | c153-pattern-maker | seed 走査 2.9s | 2.3s（17 → 1 seed） | ファイル合計は runner 変動 | seed ヒント |
+| 17 | #4863 | c144-external-verification | drive 2 回 2.0s | 1.6s（2 → 1 drive） | 同上 | seed ヒント |
+| 18 | #4875 | a164 / d132 / anytime-window-batch | 表 7,505 / 6,299 / 7,278ms | 4,700 / 5,022 / 6,405ms | seed ヒント余地なし（seed=1 初回成功、表更新のみ） | 計測のみ |
+| 19 | #4879 | a158-culinary-artist-effect | 36,034ms | 5,102ms | −86%（−30.9s） | seed ヒント |
+| 19 | #4879 | a132-publican | 5,106ms | 3,566ms | −30% | seed ヒント |
+| 20 | #4882 | e114-web | 7,276ms | 6,366ms | 走査 34 → 1 seed | seed ヒント |
+| 20 | #4882 | a094-lazy-sowman-verification | 3,501ms | 3,847ms（runner 変動） | 走査 5/1 → 1 seed | seed ヒント |
+| 21 | #4890 | c016-field-fences | 7,974ms | 3,016ms | −62% | in-page 集約＋ページ共有 |
+| 21 | #4890 | c015-trellis | 8,072ms | 3,842ms | −52% | in-page 集約＋ページ共有 |
+| 22 | #4895 | d003-furrows | 9,759ms | 6,724ms | −31% | in-page 集約 |
+| 22 | #4895 | d113-food-merchant | 9,045ms | 6,536ms | −28% | in-page 集約・reload 削減 |
+| 23 | #4897 | d089-stablehand-web | UI フェーズ 1,921ms | 692ms | −64%（ファイル合計は runner 変動内） | in-page・reload 削減 |
+| 24 | #4901 | e157-usufructuary | 9,637ms | 5,793ms | −40% | seed ヒント |
+| 24 | #4901 | e056-roman-pot | 7,020ms | 3,121ms | −56% | ページ共有 |
+| 25 | #4907 | d061-bale-of-straw | UI 4,427ms / ファイル 7,610ms | UI 3,235ms / 7,060ms | −27% | in-page 集約 |
+| 25 | #4907 | d121-d123-renovation | UI 3,754ms / ファイル 7,015ms | UI 2,809ms / 6,226ms | −25% | in-page 集約 |
+| 26 | #4910 | c089-stable-master | 6,912ms | 5,041ms | −27% | ページ共有 |
+| 26 | #4910 | d121-d123-renovation | 5,957ms | 4,352ms | −27% | ページ共有 |
+| 27 | #4913 | d095-site-manager | 4,360ms | 2,799ms | −36% | ページ共有 |
+| 27 | #4913 | e114-web | 5,966ms | 4,411ms | −26% | ページ共有 |
+| 28 | #4917 | c139-harvest-feeding-choice | 8,090ms | 6,826ms（最終 HEAD 単独 4,605ms） | −16%（−1,264ms） | ページ共有＋in-page 集約 |
+
+- バッチ 18 の 3 本とバッチ 23 の d044-d045 は削減が見込めないと判断して変更なし（d044-d045 はファイル全体で −9% のため元に戻した）。バッチ 26〜28 で上位の独立ファイル候補は一巡し、残る上位は共有ヘルパー経由の API 駆動（card-batch1-web、d047-d055 など）で、テスト内 UI 往復の削減余地は小さい。
+
+### 削減余地なし・見送りと残るコスト
+
+- **Rust CI オーケストレーション（P6）は削減余地なし**: ジョブ間待ちは中央値 2〜4 秒、`changes` 平均 15.0 秒（うち整形チェック 5.3 秒）、重複ステップ固定費 9.4 秒/job。`cleanup-unit-archive` の gate 統合（#4893）は runner 実時間がほぼ横ばいのためクローズ。
+- **E2E フォント固定費（P4）は大半が既に解消済み**: 12h の shard 実行 302 件で合計 32.85 分・平均 6.5 秒のうち、10 秒以上の 28 件（20.8 分）は旧ステップ（APT で 61.2MB を取得し 1 件 840 秒）で、現行 main は 2〜4 秒。残る 2 点（curl 並列化・apt フォールバックと絵文字フォントの timeout）を #4858 で修正。
+- **build-server の下限**: 実ビルド 138 件中 135 件（97.8%）が rust-cache ヒットで、残りは PR head ごと 1 回のワークスペースクレートのコンパイル＋リンク（#4883 後の暖機で約 23〜36 秒）。キャッシュ改善の余地はほぼない。
+- **残る最大の塊は Rust CI のテスト本体（integration + unit）と E2E 4 shard、次いで計測用 dispatch**。失敗 run の赤コスト（6h の 441.1 分）は fail-fast の後退ではなく、テスト段階で赤くなる PR の件数による。
+- 計測上の注意: run 時間（run wall）・job 実時間（runner 分）・課金の 1 分切り上げは別指標。窓が改善 PR と交差するときは時刻でセグメント分けする。`e2e-durations.json` の全体再生成はフル run の実測から行う（選択 run では未計測ファイルの旧値が残る）。
