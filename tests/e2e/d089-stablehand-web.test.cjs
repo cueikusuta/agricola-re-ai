@@ -1,3 +1,4 @@
+// batch23 before measurement
 "use strict";
 
 const assert = require("node:assert/strict");
