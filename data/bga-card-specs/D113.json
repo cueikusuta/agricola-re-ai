@@ -103,7 +103,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "Classification: stage外 (single site: harvest/fields / purchase). Per grain harvested from fields, may buy 1 vegetable for 3 food; the field's last grain costs 2 food. 2026-12-27 (Issue #3984): both unresolved items are implemented — the owner-selected number of purchases rides FeedingPlan::d113_vegetables (harvest.rs) and the same plan is validated before payment at harvest.rs:2650; the tiered pricing (discount slots first, then regular) lives in post_action_purchase_ops::apply_d113_food_merchant_on_grain_harvest. Tests in src/cards/per_card/d113.rs cover the per-grain buys, the last-grain discount and the no-grain case. unresolved_fields cleared and implementation_status set to tested."
   }

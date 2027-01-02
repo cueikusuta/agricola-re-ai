@@ -372,30 +372,31 @@ fn b106_applies_food_gain_from_round_space_goods_only() {
     assert!(game.pending.is_none(), "B106 applies inline, no pause");
 }
 
-/// The remaining dormant optional round-start cards (A090/B135; B097 was wired in Issue #2742) each need a
-/// player-decision channel (which field to plow, which hand card to play,
-/// which animal to give) that the round-start
+/// The remaining dormant optional round-start card B135 (A090 is now wired
+/// through the D091-shaped round-space offer; B097 was wired in Issue #2742)
+/// needs a player-decision channel (which animal to give) that the round-start
 /// dispatcher cannot represent: `GameState::start_round` discards the
 /// dispatch Transition, so a pause created there has no resolution window
 /// and the next round boundary would hard-error on a carried pending (the
-/// PR #385 finding (c) brick pattern). They must stay dormant: no pending,
+/// PR #385 finding (c) brick pattern). It must stay dormant: no pending,
 /// no resource change, and the next round opens fine.
 #[test]
 fn optional_round_start_effects_stay_dormant_no_pending_brick() {
     let mut game = ch06_game_2p(42);
-    // The dormant handlers are tested with explicit definitions, not a live
+    // The dormant handler is tested with an explicit definition, not a live
     // deal or a weakened eligibility rule.
     let defs = verified_round_start_cards();
     let mut set = game.card_set.card_set().clone();
     set.definitions
-        .extend(defs.into_iter().filter(|card| card.id.as_str() == "A090"));
+        .extend(defs.into_iter().filter(|card| card.id.as_str() == "B135"));
     game.replace_card_set(set);
-    game.public.players[0].played_cards.push("A090".to_string());
+    game.public.players[0].played_cards.push("B135".to_string());
     // Afford every condition so only the (missing) decision channel stands
     // between the effect and its application.
     game.public.players[0].house = House::Stone;
     game.public.players[0].supply.food = 10;
     game.public.players[0].supply.grain = 5;
+    game.public.players[0].supply.vegetable = 5;
 
     for round in 2..=4 {
         let supply_before = game.public.players[0].supply.clone();

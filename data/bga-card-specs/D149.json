@@ -115,7 +115,7 @@
     "checked_by": "t3_ops vocabulary implementation (Issue #2679); cross-checked with Unofficial Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-24",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "実装確定（Issue #2679）: 「他のプレイヤーが累積スペース「石切り場」(Quarry)を使用するたび、食料1を得るか、木材を支払わずに厩1を建設できる。（排他選択）」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: D149CasualWorker }`（`src/cards/band_d.rs`）＋ハンドラ `d149_casual_worker`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのWesternQuarry/EasternQuarryのみ。食料1を獲得するか、農場の空きセルに厩1を木材0で建設するかを排他的に選択。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2772 及び Compendium v4.1 の効果記述と一致。"
   }

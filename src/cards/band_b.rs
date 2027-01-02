@@ -84,9 +84,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // From round 5 on, each own use of the Sheep Market also grows the
         // family by one, if there is room. A021's
         // `AfterWorkerSpaceFamilyGrowth` has no round gate, so the definition
-        // carries the `ActionTimingRule` instead. The rule is not dispatched
-        // in real games yet: that wiring is split 2/2 of Issue #2197, and
-        // `registry.rs` keeps the card out of deals until then.
+        // carries the `ActionTimingRule` instead. The live dispatch is the
+        // B092-keyed post-work hook in
+        // `engine::card_hooks::apply_post_worker_effects_from` (mandatory
+        // automatic grant, no decision opens). The card nevertheless stays
+        // out of the deal pools: `registry.rs` keeps the ActionTiming rule
+        // pool-held, and lifting that hold is a separate integration step.
         // Spec: data/bga-card-specs/B092.json; ledger row B092.
         CardDefinition {
             use_limit: None,

@@ -153,8 +153,11 @@ async function run() {
   const fullGameShard = fullSuite && mode === "shard" && testShard.total >= FULL_GAME_SHARD
     ? FULL_GAME_SHARD
     : 0;
+  const requestedWorkers = Number(process.env.E2E_WORKERS)
+    || Math.min(4, os.availableParallelism ? os.availableParallelism() : os.cpus().length);
   const shardPlan = assignShards(candidates, {
     shardTotal: testShard.total,
+    workerCount: Math.max(1, Math.min(requestedWorkers, candidates.length)),
     durations,
     fullGameShard,
   });
@@ -168,8 +171,6 @@ async function run() {
     return;
   }
 
-  const requestedWorkers = Number(process.env.E2E_WORKERS)
-    || Math.min(4, os.availableParallelism ? os.availableParallelism() : os.cpus().length);
   const workerCount = Math.max(1, Math.min(requestedWorkers, files.length));
   const [nodeMajor] = process.versions.node.split(".").map(Number);
   const defaultIsolation = nodeMajor >= 24 ? "none" : "";

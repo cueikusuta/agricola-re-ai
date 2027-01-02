@@ -71,7 +71,7 @@ class WorkflowPushContract(unittest.TestCase):
         self.assertIn("inputs.head_sha", group)
         ci = (WORKFLOW_DIR / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("  rustfmt-autofix:\n", ci)
-        self.assertIn("    needs: [changes, lint]\n", ci)
+        self.assertIn("    needs: [changes, lint, lint-parallel]\n", ci)
         self.assertIn("needs.lint.result == 'failure'", ci)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", ci)
         self.assertIn("uses: ./.github/workflows/rustfmt-autofix.yml", ci)

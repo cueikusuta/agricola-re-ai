@@ -136,6 +136,38 @@ class SelectE2eTestsTest(unittest.TestCase):
         outputs, _ = self.run_selector([".github/workflows/web-e2e.yml"])
         self.assert_full(outputs)
 
+    def test_unrelated_workflow_change_does_not_widen_selection(self):
+        outputs, _ = self.run_selector([
+            "tests/e2e/smoke.test.cjs",
+            ".github/workflows/ci.yml",
+        ])
+        self.assert_selected(outputs, ["tests/e2e/smoke.test.cjs"])
+
+    def test_rust_test_only_sources_do_not_widen_selection(self):
+        outputs, _ = self.run_selector([
+            "src/web/tests.rs",
+            "src/web/tests/a037.rs",
+            "src/card_events/counter_card_tests.rs",
+            "src/cards/band_a_tests.rs",
+            "tests/e036_herbal_garden.rs",
+        ])
+        self.assertEqual(outputs["mode"], "none")
+
+    def test_rust_integration_test_change_keeps_narrow_selection(self):
+        outputs, _ = self.run_selector([
+            "tests/e2e/smoke.test.cjs",
+            "tests/e036_herbal_garden.rs",
+        ])
+        self.assert_selected(outputs, ["tests/e2e/smoke.test.cjs"])
+
+    def test_non_e2e_metadata_changes_do_not_widen_selection(self):
+        outputs, _ = self.run_selector([
+            "tests/e2e/smoke.test.cjs",
+            "data/bga-card-tests/E036.json",
+            "scripts/e2e-durations.json",
+        ])
+        self.assert_selected(outputs, ["tests/e2e/smoke.test.cjs"])
+
     def test_fixture_change_forces_full_suite(self):
         outputs, _ = self.run_selector(["tests/e2e/fixtures/save.json.gz"])
         self.assert_full(outputs)
@@ -164,6 +196,36 @@ class SelectE2eTestsTest(unittest.TestCase):
         self.assertIn("non-PR event", outputs["reason"])
         self.assertIn("full suite requested", result.stdout)
 
+    def test_two_dot_diff_used_when_merge_base_is_unavailable(self):
+        def git(*args):
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                cwd=self.repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo,
+                              check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+        git("checkout", "-q", "--orphan", "other")
+        write(self.repo / "tests" / "e2e" / "smoke.test.cjs", '"use strict";\n// changed\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "orphan head")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo,
+                              check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+        output_file = self.repo / "github-output.txt"
+        subprocess.run(
+            ["node", str(SCRIPT), "--root", str(self.repo), "--base", base, "--head", head,
+             "--github-output", str(output_file)],
+            cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            check=True,
+        )
+        outputs = parse_outputs(output_file.read_text(encoding="utf-8"))
+        self.assertEqual(outputs["mode"], "selected")
+        self.assertNotIn("fell back", outputs["reason"])
+        self.assertIn("tests/e2e/smoke.test.cjs", outputs["files"].splitlines())
+
     def test_invalid_base_falls_back_to_full_suite(self):
         output_file = self.repo / "github-output.txt"
         result = subprocess.run(
@@ -175,6 +237,85 @@ class SelectE2eTestsTest(unittest.TestCase):
         outputs = parse_outputs(output_file.read_text(encoding="utf-8"))
         self.assert_full(outputs)
         self.assertIn("fell back", outputs["reason"])
+
+    def _build_pull_request_merge_history(self):
+        origin = self.repo / "origin"
+        origin.mkdir()
+
+        def git(*args):
+            return subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+                 "-c", "commit.gpgsign=false", *args],
+                cwd=origin, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True,
+            ).stdout.strip()
+
+        git("init", "-q", "-b", "main")
+        write(origin / "tests" / "e2e" / "smoke.test.cjs", '"use strict";\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        stale_base = git("rev-parse", "HEAD")
+        git("checkout", "-q", "-b", "feature")
+        write(origin / "tests" / "e2e" / "feature.test.cjs", '"use strict";\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "pull request change")
+        pr_head = git("rev-parse", "HEAD")
+        git("checkout", "-q", "main")
+        write(origin / "tests" / "e2e" / "main-side.test.cjs", '"use strict";\n')
+        git("add", "-A")
+        git("commit", "-q", "-m", "base branch advanced")
+        merge_base = git("rev-parse", "HEAD")
+        git("merge", "-q", "--no-ff", "feature", "-m", "Merge pull request")
+        merge_commit = git("rev-parse", "HEAD")
+        # GitHub allows fetching an arbitrary commit by SHA in this scenario too.
+        git("config", "uploadpack.allowAnySHA1InWant", "true")
+        return origin, stale_base, pr_head, merge_base, merge_commit
+
+    def _run_history_selector(self, root, base, head, *extra):
+        output_file = self.repo / "history-output.txt"
+        if output_file.exists():
+            output_file.unlink()
+        subprocess.run(
+            ["node", str(SCRIPT), "--root", str(root), "--base", base, "--head", head,
+             "--github-output", str(output_file), *extra],
+            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            check=True,
+        )
+        return parse_outputs(output_file.read_text(encoding="utf-8"))
+
+    def test_pr_merge_commit_diffs_against_merge_parent_not_stale_base(self):
+        origin, stale_base, pr_head, _merge_base, merge_commit = self._build_pull_request_merge_history()
+        outputs = self._run_history_selector(
+            origin, stale_base, merge_commit, "--pr-head-sha", pr_head)
+        self.assert_selected(outputs, ["tests/e2e/feature.test.cjs"])
+
+    def test_stale_base_without_pr_head_sha_still_diffs_base_branch_changes(self):
+        origin, stale_base, _pr_head, _merge_base, merge_commit = self._build_pull_request_merge_history()
+        outputs = self._run_history_selector(origin, stale_base, merge_commit)
+        self.assert_selected(outputs, [
+            "tests/e2e/feature.test.cjs",
+            "tests/e2e/main-side.test.cjs",
+        ])
+
+    def test_pr_head_sha_ignored_when_head_is_not_a_pull_request_merge_commit(self):
+        origin, stale_base, pr_head, _merge_base, merge_commit = self._build_pull_request_merge_history()
+        outputs = self._run_history_selector(
+            origin, stale_base, merge_commit, "--pr-head-sha", merge_commit)
+        self.assert_selected(outputs, [
+            "tests/e2e/feature.test.cjs",
+            "tests/e2e/main-side.test.cjs",
+        ])
+
+    def test_pr_merge_parent_is_fetched_in_a_shallow_single_commit_checkout(self):
+        origin, stale_base, pr_head, _merge_base, merge_commit = self._build_pull_request_merge_history()
+        shallow = self.repo / "shallow"
+        subprocess.run(
+            ["git", "clone", "-q", "--depth=1", "--no-local", str(origin), str(shallow)],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        outputs = self._run_history_selector(
+            shallow, stale_base, merge_commit, "--pr-head-sha", pr_head)
+        self.assert_selected(outputs, ["tests/e2e/feature.test.cjs"])
 
 
 if __name__ == "__main__":

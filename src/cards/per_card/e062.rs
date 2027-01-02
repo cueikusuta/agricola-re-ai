@@ -37,8 +37,10 @@
 // pattern as D053): `engine/anytime.rs` offers `CardAnytime { card_id: "E062" }`
 // in the owner's OwnTurnBeforeWork window when every player still has an
 // unplaced person, the card has not been used this round, and a bake is legal.
-// `engine/work.rs::declare_e062` records the use, bakes with `bake_bread_max`,
-// and advances the turn without consuming a person.
+// `engine/work.rs::declare_e062` records the use, bakes with `bake_bread_max`
+// for the deterministic Simple action, and advances without consuming a
+// person. An explicit ActionDetail(BakeWithSources) uses the canonical
+// granted-bake path and preserves any grain the owner does not choose.
 //
 // Registration: build.rs auto-collects this file into
 // `all_per_card_definitions()`, which `verified_band_a_cards()` chains, so E062
@@ -644,6 +646,164 @@ mod tests {
         assert_eq!(game.public.card_uses.get(CARD), Some(&1));
         assert_ne!(game.public.active_player, 0);
         assert!(!game.legal_anytime_actions(0).contains(&action));
+    }
+
+    #[test]
+    fn e062_real_deal_explicit_bake_keeps_unselected_grain_and_replays() {
+        use crate::baking_capability::{BakingSource, BakingSourceAllocation};
+        use crate::engine::{AnytimePayload, FreeAction};
+        use crate::model::Good;
+
+        // The test-only occupations are dealt and played through the normal
+        // Lessons path. Only the first supplies resources; no live state is
+        // assigned directly.
+        let mut definitions = vec![card_definition()];
+        let mut hands = vec![vec![CARD.to_owned()], Vec::new()];
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for i in 0..7 {
+                let id = format!("E062_EXPLICIT_OCC_{seat}_{i}");
+                let mut card = occupation(&id);
+                if seat == 0 && i == 0 {
+                    card.effects = vec![
+                        CardEffect::OnPlayGain {
+                            good: Good::Food,
+                            amount: 15,
+                        },
+                        CardEffect::OnPlayGain {
+                            good: Good::Clay,
+                            amount: 2,
+                        },
+                        CardEffect::OnPlayGain {
+                            good: Good::Grain,
+                            amount: 3,
+                        },
+                    ];
+                }
+                hand.push(id);
+                definitions.push(card);
+            }
+            let count = if seat == 0 { 6 } else { 7 };
+            for i in 0..count {
+                let id = format!("E062_EXPLICIT_MIN_{seat}_{i}");
+                definitions.push(CardDefinition {
+                    id: id.clone(),
+                    kind: CardKind::MinorImprovement,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+                hand.push(id);
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 6205,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+        let occupation_ids: Vec<_> = (0..3)
+            .map(|i| format!("E062_EXPLICIT_OCC_0_{i}"))
+            .collect();
+        for _ in 0..90 {
+            if game.public.active_player == 0 && game.can_declare_e062(0) {
+                break;
+            }
+            assert!(!game.public.finished);
+            let legal = game.legal_spaces();
+            let owner = &game.public.players[0];
+            let action = if game.public.active_player == 0 {
+                let next_occupation = occupation_ids
+                    .iter()
+                    .find(|id| !owner.played_cards.contains(id));
+                if let Some(id) = next_occupation.filter(|_| legal.contains(&Space::Lessons)) {
+                    Some(Action {
+                        space: Space::Lessons,
+                        detail: Detail::PlayOccupation { card_id: id.clone() },
+                    })
+                } else if !owner.improvements.contains(&Improvement::Fireplace2)
+                    && owner.supply.clay >= 2
+                    && legal.contains(&Space::MajorImprovement)
+                {
+                    Some(Action {
+                        space: Space::MajorImprovement,
+                        detail: Detail::Buy {
+                            improvement: Improvement::Fireplace2,
+                            instant_bake: 0,
+                        },
+                    })
+                } else if occupation_ids.iter().all(|id| owner.played_cards.contains(id))
+                    && owner.improvements.contains(&Improvement::Fireplace2)
+                    && !owner.played_cards.iter().any(|id| id == CARD)
+                    && legal.contains(&Space::MeetingPlace)
+                {
+                    Some(play_minor(CARD))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let action = action.unwrap_or_else(|| {
+                let space = [
+                    Space::MeetingPlace,
+                    Space::DayLaborer,
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                    Space::Fishing,
+                    Space::GrainSeeds,
+                ]
+                .into_iter()
+                .find(|space| {
+                    legal.contains(space)
+                        && (game.public.active_player == 0 || *space != Space::MeetingPlace)
+                })
+                .expect("a legal filler space");
+                Action {
+                    space,
+                    detail: Detail::None,
+                }
+            });
+            game.apply(action).unwrap();
+        }
+        assert!(game.can_declare_e062(0), "real E062 offer reached");
+        let owner = &game.public.players[0];
+        let grain = owner.supply.grain;
+        let food = owner.supply.food;
+        assert!(grain >= 2, "one grain must remain after the chosen bake");
+        let workers = game.public.workers_placed.clone();
+        let allocation = |amount| FreeAction::CardAnytime {
+            card_id: CARD.to_owned(),
+            effect_index: 0,
+            payload: AnytimePayload::ActionDetail(Box::new(Detail::BakeWithSources {
+                baking: vec![BakingSourceAllocation {
+                    source: BakingSource::Major(Improvement::Fireplace2),
+                    grain: amount,
+                }],
+            })),
+        };
+        let saved = game.save_json().unwrap();
+        assert!(game.apply_free(0, allocation(grain + 1)).is_err());
+        assert_eq!(game.save_json().unwrap(), saved);
+        game.apply_free(0, allocation(1)).unwrap();
+        assert_eq!(game.public.players[0].supply.grain, grain - 1);
+        assert_eq!(game.public.players[0].supply.food, food + 2);
+        assert_eq!(game.public.workers_placed, workers);
+        assert_eq!(game.public.active_player, 1);
+        assert_eq!(game.public.card_uses.get(CARD), Some(&1));
+        let after = game.save_json().unwrap();
+        let restored = Game::load_json(&after).unwrap();
+        assert_eq!(restored.public, game.public);
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+        assert!(game.apply_free(0, allocation(1)).is_err());
+        assert_eq!(game.save_json().unwrap(), after);
     }
 
     #[test]

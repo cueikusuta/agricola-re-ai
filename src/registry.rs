@@ -192,7 +192,12 @@ impl RegisteredCard {
                 // income point (`placement_income` /
                 // `grant_placement_income`); every other interrupt card
                 // stays a helper-only catalog entry that is not dealt into
-                // games.
+                // games. A128 Riparian Builder is dispatched from the live
+                // after-worker optional tail when it is in play
+                // (`dispatch_a128_riparian_builder_offer`), but it is
+                // deliberately not allowlisted here: joining the dealt pools
+                // is a separate change, so the pool hold (and the seeded
+                // distributions built on it) is retained.
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker

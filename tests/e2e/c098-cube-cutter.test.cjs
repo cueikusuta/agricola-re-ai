@@ -26,16 +26,44 @@ async function post(page, endpoint, data) {
 async function state(page) {
   return json(await page.request.get(new URL("/api/state", baseUrl).href));
 }
+async function clickInPage(page, selector) {
+  await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) return false;
+    element.click();
+    return true;
+  }, selector);
+}
+async function clickButton(page, label) {
+  await page.waitForFunction(label => {
+    const button = [...document.querySelectorAll("button")]
+      .find(button => button.textContent.trim() === label);
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  }, label);
+}
+async function choose(page, selector, value) {
+  await page.waitForFunction(({selector, value}) => {
+    const select = document.querySelector(selector);
+    if (!select || ![...select.options].some(option => option.value === value)) return false;
+    select.value = value;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, {selector, value});
+}
 async function click(page, selector, endpoint) {
   const sent = posted(page, endpoint);
-  await page.locator(selector).click();
+  await clickInPage(page, selector);
   const snapshot = await json(await sent);
   await page.waitForFunction(() => !busy);
   return snapshot;
 }
 async function submit(page, endpoint) {
-  const snapshot = await click(page, "#confirm", endpoint);
-  await page.locator("#editor").waitFor({state: "hidden"});
+  const sent = posted(page, endpoint);
+  await clickInPage(page, "#confirm");
+  const snapshot = await json(await sent);
+  await page.waitForFunction(() => !busy && !document.querySelector("#editor").open);
   return snapshot;
 }
 async function load(page, save) {
@@ -70,21 +98,52 @@ function offer(v) {
   return v.cube_cutter_id;
 }
 async function openWork(page, name, card) {
-  const tile = page.locator('#actions button[data-space="' + name + '"]');
-  for (let i = 0; i < 8 && !await tile.isVisible(); i++) {
-    const next = page.locator("#actionNav").getByRole("button", {name:"次へ",exact:true});
-    assert.equal(await next.isEnabled(), true, name + " should be available");
-    await next.click();
-  }
-  await tile.click();
-  if (card) await page.locator("#minor").selectOption(card);
+  await page.waitForFunction(({name, card}) => {
+    const tile = document.querySelector('#actions button[data-space="' + name + '"]');
+    if (!tile) {
+      const next = [...document.querySelectorAll("#actionNav button")]
+        .find(button => button.textContent.trim() === "次へ");
+      if (!next || next.disabled) throw new Error(name + " should be available");
+      next.click();
+      return false;
+    }
+    if (!card) {
+      tile.click();
+      return true;
+    }
+    if (!document.querySelector("#editor").open) {
+      tile.click();
+      return false;
+    }
+    const select = document.querySelector("#minor");
+    if (!select || ![...select.options].some(option => option.value === card)) return false;
+    select.value = card;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, {name, card: card ?? null});
 }
 async function step(page, breedPasture) {
-  await page.getByRole("button",{name:"収穫の詳細を指定",exact:true}).click();
-  if (breedPasture !== undefined) {
-    await page.locator("#birth_sheep").selectOption("Pasture:"+breedPasture);
-  }
-  return submit(page, "/api/harvest");
+  const sent = posted(page, "/api/harvest");
+  await page.waitForFunction(breed => {
+    const editor = document.querySelector("#editor");
+    if (!editor.open) {
+      const button = [...document.querySelectorAll("button")]
+        .find(button => button.textContent.trim() === "収穫の詳細を指定");
+      if (!button || button.disabled) return false;
+      button.click();
+      return false;
+    }
+    if (breed === null) return true;
+    const select = document.querySelector("#birth_sheep");
+    if (!select || ![...select.options].some(option => option.value === "Pasture:" + breed)) return false;
+    select.value = "Pasture:" + breed;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, breedPasture === undefined ? null : breedPasture);
+  await clickInPage(page, "#confirm");
+  const snapshot = await json(await sent);
+  await page.waitForFunction(() => !busy && !document.querySelector("#editor").open);
+  return snapshot;
 }
 async function roundTrip(page, expected) {
   const saved = await save(page);
@@ -114,7 +173,7 @@ test("C098 asks the owner and stages the real harvest", async t => {
     const first=await submit(page,"/api/play");
     const obsolete=offer(first);
     assert.deepEqual(committed(first),committed(initial));
-    assert.equal(await page.locator("#quickSave").isDisabled(),true);
+    assert.equal(await page.evaluate(() => document.querySelector("#quickSave").disabled),true);
     await reject(page,"/api/save",{});
     assert.deepEqual(committed(await click(page,"#cancelCubeCutter","/api/decision")),committed(initial));
     assert.equal(await save(page),exact);
@@ -235,9 +294,9 @@ test("C098 asks the owner and stages the real harvest", async t => {
       assert.equal(room.decision.type,"build_rooms");
       assert.equal(room.decision.source_card,"A149");
       assert.deepEqual(committed(room),committed(original));
-      await page.getByRole("button",{name:"塗装美術家：部屋を建てる",exact:true}).click();
-      if(wood) await page.locator("#artistTender").selectOption("wood");
-      await page.locator('[data-site="1"]').click();
+      await clickButton(page,"塗装美術家：部屋を建てる");
+      if(wood) await choose(page,"#artistTender","wood");
+      await clickInPage(page,'[data-site="1"]');
       offer(await submit(page,"/api/decision"));
       const feeding=await click(page,"#acceptCubeCutter","/api/decision");
       assert.equal(feeding.harvest.preview.players[0].farm[1].tile,"Room");
@@ -262,14 +321,14 @@ test("C098 asks the owner and stages the real harvest", async t => {
         await reject(page,"/api/decision",{
           cube_cutter:true,decision_id:earlier.decision.decision_id,confirmed:true,
         });
-        await page.locator("#dwellingPlanDecision").click();
-        await page.locator("#dwellingPlanChoice").selectOption("renovate");
+        await clickInPage(page,"#dwellingPlanDecision");
+        await choose(page,"#dwellingPlanChoice","renovate");
       } else {
         assert.equal(earlier.decision.type,"furrows_sow");
-        await page.locator("#furrowsDecision").click();
+        await clickInPage(page,"#furrowsDecision");
         const index=earlier.decision.options.findIndex(o=>o.cell===10 && o.crop==="grain");
         assert.ok(index>=0);
-        await page.locator("#furrowsPlant").selectOption(String(index));
+        await choose(page,"#furrowsPlant",String(index));
       }
       const next=await submit(page,"/api/decision");
       offer(next);

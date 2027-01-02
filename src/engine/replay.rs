@@ -75,9 +75,29 @@ impl Game {
         index: usize,
         expect_pause_at_end: bool,
     ) -> Result<()> {
+        if self.state_hash() != events[index].before {
+            return Err("replay prestate hash mismatch".into());
+        }
+        self.apply_recorded_at_verified(events, index, expect_pause_at_end)?;
+        if self.state_hash() != events[index].after {
+            return Err("replay poststate hash mismatch".into());
+        }
+        Ok(())
+    }
+
+    /// Replay one event whose pre-state hash the caller already verified.
+    /// The caller owns both boundary hash checks, so a state boundary is
+    /// hashed once instead of once as the previous `after` and again as the
+    /// next `before`.
+    pub(crate) fn apply_recorded_at_verified(
+        &mut self,
+        events: &[Event],
+        index: usize,
+        expect_pause_at_end: bool,
+    ) -> Result<()> {
         let event = &events[index];
         if event.kind != "work" {
-            return self.apply_recorded(event);
+            return self.apply_recorded_verified(event);
         }
         let paused = events.get(index + 1).map_or(expect_pause_at_end, |next| {
             next.kind == "pending_resolution"
@@ -130,15 +150,30 @@ impl Game {
             Some(serde_json::Value::Bool(true)) => true,
             Some(_) => return Err("invalid recorded Web Wares Salesman mode".into()),
         };
-        let stamp = match (headless_b060, headless_post_work, web_wares_salesman) {
-            (true, false, false) => PostWorkStamp::B060,
-            (false, true, false)
+        let web_c167 = match event
+            .payload
+            .get("Work")
+            .and_then(|work| work.get("web_c167"))
+        {
+            None => false,
+            Some(serde_json::Value::Bool(true)) => true,
+            Some(_) => return Err("invalid recorded Web C167 mode".into()),
+        };
+        let stamp = match (
+            headless_b060,
+            headless_post_work,
+            web_wares_salesman,
+            web_c167,
+        ) {
+            (true, false, false, false) => PostWorkStamp::B060,
+            (false, true, false, false)
                 if next.is_some_and(|event| event.kind == "pending_resolution") =>
             {
                 PostWorkStamp::Default
             }
-            (false, false, true) if paused => PostWorkStamp::WebWaresSalesman,
-            (false, false, false) => PostWorkStamp::None,
+            (false, false, true, false) if paused => PostWorkStamp::WebWaresSalesman,
+            (false, false, false, true) if paused => PostWorkStamp::WebC167,
+            (false, false, false, false) => PostWorkStamp::None,
             _ => return Err("invalid recorded automatic post-work continuation".into()),
         };
         if paused {
@@ -155,6 +190,14 @@ impl Game {
         if self.state_hash() != event.before {
             return Err("replay prestate hash mismatch".into());
         }
+        self.apply_recorded_verified(event)?;
+        if self.state_hash() != event.after {
+            return Err("replay poststate hash mismatch".into());
+        }
+        Ok(())
+    }
+
+    fn apply_recorded_verified(&mut self, event: &Event) -> Result<()> {
         let action: RecordedAction =
             serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
         match action {
@@ -265,9 +308,6 @@ impl Game {
                 }
             }
         }
-        if self.state_hash() != event.after {
-            return Err("replay poststate hash mismatch".into());
-        }
         Ok(())
     }
 
@@ -281,9 +321,6 @@ impl Game {
         stamp: PostWorkStamp,
         next: Option<&Event>,
     ) -> Result<()> {
-        if self.state_hash() != event.before {
-            return Err("replay prestate hash mismatch".into());
-        }
         let action: RecordedAction =
             serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
         match action {
@@ -340,6 +377,8 @@ impl Game {
                     harvest_policy,
                     if stamp == PostWorkStamp::WebWaresSalesman {
                         WorkResolution::ReplayWebWaresSalesman
+                    } else if stamp == PostWorkStamp::WebC167 {
+                        WorkResolution::ReplayWebC167
                     } else {
                         WorkResolution::ReplayPaused {
                             offer_trigger_order: stamp == PostWorkStamp::None,
@@ -362,6 +401,17 @@ impl Game {
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {
                     return Err("recorded B060 decision does not match Fishing".into());
+                }
+                if stamp == PostWorkStamp::WebC167
+                    && !matches!(
+                        &transition,
+                        Transition::Paused(pending)
+                            if pending.player == 0
+                                && pending.c167_cattle_buyer_offer().is_some()
+                                && matches!(pending.continuation, crate::pending::Continuation::PostWork { .. })
+                    )
+                {
+                    return Err("recorded Web C167 decision did not recur".into());
                 }
                 if stamp == PostWorkStamp::Default {
                     let Transition::Paused(pending) = &transition else {
@@ -409,9 +459,6 @@ impl Game {
                 return Err("pending_resolution not expected in with-pause path".into());
             }
         }
-        if self.state_hash() != event.after {
-            return Err("replay poststate hash mismatch".into());
-        }
         Ok(())
     }
 
@@ -420,9 +467,6 @@ impl Game {
     /// match the one-shot apply behavior. Used for work events without a
     /// following pending_resolution, and for all free/pending_resolution events.
     fn apply_recorded_no_pause(&mut self, event: &Event) -> Result<()> {
-        if self.state_hash() != event.before {
-            return Err("replay prestate hash mismatch".into());
-        }
         let action: RecordedAction =
             serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
         match action {
@@ -455,9 +499,6 @@ impl Game {
             RecordedAction::PendingResolution { .. } => {
                 return Err("pending_resolution not expected in no-pause path".into());
             }
-        }
-        if self.state_hash() != event.after {
-            return Err("replay poststate hash mismatch".into());
         }
         Ok(())
     }

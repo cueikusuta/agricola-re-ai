@@ -1557,7 +1557,13 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundMoveAllFromCardInRounds { rounds, .. } => {
             trigger.site == EventKind::RoundStart && rounds.matches(round)
         }
-        CardEffect::StartRoundPlowFieldIfHouse { .. } => false,
+        // A090 鋤職人: the owner's round start in a stone house can open
+        // the optional paid plow offer. Food affordability and a legal empty
+        // field cell are checked by the handler when it queues the
+        // reservation, so a failed condition simply stays a no-op.
+        CardEffect::StartRoundPlowFieldIfHouse { house, .. } => {
+            trigger.site == EventKind::RoundStart && player.house == *house
+        }
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => true,
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
