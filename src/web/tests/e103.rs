@@ -179,7 +179,7 @@ fn e103_web_wolf_offer_preserves_order_decline_housing_and_replay() {
     );
     let id = wolf_decision(&session, "wood");
     resolve_wolf(&mut session, id, true);
-    assert!(session.game.public.players[0].supply.get(Good::Wood) >= wood_before + 1);
+    assert!(session.game.public.players[0].supply.get(Good::Wood) > wood_before);
     assert_eq!(pile(&session), vec![Good::Clay]);
     // The pet slot is already occupied and there is no pasture/stable, so the
     // second boar is returned to the general supply by normal accommodation.
