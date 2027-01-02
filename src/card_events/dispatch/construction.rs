@@ -460,6 +460,7 @@ pub(crate) fn dispatch_other_player_renovation(
 pub(crate) struct RenovationOwnerChoiceSuppression {
     pub claim_pair_owners: Vec<usize>,
     pub pattern_maker_owners: Vec<usize>,
+    pub cabbage_buyer_owners: Vec<usize>,
     pub owner_choice_only: bool,
 }
 
@@ -487,6 +488,7 @@ impl RenovationOwnerChoiceSuppression {
         Self {
             claim_pair_owners: Self::owners(context, "c146_answered_owners"),
             pattern_maker_owners: Self::owners(context, "c153_answered_owners"),
+            cabbage_buyer_owners: Self::owners(context, "d161_answered_owners"),
             owner_choice_only: context["free_renovation_owner_choice_only"] == true,
         }
     }
@@ -500,6 +502,9 @@ impl RenovationOwnerChoiceSuppression {
             _ if decision.c153_pattern_maker_offer().is_some() => {
                 Self::push_owner(&mut suppression.pattern_maker_owners, decision.player);
             }
+            _ if decision.d161_cabbage_buyer_offer().is_some() => {
+                Self::push_owner(&mut suppression.cabbage_buyer_owners, decision.player);
+            }
             _ => {}
         }
         suppression
@@ -510,6 +515,7 @@ impl RenovationOwnerChoiceSuppression {
     pub fn stamp_context(&self, context: &mut serde_json::Value) {
         context["c146_answered_owners"] = serde_json::json!(self.claim_pair_owners);
         context["c153_answered_owners"] = serde_json::json!(self.pattern_maker_owners);
+        context["d161_answered_owners"] = serde_json::json!(self.cabbage_buyer_owners);
     }
 }
 
@@ -676,19 +682,21 @@ pub(crate) fn dispatch_other_player_renovation_pattern_maker(
     Ok(Transition::Completed)
 }
 
-/// Offer the independent C146 and C153 owner choices in a stable order. The
-/// C146 scan retains priority; after either answer resumes, the answered
-/// owner is suppressed without hiding the other card's independent choice.
+/// Offer the independent C146, C153 and D161 owner choices in a stable order.
+/// C146 retains priority, followed by C153 and then D161; after any answer
+/// resumes, the answered owner is suppressed without hiding sibling choices.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_other_player_renovation_owner_choice(
     card_set: &CardSet,
     actor: usize,
     previous: &Player,
+    cards: &crate::cards::CardState,
     players: &mut [Player],
     card_storage: &mut BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
     event_budget: &mut u32,
     pause_permitted: bool,
     suppressed: &RenovationOwnerChoiceSuppression,
+    renovation_action: Option<&crate::engine::Action>,
 ) -> Result<Transition, String> {
     let claim = dispatch_other_player_renovation_claim_pair(
         card_set,
@@ -703,7 +711,7 @@ pub(crate) fn dispatch_other_player_renovation_owner_choice(
     if let Transition::Paused(child) = claim {
         return Ok(Transition::Paused(child));
     }
-    dispatch_other_player_renovation_pattern_maker(
+    let pattern_maker = dispatch_other_player_renovation_pattern_maker(
         card_set,
         actor,
         previous,
@@ -711,7 +719,127 @@ pub(crate) fn dispatch_other_player_renovation_owner_choice(
         event_budget,
         pause_permitted,
         suppressed,
+    )?;
+    if let Transition::Paused(child) = pattern_maker {
+        return Ok(Transition::Paused(child));
+    }
+    dispatch_other_player_renovation_cabbage_buyer(
+        card_set,
+        actor,
+        previous,
+        cards,
+        players,
+        event_budget,
+        pause_permitted,
+        suppressed,
+        renovation_action,
     )
+}
+
+/// D161 キャベツ買い (Cabbage Buyer): after any completed renovation (the
+/// owner's own included), the owner may buy 1 vegetable for 3 / 2 / 1 food
+/// according to the improvement built by the renovation action itself (none /
+/// minor / major). This is an optional owner decision (`decision_owner:
+/// owner`), so it opens a Custom pending decision carrying the frozen action
+/// receipt and price. It is offered only when the owner can pay the price and
+/// the receipt maps unambiguously to one tier, at most once per renovation.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_other_player_renovation_cabbage_buyer(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    cards: &crate::cards::CardState,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    pause_permitted: bool,
+    suppressed: &RenovationOwnerChoiceSuppression,
+    renovation_action: Option<&crate::engine::Action>,
+) -> Result<Transition, String> {
+    use crate::other_player_interrupt_t3_ops::{
+        d161_price, d161_renovation_receipt, OtherPlayerInterruptCardKind,
+    };
+    if !pause_permitted || previous.house == players[actor].house {
+        return Ok(Transition::Completed);
+    }
+    let Some(receipt) = d161_renovation_receipt(
+        renovation_action,
+        card_set,
+        actor,
+        previous,
+        &players[actor],
+        cards,
+        players.len(),
+    )?
+    else {
+        return Ok(Transition::Completed);
+    };
+    let size = receipt.size();
+    let price = d161_price(size);
+    let size_value = serde_json::to_value(size)
+        .map_err(|_| "D161 improvement size is not serializable".to_string())?;
+    let receipt_value = serde_json::to_value(&receipt)
+        .map_err(|_| "D161 improvement receipt is not serializable".to_string())?;
+    for offset in 0..players.len() {
+        let owner = (actor + offset) % players.len();
+        if suppressed.cabbage_buyer_owners.contains(&owner)
+            || players[owner].supply.get(Good::Food) < price
+        {
+            continue;
+        }
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let has_cabbage_buyer = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::D161CabbageBuyer,
+                    }
+                )
+            });
+            if !has_cabbage_buyer {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let mut context = serde_json::json!({
+                "card": card_id,
+                "actor_seat": actor,
+                "from_house": previous.house,
+                "to_house": players[actor].house,
+                "improvement_size": size_value,
+                "improvement_receipt": receipt_value,
+                "price": price,
+                // The actor's own After/Interrupt phases already ran, so the
+                // resume position sits past every actor card (the A159 sentinel).
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            });
+            suppressed.stamp_context(&mut context);
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                crate::pending::PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "d161_cabbage_buyer",
+                        "actor_seat": actor,
+                        "from_house": previous.house,
+                        "to_house": players[actor].house,
+                        "improvement_size": size_value,
+                        "improvement_receipt": receipt_value,
+                        "price": price,
+                    }),
+                },
+                String::new(),
+                context,
+            );
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+    Ok(Transition::Completed)
 }
 
 /// Award other seats' per-room gains for rooms the actor built through a
@@ -919,6 +1047,7 @@ pub fn dispatch_after_clay_construction_with_accumulations_and_storage(
         allow_choose_trigger_order_pause,
         None,
         RenovationOwnerChoiceSuppression::default(),
+        None,
     )
 }
 
@@ -944,6 +1073,7 @@ pub(crate) fn dispatch_clay_construction_phases(
     allow_choose_trigger_order_pause: bool,
     free_phase: Option<TriggerPhase>,
     owner_choice_suppressed: RenovationOwnerChoiceSuppression,
+    renovation_action: Option<&crate::engine::Action>,
 ) -> Result<Transition, String> {
     if free_phase != Some(TriggerPhase::Interrupt) {
         dispatch_other_player_renovation(
@@ -1063,19 +1193,21 @@ pub(crate) fn dispatch_clay_construction_phases(
     if let Some(p) = paused {
         return Ok(Transition::Paused(p));
     }
-    // C146 and C153 owner choices run after the acting player's own
+    // C146, C153 and D161 owner choices run after the acting player's own
     // clay-construction scans. The past-the-end context prevents a repeated
-    // offer on resume; suppression is per answered owner choice so C146 and
-    // C153 can both be answered for the same renovation.
+    // offer on resume; suppression is per answered owner choice so independent
+    // choices can all be answered for the same renovation.
     let owner_choice = dispatch_other_player_renovation_owner_choice(
         card_set,
         player,
         previous,
+        cards,
         players,
         card_storage,
         event_budget,
         allow_choose_trigger_order_pause,
         &owner_choice_suppressed,
+        renovation_action,
     )?;
     if let Transition::Paused(mut child) = owner_choice {
         // An Interrupt-pass choice must not schedule a second Interrupt
@@ -1087,4 +1219,200 @@ pub(crate) fn dispatch_clay_construction_phases(
         return Ok(Transition::Paused(child));
     }
     Ok(Transition::Completed)
+}
+
+#[cfg(test)]
+mod d161_receipt_tests {
+    use super::*;
+    use crate::cards::{
+        card_definition, CardDefinition, CardKind, CardSet, CardState, PostPlayDestination,
+    };
+    use crate::engine::{Action, Detail};
+    use crate::model::{House, Improvement, Player, Space};
+    use crate::other_player_interrupt_t3_ops::{
+        d161_price, d161_renovation_receipt, D161ImprovementSize, D161MinorDestination,
+        D161RenovationReceipt,
+    };
+
+    fn kept_minor(id: &str) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn empty_cards(players: usize) -> CardState {
+        CardState {
+            hands: vec![vec![]; players],
+            undealt: vec![],
+            discarded: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn d161_receipt_uses_action_and_zones_not_snapshot_diffs() {
+        let mut set = CardSet {
+            definitions: vec![kept_minor("M1")],
+        };
+        set.definitions.push(card_definition("B007").expect("B007"));
+        set.definitions.push(card_definition("A027").expect("A027"));
+
+        let mut previous = Player::new(1, 3);
+        previous.house = House::Wood;
+        let mut actor = previous.clone();
+        actor.house = House::Clay;
+
+        // Bare renovation + unrelated in-scan major build (E027 shape): stays None (3 food).
+        let mut with_in_scan_major = actor.clone();
+        with_in_scan_major.improvements.push(Improvement::Well);
+        let bare = Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        };
+        let cards = empty_cards(4);
+        let receipt = d161_renovation_receipt(
+            Some(&bare),
+            &set,
+            1,
+            &previous,
+            &with_in_scan_major,
+            &cards,
+            4,
+        )
+        .unwrap()
+        .expect("bare renovation receipt");
+        assert_eq!(receipt, D161RenovationReceipt::None);
+        assert_eq!(d161_price(receipt.size()), 3);
+
+        // Free renovation (no worker action): None (3 food).
+        let free_receipt =
+            d161_renovation_receipt(None, &set, 1, &previous, &with_in_scan_major, &cards, 4)
+                .unwrap()
+                .expect("free renovation receipt");
+        assert_eq!(free_receipt, D161RenovationReceipt::None);
+
+        // Kept minor played via RenovateAndPlayMinor: Minor (2 food), PlayedArea.
+        let mut played_kept = actor.clone();
+        played_kept.played_cards.push("M1".to_owned());
+        let kept_action = Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::RenovateAndPlayMinor {
+                card_id: "M1".to_owned(),
+                pastures: vec![],
+            },
+        };
+        let kept_receipt = d161_renovation_receipt(
+            Some(&kept_action),
+            &set,
+            1,
+            &previous,
+            &played_kept,
+            &cards,
+            4,
+        )
+        .unwrap()
+        .expect("kept minor receipt");
+        assert_eq!(
+            kept_receipt,
+            D161RenovationReceipt::Minor {
+                card_id: "M1".to_owned(),
+                destination: D161MinorDestination::PlayedArea,
+            }
+        );
+        assert_eq!(d161_price(kept_receipt.size()), 2);
+
+        // Pass-left minor (B007) moved to left neighbor's hand (seat 2): Minor (2 food).
+        let mut pass_cards = empty_cards(4);
+        pass_cards.hands[2].push("B007".to_owned());
+        let pass_action = Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::RenovateAndPlayMinor {
+                card_id: "B007".to_owned(),
+                pastures: vec![],
+            },
+        };
+        let pass_receipt = d161_renovation_receipt(
+            Some(&pass_action),
+            &set,
+            1,
+            &previous,
+            &actor,
+            &pass_cards,
+            4,
+        )
+        .unwrap()
+        .expect("pass-left minor receipt");
+        assert_eq!(
+            pass_receipt,
+            D161RenovationReceipt::Minor {
+                card_id: "B007".to_owned(),
+                destination: D161MinorDestination::LeftNeighborHand { seat: 2 },
+            }
+        );
+        assert_eq!(pass_receipt.size(), D161ImprovementSize::Minor);
+        assert_eq!(d161_price(pass_receipt.size()), 2);
+
+        // Missing pass-left card fails closed instead of falling back to None.
+        assert_eq!(
+            d161_renovation_receipt(Some(&pass_action), &set, 1, &previous, &actor, &cards, 4)
+                .unwrap(),
+            None
+        );
+
+        // Major improvement built via Renovate: Major (1 food).
+        let mut built_major = actor.clone();
+        built_major.improvements.push(Improvement::Fireplace2);
+        let major_action = Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: Some(Improvement::Fireplace2),
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        };
+        let major_receipt = d161_renovation_receipt(
+            Some(&major_action),
+            &set,
+            1,
+            &previous,
+            &built_major,
+            &cards,
+            4,
+        )
+        .unwrap()
+        .expect("major receipt");
+        assert_eq!(
+            major_receipt,
+            D161RenovationReceipt::Major {
+                improvement: Improvement::Fireplace2,
+            }
+        );
+        assert_eq!(d161_price(major_receipt.size()), 1);
+
+        // Simultaneous major+minor via RenovateAndPlayMinor(A027): explicitly unresolved -> None.
+        let mut both = actor.clone();
+        both.played_cards.push("A027".to_owned());
+        both.improvements.push(Improvement::ClayOven);
+        let both_action = Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::RenovateAndPlayMinor {
+                card_id: "A027".to_owned(),
+                pastures: vec![],
+            },
+        };
+        assert_eq!(
+            d161_renovation_receipt(Some(&both_action), &set, 1, &previous, &both, &cards, 4)
+                .unwrap(),
+            None
+        );
+    }
 }
