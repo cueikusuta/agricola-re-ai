@@ -771,6 +771,7 @@
     "tests/e2e/e129-imitator.test.cjs": 808,
     "tests/e2e/e132-feeding-optional.test.cjs": 2089,
     "tests/e2e/e133-champion-breeder.test.cjs": 2187,
+    "tests/e2e/e134-web.test.cjs": 786,
     "tests/e2e/e135-pickler.test.cjs": 4546,
     "tests/e2e/e137-flax-farmer.test.cjs": 441,
     "tests/e2e/e138-livestock-expert.test.cjs": 5269,
