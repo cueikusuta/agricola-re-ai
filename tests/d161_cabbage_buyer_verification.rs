@@ -108,7 +108,9 @@ fn work(g: &mut Game, seat: usize, space: Space, detail: Detail) {
 
 /// Drive Rounds 1–4 through strictly legal actions (zero `supply.set`) so:
 /// - seat 0 holds D161 and starts Round 5 with exactly `owner_food` (1, 2, or 3);
-/// - seat 1 holds B007 & A016 in hand and starts Round 5 with 6 clay, 1 reed, 2 food;
+/// - seat 1 holds B007 & A016 in hand and starts Round 5 with 8 clay, 1 reed, 2 food
+///   (R1 ClayPit 1 + R2 Hollow 4 + R2 ClayPit 1 + R4 Hollow 2; 4-player Hollow
+///   accumulates 2 clay per round);
 /// - seats 2 and 3 feed cleanly at Round 4 harvest and wait with 0 food.
 ///
 /// MeetingPlace is only ever taken by seat 0 (Round 3, owner_food 1 or 2):
@@ -191,7 +193,7 @@ fn ready_other_seat_renovation(owner_food: u32) -> Game {
     assert_eq!(g.public.active_player, 1);
     assert_eq!(g.public.players[0].supply.get(Good::Food), owner_food);
     assert_eq!(g.public.players[0].supply.get(Good::Vegetable), 0);
-    assert_eq!(g.public.players[1].supply.get(Good::Clay), 6);
+    assert_eq!(g.public.players[1].supply.get(Good::Clay), 8);
     assert_eq!(g.public.players[1].supply.get(Good::Reed), 1);
     assert!(g.public.players[0].played_cards.iter().any(|id| id == D161));
     assert!(g.cards.hands[1].iter().any(|id| id == B007));
