@@ -23,7 +23,25 @@ const SETUP_DEF = {
 };
 
 const owner = view => view.public.players[0];
-const atFeeding = view => Boolean(view.harvest && view.harvest.phase === "feeding");
+
+// 収穫ビューは driveUntil が自動完了させるため、第1収穫の feeding ビュー
+// で止める独自ドライブ（give-up 前に終局したら失敗）。
+async function driveToFirstFeeding(api, view, done = v => Boolean(v.harvest && v.harvest.phase === "feeding"), choose = idle) {
+  let cur = view;
+  for (let step = 0; step < 1200; step++) {
+    if (cur.public.finished) throw new Error("game finished before the first harvest feeding");
+    if (cur.decision) throw new Error(`unexpected decision ${cur.decision.type} before the first harvest`);
+    if (done(cur)) return cur;
+    if (cur.harvest) {
+      cur = await finishHarvest(api, cur);
+      continue;
+    }
+    const action = choose(cur);
+    assert.ok(action, `no legal action at round ${cur.public.round}`);
+    cur = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  }
+  throw new Error("the first harvest feeding was not reached within the step budget");
+}
 
 // `lessons` 職業スペースは席0のラウンド開始手番（workers_placed[0] === 0）
 // でしか提供されない。その手番まで全席を待機させ、cardId をプレイする。
@@ -79,8 +97,7 @@ test("E159: 4-player game — first harvest feeding costs 1 food per adult (2 ->
   assert.equal(owner(view).feeding_discount_per_person, 1,
     "playing E159 accumulates the per-person feeding discount");
 
-  view = await driveUntil(api, view, atFeeding, idle, 800);
-  assert.ok(view.harvest, "the first harvest feeding is reached in ordinary play");
+  view = await driveToFirstFeeding(api, view);
   const me = owner(view);
   assert.equal(me.newborns, 0, "no newborn yet at the first harvest");
   assert.equal(view.feeding_hints.owed_food, me.family,
@@ -114,10 +131,10 @@ test("E159: 4-player game — a newborn costs 0 food at harvest feeding (1 -> 0)
   let view = await playE159AndSetup(ctx, ctx.view);
   assert.ok(owner(view).played_cards.includes("E159"));
 
-  // 席0が部屋を増築してから家族増加を行い、収穫前に新生児が加わる。
-  view = await driveUntil(api, view,
+  // 席0が部屋を増築してから家族増加を行い、新生児がいる収穫に到達する。
+  view = await driveToFirstFeeding(api, view,
     v => v.harvest && v.harvest.phase === "feeding" && owner(v).newborns > 0,
-    steerToNewborn, 800);
+    steerToNewborn);
   assert.ok(view.harvest && owner(view).newborns > 0,
     "a newborn joins the family before a harvest feeding in ordinary play");
   const me = owner(view);
@@ -144,9 +161,9 @@ test("E159: control — without the card a newborn still costs 1 food", {
   const {api, errors} = ctx;
 
   let view = await playOpeningOccupation(ctx, ctx.view, SETUP);
-  view = await driveUntil(api, view,
+  view = await driveToFirstFeeding(api, view,
     v => v.harvest && v.harvest.phase === "feeding" && owner(v).newborns > 0,
-    steerToNewborn, 800);
+    steerToNewborn);
   assert.ok(view.harvest && owner(view).newborns > 0,
     "control: a newborn joins before a harvest feeding");
   const me = owner(view);
@@ -183,7 +200,7 @@ test("E159: 4-player game — end game family members are worth 2 points each", 
     "the family category stays at the standard 3 points per member");
   assert.equal(score.categories["card_bonus"], -family,
     "E159 contributes minus 1 point per family member to card_bonus");
-  assert.equal(score.categories["family"] + score.categories["card_bonus"], family,
+  assert.equal(score.categories["family"] + score.categories["card_bonus"], 2 * family,
     "net family worth is exactly 2 points per member");
   assert.ok(score.categories["family"] + score.categories["card_bonus"] >= 0,
     "the family contribution is never a negative-points category (C135 interplay)");
