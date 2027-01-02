@@ -758,7 +758,8 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // manual harvest and assert the durable effects on the committed state:
     // the accepted A159 handed the owner's wood to the Reed Bank actor and
     // paid the owner 3 Reed Bank food, which the size-2 family then ate
-    // from 6 down to 2.
+    // from 18 down to 14 (owner_before.food = 15: the deal's 3 plus four
+    // Day Laborer uses at +2 and four Traveling Players uses at +1).
     session
         .harvest(&json!({"feeding": FeedingPlan {
             preserve_pairs_first: false,
@@ -793,10 +794,25 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
         players[2].played_cards.iter().any(|card| card == "A156"),
         "seat 2 keeps the played A156 occupation"
     );
+    // Seat 2's reed is not frozen at the snapshot value, but A156 did not
+    // move it either. The breeding resolution rolls the round to 5 with the
+    // start-player marker still on seat 2 (start_round keeps start_player),
+    // so the post-breeding advance_cpu places seat 2 first. The evaluation
+    // policy scores FarmExpansion with the board's highest prior, 70, for
+    // seat 2 (reed 4 >= 2, wood 12 >= 5 from the four Forest fillers, family
+    // 2 == rooms 2), and its detail plan builds exactly one room
+    // (can_build_room_with_reed_discount + empty_room_target) at the ordinary
+    // charge of 5 wood + 2 reed (room_build_cost_for_round wood house = 5;
+    // effective_room_reed_cost_for_round default = 2; no C128, no cost
+    // waiver). The committed state therefore carries a156_before.reed - 2.
+    // The A156 check stays strict: a wrongly opened Buyer offer would add
+    // the common-stock reed on top of that charge (its 1-food gift is
+    // impossible at the fixture's zero food, which is why the dispatch gate
+    // closed the offer), landing on 3 reed here instead.
     assert_eq!(
         players[2].supply.get(Good::Reed),
-        a156_before.reed,
-        "no Buyer offer opens (owner lacks food), so seat 2's reed is untouched"
+        a156_before.reed - 2,
+        "round-5 CPU built one room (5 wood + 2 reed); A156 still added no reed"
     );
 }
 
