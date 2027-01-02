@@ -20,9 +20,10 @@ const sumCategories = categories => Object.values(categories).reduce((a, b) => a
 // The 2016 revised harvest years (model.rs HARVEST_ROUNDS).
 const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
 // The farm view serializes Tile::Field as an object and Tile::Empty as the
-// plain string "Empty" (model validation_state neighbors layout: 5 columns,
-// 3 rows).
+// plain string "Empty" (5 columns × 3 rows, neighbors ±1 / ±5).
 const isFieldTile = tile => typeof tile === "object" && tile !== null && "Field" in tile;
+const roomCount = view => owner(view).farm.filter(cell => cell.tile === "Room").length;
+const fieldCount = view => owner(view).farm.filter(cell => isFieldTile(cell.tile)).length;
 const neighborsOf = i => {
   const x = i % 5;
   const out = [];
@@ -33,11 +34,9 @@ const neighborsOf = i => {
   return out;
 };
 
-// Rich filler occupation so the E159 owner can build a room, grow the
-// family and pay every harvest without touching food-granting filler
-// actions. Each OnPlayGain amount stays within the card-set validation
-// ceiling of 30 (effect_validation.rs), splitting larger totals across
-// several grants.
+// Resource filler occupation. Every OnPlayGain amount stays within the
+// card-set validation ceiling of 30 (effect_validation.rs); larger totals
+// split across several grants.
 const richSetup = (id, {food = 40} = {}) => ({
   id,
   kind: "occupation",
@@ -48,10 +47,29 @@ const richSetup = (id, {food = 40} = {}) => ({
       ? [{OnPlayGain: {good: "food", amount: Math.min(food, 30)}},
          ...(food > 30 ? [{OnPlayGain: {good: "food", amount: food - 30}}] : [])]
       : []),
-    {OnPlayGain: {good: "wood", amount: 12}},
+    {OnPlayGain: {good: "wood", amount: 30}},
+    {OnPlayGain: {good: "reed", amount: 12}},
     {OnPlayGain: {good: "clay", amount: 8}},
-    {OnPlayGain: {good: "reed", amount: 8}},
     {OnPlayGain: {good: "stone", amount: 4}},
+  ],
+});
+
+// Scoring-goods filler occupation: two plowed fields (sown with grain and a
+// vegetable) and one animal of each species into the fenced pastures. With
+// these the base scoring categories carry no negative component, which is
+// what the C135 zero-negative-points check reads.
+const scoringSetup = id => ({
+  id,
+  kind: "occupation",
+  cost: [],
+  points: 0,
+  effects: [
+    {OnPlayPlowField: {fields: 2, adjacent: false, vegetable_only: false}},
+    {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
+    {OnPlaySowCrop: {crop: "vegetable", max_fields: 1}},
+    {OnPlayGainAnimal: {animal: "sheep", amount: 1}},
+    {OnPlayGainAnimal: {animal: "boar", amount: 1}},
+    {OnPlayGainAnimal: {animal: "cattle", amount: 1}},
   ],
 });
 
@@ -110,45 +128,56 @@ async function driveToGoal(ctx, view, ready, act, label, maxSteps = 900) {
   throw new Error(`${label}: not reached within ${maxSteps} steps`);
 }
 
-// Grows the family as the round's FINAL placement inside a harvest round.
-// The feeding stages for the human only when the human makes the round's
-// final placement (will_harvest_after_work + queue_harvest): a CPU-final
-// round resolves every seat's feeding with the default policy inside the
-// CPU's apply and never stages an editor. The earlier growth gives the
-// human a 3-worker quota against the CPUs' 2, which makes the human's last
-// placement the round-final one. The growth response then stages the
-// feeding with the newborn still flagged; the owed hint and the resolved
-// outcome are asserted at the call site. Returns the fed view plus the
-// pre-feeding anchors.
+// Grows the family inside a harvest round and resolves that round's feeding
+// through the human-staged editor. The feeding editor only stages when the
+// human makes the round's final placement (will_harvest_after_work +
+// queue_harvest); the pre-growths give the human the largest work quota, so
+// the human's last placement is the round-final one. The newborn joins
+// early in the round and its flag survives to the same round's feeding
+// phase (start_round clears it only at the next round boundary).
 async function growNewbornAndFeed(ctx, view, label) {
   const {api} = ctx;
   let cur = view;
   let rejections = 0;
+  let grownThisRound = false;
+  let growthRound = null;
+  let anchors = null;
   for (let i = 0; i < 900; i++) {
-    if (cur.harvest) { cur = await finishHarvest(api, cur); continue; }
+    if (grownThisRound && !cur.harvest && cur.public.round !== growthRound) {
+      // The round slipped past the growth (a tie broke towards a CPU): the
+      // newborn flag is gone — retry at the next harvest round.
+      grownThisRound = false;
+      anchors = null;
+    }
+    if (cur.harvest) {
+      assert.equal(cur.harvest.phase, "feeding", `${label}: the feeding phase is staged`);
+      const owed = grownThisRound ? anchors.family - 1 : owner(cur).family;
+      assert.equal(cur.feeding_hints?.owed_food, owed,
+        `${label}: the staged feeding owes ${owed} (adults × 1 + newborn × 0 when grown)`);
+      const fed = await finishHarvest(api, cur);
+      if (grownThisRound) {
+        return {fed, ...anchors};
+      }
+      continue;
+    }
     assert.equal(cur.decision, null, `${label}: unexpected decision`);
     if (cur.public.finished) throw new Error(`${label}: the game finished first`);
-    const myLeft = cur.public.work_quota[0] - cur.public.workers_placed[0];
-    const totalLeft = cur.public.work_quota.reduce((a, b) => a + b, 0)
-      - cur.public.workers_placed.reduce((a, b) => a + b, 0);
-    if (cur.public.active_player === 0 && myLeft === 1 && totalLeft === 1
+    if (cur.public.active_player === 0
         && HARVEST_ROUNDS.includes(cur.public.round)
+        && !grownThisRound
         && cur.legal.includes("family_growth_with_room")) {
       const attempt = await tryPlay(ctx, {space: "family_growth_with_room", detail: "None"});
       if (attempt.view) {
-        const grown = attempt.view;
-        assert.ok(grown.harvest, `${label}: the final-placement growth stages the feeding`);
-        assert.equal(grown.harvest.phase, "feeding", `${label}: the feeding phase is staged`);
-        assert.equal(owner(grown).newborns, 1, `${label}: the newborn joined this round`);
-        const family = owner(grown).family;
-        // Adults owe family-1 × (2-1) and the newborn owes max(1-1, 0).
-        const owed = family - 1;
-        assert.equal(grown.feeding_hints?.owed_food, owed,
-          `${label}: the staged feeding owes ${owed} = ${family - 1} adults × 1 + newborn × 0`);
-        const foodBefore = owner(grown).supply.food;
-        const beggingBefore = owner(grown).begging;
-        const fed = await finishHarvest(api, grown);
-        return {fed, foodBefore, beggingBefore, family};
+        grownThisRound = true;
+        growthRound = cur.public.round;
+        anchors = {
+          family: owner(attempt.view).family,
+          foodBefore: owner(attempt.view).supply.food,
+          beggingBefore: owner(attempt.view).begging,
+        };
+        assert.equal(owner(attempt.view).newborns, 1, `${label}: the newborn joined this round`);
+        cur = attempt.view;
+        continue;
       }
       assert.ok(++rejections <= 6, `${label}: ${attempt.error} @ ${stateDigest(cur)}`);
       cur = await serverView(ctx);
@@ -164,7 +193,7 @@ async function growNewbornAndFeed(ctx, view, label) {
       cur = await serverView(ctx);
     }
   }
-  throw new Error(`${label}: no final-placement growth within the step budget`);
+  throw new Error(`${label}: no newborn growth feeding within the step budget`);
 }
 
 // Saves the finished state, reloads it and asserts the public state and the
@@ -200,28 +229,60 @@ test("E159: the 4-player feeding owes 1 food per adult and 0 for the newborn", {
   assert.equal(cats.card_bonus, -2, "the replacement subtracts 1 point per member via card_bonus");
   assert.equal(view.standings.scores[0].total, sumCategories(cats), "total equals the category sum");
 
-  // A room, then a first growth as early as the space allows: the third
-  // family member also raises the human work quota to 3 against the CPUs'
-  // 2, which makes the human's last placement the round-final one.
-  view = await driveToGoal(ctx, view,
-    v => v.legal.includes("farm_expansion"),
-    cur => tryPlay(ctx, {
-      space: "farm_expansion",
-      detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
-    }),
-    "room build");
-  view = await driveToGoal(ctx, view,
-    v => v.legal.includes("family_growth_with_room"),
-    () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
-    "first growth");
+  // Housing and family to four: each growth needs a room first, and the
+  // 4-worker quota (against the CPUs' 2) makes the human's last placement
+  // the round-final one, which is what stages the feeding editor.
+  while (roomCount(view) < 3) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("farm_expansion") &&
+        (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1,
+      cur => tryPlay(ctx, {
+        space: "farm_expansion",
+        detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+      }),
+      "room build");
+  }
+  while (owner(view).family < 3) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("family_growth_with_room"),
+      () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
+      "first growth");
+  }
   assert.equal(owner(view).family, 3);
   cats = view.standings.scores[0].categories;
   assert.equal(cats.family, 9, "still 3 per member in the family category");
   assert.equal(cats.card_bonus, -3, "the delta tracks the grown family 1:1");
+  while (roomCount(view) < 4) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("farm_expansion") &&
+        (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1,
+      cur => tryPlay(ctx, {
+        space: "farm_expansion",
+        detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+      }),
+      "room build");
+  }
+  while (owner(view).family < 4) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("family_growth_with_room"),
+      () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
+      "second growth");
+  }
+  assert.equal(owner(view).family, 4);
+  while (roomCount(view) < 5) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("farm_expansion") &&
+        (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1,
+      cur => tryPlay(ctx, {
+        space: "farm_expansion",
+        detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+      }),
+      "room build");
+  }
 
-  // Second growth as the round's FINAL placement of a harvest round: the
-  // newborn joins with the feeding of the same harvest still ahead, and the
-  // staged feeding is resolved by the human.
+  // Third growth inside a harvest round: the newborn joins with that
+  // round's feeding still ahead, and the human-final placement stages the
+  // feeding editor with the newborn discount visible.
   const {fed, foodBefore, beggingBefore, family} = await growNewbornAndFeed(ctx, view, "newborn growth");
   assert.equal(owner(fed).family, family, "the grown family stays");
   assert.equal(owner(fed).newborns, 0, "the newborn is reset after the feeding");
@@ -248,18 +309,50 @@ test("E159: a food shortage takes begging cards for the discounted owed amount o
   const {api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_E159_POOR");
   view = await playOccupation(ctx, "E159", "extra_lessons");
-  view = await driveToGoal(ctx, view,
-    v => v.legal.includes("farm_expansion"),
-    cur => tryPlay(ctx, {
-      space: "farm_expansion",
-      detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
-    }),
-    "room build");
-  view = await driveToGoal(ctx, view,
-    v => v.legal.includes("family_growth_with_room"),
-    () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
-    "first growth");
+  while (roomCount(view) < 3) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("farm_expansion") &&
+        (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1,
+      cur => tryPlay(ctx, {
+        space: "farm_expansion",
+        detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+      }),
+      "room build");
+  }
+  while (owner(view).family < 3) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("family_growth_with_room"),
+      () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
+      "first growth");
+  }
   assert.equal(owner(view).family, 3);
+  while (roomCount(view) < 4) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("farm_expansion") &&
+        (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1,
+      cur => tryPlay(ctx, {
+        space: "farm_expansion",
+        detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+      }),
+      "room build");
+  }
+  while (owner(view).family < 4) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("family_growth_with_room"),
+      () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
+      "second growth");
+  }
+  assert.equal(owner(view).family, 4);
+  while (roomCount(view) < 5) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("farm_expansion") &&
+        (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1,
+      cur => tryPlay(ctx, {
+        space: "farm_expansion",
+        detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+      }),
+      "room build");
+  }
 
   const {fed, beggingBefore, family} = await growNewbornAndFeed(ctx, view, "newborn growth");
   // The owed amount floors at 0 per newborn instead of underflowing: the
@@ -282,40 +375,43 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
 }, async t => {
   const ctx = await start(t, {
     players: 4,
-    cardIds: ["E159", "C135", "E2E_SETUP_E159_END"],
-    definitions: {E2E_SETUP_E159_END: richSetup("E2E_SETUP_E159_END")},
+    cardIds: ["E159", "C135", "E2E_SETUP_E159_END", "E2E_SETUP_E159_SCORE"],
+    definitions: {
+      E2E_SETUP_E159_END: richSetup("E2E_SETUP_E159_END", {food: 30}),
+      E2E_SETUP_E159_SCORE: scoringSetup("E2E_SETUP_E159_SCORE"),
+    },
   });
   const {api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_E159_END");
   view = await playOccupation(ctx, "E159", "extra_lessons");
 
-  // A clean farmyard keeps every base scoring category non-negative: two
-  // fenced pasture blocks (14 of the 15 fences; farmland is usable once per
-  // round, so fields stay few) plus 7 plowed fields cover all 13 free cells
-  // around the starting wooden house. Each new field touches an existing
-  // one (fields 3 → 4 → 9 → 8 → 13 → 12 → 14). With no negative component
-  // except E159's bounded replacement, C135's all-players +3 must still
-  // reach the owner — the printed replacement is not a negative-points
-  // component.
+  // Three small pastures (14 of the 15 fences, mutually adjacent regions)
+  // house one animal of each species from the scoring fixture. Every base
+  // scoring category then stays non-negative — fields ≥ 2, pastures ≥ 1,
+  // grain/vegetables/sheep/boar/cattle ≥ 1 (each of those is -1 at zero),
+  // unused 0, begging 0 — so C135's all-players +3 must reach the E159
+  // owner: the family replacement is not a negative-points component.
+  view = await driveToGoal(ctx, view,
+    v => v.legal.includes("fencing"),
+    () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[1, 2], [6], [7]]}}}),
+    "pastures");
   view = await driveToGoal(ctx, view,
     v => !v.public.used.includes("lessons") && v.legal.includes("lessons"),
     () => tryPlay(ctx, {space: "lessons", detail: {PlayOccupation: {card_id: "C135"}}}),
     "C135 play");
   assert.ok(owner(view).played_cards.includes("C135"), "C135 is played");
   view = await driveToGoal(ctx, view,
-    v => v.legal.includes("fencing"),
-    () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[1, 2, 6, 7]]}}}),
-    "pasture block");
-  view = await driveToGoal(ctx, view,
-    v => v.legal.includes("fencing"),
-    () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[10, 11]]}}}),
-    "pasture pair");
-  // Plow adaptively: each action takes the first empty cell that touches an
-  // existing field (the farmland adjacency rule), so the chain stays valid
-  // whatever the server state is when the turn arrives.
+    v => !v.public.used.includes("extra_lessons") && v.legal.includes("extra_lessons"),
+    () => tryPlay(ctx, {space: "extra_lessons", detail: {PlayOccupation: {card_id: "E2E_SETUP_E159_SCORE"}}}),
+    "scoring fixture play");
+  assert.ok(owner(view).played_cards.includes("E2E_SETUP_E159_SCORE"), "the scoring fixture is played");
+
+  // Plow adaptively until nine fields exist: the two fixture fields plus
+  // seven farmland actions cover every remaining free cell (the two
+  // starting rooms and the four pastured cells are already used).
   const plowTarget = view => {
     const farm = owner(view).farm;
-    const hasField = farm.some(cell => isFieldTile(cell.tile));
+    const hasField = fieldCount(view) > 0;
     for (let i = 0; i < 15; i++) {
       if (farm[i].tile !== "Empty") continue;
       if (hasField && !neighborsOf(i).some(j => isFieldTile(farm[j].tile))) continue;
@@ -323,7 +419,7 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
     }
     return null;
   };
-  while (owner(view).farm.filter(cell => isFieldTile(cell.tile)).length < 7) {
+  while (fieldCount(view) < 9) {
     assert.ok(!view.public.finished, "the game finished before the farmyard was complete");
     view = await driveToGoal(ctx, view,
       v => v.legal.includes("farmland") && plowTarget(v) !== null,
@@ -332,8 +428,13 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   }
   let cats = view.standings.scores[0].categories;
   assert.equal(cats.unused, 0, "the farmyard is fully used");
-  assert.equal(cats.fields, 4, "7 plowed fields cap at 4 points");
-  assert.equal(cats.pastures, 2, "2 pastures score 2 points");
+  assert.equal(cats.fields, 4, "9 plowed fields cap at 4 points");
+  assert.equal(cats.pastures, 3, "3 pastures score 3 points");
+  assert.equal(cats.grain, 1, "the sown grain scores");
+  assert.equal(cats.vegetables, 1, "the sown vegetable scores");
+  assert.equal(cats.sheep, 1, "the sheep scores");
+  assert.equal(cats.boar, 1, "the boar scores");
+  assert.equal(cats.cattle, 1, "the cattle scores");
   assert.equal(cats.family, 6);
   // C135 pays its +3 through card_bonus on top of E159's -2: exactly 1. If
   // the family replacement were treated as a negative-points component the
