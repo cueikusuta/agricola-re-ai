@@ -427,8 +427,19 @@ jobs:
       # (`slice:1/1`).
       - name: Run Rust unit tests (--lib)
         run: |
+          set -o pipefail
           cargo nextest run --cargo-profile ci-test-unit --locked --lib \
-            --partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}"
+            --partition "slice:${{ matrix.shard }}/${{ needs.changes.outputs.unit_shard_total }}" 2>&1 | tee /tmp/nextest-unit.log
+      # TEMPORARY diagnostic (revert after E150 triage): log download is
+      # unavailable to some agents, so surface failing nextest entries as
+      # check annotations, which every toolchain can read.
+      - name: Temporary diagnostic — failing unit tests as annotations
+        if: failure()
+        shell: bash
+        run: |
+          grep -E "^\s+(FAIL|ERROR) \[|panicked at|assertion" /tmp/nextest-unit.log | head -8 | while IFS= read -r line; do
+            echo "::error title=nextest-unit::${line:0:300}"
+          done
 
   # Seed the `ci-test` dependency cache on main. PR branches cannot see each
   # other's caches, so without a main entry every new PR branch rebuilds the 29
@@ -580,7 +591,15 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a test_flags <<< "$INTEGRATION_TEST_FLAGS"
-          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}"
+          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}" 2>&1 | tee /tmp/nextest-integ.log
+      # TEMPORARY diagnostic (revert after E150 triage): see the unit-job note.
+      - name: Temporary diagnostic — failing integration tests as annotations
+        if: failure()
+        shell: bash
+        run: |
+          grep -E "^\s+(FAIL|ERROR) \[|panicked at|assertion" /tmp/nextest-integ.log | head -12 | while IFS= read -r line; do
+            echo "::error title=nextest-integ::${line:0:300}"
+          done
       - name: Check inline browser JavaScript syntax
         if: ${{ matrix.shard == 1 }}
         run: |
