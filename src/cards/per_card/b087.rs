@@ -262,6 +262,22 @@ pub(crate) mod tests {
     }
 
     fn use_day_laborer(game: &mut Game) -> Transition {
+        // The synthetic fixtures move cards and change supplies directly after
+        // Game::with_cards has stamped its initial log snapshot. Rebase that
+        // snapshot only before the first recorded action; real_3p_ready already
+        // has a genuine event history and must keep it intact.
+        if game.log.events.is_empty() {
+            for player in &mut game.public.players {
+                player.card_points = player
+                    .played_cards
+                    .iter()
+                    .filter_map(|id| game.card_set.definition(id))
+                    .map(|card| card.points)
+                    .sum();
+            }
+            game.log.initial_state_hash = game.state_hash();
+            game.log.initial_public_state = Some(game.public.clone());
+        }
         let action = Action {
             space: Space::DayLaborer,
             detail: Detail::None,
