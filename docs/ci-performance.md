@@ -1379,6 +1379,11 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
      - 正常系 run [53255373851](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53255373851): `build shared unit test archive` 05:40:14→05:41:29、`build shared ci-test library` 05:40:14→05:42:24、`cargo test (unit 1/2)` 05:42:27→05:43:47、`(unit 2/2)` 05:42:26→05:44:01、`(integration 1/2)` 05:42:27→05:46:40、`(integration 2/2)` 05:42:27→05:45:48（4 シャードが 1 ジョブの matrix として並列 success）。benchmark は最後のテスト完了（05:46:40）直後の 05:46:42 に開始し success、`CI required` success。
      - 失敗系 run [53256606940](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53256606940)（unit テストを 1 件失敗させた）: `cargo test (unit 2/2)` が 05:55:29 に失敗 → `(integration 1/2)` 05:55:31、`(integration 2/2)` と `(unit 1/2)` 05:55:45 に cancelled（伝播 2〜16 秒）。benchmark は skipped、`CI required` は failure。
 
+#### #4843 マージ後の実測（2027-01-02T06:48Z〜14:51Z、8.05h、`ci.yml` 254 run / split3 88 run）
+
+- suite 間 fail-fast は split3 の失敗 run 15 件すべてで動作し、失敗シャード以外の兄弟シャードが cancelled（キャンセル伝播 2〜20 秒）。suite 間の残余空走は 9.30 runner 分 / 8h（失敗 run あたり 0.62 分、before 1.56 分）。テスト失敗後に benchmark が完走した残余は 3 件 / 0.95 分 / 8h（before 16 件 / 12.43 分）で、テスト失敗時に benchmark が skipped になった run は 24 件。
+- **回帰と修正**: `test-shards` の `RUSTC_BOOTSTRAP`／`RUSTFLAGS` をステップレベルに移したため、`Swatinem/rust-cache` のキャッシュキーが変わり integration シャードが依存キャッシュを引けなくなった（`No cache found.`、build ステップ 31 秒 → 127 秒）。緑 split3 run の changes→gate 中央値が 286 → 368 秒に伸びた主因。ジョブレベルの `env` に戻して修正（契約テストでジョブレベルにあることを検査）。
+
 ### 2027-01-02: a017 / draft-verified の DOM 往復を in-page 操作に集約（バッチ 14）
 
 バッチ 13 の次点だった `a017-reclamation-plow`（表の中央値 11.1s）と `draft-verified`（10.8s）のテスト側 DOM 往復を、バッチ 11〜13 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
@@ -1656,6 +1661,24 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - 2 回目のテスト以降はページ準備の約 600ms が毎回消え、C089 テスト 2 は 1,318 → 726ms、テスト 4 は 2,662 → 2,046ms、D121 テスト 2 は 1,335 → 693ms、D123 は 1,624 → 953ms。after の初回サンプル（attempt 1）は先頭テストに初期化が寄り、ファイル合計は before を上回ったため attempt 2 を採用した（ファイル合計は runner 変動 ±20% 超に注意）。
 - `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（5,041 / 4,352ms、source_runs 53313207954）に更新した。
 - 判定: 採用。全件実行換算では約 −3.5s。次バッチ候補は、残る上位の d047-d055-web-verification（API 駆動・ページは既に共有済み）、d032 / d001（共有ヘルパー経由で API 駆動）、d136 / d061 / c139 / a081（単一テスト・UI フェーズ削減型）。
+
+### 2027-01-02: テスト内 UI フェーズ計測と D061 / D121 の in-page 集約（バッチ 25）
+
+`scripts/e2e-durations.json` 上位の残り独立ファイル 6 本（d035-fodder-chamber、d061-bale-of-straw、d121-d123-renovation、d136-animal-activist、e043-barn-cats、e157-usufructuary）に一時的な UI 計測を入れ、PR #4907 の選択 E2E run（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)、6 ファイル 1/1 shard）で取得した。テスト内の UI ヘルパー所要時間（ファイル内の全テスト合計、`/api` 応答待ちを含む）は d035 3,108ms、d061 4,427ms、d121 3,754ms、d136 2,250ms、e043 1,611ms、e157 3,310ms。計測コードは最終差分から除去した。
+
+- `tests/e2e/d061-bale-of-straw.test.cjs`: occupation / minor / farmland / grain_utilization のプレイと収穫確定（`openHarvestEditor` の full reload を含む）を、API が返した view を適用する `show` と 1 回の `waitForFunction` に集約した。`#detailHint` の読み取りは同じ in-page 実行に含め、保存→ロードの検証は `/api/load` 応答を直接 `show` する。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- `tests/e2e/d121-d123-renovation.test.cjs`: バッチ 26 の 1 ページ共有（`sharedPage`）を維持したまま、occupation / renovation / farm_expansion / reed_bank の操作と `#renovationTender` の選択肢読み取りを in-page の `uiPlay` に集約した。replay は `/api/load` 応答を `show` して `/api/state` の確認 1 回にした。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- 削減見込みが 1 秒未満の d035 / d136 / e043 / e157 は未変更（計測コードだけ元に戻した）。
+- 計測（同一 PR の選択 E2E、すべて success。`workflow_dispatch` は 0 回）:
+
+| ファイル | before UI フェーズ（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)） | after UI フェーズ（[53313757628](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53313757628)） | 削減 | before ファイル | after ファイル |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| d061-bale-of-straw.test.cjs | 4,427ms | **3,235ms** | −1,192ms（−27%） | 7,610ms | **7,060ms** |
+| d121-d123-renovation.test.cjs | 3,754ms | **2,809ms** | −945ms（−25%） | 7,015ms | **6,226ms** |
+
+- 最終 HEAD（`4311981af`）の 2 ファイル選択 run（[53315123811](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53315123811)、1/1 shard、2/2 pass）ではファイル d061 5,410ms / d121 4,918ms だった（d121 はバッチ 26 の 4,352ms より大きいが runner 変動の範囲）。
+- `scripts/e2e-durations.json` の同 2 ファイルを最終 run 実測（5,410 / 4,918ms、source_runs 53315123811）に更新した。
+- 判定: 採用。ファイル合計は runner 変動内だが、UI フェーズは d061 −1.19s、d121 −0.95s を確認できた。残る独立ファイルの上位は d035（UI 3.1s の大半が `/api` 応答待ちと saveReload）、e157（3.3s）、d136（2.25s）で、純粋な DOM 往復は 1 秒未満と見込まれる。
 
 ### 2027-01-02: D095 / E114 のブラウザページ共有（バッチ 27）
 

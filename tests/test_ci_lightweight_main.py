@@ -407,6 +407,13 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("include: ${{ fromJson(needs.changes.outputs.suite_matrix) }}", shards)
         self.assertIn("fail-fast: true", shards)
         self.assertNotIn("matrix.suite ==", shards.split("steps:", 1)[0])
+        # Swatinem/rust-cache hashes RUSTFLAGS into its cache key, so the flags
+        # must be job-level env (they were step-level once and the integration
+        # shards missed the dependency cache, 31 s -> 127 s build step).
+        head, steps = shards.split("steps:", 1)
+        self.assertIn('RUSTFLAGS: "-Z threads=4"', head)
+        self.assertIn('RUSTC_BOOTSTRAP: "1"', head)
+        self.assertNotIn("RUSTFLAGS", steps)
         self.assertIn("--archive-file ci-archive/unit.tar.zst --workspace-remap .", shards)
         self.assertIn(
             '--partition "slice:${{ matrix.shard }}/${{ matrix.total }}"',

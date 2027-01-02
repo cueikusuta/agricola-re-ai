@@ -1,0 +1,115 @@
+name: Cache prune
+
+# Actions caches are scoped per ref: every PR run saves its own copy of the
+# rust-cache and prebuilt-server entries, and GitHub does not free them when
+# the PR closes. Measured 2027-01-02: 194 of 287 entries (5.17 GiB of the
+# 10 GiB repository cap) belonged to closed PRs or deleted branches, which
+# pushed steady-state usage to 9.68/10 GB and forced LRU eviction.
+# Delete a PR's caches when it closes, and sweep the existing backlog on manual
+# dispatch. Best effort: fork PRs get a read-only token and cannot delete.
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'List the entries the sweep would delete without deleting them'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write
+  pull-requests: read
+
+concurrency:
+  group: cache-prune-${{ github.event.pull_request.number || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune dead-ref caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Delete the closed PR's cache entries
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="refs/pull/${{ github.event.pull_request.number }}/merge"
+          list="$(mktemp)"
+          gh api --paginate "repos/$REPO/actions/caches?ref=$ref&per_page=100" \
+            --jq '.actions_caches[] | [.id, .size_in_bytes, .key] | @tsv' > "$list"
+          freed=0
+          while IFS=$'\t' read -r id size key; do
+            [[ -n "${id:-}" ]] || continue
+            if gh api -X DELETE "repos/$REPO/actions/caches/$id" > /dev/null 2>&1; then
+              echo "deleted cache $id ($key, $size bytes)"
+              freed=$((freed + size))
+            else
+              echo "could not delete cache $id ($key): absent or read-only token"
+            fi
+          done < "$list"
+          echo "freed $freed bytes for $ref"
+
+      - name: Sweep caches scoped to closed PRs and deleted branches
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          entries="$(mktemp)"
+          gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
+            --jq '.actions_caches[] | [.id, .ref, .size_in_bytes, .key] | @tsv' > "$entries"
+          python3 - "$entries" <<'PY'
+          import json, os, subprocess, sys
+
+          repo = os.environ["REPO"]
+          dry_run = os.environ.get("DRY_RUN", "true").lower() == "true"
+          entries = [line.rstrip("\n").split("\t") for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
+
+          def gh(*args):
+              return subprocess.run(["gh", *args], capture_output=True, text=True)
+
+          def ref_is_dead(ref):
+              if ref.startswith("refs/pull/"):
+                  number = ref.split("/")[2]
+                  res = gh("api", f"repos/{repo}/pulls/{number}", "--jq", ".state")
+                  return res.returncode != 0 or res.stdout.strip() == "closed"
+              if ref.startswith("refs/heads/"):
+                  branch = ref[len("refs/heads/"):]
+                  res = gh("api", f"repos/{repo}/git/ref/heads/{branch}")
+                  return res.returncode != 0
+              return False
+
+          by_ref = {}
+          for cache_id, ref, size, key in entries:
+              by_ref.setdefault(ref, []).append((cache_id, int(size), key))
+
+          freed = 0
+          deleted = 0
+          dead_entries = 0
+          for ref in sorted(by_ref):
+              if not ref_is_dead(ref):
+                  continue
+              for cache_id, size, key in by_ref[ref]:
+                  dead_entries += 1
+                  if dry_run:
+                      print(f"would delete {ref} cache {cache_id} ({key}, {size} bytes)")
+                      freed += size
+                      continue
+                  res = gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache_id}")
+                  if res.returncode == 0:
+                      print(f"deleted {ref} cache {cache_id} ({key}, {size} bytes)")
+                      freed += size
+                      deleted += 1
+                  else:
+                      print(f"could not delete {ref} cache {cache_id}: {res.stderr.strip()}")
+          verb = "would free" if dry_run else "freed"
+          print(f"{verb} {freed / 2**30:.2f} GiB across {dead_entries} dead-ref entries ({deleted} deleted)")
+          PY
