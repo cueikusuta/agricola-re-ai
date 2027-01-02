@@ -85,6 +85,7 @@
     "tests/e2e/a086-animal-tamer.test.cjs": 504,
     "tests/e2e/a087-conservator.test.cjs": 652,
     "tests/e2e/a088-hedge-keeper.test.cjs": 926,
+    "tests/e2e/a090-plow-driver-effect.test.cjs": 5283,
     "tests/e2e/a090-plow-driver.test.cjs": 379,
     "tests/e2e/a091-shifting-cultivator.test.cjs": 320,
     "tests/e2e/a092-adoptive-parents.test.cjs": 497,

@@ -68,6 +68,9 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
                 RoundSpaceAction::BuyPayload { food_cost: 1 },
             ) => true,
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            // A090 鋤職人: the stone-house round-start paid plow shares the
+            // D091 owner-choice shape, so the Web keeps its pending live.
+            ("A090", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
             (
                 "B014",
                 RoundSpacePayload::Room,
