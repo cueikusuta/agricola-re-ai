@@ -703,10 +703,11 @@ fn a128_engine_no_legal_site_never_opens_offer() {
             .copied()
             .find(|cell| targets.contains(cell))
             .or_else(|| {
-                legal_plows
-                    .iter()
-                    .copied()
-                    .find(|cell| targets.iter().any(|target| orthogonally_adjacent(*cell, *target)))
+                legal_plows.iter().copied().find(|cell| {
+                    targets
+                        .iter()
+                        .any(|target| orthogonally_adjacent(*cell, *target))
+                })
             })
             .or_else(|| legal_plows.first().copied())
             .expect("a legal Farmland placement must offer a plow cell");
