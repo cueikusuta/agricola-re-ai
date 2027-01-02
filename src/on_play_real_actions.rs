@@ -388,11 +388,25 @@ pub(crate) fn paid_on_play_stable_offer(
 
 pub(crate) fn post_play_offer(
     card: &CardDefinition,
+    card_uses_game: &mut std::collections::BTreeMap<String, u32>,
     owner: &mut Player,
     space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
+    if card.id == "B088" && effect_index == 0 {
+        let renovated = card_uses_game
+            .remove(crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY)
+            .is_some();
+        if !renovated || !crate::engine::can_fence(owner) {
+            return None;
+        }
+        return Some(crate::cards::per_card_generated::b088::fence_offer(
+            owner.id,
+            space,
+            serde_json::json!({"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
+        ));
+    }
     if card.id == "C016" {
         return crate::cards::per_card_generated::c016::post_play_offer(
             card,

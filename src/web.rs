@@ -2833,6 +2833,45 @@ fn is_renovation_work_choice(pending: &PendingDecision) -> bool {
         }
 }
 
+fn free_renovation_answer(
+    pending: &PendingDecision,
+    input: &Value,
+) -> Result<PendingResolution, String> {
+    match &pending.kind {
+        PendingKind::ChooseTriggerOrder { .. } => {
+            check_construction_id(input, pending.id)?;
+            let chosen_order = serde_json::from_value(
+                input
+                    .get("order")
+                    .cloned()
+                    .ok_or("効果の順番を選んでください。")?,
+            )
+            .map_err(|_| "選択した効果の順番が不正です。")?;
+            Ok(PendingResolution::ChooseTriggerOrder { chosen_order })
+        }
+        PendingKind::RenovationExchange { .. } => {
+            check_construction_id(input, pending.id)?;
+            Ok(PendingResolution::RenovationExchange {
+                confirmed: input["confirmed"]
+                    .as_bool()
+                    .ok_or("confirmed is required")?,
+            })
+        }
+        PendingKind::AfterRenovationBuildStable { .. } => {
+            check_construction_id(input, pending.id)?;
+            let cell = serde_json::from_value(
+                input
+                    .get("stable_cell")
+                    .cloned()
+                    .ok_or("厩の場所または辞退を指定してください。")?,
+            )
+            .map_err(|_| "厩の指定が不正です。")?;
+            Ok(PendingResolution::AfterRenovationBuildStable { cell })
+        }
+        _ => Err("unsupported FreeRenovation decision".into()),
+    }
+}
+
 fn renovation_exchange_offer(decision: &PendingDecision, id: u64) -> Option<Value> {
     let PendingKind::RenovationExchange {
         source_card,
@@ -8133,11 +8172,14 @@ fn c016_fences(pending: &PendingDecision, player: usize) -> bool {
             action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
             optional: true,
             ..
-        } if source_card == "C016")
+        } if matches!(source_card.as_str(), "C016" | "B088"))
 }
 
 fn c016_view(game: &Game, id: u64, cancellable: bool) -> Value {
-    json!({"type":"c016_fences", "player":0, "source_card":"C016", "decision_id":id,
+    let PendingKind::GrantedAction { source_card, .. } = &game.pending().unwrap().kind else {
+        unreachable!("expected an immediate fencing decision")
+    };
+    json!({"type":"c016_fences", "player":0, "source_card":source_card, "decision_id":id,
         "cancellable":cancellable,"hints":Game::fence_hints_for_payer(&game.public.players[0])})
 }
 
@@ -12768,7 +12810,7 @@ impl Session {
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
             if game.pending().is_some_and(|p| c016_fences(p, 0) || b015_pasture_pending(p, 0) || nail_basket_fences(p, 0)))
         {
-            return Some("畑の柵の選択と収穫を確定するか、手を取り消してから保存してください");
+            return Some("柵の選択と収穫を確定するか、手を取り消してから保存してください");
         }
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
             if game.pending().is_some_and(|p| c112_exchange_pending(p, 0)))
@@ -16451,6 +16493,38 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if crate::returning_home::is_night_school_b088_fences(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の成功者の柵の選択ではありません。".into());
+            }
+            let resolution = c016_answer(input, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(resolution)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(
+            &pending.continuation,
+            crate::pending::Continuation::FreeRenovation { .. }
+        ) && pending.context.get("b088_returning_home_parent").is_some()
+            && matches!(
+                &pending.kind,
+                PendingKind::ChooseTriggerOrder { .. }
+                    | PendingKind::RenovationExchange { .. }
+                    | PendingKind::AfterRenovationBuildStable { .. }
+            )
+        {
+            if pending.player != 0 {
+                return Err("the pending decision does not belong to the human player".into());
+            }
+            let resolution = free_renovation_answer(pending, input)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(resolution)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if crate::cards::per_card_generated::e087::is_offer(pending)
             || crate::cards::per_card_generated::e087::is_order_offer(pending)
         {
@@ -16982,7 +17056,8 @@ impl Session {
                     }
                 }
                 ReturningHomeOp::NightSchoolOccupation { choices, .. } => {
-                    if response.is_null() {
+                    let mut manual_harvest = false;
+                    let mut payload = if response.is_null() {
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
                     } else if let Some(index) =
@@ -16991,11 +17066,18 @@ impl Session {
                         if index >= choices.len() {
                             return Err("選べない職業です。".into());
                         }
+                        manual_harvest =
+                            crate::returning_home::is_fee_zero_free_occupation_offer(pending)
+                                && choices[index].card_id == "B088";
                         serde_json::to_value(ReturningHomeResolution::ChooseOption { index })
                             .map_err(|e| e.to_string())?
                     } else {
                         return Err("職業を選ぶか、辞退してください。".into());
+                    };
+                    if manual_harvest {
+                        payload["manual_harvest"] = json!(true);
                     }
+                    payload
                 }
                 ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } => {
                     if response.is_null() {
@@ -17515,49 +17597,14 @@ impl Session {
                 }
             }
             PendingKind::ChooseTriggerOrder { .. }
+            | PendingKind::RenovationExchange { .. }
+            | PendingKind::AfterRenovationBuildStable { .. }
                 if matches!(
                     &pending.continuation,
                     crate::pending::Continuation::FreeRenovation { .. }
                 ) =>
             {
-                check_construction_id(input, pending.id)?;
-                let chosen_order = serde_json::from_value(
-                    input
-                        .get("order")
-                        .cloned()
-                        .ok_or("効果の順番を選んでください。")?,
-                )
-                .map_err(|_| "選択した効果の順番が不正です。")?;
-                PendingResolution::ChooseTriggerOrder { chosen_order }
-            }
-            PendingKind::RenovationExchange { .. }
-                if matches!(
-                    &pending.continuation,
-                    crate::pending::Continuation::FreeRenovation { .. }
-                ) =>
-            {
-                check_construction_id(input, pending.id)?;
-                PendingResolution::RenovationExchange {
-                    confirmed: input["confirmed"]
-                        .as_bool()
-                        .ok_or("confirmed is required")?,
-                }
-            }
-            PendingKind::AfterRenovationBuildStable { .. }
-                if matches!(
-                    &pending.continuation,
-                    crate::pending::Continuation::FreeRenovation { .. }
-                ) =>
-            {
-                check_construction_id(input, pending.id)?;
-                let cell = serde_json::from_value(
-                    input
-                        .get("stable_cell")
-                        .cloned()
-                        .ok_or("厩の場所または辞退を指定してください。")?,
-                )
-                .map_err(|_| "厩の指定が不正です。")?;
-                PendingResolution::AfterRenovationBuildStable { cell }
+                free_renovation_answer(pending, input)?
             }
             PendingKind::BuildRooms {
                 source_card,

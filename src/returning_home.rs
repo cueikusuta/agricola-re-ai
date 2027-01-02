@@ -2714,7 +2714,7 @@ pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
 pub(crate) fn night_school_choices(
     pending: &PendingDecision,
 ) -> Option<Vec<NightSchoolOccupationChoice>> {
-    if !is_night_school_offer(pending) {
+    if !is_night_school_offer(pending) && !is_fee_zero_free_occupation_offer(pending) {
         return None;
     }
     let effect: ScheduledHomeEffect =
@@ -2741,6 +2741,18 @@ pub(crate) fn night_school_site_manager(
         return None;
     }
     serde_json::from_value(pending.context["options"].clone()).ok()
+}
+
+pub(crate) fn is_night_school_b088_fences(pending: &PendingDecision) -> bool {
+    matches!(
+        &pending.kind,
+        PendingKind::GrantedAction {
+            source_card,
+            action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+            optional: true,
+            ..
+        } if source_card == "B088"
+    ) && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
 pub(crate) fn night_school_fireplace(

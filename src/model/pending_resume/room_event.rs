@@ -442,6 +442,41 @@ impl Game {
                                     })
                                 }
                             }
+                        } else if let Some(parent) =
+                            pending.context.get("b088_returning_home_parent")
+                        {
+                            match transition {
+                                Transition::Paused(_) => {
+                                    let child = self.pending.as_mut().expect("renovation paused");
+                                    child.context["b088_returning_home_parent"] = parent.clone();
+                                    Transition::Paused(Box::new(child.clone()))
+                                }
+                                Transition::Completed => {
+                                    let cont: crate::returning_home::ReturningHomeContinuation =
+                                        match serde_json::from_value(parent["cont"].clone()) {
+                                            Ok(cont) => cont,
+                                            Err(error) => {
+                                                *self = state_snapshot;
+                                                return Err(format!(
+                                                    "invalid B088 returning-home parent: {error}"
+                                                ));
+                                            }
+                                        };
+                                    let manual_harvest =
+                                        parent["manual_harvest"].as_bool().unwrap_or(false);
+                                    match self.finish_b088_returning_home_after_renovation(
+                                        player,
+                                        cont,
+                                        manual_harvest,
+                                    ) {
+                                        Ok(next) => next,
+                                        Err(error) => {
+                                            *self = state_snapshot;
+                                            return Err(error);
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             transition
                         }
@@ -1028,7 +1063,8 @@ impl Game {
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
                 let follow_up = crate::returning_home::night_school_site_manager(&pending)
                     .is_some()
-                    || crate::returning_home::night_school_fireplace(&pending).is_some();
+                    || crate::returning_home::night_school_fireplace(&pending).is_some()
+                    || crate::returning_home::is_night_school_b088_fences(&pending);
                 let answer = match &resolution {
                     PendingResolution::Custom { payload } => Some(payload),
                     _ => None,
@@ -1036,7 +1072,7 @@ impl Game {
                 let manual_harvest = pending.context["night_school_manual"] == true
                     || pending.context["archway_manual"] == true
                     || answer.is_some_and(|payload| payload["manual_harvest"] == true);
-                let source = if night_school {
+                let source = if night_school || free_occ {
                     answer
                         .filter(|payload| payload["action"] == "choose_option")
                         .and_then(|payload| payload["index"].as_u64())
@@ -1212,7 +1248,10 @@ impl Game {
                     if archway_c080 {
                         crate::returning_home::finish_archway_c080_child(self, &pending)?;
                     }
-                    if night_school || paper_maker {
+                    if night_school
+                        || paper_maker
+                        || (free_occ && source.as_deref() == Some("B088"))
+                    {
                         let child = if let Some(mut child) = self.pending.take() {
                             if !child.is_b109_occupation_offer() {
                                 return Err(
@@ -1221,8 +1260,19 @@ impl Game {
                             }
                             child.context["night_school_parent"] = serde_json::Value::Bool(true);
                             child.context["night_school_deferred_play"] = serde_json::json!(source);
+                            if source.as_deref() == Some("B088")
+                                && (self.public.card_uses_game.contains_key(
+                                    crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY,
+                                ) || child.context["b109_pre_play"] == true)
+                            {
+                                child.context["b088_previous_player"] = serde_json::to_value(
+                                    &state_snapshot.public.players[pending.player],
+                                )
+                                .map_err(|e| e.to_string())?;
+                            }
                             Some(child)
-                        } else if source.as_deref() == Some("D095") {
+                        } else if (night_school || paper_maker) && source.as_deref() == Some("D095")
+                        {
                             let options = self.site_manager_options(pending.player)?;
                             (!options.is_empty()).then(|| PendingDecision::new(
                                 0,
@@ -1234,7 +1284,8 @@ impl Game {
                                 String::new(),
                                 serde_json::json!({"type":"night_school_site_manager","options":options}),
                             ))
-                        } else if source.as_deref() == Some("A139") {
+                        } else if (night_school || paper_maker) && source.as_deref() == Some("A139")
+                        {
                             let options = self.payable_fireplace_options(pending.player)?;
                             (!options.is_empty()).then(|| PendingDecision::new(
                                 0,
@@ -1246,6 +1297,50 @@ impl Game {
                                 String::new(),
                                 serde_json::json!({"type":"night_school_fireplace","options":options}),
                             ))
+                        } else if source.as_deref() == Some("B088") {
+                            let renovated = self
+                                .public
+                                .card_uses_game
+                                .remove(
+                                    crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY,
+                                )
+                                .is_some();
+                            if renovated {
+                                let previous = if paper_maker {
+                                    serde_json::from_value(
+                                        pending
+                                            .context
+                                            .get("b088_previous_player")
+                                            .cloned()
+                                            .ok_or("missing pre-renovation snapshot for B088")?,
+                                    )
+                                    .map_err(|e| {
+                                        format!("invalid pre-renovation snapshot for B088: {e}")
+                                    })?
+                                } else {
+                                    state_snapshot.public.players[pending.player].clone()
+                                };
+                                let transition = self.advance_free_renovation(
+                                    pending.player,
+                                    &previous,
+                                    crate::card_effect_meta::TriggerPhase::After,
+                                    crate::card_events::RenovationOwnerChoiceSuppression::default(),
+                                )?;
+                                if matches!(transition, Transition::Paused(_)) {
+                                    let child = self.pending.as_mut().expect("renovation paused");
+                                    child.context["b088_returning_home_parent"] = serde_json::json!({
+                                        "cont": cont,
+                                        "manual_harvest": manual_harvest,
+                                    });
+                                    return Ok(Transition::Paused(Box::new(child.clone())));
+                                }
+                                return self.finish_b088_returning_home_after_renovation(
+                                    pending.player,
+                                    *cont,
+                                    manual_harvest,
+                                );
+                            }
+                            None
                         } else {
                             None
                         };
@@ -1489,6 +1584,46 @@ impl Game {
             // Restore all state on error
             *self = state_snapshot;
             return Err(err);
+        }
+        Ok(transition)
+    }
+
+    fn finish_b088_returning_home_after_renovation(
+        &mut self,
+        player: usize,
+        cont: crate::returning_home::ReturningHomeContinuation,
+        manual_harvest: bool,
+    ) -> Result<Transition, String> {
+        if crate::engine::can_fence(&self.public.players[player]) {
+            let mut child = crate::cards::per_card_generated::b088::fence_offer(
+                player,
+                Space::Lessons,
+                serde_json::json!({"night_school_b088": true}),
+            );
+            child.id = self.next_decision_id;
+            self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+            child.state_hash_before = self.state_hash();
+            child.context["night_school_manual"] = serde_json::Value::Bool(manual_harvest);
+            child.continuation = crate::pending::Continuation::ReturningHome(Box::new(cont));
+            self.pending = Some(child.clone());
+            return Ok(Transition::Paused(Box::new(child)));
+        }
+        let round_end_resume = cont.stage == crate::returning_home::ReturningHomeStage::RoundEnd;
+        let transition = crate::returning_home::resume_returning_home_continuation(self, cont)?;
+        if round_end_resume && matches!(transition, Transition::Completed) {
+            self.finish_round_end_after_pause()?;
+            return Ok(self.pending().map_or(Transition::Completed, |next| {
+                Transition::Paused(Box::new(next.clone()))
+            }));
+        }
+        if matches!(transition, Transition::Completed) {
+            if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
+                return self.open_night_school_harvest();
+            }
+            self.finish_night_school_round()?;
+            if let Some(pending) = self.pending() {
+                return Ok(Transition::Paused(Box::new(pending.clone())));
+            }
         }
         Ok(transition)
     }

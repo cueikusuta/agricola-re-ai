@@ -976,7 +976,7 @@ const cubeCutterId=state.cube_cutter_id;
 const choosingCubeCutter=typeof cubeCutterId==="number";
 $("saveGame").disabled=saveBlocked||stagingShelter||choosingPaidPlow||choosingFurrows||choosingC016||choosingDwellingPlan||choosingFireplace||choosingSiteManager||choosingCubeCutter;
 $("quickSave").disabled=$("saveGame").disabled;
-$("saveGame").title=saveBlocked?state.save_blocker:stagingShelter?"雨除けと収穫を確定してから保存してください":choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":choosingC016?"畑の柵の選択と収穫を確定するか、手を取り消してから保存してください":
+$("saveGame").title=saveBlocked?state.save_blocker:stagingShelter?"雨除けと収穫を確定してから保存してください":choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":choosingC016?"柵の選択と収穫を確定するか、手を取り消してから保存してください":
  choosingFireplace?"窪地のみはりの選択を確定してから保存してください":
  choosingSiteManager?"現場監督の建設を確定してから保存してください":
  choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
@@ -2293,11 +2293,12 @@ if(decision.type==="sow_one_field"){
  }else if(decision.type==="c015_fences"||decision.type==="c016_fences"||decision.type==="e015_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"){
   const sibling=decision.type==="b130_fences";
   const agrarian=decision.type==="b026_fences";
+  const established=decision.source_card==="B088";
   const hunter=decision.type==="c015_fences";
   const nail=decision.type==="e015_fences";
-  $("notice").textContent=nail?"釘入れかご：石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":hunter?"猟師の囲い：猪市場を利用する前に、通常の費用で柵を建てるか、辞退できます。":agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
+  $("notice").textContent=nail?"釘入れかご：石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":established?"成功者：改築後に通常の費用で柵を建てるか、辞退できます。":hunter?"猟師の囲い：猪市場を利用する前に、通常の費用で柵を建てるか、辞退できます。":agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
   const b=document.createElement("button");b.id=nail?"e015FencesDecision":hunter?"c015FencesDecision":agrarian?"b026FencesDecision":sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
-  b.onclick=()=>{openEditor(nail?"釘入れかご：柵を建てる":hunter?"猟師の囲い：柵を建てる":agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",nail?"石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":(hunter||agrarian)?"通常の柵の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
+  b.onclick=()=>{openEditor(nail?"釘入れかご：柵を建てる":established?"成功者：柵を建てる":hunter?"猟師の囲い：柵を建てる":agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",nail?"石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":(established||hunter||agrarian)?"通常の柵の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,detail:null});
   $("actions").append(b,d);

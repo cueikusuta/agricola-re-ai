@@ -22,9 +22,17 @@ pub(crate) fn resolve_fences(
     owner: &mut crate::model::Player,
     detail: Option<&crate::engine::Detail>,
 ) -> Result<(), String> {
+    resolve_paid_fences(owner, detail, "C015")
+}
+
+pub(crate) fn resolve_paid_fences(
+    owner: &mut crate::model::Player,
+    detail: Option<&crate::engine::Detail>,
+    source: &str,
+) -> Result<(), String> {
     use crate::engine::Detail;
-    if !owner.played_cards.iter().any(|id| id == "C015") {
-        return Err("C015 fencing offer is no longer active".into());
+    if !owner.played_cards.iter().any(|id| id == source) {
+        return Err(format!("{source} fencing offer is no longer active"));
     }
     let Some(detail) = detail else {
         return Ok(());
@@ -37,9 +45,9 @@ pub(crate) fn resolve_fences(
             Detail::FenceDetailed { pastures, occupancy } => {
                 (pastures, Some(occupancy.as_slice()), Some(plan))
             }
-            _ => return Err("C015 resolution must be a normal Build Fences detail".into()),
+            _ => return Err("fencing resolution must be a normal Build Fences detail".into()),
         },
-        _ => return Err("C015 resolution must be a normal Build Fences detail".into()),
+        _ => return Err("fencing resolution must be a normal Build Fences detail".into()),
     };
     let mut trial = owner.clone();
     crate::engine::build_pastures_with_plan_on_space(

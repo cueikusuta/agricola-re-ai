@@ -4598,6 +4598,9 @@ pub(crate) fn apply_on_play_with_receipts(
             // The legacy single-player projection has no shared improvement
             // market; the game-context CardPlayed dispatcher executes this.
             CardEffect::OnPlayBuildMajorImprovement { .. } => {}
+            CardEffect::OnPlayRenovate { .. } if id == "B088" => {
+                crate::cards::per_card_generated::b088::renovate(player)?;
+            }
             CardEffect::OnPlayRenovate {
                 cost,
                 optional,

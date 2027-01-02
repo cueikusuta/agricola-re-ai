@@ -348,6 +348,15 @@ pub(super) fn resolve_on_play(
         | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows
         | CardEffect::OnPlayCarriageTrip => EffectResult::Resolved,
+        CardEffect::OnPlayRenovate { .. } if card_id == "B088" => {
+            if crate::cards::per_card_generated::b088::renovate(ctx.player)? {
+                ctx.card_uses_game.insert(
+                    crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY.to_owned(),
+                    1,
+                );
+            }
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayRenovate {
             cost,
             optional,

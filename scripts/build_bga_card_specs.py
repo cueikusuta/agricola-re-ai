@@ -1098,23 +1098,21 @@ CARDS = {
         ],
     },
     "B088": {
-        "post": "played_area",
-        # Held as needs_resolution (2026-12-18 rule decision, option A):
-        # the follow-up Build Fences grant waits for the shared grant_action
-        # base (PendingKind::GrantAction BuildFences, PR #917); fence-edge
-        # selection is a player decision an immediate effect cannot express.
+        "implementation_status": "in_progress",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].steps[1] grant_action build_fences: deferred until the shared grant_action base (PendingKind::GrantAction BuildFences, PR #917) lands in main; fence-edge selection is a player decision that an immediate effect cannot express, so this PR implements only the free-renovate step and the card has no src/cards definition yet (implementation stays not_started). Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=3169); project rule decision 2026-12-18 option A (commonization-first)."
+            "effects[0].optional: Issue #2253 spec-confirm (2026-12-25) records optional renovation (optional: true, citing the conditional 'if you do' / 「そうしたなら」), whereas JA/EN card text ('すぐに…改築する' / 'immediately renovate it', contrasted with 'できる' / 'you can ... Build Fences') and repository rulings for E094 (docs/rule-decisions.md:614) and E002 indicate mandatory renovation (optional: false, current implementation). Impact: determines whether a 2-room wood/clay owner may decline the free renovation. Checked sources: Lookout 2016 Revised Edition rulebook (no B088-specific FAQ), ledger/BGA wiki (agricola.cloudfree.jp/?p=3169), Unofficial Compendium search summaries (reedstonefood.com, Scribd v4.1 mirror), Issue #2253. Primary printed card / official Bubulcus appendix / BGA live play not yet inspected directly.",
+            "play.prerequisites: Ledger, BGA wiki (agricola.cloudfree.jp/?p=3169), and Issue #2253 state no prerequisite (playable at 3 rooms, stone house, or while renovation is forbidden with no effect, current implementation), whereas secondary Compendium search summaries (reedstonefood.com, Scribd v4.1 mirror) surface 'You may not play this card if you cannot renovate.'. Impact: determines occupation legality when renovation is unavailable. Direct inspection of the primary printed card, official Bubulcus appendix, and BGA live play is still pending.",
         ],
+        "post": "played_area",
         "effects": [
             effect("on_play",
                    [renovate(free_building_resources=True),
-                    action("build_fences")],
+                    action("build_fences", optional=True, requires_renovation_success=True)],
                    cond=[cond("room_count", n=2)],
-                   optional=True, decision="owner"),
+                   optional=False, decision="owner"),
         ],
-        "notes": "If the house has exactly 2 rooms: renovate without building resources, then Build Fences.",
+        "notes": "Exactly two rooms: currently implemented as mandatory free renovation if possible; only after success may the owner build fences at normal cost (#2253). Returning-home/harvest-start plays (D097/C097/A152, including after B109) run ClayConstruction / AfterRenovation* hooks before offering fences. Hold remains open (needs_resolution / in_progress) pending primary source resolution of unresolved_fields; do not lift Issue #2253 atelier:needs-spec.",
         "tests": [
             case("B088-normal", {"house": "wood", "rooms": 2}, {"play": "B088"},
                  {"house": "clay", "building_resources_spent": 0,
