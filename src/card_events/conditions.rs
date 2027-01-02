@@ -1297,8 +1297,7 @@ fn worker_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerBonusPoints { space, .. } => {
-            trigger.event_kind == crate::registry::EventKind::WorkerPlaced
-                && space.is_none_or(|s| trigger.space == Some(s))
+            after_worker_bonus_points_applies(trigger, ctx, *space, player_count)
         }
         CardEffect::AfterWorkerPlaceOnCard { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

@@ -16,6 +16,19 @@
       }
     },
     {
+      "id": "E033-no-fenced-stable",
+      "scope": "effect_only",
+      "setup": {
+        "pastures_with_stable": 0
+      },
+      "action": {
+        "play": "E033"
+      },
+      "expected": {
+        "play_rejected": true
+      }
+    },
+    {
       "id": "E033-point",
       "scope": "effect_only",
       "setup": {
@@ -26,6 +39,36 @@
       },
       "expected": {
         "points_delta": 1
+      }
+    },
+    {
+      "id": "E033-resource-market-reed",
+      "scope": "effect_only",
+      "setup": {
+        "players": 3,
+        "points": 0
+      },
+      "action": {
+        "use_space": "resource_market",
+        "choice": "reed"
+      },
+      "expected": {
+        "points_delta": 1
+      }
+    },
+    {
+      "id": "E033-resource-market-stone",
+      "scope": "effect_only",
+      "setup": {
+        "players": 3,
+        "points": 0
+      },
+      "action": {
+        "use_space": "resource_market",
+        "choice": "stone"
+      },
+      "expected": {
+        "points_delta": 0
       }
     },
     {
