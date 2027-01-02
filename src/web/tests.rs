@@ -21547,10 +21547,13 @@ fn b128_b145_web_payment_choice_is_held_before_the_harvest() {
         "decision: {offer}"
     );
     let id = offer["decision_id"].as_u64().expect("decision id");
-    let saved = session.export_save().unwrap();
-    let mut restored = Session::new(session.game.config.clone()).unwrap();
-    restored.import_save(&saved).unwrap();
-    assert_eq!(restored.view()["decision"], offer);
+    // The staged post-work sequence deliberately refuses to save while the
+    // card choice and the harvest are still open (the C015 precedent), so the
+    // held payment is proven by the answer itself, not by a save round-trip.
+    assert!(
+        session.export_save().is_err(),
+        "a held payment before the harvest is not a save point"
+    );
 
     session
         .resolve_decision(&json!({"decision_id": id, "renovation_payment": "wood"}))
