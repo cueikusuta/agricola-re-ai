@@ -1298,6 +1298,13 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
    - after 見込み: 整形のみ 22 件 × 約 1.8 分（`Apply` ステップの実測 1.6〜2.3 分 + キャッシュ復元 5 秒、置き換え後は checkout + fmt で約 20〜25 秒）≒ **約 40 分/7h（約 135 分/日）** 減。
 
 3. 今回対象外で残る空走: `split3` の suite 間（unit シャード失敗後に integration シャードが完走、6 件 / 15.17 分/7h）と、テスト失敗後も継続する benchmark（11 件 / 8.33 分/7h）。前者は suite ごとに `needs` が異なるため matrix 化には追加の設計が要る。
+
+**マージ後の実測**（#4838 マージ commit d97618cd61 以降、2027-01-02T05:49:45Z〜08:57Z・約 3.1 時間、Rust CI 74 run: 成功 43 / 失敗 13 / キャンセル 14 / 実行中 4）:
+
+- `split` の失敗 run 5 件（[53274538644](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274538644)・[53274300560](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274300560)・[53274070545](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274070545)・[53273220621](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273220621)・[53273215268](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273215268)）で、unit 1/1 の失敗から integration 1/1 のキャンセルまで **8〜17 秒（中央値 16 秒 ≒ 0.27 分/件）**。変更前の同一条件（22 件）は中央値 2.05 分（0.22〜4.13 分、合計 43.25 分）。
+- autofix の fmt-only 経路 6 件（成功 4 件: 22・25・27・29 秒、新しい push でキャンセル 2 件: 27・44 秒）。`Detect lint failure kind` 5〜11 秒、`Apply rustfmt or clippy fixes` 3〜5 秒、`Restore Cargo cache for clippy fixes` は skipped。変更前の fmt-only 22 件は 1.83〜3.63 分（合計 46.65 分、平均 2.12 分/件）。
+- clippy 失敗時（[53273914007](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273914007)）は従来どおり clippy キャッシュ復元と clippy --fix が実行された。
+- 成功した `split` run 12 件は従来どおり unit 1/1 と integration 1/1 が同時刻に開始し並列で完走（待ち時間の増加なし）。
 ### 2027-01-02: b145 / e018 の DOM 往復を in-page 操作に集約（バッチ 12）
 
 `scripts/e2e-durations.json` 上位 2 ファイル（`b145-brushwood-collector` 45.8s、`e018-seed-almanac` 35.8s）のテスト側の余剰を削減した。内訳推定（バッチ 11 の記録）では b145 は load 34 回 + save 66 回で約 27s / ブラウザ操作 約 18s、e018 は load 32 回 + save 54 回で約 20s / ブラウザ操作 約 16s で、後者を対象にした。検証内容・アサーション・`/api/*` の呼び出し回数は不変。
