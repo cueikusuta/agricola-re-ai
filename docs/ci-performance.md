@@ -24,9 +24,9 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
 | Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略。draft PR は `changes` が skip され全ジョブ skip） | `CI required` を出す必須ゲート。通常の PR は `changes`（整形チェックを含む）→ `lint-parallel`（`rustfmt & clippy (parallel)`）・unit・integration・benchmark を並列 → gate。`arena/*` PR だけは順序ゲート（[ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md)）で `lint`（`rustfmt & clippy`）が先に走り、heavy ジョブはその成功を待つ。main push は UTC 4 時間バケットに 1 回だけ `changes`（整形チェック込み）→ `lint-parallel`・`test-unit`・`warm-ci-test-deps` → gate（タグ記録は gate 内）を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。main push の unit テストは split3 と同じ build-once 経路（`build-unit-archive` → `test-shards` の unit 2 シャード）で実行する。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
-| Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
+| Pipeline Gates（`pipeline-gates.yml`） | PR は spec / spec tests（`data/bga-card-specs/**`・`data/bga-card-tests/**`）・catalog CSV・`schemas/bga-card-*.schema.json`・`tests/card_scenarios/**`・対象 script/test の変更時のみ（2027-01-02 に paths 追加）、`merge_group`、main push（限定パス）、`workflow_dispatch` | パス一致時のみ（2027-01-02 以降） | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
 | Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`schemas/bga-card-*.schema.json`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド。`test_bga_card_specs_builder.py` もここで実行する |
-| Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
+| Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、下記 5 本の対象 script、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift の 3 検査。report-only の台帳 drift / sync 報告は 2027-01-02 に削除（`Ledger pre-merge gate` が単一所有者） |
 | BGA Card Spec Contract（`bga-card-contract.yml`） | main push（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、`merge_group`、`workflow_dispatch` | 起動しない（2026-12-31）。PR の spec validator は Pipeline Gates、builder 再現テストは Script test suites が実行する | main push では spec validator 自体も実行。PR での重複起動を削除した |
 | Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
 | Browser UI E2E + Full Game（`web-e2e.yml`） | PR は ready（draft でない）かつ Web 関連パス変更時のみ自動実行（`paths` フィルタ、`!src/web/tests.rs` を除く）。main は `workflow_dispatch`、`nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`（日次 cron `0 19 * * *` は現在不発）。main への merge push では自動実行しない（2026-12-31） | ready PR が paths に一致したとき（ラベル条件なし、`ready_for_review` を含む）。`arena/*` PR は `pull_request` では起動せず、同一 HEAD の Rust CI が success で終わった `workflow_run` でのみ実行する（順序ゲート。#4732 / #4739）。`workflow_run` は `branches: [arena/**]` に限定し、同一リポジトリの PR かつ Rust CI が success のときだけ `select` 以降を実行する（fail / draft では job を skip）。`select` と `build-server` は並列に開始し、`browser-ui` が両方を待つ（#4678）。shard の matrix は `fail-fast: true` で、失敗した shard の Playwright が落ちた場合は Full Game を実行しない（#4688）。PR 差分から影響する e2e ファイルだけを選択実行し、共有ファイル変更や判定不能時は全件実行（下記「Browser UI E2E の選択実行」）。draft は job を skip し runner を使わない。一致しないが Web 実挙動を受入確認に含む PR は手動 dispatch 必須 | `pull_request` に paths フィルタと `types: [opened, synchronize, reopened, ready_for_review]` を付け、非該当 PR は run 自体を作らない。draft 中の push は job-level `if` で skip し、ready にした時点の HEAD で実行する。同一 PR の連続 push は workflow-level concurrency の `cancel-in-progress: true` で先行 run をキャンセルする。`src/engine.rs`・`src/returning_home.rs`・`scripts/check_web_decision_types.py` など共有経路は paths に含めず、Web 受入が明示された非該当 PR は `gh workflow run web-e2e.yml --ref <branch>` で最新 HEAD を実行・全成功確認する。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
@@ -34,7 +34,7 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 | Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
 | Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の **成功した** Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide / Ledger Daily Check / Browser UI E2E の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
 | Ledger Daily Check（`ledger-daily-check.yml`） | `schedule`（`0 15 * * *`）と `workflow_dispatch`。schedule は現在不発。main の成功した Rust CI 完了を受ける nightly-gates-fallback から24時間ガードで `workflow_dispatch`、失敗時は T3 統合担当/Captain が手動 dispatch | 実行しない | 同期 PR は作らない。read-only の drift チェックのみ。job 名は `ledger-check` |
-| Ledger pre-merge gate（`ledger-premerge-gate.yml`） | `pull_request`（`opened` / `synchronize` / `reopened`。paths フィルタなし） | 全 PR で実行 | 必須チェック（branch protection の required checks は `CI required` と `Ledger pre-merge gate`）。`vars.LEDGER_PRE_MERGE_REQUIRED=true` のとき required モード、未設定時は report モード。`edited` やラベル操作では起動しない |
+| Ledger pre-merge gate（`ledger-premerge-gate.yml`） | `pull_request`（`opened` / `synchronize` / `reopened`。paths フィルタなし） | 全 PR で実行（チェックは常に報告）。台帳関連パス（カード ID を含むパス・`data/bga-card-specs/**`・`src/cards/**`・`src/registry*`・`tests/card_scenarios/**`・台帳 CSV・sync 系 script）を触る PR だけ base/head fetch と gate 評価を実行し、それ以外は step summary に skip を記録して success（2027-01-02） | 必須チェック（branch protection の required checks は `CI required` と `Ledger pre-merge gate`）。`vars.LEDGER_PRE_MERGE_REQUIRED=true` のとき required モード、未設定時は report モード。`edited` やラベル操作では起動しない |
 | Ledger gate override（`ledger-gate-override.yml`） | `pull_request`（`labeled` / `unlabeled` / `edited` の base 変更）、`issue_comment`（override ラベル付き PR） | `vars.LEDGER_PRE_MERGE_REQUIRED=true` かつ override ラベル関連のイベントのみ | report モードでは job が skip される。Checks API で required 名 `Ledger pre-merge gate` の check run を書き換える |
 | Rustfmt autofix（`rustfmt-autofix.yml`） | `ci.yml` の `lint` または `lint-parallel` 失敗時（`workflow_call`）、`workflow_dispatch` | PR の lint 失敗時のみ（同一リポジトリ PR） | lint 失敗時、同じ HEAD のときだけ整形コミットを作る。`workflow_run` 起動は廃止（成功・キャンセル完了でも run が作られていたため） |
 | Card implementation report（`card-implementation-report.yml`） | main push（カード関連パス）、`workflow_dispatch` | 実行しない | |
@@ -163,6 +163,16 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - 重複の裏付け: push run の merge commit 85 件すべてを associated PR に解決し、84 件（98.8%）の PR ブランチに先行する PR E2E 成功があり、成功した main push run 34 件のうち 33 件が PR E2E 成功と対応した。
 - 見込み after（24h あたり）: **run 数 −85（約 −15.9%）**、**ランナー時間 −約 1,209 分（E2E の約 14〜16%）**、キャンセル −49。夜間の基準実行（1 日 1 run 程度）と手動 dispatch は残る。
 - 注意: PR の merge ref 検証後に base が進んで merge された場合や、複数 PR の相互作用は夜間実行で検出する。マージ直後に main の Web 挙動を確認したくなった場合は `gh workflow run web-e2e.yml --ref main` を手動実行する。
+
+## PR 系 Python ゲートのパス限定と重複削除（2027-01-02）
+
+PR で走る Python ゲートのうち、`ledger-premerge-gate.yml`・`card-audits.yml`・`pipeline-gates.yml` の 3 本を対象に、計測（2027-01-01T19:27Z〜2027-01-02T07:27Z、12h、AGRI-241）の job/step 実測値から削減した。必須チェックの契約（`CI required` + `Ledger pre-merge gate`）は変えていない。
+
+- Ledger pre-merge gate（77.5 分/189 run、うち評価 41.2・fetch 5.7）: `scripts/ledger_pr_scope.py` が changed files から `ledger_relevant`（カード ID を含むパス・`data/bga-card-specs/**`・`src/cards/**`・`src/registry*`・`tests/card_scenarios/**`・台帳 CSV・sync 系 script）を判定し、false の PR では base/head fetch と評価を skip して step summary に理由を残す。チェック自体は全 PR で success として報告する。12h の PR run 189 件（69 ブランチ）を現在の PR ファイル一覧で再判定すると ledger_relevant=false は 15 件（7.9%）で、削減は約 3.6 分/12h。**このリポジトリの PR はほぼカード・台帳関連パスを触るため、パス限定だけでは Ledger gate はほとんど減らない**（`kind=none` は 3/189 のみ）。
+- Card and player audits（71.2 分/162 run）: report-only の `Report ledger vs code-evidence drift`・`Resolve PR card scope`・`Report sync_card_ledger status`（計 22.3 分/12h）を削除。同じ検査は必須の `Ledger pre-merge gate` が全 PR で実行しており、非ブロッキングの重複だった。paths の `scripts/**` は監査スクリプト 5 本の列挙に置き換え、12h の card-audits run 162 件のうち 29 件（18%）が起動しなくなる（約 −12.8 分/12h）。`src/**/*.rs`・`tests/**/*.rs` は reachability が全走査するため残す。
+- Pipeline Gates（37.4 分/190 run、全 PR 起動）: pull_request に paths を追加（spec / spec tests / catalog CSV / schema / card_scenarios / 対象 script・test）。12h の PR run 189 件のうち 127 件（67%）が起動しなくなる（約 −25 分/12h）。`merge_group` と main push の挙動は不変。
+- 合計の見込み after: 12h で約 −41 分（約 −82 分/日、対象 3 本の before 186 分/12h → 約 145 分/12h）。E2E・Rust CI には波及しない。
+- 失う検証範囲: (1) 台帳関連パスを触らない PR では Ledger gate の評価を skip する。カード所有テストが `src/cards/**` 以外の Rust ファイルに置かれ台帳状態を変えるケースはこの判定に含まれず、日次の `Ledger Daily Check` と次に台帳関連パスを触る PR まで検出が遅れる。(2) Pipeline Gates は paths 非該当 PR では走らないため、docs リンクの report-only 検査も docs のみの PR では走らない。
 
 ## Browser UI E2E の選択実行（2026-12-31）
 
@@ -1298,6 +1308,13 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
    - after 見込み: 整形のみ 22 件 × 約 1.8 分（`Apply` ステップの実測 1.6〜2.3 分 + キャッシュ復元 5 秒、置き換え後は checkout + fmt で約 20〜25 秒）≒ **約 40 分/7h（約 135 分/日）** 減。
 
 3. 今回対象外で残る空走: `split3` の suite 間（unit シャード失敗後に integration シャードが完走、6 件 / 15.17 分/7h）と、テスト失敗後も継続する benchmark（11 件 / 8.33 分/7h）。前者は suite ごとに `needs` が異なるため matrix 化には追加の設計が要る。
+
+**マージ後の実測**（#4838 マージ commit d97618cd61 以降、2027-01-02T05:49:45Z〜08:57Z・約 3.1 時間、Rust CI 74 run: 成功 43 / 失敗 13 / キャンセル 14 / 実行中 4）:
+
+- `split` の失敗 run 5 件（[53274538644](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274538644)・[53274300560](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274300560)・[53274070545](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274070545)・[53273220621](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273220621)・[53273215268](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273215268)）で、unit 1/1 の失敗から integration 1/1 のキャンセルまで **8〜17 秒（中央値 16 秒 ≒ 0.27 分/件）**。変更前の同一条件（22 件）は中央値 2.05 分（0.22〜4.13 分、合計 43.25 分）。
+- autofix の fmt-only 経路 6 件（成功 4 件: 22・25・27・29 秒、新しい push でキャンセル 2 件: 27・44 秒）。`Detect lint failure kind` 5〜11 秒、`Apply rustfmt or clippy fixes` 3〜5 秒、`Restore Cargo cache for clippy fixes` は skipped。変更前の fmt-only 22 件は 1.83〜3.63 分（合計 46.65 分、平均 2.12 分/件）。
+- clippy 失敗時（[53273914007](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273914007)）は従来どおり clippy キャッシュ復元と clippy --fix が実行された。
+- 成功した `split` run 12 件は従来どおり unit 1/1 と integration 1/1 が同時刻に開始し並列で完走（待ち時間の増加なし）。
 ### 2027-01-02: b145 / e018 の DOM 往復を in-page 操作に集約（バッチ 12）
 
 `scripts/e2e-durations.json` 上位 2 ファイル（`b145-brushwood-collector` 45.8s、`e018-seed-almanac` 35.8s）のテスト側の余剰を削減した。内訳推定（バッチ 11 の記録）では b145 は load 34 回 + save 66 回で約 27s / ブラウザ操作 約 18s、e018 は load 32 回 + save 54 回で約 20s / ブラウザ操作 約 16s で、後者を対象にした。検証内容・アサーション・`/api/*` の呼び出し回数は不変。
@@ -1434,6 +1451,14 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 
 - after のファイル合計は runner 混雑（同 run の他テストが 1.3〜1.4 倍遅い）で before を上回ったが、対象テスト単体は c153 2.9 → 2.3s（seed 走査 17 → 1）、c144 2.0 → 1.6s（drive 2 → 1）に短縮した。`scripts/e2e-durations.json` は after 1 の値（4,879 / 4,150ms）に更新した。
 - 判定: 採用。残る上位ファイルは e018 / b145（バッチ 12 で in-page 化済み）と d032 / d001 系。既知 seed の先頭試行は他ファイルの seed 探索ループにも同じ形で適用できる。
+
+### 2027-01-02: E2E workflow_run の事前 path ゲート（非 web arena PR の空振り削減）
+
+`arena/**` PR の E2E は Rust CI 成功後に `workflow_run` で起動する。`workflow_run` にはパスフィルタが無く、web を触らない arena PR でもジョブが起動し、`select` が `mode=none` を出すまで `build-server` が checkout・キャッシュ復元・サーバービルドを実行していた（2027-01-01T19:16Z〜2027-01-02T07:16Z の 12h: workflow_run 98 run のうち 32 run で稼働、job 実時間 38.1 分 = build-server 31.7 分 + select 6.5 分、browser-ui 実行 0 回。build-server は 26/32 が実ビルド、median 63.5 秒）。
+
+- 変更（`.github/workflows/web-e2e.yml`）: `select` と `build-server` の先頭に API 専用のゲートステップ `Gate non-web arena PRs` を置き、`workflow_run` イベントのときだけ PR の draft と変更ファイル一覧（`GET /pulls/{n}` と `GET /pulls/{n}/files`）を取得する。draft または web-e2e パス（`web/*`, `src/web.rs`, `src/web/*`, `tests/e2e/*`, `package.json`, `.github/workflows/web-e2e.yml`、`src/web/tests.rs` は除外）を触らない PR なら `mode=none` / `skip=true` を出力し、後続の checkout・node setup・キャッシュ復元・ビルドをすべてスキップする。`select` は `pick` が走らないときの `mode` / `reason` をゲートの出力から埋める。API 取得に失敗した場合・PR 番号が payload に無い場合は従来どおり実行する（fail-open）。`select` の既存の差分ベース判定（`Resolve the arena PR base commit` と `web_changed` チェック）はそのまま残し、ゲートはその手前の早期判定として動く。
+- 計測と検証: 12h の 32 run でゲートの 2 ジョブが実行するのは runner 起動 + API 2 回（計 10 秒未満/ジョブ）になる見込みで、38.1 分 → 8〜9 分（約 −30 分/12h = 約 −60 runner 分/日）。ゲートスクリプトを実際の PR 12 件（#4843〜#4854）にローカルで当てて確認し、非 web PR（#4852 #4851 #4850 #4844 #4843）は `mode=none`、web/e2e 変更 PR（#4854 #4853 #4849 #4848 #4847）は従来どおり続行になった。契約テストは `tests/test_ci_arena_ordering.py` に 2 件追加。
+- 既知のトレードオフ: web を触る arena PR の critical path に API 2 回分（1〜2 秒）が増える。`select` を `needs` にしないので build-server の並列開始は保たれる。
 
 ### 2027-01-02: E2E フォント導入ステップの並列化と apt フォールバックの時間制限（P4）
 

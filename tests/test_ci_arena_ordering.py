@@ -103,6 +103,27 @@ class WebE2eArenaOrderingContract(unittest.TestCase):
             self.workflow,
         )
 
+    def job_block(self, name):
+        marker = f"\n  {name}:\n"
+        start = self.workflow.index(marker) + len(marker)
+        next_job = re.search(r"\n  [a-zA-Z0-9_-]+:\n", self.workflow[start:])
+        end = start + next_job.start() if next_job else len(self.workflow)
+        return self.workflow[start:end]
+
+    def test_arena_path_gate_precedes_checkout_in_both_jobs(self):
+        for job in ("select", "build-server"):
+            block = self.job_block(job)
+            self.assertIn("id: gate", block, job)
+            self.assertLess(block.index("id: gate"), block.index("actions/checkout@"), job)
+            self.assertIn("if: ${{ steps.gate.outputs.skip != 'true' }}", block, job)
+        self.assertIn("steps.pick.outputs.mode || steps.gate.outputs.mode", self.workflow)
+
+    def test_arena_path_gate_uses_the_pull_request_files_and_fails_open(self):
+        block = self.job_block("build-server")
+        self.assertIn('pulls/$PR_NUMBER/files?per_page=100', block)
+        self.assertIn("running as before", block)
+        self.assertIn("gh api --paginate", block)
+
 
 if __name__ == "__main__":
     unittest.main()

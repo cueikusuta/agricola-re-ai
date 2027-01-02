@@ -1,15 +1,35 @@
 name: Pipeline Gates
 
-# Always run on pull requests: the three Python gates are the pipeline's
-# chapter contract (spec errors: [], catalog audit, blocked-card register).
-# They complete in seconds on stdlib-only Python, so no paths filter and no
-# per-trigger skip logic is warranted on pull requests. Pipeline Gates is the
-# single owner of these validators for PRs: bga-card-contract keeps only its
-# builder unit test on pull_request/merge_group and runs the spec validator
-# itself on main pushes; the former card-catalog-audit workflow's unit tests
-# now run here too (2026-12-28 consolidation).
+# The three Python gates are the pipeline's chapter contract (spec errors: [],
+# catalog audit, blocked-card register). On pull requests they run only when a
+# path they read changes (specs, spec tests, catalog CSVs, schemas, card
+# scenarios, their own scripts/tests); unrelated PRs do not start the
+# workflow. Pipeline Gates is the single owner of these validators for PRs:
+# bga-card-contract keeps only its builder unit test on
+# pull_request/merge_group and runs the spec validator itself on main pushes;
+# the former card-catalog-audit workflow's unit tests now run here too
+# (2026-12-28 consolidation).
 on:
   pull_request:
+    paths:
+      - 'data/bga-card-specs/**'
+      - 'data/bga-card-tests/**'
+      - 'data/bga-card-base-ledger.csv'
+      - 'docs/card-catalog-ae-*.csv'
+      - 'docs/card-catalog-audit-method.md'
+      - 'docs/card-catalog-official-sources.md'
+      - 'docs/card-verification-blockers.json'
+      - 'tests/card_scenarios/**'
+      - 'schemas/bga-card-spec.schema.json'
+      - 'schemas/bga-card-test.schema.json'
+      - 'scripts/validate_bga_card_specs.py'
+      - 'scripts/build_bga_card_specs.py'
+      - 'scripts/validate_card_catalog.py'
+      - 'scripts/card_verification_blockers.py'
+      - 'scripts/check_docs_links.py'
+      - 'tests/test_card_catalog_validator.py'
+      - 'tests/test_card_verification_blockers.py'
+      - '.github/workflows/pipeline-gates.yml'
   merge_group:
   push:
     branches: [main]
