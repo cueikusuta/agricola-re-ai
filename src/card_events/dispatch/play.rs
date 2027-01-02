@@ -689,6 +689,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         worker_ordinal: 0,
         animal_accumulations_mut,
         space_extra_goods,
+        card_stacks: None,
         player_count,
     };
 

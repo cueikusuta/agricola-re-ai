@@ -1,6 +1,8 @@
 {
   "source_runs": [
-    "53312192009"
+    "53312192009",
+    "53316456440",
+    "53313207954"
   ],
   "files": {
     "tests/e2e/a002-shifting-cultivation.test.cjs": 4141,
@@ -574,7 +576,7 @@
     "tests/e2e/d090-plow-maker.test.cjs": 751,
     "tests/e2e/d091-reserved-plow.test.cjs": 4663,
     "tests/e2e/d094-henpecked-husband.test.cjs": 2451,
-    "tests/e2e/d095-site-manager.test.cjs": 2468,
+    "tests/e2e/d095-site-manager.test.cjs": 2799,
     "tests/e2e/d096-furnisher.test.cjs": 420,
     "tests/e2e/d097-begging-student.test.cjs": 3721,
     "tests/e2e/d098-transactor.test.cjs": 2121,
@@ -751,7 +753,7 @@
     "tests/e2e/e110-dentist.test.cjs": 586,
     "tests/e2e/e111-recluse.test.cjs": 236,
     "tests/e2e/e113-godmother.test.cjs": 297,
-    "tests/e2e/e114-web.test.cjs": 6938,
+    "tests/e2e/e114-web.test.cjs": 4411,
     "tests/e2e/e115-seed-servant.test.cjs": 806,
     "tests/e2e/e116-fir-cutter.test.cjs": 266,
     "tests/e2e/e117-pipe-smoker.test.cjs": 289,

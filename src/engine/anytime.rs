@@ -1156,6 +1156,26 @@ impl Game {
         phase: crate::card_effect_meta::TriggerPhase,
         owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
     ) -> Result<crate::pending::Transition> {
+        self.advance_free_renovation_with_parent(
+            player,
+            previous,
+            phase,
+            owner_choice_suppressed,
+            None,
+        )
+    }
+
+    /// B087: same canonical phases, but the paused child carries the Day
+    /// Laborer PostWork parent in its context so the work step resumes
+    /// exactly once after the phases finish.
+    pub(crate) fn advance_free_renovation_with_parent(
+        &mut self,
+        player: usize,
+        previous: &Player,
+        phase: crate::card_effect_meta::TriggerPhase,
+        owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
+        b087_parent: Option<crate::pending::Continuation>,
+    ) -> Result<crate::pending::Transition> {
         use crate::pending::{Continuation, PendingKind, Transition};
         let transition = if owner_choice_suppressed.owner_choice_only {
             // The actor's Interrupt scan already completed when this mode was
@@ -1231,6 +1251,10 @@ impl Game {
         }
         let resume_interrupt =
             !is_owner_choice && child.context["free_renovation_next_phase"] == true;
+        if let Some(parent) = &b087_parent {
+            child.context["b087_parent_continuation"] =
+                serde_json::to_value(parent).map_err(|e| e.to_string())?;
+        }
         child.id = self.next_decision_id;
         self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
         child.state_hash_before = self.state_hash();
@@ -1238,6 +1262,7 @@ impl Game {
             player,
             previous: Box::new(previous.clone()),
             resume_interrupt,
+            parent: b087_parent.clone().map(Box::new),
         };
         self.pending = Some((*child).clone());
         Ok(Transition::Paused(child))
