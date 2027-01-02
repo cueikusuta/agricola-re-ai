@@ -6823,6 +6823,130 @@ fn d132_normal_web_final_harvest_keeps_owner_choice_and_d099() {
 }
 
 #[test]
+fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
+    use crate::card_events::c099_garden_designer_scenario_tests::c099_web_final_worker;
+
+    for accept in [true, false] {
+        let (game, last) = c099_web_final_worker(0);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        assert!(session.game.will_harvest_after_work());
+        assert!(session.try_cpu_candidate(&last));
+        session
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
+            panic!("normal manual breeding must follow feeding");
+        };
+        let preview = action.preview(&session.game, Some(feeding)).unwrap();
+        let breeding = BreedingPlan::simple(&preview.players[0]);
+        session.harvest(&json!({"breeding": breeding})).unwrap();
+
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "c099_garden_designer");
+        let id = decision["decision_id"].as_u64().unwrap();
+        let fields: Vec<u64> = decision["fields"]
+            .as_array()
+            .expect("C099 fields")
+            .iter()
+            .map(|field| field.as_u64().expect("field index"))
+            .collect();
+        assert!(fields.len() >= 2, "the owner plowed two fields");
+        let food_before = session.game.public.players[0].supply.food;
+        let bonus_before = session.game.public.players[0].bonus_points;
+        assert_eq!(decision["food"].as_u64(), Some(u64::from(food_before)));
+
+        // Save -> reimport keeps the same pending decision view.
+        let saved = session.export_save().unwrap();
+        session.import_save(&saved).unwrap();
+        assert_eq!(session.view()["decision"], decision);
+
+        let place_four: serde_json::Map<String, serde_json::Value> =
+            [(fields[0].to_string(), json!(4))].into_iter().collect();
+        // A stale decision id and a placement on a used room cell are both
+        // refused without touching the saved state.
+        assert!(session
+            .resolve_decision(&json!({"decision_id": id + 999, "placements": place_four.clone()}))
+            .is_err());
+        assert_eq!(session.export_save().unwrap(), saved);
+        assert!(session
+            .resolve_decision(&json!({"decision_id": id, "placements": {"0": 4}}))
+            .is_err());
+        assert_eq!(session.export_save().unwrap(), saved);
+
+        if accept {
+            session
+                .resolve_decision(&json!({"decision_id": id, "placements": place_four}))
+                .unwrap();
+            let owner = &session.game.public.players[0];
+            assert_eq!(owner.supply.food, food_before - 4);
+            assert_eq!(owner.bonus_points, bonus_before + 2);
+            assert_eq!(
+                owner
+                    .garden_designer_food_on_fields
+                    .get(&(fields[0] as usize)),
+                Some(&4)
+            );
+        } else {
+            session
+                .resolve_decision(&json!({"decision_id": id, "placements": null}))
+                .unwrap();
+            let owner = &session.game.public.players[0];
+            assert_eq!(owner.supply.food, food_before);
+            assert_eq!(owner.bonus_points, bonus_before);
+            assert!(owner.garden_designer_food_on_fields.is_empty());
+        }
+        assert!(session.game.public.finished);
+
+        // The committed record survives a save/import round-trip, and a
+        // tampered record is refused on import (logged-action replay).
+        let saved = session.export_save().unwrap();
+        session.import_save(&saved).unwrap();
+        assert_eq!(session.export_save().unwrap(), saved);
+        if accept {
+            let mut tampered = saved.clone();
+            let field_key = fields[0].to_string();
+            tampered["game"]["public"]["players"][0]["garden_designer_food_on_fields"]
+                [field_key.as_str()] = json!(6);
+            assert!(session.import_save(&tampered).is_err());
+            assert_eq!(session.export_save().unwrap(), saved);
+        }
+    }
+
+    // A CPU owner never surfaces the human placement choice: the web CPU
+    // path takes the decline default and commits no garden food.
+    let (game, last) = c099_web_final_worker(2);
+    let mut probe = game.clone();
+    assert!(matches!(
+        probe.apply_with_decisions(last.clone()).unwrap(),
+        Transition::Paused(_)
+    ));
+    let pending = probe.pending().unwrap();
+    assert_eq!(pending.player, 2);
+    assert!(pending.is_c099_garden_designer_offer());
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&last));
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
+        panic!("normal manual breeding must follow feeding");
+    };
+    let preview = action.preview(&session.game, Some(feeding)).unwrap();
+    let breeding = BreedingPlan::simple(&preview.players[0]);
+    session.harvest(&json!({"breeding": breeding})).unwrap();
+    assert!(
+        session.game.public.finished,
+        "a CPU C099 owner must not surface a human decision: {}",
+        session.view()["decision"]
+    );
+    assert!(session.game.public.players[2]
+        .garden_designer_food_on_fields
+        .is_empty());
+}
+
+#[test]
 fn b082_owner_choices_survive_ordinary_r4_web_breeding_and_replay() {
     use crate::card_events::b082_asset_value_scenario_tests::b082_before_r4_web_final_worker;
 

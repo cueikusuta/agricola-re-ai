@@ -2352,6 +2352,21 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing serde variants and saved-game bytes
     /// are unchanged.
     CattleOnFarmSpaceWithCattle,
+    /// C099 ガーデンデザイナー (Garden Designer): at the start of scoring
+    /// the owner may place any amount of food on their empty fields; each
+    /// field holding exactly 1/4/7 placed food scores 1/2/3 bonus points.
+    /// The placement is a real owner decision committed once at the round-14
+    /// EndOfHarvest window (resolved through
+    /// `bonus_scoring_ops::apply_empty_field_food_placement`): the food is
+    /// spent and the points land on `Player::bonus_points`, while the placed
+    /// amounts are recorded on
+    /// `Player::garden_designer_food_on_fields` so those fields stop
+    /// counting as empty (the Lookout erratum "This food is considered
+    /// planted", e.g. for C033 緑化計画). This rule therefore scores 0 in
+    /// `end_game_bonus_for_definitions` — re-aggregating the score must
+    /// never charge or pay twice. Appended at the enum tail so existing
+    /// serde variants and saved-game bytes are unchanged.
+    GardenDesignerEmptyFieldFood,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
