@@ -64,7 +64,10 @@ const scoringSetup = id => ({
   cost: [],
   points: 0,
   effects: [
-    {OnPlayPlowField: {fields: 2, adjacent: false, vegetable_only: false}},
+    // adjacent: true — the scoring validator requires the fields to stay
+    // connected (field_connectivity_is_legal), and this fixture is not the
+    // C017 detached-field exception.
+    {OnPlayPlowField: {fields: 2, adjacent: true, vegetable_only: false}},
     // Sowing takes the crop token from the supply, so grant both crops
     // before the sow effects.
     {OnPlayGain: {good: "grain", amount: 1}},
@@ -92,9 +95,10 @@ async function tryPlay(ctx, body) {
   return response.ok() ? {view: JSON.parse(text)} : {error: text};
 }
 
-// Compact farm/round digest for rejection diagnostics.
+// Compact farm/round digest for rejection diagnostics (s = empty cell with
+// a stable, . = plain empty).
 const stateDigest = view => `r${view.public.round} farm=${owner(view).farm
-  .map(c => isFieldTile(c.tile) ? "F" : c.tile === "Empty" ? "." : typeof c.tile === "object" ? "P" : "R")
+  .map(c => isFieldTile(c.tile) ? "F" : c.tile === "Empty" ? (c.stable ? "s" : ".") : typeof c.tile === "object" ? "P" : "R")
   .join("")} q${view.public.work_quota.join("")} w${view.public.workers_placed.join("")}`;
 
 // Drives the human seat with neutral filler work until `ready(view)` holds
