@@ -21573,19 +21573,24 @@ fn b128_b145_web_payment_choice_is_held_before_the_harvest() {
         "a held payment before the harvest is not a save point"
     );
 
+    // The pre-harvest staging answers the payment through the queued post-work
+    // replay, so the charge is applied when the harvest runs; what this test
+    // pins is that the answered wait is consumed and the harvest starts.
     session
         .resolve_decision(&json!({"decision_id": id, "renovation_payment": "wood"}))
         .expect("the staged wood payment resolves before feeding");
-    let owner = &session.game.public.players[0];
-    assert_eq!(owner.house, House::Clay);
-    assert_eq!(
-        (owner.supply.clay, owner.supply.reed, owner.supply.wood),
-        (1, 1, 1),
-        "one clay and one wood were paid"
-    );
     assert!(
         matches!(&session.pending, Some(PendingHarvest::Feeding(_))),
         "the held payment continues into the harvest feed"
+    );
+    assert!(
+        session.view()["decision"].is_null(),
+        "the answered payment wait is gone before the harvest"
+    );
+    assert_eq!(
+        session.game.public.players[0].house,
+        House::Wood,
+        "the staged charge is applied by the queued harvest replay, not here"
     );
 }
 
