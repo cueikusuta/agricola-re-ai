@@ -1835,6 +1835,20 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,accept});
    $("actions").append(b);
   }
+ }else if(decision.type==="a128_riparian_builder"){
+  const goodNames={wood:"木材",clay:"粘土",reed:"葦",stone:"石材"};
+  const costText=(decision.cost||[]).map(pair=>pair[1]+" "+(goodNames[pair[0]]||pair[0])).join("・");
+  $("notice").textContent="岸辺の建築士：相手が葦原を使いました。"+costText+"を払って1部屋建てますか？";
+  for(const cell of decision.valid_cells||[]){
+   const b=document.createElement("button");b.type="button";b.id="a128Choice_"+cell;
+   b.textContent="マス"+cell+"に部屋を建てる";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="a128Decline";
+  decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
+  $("actions").append(decline);
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent=decision.decline_cancels_play?"紙すき：木材1を払って食料を得て職業を出すか、職業を出さずに辞退してください。":"紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){

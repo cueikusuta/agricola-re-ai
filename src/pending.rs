@@ -98,7 +98,8 @@ pub struct PostWorkResume {
     /// 2=C152 Puppeteer, 3=A150 Stagehand (slot reserved; its dispatch lands
     /// with that card's wiring), 4=E095 Miller, 5=A159 Joiner of the Sea,
     /// 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
-    /// 9=tail exhausted. The cursor advances when an offer is
+    /// 9=C167 Cattle Buyer, 10=A128 Riparian Builder,
+    /// 11=tail exhausted. The cursor advances when an offer is
     /// OPENED (whatever the answer), so a resolved first interrupt resumes
     /// at the next unopened scan instead of losing every later owner, and
     /// never re-offers an already-opened one. This is a per-placement
@@ -136,7 +137,7 @@ pub(crate) fn optional_tail_eligibility_from_context(
 
 /// Index one past the last scan of the canonical after-worker optional-tail
 /// order (see `PostWorkResume::optional_tail_next`).
-pub const OPTIONAL_TAIL_DONE: u8 = 10;
+pub const OPTIONAL_TAIL_DONE: u8 = 11;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1586,6 +1587,7 @@ impl PendingDecision {
                         | ("A150", Some("a150_stagehand"))
                         | ("A158", Some("a158_culinary_artist"))
                         | ("C167", Some("c167_cattle_buyer"))
+                        | ("A128", Some("a128_riparian_builder"))
                 )
             }
             _ => false,
@@ -1604,6 +1606,25 @@ impl PendingDecision {
             return None;
         };
         if source_card == "A154" && payload["type"] == "a154_paymaster" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// A128 岸辺の建築士 (Riparian Builder): `Some((source_card, offer))` when
+    /// this decision is the owner's room-cell choice (or decline) after
+    /// another player's Reed Bank use. Keeping this as a custom payload
+    /// preserves the existing pending-decision serde shape and save
+    /// compatibility.
+    pub(crate) fn a128_riparian_builder_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A128" && payload["type"] == "a128_riparian_builder" {
             return Some((source_card, payload));
         }
         None
@@ -2692,6 +2713,21 @@ impl PendingKind {
             } if source_card == "A132" && payload["type"] == "a132_publican" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A128 岸辺の建築士: the printed room build is optional, so the
+            // one-shot headless path DECLINES it (`{"cell": null}`) and
+            // simulations never spend building resources or place a room
+            // without the owner's decision. Interactive callers still
+            // receive the owner's cell choice / decline offer, and the
+            // decline travels as a real `pending_resolution` event so
+            // replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A128" && payload["type"] == "a128_riparian_builder" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"cell": null}),
                 })
             }
             // C167 家畜買い取り人: the printed purchase is optional. Headless

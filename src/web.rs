@@ -1079,6 +1079,7 @@ impl HarvestWork {
                             || p.a132_publican_offer().is_some()
                             || p.a156_buyer_offer().is_some()
                             || p.a154_paymaster_offer().is_some()
+                            || p.a128_riparian_builder_offer().is_some()
                             || is_a158_web_offer(p)
                             || nail_basket_fences(p, 0)
                             || cpu_nail_basket_default(p).is_some()
@@ -2362,6 +2363,12 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| p.a154_paymaster_offer().is_some())
     {
         return game.preview_resume_a154_paymaster(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| p.a128_riparian_builder_offer().is_some())
+    {
+        return game.preview_resume_a128_riparian_builder(choice, space);
     }
     if game.pending().is_some_and(is_a158_web_offer) {
         return game.preview_resume_card_before_harvest(choice, space);
@@ -3915,6 +3922,7 @@ fn optional_tail_cpu_default(pending: &PendingDecision) -> Option<PendingResolut
     a159_cpu_default(pending)
         .or_else(|| a156_cpu_default(pending))
         .or_else(|| a154_cpu_default(pending))
+        .or_else(|| a128_cpu_default(pending))
         .or({
             if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
                 Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
@@ -5807,6 +5815,62 @@ fn a159_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     }
 }
 
+/// A128 岸辺の建築士 (Riparian Builder): the owner's optional discounted room
+/// build when another player uses Reed Bank. The view advertises every legal
+/// room cell and the trigger-time discounted cost; the answer names one
+/// chosen cell or declines with `cell: null`. The engine re-validates the
+/// choice and re-prices against the house at resolution time.
+fn a128_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (_, offer) = pending.a128_riparian_builder_offer()?;
+    let actor = offer["actor"].as_u64()?;
+    let space: Space = serde_json::from_value(offer["space"].clone()).ok()?;
+    if space != Space::ReedBank {
+        return None;
+    }
+    Some(json!({"type":"a128_riparian_builder","decision_id":id,
+        "source_card":"A128","player":0,"actor":actor,"space":space,
+        "valid_cells":offer["valid_cells"],"house":offer["house"],
+        "cost":offer["cost"]}))
+}
+fn a128_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    a128_offer(pending, id).ok_or("現在の岸辺の建築士の選択ではありません。")?;
+    let object = input
+        .as_object()
+        .ok_or("建設するマスを選ぶか辞退してください。")?;
+    if object.keys().any(|key| !matches!(key.as_str(), "decision_id" | "cell")) {
+        return Err("建設するマスを選ぶか辞退してください。".into());
+    }
+    let cell = object
+        .get("cell")
+        .ok_or("建設するマスを選ぶか辞退してください。")?;
+    if cell.is_null() {
+        return Ok(PendingResolution::Custom {
+            payload: json!({"cell": null}),
+        });
+    }
+    let chosen = cell
+        .as_u64()
+        .ok_or("建設するマスを選ぶか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"cell": chosen}),
+    })
+}
+fn a128_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.a128_riparian_builder_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
 fn a132_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -5945,6 +6009,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         _ => {}
     }
     if let Some(offer) = a159_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = a128_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = c167_offer(game, decision, id) {
@@ -6429,6 +6496,7 @@ impl Session {
                     || p.a132_publican_offer().is_some()
                     || p.a156_buyer_offer().is_some()
                     || p.a154_paymaster_offer().is_some()
+                    || p.a128_riparian_builder_offer().is_some()
                     || is_a158_web_offer(p)
                     || p.c167_cattle_buyer_offer().is_some()
                     || matches!(&p.kind, PendingKind::ClaimPlacedResourcePair { .. })
@@ -6477,6 +6545,11 @@ impl Session {
             Some("a159_joiner_of_the_sea") => a159_answer(
                 input,
                 game.pending().ok_or("海の指物師の選択がありません。")?,
+                *id,
+            )?,
+            Some("a128_riparian_builder") => a128_answer(
+                input,
+                game.pending().ok_or("岸辺の建築士の選択がありません。")?,
                 *id,
             )?,
             Some("c167_cattle_buyer") => c167_answer(
@@ -10470,6 +10543,10 @@ impl Session {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
+                if let Some(answer) = a128_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -11203,6 +11280,8 @@ impl Session {
                     c153_offer(pending, pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a159_offer(pending,pending.id).is_some() =>
                     a159_offer(pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if a128_offer(pending,pending.id).is_some() =>
+                    a128_offer(pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a132_offer(pending,pending.id).is_some() =>
                     a132_offer(pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a154_paymaster_offer(pending,pending.id).is_some() =>
@@ -17609,6 +17688,14 @@ impl Session {
         }
         if pending.a159_joiner_offer().is_some() {
             let answer = a159_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.a128_riparian_builder_offer().is_some() {
+            let answer = a128_answer(input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
