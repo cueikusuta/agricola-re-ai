@@ -375,20 +375,30 @@ test("C117: self-play, diagonal, other-seat, and same-space do not trigger", {
   let checkedForeignForOwner = false;
   let checkedOpponentNoBonus = false;
 
+  const seenOpponentPairs = [];
   const checkOpponentAdjacentNoBonus = (before, after) => {
     if (checkedOpponentNoBonus) return;
-    if (before.public.round !== after.public.round || before.public.start_player !== 1) return;
+    if (before.public.round !== after.public.round) return;
+    if (!owner(after, 0).played_cards.includes("C117")) return;
     const prevTheirs = usedSpacesOf(before, 1);
     const nextTheirs = usedSpacesOf(after, 1);
-    if (prevTheirs.length !== 1 || nextTheirs.length !== 2) return;
+    if (prevTheirs.length < 1 || nextTheirs.length !== prevTheirs.length + 1) return;
     const added = nextTheirs.find(s => !prevTheirs.includes(s));
-    if (!added || !NON_WOOD_SPACES.has(added)) return;
+    if (!added) return;
     const coords = coordsFor2p(after.public.revealed);
-    if (!isOrthogonal(coords, prevTheirs[0], added)) return;
+    const adj = prevTheirs.some(s => isOrthogonal(coords, s, added));
+    seenOpponentPairs.push({
+      round: after.public.round,
+      prevTheirs,
+      added,
+      adj,
+      nonWood: NON_WOOD_SPACES.has(added),
+    });
+    if (!NON_WOOD_SPACES.has(added) || !adj) return;
     assert.equal(
       owner(after, 1).supply.wood,
       owner(before, 1).supply.wood,
-      `non-owner adjacent ${prevTheirs[0]} -> ${added} grants no C117 wood`,
+      `non-owner adjacent ${prevTheirs.join(",")} -> ${added} grants no C117 wood`,
     );
     checkedOpponentNoBonus = true;
   };
@@ -462,31 +472,42 @@ test("C117: self-play, diagonal, other-seat, and same-space do not trigger", {
     checkOpponentAdjacentNoBonus(prevView, view);
   }
 
-  // Fallback: if seat 1 didn't happen to start and place two adjacent non-wood
-  // spaces in the same round above, scan R1 games where seat 1 starts so seat 0's
-  // first move leaves seat 1 with 2 occupied spaces before round rollover.
+  // Fallback: play multi-round games where seat 1 starts and seat 0 blocks
+  // non-adjacent high-value spaces (without touching seat 1's adjacent targets).
   if (!checkedOpponentNoBonus) {
-    for (let seed = 1; seed <= 200 && !checkedOpponentNoBonus; seed++) {
-      const start = await send("/api/new", {players: 2, seed, budget: 1, extra: false, card_set: cardSet});
-      if (start.public.start_player !== 1 || start.public.active_player !== 0) continue;
-      if (!start.hand.includes("C117") || !start.legal.includes("lessons") || start.decision || start.harvest) continue;
-      const after = await apiPlay(send, "lessons", {PlayOccupation: {card_id: "C117"}});
-      if (owner(after, 0).played_cards.includes("C117")) {
-        checkOpponentAdjacentNoBonus(start, after);
-      }
-      if (!checkedOpponentNoBonus && after.public.round === 1 && after.legal.includes("day_laborer")) {
-        const r2 = await apiPlay(send, "day_laborer");
-        if (r2.public.round === 2 && r2.public.start_player === 1 && r2.legal.includes("grain_seeds")) {
-          const r2After = await apiPlay(send, "grain_seeds");
-          checkOpponentAdjacentNoBonus(r2, r2After);
+    for (let seed = 1; seed <= 40 && !checkedOpponentNoBonus; seed++) {
+      let fv = await send("/api/new", {players: 2, seed, budget: 1, extra: false, card_set: cardSet});
+      if (fv.public.start_player !== 1 || fv.public.active_player !== 0) continue;
+      if (!fv.hand.includes("C117") || !fv.legal.includes("lessons") || fv.decision || fv.harvest) continue;
+      for (let g = 0; g < 24 && !checkedOpponentNoBonus && fv.public.round <= 8 && !fv.public.finished; g++) {
+        if (fv.harvest) {
+          fv = await resolveHarvest(send, fv);
+          continue;
         }
+        const before = fv;
+        if (!owner(fv, 0).played_cards.includes("C117") && fv.legal.includes("lessons")) {
+          fv = await apiPlay(send, "lessons", {PlayOccupation: {card_id: "C117"}});
+        } else {
+          const coords = coordsFor2p(fv.public.revealed);
+          const theirs = usedSpacesOf(fv, 1);
+          const prefer = ["forest", "grain_seeds", "day_laborer", "fishing", "reed_bank", "clay_pit"];
+          const next = prefer.find(
+            s => fv.legal.includes(s) && theirs.length > 0 && adjacentCount(coords, s, theirs) === 0,
+          ) || prefer.find(s => fv.legal.includes(s)) || SAFE_IDLE_SPACES.find(s => fv.legal.includes(s));
+          assert.ok(next, `legal fallback move at round ${fv.public.round}`);
+          fv = await apiPlay(send, next);
+        }
+        checkOpponentAdjacentNoBonus(before, fv);
       }
     }
   }
 
   assert.ok(checkedDiagonal, "verified diagonal-only non-trigger via real UI");
   assert.ok(checkedForeignForOwner, "verified foreign-adjacent non-trigger for owner via real UI");
-  assert.ok(checkedOpponentNoBonus, "verified non-owner gets no C117 wood");
+  assert.ok(
+    checkedOpponentNoBonus,
+    `verified non-owner gets no C117 wood; seen=${JSON.stringify(seenOpponentPairs.slice(0, 20))}`,
+  );
   assert.deepEqual(errors, []);
 });
 
