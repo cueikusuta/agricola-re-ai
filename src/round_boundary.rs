@@ -1075,6 +1075,9 @@ fn resolve_b135(
     next.supply.pay(Good::Grain, 1)?;
     next.supply.pay(Good::Vegetable, 1)?;
     crate::field_sow_occ_ops::remove_animals_from_any_location(&mut next, animal, 1)?;
+    // Spending grain also shrinks C086. Return surplus immediately, after
+    // the selected animal is paid and before the next opening offer.
+    crate::card_animal_hold::enforce_capacity(&mut next, &game.card_set.definitions);
     next.supply.food = next
         .supply
         .food
@@ -1758,6 +1761,62 @@ mod tests {
             RoundBoundaryResolution::AcceptAnimalChoice { option_index: 0 }
         )
         .is_err());
+    }
+
+    #[test]
+    fn b135_payment_enforces_c086_capacity_after_selected_animal() {
+        use crate::card_animal_hold::{CardAnimalHolding, SlotCapacity, SlotKind};
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 135,
+            additional_action_space_enabled: false,
+        });
+        let owner = &mut game.public.players[0];
+        owner.played_cards.extend(["B135".into(), "C086".into()]);
+        owner.supply.grain = 1;
+        owner.supply.vegetable = 1;
+        owner.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![6],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        let mut holding =
+            CardAnimalHolding::new("C086", SlotKind::Mixed, SlotCapacity::PerGrainInSupply);
+        holding.animals.push(Animal::Boar);
+        owner.card_animal_holdings.push(holding);
+        let mut offer = RoundBoundaryOffer {
+            stage: RoundBoundaryStage::BeforeRoundStart,
+            player: 0,
+            card_id: "B135".into(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::NutritionExpert { animals: vec![] },
+            optional: true,
+        };
+        assert!(prepare_b135_offer(&game, &mut offer));
+        let before = game.public.players[0].clone();
+        for index in [0, 1] {
+            let mut branch = game.clone();
+            resolve_b135(
+                &mut branch,
+                &offer,
+                RoundBoundaryResolution::AcceptAnimalChoice {
+                    option_index: index,
+                },
+            )
+            .unwrap();
+            let owner = &mut branch.public.players[0];
+            assert_eq!(owner.supply.grain, 0);
+            assert_eq!(owner.supply.vegetable, 0);
+            assert_eq!(owner.supply.food, before.supply.food + 5);
+            assert_eq!(owner.bonus_points, before.bonus_points + 2);
+            assert_eq!(owner.animal_count(Animal::Sheep), u32::from(index == 1));
+            assert_eq!(owner.animal_count(Animal::Boar), 0);
+            assert!(owner.card_animal_holdings[0].animals.is_empty());
+            // A following B114 grain receipt cannot resurrect a returned animal.
+            owner.supply.gain(Good::Grain, 1);
+            assert_eq!(owner.animal_count(Animal::Boar), 0);
+        }
     }
 
     #[test]

@@ -125,6 +125,16 @@ test("B135: normal three-player opening exchange, owner chooses livestock, decli
     const replay=await loadSaveText(ctx,saved);
     assert.deepEqual(replay.public,after.public);
     assert.equal((await api("/api/save",{})).save_text,saved);
+    if(index!==null){
+      const forged=JSON.parse(saved);
+      forged.game.public.players[0].bonus_points += 2;
+      const response=await ctx.page.request.post(new URL("/api/load",ctx.page.url()).href,{
+        headers:{"content-type":"application/json"},data:JSON.stringify(forged),
+      });
+      assert.equal(response.ok(),false,"unaltered hash/log cannot authorize altered B135 bonus");
+      assert.match(await response.text(),/bonus points/);
+      assert.equal((await api("/api/save",{})).save_text,saved,"tampered load is atomic");
+    }
   }
   assert.deepEqual(errors,[]);
 });
