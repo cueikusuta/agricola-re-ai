@@ -6946,7 +6946,7 @@ impl Game {
                         "E005 building-resource choice requires its real on-play offer".into(),
                     );
                 }
-                return crate::on_play_real_actions::finish_e005(self, pending.player, goods);
+                crate::on_play_real_actions::finish_e005(self, pending.player, goods)
             }
             (
                 PendingKind::PlowFields {
