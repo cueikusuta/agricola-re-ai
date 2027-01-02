@@ -496,8 +496,23 @@ impl HarvestDetailPolicy for SimpleHarvestDetails {
         true
     }
 
-    fn plan_feeding(&self, _: &Observation) -> FeedingPlan {
-        FeedingPlan::default()
+    fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+        let mut plan = FeedingPlan::default();
+        // C049 ビール屋台 (Beer Stall): the default detail policy takes the
+        // full printed conversion for a CPU/simulator owner instead of
+        // silently declining every harvest. The observation is the
+        // post-field-phase board the engine settles on; the executor still
+        // clamps the request at the live unfenced-empty-stable count and
+        // the grain left after earlier feeding exchanges, and `validate`
+        // caps the request at the 4-stable budget.
+        let player = &obs.public.players[obs.player_id];
+        if !player.c108_next_harvest_skip.armed && player.played_cards.iter().any(|id| id == "C049")
+        {
+            plan.c049_buys = c049_unfenced_empty_stables(player)
+                .min(player.supply.grain)
+                .min(4);
+        }
+        plan
     }
 }
 

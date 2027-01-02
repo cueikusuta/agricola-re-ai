@@ -24,17 +24,18 @@
 //!
 //! Every precondition below is built by ordinary actions on a real two-player
 //! deal (Forest / Meeting Place / Farm Expansion / Grain Seeds / Day Laborer /
-//! Fencing). Base spaces carry the table; the only round card used is Fencing,
-//! which a stage-one card must have revealed by round 4. No supply, stable or
-//! card is injected directly into the
-//! farm, and no synthetic test card is used. The one-predicate case
-//! (`c049_counts_only_empty_stables_outside_fences`) exercises the shared
-//! counter itself on single farm cells, because the sheep market's accumulated
-//! count at the round-4 harvest is not fixed.
+//! Fencing / Sheep Market). Base spaces carry the table; the round cards used
+//! (Fencing, Sheep Market) are stage-one cards, all revealed by round 4. No
+//! supply, stable or card is injected directly into the farm, and no synthetic
+//! test card is used. The occupied-stable table reads the Sheep Market
+//! accumulation from the game and places the whole take legally (one sheep
+//! into a stable, the rest discarded) instead of assuming a count. The
+//! one-predicate case (`c049_counts_only_empty_stables_outside_fences`)
+//! additionally exercises the shared counter itself on single farm cells.
 
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
-use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::harvest::{c049_unfenced_empty_stables, FeedingPlan};
+use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
+use agricola_re_ai::harvest::{c049_unfenced_empty_stables, FeedingPlan, SimpleHarvestDetails};
 use agricola_re_ai::model::{Animal, Cell, Config, Game, Player, Space, Tile};
 use agricola_re_ai::web::Session;
 use serde_json::{json, Value};
@@ -116,6 +117,9 @@ enum Table {
     NotOwned,
     /// Two empty stables but only one grain on hand.
     OneGrain,
+    /// Two stables with a sheep taken from the Sheep Market into stable 1
+    /// during round 4, leaving stable 2 as the only exchange unit.
+    OccupiedStable,
 }
 
 impl Table {
@@ -157,7 +161,7 @@ fn before_the_fourth_harvest(table: Table) -> Game {
     place(&mut game, 0, Space::Forest, Detail::None);
     place(&mut game, 1, Space::ClayPit, Detail::None);
     let (build_space, build) = match table {
-        Table::TwoEmptyStables | Table::OneGrain => (
+        Table::TwoEmptyStables | Table::OneGrain | Table::OccupiedStable => (
             Space::FarmExpansion,
             Detail::Build {
                 rooms: vec![],
@@ -203,6 +207,34 @@ fn before_the_fourth_harvest(table: Table) -> Game {
             },
         ),
         Table::OneGrain => place(&mut game, 0, Space::ReedBank, Detail::None),
+        Table::OccupiedStable => {
+            // Stage-one round cards are all revealed by round 4, and the
+            // Sheep Market accumulates one sheep per round since its reveal,
+            // so the market certainly holds a sheep now. Take the whole
+            // accumulation: one sheep into stable 1, the rest discarded.
+            let accumulated = game
+                .public
+                .animal_accumulations
+                .get(&Space::SheepMarket)
+                .copied()
+                .unwrap_or(0);
+            note(&format!("OccupiedStable: sheep market holds {accumulated}"));
+            assert!(accumulated >= 1, "the Sheep Market must hold a sheep by round 4");
+            place(
+                &mut game,
+                0,
+                Space::SheepMarket,
+                Detail::Animals(AnimalPlan {
+                    animal: Animal::Sheep,
+                    to_pastures: vec![],
+                    to_stables: vec![1],
+                    pet: false,
+                    cook: 0,
+                    discard: accumulated - 1,
+                    to_cards: vec![],
+                }),
+            );
+        }
         _ => place(&mut game, 0, Space::GrainSeeds, Detail::None),
     }
     place(&mut game, 1, Space::ClayPit, Detail::None);
@@ -220,13 +252,25 @@ fn before_the_fourth_harvest(table: Table) -> Game {
         "C049 reaches the played area only through the Meeting Place play"
     );
     let expected_grain = match table {
-        Table::FencedStable | Table::OneGrain => 1,
+        Table::FencedStable | Table::OneGrain | Table::OccupiedStable => 1,
         _ => 2,
     };
     assert_eq!(
         owner.supply.grain, expected_grain,
         "the table's grain comes from Grain Seeds only"
     );
+    if table == Table::OccupiedStable {
+        assert_eq!(
+            owner.farm[1].stable_animal,
+            Some(Animal::Sheep),
+            "the sheep really stands in stable 1"
+        );
+        assert_eq!(
+            c049_unfenced_empty_stables(owner),
+            1,
+            "only the still-empty stable 2 remains an exchange unit"
+        );
+    }
     // The final Day Laborer (played through the session below) adds two food.
     note(&format!(
         "{table:?}: food {} before the last action",
@@ -461,6 +505,92 @@ fn c049_web_excludes_a_fenced_stable() {
     assert_eq!(
         owner.grain, offered_grain,
         "a fenced stable converts nothing"
+    );
+}
+
+/// Printed negative, in real play: a stable holding an animal (taken from
+/// the Sheep Market during round 4) is not 「空の厩」, so only the other
+/// empty stable converts, and a two-unit request still converts just one.
+#[test]
+fn c049_web_excludes_an_occupied_stable_in_real_play() {
+    note("test c049_web_excludes_an_occupied_stable_in_real_play");
+    let session = feeding_session(Table::OccupiedStable);
+    assert_eq!(
+        feeding_cap(&session.view()),
+        1,
+        "one occupied stable leaves one exchange unit"
+    );
+    let offered = session.view()["harvest"]["preview"]["players"][0]["supply"].clone();
+    let offered_grain = offered["grain"].as_u64().expect("grain") as u32;
+    let offered_food = offered["food"].as_u64().expect("food") as u32;
+    assert_eq!(offered_grain, 1, "the table holds the one Grain Seeds grain");
+
+    let (settled, preview) = settle(&session, 1);
+    let owner = &settled.public.players[0].supply;
+    assert_eq!(owner.grain, offered_grain - 1, "the one grain is spent");
+    assert_eq!(
+        owner.food,
+        offered_food + 5 - MEAL,
+        "five food are gained for the empty stable only"
+    );
+    assert_eq!(preview["supply"], json!(owner));
+    assert_eq!(
+        settled.public.players[0].farm[1].stable_animal,
+        Some(Animal::Sheep),
+        "the sheep is untouched by the exchange"
+    );
+
+    let (over_asked, _) = settle(&session, 2);
+    assert_eq!(
+        over_asked.public.players[0].supply.grain, 0,
+        "asking for both stables converts only the empty one"
+    );
+    assert_eq!(
+        over_asked.public.players[0].supply.food,
+        offered_food + 5 - MEAL,
+        "no second five food is minted for the occupied stable"
+    );
+}
+
+/// The default harvest detail policy (behind `Game::apply`,
+/// `apply_with_decisions` and the simulator loop) takes the printed
+/// conversion for a CPU/simulator owner instead of declining every harvest,
+/// and settles nothing for a seat that does not own the card.
+#[test]
+fn c049_default_harvest_policy_converts_for_the_owner_only() {
+    note("test c049_default_harvest_policy_converts_for_the_owner_only");
+    let final_placement = Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    };
+
+    let mut owned = before_the_fourth_harvest(Table::TwoEmptyStables);
+    let before_food = owned.public.players[0].supply.food;
+    owned
+        .apply_with_harvest_policy(final_placement.clone(), &SimpleHarvestDetails)
+        .expect("the final placement resolves with the default policy");
+    assert_eq!(owned.public.round, 5, "the round-4 harvest finished");
+    let owner = &owned.public.players[0].supply;
+    assert_eq!(owner.grain, 0, "both grain convert under the default policy");
+    assert_eq!(
+        owner.food,
+        before_food + 2 + 10 - MEAL,
+        "Day Laborer food, two conversions, and the meal"
+    );
+
+    let mut unowned = before_the_fourth_harvest(Table::NotOwned);
+    let before_food = unowned.public.players[0].supply.food;
+    let before_grain = unowned.public.players[0].supply.grain;
+    unowned
+        .apply_with_harvest_policy(final_placement, &SimpleHarvestDetails)
+        .expect("the final placement resolves with the default policy");
+    assert_eq!(unowned.public.round, 5, "the round-4 harvest finished");
+    let owner = &unowned.public.players[0].supply;
+    assert_eq!(owner.grain, before_grain, "no card, no conversion");
+    assert_eq!(
+        owner.food,
+        before_food + 2 - MEAL,
+        "only the Day Laborer food and the meal move"
     );
 }
 
