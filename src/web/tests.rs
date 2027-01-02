@@ -27164,8 +27164,7 @@ fn e134_c098_r4_web_harvest() -> Session {
     e112_before_r4_web_harvest_with_owner("E134", Some("C098"), false)
 }
 
-#[test]
-fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
+fn e134_assert_frozen_c098_feeding_window(confirmed: bool) {
     use crate::model::Good;
 
     let mut session = e134_c098_r4_web_harvest();
@@ -27173,7 +27172,7 @@ fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
         .played_cards
         .iter()
         .any(|id| id == "E134"));
-    confirm_c098_offer(&mut session, true);
+    confirm_c098_offer(&mut session, confirmed);
     let feeding = session.view()["harvest"].clone();
     assert_eq!(feeding["phase"], "feeding");
     assert!(
@@ -27211,15 +27210,27 @@ fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
     ));
     finish_staged_breeding(&mut session);
     assert_eq!(session.game.public.round, 5);
+    let expected_bonus = if confirmed { 1 } else { 0 };
     assert_eq!(
-        session.game.public.players[0].bonus_points, 1,
-        "C098 paid its bonus before the frozen feeding"
+        session.game.public.players[0].bonus_points,
+        expected_bonus,
+        "C098 pays its bonus only when confirmed"
     );
     assert!(session
         .game
         .public
         .card_storage(0, "E134")
         .is_none_or(|storage| storage.stack.is_empty()));
+}
+
+#[test]
+fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
+    // The guard input (`harvest.decision_id`) and the rejection must hold both
+    // when the owner confirms C098 and when the owner declines it: either way
+    // the field phase froze first.
+    for confirmed in [true, false] {
+        e134_assert_frozen_c098_feeding_window(confirmed);
+    }
 }
 
 fn e134_real_two_harvest_session() -> Session {
