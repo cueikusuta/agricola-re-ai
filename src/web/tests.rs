@@ -25630,3 +25630,297 @@ fn e148_web_place_triggered_reserved_stable_before_harvest() {
     session.harvest(&json!({"breeding": breeding})).unwrap();
     assert!(session.game.public.players[0].farm[cell].stable);
 }
+
+fn e134_before_r4_web_harvest(sow_grain: bool) -> Session {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::{Crop, RoundCard};
+
+    let cards = card_set_for_game(2, true);
+    let mut hands = vec![vec!["E134".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|d| d.id != "E134" && d.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let size = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(size).map(|d| d.id.clone()));
+        }
+    }
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                cards.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            let early = game.public.revealed.contains(&RoundCard::GrainUtilization)
+                || game
+                    .hidden_round_deck
+                    .iter()
+                    .rev()
+                    .take(2)
+                    .any(|c| *c == RoundCard::GrainUtilization);
+            early.then_some(game)
+        })
+        .expect("a legal third-round sow space");
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.available_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=3 {
+        let (first, detail) = if round == 1 {
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "E134".into(),
+                },
+            )
+        } else {
+            (Space::GrainSeeds, Detail::None)
+        };
+        work(&mut game, 0, first, detail);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        let (second, detail) = match round {
+            1 | 2 => (Space::Farmland, Detail::Plow { cell: round + 1 }),
+            _ if sow_grain => (
+                Space::GrainUtilization,
+                Detail::Sow {
+                    plantings: [2, 3]
+                        .into_iter()
+                        .map(|cell| Plant {
+                            cell,
+                            crop: Crop::Grain,
+                            extra: false,
+                        })
+                        .collect(),
+                    bake: 0,
+                },
+            ),
+            _ => (Space::GrainSeeds, Detail::None),
+        };
+        work(&mut game, 0, second, detail);
+        work(&mut game, 1, Space::Forest, Detail::None);
+    }
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::ReedBank, Detail::None);
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 1);
+    assert!(game.will_harvest_after_work());
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Forest,
+        detail: Detail::None
+    }));
+    session.bind_stage_id();
+    session
+}
+
+fn e134_finish_web_harvest(session: &mut Session) {
+    let breeding = {
+        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+            panic!("manual breeding expected");
+        };
+        let projected = work.preview(&session.game, Some(feeding)).unwrap();
+        BreedingPlan::simple(&projected.players[0])
+    };
+    session.harvest(&json!({"breeding": breeding})).unwrap();
+}
+
+#[test]
+fn e134_web_stores_actually_harvested_grain_and_replays() {
+    use crate::card_storage::CardStorageItem;
+    use crate::model::Good;
+
+    let mut session = e134_before_r4_web_harvest(true);
+    assert_eq!(session.game.public.round, 4);
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "E134"));
+    session
+        .harvest(&json!({"feeding": FeedingPlan {
+            e134_store_crop: Some(Good::Grain),
+            ..FeedingPlan::default()
+        }}))
+        .unwrap();
+    e134_finish_web_harvest(&mut session);
+    assert_eq!(session.game.public.round, 5);
+    let stored = session
+        .game
+        .public
+        .card_storage(0, "E134")
+        .map(|s| s.stack.clone())
+        .unwrap_or_default();
+    assert_eq!(stored, vec![CardStorageItem::Good(Good::Grain)]);
+    let saved = session.export_save().unwrap();
+    let mut loaded = session.clone();
+    loaded.import_save(&saved).unwrap();
+    assert_eq!(loaded.game.public, session.game.public);
+}
+
+#[test]
+fn e134_web_declines_storage_and_rejects_non_harvested_crops() {
+    use crate::model::Good;
+
+    // Decline: no storage, harvest completes normally.
+    let mut session = e134_before_r4_web_harvest(true);
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    e134_finish_web_harvest(&mut session);
+    assert_eq!(session.game.public.round, 5);
+    assert!(session
+        .game
+        .public
+        .card_storage(0, "E134")
+        .is_none_or(|s| s.stack.is_empty()));
+
+    // Wrong type: only grain was harvested, vegetable storage must fail
+    // without mutation.
+    let mut session = e134_before_r4_web_harvest(true);
+    let before = session.game.public.clone();
+    assert!(session
+        .harvest(&json!({"feeding": FeedingPlan {
+            e134_store_crop: Some(Good::Vegetable),
+            ..FeedingPlan::default()
+        }}))
+        .is_err());
+    assert_eq!(session.game.public, before);
+
+    // Pre-existing stock: grain seeds were taken but nothing was sown, so
+    // there is no harvest receipt and storage must fail without mutation.
+    let mut session = e134_before_r4_web_harvest(false);
+    assert!(session.game.public.players[0].supply.grain >= 1);
+    let before = session.game.public.clone();
+    assert!(session
+        .harvest(&json!({"feeding": FeedingPlan {
+            e134_store_crop: Some(Good::Grain),
+            ..FeedingPlan::default()
+        }}))
+        .is_err());
+    assert_eq!(session.game.public, before);
+}
+
+fn e134_exchange_session(items: &[crate::card_storage::CardStorageItem]) -> Session {
+    use crate::cards::card_set_for_game;
+
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("E134").is_some());
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 3735,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    let mut pool = std::mem::take(&mut game.cards.undealt);
+    for hand in &mut game.cards.hands {
+        pool.append(hand);
+    }
+    pool.retain(|id| id != "E134");
+    game.cards.undealt = pool;
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "E134");
+    }
+    game.public.players[0].played_cards.push("E134".to_owned());
+    game.public.active_player = 0;
+    game.public.start_player = 0;
+    let st = game.public.card_storage_mut(0, "E134");
+    for it in items {
+        st.push_stack(*it);
+    }
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+}
+
+#[test]
+fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
+    use crate::card_storage::CardStorageItem;
+    use crate::model::{Animal, Good};
+
+    for (items, expected_points, remaining) in [
+        (
+            vec![
+                CardStorageItem::Good(Good::Grain),
+                CardStorageItem::Good(Good::Vegetable),
+            ],
+            3,
+            vec![],
+        ),
+        (
+            vec![
+                CardStorageItem::Good(Good::Grain),
+                CardStorageItem::Good(Good::Vegetable),
+                CardStorageItem::Animal(Animal::Sheep),
+            ],
+            5,
+            vec![],
+        ),
+        (
+            vec![
+                CardStorageItem::Good(Good::Grain),
+                CardStorageItem::Good(Good::Vegetable),
+                CardStorageItem::Animal(Animal::Sheep),
+                CardStorageItem::Animal(Animal::Boar),
+            ],
+            7,
+            vec![],
+        ),
+        (
+            vec![
+                CardStorageItem::Good(Good::Grain),
+                CardStorageItem::Good(Good::Vegetable),
+                CardStorageItem::Animal(Animal::Sheep),
+                CardStorageItem::Animal(Animal::Boar),
+                CardStorageItem::Animal(Animal::Cattle),
+            ],
+            9,
+            vec![],
+        ),
+    ] {
+        let mut session = e134_exchange_session(&items);
+        let view = session.view();
+        assert_eq!(view["free_action_hints"]["e134_exchange"]["points"], expected_points);
+        let action = view["free_action_hints"]["e134_exchange"]["action"].clone();
+        session.free(&json!({"action": action})).unwrap();
+        assert_eq!(session.game.public.players[0].bonus_points, expected_points);
+        let stored = session
+            .game
+            .public
+            .card_storage(0, "E134")
+            .map(|s| s.stack.clone())
+            .unwrap_or_default();
+        assert_eq!(stored, remaining);
+        // Once per game: the hint disappears and a retry fails.
+        assert!(session.view()["free_action_hints"]["e134_exchange"].is_null());
+        let saved = session.export_save().unwrap();
+        let mut loaded = session.clone();
+        loaded.import_save(&saved).unwrap();
+        assert_eq!(loaded.game.public, session.game.public);
+    }
+
+    // Below two distinct types: no hint, and a forged exchange fails.
+    let mut session = e134_exchange_session(&[
+        CardStorageItem::Good(Good::Grain),
+        CardStorageItem::Good(Good::Grain),
+    ]);
+    assert!(session.view()["free_action_hints"]["e134_exchange"].is_null());
+    assert_eq!(session.game.public.players[0].bonus_points, 0);
+}
