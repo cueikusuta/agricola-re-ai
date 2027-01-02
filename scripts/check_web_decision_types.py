@@ -47,12 +47,10 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "night_school_fireplace": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "night_school_site_manager": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "one_of": "E030 card effect JSON, not a pending decision payload",
-    "wolf_take_top": "E103: existing custom pending without a Web view; tracked in E103.json unresolved_fields",
 }
 PENDING_KIND_ALLOWLIST = {
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
-    "RenovationPayment": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "PlayOneHandCard": "#2697: generic hand-card play vocabulary without a Web view (backend vocabulary only; dormant handlers wire the presentation)",
 }
@@ -64,7 +62,6 @@ TRACKED_VIEWS = {"apiary_sow": "E023: allowlist removal owned by #4106"}
 PARTIAL_PENDING_KINDS = {
     "BuildStable": "player 0, C089 on-play offer + D016 pre-space; A015 and D089 post-work; human seat only",
     "ChooseAnimalPlacement": "player 0, C147 amount=1 only; unresolved: A167 (#3920, #4081)",
-    "RenovationPayment": "ordinary=true path covered via renovate_offer_view; unresolved: ordinary=false payment choice",
 }
 
 CUSTOM_OP_ENUMS = (

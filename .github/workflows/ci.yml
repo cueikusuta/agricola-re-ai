@@ -44,6 +44,7 @@ jobs:
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
       unit_shards: ${{ steps.build_plan.outputs.unit_shards || steps.main_unit_plan.outputs.unit_shards || '[1]' }}
       unit_shard_total: ${{ steps.build_plan.outputs.unit_shard_total || steps.main_unit_plan.outputs.unit_shard_total || '1' }}
+      suite_matrix: ${{ steps.build_plan.outputs.suite_matrix || steps.main_unit_plan.outputs.suite_matrix || '[]' }}
       main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}
       main_batch_ref: ${{ steps.main_batch.outputs.bucket_ref }}
       fmt_checked: ${{ steps.fmt.outcome }}
@@ -179,6 +180,7 @@ jobs:
           echo 'build_mode=split3' >> "$GITHUB_OUTPUT"
           echo 'unit_shards=[1,2]' >> "$GITHUB_OUTPUT"
           echo 'unit_shard_total=2' >> "$GITHUB_OUTPUT"
+          echo 'suite_matrix=[{"suite":"unit","shard":1,"total":2},{"suite":"unit","shard":2,"total":2}]' >> "$GITHUB_OUTPUT"
       # Check out the repository on non-push events so the planner can read its
       # script and the rustfmt gate below can run. The old sparse checkout of
       # just the planner script left the workspace without Cargo.toml.

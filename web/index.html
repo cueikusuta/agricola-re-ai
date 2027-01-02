@@ -2466,6 +2466,17 @@ if(decision.type==="sow_one_field"){
   const d=document.createElement("button");d.type="button";d.id="e053Decline";d.textContent="変換しない";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,count:0});
   $("actions").append(d);
+}else if(decision.type==="wolf_take_top"){
+  const good=goods[decision.good]||decision.good;
+  $("notice").textContent="E103 狼：一番上の"+good+"1をこのカードからストックへ移し、猪1を得ることができます。";
+  for(const [id,label,accept] of [
+   ["e103WolfAccept",good+"1を受け取り猪1を得る",true],
+   ["e103WolfDecline","辞退する",false],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,accept});
+   $("actions").append(b);
+  }
 }else if(decision.type==="b152_junior_artist"){
   const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って同じ人物を空いている小劇場または授業へ移して使えます。";
@@ -2880,14 +2891,26 @@ if(decision.type==="sow_one_field"){
   $("actions").append(b,d);
  }else if(decision.type==="renovate_offer"){
   const target=decision.target_house==="clay"?"レンガの家":"石の家";
-  const payment=decision.payment.map(({good,amount})=>goods[good]+amount);
-  for(const good of decision.pile_payment)payment.push("E123から"+goods[good]+"1");
-  const price=payment.length?"支払い："+payment.join("、"):"支払い不要";
-  $("notice").textContent=target+"に改築しますか？ "+price+"。";
-  for(const confirmed of [true,false]){
-   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"改築する":"辞退する";
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,renovate_confirmed:confirmed});
-   $("actions").append(b);
+  const paymentParts=(quote)=>{const parts=((quote&&quote.payment)||[]).map(({good,amount})=>goods[good]+amount);
+   for(const good of ((quote&&quote.pile_payment)||[]))parts.push("E123から"+goods[good]+"1");
+   return parts.length?parts.join("、"):"支払い不要";};
+  const choice=decision.payment_choice===true;
+  const wood=choice&&decision.wood?decision.wood:null;
+  let notice=target+"に改築しますか？ ";
+  if(decision.ordinary!==false)notice+="通常の支払い："+paymentParts(decision)+"。";
+  else notice+="通常の支払いでは改築できません。";
+  if(wood)notice+=" 木材で代用："+paymentParts(wood)+"。";
+  $("notice").textContent=notice;
+  const addButton=(label,body,id)=>{const b=document.createElement("button");b.type="button";b.textContent=label;
+   if(id)b.id=id;b.onclick=()=>request("/api/decision",body);$("actions").append(b);};
+  if(choice){
+   if(decision.ordinary!==false)addButton("改築する",{decision_id:decision.decision_id,renovation_payment:"ordinary"},"renovationPaymentOrdinary");
+   if(wood)addButton("木材で代用して改築する",{decision_id:decision.decision_id,renovation_payment:"wood"},"renovationPaymentWood");
+   addButton("辞退する",{decision_id:decision.decision_id,renovation_payment:"decline"},"renovationPaymentDecline");
+  }else{
+   for(const confirmed of [true,false]){
+    addButton(confirmed?"改築する":"辞退する",{decision_id:decision.decision_id,renovate_confirmed:confirmed});
+   }
   }
  }else $("notice").textContent="追加のカード選択を完了してください。現在のWeb操作ではこの選択を扱えません。";
  return;

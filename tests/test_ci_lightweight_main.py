@@ -44,6 +44,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             "LINT": "skipped",
             "TEST": "skipped",
             "TEST_UNIT": "skipped",
+            "TEST_SUITE": "skipped",
             "TEST_INTEGRATION": "skipped",
             "TEST_SHARDS": "skipped",
             "PERFORMANCE": "skipped",
@@ -79,14 +80,12 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("cargo fmt --all -- --check", changes)
         self.assertIn("if: ${{ steps.fmt_gate.outputs.needed == 'true' }}", changes)
         self.assertNotIn("\n  format-check:\n", self.workflow)
-        for name in ("test", "test-unit"):
+        for name in ("test", "test-unit", "test-suite"):
             self.assertIn("needs: [changes, lint]", self.job_block(name))
-        integration = self.job_block("test-integration")
-        self.assertIn("needs: [changes, lint]", integration)
-        self.assertIn("needs.changes.result == 'success'", integration)
         shards = self.job_block("test-shards")
         self.assertIn("needs: [changes, lint, build-unit-archive, build-integration-lib]", shards)
         self.assertIn("needs.changes.result == 'success'", shards)
+        self.assertNotIn("\n  test-integration:\n", self.workflow)
 
     def test_split3_shares_the_integration_library_build(self):
         build = self.job_block("build-integration-lib")
@@ -111,14 +110,14 @@ class LightweightMainCiContractTests(unittest.TestCase):
 
     def test_main_push_keeps_lint_and_unit_but_skips_integration(self):
         unit = self.job_block("test-unit")
-        integration = self.job_block("test-integration")
+        suite = self.job_block("test-suite")
         self.assertIn(
             "github.event_name == 'push' && github.ref == 'refs/heads/main'",
             unit,
         )
         self.assertIn(
             "!(github.event_name == 'push' && github.ref == 'refs/heads/main')",
-            integration,
+            suite,
         )
 
     def test_main_push_skips_full_single_test_path_without_losing_data_specs(self):
@@ -154,7 +153,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             gate,
         )
         self.assertIn(
-            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_SHARDS" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1',
+            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_SUITE" == skipped && "$TEST_SHARDS" == skipped ]] || exit 1',
             gate,
         )
         self.assertIn(
@@ -276,8 +275,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="false",
             PERFORMANCE="skipped",
         )
@@ -292,8 +290,7 @@ class LightweightMainCiContractTests(unittest.TestCase):
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
@@ -317,46 +314,54 @@ class LightweightMainCiContractTests(unittest.TestCase):
             LINT="success",
             TEST="skipped",
             TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             PERFORMANCE="skipped",
         )
         self.assertNotEqual(0, integration_ran.returncode)
 
-    def test_pr_full_gate_requires_integration_and_benchmark(self):
+    def test_pr_full_gate_requires_the_suite_and_benchmark(self):
         full = self.run_gate(
             RUST="true",
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
         self.assertEqual(0, full.returncode, full.stderr)
         self.assertIn("validation_scope=full", full.stdout)
-        missing_integration = self.run_gate(
+        missing_suite = self.run_gate(
             RUST="true",
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="failure",
+            TEST_SUITE="failure",
             BENCHMARK="true",
             PERFORMANCE="success",
         )
-        self.assertNotEqual(0, missing_integration.returncode)
+        self.assertNotEqual(0, missing_suite.returncode)
         missing_benchmark = self.run_gate(
             RUST="true",
             BUILD_MODE="split",
             LINT="success",
             TEST="skipped",
-            TEST_UNIT="success",
-            TEST_INTEGRATION="success",
+            TEST_SUITE="success",
             BENCHMARK="true",
             PERFORMANCE="failure",
         )
         self.assertNotEqual(0, missing_benchmark.returncode)
+
+    def test_split_path_runs_unit_and_integration_as_a_fail_fast_matrix(self):
+        suite = self.job_block("test-suite")
+        self.assertIn("fail-fast: true", suite)
+        self.assertIn("suite: [unit, integration]", suite)
+        self.assertIn("name: cargo test (${{ matrix.suite }} 1/1)", suite)
+        self.assertIn("needs.changes.outputs.build_mode == 'split'", suite)
+        unit = self.job_block("test-unit")
+        self.assertNotIn("needs.changes.outputs.build_mode == 'split'", unit)
+        self.assertNotIn("\n  test-integration:\n", self.workflow)
+        self.assertNotIn("\n  test-unit-archive:\n", self.workflow)
 
     def test_split3_gate_requires_the_shared_shards_job(self):
         full = self.run_gate(

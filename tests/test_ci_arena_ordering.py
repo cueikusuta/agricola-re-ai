@@ -5,7 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = ROOT / ".github" / "workflows"
-HEAVY_JOBS = ("test", "test-unit", "test-integration", "test-shards", "build-integration-lib", "build-unit-archive", "benchmark")
+HEAVY_JOBS = ("test", "test-unit", "test-suite", "test-shards", "build-integration-lib", "build-unit-archive", "benchmark")
 
 
 class RustCiArenaOrderingContract(unittest.TestCase):
@@ -41,7 +41,7 @@ class RustCiArenaOrderingContract(unittest.TestCase):
 
     def test_gate_accepts_exactly_one_applicable_lint_job(self):
         block = self.job_block("gate")
-        self.assertIn("needs: [changes, lint, lint-parallel, test, test-unit, test-integration, test-shards, benchmark]", block)
+        self.assertIn("needs: [changes, lint, lint-parallel, test, test-unit, test-suite, test-shards, benchmark]", block)
         self.assertIn("LINT: ${{ needs.lint.result }}", block)
         self.assertIn("LINT_PARALLEL: ${{ needs.lint-parallel.result }}", block)
         self.assertIn('if [[ "$LINT" == skipped ]]; then', block)
