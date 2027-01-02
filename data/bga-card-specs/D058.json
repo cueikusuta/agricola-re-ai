@@ -72,8 +72,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "解釈確定（Compendium v4.1）: 穀物活用に限らず、野菜を畑にまくアクション終了時に、そのとき新規にまいた畑を含む野菜畑1つにつき食料1を得る。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
+    "notes": "解釈確定（Compendium v4.1）: 穀物活用に限らず、野菜を畑にまくアクション終了時に、そのとき新規にまいた畑を含む野菜畑1つにつき食料1を得る。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner. Web実証: #4706 exact 5dd054ce8c19ab53559f79970325865713db9de8、Hosted Chromium job164414113626。通常配札の実カードをR5以降木1で出し、耕作済み畑に野菜を播種して食料+1/+2（新規畑含む）、麦のみは野菜畑残存中でも+0、本人の合法操作・保存再演全イベント一致。準備資源にテスト職業使用。旧#225発火順保留、D115等の複合、他席所有/末手全分岐未証明は維持。"
   }
 }

@@ -113,6 +113,23 @@ impl Game {
         let prepaid_payload =
             delivery.action.is_some() && matches!(delivery.card_id.as_str(), "B093" | "B096");
         let action = delivery.action.ok_or("reservation has no action")?;
+        if delivery.card_id == "E096" {
+            // The printed offer is for E096 itself, never a generic free
+            // occupation from the owner's hand. Enforce this in the engine
+            // as well as the Web presenter, including forged replay answers.
+            if self.public.round != 1
+                || self.public.workers_placed.iter().any(|&n| n != 0)
+                || !self.cards.hands[player].iter().any(|id| id == "E096")
+                || !matches!(&delivery.payload, RoundSpacePayload::Marker)
+                || !matches!(&action, RoundSpaceAction::ChooseAction { options }
+                    if options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation])
+                || detail.is_some_and(|detail| {
+                    !matches!(detail, Detail::PlayOccupation { card_id } if card_id == "E096")
+                })
+            {
+                return Err("E096 only offers its own free occupation at round-one work start".into());
+            }
+        }
         if let RoundSpaceAction::BuildRoom {
             required_house: Some(house),
         } = &action
@@ -837,7 +854,7 @@ impl Game {
             && !self.public.card_uses.contains_key("E062")
             && (0..self.public.players.len())
                 .all(|seat| self.public.workers_placed[seat] < self.public.work_quota[seat])
-            && crate::engine::can_bake_bread(&self.public.players[player])
+            && crate::engine::can_bake_registered(&self.card_set, &self.public.players[player])
     }
 
     pub(crate) fn can_declare_e062(&self, player: usize) -> bool {
@@ -850,7 +867,29 @@ impl Game {
             return Err("E062 skip unavailable".into());
         }
         self.public.card_uses.insert("E062".to_owned(), 1);
-        crate::engine::bake_bread_max(&mut self.public.players[player])?;
+        crate::engine::bake_registered_max(&self.card_set, &mut self.public.players[player])?;
+        self.next_worker_or_round(None, None)
+    }
+
+    /// Explicit E062 bake allocation, using the existing canonical granted
+    /// Bake Bread pipeline rather than spending all of the owner's grain.
+    /// The legacy Simple action remains a deterministic headless choice.
+    pub(super) fn declare_e062_with_baking(
+        &mut self,
+        player: usize,
+        baking: &[crate::baking_capability::BakingSourceAllocation],
+    ) -> Result<()> {
+        if !self.can_declare_e062(player) || baking.is_empty() {
+            return Err("E062 skip or bake allocation unavailable".into());
+        }
+        self.execute_granted_action(
+            player,
+            crate::turn_flow_ops::GrantedActionKind::BakeBread,
+            Some(&Detail::BakeWithSources {
+                baking: baking.to_vec(),
+            }),
+        )?;
+        self.public.card_uses.insert("E062".to_owned(), 1);
         self.next_worker_or_round(None, None)
     }
 
@@ -1935,7 +1974,7 @@ impl Game {
             &mut self.public.card_stacks,
             &mut self.public.card_uses_game,
         )?;
-        self.apply_post_play_engine_effects(id, card_id)?;
+        self.apply_post_play_engine_effects(id, card_id, space)?;
         Ok(())
     }
 
@@ -2761,7 +2800,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
-                        self.apply_post_play_engine_effects(id, card_id)?;
+                        self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -3507,7 +3546,7 @@ impl Game {
                         &mut self.public.card_stacks,
                         &mut self.public.card_uses_game,
                     )?;
-                    self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -3786,7 +3825,7 @@ impl Game {
                         &mut self.public.card_stacks,
                         &mut self.public.card_uses_game,
                     )?;
-                    self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
@@ -3926,7 +3965,7 @@ impl Game {
                             *option,
                         )?;
                     }
-                    self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id, Some(space))?;
                 }
                 Detail::Buy {
                     improvement,

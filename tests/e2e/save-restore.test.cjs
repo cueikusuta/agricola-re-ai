@@ -106,57 +106,40 @@ async function startServer(label) {
 }
 
 async function fingerprint(page) {
-  return {
-    turn: (await page.locator("#turn").innerText()).trim(),
-    summary: (await page.locator("#summary").innerText()).trim(),
-    stats: (await page.locator("#stats").innerText()).trim(),
-    farm: await page.locator("#farm .cell").allTextContents(),
-    hand: (await page.locator("#hand").innerText()).trim(),
-    history: (await page.locator("#history").innerText()).trim()
-  };
+  return page.evaluate(() => {
+    const text = selector => (document.querySelector(selector)?.innerText ?? "").trim();
+    return {
+      turn: text("#turn"),
+      summary: text("#summary"),
+      stats: text("#stats"),
+      farm: [...document.querySelectorAll("#farm .cell")].map(cell => cell.textContent),
+      hand: text("#hand"),
+      history: text("#history")
+    };
+  });
 }
 
+// Find the first priority action among the rendered buttons and open its
+// editor in one page round trip.
 async function chooseAction(page, priorities) {
-  const previous = page.locator("#actionNav").getByRole("button", { name: "前へ", exact: true });
-  while (await previous.count() > 0 && await previous.isEnabled()) await previous.click();
-  const available = [];
-  let currentPage = 0;
-  for (let p = 0; p < 10; p++) {
-    const names = await page.locator("#actions button").allTextContents();
+  const picked = await page.evaluate(names => {
+    const label = button => (button.textContent || "").trim().replace(/（詳細指定）$/, "");
+    const buttons = [...document.querySelectorAll("#actions button")].filter(button => !button.disabled);
     for (const name of names) {
-      available.push({ name: name.trim().replace(/（詳細指定）$/, ""), page: p });
-    }
-    const next = page.locator("#actionNav").getByRole("button", { name: "次へ", exact: true });
-    if (await next.count() === 0 || !await next.isEnabled()) break;
-    await next.click();
-    currentPage++;
-  }
-  const picked = priorities.map(name => available.find(item => item.name === name)).find(Boolean);
-  if (!picked) {
-    while (currentPage > 0) {
-      await page.locator("#actionNav").getByRole("button", { name: "前へ", exact: true }).click();
-      currentPage--;
+      const button = buttons.find(candidate => label(candidate) === name);
+      if (!button) continue;
+      button.click();
+      return name;
     }
     return null;
-  }
-  while (currentPage > picked.page) {
-    await page.locator("#actionNav").getByRole("button", { name: "前へ", exact: true }).click();
-    currentPage--;
-  }
-  const buttons = page.locator("#actions button");
-  for (let i = 0; i < await buttons.count(); i++) {
-    const label = (await buttons.nth(i).innerText()).trim().replace(/（詳細指定）$/, "");
-    if (label === picked.name) {
-      await buttons.nth(i).click();
-      await page.locator("#editor").waitFor({ state: "visible" });
-      return picked.name;
-    }
-  }
-  return null;
+  }, priorities);
+  if (!picked) return null;
+  await page.locator("#editor").waitFor({ state: "visible" });
+  return picked;
 }
 
 async function submit(page) {
-  await page.locator("#confirm").click();
+  await page.evaluate(() => document.querySelector("#confirm").click());
   try {
     await page.locator("#editor").waitFor({ state: "hidden", timeout: 15000 });
     return true;
@@ -167,8 +150,9 @@ async function submit(page) {
 
 async function plow(page) {
   if (!await chooseAction(page, ["畑"])) return false;
-  const tiles = await page.locator("#farm .cell").allTextContents();
-  const empty = tiles.map((text, index) => text.includes("空き") ? index : -1).filter(n => n >= 0);
+  const empty = await page.evaluate(() => [...document.querySelectorAll("#farm .cell")]
+    .map((cell, index) => cell.innerText.includes("空き") ? index : -1)
+    .filter(index => index >= 0));
   for (const cell of empty) {
     await page.locator("#cell").fill(String(cell));
     if (await submit(page)) return true;
@@ -187,12 +171,15 @@ async function doHarvest(page) {
 
 async function newGame(page, seed) {
   await page.goto(baseUrl);
-  await page.locator("#players").selectOption("2");
-  await page.locator("#cards").selectOption("none");
-  await page.locator("#ai").selectOption("eval");
-  await page.locator("#seed").fill(String(seed));
-  await page.locator("#extra").uncheck();
-  await page.locator("#new").click();
+  await page.waitForFunction(() => Boolean(state) && !busy);
+  await page.evaluate(seed => {
+    document.querySelector("#players").value = "2";
+    document.querySelector("#cards").value = "none";
+    document.querySelector("#ai").value = "eval";
+    document.querySelector("#seed").value = String(seed);
+    document.querySelector("#extra").checked = false;
+    document.querySelector("#new").click();
+  }, seed);
   await page.waitForFunction(() => {
     const turn = document.querySelector("#turn")?.textContent || "";
     return turn.includes("ラウンド 1/14");

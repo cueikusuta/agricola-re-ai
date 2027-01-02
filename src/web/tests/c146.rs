@@ -646,3 +646,282 @@ fn c146_web_b109_c146_a168_legal_flow() {
         assert_session_replay(&mut session);
     }
 }
+
+#[test]
+fn c146_web_final_worker_last_pair_then_cpu_c153() {
+    let mut set = card_set_for_game(4, true);
+    assert!(set.definition("C153").is_none(), "ordinary deal hold");
+    set.definitions
+        .push(crate::cards::card_definition("C153").expect("C153 definition"));
+    let mut hands: Vec<Vec<String>> = vec![
+        vec!["C146".to_owned()],
+        vec!["B168".to_owned()],
+        vec!["C153".to_owned()],
+        vec![],
+    ];
+    let reserved: std::collections::BTreeSet<&str> = ["C146", "B168", "C153"].into_iter().collect();
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !reserved.contains(card.id.as_str()))
+            .map(|card| card.id.clone())
+            .collect();
+        deck.sort();
+        let mut deck = deck.into_iter();
+        for hand in &mut hands {
+            let count = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(deck.by_ref().take(7 - count));
+        }
+    }
+    let seed = (1..512u64)
+        .find(|&candidate| {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 4,
+                    seed: candidate,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .is_ok_and(|g| {
+                g.public.revealed[0] == RoundCard::MajorImprovement
+                    && g.hidden_round_deck.iter().rev().nth(3)
+                        == Some(&RoundCard::HouseRedevelopment)
+            })
+        })
+        .expect("a natural 4p seed reveals MajorImprovement in R1 and HouseRedevelopment in R5");
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("legal 4p game with C153 seated for CPU seat 2");
+
+    // R1: S0 collects 2 clay + food; S1 plays B168 + 1 clay; S2 collects 3 wood + food.
+    legal_take(&mut game, 0, Space::Hollow);
+    legal_play_occ(&mut game, 1, "B168");
+    legal_take(&mut game, 2, Space::Forest);
+    legal_take(&mut game, 3, Space::GrainSeeds);
+    legal_take(&mut game, 0, Space::DayLaborer);
+    legal_take(&mut game, 1, Space::ClayPit);
+    legal_take(&mut game, 2, Space::Fishing);
+    legal_take(&mut game, 3, Space::TravelingPlayers);
+
+    // R2: S0 buys Fireplace2; S1 gathers reed + clay; S2 plays C153 (0 food) + gathers wood.
+    legal_buy(&mut game, 0, Improvement::Fireplace2);
+    legal_take(&mut game, 1, Space::ReedBank);
+    legal_play_occ(&mut game, 2, "C153");
+    legal_take(&mut game, 3, Space::GrainSeeds);
+    legal_take(&mut game, 0, Space::ClayPit);
+    legal_take(&mut game, 1, Space::Hollow);
+    legal_take(&mut game, 2, Space::Grove);
+    legal_take(&mut game, 3, Space::Copse);
+
+    // R3: S0 plays C146 (1 improvement -> 1 placed pair).
+    let Transition::Paused(place_pending) = game
+        .apply_with_decisions(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C146".to_owned(),
+            },
+        })
+        .expect("play C146")
+    else {
+        panic!("C146 must pause for pair placement");
+    };
+    assert_eq!(place_pending.player, 0);
+    let done = game
+        .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
+            pairs: vec![(Good::Wood, Good::Clay)],
+        })
+        .expect("place (Wood, Clay) pair on C146");
+    assert_eq!(done, Transition::Completed);
+    legal_take(&mut game, 1, Space::DayLaborer);
+    legal_take(&mut game, 2, Space::Forest);
+    legal_take(&mut game, 3, Space::GrainSeeds);
+    legal_take(&mut game, 0, Space::Fishing);
+    legal_take(&mut game, 1, Space::ClayPit);
+    legal_take(&mut game, 2, Space::TravelingPlayers);
+    legal_take(&mut game, 3, Space::Hollow);
+
+    // R4: feed all four seats through harvest.
+    legal_take(&mut game, 0, Space::Fishing);
+    legal_take(&mut game, 1, Space::DayLaborer);
+    legal_take(&mut game, 2, Space::TravelingPlayers);
+    legal_take(&mut game, 3, Space::ClayPit);
+    legal_take(&mut game, 0, Space::GrainSeeds);
+    legal_take(&mut game, 1, Space::Grove);
+    legal_take(&mut game, 2, Space::Forest);
+    legal_take(&mut game, 3, Space::ReedBank);
+
+    // R5: keep HouseRedevelopment open.
+    legal_take(&mut game, 0, Space::DayLaborer);
+    legal_take(&mut game, 1, Space::Fishing);
+    legal_take(&mut game, 2, Space::TravelingPlayers);
+    legal_take(&mut game, 3, Space::ClayPit);
+    legal_take(&mut game, 0, Space::Forest);
+    legal_take(&mut game, 1, Space::Hollow);
+    legal_take(&mut game, 2, Space::Grove);
+    legal_take(&mut game, 3, Space::ReedBank);
+
+    // R6: S2 takes MeetingPlace so R7 order is S2 -> S3 -> S0 -> S1.
+    legal_take(&mut game, 0, Space::ClayPit);
+    legal_take(&mut game, 1, Space::Fishing);
+    legal_take(&mut game, 2, Space::MeetingPlace);
+    legal_take(&mut game, 3, Space::DayLaborer);
+    legal_take(&mut game, 0, Space::GrainSeeds);
+    legal_take(&mut game, 1, Space::Forest);
+    legal_take(&mut game, 2, Space::TravelingPlayers);
+    legal_take(&mut game, 3, Space::Grove);
+
+    // R7: advance to seat 1 worker 2 (final placement before harvest).
+    legal_take(&mut game, 2, Space::Forest);
+    legal_take(&mut game, 3, Space::DayLaborer);
+    legal_take(&mut game, 0, Space::ClayPit);
+    legal_take(&mut game, 1, Space::Grove);
+    legal_take(&mut game, 2, Space::ReedBank);
+    legal_take(&mut game, 3, Space::GrainSeeds);
+    legal_take(&mut game, 0, Space::Fishing);
+
+    assert_eq!(game.public.round, 7);
+    assert_eq!(game.public.active_player, 1);
+    assert_eq!(game.public.workers_placed[1], 1);
+    assert!(game.will_harvest_after_work());
+    assert!(!game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "C153"));
+    assert!(game.public.players[2]
+        .played_cards
+        .iter()
+        .any(|id| id == "C153"));
+    assert!(game.public.players[2].supply.wood >= 2);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let s1_before = session.game.public.players[1].supply.clone();
+    let s2_before = session.game.public.players[2].supply.clone();
+    let wood0_before = session.game.public.players[0].supply.wood;
+
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::HouseRedevelopment,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
+    }));
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c146_claim_pair");
+    assert_eq!(offer["player"], 0);
+    assert_eq!(offer["available_pairs"], json!([["wood", "clay"]]));
+    let id = offer["decision_id"].as_u64().unwrap();
+
+    for claim in [false, true] {
+        let mut trial = session.clone();
+        let pair = claim.then(|| json!(["wood", "clay"]));
+        // Accepting the last C146 pair makes human_renovation_owner_choice_available
+        // flip to false before resolve_post_work_sequence drains CPU seat 2's C153.
+        trial
+            .resolve_decision(&json!({"decision_id": id, "pair": pair}))
+            .expect("human C146 choice followed by CPU C153 decline must succeed");
+        assert_eq!(trial.view()["harvest"]["phase"], "feeding");
+        let preview = {
+            let Some(PendingHarvest::Feeding(work)) = &trial.pending else {
+                panic!("manual feeding must follow C146 and CPU C153");
+            };
+            work.final_work_projection(&trial.game)
+                .expect("final_work_projection must replay CPU C153 decline")
+        };
+        assert_eq!(preview.public.players[1].house, House::Clay);
+        assert_eq!(preview.public.players[1].supply.food, s1_before.food + 2);
+        assert_eq!(
+            preview.public.players[0].supply.wood,
+            wood0_before + u32::from(claim)
+        );
+        assert_eq!(stored_pairs(&preview).is_empty(), claim);
+        assert_eq!(preview.public.players[2].supply.wood, s2_before.wood);
+        assert_eq!(preview.public.players[2].supply.grain, s2_before.grain);
+        assert_eq!(preview.public.players[2].supply.food, s2_before.food);
+        assert_eq!(preview.public.players[2].bonus_points, 0);
+        trial
+            .harvest(&json!({
+                "feeding": {
+                    "priorities": [
+                        "stored_food", "joinery", "pottery", "basketry",
+                        "vegetables", "grain", "sheep", "boar", "cattle"
+                    ],
+                    "preserve_pairs_first": true
+                }
+            }))
+            .unwrap();
+        if trial.view()["harvest"]["phase"] == "breeding" {
+            trial
+                .harvest(&json!({"breeding": {"births": [], "before_birth": null}}))
+                .unwrap();
+        }
+        assert!(trial.pending.is_none());
+        assert_eq!(trial.game.public.round, 8);
+        assert_eq!(trial.game.public.players[1].house, House::Clay);
+        assert_eq!(
+            trial.game.public.players[1].supply.food,
+            s1_before.food + 2 - 4
+        );
+        assert_eq!(
+            trial.game.public.players[0].supply.wood,
+            wood0_before + u32::from(claim)
+        );
+        assert_eq!(stored_pairs(&trial.game).is_empty(), claim);
+
+        let order: Vec<(usize, &str)> = trial
+            .game
+            .log
+            .events
+            .iter()
+            .filter_map(|event| {
+                if event.kind != "pending_resolution" {
+                    return None;
+                }
+                match serde_json::from_value::<crate::engine::RecordedAction>(event.payload.clone())
+                    .ok()?
+                {
+                    crate::engine::RecordedAction::PendingResolution {
+                        player, resolution, ..
+                    } => match resolution {
+                        PendingResolution::ChooseTriggerOrder { .. } if player == 1 => {
+                            Some((player, "B168"))
+                        }
+                        PendingResolution::ClaimPlacedResourcePair { .. } if player == 0 => {
+                            Some((player, "C146"))
+                        }
+                        PendingResolution::Custom { payload }
+                            if player == 2 && payload["confirmed"] == false =>
+                        {
+                            Some((player, "C153"))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            })
+            .collect();
+        assert!(
+            order
+                .windows(3)
+                .any(|w| w == [(1, "B168"), (0, "C146"), (2, "C153")]),
+            "unexpected decision order: {order:?}"
+        );
+        assert_session_replay(&mut trial);
+    }
+}

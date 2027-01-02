@@ -66,6 +66,12 @@ for (const paid of [false, true]) {
       assert.equal(owner(exchanged.view).supply.food, foodBefore + 2, "gains 2 food");
       view = exchanged.view;
     }
+    // A free first Lessons with no starting reed exhausts the exchange.
+    if (owner(view).supply.reed === 0) {
+      assert.ok(!(view.free_action_hints?.exchanges ?? [])
+        .some(item => item.CardAnytime?.card_id === "C139"),
+      "no further exchange without reed");
+    }
     const saved = JSON.parse((await api("/api/save", {})).save_text);
     await saveReload(ctx, loaded => assert.deepEqual(loaded.public, view.public));
     assert.equal(JSON.parse((await api("/api/save", {})).save_text).game.log.integrity_hash,

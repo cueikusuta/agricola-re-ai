@@ -27,15 +27,24 @@ on:
       - 'tests/e2e/**'
       - 'package.json'
       - '.github/workflows/web-e2e.yml'
+  # arena/* PRs start the browser gate only after Rust CI succeeded on the same
+  # head (ordering gate, 2027-01-01); every other PR keeps the pull_request
+  # trigger above and runs in parallel with Rust CI.
+  workflow_run:
+    workflows: ["Rust CI"]
+    types: [completed]
+    branches:
+      - 'arena/**'
   schedule:
     - cron: '0 19 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: web-e2e-${{ github.event.pull_request.number || github.ref }}
+  group: web-e2e-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -46,7 +55,12 @@ jobs:
   # selector fails open: errors select everything.
   select:
     name: Select E2E tests
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
+    if: >-
+      ${{
+        (github.event_name == 'pull_request' && github.event.pull_request.draft != true && !startsWith(github.head_ref, 'arena/'))
+        || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'arena/'))
+        || (github.event_name != 'pull_request' && github.event_name != 'workflow_run')
+      }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -58,7 +72,33 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 1
+      - name: Fetch the PR base commit
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha != '' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
+      - name: Resolve the arena PR base commit
+        id: arena_pr
+        if: ${{ github.event_name == 'workflow_run' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          info="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.draft, .base.sha] | @tsv')"
+          read -r draft base <<< "$info"
+          merge_base="$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$HEAD_SHA" --jq '.merge_base_commit.sha' 2>/dev/null || true)"
+          if [[ -z "$merge_base" ]]; then
+            merge_base="$base"
+          fi
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          echo "base=$merge_base" >> "$GITHUB_OUTPUT"
+          git fetch --no-tags --depth=1 origin "$merge_base"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -67,12 +107,42 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event_name == 'workflow_run' && steps.arena_pr.outputs.base || github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARENA_DRAFT: ${{ steps.arena_pr.outputs.draft }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            if [[ "$ARENA_DRAFT" == "true" ]]; then
+              echo "mode=none" >> "$GITHUB_OUTPUT"
+              echo "reason=arena draft PR runs its browser gate after ready_for_review" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            web_changed=0
+            while IFS= read -r path; do
+              [[ -n "$path" ]] || continue
+              case "$path" in
+                src/web/tests.rs) ;;
+                web/*|src/web.rs|src/web/*|tests/e2e/*|package.json|.github/workflows/web-e2e.yml) web_changed=1 ;;
+              esac
+            done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+            if [[ "$web_changed" != 1 ]]; then
+              echo "mode=none" >> "$GITHUB_OUTPUT"
+              echo "reason=arena PR does not touch web-e2e paths" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
+              || node scripts/select-e2e-tests.cjs --full "selector failed"
+          elif [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
+            # The checkout is GitHub's synthetic merge commit for the PR, so
+            # its first parent is the base tip that merge started from. The
+            # event's base.sha stays where the base branch was when the event
+            # fired, and diffing against it pulls base-branch commits merged
+            # since then into the selection. The selector prefers the merge's
+            # first parent when the second parent is the PR head.
+            node scripts/select-e2e-tests.cjs --base "$BASE_SHA" --head "$HEAD_SHA" \
+              --pr-head-sha "$PR_HEAD_SHA" \
               || node scripts/select-e2e-tests.cjs --full "selector failed"
           else
             node scripts/select-e2e-tests.cjs --full "${EVENT_NAME} runs the complete suite"
@@ -92,29 +162,72 @@ jobs:
 
   build-server:
     # One Rust build feeds every shard; the debug binary is handed to the test
-    # jobs through the Actions cache (PR workflows upload no artifacts) so the
-    # test jobs do not each restore the Rust cache and compile.
-    needs: select
-    if: ${{ needs.select.outputs.mode != 'none' }}
+    # jobs through the source-hash Actions cache entry (PR workflows upload no
+    # artifacts) so the test jobs do not each restore the Rust cache and
+    # compile. Reusing that content-addressed entry for the in-run handoff
+    # avoids a second, per-run cache entry that would never be hit again.
+    # The build only depends on the checked-out tree, so it starts alongside
+    # the selector instead of after it: waiting for select added the selector's
+    # own 19-24s plus the queue wait for the build runner to every run
+    # (measured 22-100s of critical path). Only the shard job waits for both.
+    if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft == true || startsWith(github.head_ref, 'arena/'))) && !(github.event_name == 'workflow_run' && !(github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'arena/'))) }}
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      server_hash: ${{ steps.rust_sources.outputs.hash }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: web-e2e
-      - name: Build local web server
-        run: cargo build --locked
-      - name: Share the built server with the E2E shards
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Hash the server's build inputs
+        id: rust_sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The server embeds web/index.html and the card ledger via
+          # include_str! as well as compiling Rust. Hash these resources
+          # with the Rust inputs so changed embedded content cannot reuse
+          # an older executable. E2E-only changes can still reuse it.
+          hash=$(
+            {
+              printf '%s\n' Cargo.toml Cargo.lock build.rs .cargo/config.toml web/index.html data/bga-card-base-ledger.csv
+              find src tests_harness -type f
+            } | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-16
+          )
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+      - name: Restore a server built from identical inputs
+        id: prebuilt_server
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        with:
+          # v2-rust: [profile.dev.package."*"] opt-level=2 changes dependency
+          # codegen, so the v1-rust entries no longer match the build.
+          # v1-rust: the previous v0-rust cache was saved before the debuginfo
+          # drop below and stayed an immutable full-key hit, so Cargo
+          # recompiled every dependency on every run instead of reusing it.
+          prefix-key: v2-rust
+          shared-key: web-e2e
+      - name: Build local web server
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        env:
+          # The E2E shards only execute the server binary; dropping debuginfo
+          # shortens compilation, linking, and the cache transfer.
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        # Only the server, not the 11 analysis binaries under src/bin.
+        run: cargo build --locked --bin agricola-re-ai
+      - name: Cache the server by its build inputs
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
 
   browser-ui:
     needs: [select, build-server]
-    if: ${{ needs.select.outputs.mode != 'none' }}
+    if: ${{ needs.select.outputs.mode != 'none' && needs.build-server.result == 'success' }}
     # Each shard runs a disjoint slice of tests/e2e/*.test.cjs split across
     # parallel workers (scripts/run-web-e2e-workers.cjs); every worker gets its
     # own server and shared browser because the server serves one session
@@ -124,7 +237,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      # Cancel sibling shards as soon as one shard fails: the run is red
+      # anyway and the siblings' remaining minutes are waste (measured 63.6
+      # runner-min/24h). Green runs still execute every shard, so coverage is
+      # unchanged. The Full Game step below also stops after a failed shard.
+      fail-fast: true
       matrix:
         shard: ${{ fromJSON(needs.select.outputs.shards) }}
     steps:
@@ -133,17 +250,51 @@ jobs:
         with:
           node-version: '24'
       - name: Install Japanese UI fonts for screenshot evidence
+        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-color-emoji
-          fc-match 'Noto Sans CJK JP' -f '%{family}\n'
+          set -euo pipefail
+          # The runner image ships neither Noto CJK faces nor a warm fontconfig
+          # cache, and asking fc-list first costs 1-2s per shard. Fetch the
+          # Japanese subset OTFs straight from a pinned tag (about 9MB in total
+          # versus the 61MB fonts-noto-cjk .deb) and fall back to the apt
+          # package, which still ships in the image's apt lists, when the
+          # download fails or the hashes differ.
+          font_dir="$HOME/.local/share/fonts"
+          mkdir -p "$font_dir"
+          if ! [[ -f "$font_dir/NotoSansJP-Regular.otf" && -f "$font_dir/NotoSansJP-Bold.otf" ]]; then
+            base_url="https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/JP"
+            if ! {
+              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Regular.otf" "$base_url/NotoSansJP-Regular.otf" &&
+              curl -fsSL --retry 2 --max-time 30 -o "$font_dir/NotoSansJP-Bold.otf" "$base_url/NotoSansJP-Bold.otf" &&
+              (cd "$font_dir" && printf '%s  %s\n' \
+                dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073 NotoSansJP-Regular.otf \
+                1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f NotoSansJP-Bold.otf \
+                | sha256sum --check --quiet -)
+            }; then
+              rm -f "$font_dir"/NotoSansJP-*.otf
+              deb_dir="$HOME/.cache/noto-cjk-deb"
+              mkdir -p "$deb_dir"
+              if ! (cd "$deb_dir" && apt-get download fonts-noto-cjk); then
+                sudo apt-get update -qq
+                (cd "$deb_dir" && apt-get download fonts-noto-cjk)
+              fi
+              dpkg-deb -x "$deb_dir"/fonts-noto-cjk_*.deb "$deb_dir/extract"
+              cp "$deb_dir"/extract/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc "$font_dir"/
+            fi
+            fc-cache -f "$font_dir"
+          fi
+          if ! dpkg -s fonts-noto-color-emoji > /dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+          fi
+          fc-match 'Noto Sans JP' -f '%{family}\n'
+          echo "Font setup finished in ${SECONDS}s"
       - name: Install pinned browser driver (use runner's Chrome)
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Restore the built server
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/debug/agricola-re-ai
-          key: web-e2e-server-v1-${{ runner.os }}-${{ github.sha }}
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ needs.build-server.outputs.server_hash }}
       - name: Make the downloaded server executable
         run: chmod +x target/debug/agricola-re-ai
       - name: Launch server and wait for readiness
@@ -167,7 +318,10 @@ jobs:
         run: npm run test:e2e:shard
       - name: Run actual Chromium 14-round tests (Full Game)
         id: full_game_tests
-        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' }}
+        # Skip the 14-round run when this shard's Playwright step already
+        # failed: the run is red, and the game costs ~40 s per occurrence
+        # (12.9 runner-min/24h). Green shards still run it unchanged.
+        if: ${{ !cancelled() && needs.select.outputs.mode == 'full' && matrix.shard == 4 && steps.server_start.outcome == 'success' && steps.chromium_tests.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail

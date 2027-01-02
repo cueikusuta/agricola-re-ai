@@ -17,7 +17,7 @@ const path = require("node:path");
 const DEFAULT_DURATIONS_PATH = path.join(__dirname, "e2e-durations.json");
 const FALLBACK_DURATION_MS = 1500;
 const FULL_GAME_SHARD = 4;
-const FULL_GAME_MS = 38000;
+const FULL_GAME_MS = 20000;
 
 function normalizeKey(file) {
   return String(file).replace(/\\/g, "/").replace(/^\.\//, "");
@@ -58,12 +58,17 @@ function sortByWeight(files, durations, fallbackMs) {
 
 function assignShards(files, options = {}) {
   const shardTotal = Math.max(1, Number(options.shardTotal) || 1);
+  const workerCount = Math.max(1, Number(options.workerCount) || 1);
   const durations = options.durations || new Map();
   const fallbackMs = Number.isFinite(options.defaultMs) ? options.defaultMs : defaultDuration(durations);
   const fullGameShard = Number(options.fullGameShard) || 0;
   const fullGameMs = Number(options.fullGameMs) || FULL_GAME_MS;
+  // Full Game runs after the shard's tests and adds fullGameMs to that shard's
+  // wall time, while a shard's test wall is roughly its total load divided by
+  // workerCount. Weighting the seeded load by workerCount keeps all shards'
+  // walls equal instead of giving the Full Game shard a full share of tests.
   const loads = Array.from({length: shardTotal}, (_, i) =>
-    fullGameShard === i + 1 ? fullGameMs : 0);
+    fullGameShard === i + 1 ? fullGameMs * workerCount : 0);
   const shardFiles = Array.from({length: shardTotal}, () => []);
   const shardOf = new Map();
   for (const {file, ms} of sortByWeight([...new Set(files.map(normalizeKey))], durations, fallbackMs)) {

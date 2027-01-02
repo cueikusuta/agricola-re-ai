@@ -102,8 +102,17 @@ class E2eScheduleTest(unittest.TestCase):
         with_game = self.plan(files, durations, shards=4, workers=1, full_game_shard=4)
         self.assertEqual(min(s["testMs"] for s in without["shards"]),
                          max(s["testMs"] for s in without["shards"]))
-        self.assertEqual(with_game["shards"][3]["fullGameMs"], 38000)
+        self.assertEqual(with_game["shards"][3]["fullGameMs"], 20000)
         self.assertLess(with_game["shards"][3]["testMs"], with_game["shards"][0]["testMs"])
+
+    def test_full_game_weight_scales_with_workers(self):
+        files = [f"tests/e2e/t{i:02d}.test.cjs" for i in range(64)]
+        durations = {file: 10000 for file in files}
+        one_worker = self.plan(files, durations, shards=4, workers=1, full_game_shard=4)
+        four_workers = self.plan(files, durations, shards=4, workers=4, full_game_shard=4)
+        self.assertLess(four_workers["shards"][3]["testMs"], one_worker["shards"][3]["testMs"])
+        walls = [shard["workerMaxMs"] for shard in four_workers["shards"]]
+        self.assertLessEqual(max(walls) - min(walls), 20000)
 
     def test_unknown_file_uses_measured_median(self):
         files = ["tests/e2e/known.test.cjs", "tests/e2e/new.test.cjs"]
@@ -163,6 +172,46 @@ class E2eScheduleTest(unittest.TestCase):
         )
         table = json.loads(result.stdout)
         self.assertEqual(table, {"tests/e2e/a.test.cjs": 110, "tests/e2e/b.test.cjs": 300})
+
+    def test_fill_missing_uses_the_table_median(self):
+        result = subprocess.run(
+            ["node", "-e", (
+                "const m = require(process.argv[1]);"
+                "process.stdout.write(JSON.stringify(m.fillMissing({"
+                "'tests/e2e/a.test.cjs': 100, 'tests/e2e/b.test.cjs': 300, 'tests/e2e/z.test.cjs': 0},"
+                "['tests/e2e/a.test.cjs', 'tests/e2e/c.test.cjs', 'tests/e2e/z.test.cjs'])))"
+            ), str(UPDATE)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        )
+        filled = json.loads(result.stdout)
+        self.assertEqual(filled["files"], {
+            "tests/e2e/a.test.cjs": 100,
+            "tests/e2e/b.test.cjs": 300,
+            "tests/e2e/c.test.cjs": 200,
+            "tests/e2e/z.test.cjs": 200,
+        })
+        self.assertEqual(filled["added"], ["tests/e2e/c.test.cjs", "tests/e2e/z.test.cjs"])
+
+    def test_fill_missing_cli_leaves_a_complete_table_unchanged(self):
+        table = self.dir / "durations.json"
+        table.write_text(json.dumps({
+            "source_runs": ["1"],
+            "files": {"tests/e2e/a.test.cjs": 100},
+        }), encoding="utf-8")
+        output = run_node(UPDATE, ["--fill-missing", "--out", str(table)])
+        self.assertIn("filled", output)
+        written = json.loads(table.read_text(encoding="utf-8"))
+        repo_tests = sorted(f"tests/e2e/{p.name}" for p in (ROOT / "tests" / "e2e").glob("*.test.cjs"))
+        self.assertTrue(set(repo_tests) <= set(written["files"]))
+        self.assertEqual(written["files"]["tests/e2e/a.test.cjs"], 100)
+        self.assertEqual(written["files"][repo_tests[0]], 100)
+        self.assertEqual(written["source_runs"], ["1"])
+        again = run_node(UPDATE, ["--fill-missing", "--out", str(table)])
+        self.assertNotIn("filled", again)
 
 
 if __name__ == "__main__":

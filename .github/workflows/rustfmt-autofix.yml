@@ -102,8 +102,21 @@ jobs:
             echo "The branch moved past the failed run; a later run will handle it."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Restore Cargo cache for clippy fixes
+      # `cargo fmt --check` needs no dependency cache, so decide the failure
+      # kind before restoring anything heavy.
+      - name: Detect lint failure kind
         if: steps.stale.outputs.stale != 'true'
+        id: failure_kind
+        shell: bash
+        run: |
+          set -uo pipefail
+          if cargo fmt --all -- --check >/dev/null 2>&1; then
+            echo "kind=clippy" >> "$GITHUB_OUTPUT"
+          else
+            echo "kind=fmt" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore Cargo cache for clippy fixes
+        if: steps.stale.outputs.stale != 'true' && steps.failure_kind.outputs.kind == 'clippy'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: clippy
@@ -111,20 +124,23 @@ jobs:
         if: steps.stale.outputs.stale != 'true'
         id: fmt
         shell: bash
+        env:
+          FIX_KIND: ${{ steps.failure_kind.outputs.kind }}
         run: |
           set -uo pipefail
-          # The lint job checks formatting first, so a formatting failure can
-          # hide clippy errors behind it. Format, then always apply
-          # MachineApplicable clippy fixes so the bot commit settles both in
-          # one pass instead of failing again on the formatted head.
-          if cargo fmt --all -- --check >/dev/null 2>&1; then
-            echo "kind=clippy" >> "$GITHUB_OUTPUT"
+          echo "kind=$FIX_KIND" >> "$GITHUB_OUTPUT"
+          # The lint job stops at the formatting check before clippy runs, so
+          # a fmt-only failure only needs `cargo fmt` (~20 s). Running the
+          # clippy autofix on every formatting failure cost ~1.8 min per
+          # autofix; clippy is verified by the CI run this push triggers and a
+          # clippy failure then re-enters this workflow with kind=clippy.
+          if [ "$FIX_KIND" = "fmt" ]; then
+            cargo fmt --all
           else
-            echo "kind=fmt" >> "$GITHUB_OUTPUT"
+            cargo fmt --all
+            cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features || true
+            cargo fmt --all
           fi
-          cargo fmt --all
-          cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features || true
-          cargo fmt --all
           if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No lint changes; skipping push."
