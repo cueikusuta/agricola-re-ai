@@ -115,3 +115,79 @@ test("E087: native R7 and R9 renovation choices reduce the selected resource", {
   assert.ok(completed, `no genuine two-renovation game reached R9: ${outcomes.join("; ")}`);
   assert.deepEqual(errors, []);
 });
+
+test("E087: native R7 decline preserves house, supply, workers, and save/reload", {
+  timeout: 180000,
+}, async t => {
+  const ctx = await start(t, {players: 3, cardIds: ["E087"]});
+  const {api, page, errors} = ctx;
+  const outcomes = [];
+  let completed = false;
+
+  for (let seed = ctx.seed; seed < ctx.seed + 24 && !completed; seed++) {
+    let view = seed === ctx.seed ? ctx.view : await api("/api/new", {
+      players: 3, seed, budget: 1, card_set: ctx.deal.card_set,
+    });
+    if (!view.hand.includes("E087")) continue;
+
+    for (let step = 0; step < 100 && view.public.round <= 7; step++) {
+      const round = view.public.round;
+      const owner = view.public.players[0];
+      const played = owner.played_cards.includes("E087");
+      if (view.decision) {
+        assert.equal(view.decision.type, "work_phase_end_renovate");
+        assert.equal(view.decision.source_card, "E087");
+        assert.equal(round, 7, "E087 offers in R7");
+        const original = view;
+        await saveReload(ctx, loaded => assert.deepEqual(loaded.decision, original.decision));
+        await ctx.reload();
+        const result = await ctx.uiPost("/api/decision", () =>
+          page.getByRole("button", {name: "辞退する", exact: true}).click());
+        assert.equal(result.ok, true, result.text);
+        view = result.view;
+        const after = view.public.players[0];
+        assert.equal(after.house, "wood");
+        assert.deepEqual(after.supply, original.public.players[0].supply);
+        assert.deepEqual(view.public.workers_placed, original.public.workers_placed,
+          "declining E087 places no worker");
+        assert.equal(view.harvest?.phase, "feeding", "the normal harvest is still manual");
+        view = await finishHarvest(api, view);
+        assert.equal(view.public.round, 8);
+        await saveReload(ctx, loaded => assert.deepEqual(loaded.public, view.public));
+        completed = true;
+        break;
+      }
+      if (view.harvest) {
+        if (round === 7 && played) {
+          const affordable = owner.house === "wood"
+            && ((owner.supply.clay >= 1 && owner.supply.reed >= 1) || owner.supply.clay >= 2);
+          assert.ok(!affordable, "affordable R7 E087 offer must precede harvest");
+          outcomes.push(`seed ${seed}: R7 setup lacked clay/reed`);
+          break;
+        }
+        view = await finishHarvest(api, view);
+        continue;
+      }
+      const occupation = ["lessons", "extra_lessons"].find(space => view.legal.includes(space));
+      if (!played && occupation) {
+        const cost = view.detail_hints?.[occupation]?.occupation_cost ?? 0;
+        if (owner.supply.food >= cost) {
+          view = await playOccupation(ctx, "E087", occupation);
+          continue;
+        }
+      }
+      const needs = [
+        [owner.supply.clay < 2, "clay_pit"],
+        [owner.supply.reed < 1, "reed_bank"],
+        [owner.supply.food < 5, "day_laborer"],
+        [owner.supply.food < 5, "fishing"],
+      ];
+      const wanted = needs.find(([needed, space]) => needed && view.legal.includes(space));
+      const action = wanted ? [wanted[1], "None"] : idle(view);
+      assert.ok(action, "ordinary legal placement");
+      view = await api("/api/play", {space: action[0], detail: action[1]});
+    }
+  }
+  assert.ok(completed, `no genuine R7 decline game completed: ${outcomes.join("; ")}`);
+  assert.deepEqual(errors, []);
+});

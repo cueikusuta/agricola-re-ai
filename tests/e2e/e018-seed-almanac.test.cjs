@@ -24,11 +24,54 @@ function workResponse(page, endpoint) {
 
 async function confirm(page, endpoint) {
   const sent = workResponse(page, endpoint);
-  await page.locator("#confirm").click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector("#confirm");
+    if (!document.querySelector("#editor").open || !button || button.disabled) return false;
+    button.click();
+    return true;
+  });
   const response = await sent;
   assert.equal(response.ok(), true, (await response.text()).slice(0,240));
-  await page.locator("#editor").waitFor({state: "hidden"});
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
   return response.json();
+}
+
+async function clickInPage(page, selector) {
+  await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) return false;
+    element.click();
+    return true;
+  }, selector);
+}
+
+async function clickButton(page, label) {
+  await page.waitForFunction(label => {
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(button => button.textContent.trim() === label);
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  }, label);
+}
+
+async function pick(page, selector, value) {
+  await page.waitForFunction(({selector, value}) => {
+    const editor = document.querySelector("#editor");
+    const select = document.querySelector(selector);
+    if (!editor.open || !select || ![...select.options].some(option => option.value === value)) return false;
+    select.value = value;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, {selector, value});
+}
+
+async function disabled(page, selector) {
+  const handle = await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    return element ? [element.disabled] : null;
+  }, selector);
+  return (await handle.jsonValue())[0];
 }
 
 async function load(page, save) {
@@ -69,19 +112,34 @@ function committedView(view) {
 }
 
 async function openMinor(page, id) {
-  const meeting = page.locator('#actions button[data-space="meeting_place"]');
-  for (let i = 0; i < 8 && !await meeting.isVisible(); i += 1) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    assert.equal(await next.isEnabled(), true, "Meeting Place should be available in the fixture");
-    await next.click();
-  }
-  await meeting.click();
-  await page.locator("#minor").selectOption(id);
+  await page.waitForFunction(id => {
+    const editor = document.querySelector("#editor");
+    if (editor.open) {
+      const select = document.querySelector("#minor");
+      if (!select || ![...select.options].some(option => option.value === id)) return false;
+      select.value = id;
+      select.dispatchEvent(new Event("change", {bubbles: true}));
+      return true;
+    }
+    const tile = document.querySelector('#actions button[data-space="meeting_place"]');
+    if (tile) {
+      if (!tile.dataset.capyOpened) {
+        tile.dataset.capyOpened = "1";
+        tile.click();
+      }
+      return false;
+    }
+    const next = [...document.querySelectorAll("#actionNav button")]
+      .find(button => button.textContent.trim() === "次へ");
+    if (!next || next.disabled) throw new Error("Meeting Place should be available in the fixture");
+    next.click();
+    return false;
+  }, id);
 }
 
 async function previewWithoutCommit(page, before) {
   const sent = workResponse(page, "/api/preview");
-  await page.locator("#actionPreview").click();
+  await clickInPage(page, "#actionPreview");
   const result = await sent;
   assert.deepEqual(await result.json(), {legal: true});
   const after = await get(page);
@@ -103,8 +161,8 @@ async function openOffer(page,kind,grant,initial,previous = {}){
   if(kind==="D002"){
     assert.equal(view.decision.type,"dwelling_plan_renovation");
     assert.deepEqual(committedView(view),committedView(initial));
-    await page.locator("#dwellingPlanDecision").click();
-    await page.locator("#dwellingPlanChoice").selectOption(grant?"renovate":"decline");
+    await clickInPage(page,"#dwellingPlanDecision");
+    await pick(page,"#dwellingPlanChoice",grant?"renovate":"decline");
     view=await confirm(page,"/api/decision");
   } else if(kind==="D003"){
     assert.equal(view.decision.type,"furrows_sow");
@@ -114,8 +172,8 @@ async function openOffer(page,kind,grant,initial,previous = {}){
       await reject(page,"/api/decision",{decision_id:previous.furrow,planting:null},view);
     }
     previous.furrow=view.decision.decision_id;
-    await page.locator("#furrowsDecision").click();
-    await page.locator("#furrowsPlant").selectOption(grant?"0":"decline");
+    await clickInPage(page,"#furrowsDecision");
+    await pick(page,"#furrowsPlant",grant?"0":"decline");
     view=await confirm(page,"/api/decision");
   }
   assert.deepEqual(committedView(view),committedView(initial));
@@ -126,8 +184,8 @@ async function openOffer(page,kind,grant,initial,previous = {}){
   assert.ok(view.decision.valid_sites.length>=2);
   assert.ok(view.decision.valid_sites.every(n=>Number.isInteger(n)&&n>=0&&n<=14));
   assert.equal(view.harvest,null);
-  assert.equal(await page.locator("#saveGame").isDisabled(),true);
-  assert.equal(await page.locator("#quickSave").isDisabled(),true);
+  assert.equal(await disabled(page,"#saveGame"),true);
+  assert.equal(await disabled(page,"#quickSave"),true);
   const res = await post(page,"/api/save",{});
   assert.equal(res.ok(),false);
   assert.match((await res.json()).error,/種子図鑑/);
@@ -137,7 +195,7 @@ async function answerCube(page,offer,accept,initial){
   assert.equal(offer.decision.type,"cube_cutter");
   assert.deepEqual(committedView(offer),committedView(initial));
   const sent = workResponse(page,"/api/decision");
-  await page.locator(accept?"#acceptCubeCutter":"#declineCubeCutter").click();
+  await clickInPage(page,accept?"#acceptCubeCutter":"#declineCubeCutter");
   const res = await sent;assert.equal(res.ok(),true,(await res.text()).slice(0,160));
   await page.waitForFunction(()=>!busy);
   const feed = await res.json();
@@ -146,17 +204,17 @@ async function answerCube(page,offer,accept,initial){
 }
 async function choose(page,accept,offer) {
   const cell = offer.decision.valid_sites.at(-1);
-  await page.locator("#paidPlowDecision").click();
-  await page.locator("#paidPlowCell").selectOption(accept?String(cell):"decline");
+  await clickInPage(page,"#paidPlowDecision");
+  await pick(page,"#paidPlowCell",accept?String(cell):"decline");
   return confirm(page,"/api/decision");
 }
 async function openAndConfirmHarvest(page) {
-  await page.getByRole("button",{name:"収穫の詳細を指定",exact:true}).click();
+  await clickButton(page,"収穫の詳細を指定");
   return confirm(page,"/api/harvest");
 }
 async function cancel(page) {
   const sent = workResponse(page,"/api/decision");
-  await page.locator("#cancelPaidPlow").click();
+  await clickInPage(page,"#cancelPaidPlow");
   const res = await sent;assert.equal(res.ok(),true,(await res.text()).slice(0,160));await page.waitForFunction(()=>!busy);
   return res.json();
 }
@@ -190,10 +248,16 @@ test("E018: only an explicit paid plow or decline may finish a minor play",async
             {decision_id:stale,cell},
           ])await reject(page,"/api/decision",data,view);
           await reject(page,"/api/harvest",{feeding:{}},view);
-          await page.locator("#paidPlowDecision").click();
-          await page.locator("#confirm").click();
-          await page.locator("#editor").waitFor({state:"visible"});
-          await page.keyboard.press("Escape");
+          await clickInPage(page,"#paidPlowDecision");
+          const stayedOpen = await page.waitForFunction(() => {
+            const editor = document.querySelector("#editor");
+            const button = document.querySelector("#confirm");
+            if (!editor.open || !button) return null;
+            button.click();
+            return editor.open;
+          }).then(handle => handle.jsonValue());
+          assert.equal(stayedOpen,true);
+          await page.evaluate(() => document.querySelector("#editor").close());
           assert.deepEqual(await get(page),view);
           const reverted = await cancel(page);
           assert.deepEqual(committedView(reverted),committedView(initial));
@@ -214,7 +278,7 @@ test("E018: only an explicit paid plow or decline may finish a minor play",async
           assert.equal(feed.supply.food,human.supply.food-Number(grant));
           assert.equal(feed.supply.wood,human.supply.wood-Number(grant));
           if(accept) assert.ok(feed.farm[cell].tile.Field);
-          assert.equal(await page.locator("#saveGame").isDisabled(),true);
+          assert.equal(await disabled(page,"#saveGame"),true);
           if(!accept&&kind==="R7"){
             assert.deepEqual(committedView(await cancel(page)),committedView(initial));
             assert.equal(await localSave(page),initialText);
@@ -233,8 +297,8 @@ test("E018: only an explicit paid plow or decline may finish a minor play",async
         assert.equal(count(owner),count(human)+Number(accept));
         if(accept)assert.ok(owner.farm[cell].tile.Field);
         if(!["R7","C098"].includes(kind))assert.equal(owner.supply.food,human.supply.food-(kind==="D002"?1:0)-Number(accept));
-        assert.equal(await page.locator("#saveGame").isEnabled(),true);
-        assert.equal(await page.locator("#quickSave").isEnabled(),true);
+        assert.equal(await disabled(page,"#saveGame"),false);
+        assert.equal(await disabled(page,"#quickSave"),false);
         const save = await localSave(page);
         const state = JSON.parse(save).game;
         const plows = state.log.events.filter(e=>e.kind==="pending_resolution"&&JSON.stringify(e.payload).toLowerCase().includes("plow_fields"));

@@ -320,7 +320,7 @@ pub(super) fn fence_proposal(
     occupancy: Option<Vec<PastureOccupancy>>,
     kind: &str,
 ) -> Option<crate::hints::FenceProposal> {
-    let cost = if p.free_field_fences_once {
+    let cost = if p.free_field_fences_once || p.free_outer_edge_fences {
         discounted_fence_wood(p, &regions, occupancy.as_deref())?
     } else {
         let edges = fence_edges(p, &regions)?;
@@ -357,6 +357,9 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         }
         let edges = boundary(&[i]);
         let extra = edges.difference(&p.fences).count();
+        if p.free_outer_edge_fences {
+            return discounted_fence_wood(p, &[vec![i]], None).is_some();
+        }
         extra <= p.fence_material_budget() as usize && p.fence_budget_used() + extra <= 15
     })
 }
