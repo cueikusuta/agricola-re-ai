@@ -26,8 +26,39 @@ impl Game {
         relocated: bool,
         owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
     ) -> Result<Transition, String> {
+        self.resume_post_work_impl(
+            player,
+            resume,
+            completion,
+            stop_before_harvest,
+            keep_fencing_actor,
+            c025_parent,
+            relocated,
+            owner_choice_suppressed,
+            None,
+        )
+    }
+
+    /// Execute the post-work continuation, wrapping any follow-up pause in
+    /// [`crate::pending::Continuation::Nested`] when it runs as the inner
+    /// frame of an outer continuation (D151's extra placement), so the outer
+    /// action resumes once this chain finishes.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn resume_post_work_impl(
+        &mut self,
+        player: usize,
+        resume: crate::pending::PostWorkResume,
+        completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
+        keep_fencing_actor: bool,
+        c025_parent: Option<(crate::pending::PostWorkResume, Option<serde_json::Value>)>,
+        relocated: bool,
+        owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
+        nested: Option<(&crate::pending::Continuation, bool)>,
+    ) -> Result<Transition, String> {
         let orig_space_applied = resume.space_applied;
-        self.resume_post_work_with_origin(
+        let allow_occupied = nested.is_some_and(|(_, allowed)| allowed);
+        let result = self.resume_post_work_with_origin(
             player,
             resume,
             completion,
@@ -37,7 +68,22 @@ impl Game {
             orig_space_applied,
             relocated,
             owner_choice_suppressed,
-        )
+            nested.is_some(),
+            allow_occupied,
+        );
+        match (result, nested) {
+            (Ok(Transition::Paused(mut pending)), Some((outer, allow_occupied))) => {
+                let inner = pending.continuation.clone();
+                pending.continuation = crate::pending::Continuation::Nested {
+                    inner: Box::new(inner),
+                    outer: Box::new(outer.clone()),
+                    allow_occupied,
+                };
+                self.pending = Some((*pending).clone());
+                Ok(Transition::Paused(pending))
+            }
+            (other, _) => other,
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -52,6 +98,8 @@ impl Game {
         orig_space_applied: bool,
         relocated: bool,
         owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
+        is_nested: bool,
+        allow_occupied: bool,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -79,7 +127,12 @@ impl Game {
                     "resume claims space {space:?} already applied, but it is not marked used"
                 ));
             }
-        } else if !space_available && !self.passive_shared_space_allowed(player, space) {
+        } else if !space_available
+            && !(allow_occupied
+                && self.public.used.contains(&space)
+                && !matches!(space, Space::TravelingPlayers | Space::MeetingPlace))
+            && !self.passive_shared_space_allowed(player, space)
+        {
             // A025/A026 shared entry: same passive-gate exception as the
             // pre-resume re-check in `resolve_pending_and_resume` — the
             // target space is in `used` by definition when it is shared.
@@ -944,6 +997,8 @@ impl Game {
                             true,
                             relocated,
                             owner_choice_suppressed.clone(),
+                            is_nested,
+                            allow_occupied,
                         )?;
                         if !relocated && stop_before_harvest.is_none() {
                             if orig_space_applied {
@@ -1711,6 +1766,15 @@ impl Game {
         // A moved worker belongs to the suspended home queue. Only that
         // queue may advance the round once the work chain is exhausted.
         if relocated {
+            *self = next;
+            return Ok(Transition::Completed);
+        }
+
+        // Nested frame (D151's extra placement): this chain has finished and
+        // its placement is committed, but the paused triggering action still
+        // owns the turn. Report completion without advancing it; the outer
+        // frame resumes from `resume_nested_continuation`.
+        if is_nested {
             *self = next;
             return Ok(Transition::Completed);
         }

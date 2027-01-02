@@ -506,4 +506,319 @@ mod tests {
         .expect("declining after a rejected confirmation resolves");
         assert!(!game.has_pending());
     }
+    // ------------------------------------------------------------------
+    // Nested decisions opened by the extra placement (Issue #4111)
+    // ------------------------------------------------------------------
+
+    /// Four-player draft where seat 0 owns D151 and `also_played` in the
+    /// played area, holds `hand` cards, and still has a second person this
+    /// round. Real deck, real cards: only the ownership/seat setup is
+    /// arranged by hand (the existing D151 fixture pattern).
+    fn d151_nested_game(also_played: &[&str], hand: &[&str]) -> Game {
+        let mut game = crate::engine::action_grant_tests::draft(CARD, 4);
+        for card in std::iter::once(CARD)
+            .chain(also_played.iter().copied())
+            .chain(hand.iter().copied())
+        {
+            for cards in &mut game.cards.hands {
+                cards.retain(|id| id != card);
+            }
+            game.cards.undealt.retain(|id| id != card);
+            game.public.players[0].played_cards.retain(|id| id != card);
+        }
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        for card in also_played {
+            game.public.players[0].played_cards.push((*card).to_owned());
+        }
+        for card in hand {
+            game.cards.hands[0].push((*card).to_owned());
+        }
+        game.public.players[0].family = 2;
+        game.public.work_quota[0] = 2;
+        game.public.active_player = 0;
+        game
+    }
+
+    /// Reveal `card` while keeping the revealed/hidden partition valid, so
+    /// the extra placement may legally target it.
+    fn reveal_round_card(game: &mut Game, card: RoundCard) {
+        if game.public.revealed.contains(&card) {
+            return;
+        }
+        game.public.revealed.push(card);
+        game.public.round = game.public.revealed.len() as u8;
+        let revealed = game.public.revealed.clone();
+        game.hidden_round_deck
+            .retain(|hidden| !revealed.contains(hidden));
+    }
+
+    /// P1 regression (Issue #4111): the extra person joins an occupied Day
+    /// Laborer, whose C138 家畜餌やり choice becomes a nested decision. The
+    /// engine must present that choice, then finish both actions and consume
+    /// both persons instead of failing closed.
+    #[test]
+    fn d151_nested_after_worker_choice_finishes_both_actions() {
+        let mut game = d151_nested_game(&["C138"], &[]);
+        game.commit_worker_placement(1, Space::DayLaborer);
+        assert!(matches!(
+            use_traveling_players(&mut game),
+            Transition::Paused(_)
+        ));
+        assert!(offer_candidates(&game).contains(&Space::DayLaborer));
+
+        let transition =
+            confirm(&mut game, Space::DayLaborer, Detail::None).expect("occupied Day Laborer");
+        let Transition::Paused(offer) = transition else {
+            panic!("C138 must open its choice instead of failing closed: {transition:?}");
+        };
+        assert!(offer.is_c138_day_laborer_offer());
+        assert!(
+            matches!(
+                &offer.continuation,
+                crate::pending::Continuation::Nested {
+                    allow_occupied: true,
+                    ..
+                }
+            ),
+            "the nested choice must keep the paused triggering action: {offer:?}"
+        );
+
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "none"}),
+            })
+            .expect("declining C138 resumes the extra action and the trigger");
+        assert!(matches!(transition, Transition::Completed));
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.workers_placed[0], 2,
+            "both persons are consumed by the one turn"
+        );
+        assert_eq!(
+            game.public.space_occupants.get(&Space::DayLaborer).copied(),
+            Some(2),
+            "the extra person joins the occupied space"
+        );
+        assert!(game.public.used.contains(&Space::TravelingPlayers));
+    }
+
+    /// A forged answer to the nested choice must change nothing and leave the
+    /// decision resolvable.
+    #[test]
+    fn d151_nested_choice_rejects_a_forged_answer() {
+        let mut game = d151_nested_game(&["C138"], &[]);
+        game.commit_worker_placement(1, Space::DayLaborer);
+        assert!(matches!(
+            use_traveling_players(&mut game),
+            Transition::Paused(_)
+        ));
+        confirm(&mut game, Space::DayLaborer, Detail::None).expect("occupied Day Laborer");
+        let saved = game.save_json().expect("save with the nested C138 offer");
+
+        let error = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "cattle_from_nowhere"}),
+            })
+            .expect_err("an unoffered C138 answer must be rejected");
+        assert!(error.contains("C138"), "unexpected error: {error}");
+        assert_eq!(
+            game.save_json().expect("save after the rejected answer"),
+            saved,
+            "a rejected answer must roll the whole resume back"
+        );
+
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "none"}),
+            })
+            .expect("the surviving decision still resolves");
+        assert!(matches!(transition, Transition::Completed));
+    }
+
+    /// The nested decision survives save/load and resolves to the same state.
+    #[test]
+    fn d151_nested_choice_survives_save_and_load() {
+        let mut game = d151_nested_game(&["C138"], &[]);
+        game.commit_worker_placement(1, Space::DayLaborer);
+        assert!(matches!(
+            use_traveling_players(&mut game),
+            Transition::Paused(_)
+        ));
+        confirm(&mut game, Space::DayLaborer, Detail::None).expect("occupied Day Laborer");
+
+        let saved = game.save_json().expect("save the nested offer");
+        let mut restored: Game = serde_json::from_str(&saved).expect("restore the nested offer");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(restored.pending(), game.pending());
+
+        let answer = PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "none"}),
+        };
+        let live = game
+            .resolve_pending_and_resume(answer.clone())
+            .expect("live resume");
+        let replayed = restored
+            .resolve_pending_and_resume(answer)
+            .expect("resumed after restore");
+        assert!(matches!(live, Transition::Completed));
+        assert!(matches!(replayed, Transition::Completed));
+        assert_eq!(
+            restored.state_hash(),
+            game.state_hash(),
+            "the restored nested frame must resolve to the same state"
+        );
+    }
+
+    /// A nested choice inside the *extra* action still lets the turn reach the
+    /// harvest when the extra person is the last one to place.
+    #[test]
+    fn d151_nested_choice_on_the_last_person_reaches_the_harvest() {
+        let mut game = d151_nested_game(&["C138"], &[]);
+        game.public.round = 4;
+        let revealed = vec![
+            RoundCard::MajorImprovement,
+            RoundCard::Fencing,
+            RoundCard::GrainUtilization,
+            RoundCard::SheepMarket,
+        ];
+        game.hidden_round_deck = RoundCard::ALL
+            .into_iter()
+            .filter(|card| !revealed.contains(card))
+            .collect();
+        game.public.revealed = revealed;
+        game.commit_worker_placement(1, Space::DayLaborer);
+        // Every other seat has finished its round: the extra person is the
+        // round's final placement, so the turn must feed the harvest.
+        game.public.workers_placed = vec![0, 2, 2, 2];
+        assert!(matches!(
+            use_traveling_players(&mut game),
+            Transition::Paused(_)
+        ));
+        confirm(&mut game, Space::DayLaborer, Detail::None).expect("occupied Day Laborer");
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "none"}),
+            })
+            .expect("the last-person resume feeds the harvest");
+        // The harvest consumes every worker; the round advances (or a harvest
+        // window is still open), never a stranded mid-turn state.
+        assert!(
+            matches!(transition, Transition::Completed) || game.has_pending(),
+            "the final person must reach the harvest"
+        );
+        assert!(
+            game.public.round > 4 || game.has_pending(),
+            "round 4 harvest must resolve before the turn ends"
+        );
+    }
+
+    /// E130 やり手: the discounted improvement offer fires BEFORE the family
+    /// growth of the extra placement. That pre-work choice is a nested frame
+    /// too, and the growth must still happen afterwards.
+    #[test]
+    fn d151_nested_before_work_family_growth_offer_completes_the_turn() {
+        use crate::model::Tile;
+        let mut game = d151_nested_game(&["E130"], &[]);
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].supply.clay = 2;
+        reveal_round_card(&mut game, RoundCard::FamilyGrowthWithRoom);
+        let family_before = game.public.players[0].family;
+        assert!(matches!(
+            use_traveling_players(&mut game),
+            Transition::Paused(_)
+        ));
+
+        let transition = confirm(&mut game, Space::FamilyGrowthWithRoom, Detail::None)
+            .expect("the extra placement opens the E130 offer before the growth");
+        let Transition::Paused(offer) = transition else {
+            panic!("E130 must open its discounted improvement offer: {transition:?}");
+        };
+        assert!(matches!(
+            &offer.kind,
+            PendingKind::DiscountedImprovementAction { source_card, .. } if source_card == "E130"
+        ));
+        assert!(
+            matches!(
+                &offer.continuation,
+                crate::pending::Continuation::Nested { .. }
+            ),
+            "the pre-work choice must keep the paused triggering action"
+        );
+        assert_eq!(
+            game.public.players[0].family, family_before,
+            "the growth has not resolved yet"
+        );
+
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: None,
+            })
+            .expect("declining the discounted improvement resumes the growth");
+        assert!(matches!(transition, Transition::Completed));
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.players[0].family,
+            family_before + 1,
+            "the extra Wish for Children placement still grows the family"
+        );
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert!(game.public.used.contains(&Space::FamilyGrowthWithRoom));
+    }
+
+    /// E167 酪農家 played by the extra person on Lessons: the on-play choice
+    /// of every seat pauses during the action execution itself.
+    #[test]
+    fn d151_nested_occupation_play_choice_finishes_the_turn() {
+        let mut game = d151_nested_game(&[], &["E167"]);
+        assert!(matches!(
+            use_traveling_players(&mut game),
+            Transition::Paused(_)
+        ));
+        let transition = confirm(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "E167".into(),
+            },
+        )
+        .expect("the extra person plays E167 at Lessons");
+        let Transition::Paused(offer) = transition else {
+            panic!("E167 must open its per-seat choice: {transition:?}");
+        };
+        assert!(offer.is_e167_dairy_offer());
+        assert!(matches!(
+            &offer.continuation,
+            crate::pending::Continuation::Nested { .. }
+        ));
+
+        let mut step = Transition::Paused(Box::new(offer));
+        let mut answered = 0;
+        while matches!(step, Transition::Paused(_)) {
+            answered += 1;
+            assert!(answered <= 4, "at most one choice per seat");
+            let payload = match &game.pending().expect("offer").kind {
+                PendingKind::Custom { payload, .. } => {
+                    let good = payload["good_options"][0].clone();
+                    assert!(!good.is_null(), "E167 offers a good option");
+                    serde_json::json!({"good": good["good"], "amount": good["amount"]})
+                }
+                other => panic!("unexpected nested decision: {other:?}"),
+            };
+            step = game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })
+                .expect("each seat answers E167 once");
+        }
+        assert_eq!(answered, 4, "every seat chooses once");
+        assert!(matches!(step, Transition::Completed));
+        assert!(!game.has_pending());
+        assert!(
+            game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E167"),
+            "the extra person's occupation stays played"
+        );
+        assert_eq!(game.public.workers_placed[0], 2);
+    }
 }
