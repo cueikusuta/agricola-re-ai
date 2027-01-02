@@ -37,7 +37,7 @@ async function uiPlay(page, view, space, fields = {}, readSelector = null) {
   await show(page, view);
   const waiting = page.waitForResponse(r =>
     new URL(r.url()).pathname === "/api/play" && r.request().method() === "POST");
-  const read = await page.waitForFunction(([space, fields, readSelector]) => {
+  const read = await (await page.waitForFunction(([space, fields, readSelector]) => {
     const editor = document.querySelector("#editor");
     if (!editor.open) {
       const tile = document.querySelector(`#actions button[data-space="${space}"]`);
@@ -65,7 +65,7 @@ async function uiPlay(page, view, space, fields = {}, readSelector = null) {
     if (!confirm || confirm.disabled) return false;
     confirm.click();
     return {text};
-  }, [space, fields, readSelector]);
+  }, [space, fields, readSelector])).jsonValue();
   const response = await waiting;
   const text = await response.text();
   assert.ok(response.ok(), `${space}: ${text.slice(0, 500)}`);
