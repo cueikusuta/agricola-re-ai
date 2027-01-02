@@ -220,7 +220,10 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
   }
 
   async function canonicalDealWithE114(api) {
-    for (let seed = 1; seed <= 200; seed++) {
+    // Seed 34 is the first canonical deal that puts E114 in seat 0's hand;
+    // the full 1..200 scan stays as a fallback.
+    const seeds = [34, ...Array.from({length: 200}, (_, i) => i + 1).filter(seed => seed !== 34)];
+    for (const seed of seeds) {
       const view = await api("/api/new", {players: 2, seed, budget: 1, preset: "implemented"});
       if (view.hand.includes("E114")) return {seed, view};
     }

@@ -133,15 +133,20 @@ test("B161: Weakling pays 1 vegetable once per own placement that uses no 5+ acc
 
   let view = null;
   let attempts = 0;
+  let scannedSeeds = 0;
+  let winningSeed = 0;
+  const scanStart = Date.now();
   // Genuine random deals only (see the header note): retry other real seeds
   // when the CPU opponents take the standing 5+ piles before the owner's
   // turn can observe a boundary.
   for (let seed = 1; seed <= 1200 && attempts < 10 && !allSeen(); seed++) {
+    scannedSeeds++;
     const dealt = await api("/api/new", {
       players: 4, seed, budget: 1, card_set: ctx.deal.card_set,
     });
     if (!dealt.hand.includes("B161") || !dealt.hand.includes("E2E_SETUP_B161")) continue;
     attempts++;
+    winningSeed = seed;
 
     view = await playOccupation(ctx, "E2E_SETUP_B161");
     view = await driveUntil(api, view,
@@ -215,6 +220,7 @@ test("B161: Weakling pays 1 vegetable once per own placement that uses no 5+ acc
     }
   }
 
+  t.diagnostic(`B161 scan: lastSeed=${winningSeed} scannedSeeds=${scannedSeeds} attempts=${attempts} elapsedMs=${Date.now() - scanStart}`);
   assert.ok(attempts > 0, "no genuine deal contained both B161 and the setup occupation");
   assert.deepEqual(seen, ALL_SEEN,
     `not all B161 boundaries were reached through ordinary play ` +

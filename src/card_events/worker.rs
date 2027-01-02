@@ -4027,19 +4027,51 @@ pub(super) fn handle_after_any_worker_gain_by_count_if_not_actor(
 /// E033 ビーバーの巣 (Beaver Colony), second half: +1 bonus point each time the
 /// owner gains reeds from an action space. Bonus points accumulate on
 /// `Player::card_points` like other card-driven mid-game bonuses.
+pub(super) fn after_worker_bonus_points_applies(
+    trigger: &PhaseTriggerData,
+    ctx: &DispatchContext<'_>,
+    space: Option<Space>,
+    player_count: usize,
+) -> bool {
+    if trigger.event_kind != crate::registry::EventKind::WorkerPlaced {
+        return false;
+    }
+    let Some(expected) = space else {
+        return true;
+    };
+    if trigger.space != Some(expected) {
+        return false;
+    }
+    match expected {
+        Space::ReedBank => {
+            if let Some(prev_acc) = ctx.previous_accumulations {
+                prev_acc.get(&Space::ReedBank).copied().unwrap_or(0) > 0
+            } else if let Some(prev) = trigger.previous_player.as_ref() {
+                ctx.player.supply.reed > prev.supply.reed
+            } else {
+                true
+            }
+        }
+        Space::ResourceMarket => match player_count {
+            4 => true,
+            3 => matches!(
+                trigger.sow_detail,
+                Some(crate::engine::Detail::MarketChoice(Good::Reed))
+            ),
+            _ => false,
+        },
+        _ => true,
+    }
+}
+
 pub(super) fn handle_after_worker_bonus_points(
     ctx: &mut DispatchContext<'_>,
     space: Option<Space>,
     amount: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.event_kind != crate::registry::EventKind::WorkerPlaced {
+    if !after_worker_bonus_points_applies(trigger, ctx, space, ctx.player_count) {
         return Ok(EffectResult::Resolved);
-    }
-    if let Some(expected) = space {
-        if trigger.space != Some(expected) {
-            return Ok(EffectResult::Resolved);
-        }
     }
     let p = &mut ctx.player;
     p.bonus_points = p

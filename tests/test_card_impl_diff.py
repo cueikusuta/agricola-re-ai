@@ -307,7 +307,7 @@ class ReportHonestyTests(unittest.TestCase):
                 # aligned with the printed card (free cost, two occupations).
                 # B048 left this list when its printed points, prerequisite and
                 # OR cost (PlayCost 2 wood / 1 stone) matched the spec.
-                "B023", "B072", "C071", "C117", "C120",
+                "B023", "B072", "C071", "C120",
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because
                 # the reaction cannot be expressed in the CardEffect
@@ -342,7 +342,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertNotIn("C053", hard)  # engine-wired batch bonus, not a missing effect.
         self.assertNotIn("C051", hard)  # Issue #3718: toll/refill wired in engine, ENGINE_WIRED_EFFECTS.
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
-        self.assertIn("kind-differs-from-spec", hard["C117"])
+        self.assertNotIn("C117", hard)  # CardKind::Occupation fixed to match spec/ledger.
         self.assertNotIn("B021", hard)  # Printed wood cost fixed in PR #2621.
         # Counter cards B048 and B055 no longer differ from the spec.
         self.assertNotIn("B048", hard)

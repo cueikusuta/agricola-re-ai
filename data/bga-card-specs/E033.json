@@ -107,14 +107,17 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E033-normal",
+      "E033-no-fenced-stable",
       "E033-point",
+      "E033-resource-market-reed",
+      "E033-resource-market-stone",
       "E033-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "One pasture with a stable cannot hold animals; each time you get reed from any action space gives 1 bonus point."
+    "notes": "Requires 1 fenced stable. One pasture with a stable cannot hold animals; each time you get reed from any action space (Reed Bank, or Resource Market in 3p reed choice / 4p) gives 1 bonus point."
   }
 }

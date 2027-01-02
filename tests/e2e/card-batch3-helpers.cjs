@@ -16,7 +16,12 @@ const FEED_PRIORITIES = [
 const CUSTOM_CARD_DEFINITIONS = {
   C035: {
     id: "C035", kind: "minor_improvement", cost: [["wood", 1]], points: 7,
-    effects: [{EndGameBonus: {rule: "minus_per_hand_card"}}],
+    effects: [
+      {Prerequisite: {rule: {maximum_occupations: 0}}},
+      {Prerequisite: {rule: "no_hand_discard"}},
+      {Passive: {rule: "prohibit_hand_discard"}},
+      {EndGameBonus: {rule: "minus_per_hand_card"}},
+    ],
   },
   C064: {
     id: "C064", kind: "minor_improvement", cost: [["wood", 1], ["clay", 2]], points: 1,

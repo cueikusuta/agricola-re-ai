@@ -6244,9 +6244,24 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         // src/cards/per_card/c016.rs since Issue #3329.
         (
             "C035",
-            vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::MinusPerHandCard,
-            }],
+            vec![
+                // C035 ランタンの家: printed prerequisite 「職業なし」.
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                // Cannot be played if unplayed cards were already discarded
+                // from hand, and while in play its owner cannot discard
+                // unplayed cards from hand (ledger card_text / spec notes).
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::NoHandDiscard,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ProhibitHandDiscard,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MinusPerHandCard,
+                },
+            ],
         ),
         (
             "C117",
@@ -6281,11 +6296,21 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         (
             "E033",
             vec![
+                // E033 ビーバーの巣 carries the printed prerequisite 「柵に囲まれた厩1」.
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFencedStables(1),
+                },
                 CardEffect::Passive {
                     rule: PassiveRule::DisableOneStablePasture,
                 },
                 CardEffect::AfterWorkerBonusPoints {
                     space: Some(Space::ReedBank),
+                    amount: 1,
+                },
+                // Per docs/rule-decisions.md (2026-12-04) and the E077 board list,
+                // ResourceMarket also grants reed in 3p (when chosen) and 4p.
+                CardEffect::AfterWorkerBonusPoints {
+                    space: Some(Space::ResourceMarket),
                     amount: 1,
                 },
             ],
@@ -6309,7 +6334,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
-            "A040" | "B030" | "B038" | "C035" | "C117" | "E016" | "E033" | "E036"
+            "A040" | "B030" | "B038" | "C035" | "E016" | "E033" | "E036"
         ) {
             CardKind::MinorImprovement
         } else {

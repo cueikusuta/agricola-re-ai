@@ -101,8 +101,8 @@
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3054. If already discarded from hand, cannot play this card."
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3054. If already discarded from hand, cannot play this card. Web verified via controlled 2-player deal; ordinary CardPool admission remains a separate multi-card step."
   }
 }
