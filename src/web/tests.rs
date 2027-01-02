@@ -6985,7 +6985,9 @@ fn c099_web_eight_food_and_overspend() {
     let saved = session.export_save().unwrap();
     // Overspend (food_before + 1 on one field) is refused, save unchanged.
     let overspend: serde_json::Map<String, serde_json::Value> =
-        [(fields[0].to_string(), json!(food_before + 1))].into_iter().collect();
+        [(fields[0].to_string(), json!(food_before + 1))]
+            .into_iter()
+            .collect();
     assert!(session
         .resolve_decision(&json!({"decision_id": id, "placements": overspend}))
         .is_err());
