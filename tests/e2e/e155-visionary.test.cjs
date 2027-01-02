@@ -8,7 +8,7 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {openBrowser, client} = require("./optional-choice-helpers.cjs");
 const {
-  BASE, idleAction, playOccupation, saveReload, finishHarvestApi,
+  BASE, idleAction, playOccupation, saveReload,
 } = require("./support/verify-batch2.cjs");
 const {setupOccupation} = require("./support/verify.cjs");
 
@@ -64,6 +64,30 @@ function assertGains(before, after) {
   assert.equal(boars(before), 0);
   assert.equal(boars(after), 2, "both boars retained in actual housing");
   assert.ok(after.played_cards.includes(CARD));
+}
+
+// E155 really has a pair of boars, so the ordinary no-birth fixture
+// helper is not applicable. Answer every authoritative breeding hint.
+async function finishHarvestApi(api, view) {
+  for (let step = 0; step < 12 && view.harvest; step++) {
+    if (view.harvest.phase === "feeding") {
+      view = await api("/api/harvest", {feeding: {
+        priorities: ["stored_food", "joinery", "pottery", "basketry",
+          "vegetables", "grain", "sheep", "boar", "cattle"],
+        preserve_pairs_first: true, extra_crafting: [],
+      }});
+    } else if (view.harvest.phase === "breeding") {
+      const eligible = view.breeding_hints.eligible;
+      assert.ok(Array.isArray(eligible));
+      view = await api("/api/harvest", {breeding: {
+        births: eligible.map(({species}) => ({species, destination: "Discard"})),
+      }});
+    } else {
+      throw new Error(`unexpected harvest phase ${view.harvest.phase}`);
+    }
+  }
+  assert.equal(view.harvest, null, "manual harvest resolves");
+  return view;
 }
 
 async function play(api, space, detail = "None") {
