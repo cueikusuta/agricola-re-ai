@@ -156,9 +156,11 @@ test("E153: stone->1 food+1 bonus point through Web UI, preview matches, save/re
 
   // Select the exchange and submit.
   await control.selectOption("stone1_for_food1_and_bonus1");
-  const answer = await ctx.uiPost("/api/harvest", () => page.locator("#confirm").click());
+  const [sent, answer] = await Promise.all([
+    page.waitForRequest(r => new URL(r.url()).pathname === "/api/harvest" && r.method() === "POST"),
+    ctx.uiPost("/api/harvest", () => page.locator("#confirm").click()),
+  ]);
   assert.equal(answer.ok, true, answer.text);
-  const sent = await page.waitForRequest(r => new URL(r.url()).pathname === "/api/harvest" && r.method() === "POST");
   assert.equal(sent.postDataJSON().feeding.e153_stone_exchange, true, "payload carries e153_stone_exchange");
 
   const preview = owner(answer.view.harvest.preview);
@@ -187,9 +189,11 @@ test("E153: declined (skip) changes nothing and is omitted from save", {
 
   await openFeedingForm(ctx);
   // Default is "skip"; submit without selecting.
-  const answer = await ctx.uiPost("/api/harvest", () => ctx.page.locator("#confirm").click());
+  const [sent, answer] = await Promise.all([
+    ctx.page.waitForRequest(r => new URL(r.url()).pathname === "/api/harvest" && r.method() === "POST"),
+    ctx.uiPost("/api/harvest", () => ctx.page.locator("#confirm").click()),
+  ]);
   assert.equal(answer.ok, true, answer.text);
-  const sent = await ctx.page.waitForRequest(r => new URL(r.url()).pathname === "/api/harvest" && r.method() === "POST");
   assert.equal("e153_stone_exchange" in sent.postDataJSON().feeding, false, "skip omits e153_stone_exchange");
 
   const preview = owner(answer.view.harvest.preview);
@@ -212,7 +216,7 @@ test("E153: no stone hides UI selector and direct request resolves as no-op with
   const {api} = ctx;
 
   // Spend all stone legitimately before the harvest.
-  const spendingView = await driveUntil(api, ready,
+  let spendingView = await driveUntil(api, ready,
     v => !v.decision && !v.harvest && v.legal.includes("meeting_place"),
     chooseNoCrop, 200);
   const stoneToDiscard = owner(spendingView).supply.stone;
