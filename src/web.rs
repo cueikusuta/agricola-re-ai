@@ -1170,6 +1170,7 @@ impl HarvestWork {
                                 &projected, p,
                             )
                             || cpu_renovation_prefix_default(&projected, p).is_some()
+                            || p.cpu_renovation_owner_choice_default().is_some()
                             // A111 壁装飾人 / A115 森林官: queue_or_apply が
                             // 最終ワーカーで staging する 2 種の決択は、resume
                             // （preview_resume_post_work_sequence）と offer
@@ -2512,10 +2513,10 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_c080_sequence(choice, space);
     }
-    if game
-        .pending()
-        .is_some_and(|pending| cpu_renovation_prefix_default(game, pending).is_some())
-    {
+    if game.pending().is_some_and(|pending| {
+        cpu_renovation_prefix_default(game, pending).is_some()
+            || pending.cpu_renovation_owner_choice_default().is_some()
+    }) {
         return game.preview_resume_card_before_harvest(choice, space);
     }
     if game.pending().is_some_and(is_renovation_work_choice) {
