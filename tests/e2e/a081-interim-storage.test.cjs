@@ -18,39 +18,7 @@ const add = (a, b) => a.map((n, i) => n + b[i]);
 test("A081: actual four-seat minor, accumulation deposits and R7/R11/R14 release with canonical replay", {timeout: 180000}, async t => {
   // Production definition selected from the implemented pool; controlled
   // legal hands, no injected stock, farm, round or pending state.
-  const probe = {t0: Date.now(), api: 0, reload: 0, ui: 0, eval: 0, waitFn: 0, open: 0, uiCount: 0};
   const ctx = await start(t, {players: 4, cardIds: [CARD]});
-  probe.start = Date.now() - probe.t0;
-  const rawEval = ctx.page.evaluate.bind(ctx.page);
-  ctx.page.evaluate = async (...a) => {
-    const started = Date.now();
-    try { return await rawEval(...a); } finally { probe.eval += Date.now() - started; }
-  };
-  const rawWaitFn = ctx.page.waitForFunction.bind(ctx.page);
-  ctx.page.waitForFunction = async (...a) => {
-    const started = Date.now();
-    try { return await rawWaitFn(...a); } finally { probe.waitFn += Date.now() - started; }
-  };
-  const rawOpen = ctx.openSpace;
-  ctx.openSpace = async (...a) => {
-    const started = Date.now();
-    try { return await rawOpen(...a); } finally { probe.open += Date.now() - started; }
-  };
-  const rawApi = ctx.api;
-  ctx.api = async (...a) => {
-    const started = Date.now();
-    try { return await rawApi(...a); } finally { probe.api += Date.now() - started; }
-  };
-  const rawReload = ctx.reload;
-  ctx.reload = async (...a) => {
-    const started = Date.now();
-    try { return await rawReload(...a); } finally { probe.reload += Date.now() - started; }
-  };
-  const rawUiPost = ctx.uiPost;
-  ctx.uiPost = async (...a) => {
-    const started = Date.now();
-    try { return await rawUiPost(...a); } finally { probe.ui += Date.now() - started; probe.uiCount += 1; }
-  };
   let view = ctx.view;
   let played = false;
   let expected = [0, 0, 0];
@@ -138,5 +106,4 @@ test("A081: actual four-seat minor, accumulation deposits and R7/R11/R14 release
     assert.ok(seen.has(space), "genuine placement witnessed: " + space);
   }
   assert.deepEqual(ctx.errors, []);
-  console.log("PROBE A081", JSON.stringify({total: Date.now() - probe.t0, start: probe.start, api: probe.api, reload: probe.reload, ui: probe.ui, uiCount: probe.uiCount, eval: probe.eval, waitFn: probe.waitFn, open: probe.open, other: Date.now() - probe.t0 - probe.api - probe.reload - probe.ui}));
 });

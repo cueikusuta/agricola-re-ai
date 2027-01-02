@@ -1697,6 +1697,25 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（2,799 / 4,411ms、source_runs `53316456440`）に更新した。
 - 判定: 採用。全件実行換算では約 −3.1s。ページを毎サブテスト作る残りは e033-beaver-colony（1s）・d046-pellet-press-decline（2s）など小さいファイルのみ。
 
+### 2027-01-02: 単一テスト型ファイルの内訳計測と C139 のページ共有・in-page 集約（バッチ 28）
+
+`scripts/e2e-durations.json` 上位の単一テスト型 3 本（d136-animal-activist、c139-harvest-feeding-choice、a081-interim-storage）に一時的な内訳計測を入れ、PR #4917 の選択 E2E（[53322369195](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53322369195)、3 ファイル 1/1 shard、before）でテスト内の `api` / `reload` / `ui` / `other` の所要時間を取得した。計測コードは最終差分から除去した。
+
+- 内訳（ファイル内テスト合計、worker 起動後のテスト本文のみ）:
+  - c139: 8,080ms = api 1,082 / reload 342 / ui 1,540 / other 5,116。`other` の主因は 4 テストが毎回 `connectBrowser` + `newPage` + `goto` を作っていたページ準備（テスト 2〜4 で各 430〜500ms）。
+  - a081: 8,128ms = start 3,253（ページ準備 + カード配布）/ api 488 / reload 287 / ui 3,154（`uiPost` 26 回）/ open 404 / その他。`uiPost` 3.15s の大半は `/api/play` の応答待ち（サーバー側の CPU ターン処理）で、テスト側の往復削減余地は `openSpace` 404ms と evaluate 往復の計 1 秒未満。
+  - d136: 4,971ms = api 1,858 / load 1,452 / reload 639 / ui 790 / state 152。api はカード配布とラウンド進行の `/api/*` 応答、load は `/api/load` 8 回分のサーバー解析が支配的で、テスト側の削減余地は 1 秒未満。
+- `tests/e2e/c139-harvest-feeding-choice.test.cjs`（採用）: 4 シナリオがそれぞれ `connectBrowser` + `newPage` + `goto` を作っていたのをモジュールレベルの 1 ページ共有に集約（pageerror 配列はテストごとに付け替え、ブラウザはトップレベルの `after` で閉じる）。収穫詳細ボタン → C139 の変換数選択・C105 購入・E109 支出のチェック → `#confirm` を in-page の `evaluate` に集約し、選択肢の有無の検証も同じ実行で取得する。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- 計測（同一 PR の選択 E2E、1/1 shard・3 ファイルのみ、すべて success。before は計測用マーカーのみ、after は実装 HEAD。`workflow_dispatch` 0 回）:
+
+| ファイル | before（[53322369195](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53322369195)、head `3ce8838c5`） | after（[53322915982](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53322915982)、head `f022d5edd`） | 削減 |
+| --- | ---: | ---: | ---: |
+| c139-harvest-feeding-choice.test.cjs | 8,090ms | **6,826ms** | −16%（−1,264ms） |
+
+- c139 のテスト 2〜4 は 1,363 → 879ms、1,412 → 887ms、1,069 → 777ms。テスト 1 は初回のブラウザ接続・ページ読み込み（約 3.4s）を含むため 4,236 → 4,278ms で横ばい。
+- `scripts/e2e-durations.json` の c139-harvest-feeding-choice のみ 6,826ms に更新し、`source_runs` に after の run を追記した（全体再生成はしていない）。
+- 判定: c139 のみ採用。a081 / d136 はテスト側の削減余地が 1 秒未満のため未変更。
+
 ### 2027-01-02: E2E 4 shard の実測 wall time 確認と duration テーブル再生成
 
 既存のフル web-e2e 成功 run 3 本のログだけで計測した（dispatch なし、ローカル Cargo なし）。
