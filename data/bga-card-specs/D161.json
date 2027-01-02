@@ -89,7 +89,7 @@
     "checked_by": "t3_ops vocabulary implementation (Issue #2679); cross-checked with Unofficial Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-24",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "実装確定（Issue #2679）: 「いずれかのプレイヤー（あなたを含む）が改築し、その後、なし/小さい進歩1/大きい進歩1を建設するたび、あなたは野菜1を食料3/2/1で購入できる」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: D161CabbageBuyer }`（`src/cards/band_d.rs`）＋ハンドラ `d161_buy_vegetable`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは全プレイヤー（所有者を含む）の改築＋進歩建設。進歩の大きさに応じて野菜1を食料3（なし）/2（小進歩）/1（大進歩）で購入。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2760 及び Compendium v4.1 の効果記述と一致。"
   }
