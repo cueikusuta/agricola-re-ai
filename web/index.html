@@ -2881,12 +2881,12 @@ if(decision.type==="sow_one_field"){
   else notice+="通常の支払いでは改築できません。";
   if(wood)notice+=" 木材で代用："+paymentParts(wood)+"。";
   $("notice").textContent=notice;
-  const addButton=(label,body)=>{const b=document.createElement("button");b.type="button";b.textContent=label;
-   b.onclick=()=>request("/api/decision",body);$("actions").append(b);};
+  const addButton=(label,body,id)=>{const b=document.createElement("button");b.type="button";b.textContent=label;
+   if(id)b.id=id;b.onclick=()=>request("/api/decision",body);$("actions").append(b);};
   if(choice){
-   if(decision.ordinary!==false)addButton("改築する",{decision_id:decision.decision_id,renovation_payment:"ordinary"});
-   if(wood)addButton("木材で代用して改築する",{decision_id:decision.decision_id,renovation_payment:"wood"});
-   addButton("辞退する",{decision_id:decision.decision_id,renovation_payment:"decline"});
+   if(decision.ordinary!==false)addButton("改築する",{decision_id:decision.decision_id,renovation_payment:"ordinary"},"renovationPaymentOrdinary");
+   if(wood)addButton("木材で代用して改築する",{decision_id:decision.decision_id,renovation_payment:"wood"},"renovationPaymentWood");
+   addButton("辞退する",{decision_id:decision.decision_id,renovation_payment:"decline"},"renovationPaymentDecline");
   }else{
    for(const confirmed of [true,false]){
     addButton(confirmed?"改築する":"辞退する",{decision_id:decision.decision_id,renovate_confirmed:confirmed});
