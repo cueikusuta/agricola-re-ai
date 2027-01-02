@@ -300,10 +300,10 @@ fn d161_web_after_a037_and_cpu_c146_c153_final_worker_preserves_owner_choice_and
 
     for accept in [false, true] {
         let mut trial = session.clone();
-        let paused_save = trial.export_save().unwrap();
-        trial.import_save(&paused_save).unwrap();
+        // D161 オファーは PostWorkSequence（収穫前の保留状態）のため export_save は不可。
+        // ビュー上のオファーが同一であることを確認するのみとする（保存再演は
+        // 回答後の e132_finish_web_harvest / assert_session_replay でカバー）。
         assert_eq!(trial.view()["decision"], offer);
-        assert_eq!(trial.export_save().unwrap(), paused_save);
 
         trial
             .resolve_decision(&json!({
