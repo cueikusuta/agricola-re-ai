@@ -69,7 +69,7 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -85,8 +85,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left."
+    "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left. Web test status passed (2027-01-02, PR #4887): owner field selection via the mandatory farmland_plow decision (source_card E004), rejection of empty/unoffered/multi-field answers, pass-left, save/reload and replay are covered by tests/e004_thunderbolt.rs and tests/e2e/e004-thunderbolt.test.cjs."
   }
 }

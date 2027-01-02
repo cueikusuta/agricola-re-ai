@@ -2763,7 +2763,8 @@ CARDS = {
     "E004": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play", [special("discard_field_grain", wood_per_grain=2)]),
+            effect("on_play", [special("discard_field_grain", wood_per_grain=2)],
+                   decision="owner"),
         ],
         "checked_on": "2026-12-04",
         "extra_references": [
@@ -2774,7 +2775,7 @@ CARDS = {
                 "note": "Unofficial Compendium v4.1 E004 entry: mandatory immediate removal of all grain from one field.",
             },
         ],
-        "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left.",
+        "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left. Web test status passed (2027-01-02, PR #4887): owner field selection via the mandatory farmland_plow decision (source_card E004), rejection of empty/unoffered/multi-field answers, pass-left, save/reload and replay are covered by tests/e004_thunderbolt.rs and tests/e2e/e004-thunderbolt.test.cjs.",
         "tests": [
             case("E004-normal", {"grain_on_one_field": 3}, {"play": "E004", "discard": 3},
                  {"grain_delta": -3, "wood_delta": 6}),
@@ -2789,7 +2790,7 @@ CARDS = {
             effect("on_play", [special("take_from_accumulations", count=2,
                                        distinct_types=True)]),
         ],
-        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left.",
+        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. Web test status passed (2027-01-02, PR #4887): distinct-resource taking, rejection of same-type/invalid/insufficient types or food, pass-left, save/reload and replay are covered by tests/e005_night_loot.rs and tests/e2e/e005-night-loot.test.cjs.",
         "tests": [
             case("E005-normal", {"forest_wood": 2, "clay_pit_clay": 1},
                  {"play": "E005", "take": ["wood", "clay"]},

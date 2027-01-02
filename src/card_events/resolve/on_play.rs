@@ -558,7 +558,22 @@ pub(super) fn resolve_on_play(
             EffectResult::Resolved
         }
         CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
-            crate::pass_left_special_ops::apply_e004_lightning_strike(ctx.player, *wood_per_grain)?;
+            // Ordinary worker plays pause in the post-work AfterCardPlay scan
+            // so the owner chooses which sown grain field to discard; every
+            // other route keeps the deterministic auto-selection.
+            let defer_to_owner_choice = match ctx.card_set.definition(card_id) {
+                Some(card) => {
+                    crate::on_play_real_actions::can_defer_e004(card, &*ctx.player)
+                        && crate::on_play_real_actions::e004_work_space(trigger_data.space)
+                }
+                None => false,
+            };
+            if !defer_to_owner_choice {
+                crate::pass_left_special_ops::apply_e004_lightning_strike(
+                    ctx.player,
+                    *wood_per_grain,
+                )?;
+            }
             EffectResult::Resolved
         }
         CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => {

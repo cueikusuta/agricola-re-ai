@@ -170,6 +170,7 @@ test("E005: Night Loot takes 2 distinct building resources from accumulations, p
   assert.equal(save.game.cards.hands[0].includes("E005"), false);
   assert.equal(save.game.cards.hands[1].includes("E005"), true,
     "E005 passes to left neighbor's hand (seat 1)");
+  const savedPublic = JSON.stringify(save.game.public);
 
   await saveReload(ctx, loaded => {
     for (const good of ["food", ...BUILDING_PRIORITY]) {
@@ -182,6 +183,8 @@ test("E005: Night Loot takes 2 distinct building resources from accumulations, p
   const reloadedSave = await readSave(ctx);
   assert.equal(reloadedSave.game.cards.hands[1].includes("E005"), true,
     "left neighbor retains E005 after save/reload");
+  assert.equal(JSON.stringify(reloadedSave.game.public), savedPublic,
+    "save/reload reproduces the same public state");
   assert.deepEqual(errors, []);
 });
 
