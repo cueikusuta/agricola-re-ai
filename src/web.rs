@@ -3963,9 +3963,11 @@ fn d149_answer(
     match choice {
         // `choice: null` is the explicit decline the browser sends; a bare
         // decision only is accepted too, matching the other owner offers.
-        None if object.len() <= 2 && !object.contains_key("cell") => Ok(PendingResolution::Custom {
-            payload: json!({"accept": false}),
-        }),
+        None if object.len() <= 2 && !object.contains_key("cell") => {
+            Ok(PendingResolution::Custom {
+                payload: json!({"accept": false}),
+            })
+        }
         Some("food") if object.len() == 2 => Ok(PendingResolution::Custom {
             payload: json!({"accept": true, "choice": "food"}),
         }),
@@ -3979,7 +3981,11 @@ fn d149_answer(
                 .iter()
                 .find(|option| option["choice"] == "stable")
                 .and_then(|option| option["cells"].as_array())
-                .is_some_and(|cells| cells.iter().any(|value| value.as_u64() == Some(cell as u64)));
+                .is_some_and(|cells| {
+                    cells
+                        .iter()
+                        .any(|value| value.as_u64() == Some(cell as u64))
+                });
             if !legal {
                 return Err("いま厩を建てられるマスではありません".into());
             }

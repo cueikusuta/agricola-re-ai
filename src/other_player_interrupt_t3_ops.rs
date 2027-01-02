@@ -789,7 +789,7 @@ pub fn d149_casual_worker_with_cell(
                 Some(cell) => {
                     if !sites.contains(&cell) {
                         return Err(
-                            "D149 stable location is not a legal empty farm cell".to_string(),
+                            "D149 stable location is not a legal empty farm cell".to_string()
                         );
                     }
                     cell

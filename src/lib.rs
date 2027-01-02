@@ -17,8 +17,6 @@ pub mod breeding;
 pub mod bureaucrat_scoring_ops;
 #[cfg(test)]
 pub(crate) mod c167_test_fixture;
-#[cfg(test)]
-pub(crate) mod d149_test_fixture;
 pub mod card_animal_hold;
 pub mod card_counter_ops;
 pub mod card_effect_meta;
@@ -34,6 +32,8 @@ pub mod card_storage;
 pub mod card_zones;
 pub mod cards;
 pub mod construction_cost_pipeline;
+#[cfg(test)]
+pub(crate) mod d149_test_fixture;
 pub mod d156_retail_dealer_ops;
 pub mod dataset_split;
 pub mod decision_budget;

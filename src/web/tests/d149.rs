@@ -20,9 +20,8 @@ fn d149_web_owner_offer_food_stable_and_decline_with_save_reload() {
     session.game = game;
     let owner_food = session.game.public.players[0].supply.get(Good::Food);
     let owner_wood = session.game.public.players[0].supply.get(Good::Wood);
-    let cells = crate::other_player_interrupt_t3_ops::d149_stable_sites(
-        &session.game.public.players[0],
-    );
+    let cells =
+        crate::other_player_interrupt_t3_ops::d149_stable_sites(&session.game.public.players[0]);
     let cell = *cells.last().expect("a legal stable cell exists");
 
     session

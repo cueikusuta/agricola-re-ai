@@ -387,7 +387,10 @@ fn d149_live_decline_is_a_no_op_and_a_cpu_owner_declines() {
         payload: serde_json::json!({"accept": false}),
     })
     .expect("decline the printed may");
-    assert_eq!(game.public.players[0].supply, before.public.players[0].supply);
+    assert_eq!(
+        game.public.players[0].supply,
+        before.public.players[0].supply
+    );
     assert_eq!(game.public.players[0].farm, before.public.players[0].farm);
     assert!(!game.has_pending());
     assert_replay(&game);
