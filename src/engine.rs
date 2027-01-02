@@ -23,18 +23,17 @@ pub(crate) use construction::room_build_site_available;
 use construction::*;
 pub(crate) use construction::{
     action_renovation_payment, apply_hammer_crusher_gain, build_free_stable,
-    build_room_with_payment,
-    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
-    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    can_renovate_with_cost, check_clay_supports_sites, check_wood_sites, clay_supports_room_quote,
+    build_room_with_payment, build_room_with_reed_discount,
+    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
+    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
+    check_clay_supports_sites, check_wood_sites, clay_supports_room_quote,
     default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
     hammer_crusher_before_stone_renovation, hammer_crusher_boosted, hammer_crusher_room_offer,
     renovate_for_action, renovate_for_action_with_e123_stack, renovate_with_cost, renovation_offer,
     renovation_payment_candidate, renovation_payment_candidates, renovation_quote,
     room_build_candidates, room_payment_candidate, room_payment_candidates, room_quote,
     settle_e087_renovation, settle_renovation_decision_with_e123_stack, stable_site_available,
-    take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
-    GrantedConstructionPayment,
+    take_clay_from_cells, work_renovation_quotes, ConstructionQuote, GrantedConstructionPayment,
 };
 mod fencing;
 use fencing::*;
