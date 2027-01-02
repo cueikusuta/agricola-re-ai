@@ -93,9 +93,12 @@ impl Game {
                 })
                 .map(|td| td.site)
                 .unwrap_or(crate::registry::EventKind::WorkerPlaced);
-            // Get execution context site from continuation (PostWork) or context
+            // Get execution context site from continuation (PostWork) or context.
+            // A nested frame resumes its inner continuation first, so the site
+            // must come from the frame that actually runs.
+            let effective_continuation = pending.effective_continuation();
             let execution_site = if let crate::pending::Continuation::PostWork { resume, .. } =
-                &pending.continuation
+                effective_continuation
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
@@ -115,7 +118,7 @@ impl Game {
                     }
                 }
             } else if matches!(
-                &pending.continuation,
+                effective_continuation,
                 crate::pending::Continuation::FreeRenovation { .. }
             ) {
                 crate::registry::EventKind::ClayConstruction
@@ -149,51 +152,12 @@ impl Game {
         // used space: the consistency it claims (`used` membership) is
         // enforced instead of re-running the availability filter, which by
         // definition excludes the action's own used space.
-        if let crate::pending::Continuation::PostWork {
-            player,
-            completion,
-            resume,
-            ..
-        } = &pending.continuation
-        {
-            let space = self
-                .canonical_typed_action(&completion.action)?
-                .map_or(completion.action.space, |action| action.space);
-            let available = self.available_spaces_for_resume();
-            let space_available = if space.is_card_action_space() {
-                self.card_space_enterable_for_resume(space, *player)
-            } else {
-                available.contains(&space)
-            };
-            if resume.space_applied {
-                if !self.public.used.contains(&space) {
-                    return Err(format!(
-                        "resume claims space {space:?} already applied, but it is not marked used"
-                    ));
-                }
-            } else if !space_available && !self.passive_shared_space_allowed(*player, space) {
-                // A025/A026 shared entry: the target space is already in
-                // `used` (another player occupies it), so the availability
-                // filter cannot see it; the same passive gate the original
-                // apply used keeps the resume legal.
-                return Err(format!(
-                    "resume cannot use space {space:?}: not available at resume time"
-                ));
-            }
-        } else if let crate::pending::Continuation::BeforeWork {
-            player, completion, ..
-        } = &pending.continuation
-        {
-            let space = self
-                .canonical_typed_action(&completion.action)?
-                .map_or(completion.action.space, |action| action.space);
-            let available = self.available_spaces_for_resume();
-            if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
-                return Err(format!(
-                    "resume cannot use space {space:?}: not available at resume time"
-                ));
-            }
-        }
+        self.validate_continuation_space_availability(&pending.continuation, false)?;
+        let stop_before_harvest = match room_source {
+            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+            _ => None,
+        };
         // P1-2 FIX: Atomicity - snapshot the ENTIRE game (including the still-
         // stored pending decision) before any fallible operation, so any Err
         // in the resume chain restores pending, state, and log completely.
@@ -234,7 +198,7 @@ impl Game {
                         }
                     } else {
                         if !matches!(
-                            pending.continuation,
+                            pending.effective_continuation(),
                             crate::pending::Continuation::PostWork { .. }
                                 | crate::pending::Continuation::FreeRenovation { .. }
                         ) {
@@ -246,6 +210,10 @@ impl Game {
                     }
                 }
                 crate::a144_milestone::settle(self, &a144_before);
+                // D151's nested frame stamps its `state_hash_before` while the
+                // extra action pauses; a milestone claim settled here (the
+                // extra action may build or plow) is part of the same
+                // resolution and must not invalidate that stamp.
                 if pending.context.get("c025_before_bake").is_some() && self.pending.is_none() {
                     self.advance_c025_before_bake(&pending, &resolution)?;
                 }
@@ -261,7 +229,7 @@ impl Game {
                 if self.pending.is_none() && pending.context.get("c025_parent_resume").is_none() {
                     if let Some(outer_tail) = pending.context.get("c025_outer_ordered_effects") {
                         if !matches!(
-                            pending.continuation,
+                            pending.effective_continuation(),
                             crate::pending::Continuation::PostWork { .. }
                         ) {
                             return Err(
@@ -692,7 +660,13 @@ impl Game {
                         }
                     }
                 } else if let Some(child) = self.pending.as_ref().filter(|decision| {
-                    decision.context.get("ordered_effects").is_some()
+                    // A nested frame belongs to the paused outer action (D151's
+                    // extra placement): only the child's own resolution may
+                    // advance it.
+                    matches!(
+                        decision.continuation,
+                        crate::pending::Continuation::Nested { .. }
+                    ) || decision.context.get("ordered_effects").is_some()
                         || crate::paper_knife::is_child(decision)
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
@@ -870,11 +844,7 @@ impl Game {
                             player,
                             resume,
                             completion,
-                            match room_source {
-                                RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                                RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
-                                _ => None,
-                            },
+                            stop_before_harvest,
                             pending.is_stock_protector_offer()
                                 && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                             c025_parent,
@@ -918,6 +888,54 @@ impl Game {
                     }) {
                         Err(err) => {
                             // Restore all state on error
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
+                }
+            }
+            crate::pending::Continuation::AfterActionExecution { player, completion } => {
+                match self.resume_after_action_execution(player, *completion, None) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::Nested {
+                inner,
+                outer,
+                allow_occupied,
+            } => {
+                // A follow-up decision opened while the inner frame ran is
+                // already stamped with this same nested frame; present it and
+                // let its own resolution continue the chain.
+                if let Some(child) = self.pending.as_ref().filter(|decision| {
+                    matches!(
+                        decision.continuation,
+                        crate::pending::Continuation::Nested { .. }
+                    ) || decision.context.get("ordered_effects").is_some()
+                        || crate::paper_knife::is_child(decision)
+                        || decision.is_e167_dairy_offer()
+                        || decision.is_d096_improvement_offer()
+                        || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(
+                                self, decision,
+                            ))
+                }) {
+                    let child = child.clone();
+                    Transition::Paused(Box::new(child))
+                } else {
+                    match self.resume_nested_continuation(
+                        *inner,
+                        *outer,
+                        allow_occupied,
+                        stop_before_harvest,
+                    ) {
+                        Err(err) => {
                             *self = state_snapshot;
                             return Err(err);
                         }
@@ -1428,6 +1446,7 @@ impl Game {
                     if matches!(
                         child.continuation,
                         crate::pending::Continuation::PostWork { .. }
+                            | crate::pending::Continuation::Nested { .. }
                     ) && child
                         .context
                         .get(crate::pending::QUEUED_ON_PLAY_CHOICES_KEY)
@@ -1481,6 +1500,23 @@ impl Game {
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
         crate::a144_milestone::settle(self, &a144_before);
+        // D151's nested frame stamped `state_hash_before` when the extra
+        // action paused; everything settled afterwards by this same
+        // resolution (milestones, ordered-effect suffixes, queue transfer)
+        // belongs to that transaction, so re-stamp it here once.
+        let nested_child_hash = self
+            .pending
+            .as_ref()
+            .is_some_and(|child| {
+                matches!(
+                    child.continuation,
+                    crate::pending::Continuation::Nested { .. }
+                )
+            })
+            .then(|| self.state_hash());
+        if let (Some(hash), Some(child)) = (nested_child_hash, self.pending.as_mut()) {
+            child.state_hash_before = hash;
+        }
         if let RoomEventSource::Replay { expected_after, .. } = room_source {
             if self.state_hash() != expected_after {
                 *self = state_snapshot;

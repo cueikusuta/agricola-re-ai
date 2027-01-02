@@ -4,6 +4,7 @@
 use super::*;
 
 mod harvest_offers;
+mod nested;
 mod post_work;
 mod room_event;
 mod worker_placement;
@@ -1169,6 +1170,8 @@ impl Game {
             | crate::pending::Continuation::HarvestReplan(_)
             | crate::pending::Continuation::FreeRenovation { .. }
             | crate::pending::Continuation::AfterWorkPhaseRooms
+            | crate::pending::Continuation::Nested { .. }
+            | crate::pending::Continuation::AfterActionExecution { .. }
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
         let mut all_players = self.public.players.clone();
@@ -1310,6 +1313,14 @@ impl Game {
     ) -> Result<(), String> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.apply_pending_resolution(pending, resolution)?;
+        // D151's extra placement executes that space's action itself, which
+        // already dispatches its room-build rewards and settles its field
+        // gains. Re-running them here would double-fire, and would also stale
+        // the `state_hash_before` of a nested decision just installed by the
+        // extra action's own pause.
+        if pending.is_d151_extra_placement_offer() {
+            return Ok(());
+        }
         self.dispatch_room_build_rewards(pending.player, &previous.public.players[pending.player])?;
         let mut chosen = Vec::new();
         let source = match (&pending.kind, resolution) {

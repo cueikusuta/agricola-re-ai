@@ -251,6 +251,27 @@ pub enum Continuation {
     },
     /// Work-phase gains have settled. Start returning home after the room decision.
     AfterWorkPhaseRooms,
+    /// Run `inner` to completion (it may pause again several times), then
+    /// resume `outer` without advancing the turn in between. D151
+    /// スピンドクター (Spin Doctor) uses this to keep the paused triggering
+    /// action alive while the extra placement's own space action opens
+    /// nested interactive decisions. `allow_occupied` lets the inner action
+    /// target an already-used space (the printed "it may be occupied"),
+    /// excluding the trigger space itself and an occupied Meeting Place.
+    Nested {
+        inner: Box<Continuation>,
+        outer: Box<Continuation>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_occupied: bool,
+    },
+    /// Resume an action that paused inside `execute_growth_checked_worker`
+    /// (before its post-work chain started and before its placement was
+    /// committed). Carried as the inner frame of [`Continuation::Nested`]
+    /// for extra placements such as D151.
+    AfterActionExecution {
+        player: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -1454,6 +1475,31 @@ pub(crate) fn a097_harvest_key(player: usize, completed_harvests: u8) -> String 
 }
 
 impl PendingDecision {
+    /// The continuation that actually drives the resume. A nested frame
+    /// (D151's extra placement) always resumes its inner continuation first,
+    /// so continuation-shaped questions (space availability, chain step,
+    /// completion) must look through the wrapper.
+    pub(crate) fn effective_continuation(&self) -> &Continuation {
+        let mut cursor = &self.continuation;
+        while let Continuation::Nested { inner, .. } = cursor {
+            cursor = inner.as_ref();
+        }
+        cursor
+    }
+
+    /// True for a D151 スピンドクター optional extra-placement offer.
+    pub(crate) fn is_d151_extra_placement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if source_card == "D151"
+                && payload.get("action").and_then(serde_json::Value::as_str)
+                    == Some("d151_extra_placement_any_space")
+        )
+    }
+
     /// Exact native two-card market ordering, for either owner or CPU.
     pub(crate) fn is_c147_d164_cattle_order(&self) -> bool {
         matches!(&self.continuation, Continuation::PostWork { completion, .. }

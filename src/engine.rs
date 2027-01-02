@@ -5843,7 +5843,7 @@ impl Game {
         Ok(Transition::Paused(pending))
     }
 
-    fn apply_before_work_offer_effects(
+    pub(crate) fn apply_before_work_offer_effects(
         &mut self,
         decision: &crate::pending::PendingDecision,
         player: usize,
@@ -5933,8 +5933,34 @@ impl Game {
         stage: crate::pending::BeforeWorkStage,
         next_owner: usize,
         next_card_index: usize,
+        completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
+    ) -> Result<Transition> {
+        self.resume_before_work_impl(
+            player,
+            stage,
+            next_owner,
+            next_card_index,
+            completion,
+            stop_before_harvest,
+            None,
+        )
+    }
+
+    /// [`Self::resume_before_work`] with an optional outer continuation frame.
+    /// When `nested` is set (D151's extra placement), a follow-up pause is
+    /// wrapped back into `Continuation::Nested` and a finished chain reports
+    /// `Completed` without advancing the turn.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn resume_before_work_impl(
+        &mut self,
+        player: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
+        next_card_index: usize,
         mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
+        nested: Option<(&crate::pending::Continuation, bool)>,
     ) -> Result<Transition> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -5965,17 +5991,24 @@ impl Game {
                 )?
             {
                 next.apply_before_work_offer_effects(&decision, player);
-                let decision_id = next.next_decision_id;
-                next.next_decision_id += 1;
-                decision.id = decision_id;
-                decision.state_hash_before = next.state_hash();
-                decision.continuation = crate::pending::Continuation::BeforeWork {
+                let inner = crate::pending::Continuation::BeforeWork {
                     player,
                     stage: next_stage,
                     next_owner: next_next_owner,
                     next_card_index: next_idx,
                     completion: Box::new(completion),
                 };
+                if let Some((outer, allow_occupied)) = nested {
+                    let transition =
+                        next.install_nested_decision(decision, inner, outer, allow_occupied)?;
+                    *self = next;
+                    return Ok(transition);
+                }
+                let decision_id = next.next_decision_id;
+                next.next_decision_id += 1;
+                decision.id = decision_id;
+                decision.state_hash_before = next.state_hash();
+                decision.continuation = inner;
                 next.pending = Some(decision.clone());
                 *self = next;
                 return Ok(Transition::Paused(Box::new(decision)));
@@ -6076,7 +6109,7 @@ impl Game {
                 .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
             let mut updated_completion = completion;
             updated_completion.previous_player = pre_work_player;
-            pending.continuation = crate::pending::Continuation::PostWork {
+            let inner = crate::pending::Continuation::PostWork {
                 player,
                 resume: crate::pending::PostWorkResume {
                     step,
@@ -6094,6 +6127,13 @@ impl Game {
                 },
                 completion: Box::new(updated_completion),
             };
+            if let Some((outer, allow_occupied)) = nested {
+                let transition =
+                    next.install_nested_decision(*pending, inner, outer, allow_occupied)?;
+                *self = next;
+                return Ok(transition);
+            }
+            pending.continuation = inner;
             next.pending = Some((*pending).clone());
             *self = next;
             return Ok(Transition::Paused(pending));
@@ -6110,6 +6150,13 @@ impl Game {
                 next.commit_work_action(player, &completion.action)?;
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
+        }
+        // Nested frame (D151's extra placement): the chain finished and its
+        // placement is committed, but the paused triggering action still owns
+        // the turn. The outer frame advances it.
+        if nested.is_some() {
+            *self = next;
+            return Ok(Transition::Completed);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -6177,7 +6224,7 @@ impl Game {
 
     /// An occupation may open B109 during the core action. At the last worker,
     /// the decision must finish before harvest or the next round, not afterwards.
-    fn defer_last_work_occupation_offer(
+    pub(crate) fn defer_last_work_occupation_offer(
         &mut self,
         player: usize,
         transition: Transition,

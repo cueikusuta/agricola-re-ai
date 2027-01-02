@@ -344,20 +344,87 @@ impl Game {
         }
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();
-        self.execute_growth_checked_worker(&before, &second)?;
-        if self.pending.is_some() {
-            return Err("unresolved D151 action detail".into());
+        let outer = pending.continuation.clone();
+        let ordinal = self.public.workers_placed[owner] + 1;
+        let make_completion = || crate::pending::WorkCompletion {
+            action: second.clone(),
+            previous_player: before.clone(),
+            placement: Some(crate::pending::PlacementSnapshot {
+                ordinal,
+                accumulations: goods.clone(),
+                animal_accumulations: animals.clone(),
+            }),
+            harvest_plans: None,
+            breeding_plans: None,
+            site_manager_baked: false,
+            a097_bake_cancelled: false,
+            logged_before: String::new(),
+        };
+        // The extra placement runs the complete action: its before-work card
+        // triggers, the space effect, and the post-work chain. Any of those may
+        // open an interactive decision; that decision is presented right away
+        // inside `Continuation::Nested`, and the triggering action resumes once
+        // the extra action finishes.
+        if self.card_set.enabled() {
+            if let Some((before_decision, next_stage, next_card_index, next_owner)) =
+                crate::card_events::dispatch_before_work_step(
+                    &self.card_set,
+                    owner,
+                    &second,
+                    &self.public.players,
+                    &self.cards.hands,
+                    &self.public.improvement_market,
+                    self.public.round,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &mut self.public.card_uses_game,
+                    &self.card_use_limits,
+                    crate::pending::BeforeWorkStage::Actor,
+                    0,
+                    0,
+                    ordinal,
+                )?
+            {
+                let inner = crate::pending::Continuation::BeforeWork {
+                    player: owner,
+                    stage: next_stage,
+                    next_owner,
+                    next_card_index,
+                    completion: Box::new(make_completion()),
+                };
+                self.apply_before_work_offer_effects(&before_decision, owner);
+                self.install_nested_decision(before_decision, inner, &outer, true)?;
+                return Ok(());
+            }
         }
-        let (transition, _) = self.apply_post_work_card_effects(
+        self.execute_growth_checked_worker(&before, &second)?;
+        if let Some(play_pending) = self.pending.take() {
+            let inner = crate::pending::Continuation::AfterActionExecution {
+                player: owner,
+                completion: Box::new(make_completion()),
+            };
+            self.install_nested_decision(play_pending, inner, &outer, true)?;
+            return Ok(());
+        }
+        let (transition, pause_step) = self.apply_post_work_card_effects(
             owner,
             &second,
             &before,
-            crate::engine::PostWorkMode::Commit(false),
+            crate::engine::PostWorkMode::Commit(true),
             &goods,
             &animals,
         )?;
-        if !matches!(transition, crate::pending::Transition::Completed) {
-            return Err("unresolved D151 follow-up choice".into());
+        let (transition, pause_step) =
+            self.defer_last_work_occupation_offer(owner, transition, pause_step);
+        if let crate::pending::Transition::Paused(inner_pending) = transition {
+            let resume = Game::post_work_resume_from_pending(&inner_pending, pause_step, false);
+            let inner = crate::pending::Continuation::PostWork {
+                player: owner,
+                resume,
+                completion: Box::new(make_completion()),
+            };
+            self.install_nested_decision(*inner_pending, inner, &outer, true)?;
+            return Ok(());
         }
         if !self.commit_typed_card_action(owner, &second, &before)? {
             self.commit_work_action(owner, &second)?;
