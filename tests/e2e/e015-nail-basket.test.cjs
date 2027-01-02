@@ -130,11 +130,15 @@ async function deal(t, withStone, wantStartPlayer) {
   }
   let view = await playOccupation(context, "E2E_SETUP_E015");
   context.view = view;
+  // Playing a minor on Meeting Place makes the actor the starting player, so
+  // when a specific starting seat is required, play E015 on the revealed
+  // Major/Minor Improvement space instead: that keeps start_player unchanged.
+  const minorSpace = wantStartPlayer === undefined ? "meeting_place" : "major_improvement";
   view = await until(context,
-    v => v.legal.includes("meeting_place") && v.public.active_player === 0 &&
-      v.public.workers_placed[0] === 0 && v.hand.includes(CARD),
+    v => v.legal.includes(minorSpace) && v.public.active_player === 0 &&
+      v.hand.includes(CARD),
     quiet);
-  view = await playMinor(context, CARD);
+  view = await playMinor(context, CARD, minorSpace);
   assert.ok(owner(view).played_cards.includes(CARD));
   assert.equal(view.decision, null, "playing E015 raises no decision by itself");
   context.view = view;
