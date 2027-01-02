@@ -60,6 +60,8 @@ fn a029_web_owner_choice_survives_round_end_and_save() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
+        harvest_spend_choices: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             2,
             crate::game_clock::ClockPreset::Unlimited,
@@ -95,7 +97,7 @@ fn a029_web_owner_choice_survives_round_end_and_save() {
         );
         assert_eq!(
             restored.game.public.players[0].bonus_points,
-            points + i32::from(accept)
+            points + if accept { 1 } else { 0 }
         );
         assert_eq!(
             restored.game.public.players[1].supply.food,

@@ -17,6 +17,8 @@ fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {
         pending: None,
         draft: None,
         clock_match_id: next_clock_match_id(),
+        harvest_spend_done: Vec::new(),
+        harvest_spend_choices: Vec::new(),
         clock: crate::game_clock::GameClock::from_preset(
             2,
             crate::game_clock::ClockPreset::Unlimited,

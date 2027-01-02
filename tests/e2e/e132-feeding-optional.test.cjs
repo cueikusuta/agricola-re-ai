@@ -2,12 +2,12 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const url = path => new URL(path, base).href;
 
 test("ordinary R4 feeding submits without a visible E132 switch", { timeout: 120000 }, async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   try {
     const page = await browser.newPage({ locale: "ja-JP" });
     await page.goto(base);

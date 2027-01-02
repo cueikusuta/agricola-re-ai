@@ -171,6 +171,39 @@ class CriticalPathTests(unittest.TestCase):
         self.assertEqual(slowest["bot_runs"], 1)
         self.assertTrue(slowest["ci_included"])
 
+
+    def test_skipped_runs_are_excluded_from_critical_path(self):
+        runs = [
+            run(start=0, minutes=5, sha="a" * 40, prs=(1,), run_id=1),
+            run(
+                conclusion="skipped",
+                start=130,
+                minutes=0,
+                sha="a" * 40,
+                prs=(1,),
+                run_id=2,
+            ),
+        ]
+        excluded = metrics.pr_critical_path(runs)
+        self.assertFalse(excluded["includes_skipped"])
+        self.assertEqual(excluded["complete_prs"], 1)
+        self.assertEqual(excluded["slowest"][0]["run_count"], 1)
+        self.assertAlmostEqual(excluded["slowest"][0]["minutes"], 5.0)
+        included = metrics.pr_critical_path(runs, include_skipped=True)
+        self.assertTrue(included["includes_skipped"])
+        self.assertEqual(included["slowest"][0]["run_count"], 2)
+        self.assertAlmostEqual(included["slowest"][0]["minutes"], 130.0)
+
+    def test_head_with_only_skipped_runs_is_omitted_unless_requested(self):
+        runs = [
+            run(conclusion="skipped", start=0, minutes=0, sha="d" * 40, prs=(3,), run_id=1)
+        ]
+        excluded = metrics.pr_critical_path(runs)
+        self.assertEqual(excluded["prs"], 0)
+        included = metrics.pr_critical_path(runs, include_skipped=True)
+        self.assertEqual(included["prs"], 1)
+        self.assertEqual(included["complete_prs"], 1)
+
     def test_nearest_rank_percentile(self):
         self.assertIsNone(metrics.percentile([], 0.5))
         self.assertEqual(metrics.percentile([5, 1, 3, 2, 4], 0.5), 3)

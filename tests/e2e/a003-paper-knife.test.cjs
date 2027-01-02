@@ -2,14 +2,14 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const origin = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const cardId = "A003";
 
 test("A003: choose three in the browser and keep the same optional draw across reload", {timeout:90000}, async t => {
   const executablePath = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await chromium.launch({
+  const browser = await connectBrowser({
     ...(executablePath ? {executablePath} : {channel:"chrome"}), headless:true,
   });
   t.after(() => browser.close());

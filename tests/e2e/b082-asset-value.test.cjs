@@ -2,7 +2,7 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const url = path => new URL(path, base).href;
@@ -10,7 +10,7 @@ const foodSpaces = ["fishing", "traveling_players", "day_laborer", "resource_mar
 const safeSpaces = ["grain_seeds", "reed_bank", "clay_pit", "hollow", "copse", "grove", "forest"];
 
 test("B082: choose stone or decline after ordinary R4 feeding and breeding, with replay", { timeout: 120000 }, async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await connectBrowser({ channel: "chrome", headless: true });
   try {
     const page = await browser.newPage({ locale: "ja-JP" });
     await page.goto(base);
