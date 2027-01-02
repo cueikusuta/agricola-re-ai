@@ -1,5 +1,5 @@
 use agricola_re_ai::model::{Config, Game};
-use agricola_re_ai::policy::{play_to_end, GreedyPolicy, RandomPolicy, SimpleDetails, SpacePolicy};
+use agricola_re_ai::policy::{play_to_end, GreedyPolicy, SimpleDetails, SpacePolicy};
 
 fn assert_complete(config: Config, policy: &dyn SpacePolicy) {
     let mut original = Game::new(config.clone());
@@ -32,8 +32,13 @@ fn assert_complete(config: Config, policy: &dyn SpacePolicy) {
     assert!(original.validate().is_ok());
 }
 
+// RandomPolicy's 100-seed-per-mode replay coverage is
+// integration_acceptance::one_hundred_seeded_games_per_mode_are_replayable
+// (seeds 0..100). Running the same guarantee again here with seeds 1000..1100
+// duplicated 200 full games and replays without widening coverage, so this
+// test owns the GreedyPolicy half of the 100-seed matrix.
 #[test]
-fn both_policies_are_replayable_for_100_seeds_in_both_modes() {
+fn greedy_policy_is_replayable_for_100_seeds_in_both_modes() {
     for additional_action_space_enabled in [false, true] {
         for seed in 1000..1100 {
             let config = Config {
@@ -41,7 +46,6 @@ fn both_policies_are_replayable_for_100_seeds_in_both_modes() {
                 seed,
                 additional_action_space_enabled,
             };
-            assert_complete(config.clone(), &RandomPolicy);
             assert_complete(config, &GreedyPolicy);
         }
     }

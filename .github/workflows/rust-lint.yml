@@ -1,0 +1,98 @@
+name: Rust lint
+
+# Shared lint body (web decision wiring, rustfmt, clippy) for `ci.yml`.
+# `ci.yml` calls it from `lint` for arena/* PRs, where lint runs before the
+# heavy jobs (ordering gate), and from `lint-parallel` for every other event,
+# where lint runs in parallel with the heavy jobs as before (2027-01-01).
+on:
+  workflow_call:
+    inputs:
+      fmt_checked:
+        description: 'Outcome of the rustfmt check already run by `changes` (skip re-running it when it passed)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: rust-lint-${{ github.run_id }}-${{ github.job }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Check Web decision type wiring
+        run: |
+          python3 scripts/check_web_decision_types.py
+          python3 -m unittest discover -s tests -p test_web_decision_types.py -v
+      # Official Ubuntu images already include rustfmt. The `changes` job runs
+      # the same `cargo fmt --check` gate before this job starts, so only repeat
+      # it when that gate did not pass (or did not run): a formatting failure
+      # still has to surface here so `rustfmt-autofix` fires as before.
+      - name: Check Rust formatting
+        if: ${{ inputs.fmt_checked != 'success' }}
+        shell: bash
+        run: |
+          set +e
+          cargo fmt --all -- --check 2>&1 | tee "$RUNNER_TEMP/rustfmt.log"
+          fmt_status=${PIPESTATUS[0]}
+          if (( fmt_status != 0 )); then
+            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); truncated=len(text)>20000; text=(text[:20000] + (' ... truncated' if truncated else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=rustfmt diff::' + text)" "$RUNNER_TEMP/rustfmt.log"
+          fi
+          exit "$fmt_status"
+      # Ubuntu 24.04 includes Rust, cargo and clippy; avoid extra rustup traffic.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: clippy
+      # Incremental compilation cache for the clippy check. rust-cache cannot
+      # refresh its immutable key, so this uses its own rolling key. Measured on
+      # ubuntu-24.04 (2026-12-31): clippy after touching src/lib.rs drops from
+      # 68 s to 22 s (a touched test file: 22 s), same all-targets scope.
+      # One entry is ~345 MB, so only the default branch saves, once per ISO
+      # week; PRs restore that entry read-only. Per-run keys stored 345 MB for
+      # every PR run (21 entries / 7.6 GB of the 10 GB cache cap on 2027-01-01).
+      - name: Compute clippy incremental cache week
+        id: clippy_incremental_week
+        shell: bash
+        run: echo "week=$(date -u +%G-week%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo incremental compilation
+        id: clippy_incremental
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/incremental
+          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}
+          restore-keys: |
+            clippy-incremental-v2-${{ runner.os }}-
+      # rust-cache prunes the sparse registry index. Restore a separate
+      # lockfile-keyed index so locked builds can avoid slow registry refreshes.
+      # This job restores without saving; the test job writes.
+      - name: Restore Cargo registry index
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+        env:
+          CARGO_INCREMENTAL: "1"
+      - name: Save Cargo incremental compilation
+        if: ${{ github.ref == 'refs/heads/main' && steps.clippy_incremental.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/incremental
+          key: clippy-incremental-v2-${{ runner.os }}-${{ steps.clippy_incremental_week.outputs.week }}

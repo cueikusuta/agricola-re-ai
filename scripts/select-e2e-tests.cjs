@@ -19,6 +19,16 @@ const LEDGER_PATH = "data/bga-card-base-ledger.csv";
 const CARD_SPEC = /^data\/bga-card-specs\/([A-Ea-e]\d{3})\.json$/;
 const STATIC_REQUIRE = /require\(\s*["']([^"']+)["']\s*\)/g;
 
+// Cards whose E2E coverage lives in a shared batch file whose name carries no
+// card id. tests/test_e2e_selection_inventory.py fails when unnamed coverage is
+// not listed here.
+const CARD_TEST_FILES = {
+  B048: ["tests/e2e/card-batch1-web.test.cjs"],
+  C061: ["tests/e2e/card-batch1-web.test.cjs"],
+  C120: ["tests/e2e/card-batch1-web.test.cjs"],
+  D108: ["tests/e2e/card-batch1-web.test.cjs"],
+};
+
 function toPosix(value) {
   return value.split(path.sep).join("/");
 }
@@ -35,6 +45,7 @@ function parseArgs(argv) {
     full: null,
     changedFile: null,
     ledgerCards: null,
+    prHeadSha: null,
     output: process.env.GITHUB_OUTPUT || null,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -45,6 +56,7 @@ function parseArgs(argv) {
     else if (flag === "--full") args.full = value, i++;
     else if (flag === "--changed-file") args.changedFile = value, i++;
     else if (flag === "--ledger-cards") args.ledgerCards = value, i++;
+    else if (flag === "--pr-head-sha") args.prHeadSha = value, i++;
     else if (flag === "--root") args.rootDir = path.resolve(value), i++;
     else if (flag === "--github-output") args.output = value, i++;
     else throw new Error(`unknown argument: ${flag}`);
@@ -114,8 +126,58 @@ function buildDependents(rootDir, allFiles) {
   return dependents;
 }
 
+// The CI selector checks out a shallow single commit, so the merge base of
+// base and head may be unavailable. Three-dot needs it; two-dot compares the
+// two trees directly, which is exact once base is the merge base.
+function diffWithFallback(rootDir, args, base, head, paths) {
+  try {
+    return git(rootDir, ["diff", ...args, `${base}...${head}`, ...paths]);
+  } catch (error) {
+    return git(rootDir, ["diff", ...args, `${base}..${head}`, ...paths]);
+  }
+}
+
+function commitExists(rootDir, sha) {
+  try {
+    git(rootDir, ["cat-file", "-e", `${sha}^{commit}`]);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+// Pull request events check out GitHub's synthetic merge commit for the PR:
+// its second parent is the pull request head and its first parent is the base
+// branch tip the merge started from. The event's base.sha stays where the base
+// branch was when the event fired, so diffing against it absorbs every base
+// commit merged since then. Diffing against the merge's first parent keeps the
+// selection to the pull request's own changes; the shallow checkout does not
+// include that parent, so it is fetched on demand.
+function resolveDiffBase(rootDir, base, head, prHeadSha) {
+  if (!prHeadSha) return base;
+  let parents;
+  try {
+    parents = git(rootDir, ["cat-file", "-p", head]).split(/\r?\n/)
+      .filter(line => line.startsWith("parent "))
+      .map(line => line.slice("parent ".length).trim());
+  } catch (error) {
+    return base;
+  }
+  if (parents.length < 2 || parents[1].toLowerCase() !== prHeadSha.toLowerCase()) return base;
+  const mergeParent = parents[0];
+  if (mergeParent.toLowerCase() === base.toLowerCase()) return base;
+  if (!commitExists(rootDir, mergeParent)) {
+    try {
+      git(rootDir, ["fetch", "--no-tags", "--depth=1", "origin", mergeParent]);
+    } catch (error) {
+      return base;
+    }
+  }
+  return commitExists(rootDir, mergeParent) ? mergeParent : base;
+}
+
 function changedPaths(rootDir, base, head) {
-  return git(rootDir, ["diff", "--name-only", "--no-renames", `${base}...${head}`])
+  return diffWithFallback(rootDir, ["--name-only", "--no-renames"], base, head, [])
     .split(/\r?\n/)
     .map(line => line.trim())
     .filter(Boolean)
@@ -123,7 +185,7 @@ function changedPaths(rootDir, base, head) {
 }
 
 function ledgerCardIds(rootDir, base, head) {
-  const diff = git(rootDir, ["diff", "--unified=0", `${base}...${head}`, "--", LEDGER_PATH]);
+  const diff = diffWithFallback(rootDir, ["--unified=0"], base, head, ["--", LEDGER_PATH]);
   const ids = new Set();
   for (const line of diff.split(/\r?\n/)) {
     const match = /^[+-]([A-Ea-e]\d{3}),/.exec(line);
@@ -136,14 +198,34 @@ function isDocumentation(file) {
   return file.startsWith("docs/") || file.endsWith(".md");
 }
 
-function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
+// Paths that cannot change the web server binary or the browser scenarios a
+// test exercises, so they must not widen an otherwise narrow selection.
+function isE2eIrrelevant(file) {
+  if (file.startsWith(".github/") && file !== ".github/workflows/web-e2e.yml") return true;
+  if (file.startsWith("data/bga-card-tests/")) return true;
+  if (file === "scripts/e2e-durations.json") return true;
+  if (file.startsWith("tests/") && !file.startsWith("tests/e2e/")) return true;
+  return isRustTestOnly(file);
+}
+
+// Rust test-only sources follow the repo convention of `*_tests.rs`, `tests.rs`
+// or a `tests/` subdirectory and are compiled under `#[cfg(test)]` only.
+function isRustTestOnly(file) {
+  if (!file.startsWith("src/")) return false;
+  const parts = file.split("/");
+  const base = parts[parts.length - 1];
+  return base.endsWith("_tests.rs") || base === "tests.rs" || parts.slice(0, -1).includes("tests");
+}
+
+function decide({rootDir, base, head, full, changedFile, ledgerCards, prHeadSha}) {
   const tests = listTests(rootDir);
   if (full !== null) {
     return {mode: "full", files: [], reasons: [`full suite requested: ${full}`]};
   }
+  const diffBase = base && head ? resolveDiffBase(rootDir, base, head, prHeadSha) : base;
   const changed = changedFile
     ? fs.readFileSync(changedFile, "utf8").split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(toPosix)
-    : changedPaths(rootDir, base, head);
+    : changedPaths(rootDir, diffBase, head);
   const allFiles = listE2eFiles(rootDir);
   const dependents = buildDependents(rootDir, allFiles);
   const testSet = new Set(tests);
@@ -169,7 +251,7 @@ function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
       if (ledgerCards !== null) {
         ids = ledgerCards.split(",").map(id => id.trim().toUpperCase()).filter(Boolean);
       } else if (base && head) {
-        ids = [...ledgerCardIds(rootDir, base, head)];
+        ids = [...ledgerCardIds(rootDir, diffBase, head)];
         if (!ids.length) {
           fullReason = `ledger changed but no card rows were read from the diff: ${LEDGER_PATH}`;
           break;
@@ -193,6 +275,7 @@ function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
       break;
     }
     if (isDocumentation(file)) continue;
+    if (isE2eIrrelevant(file)) continue;
     fullReason = `shared path changed: ${file}`;
     break;
   }
@@ -200,8 +283,10 @@ function decide({rootDir, base, head, full, changedFile, ledgerCards}) {
   if (!fullReason) {
     for (const id of [...cardIds].sort()) {
       const token = id.toLowerCase();
-      const matches = tests.filter(test =>
+      const named = tests.filter(test =>
         path.posix.basename(test).replace(/\.test\.cjs$/, "").split("-").includes(token));
+      const mapped = (CARD_TEST_FILES[id] || []).filter(test => testSet.has(test));
+      const matches = [...new Set([...named, ...mapped])];
       for (const test of matches) selected.add(test);
       reasons.push(matches.length
         ? `card ${id}: ${matches.length} e2e test(s)`
@@ -241,6 +326,7 @@ function main() {
     full: null,
     changedFile: null,
     ledgerCards: null,
+    prHeadSha: null,
     output: process.env.GITHUB_OUTPUT || null,
   };
   let decision;
