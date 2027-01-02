@@ -199,7 +199,10 @@ test("E004: owner chooses a grain field in the Web UI, discards it for 2 wood pe
     decision.decision_id,
   );
   assert.equal((await ctx.page.evaluate(() => state.public.players[0].supply.wood)), pendingWood);
-  assert.equal((await ctx.page.evaluate(() => state.public.players[0].farm[grainCellB].tile.Field.crop)), "grain");
+  assert.equal(await ctx.page.evaluate(
+    cell => state.public.players[0].farm[cell].tile.Field.crop,
+    grainCellB,
+  ), "grain");
 
   // Choose the LAST offered grain field (not the auto-selection default) via a
   // real button click.
@@ -227,6 +230,11 @@ test("E004: owner chooses a grain field in the Web UI, discards it for 2 wood pe
   assert.equal(after.played_cards.includes("E004"), false, "E004 is not kept in front of P0");
   assert.equal(view.hand.includes("E004"), false, "E004 leaves P0's hand");
 
+  // If the play completed the round's last worker, finish the harvest so a
+  // save snapshot can be taken; the E004 result above is already settled.
+  if (view.harvest) view = await finishHarvest(api, view);
+  const settled = view.public.players[0];
+
   const save = await readSave(ctx);
   assert.equal(save.game.cards.hands[0].includes("E004"), false);
   assert.equal(save.game.cards.hands[1].includes("E004"), true,
@@ -237,7 +245,7 @@ test("E004: owner chooses a grain field in the Web UI, discards it for 2 wood pe
     const p = loaded.public.players[0];
     assert.deepEqual(p.farm[chosenCell].tile.Field, {crop: null, remaining: 0});
     assert.deepEqual(p.farm[untouchedCell].tile.Field, grainABefore);
-    assert.equal(p.supply.wood, after.supply.wood);
+    assert.equal(p.supply.wood, settled.supply.wood);
     assert.equal(p.played_cards.includes("E004"), false);
     assert.equal(loaded.hand.includes("E004"), false);
   });
