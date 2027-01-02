@@ -63,6 +63,11 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
   view = await api("/api/play", sow);
   assert.equal(view.public.players[0].farm[cell].tile.Field.crop, "grain",
     "the grain field is standing before the harvest");
+  // Pin the field receipt independently of the stock: the standing field
+  // starts with its full sown stack and the round-4 field phase takes exactly
+  // one crop out of it.
+  const remainingBefore = view.public.players[0].farm[cell].tile.Field.remaining;
+  assert.ok(remainingBefore >= 1, "the sown field stands with at least one crop");
 
   for (let step = 0; step < 160 && !view.harvest; step++) {
     assert.equal(view.decision, null, `no decision at round ${view.public.round}`);
@@ -92,6 +97,10 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
   const player = view.public.players[0];
   assert.deepEqual(view.public.card_storage?.["0"]?.E134?.stack, [{good: "grain"}],
     "the harvested grain sits on E134 instead of in the supply");
+  assert.equal(player.farm[cell].tile?.Field?.crop, "grain",
+    "the reaped field keeps standing after the harvest");
+  assert.equal(player.farm[cell].tile.Field.remaining, remainingBefore - 1,
+    "the field phase took exactly one crop out of the reaped field");
   assert.equal(player.supply.grain, projectedGrain - 1,
     "exactly the stored crop left this harvest's receipts");
   await saveReload(ctx, loaded => {

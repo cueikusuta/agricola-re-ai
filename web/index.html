@@ -4402,7 +4402,15 @@ if(owner.played_cards?.includes("E132")&&possibleGrain&&spendSupply.vegetable>0&
 if(owner.played_cards?.includes("E039")&&(owner.supply?.clay??0)>=1&&!owner.c108_next_harvest_skip?.armed){
  select("絵筆：レンガ1を交換（収穫ごとに1回）","e039Paintbrush",[["skip","辞退"],["clay1_for_food2","レンガ1 → 食料2"],["clay1_for_bonus1","レンガ1 → ボーナス1点"]],"skip");
 }
-if(owner.played_cards?.includes("E134")&&!owner.c108_next_harvest_skip?.armed){
+if(owner.played_cards?.includes("E134")&&!owner.c108_next_harvest_skip?.armed&&typeof state.harvest?.decision_id!=="number"){
+ // P1 fix (PR #4821 review): a frozen HarvestReplan feeding window (C098/B101/
+ // C029 decide the field phase early, `state.harvest.decision_id` set) has
+ // already resolved `e134_store_crop`, and `harvest.rs` rejects any change with
+ // "feeding cannot change already resolved field choices". Rendering this
+ // select there offered a choice the engine always refused. The frozen-window
+ // E134 choice itself stays with #3784; here the owner simply sees no stale
+ // editable option, and the submission keeps the frozen value (absent = the
+ // frozen default).
  // P2 (PR #4821 review): both crops are listed even when this harvest reaps
  // only one of them; the engine rejects the mismatch atomically. Narrowing the
  // options needs the server-side receipt hint (`e134_crop_options`), which is

@@ -4286,17 +4286,28 @@ fn a073_human_final_worker_can_sow_before_manual_feeding_and_breeding() {
 }
 
 fn e112_before_r4_web_harvest(second_occupation: Option<&str>, human_last: bool) -> Session {
+    e112_before_r4_web_harvest_with_owner("E112", second_occupation, human_last)
+}
+
+/// The same legal round-1..4 fixture with a different owner occupation played
+/// at the round-1 Lessons visit (E134 replacement tests play the card under
+/// test there). Everything else, including the proven seed search, is shared.
+fn e112_before_r4_web_harvest_with_owner(
+    owner_card: &str,
+    second_occupation: Option<&str>,
+    human_last: bool,
+) -> Session {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::model::{Crop, RoundCard};
 
     let cards = card_set_for_game(2, true);
-    let mut hands = vec![vec!["E112".to_owned()], Vec::new()];
+    let mut hands = vec![vec![owner_card.to_owned()], Vec::new()];
     if let Some(occupation) = second_occupation {
         hands[0].push(occupation.to_owned());
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = cards.definitions.iter().filter(|d| {
-            d.id != "E112" && second_occupation != Some(d.id.as_str()) && d.kind == kind
+            d.id != owner_card && second_occupation != Some(d.id.as_str()) && d.kind == kind
         });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let size = if seat == 0 && kind == CardKind::Occupation {
@@ -4344,7 +4355,7 @@ fn e112_before_r4_web_harvest(second_occupation: Option<&str>, human_last: bool)
             (
                 Space::Lessons,
                 Detail::PlayOccupation {
-                    card_id: "E112".into(),
+                    card_id: owner_card.into(),
                 },
             )
         } else {
@@ -27143,4 +27154,291 @@ fn e134_web_exchange_quotes_tiers_and_refuses_a_second_use() {
     ]);
     assert!(session.view()["free_action_hints"]["e134_exchange"].is_null());
     assert_eq!(session.game.public.players[0].bonus_points, 0);
+}
+
+fn e134_c098_r4_web_harvest() -> Session {
+    // The proven legal opening with E134 played at the round-1 Lessons visit
+    // and C098 at the round-4 one: confirming C098 freezes the field-phase
+    // plan, so the feeding window the browser then shows is the frozen
+    // `HarvestReplan` one (`state.harvest.decision_id` set).
+    e112_before_r4_web_harvest_with_owner("E134", Some("C098"), false)
+}
+
+#[test]
+fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
+    use crate::model::Good;
+
+    let mut session = e134_c098_r4_web_harvest();
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "E134"));
+    confirm_c098_offer(&mut session, true);
+    let feeding = session.view()["harvest"].clone();
+    assert_eq!(feeding["phase"], "feeding");
+    assert!(
+        feeding["decision_id"].is_u64(),
+        "the frozen feeding window carries the decision_id the web form guards on"
+    );
+
+    // A crop choice at this window would change an already resolved field
+    // choice: the engine refuses it atomically. This is exactly the regression
+    // the `#e134StoreCrop` guard prevents by not rendering the select when
+    // `state.harvest.decision_id` is set; the frozen-window choice itself
+    // stays with the held #3784 harvest-option work.
+    let before = session.game.public.clone();
+    let forged = json!({"cube_cutter":true,"decision_id":feeding["decision_id"],
+        "feeding":FeedingPlan {
+            e134_store_crop: Some(Good::Grain),
+            ..FeedingPlan::default()
+        }});
+    assert!(session.harvest(&forged).is_err());
+    assert_eq!(
+        session.game.public, before,
+        "a rejected frozen-window choice mutates nothing"
+    );
+
+    // Without the choice the frozen submission settles into manual breeding.
+    session
+        .harvest(&json!({"cube_cutter":true,"decision_id":feeding["decision_id"],
+            "feeding":FeedingPlan::default()}))
+        .unwrap();
+    assert!(matches!(session.pending, Some(PendingHarvest::CubeCutter(_))));
+    finish_staged_breeding(&mut session);
+    assert_eq!(session.game.public.round, 5);
+    assert_eq!(
+        session.game.public.players[0].bonus_points, 1,
+        "C098 paid its bonus before the frozen feeding"
+    );
+    assert!(session
+        .game
+        .public
+        .card_storage(0, "E134")
+        .is_none_or(|storage| storage.stack.is_empty()));
+}
+
+fn e134_real_two_harvest_session() -> Session {
+    // The proven legal round-1..4 opening with E134 as the only played card.
+    // Nothing is injected anywhere: the second stored crop comes from a
+    // vegetable really sown after the VegetableSeeds round space reveals
+    // (stage 3, rounds 8..9 in the two-player deck) and reaped by the next
+    // harvest, so canonical save/load and the full log replay stay meaningful
+    // for the whole game including the exchange.
+    e112_before_r4_web_harvest_with_owner("E134", None, false)
+}
+
+#[test]
+fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
+    use crate::card_storage::CardStorageItem;
+    use crate::model::{Crop, Good, Tile};
+
+    let mut session = e134_real_two_harvest_session();
+    assert_eq!(session.game.public.round, 4);
+    let mut plowed = false;
+    let mut seeded = false;
+    let mut sown = false;
+    for _ in 0..400 {
+        assert!(
+            !session.game.public.finished,
+            "the game ended before the owner could exchange"
+        );
+        let staged = match &session.pending {
+            None => false,
+            Some(PendingHarvest::Feeding(_)) => true,
+            Some(_) => panic!("only the plain feeding stage was expected"),
+        };
+        if staged {
+            let round = session.game.public.round;
+            if !sown && round > 12 {
+                panic!("the vegetable was never sown before the round-13 harvest");
+            }
+            if sown {
+                // The standing vegetable field is this harvest's actual
+                // receipt: store it as the second distinct type.
+                session
+                    .harvest(&json!({"feeding": FeedingPlan {
+                        e134_store_crop: Some(Good::Vegetable),
+                        ..FeedingPlan::default()
+                    }}))
+                    .unwrap();
+            } else {
+                session
+                    .harvest(&json!({"feeding": FeedingPlan::default()}))
+                    .unwrap();
+            }
+            e134_finish_web_harvest(&mut session);
+            if sown {
+                break;
+            }
+            continue;
+        }
+        if session.game.public.active_player != 0 {
+            session.advance_cpu().unwrap();
+            continue;
+        }
+        if !plowed {
+            assert!(session.game.available_spaces().contains(&Space::Farmland));
+            session
+                .play(&json!({"space": Space::Farmland, "detail": Detail::Plow { cell: 1 }}))
+                .unwrap();
+            assert_eq!(
+                session.game.public.players[0].farm[1].tile,
+                Tile::Field {
+                    crop: None,
+                    remaining: 0
+                }
+            );
+            plowed = true;
+            continue;
+        }
+        if !seeded
+            && session.game.public.round >= 8
+            && session
+                .game
+                .available_spaces()
+                .contains(&Space::VegetableSeeds)
+        {
+            session
+                .play(&json!({"space": Space::VegetableSeeds, "detail": Detail::None}))
+                .unwrap();
+            assert!(
+                session.game.public.players[0].supply.vegetable >= 1,
+                "the seed space granted a sowable vegetable"
+            );
+            seeded = true;
+            continue;
+        }
+        if seeded
+            && !sown
+            && session
+                .game
+                .available_spaces()
+                .contains(&Space::GrainUtilization)
+        {
+            let sow = json!({"space": Space::GrainUtilization, "detail": Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 1,
+                    crop: Crop::Vegetable,
+                    extra: false,
+                }],
+                bake: 0,
+            }});
+            session.play(&sow).unwrap();
+            assert_eq!(
+                session.game.public.players[0].farm[1].tile,
+                Tile::Field {
+                    crop: Some(Crop::Vegetable),
+                    remaining: 2,
+                },
+                "the vegetable field stands before the harvest"
+            );
+            sown = true;
+            continue;
+        }
+        let filler = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+        ]
+        .into_iter()
+        .find(|space| session.game.available_spaces().contains(space))
+        .expect("a quiet work space");
+        session
+            .play(&json!({"space": filler, "detail": Detail::None}))
+            .unwrap();
+    }
+    assert!(
+        sown,
+        "the loop must stop right after the harvest that stored the vegetable"
+    );
+    assert_eq!(
+        session.game.public.players[0].farm[1].tile,
+        Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        },
+        "the round field phase took exactly the stored vegetable"
+    );
+    assert_eq!(
+        session
+            .game
+            .public
+            .card_storage(0, "E134")
+            .map(|storage| storage.stack.clone())
+            .unwrap_or_default(),
+        vec![
+            CardStorageItem::Good(Good::Grain),
+            CardStorageItem::Good(Good::Vegetable),
+        ],
+        "both stored crops came from real harvests"
+    );
+
+    // The owner's own work turn quotes the exchange and commits it once.
+    for _ in 0..80 {
+        if session.pending.is_none() && session.game.public.active_player == 0 {
+            break;
+        }
+        assert!(session.pending.is_none(), "no pending after the harvest");
+        session.advance_cpu().unwrap();
+    }
+    assert!(session.pending.is_none() && session.game.public.active_player == 0);
+    let view = session.view();
+    assert_eq!(
+        view["free_action_hints"]["e134_exchange"]["points"],
+        3,
+        "two distinct stored crops quote 3 points"
+    );
+    let action = view["free_action_hints"]["e134_exchange"]["action"].clone();
+    session.free(&json!({"action": action})).unwrap();
+    assert_eq!(session.game.public.players[0].bonus_points, 3);
+    assert!(
+        session
+            .game
+            .public
+            .card_storage(0, "E134")
+            .is_none_or(|storage| storage.stack.is_empty()),
+        "the exchange removed one item of each stored type"
+    );
+    assert_eq!(
+        session.game.public.card_uses_game.get("E134"),
+        Some(&1),
+        "the OncePerGame marker is recorded"
+    );
+
+    // A second exchange is refused without paying out or touching the state.
+    let once = session.game.public.clone();
+    assert!(session.view()["free_action_hints"]["e134_exchange"].is_null());
+    assert!(session.free(&json!({"action": action})).is_err());
+    assert_eq!(session.game.public, once);
+
+    // Canonical persistence: the exchanged state round-trips a save, re-saving
+    // reproduces the same save, and the full log replay reaches it again.
+    let result = session.game.public.clone();
+    let save = session.export_save().unwrap();
+    let mut loaded = session.clone();
+    loaded.import_save(&save).unwrap();
+    assert_eq!(
+        loaded.game.public, result,
+        "the exchange survives save/reload"
+    );
+    assert_eq!(
+        loaded.export_save().unwrap(),
+        save,
+        "re-saving the loaded game reproduces the same save"
+    );
+    let replay = Game::replay_with_setup_and_start_player(
+        session.game.config.clone(),
+        (*session.game.card_set).clone(),
+        session.game.log.initial_hands.clone(),
+        Some(0),
+        &session.game.log.events,
+    )
+    .unwrap();
+    assert_eq!(
+        replay.public, result,
+        "the full log replay stores and exchanges the same way"
+    );
 }
