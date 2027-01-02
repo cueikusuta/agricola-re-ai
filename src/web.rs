@@ -1101,6 +1101,7 @@ impl HarvestWork {
                             || c072_improvement_offer(p, p.id).is_some()
                             || c057_crudite_offer(p, p.id).is_some()
                             || e053_final_work_offer(p, action.space)
+                            || e103_final_work_offer(p, action.space)
                             || b152_junior_artist_offer(p, p.id).is_some()
                             || b150_move_offer_view(p, p.id).is_some()
                             || a096_entry(p).is_some()
@@ -2461,6 +2462,7 @@ fn preview_resume_post_work_sequence(
             || c072_improvement_offer(p, p.id).is_some()
             || c057_crudite_offer(p, p.id).is_some()
             || e053_final_work_offer(p, space)
+            || e103_final_work_offer(p, space)
             || b152_junior_artist_offer(p, p.id).is_some()
             || b150_move_offer_view(p, p.id).is_some()
     }) || game
@@ -5247,6 +5249,57 @@ fn e053_boar_spear_answer(
     })
 }
 
+/// E103 狼 (Wolf): the optional take of the top good on this card's pile
+/// (moving it into the owner's supply and gaining 1 wild boar through the
+/// ordinary animal accommodation funnel). The engine offers it through the
+/// same E053-shaped `FinishPlacement` tail; without a Web view the offer fell
+/// through `stage_human_work` to the headless decline default.
+fn e103_wolf_take_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_e103_wolf_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "wolf_take_top",
+        "decision_id": id,
+        "source_card": "E103",
+        "player": 0,
+        "good": payload.get("good").cloned().unwrap_or(Value::Null),
+    }))
+}
+
+// The final-worker Web preview must resume the same real FinishPlacement
+// offer without running the harvest before its choice is committed.
+fn e103_final_work_offer(pending: &PendingDecision, space: Space) -> bool {
+    pending.player == 0
+        && pending.is_e103_wolf_offer()
+        && matches!(
+            &pending.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if completion.action.space == space
+        )
+}
+
+fn e103_wolf_take_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if e103_wolf_take_offer(pending, id).is_none() {
+        return Err("現在の狼の選択ではありません。".into());
+    }
+    let accept = input
+        .get("accept")
+        .and_then(Value::as_bool)
+        .ok_or("狼の品物を受け取るか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"accept": accept}),
+    })
+}
+
 fn c057_crudite_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -6164,6 +6217,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = e053_boar_spear_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e103_wolf_take_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = a137_take_other_accumulation_offer(decision, id) {
         return Some(offer);
     }
@@ -6578,6 +6634,10 @@ impl Session {
             Some("boar_spear_convert") => {
                 let pending = game.pending().ok_or("ボアスピアの選択がありません。")?;
                 e053_boar_spear_answer(input, pending, *id)?
+            }
+            Some("wolf_take_top") => {
+                let pending = game.pending().ok_or("狼の選択がありません。")?;
+                e103_wolf_take_answer(input, pending, *id)?
             }
             Some(
                 "a082_take_building_resource" | "a093_family_growth" | "d125_buy_building_resource",
@@ -11165,6 +11225,9 @@ impl Session {
                 PendingKind::Custom { .. } if e053_boar_spear_offer(pending, pending.id).is_some() => {
                     e053_boar_spear_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if e103_wolf_take_offer(pending, pending.id).is_some() => {
+                    e103_wolf_take_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
                     c142_bundle_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -14350,6 +14413,26 @@ impl Session {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                     return Err("ボアスピアの選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| p.player == 0 && p.is_e103_wolf_offer())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("狼の選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -17947,6 +18030,9 @@ impl Session {
             }
             PendingKind::Custom { .. } if e053_boar_spear_offer(pending, pending.id).is_some() => {
                 e053_boar_spear_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. } if e103_wolf_take_offer(pending, pending.id).is_some() => {
+                e103_wolf_take_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. } if c142_bundle_offer(pending, pending.id).is_some() => {
                 check_construction_id(input, pending.id)?;
