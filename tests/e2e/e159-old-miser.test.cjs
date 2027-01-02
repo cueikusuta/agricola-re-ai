@@ -437,10 +437,12 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   assert.equal(cats.boar, 1, "the boar scores");
   assert.equal(cats.cattle, 1, "the cattle scores");
   assert.equal(cats.family, 6);
-  // C135 pays its +3 through card_bonus on top of E159's -2: exactly 1. If
-  // the family replacement were treated as a negative-points component the
-  // owner would be disqualified and card_bonus would stay -2.
-  assert.equal(cats.card_bonus, 1,
+  // C135 pays its +3 through the cross_player_card_bonus category on top
+  // of E159's -2 card_bonus delta. If the family replacement were treated
+  // as a negative-points component the owner would be disqualified and the
+  // cross-player category would not appear at all.
+  assert.equal(cats.card_bonus, -2, "E159's family replacement is the only card_bonus delta");
+  assert.equal(cats.cross_player_card_bonus, 3,
     "C135's +3 lands despite E159's -2 family replacement");
   assert.equal(view.standings.scores[0].total, sumCategories(cats));
 
@@ -449,7 +451,8 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   assert.ok(view.public.finished, "the 4-player game reaches its final scoring");
   cats = view.standings.scores[0].categories;
   assert.equal(cats.family, 6, "final scoring keeps 3 per member in the family category");
-  assert.equal(cats.card_bonus, 1, "final card_bonus = E159 −2 + C135 +3 (net family: 4 = 2 per member)");
+  assert.equal(cats.card_bonus, -2, "final card_bonus: E159's −2 family replacement");
+  assert.equal(cats.cross_player_card_bonus, 3, "final C135 +3 despite E159's replacement (net family: 4 = 2 per member)");
   assert.equal(cats.begging, 0, "no begging cards at the final scoring");
   assert.equal(cats.unused, 0);
   assert.equal(view.standings.scores[0].total, sumCategories(cats));
