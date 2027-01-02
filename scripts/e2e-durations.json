@@ -147,6 +147,7 @@
     "tests/e2e/a152-night-school.test.cjs": 4176,
     "tests/e2e/a153-pig-owner.test.cjs": 689,
     "tests/e2e/a154-paymaster-effect.test.cjs": 1911,
+    "tests/e2e/a154-paymaster-interrupt-chain.test.cjs": 786,
     "tests/e2e/a154-paymaster.test.cjs": 361,
     "tests/e2e/a155-conjurer.test.cjs": 610,
     "tests/e2e/a156-buyer.test.cjs": 831,
