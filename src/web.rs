@@ -29,6 +29,7 @@ use crate::score::standings_for_game;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 
@@ -5790,12 +5791,12 @@ fn c167_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
 /// the latter proves the engine state, while this value also covers the Web
 /// stage identifier and payload persisted in the C167 sidecar.
 fn c167_offer_integrity(game: &Game, offer_id: u64, offer: &Value) -> Result<String, String> {
-    let mut hasher = sha2::Sha256::new();
-    sha2::Digest::update(&mut hasher, game.integrity_hash().as_bytes());
-    sha2::Digest::update(&mut hasher, offer_id.to_le_bytes());
+    let mut hasher = Sha256::new();
+    hasher.update(game.integrity_hash().as_bytes());
+    hasher.update(offer_id.to_le_bytes());
     let offer_bytes = serde_json::to_vec(offer).map_err(|error| error.to_string())?;
-    sha2::Digest::update(&mut hasher, &offer_bytes);
-    Ok(format!("{:x}", sha2::Digest::finalize(hasher)))
+    hasher.update(&offer_bytes);
+    Ok(format!("{:x}", hasher.finalize()))
 }
 
 fn a159_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
