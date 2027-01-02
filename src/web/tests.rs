@@ -19009,7 +19009,12 @@ fn b087_real_web_final_worker_nested_renovation_precedes_manual_harvest() {
         session.game.public.round,
         if round == 14 { round } else { round + 1 }
     );
-    assert!(session.game.public.workers_placed.iter().all(|&count| count == 0));
+    assert!(session
+        .game
+        .public
+        .workers_placed
+        .iter()
+        .all(|&count| count == 0));
 
     let replay = Game::replay_with_setup_and_start_player(
         config,
