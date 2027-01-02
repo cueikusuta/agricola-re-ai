@@ -408,11 +408,22 @@ pub(crate) mod tests {
                         let next_minor = minors.iter().find(|id| {
                             !player.played_cards.iter().any(|played| played == *id)
                         });
+                        let b145_played = player.played_cards.iter().any(|id| id == "B145");
                         let play = if !b087_played && legal.contains(&Space::Lessons) {
                             Some(Action {
                                 space: Space::Lessons,
                                 detail: Detail::PlayOccupation {
                                     card_id: "B087".to_owned(),
+                                },
+                            })
+                        } else if !b145_played
+                            && minors.iter().any(|id| id == "B145")
+                            && legal.contains(&Space::Lessons)
+                        {
+                            Some(Action {
+                                space: Space::Lessons,
+                                detail: Detail::PlayOccupation {
+                                    card_id: "B145".to_owned(),
                                 },
                             })
                         } else if let Some(card_id) = next_minor {
@@ -484,6 +495,92 @@ pub(crate) mod tests {
         let loaded = Game::load_json(&saved).expect("load");
         assert_eq!(loaded.state_hash(), game.state_hash());
         assert_eq!(loaded.public, game.public);
+    }
+
+    /// B145 wood-for-reed: wood house, 2 rooms, wood 6, reed 0. Ordinary
+    /// payment is unaffordable, but B145 lets the owner choose wood payment
+    /// for the one room instead of being forced to ordinary-only.
+    #[test]
+    fn b087_build_room_b145_wood_substitution_is_owner_choice() {
+        let mut game = setup_with(&["B145"]);
+        game.public.players[0].supply.set(Good::Wood, 6);
+        game.public.players[0].supply.set(Good::Reed, 0);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        assert_eq!(payload["can_build_room"], serde_json::json!(true));
+        let pays: Vec<&str> = payload["build_payments"].as_array().expect("build_payments").iter().filter_map(|v| v.as_str()).collect();
+        assert!(pays.contains(&"wood"), "B145 wood payment must be offered: {pays:?}");
+        assert!(!pays.contains(&"ordinary"), "ordinary unaffordable here: {pays:?}");
+        let site = build_sites(&payload)[0];
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "build_room", "site": site, "payment": "wood"}),
+        }).expect("B145 wood build resolves");
+        let player = &game.public.players[0];
+        assert_eq!(room_count(&game, 0), 3, "exactly one room");
+        assert_eq!(player.supply.get(Good::Wood), 0, "5 room wood + 1 substitute wood paid");
+        assert_eq!(player.supply.get(Good::Reed), 0);
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert_real_replay(&game);
+    }
+
+    /// Both payments affordable: owner may choose ordinary (keeps wood).
+    #[test]
+    fn b087_build_room_both_payments_choosable() {
+        let mut game = setup_with(&["B145"]);
+        game.public.players[0].supply.set(Good::Wood, 10);
+        game.public.players[0].supply.set(Good::Reed, 2);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        let pays: Vec<&str> = payload["build_payments"].as_array().expect("build_payments").iter().filter_map(|v| v.as_str()).collect();
+        assert!(pays.contains(&"ordinary") && pays.contains(&"wood"), "{pays:?}");
+        let site = build_sites(&payload)[0];
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "build_room", "site": site, "payment": "ordinary"}),
+        }).expect("ordinary build resolves");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 5);
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 0);
+        assert_eq!(room_count(&game, 0), 3);
+    }
+
+    /// B145 renovation substitute: wood house 2 rooms, brick 2, reed 0.
+    /// Ordinary renovation needs 1 reed; B145 wood-for-reed is choosable.
+    #[test]
+    fn b087_renovate_b145_wood_substitution_is_owner_choice() {
+        let mut game = setup_with(&["B145"]);
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 2);
+        game.public.players[0].supply.set(Good::Reed, 0);
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        assert_eq!(payload["can_renovate"], serde_json::json!(true));
+        let pays: Vec<&str> = payload["renovate_payments"].as_array().expect("renovate_payments").iter().filter_map(|v| v.as_str()).collect();
+        assert!(pays.contains(&"wood"), "{pays:?}");
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "renovate", "payment": "wood"}),
+        }).expect("B145 wood renovation resolves");
+        let player = &game.public.players[0];
+        assert_eq!(player.house, House::Clay);
+        assert_eq!(player.supply.get(Good::Wood), 0, "1 substitute wood paid");
+        assert_eq!(player.supply.get(Good::Clay), 0);
+        assert_eq!(game.public.workers_placed[0], 1);
+    }
+
+    /// Unoffered payment is rejected atomically.
+    #[test]
+    fn b087_unoffered_payment_rejected_atomically() {
+        let mut game = setup_with(&["B145"]);
+        game.public.players[0].supply.set(Good::Wood, 6);
+        game.public.players[0].supply.set(Good::Reed, 0);
+        let tr = use_day_laborer(&mut game);
+        assert_offer_payload(&tr);
+        let before = game.save_json().expect("save");
+        let site = build_sites(&assert_offer_payload(&tr).clone())[0];
+        let err = game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice": "build_room", "site": site, "payment": "ordinary"}),
+        }).expect_err("unoffered ordinary payment must be rejected");
+        assert!(err.contains("not offered"), "{err}");
+        assert_eq!(game.save_json().expect("save"), before);
+        assert_eq!(room_count(&game, 0), 2);
     }
 
     /// Contract B087-build-room: with 5 wood and 2 reed the owner builds
@@ -1069,5 +1166,39 @@ pub(crate) mod tests {
             html.contains("b087_build_or_renovate"),
             "web/index.html must render the B087 choice"
         );
+    }
+
+    /// Real 3P with B145 played via Lessons: reed is zeroed through the logged
+    /// game only insofar as the fixture gathers >=2 reed; here we spend the
+    /// gathered reed by asserting wood payment is offered and chosen while
+    /// ordinary remains the owner's option too. Worker commits once; replay
+    /// preserves state (the gathered supply is part of the recorded log).
+    #[test]
+    fn b087_real_3p_with_b145_offers_wood_payment_and_replays() {
+        let mut game = real_3p_ready(&["B145"]);
+        assert!(game.public.players[0].played_cards.iter().any(|id| id == "B145"));
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        let pays: Vec<&str> = payload["build_payments"]
+            .as_array()
+            .expect("build_payments")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(pays.contains(&"ordinary"), "{pays:?}");
+        assert!(pays.contains(&"wood"), "B145 must offer wood payment in real 3P: {pays:?}");
+        let wood_before = game.public.players[0].supply.get(crate::model::Good::Wood);
+        let workers = game.public.workers_placed[0];
+        let rooms = room_count(&game, 0);
+        let site = build_sites(&payload)[0];
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"build_room","site":site,"payment":"wood"}),
+        }).expect("real 3P B145 wood build resolves");
+        assert_eq!(room_count(&game, 0), rooms + 1);
+        // Wood substitution spends one more wood than ordinary (reed saved).
+        let wood_after = game.public.players[0].supply.get(crate::model::Good::Wood);
+        assert!(wood_after < wood_before, "wood paid: {wood_before} -> {wood_after}");
+        assert_eq!(game.public.workers_placed[0], workers + 1);
+        assert_real_replay(&game);
     }
 }

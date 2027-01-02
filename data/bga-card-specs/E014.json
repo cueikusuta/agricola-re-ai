@@ -83,6 +83,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "While every other player has more family members than you, you can take a Build Rooms action without placing a person (paying its normal cost)."
   }
 }

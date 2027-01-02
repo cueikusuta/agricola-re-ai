@@ -507,6 +507,8 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     resolve_phase(
         &mut ctx,

@@ -199,6 +199,22 @@ pub fn legal_alternative_actions(
         .collect()
 }
 
+/// C140's explicit typed bake requires the real played card, the exact
+/// minor-action replacement rule, and an owned registered baking source.
+/// Keep the old physical-only automatic substitute API for legacy logs.
+pub(crate) fn c140_registered_substitute_available(
+    set: &crate::cards::CardSet,
+    player: &Player,
+) -> bool {
+    player.played_cards.iter().any(|id| id == "C140")
+        && matching_alternative_actions(player, ActionSourceKind::MinorImprovement)
+            .iter()
+            .any(|option| {
+                option.card_id == "C140" && option.replacement == ActionSourceKind::BakeBread
+            })
+        && crate::engine::can_bake_registered(set, player)
+}
+
 /// Execute (or decline) an alternative action for `trigger`.
 ///
 /// - `chosen_rule_index = None`: declines substitution (fails if any matching rule is mandatory).

@@ -157,6 +157,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
         | CardEffect::ReturningHomeCurator
+        | CardEffect::ReturningHomeStrawHatRelocateOrFood
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -210,7 +211,9 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
         | CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayChoiceAndBonusGain { .. }
         | CardEffect::OnPlayEachPlayerChooseGain { .. }
+        | CardEffect::OnPlayPlaceResourcePairsOnImprovements
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }
         | CardEffect::OnPlayBuyAnimalWithFood { .. }
@@ -285,6 +288,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
         | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+        | CardEffect::AfterLastAccumulationSpaceBakeBread
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
@@ -388,6 +392,7 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFieldGainIfNoMinorPlayed { .. }
         | CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. }
         | CardEffect::AfterHarvestBakeGain { .. }
+        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
         | CardEffect::BeforeBakeBuildMajorImprovement { .. }
@@ -485,6 +490,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
@@ -581,6 +587,7 @@ pub(super) fn resolve_effect(
         | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply
         | CardEffect::RoundEndGainIfBoardWoodEmpty { .. }
         | CardEffect::RoundEndGainFromVegetables { .. }
+        | CardEffect::ReturningHomePlaceOnCard { .. }
         | CardEffect::AfterFireplaceUpgradeGain { .. }
         | CardEffect::EndGameScoreFromCard { .. }
         | CardEffect::AfterCardPlayGainFromCard { .. }
@@ -598,6 +605,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnUnusedFarmSpaceGain { .. }
         | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::AfterWoodDepositThresholdExchange
+        | CardEffect::AfterTurnWoodPaidRefund { .. }
         | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }

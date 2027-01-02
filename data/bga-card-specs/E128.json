@@ -107,6 +107,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "failed",
+    "simulator_test_status": "passed",
     "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2625 / 公式付録）: 所有者が大きい進歩を建設するたび（かまど返却による調理場への改良を含む、小進歩プレイは対象外）、任意で食料1を支払い通常ルールに従い畑1を耕せる。非標準トリガー on_build_major_improvement・cost_food を標準形（after_improvement + V02 improvement_matches(kind=major) + spend_resource/plow_field）へ整理。語彙・基盤は既に実装済み。"
   }
 }

@@ -187,11 +187,12 @@ pub fn breeding_hints(p: &Player) -> BreedingHints {
                 });
             }
         }
-        for (index, cell) in p.farm.iter().enumerate() {
-            if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+        for index in 0..p.farm.len() {
+            let free_space = crate::breeding::normal_birth_stable_free_space(p, index, species);
+            if free_space > 0 {
                 destinations.push(BirthDestinationHint {
                     destination: BirthDestination::Stable(index),
-                    free_space: 1,
+                    free_space,
                 });
             }
         }
@@ -242,6 +243,8 @@ pub struct FreeActionHints {
     pub cookable_animals: Vec<(Animal, u32, u32)>,
     /// Every held good and its amount, so a player can return surplus.
     pub held_goods: Vec<(Good, u32)>,
+    /// C151 種まきの指導者: the player has a granted Sow action to spend.
+    pub granted_sow: bool,
 }
 
 /// Free-action options for one player. Legal timing is still enforced by the
@@ -276,6 +279,7 @@ pub fn free_action_hints(p: &Player) -> FreeActionHints {
         convertible_crops,
         cookable_animals,
         held_goods,
+        granted_sow: p.granted_actions.iter().any(|action| action.kind == "sow"),
     }
 }
 

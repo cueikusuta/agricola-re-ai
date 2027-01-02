@@ -130,12 +130,19 @@ pub fn play_to_end_with_budget(
     decision_budget: Option<BudgetedDecisions>,
     mut on_decision: impl FnMut(DecisionOutcome),
 ) -> Result<(), String> {
+    // Reuse the card definition vector between decisions. The observation is
+    // consumed before the action is applied, so the definitions can be handed
+    // back unchanged for the next ply (identical values, no behaviour change).
+    let mut obs_definitions: Option<(
+        std::sync::Arc<crate::cards::IndexedCardSet>,
+        Vec<crate::cards::CardDefinition>,
+    )> = None;
     for _ in 0..320 {
         if game.public.finished {
             return Ok(());
         }
         let acting = game.public.active_player;
-        let obs = game.observation(acting)?;
+        let obs = game.observation_cached(acting, &mut obs_definitions)?;
         let legal = game.legal_spaces();
         if legal.is_empty() {
             return Err(format!(
@@ -153,16 +160,21 @@ pub fn play_to_end_with_budget(
         // takes the pre-#167 path, so an opponent's choices cannot drift with the
         // wall clock and a replay cannot change because a budget was configured.
         let seat_budget = decision_budget.filter(|budget| budget.applies_to(acting));
-        let (action, outcome) = resolve_decision(
-            &obs,
-            &legal,
-            space_policy,
-            detail_policy,
-            &mut choice_rng,
-            seat_budget.map(|budget| budget.spec),
-        )?;
+        let (action, outcome) = {
+            let shared_card_set = Some(game.card_set.card_set());
+            resolve_decision_with_clock_and_set(
+                &obs,
+                &legal,
+                space_policy,
+                detail_policy,
+                &mut choice_rng,
+                seat_budget.map(|budget| budget.spec.resolve()),
+                shared_card_set,
+            )?
+        };
         on_decision(outcome);
         let chosen = action.space;
+        game.recycle_observation_definitions(obs, &mut obs_definitions);
         apply_policy_action(game, action, harvest_policy)
             .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
     }
@@ -312,6 +324,22 @@ pub(crate) fn resolve_decision_with_clock(
     rng: &mut ChaCha8Rng,
     budget: Option<DecisionBudget>,
 ) -> Result<(Action, DecisionOutcome), String> {
+    resolve_decision_with_clock_and_set(obs, legal, space_policy, detail_policy, rng, budget, None)
+}
+
+/// Same as [`resolve_decision_with_clock`], with an already-available
+/// [`crate::cards::CardSet`] shared with the guaranteed-legal fallback generator so the
+/// candidate filter never deep-clones `obs.card_definitions`. The actions and
+/// fallback decisions are identical to the `None` path.
+fn resolve_decision_with_clock_and_set(
+    obs: &Observation,
+    legal: &[Space],
+    space_policy: &dyn SpacePolicy,
+    detail_policy: &dyn DetailPolicy,
+    rng: &mut ChaCha8Rng,
+    budget: Option<DecisionBudget>,
+    shared_card_set: Option<&crate::cards::CardSet>,
+) -> Result<(Action, DecisionOutcome), String> {
     let decision_start = Instant::now();
     // A manual D066 bake is a real action, but its optional exchange is not
     // a guaranteed source of grain for the automatic detail policy. The same
@@ -329,7 +357,11 @@ pub(crate) fn resolve_decision_with_clock(
     let producible: Vec<Space> = legal
         .iter()
         .copied()
-        .filter(|&space| fallback_detail(obs, space).is_some())
+        .filter(|&space| {
+            SimpleDetails
+                .produce_with_card_set(obs, space, shared_card_set)
+                .is_some()
+        })
         .collect();
 
     // D023 開拓者の魂 (Pioneering Spirit): the owner-only space stays listed
@@ -382,7 +414,8 @@ pub(crate) fn resolve_decision_with_clock(
     let detail_declined = detail_fallback && !budget_exhausted_before_details;
     let action = match produced {
         Some(action) => action,
-        None if budget.is_some() => fallback_detail(obs, chosen)
+        None if budget.is_some() => SimpleDetails
+            .produce_with_card_set(obs, chosen, shared_card_set)
             .ok_or_else(|| format!("no legal detail for {:?} for player {}", chosen, acting))?,
         None => return Err("detail policy declined".into()),
     };

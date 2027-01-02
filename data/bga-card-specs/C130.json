@@ -97,6 +97,8 @@
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/band_c.rs` の C130 定義が `SpacePair::GroveHollow` と `CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { give_good: Reed, give_amount: 2 }` を宣言し、`card_events/worker.rs` の after_worker_optional が他方の累積スペースへ葦2を置き、`immediate_extra_worker_player` で追加配置を付与する。未配置人物が残る場合に追加配置される。ルール解釈は Compendium v4.1、BGA #171530 による。"
   }
 }

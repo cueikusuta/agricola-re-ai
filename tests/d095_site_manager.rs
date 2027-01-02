@@ -317,6 +317,15 @@ fn playing_site_manager_through_moonshine_still_grants_the_purchase() {
         })
         .unwrap();
     assert!(
+        matches!(&tr, Transition::Paused(p) if matches!(&p.kind, PendingKind::Custom { source_card, .. } if source_card == "B003")),
+        "B003 first presents its pay-or-pass choice"
+    );
+    let tr = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"type": "b003_moonshine", "choice": "pay"}),
+        })
+        .unwrap();
+    assert!(
         matches!(tr, Transition::Paused(p) if matches!(p.kind, PendingKind::SiteManagerPurchase { .. }))
     );
     resolve(&mut game, 0, vec![]).unwrap();

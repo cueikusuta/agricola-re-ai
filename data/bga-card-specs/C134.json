@@ -79,6 +79,8 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "notes": "Confirmed via Compendium v4.1: 1 bonus point per farmyard space (out of 15, including rooms) holding >=1 cattle (max 1 pt per space). 2026-12-27 (Issue #3984): the count source farm_spaces_with_cattle is registered in docs/bga-card-effect-vocabulary.md and implemented by ScoreBonusRule::CattleOnFarmSpaceWithCattle plus scoring_and_pair_ops::score_c134_cattle_prince, with tests in src/cards/per_card/c134.rs. unresolved_fields cleared and implementation_status set to tested."
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "Confirmed via Compendium v4.1: 1 bonus point per farmyard space (out of 15, including rooms) holding >=1 cattle (max 1 pt per space). 2026-12-27 (Issue #3984): the count source farm_spaces_with_cattle is registered in docs/bga-card-effect-vocabulary.md and implemented by ScoreBonusRule::CattleOnFarmSpaceWithCattle plus scoring_and_pair_ops::score_c134_cattle_prince, with tests in src/cards/per_card/c134.rs. unresolved_fields cleared and implementation_status set to tested. 2026-12-31 Web fix: web_test passed: end-game card_bonus counts cattle held in a fenced pasture (1 point) as well as stabled cattle."
   }
 }

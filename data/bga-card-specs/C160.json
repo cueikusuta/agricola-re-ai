@@ -86,6 +86,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Owner only, before the action on the latest revealed card. The grain is available to that action. Real four-player placement, owner versus another seat, older reveal, replay and era-wide pool eligibility are tested in tests/c160_outrider.rs."
   }
 }

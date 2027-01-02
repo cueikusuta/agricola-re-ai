@@ -443,6 +443,9 @@ pub fn apply_on_play_effects_legacy(
             // never grants it. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::RoundEndGainFromVegetables { .. } => {}
+            // C075: the wood placement belongs to the round-end dispatcher,
+            // never to playing the card.
+            CardEffect::ReturningHomePlaceOnCard { .. } => {}
             // A072 石灰肥料: the field growth fires after the owner's own
             // Quarry use, never while playing the card; the legacy on-play
             // projection intentionally does nothing. Listed explicitly so
@@ -483,6 +486,8 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::AfterOccupationChooseGain { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
+            // A097: replacement offered by dispatch_before_work_step, never on play.
+            CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {}
             // B076 天井: the cancellation belongs to the after-renovation
             // dispatch; playing the card never removes anything. Listed
             // explicitly so the legacy coverage guard sees the variant's
@@ -540,6 +545,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or clears a newborn. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
+            // D074 王家の木材 (Royal Wood): the end-of-turn wood rebate rides
+            // the after-worker snapshot diff (like D027/A048), never while
+            // playing the card. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::AfterTurnWoodPaidRefund { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so

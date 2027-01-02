@@ -73,6 +73,20 @@ pub(crate) fn check_wood_sites(sites: &[usize], wood_sites: &[usize]) -> Result<
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum A123ChargeMode {
+    /// Ordinary payment; use A123 only as an automatic fallback when the
+    /// ordinary payment is unaffordable.
+    Automatic,
+    /// Room-building batch planning: try A123 before the ordinary charge,
+    /// while preserving E123 stack priority and the ordinary fallback.
+    Prefer,
+    /// Explicit A123 payment: pay the printed 1 wood substitution or fail.
+    Force,
+    /// Quote only the pure ordinary payment (no A123 fallback).
+    Disabled,
+}
+
 fn construction_charge(
     player: &Player,
     material: Good,
@@ -82,7 +96,15 @@ fn construction_charge(
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<Supply> {
     construction_charge_with_a123_preference(
-        None, None, player, material, amount, reed_due, scope, selected, false,
+        None,
+        None,
+        player,
+        material,
+        amount,
+        reed_due,
+        scope,
+        selected,
+        A123ChargeMode::Automatic,
     )
 }
 
@@ -137,6 +159,58 @@ fn clay_supports_charge(player: &Player, amount: u32, reed_due: u32) -> Result<S
     Ok(after)
 }
 
+/// D015's printed substitute bundle for one clay room.
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct ClaySupportsQuote {
+    clay: u32,
+    wood: u32,
+    reed: u32,
+}
+
+/// The optional D015 substitute for a clay room, quoted for the Web form.
+pub(crate) fn clay_supports_room_quote(p: &Player, round: Option<u8>) -> Option<ClaySupportsQuote> {
+    if !clay_supports_applies(
+        p,
+        room_material(p),
+        crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+    ) {
+        return None;
+    }
+    let amount = room_build_cost_for_round(p, round);
+    let reed = crate::persistent_effects::effective_room_reed_cost_for_round(p, 0, round);
+    clay_supports_charge(p, amount, reed).ok()?;
+    Some(ClaySupportsQuote {
+        clay: amount.min(2),
+        wood: 1,
+        reed: reed.min(1),
+    })
+}
+
+/// Whether the explicit D015 site list is a unique subset of the built rooms
+/// and the card can pay a clay-room construction for this player.
+pub(crate) fn check_clay_supports_sites(
+    p: &Player,
+    sites: &[usize],
+    clay_supports_sites: &[usize],
+) -> Result<()> {
+    if clay_supports_sites.is_empty()
+        || clay_supports_sites
+            .iter()
+            .enumerate()
+            .any(|(n, s)| !sites.contains(s) || clay_supports_sites[..n].contains(s))
+    {
+        return Err("clay supports requires unique chosen room sites".into());
+    }
+    if !clay_supports_applies(
+        p,
+        room_material(p),
+        crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+    ) {
+        return Err("D015 clay supports cannot pay this construction".into());
+    }
+    Ok(())
+}
+
 /// Batch planning for A123: prefer the substitution on an early room when
 /// paying the ordinary material due for every remaining room is impossible
 /// but a wood (not reserved for stables in the same action) is available.
@@ -163,7 +237,7 @@ fn construction_charge_with_a123_preference(
     reed_due: u32,
     scope: crate::field_sow_occ_ops::FlexibleCostScope,
     selected: Option<&crate::cards::CardSet>,
-    prefer_frame_builder: bool,
+    a123_mode: A123ChargeMode,
 ) -> Result<Supply> {
     use crate::field_sow_occ_ops::{resolve_flexible_cost, FlexibleCostSubstitutionRule};
     let mut after = player.supply.clone();
@@ -175,35 +249,51 @@ fn construction_charge_with_a123_preference(
     // unchanged in that case. The mutated stack is committed here because
     // the charge result itself is the committed payment (callers execute on
     // a transaction clone).
-    if let (Some(key), Some(registry)) = (keys, stacks) {
-        let mut costs = BTreeMap::new();
-        if amount > 0 {
-            costs.insert(material, amount);
-        }
-        if reed_due > 0 {
-            *costs.entry(Good::Reed).or_insert(0) += reed_due;
-        }
-        let mut stack_supply = player.supply.clone();
-        let key = key.clone();
-        if crate::cards::per_card_generated::e123::try_pay_with_e123(
-            registry,
-            player,
-            &mut stack_supply,
-            &costs,
-        )
-        .unwrap_or(false)
-        {
-            let _ = key;
-            return Ok(stack_supply);
+    if a123_mode != A123ChargeMode::Force {
+        if let (Some(key), Some(registry)) = (keys, stacks) {
+            let mut costs = BTreeMap::new();
+            if amount > 0 {
+                costs.insert(material, amount);
+            }
+            if reed_due > 0 {
+                *costs.entry(Good::Reed).or_insert(0) += reed_due;
+            }
+            let mut stack_supply = player.supply.clone();
+            let key = key.clone();
+            if crate::cards::per_card_generated::e123::try_pay_with_e123(
+                registry,
+                player,
+                &mut stack_supply,
+                &costs,
+            )
+            .unwrap_or(false)
+            {
+                let _ = key;
+                return Ok(stack_supply);
+            }
         }
     }
     let Some(set) = selected else {
-        let a123_applies = frame_builder_substitution_applies(player, material, amount);
-        if prefer_frame_builder && a123_applies {
-            if let Ok(preferred) = frame_builder_charge(player, material, amount, reed_due) {
-                return Ok(preferred);
+        match a123_mode {
+            A123ChargeMode::Force => {
+                if !frame_builder_substitution_applies(player, material, amount) {
+                    return Err("A123 substitution is not applicable to this payment".into());
+                }
+                return frame_builder_charge(player, material, amount, reed_due)
+                    .map_err(|_| "cannot afford the A123 1 wood substitution".into());
             }
+            A123ChargeMode::Prefer => {
+                if frame_builder_substitution_applies(player, material, amount) {
+                    let preferred = frame_builder_charge(player, material, amount, reed_due);
+                    if let Ok(preferred) = preferred {
+                        return Ok(preferred);
+                    }
+                }
+            }
+            A123ChargeMode::Automatic | A123ChargeMode::Disabled => {}
         }
+        let a123_applies = a123_mode != A123ChargeMode::Disabled
+            && frame_builder_substitution_applies(player, material, amount);
         let ordinary: Result<Supply> = (|| {
             let mut after = player.supply.clone();
             if player.flexible_cost_substitutions.is_empty() {
@@ -287,6 +377,83 @@ pub(crate) fn renovation_payment_with_e123_stack(
     selected: Option<&crate::cards::CardSet>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
 ) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        selected,
+        stacks,
+        None,
+        A123ChargeMode::Automatic,
+    )
+}
+
+/// Pure ordinary renovation payment, used by Web quotes so an A123 fallback
+/// is never mislabeled as the ordinary payment.
+fn renovation_payment_without_a123_fallback(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        selected,
+        None,
+        None,
+        A123ChargeMode::Disabled,
+    )
+}
+
+/// A123 梁打ち (Frame Builder): quote/pay a renovation that explicitly uses
+/// the printed 1 wood substitution for 2 clay/2 stone.
+pub(crate) fn renovation_payment_with_frame_builder(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        None,
+        stacks,
+        None,
+        A123ChargeMode::Force,
+    )
+}
+
+fn renovation_payment_with_explicit_discount(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount_mode(
+        p,
+        cost_mode,
+        target_house,
+        selected,
+        stacks,
+        e087_choice,
+        A123ChargeMode::Automatic,
+    )
+}
+
+fn renovation_payment_with_explicit_discount_mode(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
+    a123_mode: A123ChargeMode,
+) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return None;
@@ -295,6 +462,16 @@ pub(crate) fn renovation_payment_with_e123_stack(
     let has_c122 = p.played_cards.iter().any(|id| id == "C122");
     let has_d121 = p.played_cards.iter().any(|id| id == "D121");
     let has_d154 = p.played_cards.iter().any(|id| id == "D154");
+    // D121 overrides only the clay renovation *material* amount (1 clay for
+    // any room count); the printed reed of an ordinary renovation is already
+    // 1, so D121 leaves the reed base alone. Read it through the same helper
+    // as every other renovation so relative reed discounts (D081 屋根梯子:
+    // "each renovation costs 1 less reed") and waivers (C014) apply on top of
+    // the overridden base, exactly like C122's clay discount does (BGA
+    // #51354: base override first, relative discount second). A separate
+    // base of 1 here made the Web quote (`renovation_quote`, which uses
+    // `renovation_reed_cost`) and the settlement disagree whenever a reed
+    // discount was in play.
     let base_material = if new == House::Clay && has_d121 {
         1
     } else {
@@ -309,32 +486,37 @@ pub(crate) fn renovation_payment_with_e123_stack(
     let material = base_material
         .saturating_sub(card_discount)
         .saturating_sub(extra);
-    let reed = if new == House::Clay && has_d121 {
-        crate::persistent_effects::apply_cost_waivers(
-            p,
-            crate::persistent_effects::CostWaiverScope::Renovation,
-            Good::Reed,
-            1,
-        )
+    let reed = renovation_reed_cost(p);
+    let variants: Vec<(u32, u32)> = if let Some(choice) = e087_choice {
+        use crate::work_phase_end_triggers::E087RenovationChoice::*;
+        if cost_mode != DiscountOneBuildingResource {
+            return None;
+        }
+        match choice {
+            Decline => return None,
+            Material => vec![(material.checked_sub(1)?, reed)],
+            Reed => vec![(material, reed.checked_sub(1)?)],
+            NoResourceCost if material == 0 && reed == 0 => vec![(0, 0)],
+            NoResourceCost => return None,
+        }
     } else {
-        renovation_reed_cost(p)
-    };
-    let variants: Vec<(u32, u32)> = match cost_mode {
-        FreeBuildingResources => vec![(0, 0)],
-        Normal => vec![(material, reed)],
-        DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
-        DiscountOneBuildingResource => [
-            material.checked_sub(1).map(|m| (m, reed)),
-            reed.checked_sub(1).map(|r| (material, r)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
-        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
-        // building resources, so the material saturates at zero while the
-        // reed keeps its normal amount (the printed text discounts only the
-        // building material; no reed fallback, unlike E087 above).
-        MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+        match cost_mode {
+            FreeBuildingResources => vec![(0, 0)],
+            Normal => vec![(material, reed)],
+            DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
+            DiscountOneBuildingResource => [
+                material.checked_sub(1).map(|m| (m, reed)),
+                reed.checked_sub(1).map(|r| (material, r)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+            // building resources, so the material saturates at zero while the
+            // reed keeps its normal amount (the printed text discounts only the
+            // building material; no reed fallback, unlike E087 above).
+            MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+        }
     };
     // E123 資材ためこみ屋: quote each discounted variant against a cloned
     // trial registry so a failed variant (or a rejected follow-up choice
@@ -364,8 +546,12 @@ pub(crate) fn renovation_payment_with_e123_stack(
             amount,
             due,
             crate::field_sow_occ_ops::FlexibleCostScope::Renovation,
-            selected,
-            false,
+            if a123_mode == A123ChargeMode::Force {
+                None
+            } else {
+                selected
+            },
+            a123_mode,
         ) {
             if let (Some(original), Some(trial_registry)) = (stacks.as_mut(), trial) {
                 **original = trial_registry;
@@ -411,6 +597,138 @@ pub(crate) fn can_renovate_with_cost(
 
 pub(super) fn can_renovate(p: &Player) -> bool {
     action_renovation_payment(p, None, None).is_some()
+}
+
+/// D014 ハンマー破砕機 (Hammer Crusher): a clay-house owner with the card in
+/// play gains 2 clay and 1 reed immediately before renovating to stone, then
+/// may take a Build Rooms action before the renovation payment.
+pub(crate) fn hammer_crusher_bonus_applies(p: &Player) -> bool {
+    p.house == House::Clay
+        && !p.renovation_forbidden
+        && p.played_cards.iter().any(|id| id == "D014")
+}
+
+pub(crate) fn apply_hammer_crusher_gain(p: &mut Player) {
+    let clay = p.supply.clay.saturating_add(2);
+    let reed = p.supply.reed.saturating_add(1);
+    p.supply.set(Good::Clay, clay);
+    p.supply.set(Good::Reed, reed);
+}
+
+pub(crate) fn hammer_crusher_boosted(p: &Player) -> std::borrow::Cow<'_, Player> {
+    if hammer_crusher_bonus_applies(p) {
+        let mut boosted = p.clone();
+        apply_hammer_crusher_gain(&mut boosted);
+        std::borrow::Cow::Owned(boosted)
+    } else {
+        std::borrow::Cow::Borrowed(p)
+    }
+}
+
+fn hammer_crusher_requested_target(detail: &crate::engine::Detail) -> Option<Option<House>> {
+    use crate::engine::Detail;
+    let renovation_detail = matches!(
+        detail,
+        Detail::Renovate { .. }
+            | Detail::RenovateDetailed { .. }
+            | Detail::BakeWithSources { .. }
+            | Detail::SubstituteBakeBread
+            | Detail::RenovateAndPlayMinor { .. }
+    );
+    if renovation_detail {
+        return Some(None);
+    }
+    match detail {
+        Detail::WithConstructionPayment { detail, payment } => {
+            let detail = detail.as_ref();
+            let renovation_detail = matches!(
+                detail,
+                Detail::Renovate { .. }
+                    | Detail::RenovateDetailed { .. }
+                    | Detail::BakeWithSources { .. }
+                    | Detail::SubstituteBakeBread
+                    | Detail::RenovateAndPlayMinor { .. }
+            );
+            if !renovation_detail {
+                return None;
+            }
+            match payment {
+                crate::engine::ConstructionPayment::Renovation => Some(None),
+                crate::engine::ConstructionPayment::RenovationTo { target, .. } => {
+                    Some(Some(target.house()))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn hammer_crusher_before_stone_renovation(
+    action: &crate::engine::Action,
+    p: &Player,
+) -> bool {
+    if !matches!(
+        action.space,
+        Space::HouseRedevelopment | Space::FarmRedevelopment
+    ) || !hammer_crusher_bonus_applies(p)
+    {
+        return false;
+    }
+    let Some(requested) = hammer_crusher_requested_target(&action.detail) else {
+        return false;
+    };
+    renovation_target_for(p, requested).is_some_and(|(new, _, _)| new == House::Stone)
+}
+
+/// Legal room sites and the headless default for D014's Build Rooms action.
+/// The default builds the maximum affordable rooms that still leave the
+/// Clay -> Stone renovation payable; it falls back to declining the build.
+pub(crate) fn hammer_crusher_room_offer(
+    p_after_bonus: &Player,
+    set: &crate::cards::CardSet,
+    round: u8,
+) -> (Vec<usize>, Vec<usize>) {
+    let valid_sites = room_build_candidates(p_after_bonus);
+    let mut default_sites = default_room_build_sites(p_after_bonus, 0, Some(round));
+    while !default_sites.is_empty() {
+        let mut built = p_after_bonus.clone();
+        let built_ok =
+            if default_sites.len() >= 2 && built.played_cards.iter().any(|id| id == "A014") {
+                build_room_bundle(
+                    &mut built,
+                    &default_sites,
+                    &[],
+                    0,
+                    Some(set),
+                    Some(round),
+                    false,
+                )
+                .is_ok()
+            } else {
+                default_sites.iter().enumerate().all(|(idx, &site)| {
+                    can_build_room_with_reed_discount(&built, 0)
+                        && build_room_with_reed_discount_for_batch(
+                            &mut built,
+                            site,
+                            0,
+                            default_sites.len() - idx,
+                        )
+                        .is_ok()
+                })
+            };
+        if built_ok
+            && can_renovate_with_cost(
+                &built,
+                crate::cards::RenovateCost::Normal,
+                Some(House::Stone),
+            )
+        {
+            return (valid_sites, default_sites);
+        }
+        default_sites.pop();
+    }
+    (valid_sites, default_sites)
 }
 
 /// Reed due on one house renovation. The base payment is exactly 1 reed;
@@ -593,7 +911,11 @@ fn room_charge_for_round_with_e123_stack(
         crate::persistent_effects::effective_room_reed_cost_for_round(p, discount, round),
         crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
         selected,
-        prefer_frame_builder,
+        if prefer_frame_builder {
+            A123ChargeMode::Prefer
+        } else {
+            A123ChargeMode::Automatic
+        },
     )
 }
 
@@ -607,6 +929,29 @@ pub(crate) fn build_room_bundle(
     p: &mut Player,
     sites: &[usize],
     wood_sites: &[usize],
+    reed_discount_per_room: u32,
+    set: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    collect_clay: bool,
+) -> Result<()> {
+    build_room_bundle_with_clay_supports(
+        p,
+        sites,
+        wood_sites,
+        &[],
+        reed_discount_per_room,
+        set,
+        round,
+        collect_clay,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_room_bundle_with_clay_supports(
+    p: &mut Player,
+    sites: &[usize],
+    wood_sites: &[usize],
+    clay_supports_sites: &[usize],
     reed_discount_per_room: u32,
     set: Option<&crate::cards::CardSet>,
     round: Option<u8>,
@@ -668,14 +1013,18 @@ pub(crate) fn build_room_bundle(
                 return Err("no payable reed may be replaced here".into());
             }
         }
-        next.supply = construction_charge(
-            &next,
-            material,
-            unit_material - reduction,
-            reed_due,
-            crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
-            selected.filter(|_| reed_due > 0 || room_reed == 0),
-        )?;
+        next.supply = if clay_supports_sites.contains(&site) {
+            clay_supports_charge(&next, unit_material - reduction, reed_due)?
+        } else {
+            construction_charge(
+                &next,
+                material,
+                unit_material - reduction,
+                reed_due,
+                crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+                selected.filter(|_| reed_due > 0 || room_reed == 0),
+            )?
+        };
         next.farm[site].tile = Tile::Room;
         if collect_clay {
             take_clay_from_cells(&mut next, &[site]);
@@ -775,6 +1124,14 @@ pub(crate) struct RenovationTargetQuote {
     pub target: super::RenovationTarget,
     ordinary: Option<ConstructionQuote>,
     wood: Option<ConstructionQuote>,
+    /// Whether the offered `wood` quote is A123's 1-wood substitution for 2
+    /// clay/2 stone (true) rather than B145's wood-for-reed substitution.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    wood_frame_builder: bool,
+    /// B145's separate wood-for-reed quote when A123 also offers a wood
+    /// quote for the same renovation. Both are legal, distinct payments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    b145_wood: Option<ConstructionQuote>,
 }
 
 pub(crate) fn work_renovation_quotes(
@@ -788,7 +1145,7 @@ pub(crate) fn work_renovation_quotes(
         .filter_map(|target| {
             let house = Some(target.house());
             let (_, material, _) = renovation_target_for(p, house)?;
-            let plain = renovation_payment(p, Normal, house, None);
+            let plain = renovation_payment_without_a123_fallback(p, Normal, house, None);
             let quote = |after: Supply| ConstructionQuote {
                 material,
                 amount: p.supply.get(material) - after.get(material),
@@ -796,10 +1153,21 @@ pub(crate) fn work_renovation_quotes(
                 wood: p.supply.wood - after.wood,
                 ordinary: plain.is_some(),
             };
-            let with_wood = renovation_payment(p, Normal, house, Some(set))
+            let b145_wood = renovation_payment_without_a123_fallback(p, Normal, house, Some(set))
                 .filter(|(_, after)| plain.as_ref().is_none_or(|(_, ordinary)| ordinary != after))
                 .map(|(_, after)| quote(after))
                 .filter(|cost| cost.wood > 0);
+            let a123_wood = renovation_payment_with_frame_builder(p, Normal, house, None)
+                .filter(|(_, after)| plain.as_ref().is_none_or(|(_, ordinary)| ordinary != after))
+                .map(|(_, after)| quote(after))
+                .filter(|cost| cost.wood > 0);
+            let wood_frame_builder = a123_wood.is_some();
+            let b145_separate = if wood_frame_builder {
+                b145_wood.clone()
+            } else {
+                None
+            };
+            let with_wood = a123_wood.or(b145_wood);
             let ordinary = plain.map(|(_, after)| ConstructionQuote {
                 material,
                 amount: p.supply.get(material) - after.get(material),
@@ -811,6 +1179,8 @@ pub(crate) fn work_renovation_quotes(
                 target,
                 ordinary,
                 wood: with_wood,
+                wood_frame_builder,
+                b145_wood: b145_separate,
             })
         })
         .collect()
@@ -1098,6 +1468,39 @@ pub(crate) fn build_room_paid_at_round_preference_with_e123_stack(
     Ok(())
 }
 
+/// Build one room paying the explicit D015 substitute bundle.
+pub(super) fn build_room_clay_supports_at_round(
+    p: &mut Player,
+    i: usize,
+    round: Option<u8>,
+) -> Result<()> {
+    if i >= FARM_CELLS
+        || !matches!(p.farm[i].tile, Tile::Empty)
+        || p.farm[i].stable
+        || !neighbors(i)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+    {
+        return Err("room location illegal".into());
+    }
+    if crate::cards::future_site_locked(p, i) {
+        return Err("future building site locks this space".into());
+    }
+    if !clay_supports_applies(
+        p,
+        room_material(p),
+        crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+    ) {
+        return Err("D015 clay supports cannot pay this construction".into());
+    }
+    let amount = room_build_cost_for_round(p, round);
+    let reed = crate::persistent_effects::effective_room_reed_cost_for_round(p, 0, round);
+    p.supply = clay_supports_charge(p, amount, reed)?;
+    p.farm[i].tile = Tile::Room;
+    take_clay_from_cells(p, &[i]);
+    Ok(())
+}
+
 pub(super) fn build_stable(p: &mut Player, i: usize) -> Result<()> {
     let wood = if p.played_cards.iter().any(|id| id == "C088") && p.occupied_stables() >= 2 {
         1
@@ -1263,6 +1666,45 @@ fn renovate_with_payment_impl(
     Ok(())
 }
 
+pub(crate) fn e087_renovation_quote(
+    p: &Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: House,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount(
+        p,
+        crate::cards::RenovateCost::DiscountOneBuildingResource,
+        Some(target),
+        None,
+        Some(stacks),
+        Some(choice),
+    )
+}
+
+pub(crate) fn settle_e087_renovation(
+    p: &mut Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: Option<House>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    if matches!(
+        choice,
+        crate::work_phase_end_triggers::E087RenovationChoice::Decline
+    ) {
+        return if target.is_none() {
+            Ok(())
+        } else {
+            Err("E087 decline cannot specify a target house".into())
+        };
+    }
+    let target = target.ok_or("E087 requires a target house")?;
+    let (house, supply) = e087_renovation_quote(p, choice, target, stacks)
+        .ok_or("E087 selected renovation discount is unavailable")?;
+    finish_renovation(p, house, supply);
+    Ok(())
+}
+
 fn finish_renovation(p: &mut Player, new: House, supply: Supply) {
     p.supply = supply;
     p.house = new;
@@ -1340,19 +1782,68 @@ pub(crate) fn renovate_for_action_with_e123_stack(
     requested: Option<super::RenovationTarget>,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
+    renovate_for_action_with_choice(p, set, with_wood, false, requested, stacks)
+}
+
+/// A123 梁打ち (Frame Builder): renovate using the explicit 1 wood
+/// substitution for 2 clay/2 stone (once per action).
+pub(crate) fn renovate_for_action_with_frame_builder(
+    p: &mut Player,
+    set: &crate::cards::CardSet,
+    with_wood: bool,
+    requested: Option<super::RenovationTarget>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    renovate_for_action_with_choice(p, set, with_wood, true, requested, stacks)
+}
+
+fn renovate_for_action_with_choice(
+    p: &mut Player,
+    set: &crate::cards::CardSet,
+    with_wood: bool,
+    frame_builder: bool,
+    requested: Option<super::RenovationTarget>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return Err("renovation is forbidden by a played card".into());
     }
-    let (house, supply) = action_renovation_payment_with_e123_stack(
-        p,
-        requested,
-        with_wood.then_some(set),
-        Some(stacks),
-    )
-    .filter(|(_, after)| requested.is_none() || !with_wood || after.wood < p.supply.wood)
-    .ok_or("not enough resources for this renovation target or payment")?;
+    let payment = if frame_builder {
+        action_renovation_payment_frame_builder(p, requested, Some(stacks))
+    } else {
+        action_renovation_payment_with_e123_stack(
+            p,
+            requested,
+            with_wood.then_some(set),
+            Some(stacks),
+        )
+    };
+    let (house, supply) = payment
+        .filter(|(_, after)| {
+            frame_builder || requested.is_none() || !with_wood || after.wood < p.supply.wood
+        })
+        .ok_or("not enough resources for this renovation target or payment")?;
     finish_renovation(p, house, supply);
     Ok(())
+}
+
+fn action_renovation_payment_frame_builder(
+    p: &Player,
+    requested: Option<super::RenovationTarget>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Option<(House, Supply)> {
+    use crate::cards::RenovateCost::Normal;
+    if let Some(target) = requested {
+        return renovation_payment_with_frame_builder(p, Normal, Some(target.house()), stacks);
+    }
+    let mut stacks = stacks;
+    let default_payment =
+        renovation_payment_with_frame_builder(p, Normal, None, stacks.as_deref_mut());
+    default_payment.or_else(|| {
+        (p.house == House::Wood && renovation_target(p)?.0 == House::Stone)
+            .then(|| renovation_payment_with_frame_builder(p, Normal, Some(House::Clay), stacks))
+            .flatten()
+    })
 }
 
 #[cfg(test)]
@@ -1550,6 +2041,57 @@ mod renovation_target_quote_tests {
         assert_eq!(quote.target, super::super::RenovationTarget::Clay);
         assert!(quote.ordinary.is_none());
         assert_eq!(quote.wood.as_ref().unwrap().wood, 1);
+    }
+
+    #[test]
+    fn a123_and_b145_keep_both_distinct_wood_quotes() {
+        let set = crate::cards::CardSet {
+            definitions: [
+                crate::cards::verified_band_a_cards(),
+                crate::cards::verified_band_b_cards(),
+            ]
+            .concat(),
+        };
+        let mut p = Player::new(0, 0);
+        p.house = House::Wood;
+        p.played_cards = vec!["A123".into(), "B145".into()];
+        p.frame_builder_substitution = true;
+        p.supply.clay = 2;
+        p.supply.reed = 1;
+        p.supply.wood = 2;
+        let quotes = work_renovation_quotes(&p, &set);
+        let quote = quotes
+            .iter()
+            .find(|q| q.target == super::super::RenovationTarget::Clay)
+            .expect("clay renovation quote");
+        let a123 = quote.wood.as_ref().expect("A123 wood quote");
+        assert!(quote.wood_frame_builder);
+        assert_eq!((a123.amount, a123.reed, a123.wood), (0, 1, 1));
+        let b145 = quote.b145_wood.as_ref().expect("separate B145 wood quote");
+        assert_eq!((b145.amount, b145.reed, b145.wood), (2, 0, 1));
+    }
+
+    #[test]
+    fn a123_only_affordable_renovation_quote_is_an_explicit_wood_option() {
+        let set = crate::cards::CardSet {
+            definitions: crate::cards::verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.house = House::Wood;
+        p.played_cards = vec!["A123".into()];
+        p.frame_builder_substitution = true;
+        p.supply.clay = 0;
+        p.supply.reed = 1;
+        p.supply.wood = 1;
+        let quotes = work_renovation_quotes(&p, &set);
+        let quote = quotes
+            .iter()
+            .find(|q| q.target == super::super::RenovationTarget::Clay)
+            .expect("A123-only clay renovation quote");
+        assert!(quote.ordinary.is_none());
+        assert!(quote.wood_frame_builder);
+        let wood = quote.wood.as_ref().expect("explicit A123 wood quote");
+        assert_eq!((wood.amount, wood.reed, wood.wood), (0, 1, 1));
     }
 }
 

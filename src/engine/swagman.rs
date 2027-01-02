@@ -210,6 +210,14 @@ impl Game {
         self.public.players[player]
             .supply
             .set(crate::model::Good::Food, food - b150::MOVE_FOOD_COST);
+        self.public.card_uses.insert(
+            crate::pending::b150_turn_key(
+                player,
+                self.public.round,
+                self.public.workers_placed[player] + 1,
+            ),
+            1,
+        );
         let before = self.public.players[player].clone();
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();

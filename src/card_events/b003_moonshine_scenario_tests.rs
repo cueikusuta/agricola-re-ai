@@ -741,7 +741,18 @@ fn play_b003(game: &mut Game) {
         },
     };
     game.apply(action).expect("B003 must be playable here");
-    assert!(!game.has_pending(), "no decision pause is expected");
+    if let Some(default) = game
+        .pending
+        .as_ref()
+        .and_then(|pending| pending.kind.default_resolution())
+    {
+        game.resolve_pending_and_resume(default)
+            .expect("the one-shot B003 default resolves");
+    }
+    assert!(
+        !game.has_pending(),
+        "the one-shot default leaves no pending"
+    );
 }
 
 fn take(game: &mut Game, seat: usize, space: Space) {

@@ -759,6 +759,13 @@ pub(crate) fn after_minor_plow_offer(
     };
     let played = match (space, detail) {
         (
+            Space::MeetingPlace
+            | Space::MajorImprovement
+            | Space::FamilyGrowthWithRoom
+            | Space::ModestFamilyGrowth,
+            Detail::PlayMinorCostOption { card_id, .. },
+        ) if card_id == "D080" => card_id,
+        (
             Space::MeetingPlace | Space::MajorImprovement,
             Detail::PlayMinor { card_id }
             | Detail::PlayMinorChoice { card_id, .. }

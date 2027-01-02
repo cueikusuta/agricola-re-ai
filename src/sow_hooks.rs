@@ -191,9 +191,10 @@ impl SowPayload {
         let mut sown_fields = Vec::with_capacity(plantings.len());
 
         for plant in plantings {
-            // Wood contributes to the field sow count, but is not a crop
-            // and has no board coordinate.
-            if plant.is_wood() {
+            // Wood (and E080 stone) contributes to the card-field sow
+            // count, but is not a grain/vegetable crop and has no board
+            // coordinate.
+            if plant.is_wood() || plant.is_stone() {
                 any_card_field_sown = true;
                 continue;
             }
@@ -382,6 +383,10 @@ pub struct BeforeSowHook {
 }
 
 /// Result of evaluating a single [`BeforeSowHook`].
+// `PendingDecision` sits inline in the `Suspended` variant; its size is
+// driven by the resume continuations, so the variant-size lint is waived
+// here rather than boxing (callers construct/match it by value).
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BeforeSowOutcome {
     /// Hook conditions were not satisfied (wrong action, unaffordable cost, no valid sites, or already used).

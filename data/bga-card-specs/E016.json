@@ -71,11 +71,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E016-normal",
-      "E016-inner"
+      "E016-inner",
+      "E016-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "Fences on the outer edge of the farmyard cost no wood."
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "Fences on the outer edge of the farmyard cost no wood. Requires all animal types (sheep, boar and cattle) on play."
   }
 }
