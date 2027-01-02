@@ -224,6 +224,12 @@ jobs:
     name: Build web server for E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Arena PRs arrive through workflow_run, which GitHub treats as a low-trust
+    # trigger: its cache token is read-only regardless of the permissions block,
+    # so the content-addressed server save failed and the shards restored
+    # nothing (run 53312143388). This job only saves the binary built from
+    # this repository's own arena branch sources under a source-hash key.
+    cache-mode: write
     outputs:
       server_hash: ${{ steps.rust_sources.outputs.hash }}
     steps:
