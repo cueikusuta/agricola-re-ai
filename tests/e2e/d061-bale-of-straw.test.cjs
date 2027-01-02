@@ -2,9 +2,8 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {driveUntil, finishHarvest, playMinor, playOccupation, saveReload, setupOccupation, start} =
+const {BASE, driveUntil, finishHarvest, setupOccupation, start} =
   require("./support/verify-batch7.cjs");
-const {openHarvestEditor, confirmHarvestUi} = require("./support/verify-batch15.cjs");
 
 const CARD = "D061";
 const setup = "E2E_SETUP_D061";
@@ -21,6 +20,108 @@ const countGrain = p => p.farm.filter(c => c.tile.Field?.crop === "grain" && c.t
 const uiTime = {total: 0, parts: {}};
 const timed = async (name, fn) => { const t0 = Date.now(); try { return await fn(); } finally { const ms = Date.now() - t0; uiTime.total += ms; uiTime.parts[name] = (uiTime.parts[name] ?? 0) + ms; } };
 
+async function show(page, view) {
+  await page.evaluate(next => {
+    const editor = document.querySelector("#editor");
+    if (editor && editor.open) editor.close();
+    state = next;
+    busy = false;
+    selectedSpace = null;
+    mode = null;
+    actionPage = 0;
+    render();
+  }, view);
+}
+
+async function uiPlay(page, view, space, fields = {}, readSelector = null) {
+  const waiting = page.waitForResponse(r =>
+    new URL(r.url()).pathname === "/api/play" && r.request().method() === "POST");
+  const read = await page.waitForFunction(([view, space, fields, readSelector]) => {
+    const editor = document.querySelector("#editor");
+    if (editor && editor.open) editor.close();
+    state = view;
+    busy = false;
+    selectedSpace = null;
+    mode = null;
+    actionPage = 0;
+    render();
+    if (!document.querySelector("#editor")?.open) {
+      const tile = document.querySelector(`#actions button[data-space="${space}"]`);
+      if (!tile) {
+        const next = [...document.querySelectorAll("#actionNav button")]
+          .find(button => button.textContent.trim() === "次へ");
+        if (!next || next.disabled) throw new Error(`${space} is not offered`);
+        next.click();
+        return false;
+      }
+      if (tile.disabled) return false;
+      tile.scrollIntoView({block: "center", inline: "center"});
+      tile.click();
+      return false;
+    }
+    for (const [selector, value] of Object.entries(fields)) {
+      const control = document.querySelector(selector);
+      if (!control || control.disabled) return false;
+      control.value = value;
+      control.dispatchEvent(new Event("input", {bubbles: true}));
+      control.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    const text = readSelector ? document.querySelector(readSelector)?.textContent ?? null : null;
+    const confirm = document.querySelector("#confirm");
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return {text};
+  }, [view, space, fields, readSelector]);
+  const response = await waiting;
+  const text = await response.text();
+  assert.ok(response.ok(), `${space}: ${text.slice(0, 500)}`);
+  const played = JSON.parse(text);
+  await page.waitForFunction(() => !busy);
+  return {view: played, read: read.text};
+}
+
+async function confirmHarvest(page, view) {
+  const waiting = page.waitForResponse(r =>
+    r.request().method() === "POST" && new URL(r.url()).pathname === "/api/harvest");
+  await page.waitForFunction(next => {
+    const editor = document.querySelector("#editor");
+    if (editor && editor.open) editor.close();
+    state = next;
+    busy = false;
+    selectedSpace = null;
+    mode = null;
+    actionPage = 0;
+    render();
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(candidate => candidate.textContent.trim() === "収穫の詳細を指定");
+    if (!button || button.disabled) return false;
+    button.click();
+    if (!document.querySelector("#editor")?.open) return false;
+    const confirm = document.querySelector("#confirm");
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return true;
+  }, view);
+  const response = await waiting;
+  const text = await response.text();
+  return {ok: response.ok(), status: response.status(), text, view: response.ok() ? JSON.parse(text) : null};
+}
+
+async function saveAndReload(ctx, check) {
+  const saved = await ctx.api("/api/save", {});
+  assert.equal(typeof saved.save_text, "string");
+  const response = await ctx.page.request.post(new URL("/api/load", BASE).href, {
+    headers: {"content-type": "application/json"},
+    data: saved.save_text,
+  });
+  const text = await response.text();
+  assert.equal(response.ok(), true, `/api/load: ${text.slice(0, 400)}`);
+  const loaded = JSON.parse(text);
+  await show(ctx.page, loaded);
+  if (check) check(loaded);
+  return loaded;
+}
+
 for (const [positive, cardField] of [[true, false], [false, false], [true, true], [false, true]]) {
   test("D061: real Web " + (cardField
     ? (positive ? "two farm grain fields and a planted D025 field grant two food" : "two farm grain fields and an empty D025 field grant zero")
@@ -30,11 +131,11 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     const ctx = await start(t, {players: 2, cardIds: [CARD, setup, ...(cardField ? ["D025"] : [])],
       definitions: {[setup]: setupOccupation(setup, {food: 30, grain: 3, vegetable: 1})}});
     let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
-    view = await timed("playOcc", () => playOccupation(ctx, setup));
+    view = (await timed("playOcc", () => uiPlay(ctx.page, view, "lessons", {"#occupation": setup}))).view;
     view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place"), quiet);
     const beforePlay = {...owner(view).supply};
     const meetingFood = view.public.accumulations.meeting_place ?? 0;
-    view = await timed("playMinor", () => playMinor(ctx, CARD));
+    view = (await timed("playMinor", () => uiPlay(ctx.page, view, "meeting_place", {"#minor": CARD}))).view;
     assert.ok(owner(view).played_cards.includes(CARD));
     assert.equal(owner(view).supply.food, beforePlay.food + meetingFood, "no immediate card food");
     assert.equal(countGrain(owner(view)), 0);
@@ -44,7 +145,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     // are independent and deliberately not changed.
     if (cardField) {
       view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place") && v.hand.includes("D025"), quiet);
-      view = await timed("playMinor", () => playMinor(ctx, "D025"));
+      view = (await timed("playMinor", () => uiPlay(ctx.page, view, "meeting_place", {"#minor": "D025"}))).view;
       assert.ok(owner(view).played_cards.includes("D025"));
       assert.equal(owner(view).card_fields.length, 1);
       assert.equal(owner(view).card_fields[0].spec.card_id, "D025");
@@ -58,11 +159,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
         (v.detail_hints?.farmland?.plow_cells ?? []).length > 0, quiet);
       const cell = view.detail_hints.farmland.plow_cells[0];
       assert.ok(!cells.includes(cell));
-      await timed("reload", () => ctx.reload());
-      await timed("open", () => ctx.openSpace("farmland"));
-      await timed("fill", () => ctx.page.locator("#cell").fill(String(cell)));
-      const plowed = await timed("post", () => ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()));
-      assert.equal(plowed.ok, true, plowed.text);
+      const plowed = await timed("post", () => uiPlay(ctx.page, view, "farmland", {"#cell": String(cell)}));
       view = plowed.view;
       assert.ok(owner(view).farm[cell].tile.Field);
       cells.push(cell);
@@ -71,22 +168,21 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     view = await driveUntil(ctx.api, view, v => ready(v, "grain_utilization"), quiet);
     const grainBefore = owner(view).supply.grain;
     const vegBefore = owner(view).supply.vegetable;
-    await timed("reload", () => ctx.reload());
-    await timed("open", () => ctx.openSpace("grain_utilization"));
     const cardCell = cardField
       ? view.detail_hints.grain_utilization.sow_d025_fields?.[0]
       : null;
     if (cardField) {
       assert.ok(Number.isInteger(cardCell) && cardCell >= 15, "the legal sow hint includes the real D025 card slot");
-      assert.match(await timed("read", () => ctx.page.locator("#detailHint").textContent()),
-        new RegExp("魔女の踊り場（小麦/野菜）: " + cardCell), "the real editor labels the card slot as crop, not wood");
     }
     const plants = cells.map((cell, i) => cell + ":" +
       (!cardField && !positive && i === 2 ? "野菜" : "小麦"));
     if (cardField && positive) plants.push(cardCell + ":小麦");
-    await timed("fill", () => ctx.page.locator("#plants").fill(plants.join(",")));
-    const sown = await timed("post", () => ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()));
-    assert.equal(sown.ok, true, sown.text);
+    const sown = await timed("post", () => uiPlay(ctx.page, view, "grain_utilization",
+      {"#plants": plants.join(",")}, cardField ? "#detailHint" : null));
+    if (cardField) {
+      assert.match(sown.read,
+        new RegExp("魔女の踊り場（小麦/野菜）: " + cardCell), "the real editor labels the card slot as crop, not wood");
+    }
     view = sown.view;
     const farmGrain = !cardField && positive ? 3 : 2;
     assert.equal(countGrain(owner(view)), farmGrain);
@@ -130,10 +226,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     assert.ok(!view.harvest.preview.players[1].played_cards.includes(CARD));
     const owed = preview.family * 2;
     assert.ok(preview.supply.food >= owed);
-    const fed = await timed("harvestUi", async () => {
-      await openHarvestEditor(ctx.page);
-      return confirmHarvestUi(ctx.page);
-    });
+    const fed = await timed("harvestUi", () => confirmHarvest(ctx.page, view));
     assert.equal(fed.ok, true, fed.text);
     const completed = await finishHarvest(ctx.api, fed.view);
     assert.equal(completed.harvest ?? null, null);
@@ -165,7 +258,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     }
     assert.equal(cpuPreview - cpuBefore, cpuBoardFood,
       "only independently recorded ordinary board food reaches the other seat; no D061 food");
-    await timed("saveReload", () => saveReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public)));
+    await timed("saveReload", () => saveAndReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public)));
     const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
     assert.equal(after.game.log.integrity_hash, raw.game.log.integrity_hash);
     t.diagnostic("UI_TIMING D061 " + JSON.stringify(uiTime));
