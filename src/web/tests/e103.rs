@@ -73,7 +73,11 @@ fn play_first_legal(session: &mut Session, candidates: &[Space]) -> Space {
     let space = candidates
         .iter()
         .copied()
-        .find(|candidate| legal.as_array().is_some_and(|items| items.contains(&json!(candidate))))
+        .find(|candidate| {
+            legal
+                .as_array()
+                .is_some_and(|items| items.contains(&json!(candidate)))
+        })
         .unwrap_or_else(|| panic!("none of {candidates:?} is legal: {legal}"));
     session
         .play(&json!({"space": space, "detail": "None"}))
@@ -127,7 +131,10 @@ fn e103_web_wolf_offer_preserves_order_decline_housing_and_replay() {
         &mut session,
         &[Space::Forest, Space::Copse, Space::Grove, Space::Hollow],
     );
-    assert!(session.view().get("decision").is_none(), "no offer on a mismatch");
+    assert!(
+        session.view().get("decision").is_none(),
+        "no offer on a mismatch"
+    );
     assert!(session.game.public.players[0].supply.get(Good::Wood) > wood_before);
     assert_eq!(pile(&session), vec![Good::Clay, Good::Wood, Good::Grain]);
 
@@ -136,9 +143,15 @@ fn e103_web_wolf_offer_preserves_order_decline_housing_and_replay() {
     let grain_before = session.game.public.players[0].supply.get(Good::Grain);
     play_first_legal(&mut session, &[Space::GrainSeeds]);
     let id = wolf_decision(&session, "grain");
-    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), grain_before + 1);
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before + 1
+    );
     resolve_wolf(&mut session, id, true);
-    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), grain_before + 2);
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before + 2
+    );
     assert_eq!(session.game.public.players[0].pet, Some(Animal::Boar));
     assert_eq!(session.game.public.players[0].animal_count(Animal::Boar), 1);
     assert_eq!(pile(&session), vec![Good::Clay, Good::Wood]);
@@ -186,8 +199,14 @@ fn e103_web_wolf_offer_preserves_order_decline_housing_and_replay() {
     // Empty pile: a later matching grain gain opens no offer.
     let grain_before = session.game.public.players[0].supply.get(Good::Grain);
     play_first_legal(&mut session, &[Space::GrainSeeds]);
-    assert!(session.view().get("decision").is_none(), "empty pile must not trigger");
-    assert_eq!(session.game.public.players[0].supply.get(Good::Grain), grain_before + 1);
+    assert!(
+        session.view().get("decision").is_none(),
+        "empty pile must not trigger"
+    );
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Grain),
+        grain_before + 1
+    );
     assert_eq!(session.game.public.players[0].animal_count(Animal::Boar), 1);
     assert_session_replay(&mut session);
 }

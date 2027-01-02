@@ -741,6 +741,7 @@
     "tests/e2e/e099-uncaring-parents.test.cjs": 502,
     "tests/e2e/e100-museum-caretaker.test.cjs": 335,
     "tests/e2e/e101-blighter.test.cjs": 335,
+    "tests/e2e/e103-wolf.test.cjs": 786,
     "tests/e2e/e104-spice-trader.test.cjs": 424,
     "tests/e2e/e107-land-surveyor.test.cjs": 537,
     "tests/e2e/e108-blackberry-farmer.test.cjs": 497,
