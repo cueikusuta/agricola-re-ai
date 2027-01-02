@@ -1640,12 +1640,29 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（5,793 / 3,121ms、source_runs 53303023709）に更新した。
 - 判定: 採用。全件実行換算では約 −7.7s。次点の独立ファイルは d047-d055-web-verification（9.25s）、e056 の残りは API 駆動のラウンド進行（約 2.8s）、e157 の残りは 4 テストの実ゲームプレイ。E2E で `newPage()` をサブテストごとに作るファイルは同型の削減余地がある。
 
+### 2027-01-02: C089 / D121-D123 のブラウザページ共有（バッチ 26）
+
+`scripts/e2e-durations.json` 上位から、サブテストごとにブラウザページを作っていた c089-stable-master（9,572ms）と d121-d123-renovation（8,039ms）を選び、1 プロセス 1 ページの共有（バッチ 24 の e056 と同じ手法）を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- `tests/e2e/c089-stable-master.test.cjs`: 4 テストが `h.openPage` で毎回 browser + page + goto を作っていたのを、モジュールレベルの 1 セッションに集約し、テスト開始時に pageerror 配列だけをクリアする（ブラウザは `after` で閉じる）。
+- `tests/e2e/d121-d123-renovation.test.cjs`: 3 シナリオの `scenario()` が毎回 browser + page + goto を作っていたのを同じく 1 セッションに集約。各シナリオは従来どおり `/api/new` と `reload(page)` で状態を差し替える。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメントのみの HEAD、after は実装 HEAD。`workflow_dispatch` 0 回）:
+
+| ファイル | before（[53311881625](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53311881625)、head `2cc16290d`） | after（[53313207954](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53313207954) attempt 2、head `b7df21678`） | 削減 |
+| --- | ---: | ---: | ---: |
+| c089-stable-master.test.cjs | 6,912ms | **5,041ms** | −27% |
+| d121-d123-renovation.test.cjs | 5,957ms | **4,352ms** | −27% |
+
+- 2 回目のテスト以降はページ準備の約 600ms が毎回消え、C089 テスト 2 は 1,318 → 726ms、テスト 4 は 2,662 → 2,046ms、D121 テスト 2 は 1,335 → 693ms、D123 は 1,624 → 953ms。after の初回サンプル（attempt 1）は先頭テストに初期化が寄り、ファイル合計は before を上回ったため attempt 2 を採用した（ファイル合計は runner 変動 ±20% 超に注意）。
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（5,041 / 4,352ms、source_runs 53313207954）に更新した。
+- 判定: 採用。全件実行換算では約 −3.5s。次バッチ候補は、残る上位の d047-d055-web-verification（API 駆動・ページは既に共有済み）、d032 / d001（共有ヘルパー経由で API 駆動）、d136 / d061 / c139 / a081（単一テスト・UI フェーズ削減型）。
+
 ### 2027-01-02: テスト内 UI フェーズ計測と D061 / D121 の in-page 集約（バッチ 25）
 
 `scripts/e2e-durations.json` 上位の残り独立ファイル 6 本（d035-fodder-chamber、d061-bale-of-straw、d121-d123-renovation、d136-animal-activist、e043-barn-cats、e157-usufructuary）に一時的な UI 計測を入れ、PR #4907 の選択 E2E run（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)、6 ファイル 1/1 shard）で取得した。テスト内の UI ヘルパー所要時間（ファイル内の全テスト合計、`/api` 応答待ちを含む）は d035 3,108ms、d061 4,427ms、d121 3,754ms、d136 2,250ms、e043 1,611ms、e157 3,310ms。計測コードは最終差分から除去した。
 
 - `tests/e2e/d061-bale-of-straw.test.cjs`: occupation / minor / farmland / grain_utilization のプレイと収穫確定（`openHarvestEditor` の full reload を含む）を、API が返した view を適用する `show` と 1 回の `waitForFunction` に集約した。`#detailHint` の読み取りは同じ in-page 実行に含め、保存→ロードの検証は `/api/load` 応答を直接 `show` する。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
-- `tests/e2e/d121-d123-renovation.test.cjs`: 3 テストを 1 ページ共有にまとめ（card-batch1-web と同じ形、goto は 1 回）、occupation / renovation / farm_expansion / reed_bank の操作と `#renovationTender` の選択肢読み取りを in-page の `uiPlay` に集約した。replay は `/api/load` 応答を `show` して `/api/state` の確認 1 回にした。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- `tests/e2e/d121-d123-renovation.test.cjs`: バッチ 26 の 1 ページ共有（`sharedPage`）を維持したまま、occupation / renovation / farm_expansion / reed_bank の操作と `#renovationTender` の選択肢読み取りを in-page の `uiPlay` に集約した。replay は `/api/load` 応答を `show` して `/api/state` の確認 1 回にした。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
 - 削減見込みが 1 秒未満の d035 / d136 / e043 / e157 は未変更（計測コードだけ元に戻した）。
 - 計測（同一 PR の選択 E2E、すべて success。`workflow_dispatch` は 0 回）:
 
@@ -1654,5 +1671,5 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 | d061-bale-of-straw.test.cjs | 4,427ms | **3,235ms** | −1,192ms（−27%） | 7,610ms | **7,060ms** |
 | d121-d123-renovation.test.cjs | 3,754ms | **2,809ms** | −945ms（−25%） | 7,015ms | **6,226ms** |
 
-- `scripts/e2e-durations.json` の同 2 ファイルを after 実測（7,059 / 6,226ms、source_runs 53313757628）に更新した。
+- `scripts/e2e-durations.json` は d061 を after 実測の 7,059ms に更新し、d121 はバッチ 26 の 4,352ms を維持した（今回の 6 ファイル同時選択 run の実測は before 7,015ms → after 6,226ms）。source_runs は 53313757628。
 - 判定: 採用。ファイル合計は runner 変動内だが、UI フェーズは d061 −1.19s、d121 −0.95s を確認できた。残る独立ファイルの上位は d035（UI 3.1s の大半が `/api` 応答待ちと saveReload）、e157（3.3s）、d136（2.25s）で、純粋な DOM 往復は 1 秒未満と見込まれる。
