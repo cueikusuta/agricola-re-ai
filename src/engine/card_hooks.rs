@@ -872,6 +872,46 @@ impl Game {
                                 Some(crate::pending::ChainStep::AfterCardPlay),
                             ));
                         }
+                        // E004 落雷: the owner chooses which sown grain field
+                        // to discard. Pause only for ordinary worker plays;
+                        // other routes keep the deterministic auto-selection.
+                        if matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                        ) && crate::on_play_real_actions::is_e004(card)
+                            && crate::on_play_real_actions::e004_work_space(action.space)
+                            && crate::on_play_real_actions::can_defer_e004(
+                                card,
+                                &self.public.players[player],
+                            )
+                        {
+                            let valid_sites =
+                                crate::on_play_real_actions::e004_grain_cells(
+                                    &self.public.players[player],
+                                );
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::PlowFields {
+                                    source_card: card_id.clone(),
+                                    valid_sites,
+                                    amount: 1,
+                                    trigger_space: action.space,
+                                    once_per_game: false,
+                                    cost: None,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
                         if card_id == "D095"
                             && matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
                         {
