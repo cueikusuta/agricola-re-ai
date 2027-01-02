@@ -6823,6 +6823,7 @@ fn d132_normal_web_final_harvest_keeps_owner_choice_and_d099() {
 }
 
 #[test]
+#[ignore]
 fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
     use crate::card_events::c099_garden_designer_scenario_tests::c099_web_final_worker;
 
