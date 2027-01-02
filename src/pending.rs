@@ -95,15 +95,14 @@ pub struct PostWorkResume {
     pub space_applied: bool,
     /// Next index into the canonical after-worker optional-tail scan order
     /// for THIS placement: 0=E148 reserved stable, 1=A142 Cord Maker,
-    /// 2=C152 Puppeteer, 3=A150 Stagehand (slot reserved; its dispatch lands
-    /// with that card's wiring), 4=E095 Miller, 5=A159 Joiner of the Sea,
-    /// 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
+    /// 2=C152 Puppeteer, 3=A150 Stagehand, 4=E095 Miller, 5=A159 Joiner of
+    /// the Sea, 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
     /// 9=C167 Cattle Buyer, 10=D149 Casual Worker, 11=tail exhausted.
     /// New cards are only ever appended, so an existing card's index and
     /// firing position never move under a saved cursor. The cursor advances
     /// when an offer is OPENED (whatever the answer), so a resolved first
-    /// interrupt resumes
-    /// at the next unopened scan instead of losing every later owner, and
+    /// interrupt resumes at the next unopened scan instead of losing every
+    /// later owner, and
     /// never re-offers an already-opened one. This is a per-placement
     /// continuation field, not a use count: the same card may legitimately
     /// fire again on the next placement. `#[serde(default)]` (0) keeps
@@ -1565,10 +1564,8 @@ impl PendingDecision {
     }
 
     /// True for the cross-player optional offers of the canonical
-    /// after-worker optional tail (E148, A142, C152, E095, A159, A156,
-    /// A154, A158, C167 and D149; the reserved A150 payload type is included
-    /// so its separate wiring PR inherits the same second-pause owner
-    /// preservation).
+    /// after-worker optional tail (E148, A142, C152, A150, E095, A159, A156,
+    /// A154, A158, C167 and D149).
     /// `commit_second_pause` uses this to keep the DECIDER as the card
     /// owner instead of rewriting the decision to the acting player.
     pub(crate) fn is_optional_tail_offer(&self) -> bool {
@@ -1747,6 +1744,38 @@ impl PendingDecision {
             return Some((source_card, payload));
         }
         None
+    }
+
+    /// A150 舞台の裏方: `Some(payload)` when this decision is the owner's
+    /// choice offer (fencing / build_stables / build_rooms / decline) opened
+    /// by another player's use of Traveling Players.
+    pub(crate) fn a150_stagehand_offer(&self) -> Option<&serde_json::Value> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A150" && payload["type"] == "a150_stagehand" {
+            return Some(payload);
+        }
+        None
+    }
+
+    /// True for the sub-action decision (BuildStable / BuildRooms / granted
+    /// Build Fences) spawned by an accepted A150 choice. The marker lets the
+    /// post-work resume suspend the acting player's chain until the owner's
+    /// sub-action is answered, exactly like the other named child groups.
+    pub(crate) fn is_a150_stagehand_child(&self) -> bool {
+        self.context.get("a150_stagehand_child") == Some(&serde_json::Value::Bool(true))
+            && matches!(&self.continuation, Continuation::PostWork { player, completion, .. }
+                if *player != self.player && completion.action.space == crate::model::Space::TravelingPlayers)
+            && matches!(&self.kind,
+                PendingKind::BuildStable { source_card, .. }
+                | PendingKind::BuildRooms { source_card, .. }
+                | PendingKind::GrantedAction { source_card, .. }
+                    if source_card == "A150")
     }
 
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
@@ -2727,6 +2756,20 @@ impl PendingKind {
             } if source_card == "C167" && payload["type"] == "c167_cattle_buyer" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A150 舞台の裏方: the printed grant is optional, so the one-shot
+            // headless path DECLINES it (the A156/A159 precedent) and
+            // simulations never spend wood/building materials without the
+            // owner's decision. Interactive callers still receive the owner's
+            // branch choice, and the decline travels as a real
+            // `pending_resolution` event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A150" && payload["type"] == "a150_stagehand" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"choice": "decline"}),
                 })
             }
             // D149 臨時労働者: the printed 「食料1を得るか、木材を支払わずに
