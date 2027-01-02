@@ -1985,14 +1985,28 @@ mod e150_stone_room_projection_tests {
     /// (5 stone + 2 reed -> 3 stone + 0 reed, reed per room unchanged).
     #[test]
     fn e150_stone_room_projection_matches_engine_settlement() {
-        let mut game = Game::new(Config::default());
-        let mut obs = game.observation(0).unwrap();
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 1500,
+            additional_action_space_enabled: false,
+        });
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // Give seat 0 the E150-discounted stone house through the same direct
+        // state setup the existing E150 engine tests use; the observation is
+        // taken AFTER the mutation so the projection and the settlement below
+        // see the identical state.
         {
-            let owner = &mut obs.public.players[0];
+            let owner = &mut game.public.players[0];
             owner.house = House::Stone;
             owner.stone_room_cost_discount = 2;
             owner.supply.stone = 5;
             owner.supply.reed = 2;
+        }
+        let obs = game.observation(0).unwrap();
+        {
+            let owner = &obs.public.players[0];
+            assert_eq!(owner.stone_room_cost_discount, 2);
         }
         let site = (0..15)
             .find(|&i| {

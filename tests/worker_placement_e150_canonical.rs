@@ -7,7 +7,7 @@
 
 use agricola_re_ai::cards::{card_set_for_game, verified_band_e_cards, CardSet};
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, House, Space, Tile};
+use agricola_re_ai::model::{Config, Game, House, RoundCard, Space, Tile};
 use agricola_re_ai::worker_placement_ops::E150_STONE_ROOM_DISCOUNT;
 
 fn card_set_with_e150(players: usize) -> CardSet {
@@ -100,9 +100,28 @@ fn e150_owner_uses_occupied_resource_market_in_four_player_game() {
         assert_eq!(p.supply.food, food1 + 1);
     }
 
+    // Seat 3 occupies the Western Quarry (a stage-2 round card: reveal it
+    // like a real flip) and seat 1 follows onto the Reed Bank, so both
+    // negative spaces below are occupied while the owner still holds an
+    // unplaced worker — the only thing that can keep them closed is the
+    // effect's space category.
+    g.public.revealed.push(RoundCard::WesternQuarry);
+    g.public.active_player = 3;
+    g.apply(Action {
+        space: Space::WesternQuarry,
+        detail: Detail::None,
+    })
+    .unwrap();
+    g.public.active_player = 1;
+    g.apply(Action { space: Space::ReedBank, detail: Detail::None }).unwrap();
+
     // The E150 owner may enter the occupied space.
     g.public.active_player = 0;
     assert!(g.legal_spaces().contains(&Space::ResourceMarket));
+    // Stone-only (Western Quarry) and stone-less (Reed Bank) spaces stay
+    // closed to the owner even while occupied by others.
+    assert!(!g.legal_spaces().contains(&Space::WesternQuarry));
+    assert!(!g.legal_spaces().contains(&Space::ReedBank));
     let (reed0, stone0, food0) = {
         let p = &g.public.players[0];
         (p.supply.reed, p.supply.stone, p.supply.food)
@@ -134,20 +153,6 @@ fn e150_owner_uses_occupied_resource_market_in_four_player_game() {
     g.public.active_player = 2;
     assert!(!g.legal_spaces().contains(&Space::ResourceMarket));
 
-    // Stone-only (Western Quarry) and stone-less (Reed Bank) spaces stay
-    // closed to the owner even while occupied by others.
-    g.public.active_player = 3;
-    g.apply(Action {
-        space: Space::WesternQuarry,
-        detail: Detail::None,
-    })
-    .unwrap();
-    g.public.active_player = 1;
-    g.apply(Action { space: Space::ReedBank, detail: Detail::None }).unwrap();
-    g.public.active_player = 0;
-    assert!(!g.legal_spaces().contains(&Space::WesternQuarry));
-    assert!(!g.legal_spaces().contains(&Space::ReedBank));
-
     // The state round-trips through save -> load -> re-save unchanged.
     let json = g.save_json().unwrap();
     let restored = Game::load_json(&json).unwrap();
@@ -162,12 +167,16 @@ fn e150_owner_uses_occupied_resource_market_in_four_player_game() {
 fn e150_self_occupied_resource_market_stays_closed() {
     let mut g = new_game(4, 1502);
     play_e150_via_lessons(&mut g);
+    // A spare worker keeps the owner-side probe below about the occupation
+    // rule, not about having run out of persons to place.
+    g.public.work_quota[0] = 3;
     g.apply(Action {
         space: Space::ResourceMarket,
         detail: Detail::None,
     })
     .unwrap();
     assert!(g.public.used.contains(&Space::ResourceMarket));
+    g.public.active_player = 0;
     assert!(!g.legal_spaces().contains(&Space::ResourceMarket));
     let rejected = g.apply(Action {
         space: Space::ResourceMarket,
@@ -183,6 +192,9 @@ fn e150_self_occupied_resource_market_stays_closed() {
 fn e150_stone_room_discount_scales_per_room_and_keeps_other_materials() {
     let mut g = new_game(4, 1503);
     play_e150_via_lessons(&mut g);
+    // The build assertions below need three more placements this round than
+    // the default quota of two allows; grant them without touching materials.
+    g.public.work_quota[0] = 4;
 
     // Wood rooms stay at the printed cost: the stone discount must not leak.
     let sites = free_building_sites(&g, 0);

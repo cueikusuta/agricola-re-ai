@@ -71,7 +71,7 @@ test("E150: the owner uses an opponent-occupied resource market through the Web 
           "before E150 the Web action board does not offer the occupied market");
         preCardNegativeSeen = true;
       }
-      if (market.opponentOccupied && e150Played && selfOccupiedChecked &&
+      if (market.opponentOccupied && e150Played &&
           view.legal.includes(RM) && view.available.includes(RM)) {
         // The canonical Web path: the owner's legal choice is surfaced for the
         // opponent-occupied market and settles through the UI confirm.
@@ -270,6 +270,7 @@ test("E150: stone rooms cost 2 stone less per room in the real build UI", {
 
   // Insufficient stone is rejected by the engine (2 stone < the 3 due).
   assert.ok(owner(view).supply.stone < 3, "the remaining stock cannot pay one room");
+  await ctx.reload();
   const sites = await buildableSites(ctx);
   assert.ok(sites.length >= 1, "a further room site exists");
   const rejected = await ctx.page.request.post(new URL("/api/play", BASE).href, {
