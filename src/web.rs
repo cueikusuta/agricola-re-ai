@@ -12083,7 +12083,7 @@ impl Session {
                 PendingKind::Custom { source_card, .. }
                     if matches!(
                         source_card.as_str(),
-                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162"
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162" | "E126"
                     ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
@@ -12146,7 +12146,8 @@ impl Session {
                                 })
                                 .collect();
                             json!({
-                                "type":"b114_resource_choice", "player":0, "source_card":"B114",
+                                "type":if source_card == "E126" { "e126_resource_choice" } else { "b114_resource_choice" },
+                                "player":0, "source_card":source_card,
                                 "decision_id":pending.id, "options":choices,
                             })
                         }
@@ -18262,12 +18263,12 @@ impl Session {
                 } else {
                     RoundBoundaryResolution::Decline
                 }
-            } else if offer.card_id == "B114" {
+            } else if matches!(offer.card_id.as_str(), "B114" | "E126") {
                 let option_index = input
                     .get("option_index")
                     .and_then(Value::as_u64)
                     .and_then(|n| usize::try_from(n).ok())
-                    .ok_or("小麦か野菜を選んでください。")?;
+                    .ok_or("提示された資源を選んでください。")?;
                 RoundBoundaryResolution::AcceptResourceChoice { option_index }
             } else if offer.card_id == "B070" {
                 let buy = input
