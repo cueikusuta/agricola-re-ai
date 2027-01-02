@@ -87,7 +87,8 @@ fn play_c035() -> Action {
 /// replays from the initial deal.
 fn play_forest_and_c035(game: &mut Game) {
     game.apply(plain(Space::Forest)).expect("seat 0 Forest");
-    game.apply(plain(Space::ReedBank)).expect("seat 1 Reed Bank");
+    game.apply(plain(Space::ReedBank))
+        .expect("seat 1 Reed Bank");
     assert_eq!(game.public.active_player, 0);
     game.apply(play_c035()).expect("legal C035 play");
 }
@@ -137,7 +138,10 @@ fn c035_enforces_wood_cost_no_occupations_and_no_prior_discard() {
     // Legal organic play: Forest gives 3 wood; C035 pays exactly 1 wood.
     let (mut game, _) = game_with_c035(35);
     play_forest_and_c035(&mut game);
-    assert_eq!(game.public.players[0].supply.wood, 2, "3 - 1 wood printed cost");
+    assert_eq!(
+        game.public.players[0].supply.wood, 2,
+        "3 - 1 wood printed cost"
+    );
     assert!(game.public.players[0]
         .played_cards
         .iter()
