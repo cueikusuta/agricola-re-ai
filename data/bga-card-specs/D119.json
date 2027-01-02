@@ -143,6 +143,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "ルール解釈確定（Compendium v4.1 p.39 / PlayAgricola id=6773 / BGA forum t=46343）: 「柵の建設」または「部屋の建設」アクションを含むアクションスペース（盤面: fencing / farm_expansion / farm_redevelopment、カード由来: D127 Hardworking Man）使用直前に、木材2獲得か木材2までを1:1で葦に交換（0/1/2個）のいずれかを選べる。カード効果で付与された非スペースのアクションでは発火しない。実装は src/cards/per_card/D119.rs の ActionTimingEffect::OptionalGainOrOneForOneExchange を before_space_exchange と pending の before_worker_gain_or_exchange でライブ配線し、Web にも before_worker_gain_or_exchange を配線。"
   }
 }

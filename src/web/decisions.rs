@@ -119,3 +119,125 @@ pub(super) fn c138_answer(
         payload: json!({"choice":choice}),
     })
 }
+
+/// E146 転売人: expose the frozen printed-cost components to the Web client.
+/// The engine has already consumed the once-per-game use when this decision
+/// is created, so accepting and declining are both explicit, final answers.
+pub(super) fn e146_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::AfterImprovementPrintedCostGain {
+        source_card,
+        improvement,
+        gains,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "E146"
+        || gains.is_empty()
+        || pending.context.get("type").and_then(Value::as_str)
+            != Some("after_improvement_printed_cost_gain")
+    {
+        return None;
+    }
+    Some(json!({
+        "type": "e146_printed_cost_gain",
+        "decision_id": id,
+        "player": 0,
+        "source_card": source_card,
+        "improvement": improvement,
+        "gains": gains,
+    }))
+}
+
+pub(super) fn e146_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    let wrong_offer = "現在の転売人の選択ではありません。";
+    check_construction_id(input, id).map_err(|_| wrong_offer.to_string())?;
+    if !input
+        .as_object()
+        .is_some_and(|fields| fields.len() == 2 && fields.contains_key("e146_accept"))
+    {
+        return Err(wrong_offer.into());
+    }
+    e146_offer(pending, id).ok_or(wrong_offer)?;
+    let confirmed = input["e146_accept"]
+        .as_bool()
+        .ok_or("印刷コストを得るか辞退してください。")?;
+    Ok(PendingResolution::AfterImprovementPrintedCostGain { confirmed })
+}
+
+pub(super) fn e082_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_e082_exchange_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    let options = payload.get("options")?.as_array()?.clone();
+    Some(json!({
+        "type": "e082_exchange",
+        "decision_id": id,
+        "source_card": "E082",
+        "player": 0,
+        "options": options,
+    }))
+}
+
+pub(super) fn e082_choice(
+    input: &Value,
+    pending: &PendingDecision,
+) -> Result<PendingResolution, String> {
+    if !input
+        .as_object()
+        .is_some_and(|object| object.len() == 2 && object.contains_key("option_index"))
+    {
+        return Err("交換する資材を選ぶか、辞退してください。".into());
+    }
+    let offer =
+        e082_offer(pending, pending.id).ok_or("現在の不当利得の交換選択ではありません。")?;
+    let options = offer["options"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let option_index = match input.get("option_index") {
+        Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("交換する資材を選んでください。")?,
+        ),
+        None => return Err("交換する資材を選ぶか、辞退してください。".into()),
+    };
+    match option_index {
+        None => Ok(PendingResolution::Custom {
+            payload: json!({"give": null}),
+        }),
+        Some(index) => {
+            let option = options
+                .get(index)
+                .ok_or("提示された交換を選んでください。")?;
+            Ok(PendingResolution::Custom {
+                payload: json!({
+                    "give": option["give"],
+                    "receive": option["receive"],
+                }),
+            })
+        }
+    }
+}
+
+pub(super) fn e082_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    e082_choice(input, pending)
+}

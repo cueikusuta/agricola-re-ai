@@ -35,6 +35,8 @@ fn make_trigger(site: EventKind, previous: Option<Player>) -> PhaseTriggerData {
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
         worker_gain: None,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     }
 }
 

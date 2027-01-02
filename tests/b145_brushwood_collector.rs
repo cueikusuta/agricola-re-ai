@@ -20,6 +20,11 @@ fn base(n: usize, starter: usize, owner: usize) -> Game {
 }
 fn setup(n: usize, starter: usize, owner: usize, extra: Option<CardEffect>) -> Game {
     let mut set = card_set_for_game(n, true);
+    if let Some(def) = set.definitions.iter_mut().find(|c| c.id == "E052") {
+        def.cost.clear();
+        def.effects
+            .retain(|e| !matches!(e, CardEffect::OnPlayPayAlternativeCost { .. }));
+    }
     // Only the free grant and the prohibition use a synthetic companion.
     // B145 itself is always taken from the real registry.
     let last = if let Some(effect) = extra {

@@ -102,6 +102,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "台帳 card_text・#1317 のBGA Wiki照合結果：2〜4人用。登場時にレンガ2を得る。各ラウンド1回まで、いつでも食料2でレンガ2を購入できる。実装（PR #3275 / Issue #3260）: src/cards/per_card/d122.rs。効果0は CardEffect::OnPlayGain（レンガ=Good::Clay、Issue #423 正規化）、効果1は V10 CardEffect::Anytime 交換（allowed_windows: [OwnTurnBeforeWork, OwnTurnAfterWork]、food 2 -> clay 2、once_per_round、allow_batch_quantity: false、reversible_until_barrier）。登場時の獲得は購入回数に含めない（card_uses を書かない）。"
   }
 }

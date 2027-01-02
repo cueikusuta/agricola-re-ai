@@ -100,6 +100,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/d085.rs` のカード専用ライブ判定が、非ドラフトは職業6、ドラフトは職業7（自身を含む）で家の部屋として数えない居住スロット1を家族成長の容量に加算する。`PublicState::draft_variant_enabled` でモードを判定し、`Player::rooms()` は変更しない。ルール解釈は BGA wiki (?p=2836)、Compendium v4.1、BGA bug #195340 による。"
   }
 }

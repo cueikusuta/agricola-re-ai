@@ -67,6 +67,9 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerOptionalBundleGain", "AfterWorkerOptionalBuyAnimalFromTable", "AfterWorkerOptionalBuyBuildingResource", "AfterWorkerOptionalBuySpecificAnimal", "AfterWorkerOptionalExchange", "AfterWorkerOptionalFamilyGrowthForPenalty",
     "AfterWorkerOptionalMultiExchange", "AfterWorkerOptionalPayForFoodPerPersonAndGood", "AfterWorkerOptionalPayGoodGainAnimal", "AfterWorkerOptionalTakeOtherAccumulation", "AfterWorkerOrdinalAccumulationGain", "AfterWorkerPayToScheduleFood",
     "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpacePlayOccupationIfLessonsOccupied", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",
+    # C025 is an after-worker-space bake grant like A024 above; the legacy
+    # on-play projection has no worker-placement state to trigger it.
+    "AfterLastAccumulationSpaceBakeBread",
     "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpaceOptionalImprovementAction", "AfterWorkerSpacePayFoodRepeatImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
     "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBreadGainPerAccumulationWorker",
     "BeforeBakeBreadOptionalExchange", "BeforeBakeBuildMajorImprovement", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",

@@ -105,6 +105,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/d013.rs` のカード定義が `AnytimeActionKind::RenovateToStoneByMaterial`（木の家は部屋ごとに石1・葦1・食料1、レンガの家は部屋ごとに石1）を宣言し、`src/engine/anytime.rs` の共通 anytime 検証・実行が支払い・改築・下流改築トリガー連動まで処理する。受付窓は共有 V10 基盤の自ターン前後（既存 anytime カードと同じ）。ルール解釈は Compendium v4.1、BGA Wiki ?p=2908、BGA Bug #92281・#142468 による。"
   }
 }

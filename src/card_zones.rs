@@ -395,6 +395,17 @@ pub fn play_from_hand_in_round(
         )
         .map_err(CardZoneError::InvalidMove)?;
     }
+    // E080 石の庭 (Rock Garden): the played card itself counts as 1 field
+    // but plants stone on 3 independent slots, sown and harvested like
+    // vegetables. Same registration funnel as D075/E068 above; stone
+    // sowing reaches the field through `engine::stone_sow_cells`.
+    if id == "E080" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::stone_like_vegetable(id, 1, 3),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
     // B113 苗床の管理人, B141 畑の世話人 and E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
     // standard field (`card_as_field`, `data/bga-card-specs/E072.json`).
     // Every engine play path — the action-space arms and the granted-action
@@ -445,16 +456,17 @@ pub fn play_from_hand_in_round(
         .map_err(CardZoneError::InvalidMove)?;
     // Only cards whose effect windows open on the NEXT round need a ledger
     // entry; the shared helper keeps the earliest round (idempotent writes).
-    if crate::cards::default_registry()
-        .get_by_external(id)
-        .is_some_and(|card| {
-            card.effects.iter().any(|effect| {
-                matches!(
-                    effect,
-                    crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
-                )
+    if id == "C143"
+        || crate::cards::default_registry()
+            .get_by_external(id)
+            .is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
+                    )
+                })
             })
-        })
     {
         crate::bonus_scoring_ops::record_card_play_round(&mut ctx.players[player], id, round);
     }

@@ -110,6 +110,8 @@
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
   "implementation_status": "tested",
+  "web_test_status": "passed",
+  "simulator_test_status": "passed",
   "notes": "Matches A140 [clay_pit,hollow] pattern. Hollow is a clay accumulation space (3/4p only). Third-party BGA wiki check only; not official Lookout verification."
  }
 }

@@ -13,6 +13,12 @@ fn d085_reader_residence_slot_thresholds() {
     assert_eq!(d085_reader_residence_slots(6, true), 0);
     // D085-draft-variant-7-occupations-grant-slot
     assert_eq!(d085_reader_residence_slots(7, true), 1);
+    // No stacking: occupations past the threshold never grant a second
+    // slot in either mode.
+    assert_eq!(d085_reader_residence_slots(7, false), 1);
+    assert_eq!(d085_reader_residence_slots(8, false), 1);
+    assert_eq!(d085_reader_residence_slots(8, true), 1);
+    assert_eq!(d085_reader_residence_slots(10, true), 1);
 }
 
 #[test]

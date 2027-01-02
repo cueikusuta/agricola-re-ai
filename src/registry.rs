@@ -143,22 +143,9 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
-            // The typed oven capability and allocation kernel exist, but the
-            // ordinary work/granted on-play routes are not yet complete.
-            // Keep these definitions catalog-visible and out of normal deals.
-            // D059 掘り土窯 keeps its minor-card-back deal from Issue #3983 and
-            // its own Earth Oven slot, so it stays out of this hold.
-            if self.external_id != "A060"
-                && self.external_id != "D059"
-                && matches!(
-                    effect,
-                    Passive {
-                        rule: crate::cards::PassiveRule::MinorBakingSlot(_)
-                    }
-                )
-            {
-                return true;
-            }
+            // The typed minor baking slots (A060/D059/E063/E064) are live in
+            // the ordinary bake action and the granted on-play bake, so they
+            // stay in the normal deal pools (Issue #4134).
             if let Passive {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
@@ -205,7 +192,12 @@ impl RegisteredCard {
                 // income point (`placement_income` /
                 // `grant_placement_income`); every other interrupt card
                 // stays a helper-only catalog entry that is not dealt into
-                // games.
+                // games. A128 Riparian Builder is dispatched from the live
+                // after-worker optional tail when it is in play
+                // (`dispatch_a128_riparian_builder_offer`), but it is
+                // deliberately not allowlisted here: joining the dealt pools
+                // is a separate change, so the pool hold (and the seeded
+                // distributions built on it) is retained.
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker
@@ -226,7 +218,11 @@ impl RegisteredCard {
                     | StartRoundCopyUnusedRoundSpace { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
-                    // E026 has a trigger index, but no live owner offer (#2700).
+                    // E026 now has a live work-phase-end offer
+                    // (`crate::e026_sundial`), but keeping it out of the
+                    // shared deal pools preserves the seeded M1/M2/M7
+                    // benchmark distributions; pool inclusion is a separate
+                    // change.
                     | WorkPhaseEndOfferSow { .. }
             )
         })

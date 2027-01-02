@@ -147,6 +147,8 @@ pub fn dispatch_harvest_field_with_board_spaces(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
 
     resolve_phase(
@@ -283,6 +285,8 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
 
     resolve_phase(
@@ -409,6 +413,8 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -506,6 +512,8 @@ pub fn dispatch_before_bake_bread(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     let before = resolve_phase(
         &mut ctx,
@@ -593,6 +601,8 @@ pub fn dispatch_after_bake_bread(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     let after = resolve_phase(
         &mut ctx,
@@ -613,6 +623,213 @@ pub fn dispatch_after_bake_bread(
         &all_players,
         false,
     )
+}
+
+/// Whether `owner` can legitimately open C025's Bake Bread grant once any
+/// playable `BeforeBake*` helpers (B067, D066 / `BeforeBakeBreadOptionalExchange`,
+/// C060) are taken into account. A097 remains tracked separately in A097.json.
+pub(crate) fn c025_has_before_bake_enabler_with_market(
+    card_set: &CardSet,
+    owner: &Player,
+    improvement_market: &[crate::model::Improvement],
+    accum_workers: u32,
+) -> bool {
+    let has_oven = crate::baking_capability::owned_baking_count(card_set, owner) > 0;
+    let has_c060_oven = owner.played_cards.iter().any(|card_id| {
+        card_set.definition(card_id).is_some_and(|card| {
+            card.effects.iter().any(|effect| match effect {
+                CardEffect::BeforeBakeBuildMajorImprovement { options } => {
+                    options.iter().copied().any(|item| {
+                        improvement_market.contains(&item)
+                            && crate::engine::payable_major_cost(owner, item).is_some()
+                    })
+                }
+                _ => false,
+            })
+        })
+    });
+    if !has_oven && !has_c060_oven {
+        return false;
+    }
+    if owner.supply.grain > 0 {
+        return true;
+    }
+    owner.played_cards.iter().any(|card_id| {
+        card_set.definition(card_id).is_some_and(|card| {
+            card.effects.iter().any(|effect| match effect {
+                CardEffect::BeforeBakeGainPerAccumulationWorker { good, amount } => {
+                    *good == Good::Grain && *amount > 0 && accum_workers > 0
+                }
+                CardEffect::BeforeBakeOptionalExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                } => {
+                    *gain_good == Good::Grain
+                        && *gain_amount > 0
+                        && owner.supply.get(*pay_good) >= *pay_amount
+                }
+                CardEffect::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    ..
+                } => {
+                    *receive == Good::Grain
+                        && *receive_amount > 0
+                        && owner.supply.get(*give) >= *give_amount
+                }
+                _ => false,
+            })
+        })
+    })
+}
+
+/// Find the next optional before-bake decision (C060, D066, or
+/// `BeforeBakeBreadOptionalExchange`) to execute inside a C025 Bake Bread
+/// grant, starting at `(start_card_index, start_effect_index)`.
+/// Stamps `context["c025_before_bake"]` so resolving the child advances to the
+/// next pre-bake choice and then opens `PendingKind::GrantedAction` for C025.
+/// D066 sets `auto_take: false` so headless/CPU seats decline C025 instead of
+/// spending clay and becoming obligated to bake.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn c025_next_before_bake_offer(
+    card_set: &CardSet,
+    owner_idx: usize,
+    owner: &Player,
+    improvement_market: &[crate::model::Improvement],
+    trigger_space: Space,
+    space_applied: bool,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    start_card_index: usize,
+    start_effect_index: usize,
+    must_bake: bool,
+) -> Result<Option<PendingDecision>, String> {
+    use crate::pending::PendingKind;
+    for (card_index, card_id) in owner.played_cards.iter().enumerate().skip(start_card_index) {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        let first_effect = if card_index == start_card_index {
+            start_effect_index
+        } else {
+            0
+        };
+        for (effect_index, effect) in card.effects.iter().enumerate().skip(first_effect) {
+            let marker = serde_json::json!({
+                "next_card_index": card_index,
+                "next_effect_index": effect_index + 1,
+                "trigger_space": trigger_space,
+                "must_bake": must_bake,
+                "space_applied": space_applied,
+            });
+            match effect {
+                CardEffect::BeforeBakeBuildMajorImprovement { options } => {
+                    let buildable: Vec<crate::model::Improvement> = options
+                        .iter()
+                        .copied()
+                        .filter(|improvement| {
+                            improvement_market.contains(improvement)
+                                && crate::engine::payable_major_cost(owner, *improvement).is_some()
+                        })
+                        .collect();
+                    if buildable.is_empty() {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let decision = PendingDecision::new(
+                        0,
+                        owner_idx,
+                        PendingKind::Custom {
+                            source_card: card_id.clone(),
+                            payload: serde_json::json!({
+                                "type": "c060_before_bake_build",
+                                "options": buildable,
+                            }),
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "c025_before_bake",
+                            "c025_before_bake": marker,
+                        }),
+                    );
+                    return Ok(Some(decision));
+                }
+                CardEffect::BeforeBakeOptionalExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                } => {
+                    if owner.supply.get(*pay_good) < *pay_amount {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                    let decision = PendingDecision::new(
+                        0,
+                        owner_idx,
+                        PendingKind::BeforeWorkerExchange {
+                            source_card: card_id.clone(),
+                            pay_good: *pay_good,
+                            pay_amount: *pay_amount,
+                            gain_good: *gain_good,
+                            gain_amount: *gain_amount,
+                            auto_take: false,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "c025_before_bake",
+                            "c025_before_bake": marker,
+                        }),
+                    );
+                    return Ok(Some(decision));
+                }
+                CardEffect::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                } => {
+                    if owner.supply.get(*give) < *give_amount {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                    let decision = PendingDecision::new(
+                        0,
+                        owner_idx,
+                        PendingKind::BeforeBakeBreadOptionalExchange {
+                            source_card: card_id.clone(),
+                            give: *give,
+                            give_amount: *give_amount,
+                            receive: *receive,
+                            receive_amount: *receive_amount,
+                            bonus_points: *bonus_points,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "c025_before_bake",
+                            "c025_before_bake": marker,
+                        }),
+                    );
+                    return Ok(Some(decision));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -689,6 +906,8 @@ pub fn dispatch_round_end_with_accumulations(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {

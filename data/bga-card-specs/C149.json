@@ -109,6 +109,8 @@
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki)",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `renovation_reaction_ops::c149_material_recycler_rule` が V01 `AfterRenovation` + `ActorScope::OtherPlayerOnly` + `renovation_target=Stone` を判定し、`PayFoodBuildClayRoom { food_cost: 2 }` で粘土の家の所有者が食料2を支払い隣接空きマスに無料で粘土の部屋を1つ建てる任意割り込みを処理する（木材の家からの直接石改築も含む）。実エンジン統合テストあり。"
   }
 }

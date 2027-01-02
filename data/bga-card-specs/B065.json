@@ -142,6 +142,8 @@
     "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Mapping confirmed (Compendium v4.1): paid wood/clay/stone places 1 grain on next 2/3/4 round spaces respectively. Kept needs_resolution due to OR-choice play.cost and paid-material-dependent vocabulary gap. 2026-12-27 (Issue #3984): the paid-material mapping is implemented in src/cards/per_card/b065.rs (CardEffect::OnPlayPlaceGrainByPaidMaterial with wood -> 2 / clay -> 3 / stone -> 4 rounds, materialised to OnPlayPlaceOnRoundSpaces for the paid option) and covered by seven tests; the alternative-cost OR choice runs through OnPlayPayAlternativeCost. implementation_status set to tested; the play.cost item stays unresolved."
   }
 }

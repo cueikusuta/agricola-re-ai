@@ -299,7 +299,15 @@ fn discounted_fence_wood(
     occupancy: Option<&[PastureOccupancy]>,
 ) -> Option<u32> {
     let mut trial = p.clone();
-    build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing)).ok()?;
+    build_pastures_inner(
+        &mut trial,
+        regions,
+        occupancy,
+        None,
+        Some(Space::Fencing),
+        None,
+    )
+    .ok()?;
     Some(p.supply.wood.saturating_sub(trial.supply.wood))
 }
 
@@ -312,7 +320,7 @@ pub(super) fn fence_proposal(
     occupancy: Option<Vec<PastureOccupancy>>,
     kind: &str,
 ) -> Option<crate::hints::FenceProposal> {
-    let cost = if p.free_field_fences_once {
+    let cost = if p.free_field_fences_once || p.free_outer_edge_fences {
         discounted_fence_wood(p, &regions, occupancy.as_deref())?
     } else {
         let edges = fence_edges(p, &regions)?;
@@ -349,6 +357,9 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         }
         let edges = boundary(&[i]);
         let extra = edges.difference(&p.fences).count();
+        if p.free_outer_edge_fences {
+            return discounted_fence_wood(p, &[vec![i]], None).is_some();
+        }
         extra <= p.fence_material_budget() as usize && p.fence_budget_used() + extra <= 15
     })
 }
@@ -445,11 +456,41 @@ pub(crate) fn build_pastures_with_plan_on_space(
             occupancy,
             substitution_plan,
             active_space,
+            None,
         )?;
         *p = trial;
         return Ok(());
     }
-    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space)
+    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space, None)
+}
+
+/// A card grants fencing at a printed flat wood price instead of the ordinary
+/// per-segment charge (E088 柵作りの達人: 2 wood for 3 fences or 3 wood for 4
+/// fences). The geometry, the animal conservation and the 15-segment limit stay
+/// the canonical [`build_pastures_inner`] checks; only the wood charge is
+/// replaced, and the layout must add exactly `fences` new segments. Fence
+/// discounts, free-fence credit and substitution plans do not apply because the
+/// card prints the whole price.
+pub(crate) fn build_pastures_at_printed_fence_price(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    wood: u32,
+    fences: u32,
+) -> Result<()> {
+    // Atomic for card effects: a rejected printed-price build must not leave a
+    // payment or a partially applied layout behind.
+    let mut trial = p.clone();
+    build_pastures_inner(
+        &mut trial,
+        regions,
+        occupancy,
+        None,
+        None,
+        Some((wood, fences)),
+    )?;
+    *p = trial;
+    Ok(())
 }
 
 fn build_pastures_inner(
@@ -458,6 +499,7 @@ fn build_pastures_inner(
     occupancy: Option<&[PastureOccupancy]>,
     substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     active_space: Option<crate::model::Space>,
+    printed_price: Option<(u32, u32)>,
 ) -> Result<()> {
     if let Some(values) = occupancy {
         if values.len() != regions.len() {
@@ -476,7 +518,7 @@ fn build_pastures_inner(
     // - E016 茨の垣根: an outer-perimeter edge costs nothing.
     // - B030 棒杭柵: an outer-perimeter edge accepts 2 wood from stock instead
     //   of a fence piece and is worth 1 bonus point at scoring.
-    let field_free = p.free_field_fences_once;
+    let field_free = printed_price.is_none() && p.free_field_fences_once;
     let mut wood = 0u32;
     // First pass: calculate base wood cost (1 wood per edge, free edges skipped)
     let mut perimeter_edges = Vec::new();
@@ -497,7 +539,7 @@ fn build_pastures_inner(
         wood += 1;
     }
 
-    if p.palisade_perimeter_fences && !perimeter_edges.is_empty() {
+    if printed_price.is_none() && p.palisade_perimeter_fences && !perimeter_edges.is_empty() {
         let mut substitutions = 0;
         for _ in perimeter_edges {
             let extra_wood = 1;
@@ -531,28 +573,45 @@ fn build_pastures_inner(
         );
         discounted.get(&Good::Wood).copied().unwrap_or(0)
     };
-    let effective_wood = scoped_wood.saturating_sub(p.free_fence_wood);
-    let sub_result = p.pay_with_substitution_plan(
-        crate::model::CostSubstitutionScope::FenceBuilding,
-        &BTreeMap::from([(Good::Wood, effective_wood)]),
-        substitution_plan,
-    );
-    if let Err(err) = sub_result {
-        // An empty plan explicitly declines all substitutions.
-        if !p.flexible_cost_substitutions.is_empty() && substitution_plan.is_none() {
-            let costs = BTreeMap::from([(Good::Wood, effective_wood)]);
-            let payment = crate::field_sow_occ_ops::resolve_flexible_cost(
-                &p.supply,
-                &costs,
-                &p.flexible_cost_substitutions,
-                crate::field_sow_occ_ops::FlexibleCostScope::FenceBuilding,
-            )
-            .ok_or_else(|| err.clone())?;
-            for (good, amount) in payment {
-                p.supply.pay(good, amount)?;
+    let effective_wood = match printed_price {
+        // A printed flat price covers exactly the printed number of segments and
+        // ignores fence discounts, free-fence credit and substitutions.
+        Some((printed_wood, printed_fences)) => {
+            if new_edges.len() != printed_fences as usize {
+                return Err(format!(
+                    "printed price covers {printed_fences} fences but the layout adds {}",
+                    new_edges.len()
+                ));
             }
-        } else {
-            return Err(err);
+            printed_wood
+        }
+        None => scoped_wood.saturating_sub(p.free_fence_wood),
+    };
+    if printed_price.is_some() {
+        p.supply.pay(Good::Wood, effective_wood)?;
+    } else {
+        let sub_result = p.pay_with_substitution_plan(
+            crate::model::CostSubstitutionScope::FenceBuilding,
+            &BTreeMap::from([(Good::Wood, effective_wood)]),
+            substitution_plan,
+        );
+        if let Err(err) = sub_result {
+            // An empty plan explicitly declines all substitutions.
+            if !p.flexible_cost_substitutions.is_empty() && substitution_plan.is_none() {
+                let costs = BTreeMap::from([(Good::Wood, effective_wood)]);
+                let payment = crate::field_sow_occ_ops::resolve_flexible_cost(
+                    &p.supply,
+                    &costs,
+                    &p.flexible_cost_substitutions,
+                    crate::field_sow_occ_ops::FlexibleCostScope::FenceBuilding,
+                )
+                .ok_or_else(|| err.clone())?;
+                for (good, amount) in payment {
+                    p.supply.pay(good, amount)?;
+                }
+            } else {
+                return Err(err);
+            }
         }
     }
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
@@ -605,8 +664,11 @@ fn build_pastures_inner(
                     if animal.is_some() && animal != Some(species) {
                         return Err("stable animal species conflict".into());
                     }
+                    // An unfenced stable may hold several animals of one
+                    // species (E012 / C089); fencing takes all of them into the
+                    // new pasture, not just the first.
                     animal = Some(species);
-                    quantity += 1;
+                    quantity += 1 + p.farm[i].stable_extra;
                 }
             }
         }
@@ -620,7 +682,12 @@ fn build_pastures_inner(
     for pasture in &updated {
         for &i in &pasture.cells {
             p.farm[i].tile = Tile::Pasture { id: pasture.id };
+            // The stable keeps standing inside the new pasture, but its animals
+            // now count against the pasture, so both the species and the extra
+            // head count must be cleared (`stable_extra` without a species is an
+            // invalid layout).
             p.farm[i].stable_animal = None;
+            p.farm[i].stable_extra = 0;
         }
     }
     p.pastures = unchanged.into_iter().chain(updated).collect();
@@ -636,7 +703,9 @@ fn build_pastures_inner(
     }
     // A040 陶工の中庭: newly fenced (used) spaces hand their clay over.
     take_clay_from_cells(p, &visited.iter().copied().collect::<Vec<_>>());
-    p.free_field_fences_once = false;
+    if printed_price.is_none() {
+        p.free_field_fences_once = false;
+    }
     Ok(())
 }
 

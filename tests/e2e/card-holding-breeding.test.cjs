@@ -4,14 +4,14 @@ const assert=require("node:assert/strict");
 const {readFileSync}=require("node:fs");
 const {join}=require("node:path");
 const {gunzipSync}=require("node:zlib");
-const {chromium}=require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const origin=process.env.AGRICOLA_WEB_URL||"http://127.0.0.1:8787/";
 const fixture=JSON.parse(gunzipSync(readFileSync(join(__dirname,"fixtures/card-holding-breeding.json.gz"))));
 const onPost=(page,route)=>page.waitForResponse(r=>r.url()===new URL(route,origin).href&&r.request().method()==="POST");
 
 test("a boar on A011 and one in the pet space create a real breeding choice without B165",async t=>{
   const bin=process.env.AGRICOLA_CHROME_BIN;
-  const browser=await chromium.launch({...bin?{executablePath:bin}:{channel:"chrome"},headless:true});
+  const browser=await connectBrowser({...bin?{executablePath:bin}:{channel:"chrome"},headless:true});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:390,height:844}});
   async function submit(button,route){
