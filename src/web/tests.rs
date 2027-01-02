@@ -25805,10 +25805,13 @@ fn e134_exchange_session(items: &[crate::card_storage::CardStorageItem]) -> Sess
     use crate::cards::{card_set_for_game, CardKind};
 
     // An authentic round-1 game: E134 is dealt by hand and played through the
-    // real Lessons action, so the log, the save stamp and the round-2 turn all
-    // agree. Only the stored items are seeded directly (the harvest side of the
-    // card is covered by the round-4 tests above), and this test therefore
-    // checks save/reload rather than a full log replay.
+    // real Lessons action, so the turn order and the free-action window are the
+    // ones the browser sees. The stored items are seeded directly because
+    // reaching two distinct types needs two real harvests; the persistence of
+    // card_storage itself is covered by the round-4 test above, which round-trips
+    // a save and replays the whole log, and by the engine-level tests in
+    // `src/cards/per_card/e134.rs`. A seeded stack is not a log-reachable state,
+    // so this session is deliberately never saved or reloaded.
     let cards = card_set_for_game(2, true);
     assert!(
         cards.definition("E134").is_some(),
@@ -25872,8 +25875,7 @@ fn e134_exchange_session(items: &[crate::card_storage::CardStorageItem]) -> Sess
 }
 
 #[test]
-#[ignore = "temporary CI bisection (#4821): isolate the harvest-side E134 tests"]
-fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
+fn e134_web_exchange_quotes_tiers_and_refuses_a_second_use() {
     use crate::card_storage::CardStorageItem;
     use crate::model::{Animal, Good};
 
@@ -25933,12 +25935,12 @@ fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
             .map(|s| s.stack.clone())
             .unwrap_or_default();
         assert_eq!(stored, remaining);
-        // Once per game: the hint disappears and a retry fails.
+        // Once per game: the hint disappears and a second use is refused
+        // without paying out again.
         assert!(session.view()["free_action_hints"]["e134_exchange"].is_null());
-        let saved = session.export_save().unwrap();
-        let mut loaded = session.clone();
-        loaded.import_save(&saved).unwrap();
-        assert_eq!(loaded.game.public, session.game.public);
+        let paid_once = session.game.public.players[0].bonus_points;
+        assert!(session.free(&json!({"action": action})).is_err());
+        assert_eq!(session.game.public.players[0].bonus_points, paid_once);
     }
 
     // Duplicates are kept on the card: a stack of two grain and one vegetable
