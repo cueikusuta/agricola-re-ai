@@ -113,6 +113,23 @@ impl Game {
         let prepaid_payload =
             delivery.action.is_some() && matches!(delivery.card_id.as_str(), "B093" | "B096");
         let action = delivery.action.ok_or("reservation has no action")?;
+        if delivery.card_id == "E096" {
+            // The printed offer is for E096 itself, never a generic free
+            // occupation from the owner's hand. Enforce this in the engine
+            // as well as the Web presenter, including forged replay answers.
+            if self.public.round != 1
+                || self.public.workers_placed.iter().any(|&n| n != 0)
+                || !self.cards.hands[player].iter().any(|id| id == "E096")
+                || !matches!(&delivery.payload, RoundSpacePayload::Marker)
+                || !matches!(&action, RoundSpaceAction::ChooseAction { options }
+                    if options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation])
+                || detail.is_some_and(|detail| {
+                    !matches!(detail, Detail::PlayOccupation { card_id } if card_id == "E096")
+                })
+            {
+                return Err("E096 only offers its own free occupation at round-one work start".into());
+            }
+        }
         if let RoundSpaceAction::BuildRoom {
             required_house: Some(house),
         } = &action
