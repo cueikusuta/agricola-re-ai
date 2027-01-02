@@ -1,15 +1,74 @@
-// batch22 before measurement
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {FEED, driveUntil, finishHarvest, playOccupation, saveReload, setupOccupation, start} =
   require("./support/verify-batch7.cjs");
-const {openHarvestEditor, confirmHarvestUi} = require("./support/verify-batch15.cjs");
+const {confirmHarvestUi} = require("./support/verify-batch15.cjs");
 const {state} = require("./support/card-batch1.cjs");
 const owner = v => v.public.players[0];
 const ready = (v,s) => v.public.active_player === 0 && v.public.workers_placed[0] === 0 &&
   v.legal.includes(s) && !v.decision && !v.harvest;
 const QUIET = ["reed_bank", "clay_pit", "forest", "western_quarry", "eastern_quarry", "fishing", "day_laborer"];
+
+async function beginWork(ctx, space, selector, value) {
+  await ctx.reload();
+  return ctx.uiPost("/api/play", () => ctx.page.waitForFunction(([space, selector, value]) => {
+    const editor = document.querySelector("#editor");
+    if (!editor.open) {
+      const tile = document.querySelector(`#actions button[data-space="${space}"]`);
+      if (!tile || tile.disabled) return false;
+      tile.click();
+      return false;
+    }
+    if (selector) {
+      const input = document.querySelector(selector);
+      if (!input || input.disabled) return false;
+      input.value = value;
+      input.dispatchEvent(new Event("input", {bubbles: true}));
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    const confirm = document.querySelector("#confirm");
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return true;
+  }, [space, selector, value]));
+}
+
+async function openHarvest(ctx) {
+  await ctx.reload();
+  await ctx.page.waitForFunction(() => {
+    if (!document.querySelector("#editor").open) {
+      const button = [...document.querySelectorAll("#actions button")]
+        .find(candidate => candidate.textContent.trim() === "収穫の詳細を指定");
+      if (!button || button.disabled) return false;
+      button.click();
+      return false;
+    }
+    return true;
+  });
+}
+
+async function harvestOptions(ctx, selector) {
+  return ctx.page.evaluate(selector => {
+    const select = document.querySelector(selector);
+    if (!select) return {count: 0, text: {}};
+    return {
+      count: select.options.length,
+      text: Object.fromEntries([...select.options].map(option => [option.value, option.textContent])),
+    };
+  }, selector);
+}
+
+async function chooseHarvestOption(ctx, selector, value) {
+  await ctx.page.waitForFunction(([selector, value]) => {
+    const select = document.querySelector(selector);
+    if (!select || ![...select.options].some(option => option.value === value)) return false;
+    select.value = value;
+    select.dispatchEvent(new Event("input", {bubbles: true}));
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, [selector, value]);
+}
 
 test("D113: actual two grain harvests, regular/last-grain prices, decline and canonical replay",
   {timeout:360000}, async t => {
@@ -31,20 +90,14 @@ test("D113: actual two grain harvests, regular/last-grain prices, decline and ca
       (v.detail_hints?.farmland?.plow_cells??[]).length>0,quiet);
     const cell=view.detail_hints.farmland.plow_cells[0];
     assert.ok(Number.isInteger(cell)&&!cells.includes(cell));
-    await ctx.reload();
-    await ctx.openSpace("farmland");
-    await ctx.page.locator("#cell").fill(String(cell));
-    const plow=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+    const plow=await beginWork(ctx,"farmland","#cell",String(cell));
     assert.equal(plow.ok,true,plow.text);
     view=plow.view;
     assert.ok(owner(view).farm[cell].tile.Field);
     cells.push(cell);
   }
   view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
-  await ctx.reload();
-  await ctx.openSpace("grain_utilization");
-  await ctx.page.locator("#plants").fill(cells.map(cell=>cell+":小麦").join(","));
-  const planted=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+  const planted=await beginWork(ctx,"grain_utilization","#plants",cells.map(cell=>cell+":小麦").join(","));
   assert.equal(planted.ok,true,planted.text);
   view=planted.view;
   for(const cell of cells)assert.equal(owner(view).farm[cell].tile.Field.remaining,3);
@@ -78,13 +131,11 @@ test("D113: actual two grain harvests, regular/last-grain prices, decline and ca
     const unchanged=await state(ctx.page);
     assert.deepEqual(unchanged.public,view.public);
     assert.equal(unchanged.harvest.phase,"feeding");
-    await ctx.reload();
-    await openHarvestEditor(ctx.page);
-    const input=ctx.page.locator("#d113Vegetables");
-    assert.equal(await input.locator("option").count(),3);
-    assert.equal(await input.locator('option[value="2"]').textContent(),
-      "食料"+(remaining===1?4:6)+" → 野菜2");
-    await input.selectOption(String(buy));
+    await openHarvest(ctx);
+    const labels=await harvestOptions(ctx,"#d113Vegetables");
+    assert.equal(labels.count,3);
+    assert.equal(labels.text["2"], "食料"+(remaining===1?4:6)+" → 野菜2");
+    await chooseHarvestOption(ctx,"#d113Vegetables",String(buy));
     const sent=ctx.page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/harvest");
     const fed=await confirmHarvestUi(ctx.page);
     assert.equal(fed.ok,true,fed.text);
@@ -137,10 +188,7 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
         (v.detail_hints?.farmland?.plow_cells??[]).length>0,quiet);
       const cell=view.detail_hints.farmland.plow_cells[0];
       assert.ok(Number.isInteger(cell)&&!cells.includes(cell));
-      await ctx.reload();
-      await ctx.openSpace("farmland");
-      await ctx.page.locator("#cell").fill(String(cell));
-      const plow=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+      const plow=await beginWork(ctx,"farmland","#cell",String(cell));
       assert.equal(plow.ok,true,plow.text);
       view=plow.view;
       assert.ok(owner(view).farm[cell].tile.Field);
@@ -148,10 +196,7 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
     }
     // First sowing: field 1 only, then decline the purchase at the first harvest.
     view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
-    await ctx.reload();
-    await ctx.openSpace("grain_utilization");
-    await ctx.page.locator("#plants").fill(cells[0]+":小麦");
-    const planted=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+    const planted=await beginWork(ctx,"grain_utilization","#plants",cells[0]+":小麦");
     assert.equal(planted.ok,true,planted.text);
     view=planted.view;
     assert.equal(owner(view).farm[cells[0]].tile.Field.remaining,3);
@@ -168,10 +213,7 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
     // holds 1 grain (its next harvest is the last grain, 2 food) and field 2
     // holds 2 grain (regular, 3 food): the following harvest is mixed.
     view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
-    await ctx.reload();
-    await ctx.openSpace("grain_utilization");
-    await ctx.page.locator("#plants").fill(cells[1]+":小麦");
-    const planted2=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+    const planted2=await beginWork(ctx,"grain_utilization","#plants",cells[1]+":小麦");
     assert.equal(planted2.ok,true,planted2.text);
     view=planted2.view;
     for(let i=0;i<120&&!view.harvest;i++){
@@ -215,13 +257,12 @@ test("D113: mixed last-grain and regular grain in one harvest prices and pays co
     assert.deepEqual(unchanged.public,view.public);
     assert.equal(unchanged.harvest.phase,"feeding");
     // Two buys take the discounted last-grain slot first: 食料5 → 野菜2.
-    await ctx.reload();
-    await openHarvestEditor(ctx.page);
-    const input=ctx.page.locator("#d113Vegetables");
-    assert.equal(await input.locator("option").count(),3);
-    assert.equal(await input.locator('option[value="1"]').textContent(),"食料2 → 野菜1");
-    assert.equal(await input.locator('option[value="2"]').textContent(),"食料5 → 野菜2");
-    await input.selectOption(String(buy));
+    await openHarvest(ctx);
+    const labels=await harvestOptions(ctx,"#d113Vegetables");
+    assert.equal(labels.count,3);
+    assert.equal(labels.text["1"],"食料2 → 野菜1");
+    assert.equal(labels.text["2"],"食料5 → 野菜2");
+    await chooseHarvestOption(ctx,"#d113Vegetables",String(buy));
     const sent=ctx.page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/harvest");
     const fed=await confirmHarvestUi(ctx.page);
     assert.equal(fed.ok,true,fed.text);
@@ -271,10 +312,7 @@ test("D113: zero field grain with supply grain offers no slot and rejects forced
       (v.detail_hints?.farmland?.plow_cells??[]).length>0,quiet);
     const cell=view.detail_hints.farmland.plow_cells[0];
     assert.ok(Number.isInteger(cell)&&!cells.includes(cell));
-    await ctx.reload();
-    await ctx.openSpace("farmland");
-    await ctx.page.locator("#cell").fill(String(cell));
-    const plow=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+    const plow=await beginWork(ctx,"farmland","#cell",String(cell));
     assert.equal(plow.ok,true,plow.text);
     view=plow.view;
     assert.ok(owner(view).farm[cell].tile.Field);
@@ -284,10 +322,7 @@ test("D113: zero field grain with supply grain offers no slot and rejects forced
   // and the harvest yields vegetables but no field grain. The card-granted
   // supply grain is never harvested and must not create a D113 slot.
   view=await driveUntil(ctx.api,view,v=>ready(v,"grain_utilization"),quiet);
-  await ctx.reload();
-  await ctx.openSpace("grain_utilization");
-  await ctx.page.locator("#plants").fill(cells.map(cell=>cell+":野菜").join(","));
-  const planted=await ctx.uiPost("/api/play",()=>ctx.page.locator("#confirm").click());
+  const planted=await beginWork(ctx,"grain_utilization","#plants",cells.map(cell=>cell+":野菜").join(","));
   assert.equal(planted.ok,true,planted.text);
   view=planted.view;
   for(let i=0;i<120&&!view.harvest;i++){
@@ -311,9 +346,8 @@ test("D113: zero field grain with supply grain offers no slot and rejects forced
   assert.deepEqual(unchanged.public,view.public);
   assert.equal(unchanged.harvest.phase,"feeding");
   // The editor offers no D113 control when no field grain is harvested.
-  await ctx.reload();
-  await openHarvestEditor(ctx.page);
-  assert.equal(await ctx.page.locator("#d113Vegetables").count(),0);
+  await openHarvest(ctx);
+  assert.equal(await ctx.page.evaluate(() => document.querySelectorAll("#d113Vegetables").length),0);
   const fed=await confirmHarvestUi(ctx.page);
   assert.equal(fed.ok,true,fed.text);
   const done=await finishHarvest(ctx.api,fed.view);
