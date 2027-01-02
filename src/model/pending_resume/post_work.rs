@@ -482,9 +482,9 @@ impl Game {
                                         crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood { .. }
                                     )
                                     && crate::on_play_real_actions::is_e004(card)
-                                    && crate::on_play_real_actions::e004_work_space(
+                                    && crate::on_play_real_actions::e004_work_space(Some(
                                         completion.action.space,
-                                    )
+                                    ))
                                     && crate::on_play_real_actions::can_defer_e004(
                                         card,
                                         &players[player],

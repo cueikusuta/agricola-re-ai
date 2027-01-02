@@ -84,16 +84,9 @@ fn game_with_e004() -> Game {
                 seed,
                 additional_action_space_enabled: false,
             };
-            Game::with_cards_and_hands_with_start_player(
-                config,
-                set.clone(),
-                hands.clone(),
-                0,
-            )
-            .ok()
-            .filter(|game| {
-                game.public.revealed.contains(&RoundCard::GrainUtilization)
-            })
+            Game::with_cards_and_hands_with_start_player(config, set.clone(), hands.clone(), 0)
+                .ok()
+                .filter(|game| game.public.revealed.contains(&RoundCard::GrainUtilization))
         })
         .expect("a seed with Grain Utilization available in round 1")
 }
@@ -286,11 +279,9 @@ fn e004_owner_chooses_the_grain_field_before_passing_left() {
     // Empty, non-offered and multi-field selections are refused atomically.
     for site_indices in [vec![], vec![2], vec![99], vec![0, 1]] {
         let mut branch = Game::load_json(&pending_save).unwrap();
-        assert!(
-            branch
-                .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
-                .is_err()
-        );
+        assert!(branch
+            .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
+            .is_err());
         assert_eq!(branch.save_json().unwrap(), pending_save);
     }
 
