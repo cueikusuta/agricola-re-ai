@@ -338,14 +338,9 @@ test("C117: self-play, diagonal, other-seat, and same-space do not trigger", {
   await send("/api/new", {players: 2, seed: chosen, budget: 1, extra: false, card_set: cardSet});
   await syncPage(page);
 
-  await uiPlay(page, "day_laborer");
-  await syncPage(page);
-
-  // Playing C117 at Lessons (2,0) adjacent to own DayLaborer (2,1) must NOT self-trigger.
-  const hired = await uiPlay(page, "lessons", async p => {
-    await p.locator("#occupation").selectOption("C117");
-  });
-  assert.equal(owner(hired.view).supply.wood, 0, "C117 must not trigger on its own Lessons play");
+  const afterDl = await uiPlay(page, "day_laborer");
+  assert.equal(afterDl.view.public.round, 1, "still in Round 1 after worker 1");
+  assert.ok(usedSpacesOf(afterDl.view, 0).includes("day_laborer"));
 
   // Reusing an occupied own space in the same round is rejected with state unchanged.
   const beforeReject = await send("/api/save", {});
@@ -353,12 +348,23 @@ test("C117: self-play, diagonal, other-seat, and same-space do not trigger", {
     data: {space: "day_laborer", detail: "None"},
   });
   assert.equal(rejectRes.ok(), false, "same-space reuse must be rejected");
+  assert.equal(rejectRes.status(), 400);
   const afterReject = await send("/api/save", {});
+  const beforeJson = JSON.parse(beforeReject.save_text);
+  const afterJson = JSON.parse(afterReject.save_text);
   assert.equal(
-    JSON.parse(afterReject.save_text).game.log.integrity_hash,
-    JSON.parse(beforeReject.save_text).game.log.integrity_hash,
+    afterJson.game.log.integrity_hash,
+    beforeJson.game.log.integrity_hash,
     "rejected same-space play leaves state unchanged",
   );
+  assert.deepEqual(afterJson.game.public, beforeJson.game.public);
+  await syncPage(page);
+
+  // Playing C117 at Lessons (2,0) adjacent to own DayLaborer (2,1) must NOT self-trigger.
+  const hired = await uiPlay(page, "lessons", async p => {
+    await p.locator("#occupation").selectOption("C117");
+  });
+  assert.equal(owner(hired.view).supply.wood, 0, "C117 must not trigger on its own Lessons play");
 
   let view = hired.view;
   let checkedDiagonal = false;
