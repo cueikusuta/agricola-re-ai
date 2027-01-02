@@ -794,10 +794,24 @@ impl Game {
                         // the owner's accepted branch suspends the actor's
                         // work step until the owner answers it.
                         || decision.is_a150_stagehand_child()
+                        // E005 played through B131's granted play pauses for
+                        // the owner's resource choice before the Forest/Copse/
+                        // Grove worker step commits.
+                        || decision.context.get("e005_b131_grant")
+                            == Some(&serde_json::Value::Bool(true))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
-                    Transition::Paused(Box::new(child.clone()))
+                    let mut child = child.clone();
+                    if child.context.get("e005_b131_grant")
+                        == Some(&serde_json::Value::Bool(true))
+                    {
+                        child.state_hash_before = self.state_hash();
+                        if let Some(stored) = self.pending.as_mut() {
+                            stored.state_hash_before = child.state_hash_before.clone();
+                        }
+                    }
+                    Transition::Paused(Box::new(child))
                 } else {
                     let mut completion = *completion;
                     let mut moved_child = None;

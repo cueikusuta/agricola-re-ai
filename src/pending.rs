@@ -892,6 +892,16 @@ pub enum PendingKind {
         amount: u32,
         rounds: u8,
     },
+    /// E005 夜の戦利品 (Night Loot): the owner chooses `count` distinct
+    /// building resources from the types with stock >= 1 on accumulation
+    /// spaces. Offered only when more than `count` types are available.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    NightLoot {
+        source_card: String,
+        available_goods: Vec<Good>,
+        count: u32,
+        trigger_space: Space,
+    },
 }
 
 /// A single gain option.
@@ -1385,6 +1395,12 @@ pub enum PendingResolution {
     /// the printed food markers on the next rounds, `false` declines.
     A111RoomBuildRoundFood {
         accept: bool,
+    },
+    /// Resolution for [`PendingKind::NightLoot`]: the `count` distinct
+    /// building resources chosen by the owner. Appended at the enum tail so
+    /// existing saves keep their variant bytes.
+    NightLoot {
+        goods: Vec<Good>,
     },
 }
 
@@ -3510,6 +3526,18 @@ impl PendingKind {
             Self::A111RoomBuildRoundFood { .. } => {
                 Some(PendingResolution::A111RoomBuildRoundFood { accept: true })
             }
+            // E005: the one-shot headless/simulator path keeps a
+            // deterministic default (the historical priority order), while
+            // interactive play pauses for the owner's explicit choice.
+            Self::NightLoot {
+                available_goods,
+                count,
+                ..
+            } => {
+                let count = *count as usize;
+                let goods: Vec<Good> = available_goods.iter().take(count).copied().collect();
+                (goods.len() == count).then_some(PendingResolution::NightLoot { goods })
+            }
             // Optional spend_resource defaults to decline on the one-shot
             // headless path so MCTS/headless simulations never spend resources
             // unexpectedly or stall; mandatory spend takes option 0.
@@ -4506,6 +4534,26 @@ impl PendingDecision {
             // A097: declining keeps the Bake Bread action; an accepted
             // answer must be an occupation play (hand membership and the
             // caps are re-checked by the resolver at resolution time).
+            (
+                PendingKind::NightLoot {
+                    available_goods,
+                    count,
+                    ..
+                },
+                PendingResolution::NightLoot { goods },
+            ) => {
+                let count = *count as usize;
+                if goods.len() != count {
+                    return Err("E005 requires exactly two distinct building resources".into());
+                }
+                let mut seen = std::collections::BTreeSet::new();
+                for good in goods {
+                    if !available_goods.contains(good) || !seen.insert(*good) {
+                        return Err("E005 selection is not offered".into());
+                    }
+                }
+                Ok(())
+            }
             (
                 PendingKind::A097ReplaceBakeBreadWithFreeOccupation { .. },
                 PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail },

@@ -317,7 +317,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
-                        self.apply_night_loot_effects(player, card_id)?;
+                        self.apply_night_loot_effects(player, card_id, None)?;
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
@@ -888,6 +888,8 @@ impl Game {
             Some(&Detail::BakeWithSources {
                 baking: baking.to_vec(),
             }),
+            None,
+            None,
         )?;
         self.public.card_uses.insert("E062".to_owned(), 1);
         self.next_worker_or_round(None, None)

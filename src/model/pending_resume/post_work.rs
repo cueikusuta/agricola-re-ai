@@ -532,6 +532,72 @@ impl Game {
                                         resume.optional_tail_eligible.clone(),
                                     );
                                 }
+                                if card_index >= prev_len
+                                    && matches!(
+                                        effect,
+                                        crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
+                                    )
+                                    && crate::on_play_real_actions::is_e005(card)
+                                    && crate::on_play_real_actions::e005_work_space(Some(
+                                        completion.action.space,
+                                    ))
+                                    && crate::on_play_real_actions::can_defer_e005(
+                                        card,
+                                        &next.public.accumulations,
+                                        players.len(),
+                                        Some(completion.action.space),
+                                    )
+                                {
+                                    // E005: re-derive the building-resource choice
+                                    // on resume after an earlier pause in this
+                                    // chain.
+                                    let offered_goods =
+                                        crate::on_play_real_actions::e005_available_goods(
+                                            &next.public.accumulations,
+                                            players.len(),
+                                        );
+                                    let count = card
+                                        .effects
+                                        .iter()
+                                        .find_map(|effect| match effect {
+                                            crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => Some(u32::from(*count)),
+                                            _ => None,
+                                        })
+                                        .unwrap_or(2);
+                                    let dec = crate::pending::PendingDecision::new(
+                                        0,
+                                        player,
+                                        crate::pending::PendingKind::NightLoot {
+                                            source_card: card_id.clone(),
+                                            available_goods: offered_goods,
+                                            count,
+                                            trigger_space: completion.action.space,
+                                        },
+                                        String::new(),
+                                        serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        }),
+                                    );
+                                    next.cards = cards;
+                                    next.public.players = players;
+                                    next.public.improvement_market = improvement_market;
+                                    next.delayed_well = delayed_well;
+                                    next.public.well_food_schedule = well_food_schedule;
+                                    next.event_budget = event_budget;
+                                    next.public.card_uses = card_uses;
+                                    next.public.card_uses_game = card_uses_game;
+                                    return self.commit_second_pause(
+                                        next,
+                                        &dec,
+                                        player,
+                                        step,
+                                        &completion,
+                                        resume.optional_tail_next,
+                                        resume.optional_tail_eligible.clone(),
+                                    );
+                                }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
                                     max_round,
                                 } = effect
