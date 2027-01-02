@@ -167,8 +167,15 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
             editorOpen: document.querySelector("#editor")?.open ?? null,
             actions: [...document.querySelectorAll("#actions button")].map(b => b.textContent),
           })).catch(() => ({}));
+          // Split server vs page: the authoritative session view decides
+          // whether the pending was lost server-side or only in the page.
+          const serverView = await page.request
+            .get(new URL("/api/state", base).href, {failOnStatusCode: false})
+            .then(r => r.json())
+            .catch(() => null);
+          const serverDecision = serverView?.decision ?? "fetch-failed";
           throw new Error(
-            `the e166 decision UI never rendered: ${error.message} page=${JSON.stringify(pageState)} pageErrors=${JSON.stringify(errors)}`,
+            `the e166 decision UI never rendered: ${error.message} page=${JSON.stringify(pageState)} serverDecision=${JSON.stringify(serverDecision)} pageErrors=${JSON.stringify(errors)}`,
           );
         });
       const notice = await page.locator("#notice").textContent();
