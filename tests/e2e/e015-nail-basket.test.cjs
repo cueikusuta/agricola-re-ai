@@ -81,9 +81,9 @@ async function until(ctx, done, choose = quiet, maxSteps = 400) {
 }
 
 // Deal the real E015 definition plus a controlled resource occupation into
-// the human hand. When `wantStartPlayer === 0`, seat 0 is the starting player
-// and therefore acts last in each round (expected_active_player advances
-// clockwise from start_player), enabling the final-worker E015 offer.
+// the human hand. When `wantStartPlayer === 1`, seat 1 acts first each round
+// (`start_round` sets active_player = start_player), so seat 0 places the
+// round's final worker and can stage the E015 offer before harvest.
 async function deal(t, withStone, wantStartPlayer) {
   const setup = setupOccupation("E2E_SETUP_E015", {
     wood: 6, reed: 1, food: 30, ...(withStone ? {stone: 1} : {}),
@@ -270,9 +270,9 @@ test("E015: decline leaves board untouched, stone shortage never offers, final w
 }, async t => {
   // 1) Decline on a genuine owner Forest use, then verify the final-worker
   //    staged choice right before harvest (with cancel + feeding preview).
-  //    start_player=0 makes the human seat 0 the last worker of each round.
-  const ctx = await deal(t, true, 0);
-  assert.equal(ctx.view.public.start_player, 0);
+  //    start_player=1 makes the human seat 0 the last worker of each round.
+  const ctx = await deal(t, true, 1);
+  assert.equal(ctx.view.public.start_player, 1);
   const {api, errors, page} = ctx;
   await until(ctx,
     v => v.legal.includes(WOOD_SPACE) && v.public.active_player === 0 &&
@@ -296,7 +296,7 @@ test("E015: decline leaves board untouched, stone shortage never offers, final w
   assert.deepEqual((await saveAndReplay(ctx)).public, declined.public);
 
   // Reach the harvest round and stage E015 as the last worker of the round.
-  // Starting seat is 0, so seat 0 acts last: one worker remains for seat 0
+  // Starting seat is 1, so seat 0 acts last: one worker remains for seat 0
   // and seat 1's quota is already complete.
   await until(ctx, v => {
     const q = v.public.work_quota, p = v.public.workers_placed;
