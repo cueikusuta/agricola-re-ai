@@ -17,7 +17,21 @@ const {openBrowser, client} = require("./optional-choice-helpers.cjs");
 
 const owner = view => view.public.players[0];
 const sumCategories = categories => Object.values(categories).reduce((a, b) => a + b, 0);
-const HARVEST_ROUNDS = [4, 6, 8, 10, 12, 14];
+// The 2016 revised harvest years (model.rs HARVEST_ROUNDS).
+const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
+// The farm view serializes Tile::Field as an object and Tile::Empty as the
+// plain string "Empty" (model validation_state neighbors layout: 5 columns,
+// 3 rows).
+const isFieldTile = tile => typeof tile === "object" && tile !== null && "Field" in tile;
+const neighborsOf = i => {
+  const x = i % 5;
+  const out = [];
+  if (x > 0) out.push(i - 1);
+  if (x < 4) out.push(i + 1);
+  if (i >= 5) out.push(i - 5);
+  if (i < 10) out.push(i + 5);
+  return out;
+};
 
 // Rich filler occupation so the E159 owner can build a room, grow the
 // family and pay every harvest without touching food-granting filler
@@ -56,6 +70,11 @@ async function tryPlay(ctx, body) {
   return response.ok() ? {view: JSON.parse(text)} : {error: text};
 }
 
+// Compact farm/round digest for rejection diagnostics.
+const stateDigest = view => `r${view.public.round} farm=${owner(view).farm
+  .map(c => isFieldTile(c.tile) ? "F" : c.tile === "Empty" ? "." : typeof c.tile === "object" ? "P" : "R")
+  .join("")} q${view.public.work_quota.join("")} w${view.public.workers_placed.join("")}`;
+
 // Drives the human seat with neutral filler work until `ready(view)` holds
 // on the human turn, then performs `act(view)` once. A rejected action
 // (turn raced past the snapshot) re-syncs with the server and keeps
@@ -74,7 +93,7 @@ async function driveToGoal(ctx, view, ready, act, label, maxSteps = 900) {
         assert.equal(attempt.view.decision, null, `${label}: unresolved decision`);
         return attempt.view;
       }
-      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error} @ ${stateDigest(cur)}`);
       cur = await serverView(ctx);
       continue;
     }
@@ -84,7 +103,7 @@ async function driveToGoal(ctx, view, ready, act, label, maxSteps = 900) {
     if (attempt.view) {
       cur = attempt.view;
     } else {
-      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error} @ ${stateDigest(cur)}`);
       cur = await serverView(ctx);
     }
   }
@@ -131,7 +150,7 @@ async function growNewbornAndFeed(ctx, view, label) {
         const fed = await finishHarvest(api, grown);
         return {fed, foodBefore, beggingBefore, family};
       }
-      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error} @ ${stateDigest(cur)}`);
       cur = await serverView(ctx);
       continue;
     }
@@ -141,7 +160,7 @@ async function growNewbornAndFeed(ctx, view, label) {
     if (attempt.view) {
       cur = attempt.view;
     } else {
-      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error} @ ${stateDigest(cur)}`);
       cur = await serverView(ctx);
     }
   }
@@ -291,11 +310,25 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
     v => v.legal.includes("fencing"),
     () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[10, 11]]}}}),
     "pasture pair");
-  for (const cell of [3, 4, 9, 8, 13, 12, 14]) {
+  // Plow adaptively: each action takes the first empty cell that touches an
+  // existing field (the farmland adjacency rule), so the chain stays valid
+  // whatever the server state is when the turn arrives.
+  const plowTarget = view => {
+    const farm = owner(view).farm;
+    const hasField = farm.some(cell => isFieldTile(cell.tile));
+    for (let i = 0; i < 15; i++) {
+      if (farm[i].tile !== "Empty") continue;
+      if (hasField && !neighborsOf(i).some(j => isFieldTile(farm[j].tile))) continue;
+      return i;
+    }
+    return null;
+  };
+  while (owner(view).farm.filter(cell => isFieldTile(cell.tile)).length < 7) {
+    assert.ok(!view.public.finished, "the game finished before the farmyard was complete");
     view = await driveToGoal(ctx, view,
-      v => v.legal.includes("farmland"),
-      () => tryPlay(ctx, {space: "farmland", detail: {Plow: {cell}}}),
-      `plow ${cell}`);
+      v => v.legal.includes("farmland") && plowTarget(v) !== null,
+      cur => tryPlay(ctx, {space: "farmland", detail: {Plow: {cell: plowTarget(cur)}}}),
+      "plow fields");
   }
   let cats = view.standings.scores[0].categories;
   assert.equal(cats.unused, 0, "the farmyard is fully used");
