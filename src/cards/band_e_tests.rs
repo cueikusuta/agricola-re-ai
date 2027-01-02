@@ -5083,6 +5083,18 @@ mod e166_roastmaster_tests {
             },
         })
         .expect("seat 0 plays E166 at Lessons");
+        // The Lessons play consumed seat 0's first worker and passed the turn
+        // on; park seats 1-3 on harmless accumulation spaces so the seat-0
+        // turn returns and the tests' Fishing/Traveling Players placements
+        // belong to the E166 owner.
+        for space in [Space::ClayPit, Space::ReedBank, Space::Copse] {
+            game.apply(crate::engine::Action {
+                space,
+                detail: crate::engine::Detail::None,
+            })
+            .unwrap_or_else(|error| panic!("rival placement on {space:?}: {error}"));
+        }
+        assert_eq!(game.public.active_player, 0, "the seat-0 turn returns");
         game
     }
 
