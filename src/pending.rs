@@ -98,8 +98,11 @@ pub struct PostWorkResume {
     /// 2=C152 Puppeteer, 3=A150 Stagehand (slot reserved; its dispatch lands
     /// with that card's wiring), 4=E095 Miller, 5=A159 Joiner of the Sea,
     /// 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
-    /// 9=tail exhausted. The cursor advances when an offer is
-    /// OPENED (whatever the answer), so a resolved first interrupt resumes
+    /// 9=C167 Cattle Buyer, 10=D149 Casual Worker, 11=tail exhausted.
+    /// New cards are only ever appended, so an existing card's index and
+    /// firing position never move under a saved cursor. The cursor advances
+    /// when an offer is OPENED (whatever the answer), so a resolved first
+    /// interrupt resumes
     /// at the next unopened scan instead of losing every later owner, and
     /// never re-offers an already-opened one. This is a per-placement
     /// continuation field, not a use count: the same card may legitimately
@@ -136,7 +139,7 @@ pub(crate) fn optional_tail_eligibility_from_context(
 
 /// Index one past the last scan of the canonical after-worker optional-tail
 /// order (see `PostWorkResume::optional_tail_next`).
-pub const OPTIONAL_TAIL_DONE: u8 = 10;
+pub const OPTIONAL_TAIL_DONE: u8 = 11;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1563,8 +1566,9 @@ impl PendingDecision {
 
     /// True for the cross-player optional offers of the canonical
     /// after-worker optional tail (E148, A142, C152, E095, A159, A156,
-    /// A154 and A158; the reserved A150 payload type is included so its
-    /// separate wiring PR inherits the same second-pause owner preservation).
+    /// A154, A158, C167 and D149; the reserved A150 payload type is included
+    /// so its separate wiring PR inherits the same second-pause owner
+    /// preservation).
     /// `commit_second_pause` uses this to keep the DECIDER as the card
     /// owner instead of rewriting the decision to the acting player.
     pub(crate) fn is_optional_tail_offer(&self) -> bool {
@@ -1586,6 +1590,7 @@ impl PendingDecision {
                         | ("A150", Some("a150_stagehand"))
                         | ("A158", Some("a158_culinary_artist"))
                         | ("C167", Some("c167_cattle_buyer"))
+                        | ("D149", Some("d149_casual_worker"))
                 )
             }
             _ => false,
@@ -1720,6 +1725,25 @@ impl PendingDecision {
             return None;
         };
         if source_card == "C167" && payload["type"] == "c167_cattle_buyer" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// D149 臨時労働者 (Casual Worker): the owner's exclusive 「1 food or 1
+    /// free stable」 choice after another player used a Quarry. The payload
+    /// freezes only the trigger (actor + space); the legal stable cells are
+    /// recomputed from the live farm when the owner answers, so a stale view
+    /// can never build on an illegal cell.
+    pub(crate) fn d149_casual_worker_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "D149" && payload["type"] == "d149_casual_worker" {
             return Some((source_card, payload));
         }
         None
@@ -2701,6 +2725,19 @@ impl PendingKind {
                 source_card,
                 payload,
             } if source_card == "C167" && payload["type"] == "c167_cattle_buyer" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // D149 臨時労働者: the printed 「食料1を得るか、木材を支払わずに
+            // 厩1を建設できる」 is optional and the choice belongs to the card
+            // owner, so headless/CPU policy declines it rather than taking
+            // food without a decision; interactive Web callers still receive
+            // the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "D149" && payload["type"] == "d149_casual_worker" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })

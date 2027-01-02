@@ -147,6 +147,10 @@ const TAIL_A156: u8 = 6;
 const TAIL_A154: u8 = 7;
 const TAIL_A158: u8 = 8;
 const TAIL_C167: u8 = 9;
+/// D149 臨時労働者: appended after C167 so the earlier scans keep their
+/// canonical order and indices. The shared cursor only ever grows at the end
+/// here; A150's reserved slot 3 is untouched.
+const TAIL_D149: u8 = 10;
 
 /// Snapshot the `(seat, card_id)` pairs currently in every played area.
 fn capture_optional_tail_eligibility(
@@ -319,6 +323,70 @@ fn dispatch_c167_cattle_buyer_offer(
                     source_card: card_id.clone(),
                     payload: serde_json::json!({
                         "type": "c167_cattle_buyer",
+                        "actor": actor,
+                        "space": space,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({"card": card_id, "actor": actor, "phase": "Interrupt"}),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
+}
+
+/// D149 臨時労働者 (Casual Worker): another player's use of either Quarry
+/// (石切り場) lets the owner take 1 food OR build 1 stable without paying
+/// wood — an exclusive owner choice — or decline the printed 「できる」.
+///
+/// The two printed branches are one decision, so this scan opens a single
+/// offer instead of one offer per branch. Taking 1 food is always performable,
+/// so a live owner always gets the choice; when the farm has no legal stable
+/// cell (four stables already committed, or no empty/pasture cell left) the
+/// stable branch is not offered and resolution rejects it.
+///
+/// Owners are scanned clockwise from the actor, like the other cross-player
+/// interrupts, and the actor's own Quarry use never fires their own card.
+fn dispatch_d149_casual_worker_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    if !matches!(space, Space::WesternQuarry | Space::EasternQuarry) {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_casual_worker = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::D149CasualWorker
+                )
+            });
+            if !is_casual_worker {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "d149_casual_worker",
                         "actor": actor,
                         "space": space,
                     }),
@@ -1836,6 +1904,30 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         }
     }
 
+    // D149 臨時労働者: another player's Quarry use lets the owner take 1 food
+    // or build 1 free stable (exclusive choice). The scan runs last in the
+    // canonical optional-tail order, after every earlier cross-player offer.
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(mut decision) = dispatch_d149_casual_worker_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_D149 + 1,
+                &tail_eligible,
+            );
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+
     Ok(interrupt_result)
 }
 
@@ -2211,6 +2303,15 @@ fn scan_optional_tail_at(
             card_use_limits,
         )?,
         TAIL_C167 => dispatch_c167_cattle_buyer_offer(
+            card_set,
+            actor,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?,
+        TAIL_D149 => dispatch_d149_casual_worker_offer(
             card_set,
             actor,
             space,
