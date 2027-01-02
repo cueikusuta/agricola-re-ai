@@ -200,15 +200,9 @@ async function buildRoomsThroughUi(ctx, count) {
   const chosen = sites.slice(0, count);
   await page.locator("#rooms").fill(chosen.join(","));
   await page.locator("#rooms").dispatchEvent("input");
-  for (const site of chosen) {
-    const tender = page.locator(`#roomTender${site}`);
-    await tender.waitFor({state: "visible"});
-    const options = await tender.evaluate(el =>
-      [...el.options].map(option => option.textContent).join("|"));
-    assert.match(options, /通常：石3＋葦2/,
-      `the tender quote must show the discounted 3 stone (got: ${options})`);
-    assert.doesNotMatch(options, /石5/, "the undiscounted 5-stone price must not appear");
-  }
+  // A player without B145/D015 gets no per-room payment tenders: the editor
+  // sends the plain Build detail and the engine settles the ordinary
+  // (E150-discounted) cost, asserted through the supply deltas by the caller.
   const before = owner(await api("/api/state", {}));
   const built = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(built.ok, true, built.text);
@@ -255,8 +249,9 @@ test("E150: stone rooms cost 2 stone less per room in the real build UI", {
     "the stone renovation charges 1 stone per room");
   assert.equal(owner(view).supply.reed, beforeStone.reed - 1);
 
-  // One stone room through the build UI: the tender quote is the discounted
-  // engine price (3 stone + 2 reed), never the undiscounted 5 stone.
+  // One stone room through the build UI: the editor sends the plain Build
+  // detail and the engine settles the discounted price (3 stone + 2 reed),
+  // never the undiscounted 5 stone.
   view = await driveTo(api, view, BUILD_READY);
   const oneRoom = await buildRoomsThroughUi(ctx, 1);
   view = oneRoom.view;
@@ -288,6 +283,67 @@ test("E150: stone rooms cost 2 stone less per room in the real build UI", {
   assert.equal(rooms(owner(untouched)), 5, "no room was added by the rejected build");
   assert.equal(owner(untouched).supply.stone, owner(view).supply.stone,
     "the rejected build charged nothing");
+
+  // The E150 display station: a decision-driven room build without a server
+  // payment quote is priced by the browser fallback in the picker preview,
+  // and the same fallback amount gates site affordability. On the real E150
+  // owner it must show the discounted 3 stone per room and let 4 stone + 2
+  // reed afford the room; with the discount removed the same fallback shows
+  // the undiscounted 5 stone (exactly the fixed regression). Decision
+  // fixtures mirror the committed d130-room-wood-payment e2e pattern: real
+  // browser, real shipped editor, real engine-produced player state, only
+  // the decision object is synthetic and nothing is posted.
+  await ctx.reload();
+  const probe = await ctx.page.evaluate(() => {
+    // Pick a real adjacent empty cell from the owner's farm (the UI's own
+    // canBuildAt adjacency rule); the post-build view may not carry
+    // detail_hints when the round has already rotated away from seat 0.
+    const farm = state.public.players[0].farm;
+    let site = -1;
+    for (let i = 0; i < farm.length && site < 0; i++) {
+      if (farm[i].tile !== "Empty" || farm[i].stable) continue;
+      const row = Math.floor(i / 5), col = i % 5, near = [];
+      if (row > 0) near.push(i - 5);
+      if (row < 2) near.push(i + 5);
+      if (col > 0) near.push(i - 1);
+      if (col < 4) near.push(i + 1);
+      if (near.some(index => farm[index]?.tile === "Room")) site = i;
+    }
+    if (site < 0) throw new Error("no adjacent empty cell remains for the display probe");
+    state.decision = {
+      type: "build_rooms", player: 0, source_card: "E2E_E150_PROBE", decision_id: 9150,
+      valid_sites: [site], default_sites: [site], reed_discount_per_room: 0,
+      supply: {wood: 0, clay: 0, stone: 4, reed: 2, food: 0, grain: 0, vegetable: 0},
+    };
+    openBuildRooms();
+    return {
+      site,
+      preview: document.querySelector(".pickerPreview")?.textContent ?? "",
+      siteEnabled: !document.querySelector(`.pickerCells [data-site="${site}"]`)?.disabled,
+    };
+  });
+  assert.match(probe.preview, /1部屋あたり 石3・葦2/,
+    `the fallback must price the discounted 3 stone (got: ${JSON.stringify(probe.preview)})`);
+  assert.doesNotMatch(probe.preview, /石5/, "the undiscounted 5-stone price must not appear");
+  assert.equal(probe.siteEnabled, true,
+    "4 stone + 2 reed afford the discounted room in the real UI gate");
+  const control = await ctx.page.evaluate(site => {
+    state.public.players[0].stone_room_cost_discount = 0;
+    openBuildRooms();
+    return {
+      preview: document.querySelector(".pickerPreview")?.textContent ?? "",
+      siteEnabled: !document.querySelector(`.pickerCells [data-site="${site}"]`)?.disabled,
+    };
+  }, probe.site);
+  assert.match(control.preview, /石5・葦2/,
+    `without E150 the same fallback shows the undiscounted price (got: ${JSON.stringify(control.preview)})`);
+  assert.equal(control.siteEnabled, false,
+    "4 stone no longer affords a room once the discount is removed");
+  await ctx.page.evaluate(() => {
+    state.public.players[0].stone_room_cost_discount = 2;
+    delete state.decision;
+    document.querySelector("#editor")?.close();
+  });
 
   // The last human work action and the save -> load -> re-save round trip.
   const saved = await api("/api/save", {});
