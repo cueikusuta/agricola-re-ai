@@ -1534,6 +1534,33 @@ impl Game {
             }
         }
 
+        // B092 belongs after the same actor/optional-tail scan as the
+        // uninterrupted path. The original Sheep Market placement was
+        // already recorded above, before this and any later resume segment.
+        // Match its pre-commit index so a FinishPlacement pause cannot grow
+        // the same worker twice, even if a prior worker was retrieved home.
+        if space == Space::SheepMarket && next.pending.is_none() {
+            let sequence = if relocated {
+                Some(next.public.round_placement_history.records.len())
+            } else {
+                next.public
+                    .round_placement_history
+                    .records
+                    .iter()
+                    .rev()
+                    .find(|record| record.player == player && record.space == space)
+                    .map(|record| usize::from(record.turn_seq))
+            };
+            if let (Some(sequence), Some(placement)) = (sequence, completion.placement.as_ref()) {
+                next.apply_b092_sheep_market_growth(
+                    player,
+                    space,
+                    placement.ordinal,
+                    sequence,
+                )?;
+            }
+        }
+
         let e082_resumed = resume.step == crate::pending::ChainStep::AfterWorker
             && resume.after.card_index == usize::MAX;
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
