@@ -2299,7 +2299,7 @@ impl PendingDecision {
                         }
                     }
                 }
-                "B114" => {
+                "B114" | "E126" => {
                     return Some(PendingResolution::Custom {
                         payload: serde_json::json!({
                             "choice": "accept_resource_choice",

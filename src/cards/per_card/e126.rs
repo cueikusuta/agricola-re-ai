@@ -17,13 +17,10 @@
 // `StartRoundChooseExchange` has no house gate), so this card uses the
 // dedicated tail variant `StartRoundChooseGainIfStoneHouse`. Issue #3370
 // explicitly allows a card-specific implementation when the existing
-// vocabulary cannot express the printed effect. The round-start dispatch
-// has no player-decision channel (`pause_permitted: false`), so — the
-// C103 `StartRoundChooseExchange` / `OnPlayGainChoice` precedent — the
-// engine deterministically grants the first printed option (2 wood, the
-// choice the E126-normal contract case names); the full printed option
-// list stays in the definition, and every printed choice's reward is
-// pinned through `stone_house_and_alt_ops::apply_e126_tax_collector_round_start`.
+// vocabulary cannot express the printed effect. The existing round-opening
+// ResourceChoice queue now resolves the mandatory owner choice; headless
+// resolution chooses the first printed option. The dispatch does not grant
+// automatically, so no resource is duplicated.
 //
 // Sources: the ledger `card_text` transcription; data/bga-card-specs/
 // E126.json `bga.references` — third-party BGA wiki (checked 2026-11-14)
@@ -230,20 +227,17 @@ mod tests {
 
     // ---------------- round-start dispatch ----------------
 
-    /// E126-normal: in a stone house the round-start dispatch grants the
-    /// first printed option (2 wood — the deterministic engine default
-    /// for a choice the round-start channel cannot pause on), once per
-    /// round start.
+    /// Dispatch must leave the mandatory gain to the opening queue.
     #[test]
-    fn e126_round_start_grants_two_wood_each_round_in_a_stone_house() {
+    fn e126_round_start_dispatch_defers_to_opening_queue() {
         let mut player = owner(House::Stone);
         dispatch_round_start(&mut player, 5);
-        assert_eq!(player.supply.wood, 2);
+        assert_eq!(player.supply.wood, 0);
         assert_eq!(player.supply.clay, 0);
         assert_eq!(player.supply.reed, 0);
         assert_eq!(player.supply.stone, 0);
         dispatch_round_start(&mut player, 6);
-        assert_eq!(player.supply.wood, 4, "one choice per round start");
+        assert_eq!(player.supply.wood, 0, "no auto gain before owner choice");
     }
 
     /// E126-not-stone-house: wood and clay houses grant nothing.
@@ -325,13 +319,38 @@ mod tests {
     }
 
     /// Production path: playing E126 and then opening the next round in
-    /// a stone house gains 2 wood for the owner only.
+    /// a stone house offers every printed resource for the owner only.
     #[test]
     fn e126_next_round_start_after_play_grants_the_owner_only() {
         let mut game = played_e126(House::Stone);
         let owner_before = building_supply(&game, 0);
         let other_before = building_supply(&game, 1);
         game.start_round().expect("open the next round");
+        assert_eq!(building_supply(&game, 0), owner_before);
+        let pending = game.pending().expect("mandatory owner choice");
+        assert_eq!(pending.player, 0);
+        let offer = crate::round_boundary::opening_offer(pending).expect("E126 opening offer");
+        assert_eq!(offer.card_id, CARD);
+        assert!(!offer.optional);
+        for (index, delta) in [
+            (0, (2, 0, 0, 0)),
+            (1, (0, 2, 0, 0)),
+            (2, (0, 0, 1, 0)),
+            (3, (0, 0, 0, 1)),
+        ] {
+            let mut branch = game.clone();
+            branch.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::json!({"choice":"accept_resource_choice","option_index":index}),
+            }).expect("choose printed resource");
+            assert_eq!(
+                building_supply(&branch, 0),
+                (owner_before.0 + delta.0, owner_before.1 + delta.1, owner_before.2 + delta.2, owner_before.3 + delta.3)
+            );
+            assert_eq!(building_supply(&branch, 1), other_before);
+        }
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"accept_resource_choice","option_index":0}),
+        }).expect("choose wood");
         let owner_after = building_supply(&game, 0);
         assert_eq!(owner_after.0, owner_before.0 + 2);
         assert_eq!(owner_after.1, owner_before.1);

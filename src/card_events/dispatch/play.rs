@@ -1590,6 +1590,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 card_set,
             ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
                 || crate::on_play_real_actions::can_defer_d001(card, &players[player])
+                || crate::on_play_real_actions::can_defer_e004(card, &players[player])
                 || crate::on_play_real_actions::shelter_work_offer(card, &players[player])
                     .is_some()
                 || (card.id == "B001"

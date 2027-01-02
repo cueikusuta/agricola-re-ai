@@ -1600,6 +1600,27 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（6,724 / 6,536ms）に更新した。
 - 判定: 採用。全件実行換算では約 −5.5s。次点の独立ファイルは c139-harvest-feeding-choice（7.8s）、a081-interim-storage（7.7s）、d044-d045-well-deliveries（7.5s）。
 
+### 2027-01-02: d089-stablehand-web の page.reload とロケータ往復を in-page に集約（バッチ 23）
+
+`scripts/e2e-durations.json` 上位の d089-stablehand-web（7,363ms）と d044-d045-well-deliveries（7,465ms）に、バッチ 11〜22 と同じ in-page 集約を試作し、同一 PR の選択 E2E とテスト内の UI フェーズ計測で比較した。
+
+- `tests/e2e/d089-stablehand-web.test.cjs`（採用）: 共有 `syncPage` の `page.reload()`（1 テスト 3 回、計 6 回）を、`/api/load` の応答をそのまま `applyView` で適用する `show` に置き換えた。`uiPlay` / `uiDecision` のロケータ往復（`#actionNav` のページ送り、`#editor` の可視待ち、`selectOption`、`fill`、クリック）は in-page の `play` / `decide` に集約した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- `tests/e2e/d044-d045-well-deliveries.test.cjs`（見送り）: `playOccupation` / `playMinor` / fencing / sheep_market を `playWith` に集約し、`/api/load` 後の `/api/state` 再取得 1 回を削除したが、テスト内 UI フェーズは 2,227 → 2,034ms（−193ms、−9%）にとどまった。D044 の occupation 経路では「タイルクリックの次フレームで editor を確認する」待ちが加わり、サブテストごとに +99〜106ms だった。ファイルを元に戻し、次バッチの課題にした。
+- 計測（同一 PR の選択 E2E。before は一時コメント追加のみの HEAD、after は実装 HEAD。`workflow_dispatch` は 0 回）:
+
+| HEAD | 選択ファイル | run | d089 ファイル | D089 の UI フェーズ（2 テスト合計） |
+| --- | --- | --- | ---: | ---: |
+| before1 `d8a03155f` | d089 + d044 | [53297722210](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53297722210) | 5,335ms | — |
+| before2 `2ff533f07` | d089 + d044 | [53299792112](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53299792112) | 6,860ms | — |
+| after1 `8a72f57af` | d089 + d044 | [53299444741](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53299444741) | 6,175ms | — |
+| after2 `23cfbb752` | d089 + d044 | [53300477729](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53300477729) | 5,965ms | — |
+| before 内訳 `2ed7a6a19` | d089 + d044 | [53300769037](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53300769037) | 4,632ms | 1,921ms |
+| after 内訳 `8a75b2503` | d089 + d044 | [53300641898](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53300641898) | 5,653ms | 692ms |
+
+- ファイル合計は runner 変動が ±20% 以上あり、before/after の差は範囲内に収まった。そこでテスト内で UI ヘルパー呼び出しの所要時間を一時計測すると（計測用の `console.log` は最終差分から除去）、d089 の UI フェーズは 1,921 → 692ms（−1,229ms、−64%）だった。before は `syncPage` 6 回とロケータ操作、after は `show` 2 回と `play` / `decide` 計 6 回。両方とも 2/2 pass。
+- `scripts/e2e-durations.json` の d089 を paired after 実測の 5,965ms に更新した。最終 HEAD（`9e0c8365f`）の d089 単独選択 run（[53302127566](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53302127566)、1/1 shard、2/2 pass）ではファイル 4,615ms だった。
+- 判定: 採用。総実行時間は runner 変動より小さい改善だが、UI フェーズの局所計測で削減を確認できた。d044-d045 は、タイルクリックと editor 表示を同一 evaluate に畳む実装にしてから再計測する。
+
 ### 2027-01-02: e157 の seed ヒントと e056 のページ共有（バッチ 24）
 
 `scripts/e2e-durations.json` 上位から独立ファイルの e157-usufructuary（9,637ms）と e056-roman-pot（7,020ms）を選び、seed 探索の先頭ヒント（バッチ 16〜17・19〜20 と同じ手法）とサブテスト間のページ共有を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。

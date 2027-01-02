@@ -1232,13 +1232,16 @@ if(decision.type==="sow_one_field"){
    $("actions").append(b);
   }
  }else if(decision.type==="farmland_plow"||decision.type==="archway_b091_plow"){
+  const isE004=decision.source_card==="E004";
   const cost=decision.cost?`（${goods[decision.cost[0]]||decision.cost[0]}${decision.cost[1]}）`:"";
-  $("notice").textContent=decision.source_card==="E019"
-   ?cardLabel(decision.source_card)+"：食料2を払って畑1枚を耕す場所を選ぶか、辞退できます。"
-   :cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;
+  $("notice").textContent=isE004
+   ?cardLabel(decision.source_card)+"：小麦をすべて破棄する畑を選んでください。捨てた小麦1つにつき木材2を得ます。"
+   :decision.source_card==="E019"
+    ?cardLabel(decision.source_card)+"：食料2を払って畑1枚を耕す場所を選ぶか、辞退できます。"
+    :cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;
   if(decision.amount===1){
    for(const cell of decision.valid_sites){
-    const b=document.createElement("button");b.type="button";b.textContent=`マス${cell}に畑`;
+    const b=document.createElement("button");b.type="button";b.textContent=isE004?`マス${cell}の小麦を破棄`:`マス${cell}に畑`;
     b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
     $("actions").append(b);
    }
@@ -1257,13 +1260,15 @@ if(decision.type==="sow_one_field"){
    accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cells:chosen()});
    $("actions").append(accept);
   }
-  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
-  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
-  $("actions").append(decline);
-  if(decision.type==="farmland_plow"){
-   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
-   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
-   $("actions").append(cancel);
+  if(!isE004){
+   const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
+   $("actions").append(decline);
+   if(decision.type==="farmland_plow"){
+    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+    $("actions").append(cancel);
+   }
   }
  }else if(decision.type==="plow_fields"){
   const cost=decision.food_cost?`（食料${decision.food_cost}）`:"";
@@ -2093,6 +2098,14 @@ if(decision.type==="sow_one_field"){
   }
   const b=document.createElement("button");b.type="button";b.id="e162Decline";b.textContent="辞退する";
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e162_action:"decline"});$("actions").append(b);
+ }else if(decision.type==="e126_resource_choice"){
+  $("notice").textContent="収税官：ラウンド開始時に木2、レンガ2、葦1、石1から1つ選んでください。";
+  for(const option of decision.options){
+   const b=document.createElement("button");b.type="button";b.id="e126Choice_"+option.index;
+   b.textContent=(goods[option.good]||option.good)+option.amount;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:option.index});
+   $("actions").append(b);
+  }
  }else if(decision.type==="b114_resource_choice"){
   $("notice").textContent=cardLabel(decision.source_card)+"：ラウンド開始時に小麦1か野菜1を選んでください。";
   for(const option of decision.options){
