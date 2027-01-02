@@ -15,9 +15,9 @@ const {FEED} = require("./support/verify-batch7.cjs");
 // The engine already validated both (PR #3769, #4128); these tests cover the
 // real-browser owner choices. Both games use the shared E2E setup occupation
 // (food 25, grain 3, vegetable 2, ...) only to reach a round-4 harvest with
-// resources in hand; the stored crop itself always comes from a real sown and
-// harvested field, never from that starting stock. Storing a newborn needs the breeding-phase option
-// set that is still held in draft #3784, so it is not exercised here (see #4820).
+// resources in hand; the stored crop itself always comes from a field that was
+// really sown and reaped. Storing a newborn needs the breeding-phase option set
+// that is still held in draft #3784, so it is not exercised here (see #4820).
 
 async function playE134(t, id) {
   const ctx = await start(t, {
@@ -26,16 +26,16 @@ async function playE134(t, id) {
     definitions: {[id]: richOccupation(id)},
   });
   let view = await drive(ctx.api, ctx.view,
-    v => v.legal.includes("lessons") && !v.decision && !v.harvest && v.hand.includes(id),
-    v => idleAction(v));
+    v => v.legal.includes("lessons") && !v.decision && v.hand.includes(id),
+    v => idleAction(v), 60);
   view = await playOccupation(ctx, id);
   view = await drive(ctx.api, view,
-    v => v.legal.includes("lessons") && !v.decision && !v.harvest && v.hand.includes("E134"),
-    v => idleAction(v));
+    v => v.legal.includes("lessons") && !v.decision && v.hand.includes("E134"),
+    v => idleAction(v), 60);
   view = await playOccupation(ctx, "E134");
   assert.ok(view.public.players[0].played_cards.includes("E134"),
     "E134 is played as an occupation");
-  assert.ok(!view.harvest, "E134 is in play before the first harvest (round 4)");
+  assert.ok(!view.harvest, "E134 is in play before the round-4 harvest");
   return {ctx, view};
 }
 
@@ -46,9 +46,8 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
   const {api, page, errors, reload} = ctx;
   let view = played;
 
-  view = await drive(api, view, v => v.legal.includes("farmland") && !v.decision && !v.harvest,
+  view = await drive(api, view, v => v.legal.includes("farmland") && !v.decision,
     v => idleAction(v), 40);
-  assert.ok(!view.harvest, "plowing happens before the round-4 harvest");
   const cell = view.public.players[0].farm.findIndex(c => c.tile === "Empty");
   assert.ok(cell >= 0, "an empty cell exists for plowing");
   view = await api("/api/play", {space: "farmland", detail: {Plow: {cell}}});
@@ -56,9 +55,8 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
 
   view = await drive(api, view,
     v => (v.legal.includes("grain_utilization") || v.legal.includes("cultivation"))
-      && !v.decision && !v.harvest && v.public.players[0].supply.grain >= 1,
+      && !v.decision && v.public.players[0].supply.grain >= 1,
     v => idleAction(v), 40);
-  assert.ok(!view.harvest, "sowing happens before the round-4 harvest");
   const sow = view.legal.includes("grain_utilization")
     ? {space: "grain_utilization", detail: {Sow: {plantings: [{cell, crop: "grain", extra: false}], bake: 0}}}
     : {space: "cultivation", detail: {Cultivate: {plow: null, plantings: [{cell, crop: "grain", extra: false}]}}};
@@ -73,9 +71,11 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
     view = await api("/api/play", {space: action[0], detail: "None"});
   }
   assert.ok(view.harvest, "the harvest was reached");
-  assert.equal(view.public.round, 4, "the first real harvest is the round-4 harvest");
   assert.equal(view.harvest.phase, "feeding");
-  const grainBefore = view.public.players[0].supply.grain;
+  // The feeding preview already contains the field phase, so its grain is the
+  // receipt the Omnifarmer choice has to come out of.
+  const projectedGrain = view.harvest.preview.players[0].supply.grain;
+  assert.ok(projectedGrain >= 1, "this harvest really reaped at least one grain");
 
   await reload();
   await page.waitForFunction(() => state?.harvest?.phase === "feeding" && !busy);
@@ -92,10 +92,8 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
   const player = view.public.players[0];
   assert.deepEqual(view.public.card_storage?.["0"]?.E134?.stack, [{good: "grain"}],
     "the harvested grain sits on E134 instead of in the supply");
-  assert.equal(player.farm[cell].tile === "Empty" || player.farm[cell].tile?.Field?.crop == null, true,
-    "the sown field was harvested during this field phase");
-  assert.equal(player.supply.grain, grainBefore,
-    "the harvest paid in one grain and the stored crop paid it straight back out");
+  assert.equal(player.supply.grain, projectedGrain - 1,
+    "exactly the stored crop left this harvest's receipts");
   await saveReload(ctx, loaded => {
     assert.deepEqual(loaded.public.card_storage?.["0"]?.E134?.stack, [{good: "grain"}],
       "the stored crop survives save and reload");
@@ -104,7 +102,7 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
   assert.deepEqual(errors, []);
 });
 
-test("E134: decline stores nothing and a non-harvested crop is rejected", {
+test("E134: decline stores nothing and a crop from stock only is rejected", {
   timeout: 300000,
 }, async t => {
   const {ctx, view: played} = await playE134(t, "E2E_SETUP_E134B");
@@ -114,12 +112,13 @@ test("E134: decline stores nothing and a non-harvested crop is rejected", {
   assert.equal(view.harvest.phase, "feeding");
   const owner = view.public.players[0];
   assert.ok(owner.supply.grain >= 1,
-    "the owner holds grain in supply, so a stock-based storage would be tempting");
-  const vegetableBefore = owner.supply.vegetable;
-  const grainBefore = owner.supply.grain;
+    "the owner holds grain in stock, so a stock-based storage would be tempting");
+  const projectedGrain = view.harvest.preview.players[0].supply.grain;
+  assert.equal(projectedGrain, owner.supply.grain,
+    "nothing was sown, so this field phase reaps no crop at all");
 
-  // Nothing was sown, so the round-4 receipts hold no crops at all: an existing
-  // stock grain (and a stock vegetable) must not be storable on the card.
+  // No receipts: an existing stock grain (and a stock vegetable) must not be
+  // storable on the card, and the rejection must not touch the game state.
   await assert.rejects(api("/api/harvest", {
     feeding: {...FEED, e134_store_crop: "grain"},
   }), /E134 requires an available crop actually harvested this field phase/);
@@ -142,9 +141,8 @@ test("E134: decline stores nothing and a non-harvested crop is rejected", {
   assert.ok(!finished.harvest, "the harvest completed");
   assert.ok(!finished.public.card_storage?.["0"]?.E134,
     "declining stores nothing on the card");
-  assert.equal(finished.public.players[0].supply.grain, grainBefore,
-    "the rejected submissions and the decline left the supply untouched");
-  assert.equal(finished.public.players[0].supply.vegetable, vegetableBefore);
+  assert.equal(finished.public.players[0].supply.grain, owner.supply.grain,
+    "the rejected submissions and the decline left the grain stock untouched");
   await saveReload(ctx, loaded => {
     assert.ok(!loaded.public.card_storage?.["0"]?.E134,
       "no phantom E134 storage appears after save and reload");

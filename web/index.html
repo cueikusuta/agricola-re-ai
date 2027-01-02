@@ -4340,6 +4340,10 @@ if(owner.played_cards?.includes("E039")&&(owner.supply?.clay??0)>=1&&!owner.c108
  select("絵筆：レンガ1を交換（収穫ごとに1回）","e039Paintbrush",[["skip","辞退"],["clay1_for_food2","レンガ1 → 食料2"],["clay1_for_bonus1","レンガ1 → ボーナス1点"]],"skip");
 }
 if(owner.played_cards?.includes("E134")&&!owner.c108_next_harvest_skip?.armed){
+ // P2 (PR #4821 review): both crops are listed even when this harvest reaps
+ // only one of them; the engine rejects the mismatch atomically. Narrowing the
+ // options needs the server-side receipt hint (`e134_crop_options`), which is
+ // part of the #3784 harvest-option work and stays out of scope here.
  select("総合農家：今回実際に収穫した作物を1個保管（既存ストックは不可）","e134StoreCrop",[["","辞退"],["grain","小麦"],["vegetable","野菜"]],"");
 }
 function refreshHarvestSpend(){

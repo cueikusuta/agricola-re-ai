@@ -12293,6 +12293,11 @@ impl Session {
             // E134 exchanges its stored distinct types, not the player's
             // supply. The existing engine action is the sole quote/commit
             // authority, including the once-game use and actual point tier.
+            // Known non-blocking gaps (PR #4821 review, P2/P3):
+            // - P2: `public.card_storage` has no browser display yet, so the
+            //   owner reads the quoted tier instead of the stored items.
+            // - P3: this re-scans `legal_anytime_actions(0)` like the adjacent
+            //   hints above; one shared scan would trim `view()` overhead.
             if let Some(action) = self
                 .game
                 .legal_anytime_actions(0)

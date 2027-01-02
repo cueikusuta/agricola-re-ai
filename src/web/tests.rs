@@ -25802,31 +25802,63 @@ fn e134_before_r4_web_harvest_final_worker() -> Session {
 }
 
 fn e134_exchange_session(items: &[crate::card_storage::CardStorageItem]) -> Session {
-    use crate::cards::card_set_for_game;
+    use crate::cards::{card_set_for_game, CardKind};
 
-    let set = card_set_for_game(2, true);
-    assert!(set.definition("E134").is_some());
-    let mut game = Game::with_cards(
+    // An authentic round-1 game: E134 is dealt by hand and played through the
+    // real Lessons action, so the log, the save stamp and the round-2 turn all
+    // agree. Only the stored items are seeded directly (the harvest side of the
+    // card is covered by the round-4 tests above), and this test therefore
+    // checks save/reload rather than a full log replay.
+    let cards = card_set_for_game(2, true);
+    assert!(cards.definition("E134").is_some(), "E134 deals at 2 players");
+    let mut hands = vec![vec!["E134".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|d| d.id != "E134" && d.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            // Seat 0 already holds E134, so it draws one occupation less:
+            // both hands end up with the canonical 14 dealt cards.
+            let size = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(size).map(|d| d.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
         Config {
             players: 2,
             seed: 3735,
             additional_action_space_enabled: false,
         },
-        set,
+        cards,
+        hands,
+        0,
     )
     .unwrap();
-    let mut pool = std::mem::take(&mut game.cards.undealt);
-    for hand in &mut game.cards.hands {
-        pool.append(hand);
-    }
-    pool.retain(|id| id != "E134");
-    game.cards.undealt = pool;
-    for hand in &mut game.cards.hands {
-        hand.retain(|id| id != "E134");
-    }
-    game.public.players[0].played_cards.push("E134".to_owned());
-    game.public.active_player = 0;
-    game.public.start_player = 0;
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.available_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    // Round 1, the same legal opening the round-4 fixture uses: Lessons, a
+    // plow, and the opponent taking the two resource spaces.
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "E134".into(),
+        },
+    );
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 2 });
+    work(&mut game, 1, Space::Forest, Detail::None);
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.active_player, 0);
     let st = game.public.card_storage_mut(0, "E134");
     for it in items {
         st.push_stack(*it);
