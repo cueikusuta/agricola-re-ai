@@ -244,22 +244,22 @@ fn d149_stable_uses_canonical_legality_and_costs_no_wood() {
 fn d149_live_other_seat_quarry_offers_food_stable_or_decline() {
     let (mut game, actor) = crate::d149_test_fixture::game_before_quarry(0);
     assert_eq!(actor, 1, "seat 1 acts against seat 0's card");
-    let owner_food = game.public.players[0].supply.get(Good::Food);
-    let owner_wood = game.public.players[0].supply.get(Good::Wood);
-    let actor_supply = game.public.players[actor].supply.clone();
-    let other_supplies: Vec<_> = game
-        .public
-        .players
-        .iter()
-        .map(|player| player.supply.clone())
-        .collect();
-
     let transition = game
         .apply_with_decisions(crate::d149_test_fixture::quarry_action())
         .expect("another seat's Quarry use must pause for the D149 owner");
     let Transition::Paused(offer) = transition else {
         panic!("D149 did not open its owner decision");
     };
+    // The trigger action itself already paid the acting seat its Quarry stone,
+    // so every "nobody else changes" comparison starts from the paused board.
+    let owner_food = game.public.players[0].supply.get(Good::Food);
+    let owner_wood = game.public.players[0].supply.get(Good::Wood);
+    let paused_supplies: Vec<_> = game
+        .public
+        .players
+        .iter()
+        .map(|player| player.supply.clone())
+        .collect();
     assert_eq!(offer.player, 0, "the card owner decides");
     let (_, payload) = offer
         .d149_casual_worker_offer()
@@ -318,17 +318,13 @@ fn d149_live_other_seat_quarry_offers_food_stable_or_decline() {
         d149_stable_sites(owner).len() == sorted_sites(&intact, 0).len(),
         "the food branch builds no stable"
     );
-    assert_eq!(
-        restored.public.players[actor].supply, actor_supply,
-        "the acting seat is untouched"
-    );
-    for (seat, supply) in other_supplies.iter().enumerate() {
+    for (seat, supply) in paused_supplies.iter().enumerate() {
         if seat == 0 {
             continue;
         }
         assert_eq!(
             &restored.public.players[seat].supply, supply,
-            "seat {seat} is unaffected"
+            "seat {seat} is unaffected by the owner's choice"
         );
     }
     assert!(
