@@ -3,7 +3,8 @@
     "53312192009",
     "53316456440",
     "53313207954",
-    "53322915982"
+    "53322915982",
+    "53323301894"
   ],
   "files": {
     "tests/e2e/a002-shifting-cultivation.test.cjs": 4141,
@@ -458,7 +459,7 @@
     "tests/e2e/c136-ranch-provost.test.cjs": 183,
     "tests/e2e/c137-charcoal-burner.test.cjs": 418,
     "tests/e2e/c139-basketmakers-wife.test.cjs": 1336,
-    "tests/e2e/c139-harvest-feeding-choice.test.cjs": 6826,
+    "tests/e2e/c139-harvest-feeding-choice.test.cjs": 4605,
     "tests/e2e/c140-substitute-bake.test.cjs": 1901,
     "tests/e2e/c141-sheep-provider.test.cjs": 345,
     "tests/e2e/c142-market-crier.test.cjs": 329,

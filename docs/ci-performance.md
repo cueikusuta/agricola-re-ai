@@ -1713,7 +1713,7 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 | c139-harvest-feeding-choice.test.cjs | 8,090ms | **6,826ms** | −16%（−1,264ms） |
 
 - c139 のテスト 2〜4 は 1,363 → 879ms、1,412 → 887ms、1,069 → 777ms。テスト 1 は初回のブラウザ接続・ページ読み込み（約 3.4s）を含むため 4,236 → 4,278ms で横ばい。
-- `scripts/e2e-durations.json` の c139-harvest-feeding-choice のみ 6,826ms に更新し、`source_runs` に after の run を追記した（全体再生成はしていない）。
+- 最終 HEAD の選択 E2E（[53323301894](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53323301894)、1 ファイル 1/1 shard、success）では 4,605ms。before の 3 ファイル同時計測は並列 3 worker の影響を含むため、`scripts/e2e-durations.json` の c139-harvest-feeding-choice は最終 HEAD 実測の 4,605ms に更新し、`source_runs` に after と最終 HEAD の run を追記した（全体再生成はしていない）。
 - 判定: c139 のみ採用。a081 / d136 はテスト側の削減余地が 1 秒未満のため未変更。
 
 ### 2027-01-02: E2E 4 shard の実測 wall time 確認と duration テーブル再生成
