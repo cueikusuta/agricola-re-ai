@@ -247,6 +247,7 @@
     "tests/e2e/b084-acorns-basket.test.cjs": 1003,
     "tests/e2e/b085-farm-hand.test.cjs": 508,
     "tests/e2e/b086-truffle-searcher.test.cjs": 855,
+    "tests/e2e/b087-cottager.test.cjs": 4820,
     "tests/e2e/b089-groom.test.cjs": 1204,
     "tests/e2e/b090-cooperative-plower.test.cjs": 504,
     "tests/e2e/b091-assistant-tiller.test.cjs": 555,
