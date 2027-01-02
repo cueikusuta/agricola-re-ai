@@ -959,7 +959,7 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
-const choosingC016=["c015_fences","c016_fences","e015_fences","b130_fences","b026_fences","b015_pasture","e130_discounted_improvement"].includes(decision?.type)&&decision.cancellable;
+const choosingC016=["c015_fences","c016_fences","e015_fences","b130_fences","b026_fences","b015_pasture","e130_discounted_improvement","a150_fences"].includes(decision?.type)&&decision.cancellable;
 const saveBlocked=typeof state.save_blocker==="string";
 const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
@@ -1835,6 +1835,14 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,accept});
    $("actions").append(b);
   }
+ }else if(decision.type==="a150_stagehand"){
+  $("notice").textContent="舞台の裏方：相手が小劇場を使いました。柵建設・厩建設・部屋建設のいずれか1つを通常の費用で行うか、辞退してください。";
+  for(const choice of [...decision.options,"decline"]){
+   const b=document.createElement("button");b.type="button";b.id="a150Choice_"+choice;
+   b.textContent=choice==="fencing"?"柵を建てる":choice==="build_stables"?"厩を建てる":choice==="build_rooms"?"部屋を建てる":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice});
+   $("actions").append(b);
+  }
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent=decision.decline_cancels_play?"紙すき：木材1を払って食料を得て職業を出すか、職業を出さずに辞退してください。":"紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
@@ -2258,8 +2266,8 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{}),...(b165.length?{b165_grain_fields:b165.filter(cell=>checked("b165BeforeC098_"+cell))}:{})});
    $("actions").append(b);
   }
- }else if(decision.type==="build_rooms"){
-  const roomSource=decision.source_card==="D130"?"日曜大工":decision.source_card==="D014"?"ハンマー破砕機":"塗装美術家";
+ }else if(decision.type==="build_rooms"||decision.type==="a150_build_rooms"){
+  const roomSource=decision.source_card==="D130"?"日曜大工":decision.source_card==="D014"?"ハンマー破砕機":decision.source_card==="A150"?"舞台の裏方":"塗装美術家";
   $("notice").textContent=roomSource+"："+(decision.source_card==="D130"?"通常の費用で部屋を建てるか、辞退できます。":decision.source_card==="D014"?"石の家への改築前に部屋を建てるか、辞退できます。":"部屋を建てるか、辞退できます。");
   const b=document.createElement("button");b.textContent=roomSource+"：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
  }else if(decision.type==="paid_plow"||freePlow){
@@ -2302,14 +2310,15 @@ if(decision.type==="sow_one_field"){
   const d=document.createElement("button");d.textContent="辞退する";d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,detail:null});
   $("actions").append(b,d);
   if(decision.cancellable){const cancel=document.createElement("button");cancel.textContent="この手を取り消す";cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);}
- }else if(decision.type==="c015_fences"||decision.type==="c016_fences"||decision.type==="e015_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"){
+ }else if(decision.type==="c015_fences"||decision.type==="c016_fences"||decision.type==="e015_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"||decision.type==="a150_fences"){
   const sibling=decision.type==="b130_fences";
   const agrarian=decision.type==="b026_fences";
   const hunter=decision.type==="c015_fences";
   const nail=decision.type==="e015_fences";
-  $("notice").textContent=nail?"釘入れかご：石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":hunter?"猟師の囲い：猪市場を利用する前に、通常の費用で柵を建てるか、辞退できます。":agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
-  const b=document.createElement("button");b.id=nail?"e015FencesDecision":hunter?"c015FencesDecision":agrarian?"b026FencesDecision":sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
-  b.onclick=()=>{openEditor(nail?"釘入れかご：柵を建てる":hunter?"猟師の囲い：柵を建てる":agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",nail?"石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":(hunter||agrarian)?"通常の柵の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
+  const stagehand=decision.type==="a150_fences";
+  $("notice").textContent=nail?"釘入れかご：石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":hunter?"猟師の囲い：猪市場を利用する前に、通常の費用で柵を建てるか、辞退できます。":agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":stagehand?"舞台の裏方：通常の費用で柵を建てるか、辞退してください。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
+  const b=document.createElement("button");b.id=nail?"e015FencesDecision":hunter?"c015FencesDecision":agrarian?"b026FencesDecision":sibling?"b130FencesDecision":stagehand?"a150FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
+  b.onclick=()=>{openEditor(nail?"釘入れかご：柵を建てる":hunter?"猟師の囲い：柵を建てる":agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":stagehand?"舞台の裏方：柵を建てる":"畑の柵：柵を建てる",nail?"石材1をこの木材累積場所に置き、通常の費用で柵を建てるか、辞退してください。":(hunter||agrarian||stagehand)?"通常の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,detail:null});
   $("actions").append(b,d);
@@ -3719,11 +3728,11 @@ function openDwellingPlan(){
 const woodRoomSites=new Set();
 function openBuildRooms(){
  const decision=state?.decision;
- if(!decision||decision.type!=="build_rooms")return;
+ if(!decision||!["build_rooms","a150_build_rooms"].includes(decision.type))return;
  const player=state.public.players[decision.player];
  if(!player)return;
  roomBuildSelection=[];woodRoomSites.clear();
- const roomSource=decision.source_card==="D130"?"日曜大工":decision.source_card==="D014"?"ハンマー破砕機":"塗装美術家";
+ const roomSource=decision.source_card==="D130"?"日曜大工":decision.source_card==="D014"?"ハンマー破砕機":decision.source_card==="A150"?"舞台の裏方":"塗装美術家";
  openEditor(roomSource+"：部屋を建てる","マスをクリックした順に建築します。何も選ばず確定すると"+(decision.source_card==="D014"?"増築せずに改築します。":"追加アクションを辞退します。"),"build_rooms",null);
  const note=document.createElement("p");note.className="minor";
  note.textContent=decision.source_card==="D130"?"人物は配置しません。建設費用は現在の家の種類と割引に従います。":decision.source_card==="D014"?"石の家への改築前に、現在の家の種類と割引に従って部屋を建てます。":"部屋ごとに葦"+decision.reed_discount_per_room+"個分が割引されます。部屋の材料は家の種類と現在の割引に従います。";
@@ -4559,7 +4568,7 @@ function editorPayload(){
       if(region.length!==1||!region[0].length)throw Error("新しい牧場を1つ選んでください。");
       return {decision_id:decision.decision_id,detail:{Fence:{pastures:region}}};
     }
-    if(!["c015_fences","c016_fences","e015_fences","b130_fences","b026_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
+    if(!["c015_fences","c016_fences","e015_fences","b130_fences","b026_fences","a150_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
     return {decision_id:decision.decision_id,detail:decision.type==="b130_fences"?workDetail("fencing"):workDetailWithPayments("fencing")};
   }
   if(mode==="b093_sow"){
