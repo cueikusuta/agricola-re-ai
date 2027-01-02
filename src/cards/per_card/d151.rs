@@ -44,9 +44,15 @@
 // excluded (no recursion) as the resolved fail-closed rule.
 //
 // The second action dispatches post-work effects using the original
-// accumulations. The direct-placement path cannot open nested choices
-// yet; that engine-fidelity limitation remains the spec unresolved field.
-// The Web client offers the target-space picker.
+// accumulations and runs the complete action, not just the space effect.
+// A follow-up decision opened by that action (its before-work triggers,
+// an on-play choice during execution, or its after-worker chain) is
+// presented inside Continuation::Nested, which keeps the paused Traveling
+// Players action alive; resolving the nested decision finishes the extra
+// action first and then resumes the trigger, so the turn never stalls and
+// both persons stay counted once (Issue #4111). The Web client offers the
+// target-space picker and resolves the nested decision through the same
+// decision payload as the card that opened it.
 //
 // Registration: build.rs auto-collects this file into
 // all_per_card_definitions(); verified_band_a_cards chains every per-card
