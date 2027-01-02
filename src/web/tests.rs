@@ -24070,11 +24070,17 @@ fn a150_web_game_with_c152(puppeteer: bool) -> Game {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(4, true);
     assert!(set.definition("A150").is_none());
-    set.definitions.push(crate::cards::verified_band_a_cards().into_iter().find(|c| c.id == "A150").unwrap());
+    set.definitions.push(
+        crate::cards::verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A150")
+            .unwrap(),
+    );
     let mut hands = vec![vec!["A150".to_owned()], Vec::new(), Vec::new(), Vec::new()];
     if puppeteer {
         if set.definition("C152").is_none() {
-            set.definitions.push(crate::cards::card_definition("C152").unwrap());
+            set.definitions
+                .push(crate::cards::card_definition("C152").unwrap());
         }
         hands[2].push("C152".to_owned());
         set.definitions.push(crate::cards::CardDefinition {
@@ -24089,10 +24095,11 @@ fn a150_web_game_with_c152(puppeteer: bool) -> Game {
         hands[2].push("A150_TEST_C152_OCC".into());
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == kind && card.id != "A150" && (!puppeteer || (card.id != "C152" && card.id != "A150_TEST_C152_OCC")));
+        let mut pool = set.definitions.iter().filter(|card| {
+            card.kind == kind
+                && card.id != "A150"
+                && (!puppeteer || (card.id != "C152" && card.id != "A150_TEST_C152_OCC"))
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = if kind == CardKind::Occupation && seat == 0 {
                 6
@@ -24121,7 +24128,14 @@ fn a150_web_first_five(game: &mut Game) {
     a129_use_space(game, 0, Space::Forest, Detail::None);
     a129_use_space(game, 1, Space::ClayPit, Detail::None);
     if game.cards.hands[2].iter().any(|id| id == "C152") {
-        a129_use_space(game, 2, Space::ExtraLessons, Detail::PlayOccupation { card_id: "C152".into() });
+        a129_use_space(
+            game,
+            2,
+            Space::ExtraLessons,
+            Detail::PlayOccupation {
+                card_id: "C152".into(),
+            },
+        );
     } else {
         a129_use_space(game, 2, Space::Hollow, Detail::None);
     }
@@ -24361,13 +24375,19 @@ fn a150_web_final_with_prefix(puppeteer: bool) {
     assert_eq!(game.public.round, 4);
     assert!(game.will_harvest_after_work());
     if puppeteer {
-        let action = Action { space: Space::TravelingPlayers, detail: Detail::None };
+        let action = Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        };
         let mut trial = game.clone();
         let Transition::Paused(first) = trial.apply_with_decisions(action.clone()).unwrap() else {
             panic!("actual C152 precursor missing");
         };
         assert_eq!(first.player, 2);
-        assert!(matches!(&first.kind, PendingKind::C152PuppeteerInterrupt { .. }));
+        assert!(matches!(
+            &first.kind,
+            PendingKind::C152PuppeteerInterrupt { .. }
+        ));
         for accept in [false, true] {
             let mut candidate = trial.clone();
             let answer = PendingResolution::C152PuppeteerInterrupt {
@@ -24375,33 +24395,60 @@ fn a150_web_final_with_prefix(puppeteer: bool) {
                     card_id: "A150_TEST_C152_OCC".into(),
                 }),
             };
-            let Transition::Paused(next) = candidate.resolve_pending_and_resume(answer).unwrap() else {
+            let Transition::Paused(next) = candidate.resolve_pending_and_resume(answer).unwrap()
+            else {
                 panic!("A150 must follow C152");
             };
             assert_eq!(next.player, 0);
             assert!(next.a150_stagehand_offer().is_some());
-            assert_eq!(candidate.public.players[2].supply.food,
-                trial.public.players[2].supply.food - u32::from(accept));
-            assert_eq!(candidate.public.players[3].supply.food,
-                trial.public.players[3].supply.food + u32::from(accept));
-            assert_eq!(candidate.public.players[2].played_cards.iter().any(|id| id == "A150_TEST_C152_OCC"), accept);
+            assert_eq!(
+                candidate.public.players[2].supply.food,
+                trial.public.players[2].supply.food - u32::from(accept)
+            );
+            assert_eq!(
+                candidate.public.players[3].supply.food,
+                trial.public.players[3].supply.food + u32::from(accept)
+            );
+            assert_eq!(
+                candidate.public.players[2]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "A150_TEST_C152_OCC"),
+                accept
+            );
             let owner_before = candidate.public.players[0].supply.wood;
             for build in [false, true] {
                 let mut branch = candidate.clone();
                 let choice = if build { "build_stables" } else { "decline" };
-                let next = branch.resolve_pending_and_resume(PendingResolution::Custom { payload: json!({"choice":choice}) }).unwrap();
+                let next = branch
+                    .resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: json!({"choice":choice}),
+                    })
+                    .unwrap();
                 if build {
-                    assert!(matches!(&next, Transition::Paused(child) if child.is_a150_stagehand_child() && child.player == 0));
-                    branch.resolve_pending_and_resume(PendingResolution::BuildStable {site_index: Some(0)}).unwrap();
+                    assert!(
+                        matches!(&next, Transition::Paused(child) if child.is_a150_stagehand_child() && child.player == 0)
+                    );
+                    branch
+                        .resolve_pending_and_resume(PendingResolution::BuildStable {
+                            site_index: Some(0),
+                        })
+                        .unwrap();
                 }
-                assert_eq!(branch.public.players[0].supply.wood, owner_before - 2 * u32::from(build));
+                assert_eq!(
+                    branch.public.players[0].supply.wood,
+                    owner_before - 2 * u32::from(build)
+                );
                 assert_eq!(branch.public.round, 5);
                 assert!(branch.pending().is_none());
                 let replay = Game::replay_with_setup_and_start_player(
-                    branch.config.clone(), (*branch.card_set).clone(),
-                    branch.log.initial_hands.clone(), branch.log.initial_start_player_override,
+                    branch.config.clone(),
+                    (*branch.card_set).clone(),
+                    branch.log.initial_hands.clone(),
+                    branch.log.initial_start_player_override,
                     &branch.log.events,
-                ).unwrap();
+                )
+                .unwrap();
                 assert_eq!(replay.public, branch.public);
             }
         }
@@ -24461,7 +24508,6 @@ fn a150_web_final_with_prefix(puppeteer: bool) {
         assert_eq!(replay.game.public, branch.game.public);
     }
 }
-
 
 #[test]
 fn c112_web_offers_the_optional_grain_purchase_before_farmland() {

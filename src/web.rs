@@ -2347,7 +2347,10 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_a159_joiner(choice, space);
     }
-    if game.pending().is_some_and(|p| p.a150_stagehand_offer().is_some()) {
+    if game
+        .pending()
+        .is_some_and(|p| p.a150_stagehand_offer().is_some())
+    {
         return game.preview_resume_a150_stagehand(choice, space);
     }
     if game.pending().is_some_and(|p| a150_fences_pending(p, 0)) {
@@ -6672,7 +6675,9 @@ impl Session {
             )?,
             Some("a150_fences") => a150_fences_answer(input, *id)?,
             Some("a150_build_rooms") => {
-                let pending = game.pending().ok_or("舞台の裏方の部屋建設選択がありません。")?;
+                let pending = game
+                    .pending()
+                    .ok_or("舞台の裏方の部屋建設選択がありません。")?;
                 a150_rooms_answer(input, pending, *id)?
             }
             Some("c167_cattle_buyer") => c167_answer(
@@ -9458,7 +9463,10 @@ impl Session {
         if self.game.public.active_player != 0
             && action.space == Space::TravelingPlayers
             && !self.game.will_harvest_after_work()
-            && self.game.public.players[0].played_cards.iter().any(|id| id == "A150")
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "A150")
         {
             let mut staged = self.game.clone();
             let mut step = staged.apply_with_decisions(action.clone())?;

@@ -401,7 +401,9 @@ fn a150_remains_excluded_from_ordinary_deal_pools() {
     );
     for players in 2usize..=4 {
         assert!(
-            card_set_for_game(players, true).definition("A150").is_none(),
+            card_set_for_game(players, true)
+                .definition("A150")
+                .is_none(),
             "A150 remains excluded at {players} players (4-player eligibility is separate)"
         );
     }
