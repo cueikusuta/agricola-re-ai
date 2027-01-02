@@ -432,3 +432,27 @@ fn e016_play_through_meeting_place_survives_a_save_round_trip() {
         .iter()
         .any(|id| id == CARD));
 }
+
+
+#[test]
+fn e016_outer_discount_is_used_by_legal_space_and_fence_hints() {
+    let mut discounted = game_with_three_animal_stables();
+    play_e016_and_pass_turn(&mut discounted);
+    reveal_fencing(&mut discounted);
+    discounted.public.players[0].supply.wood = 2;
+    assert!(discounted.legal_spaces().contains(&Space::Fencing));
+    let hints = discounted.fence_hints();
+    assert!(hints\n        .proposals\n        .iter()\n        .any(|p| p.pastures == vec![vec![14]] && p.cost_wood == 2));
+    assert!(!hints\n        .proposals\n        .iter()\n        .any(|p| p.pastures == vec![vec![6]]));
+    fence(&mut discounted, vec![14]);
+    assert_eq!(discounted.public.players[0].supply.wood, 0);
+    assert_eq!(discounted.public.players[0].fences.len(), 4);
+    assert_eq!(discounted.public.players[0].pastures[0].cells, vec![14]);
+    discounted.validate().unwrap();
+
+    let mut control = game_with_three_animal_stables();
+    reveal_fencing(&mut control);
+    control.public.players[0].supply.wood = 2;
+    assert!(!control.legal_spaces().contains(&Space::Fencing));
+    assert!(!control\n        .fence_hints()\n        .proposals\n        .iter()\n        .any(|p| p.pastures == vec![vec![14]]));
+}
