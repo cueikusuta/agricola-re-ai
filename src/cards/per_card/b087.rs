@@ -904,6 +904,102 @@ pub(crate) mod tests {
         assert_eq!(player.supply.get(Good::Reed), 0);
     }
 
+    /// A123 and E123 are independent optional choices: the pile can pay the
+    /// substituted cost without making the ordinary payment affordable.
+    #[test]
+    fn b087_a123_room_payment_can_use_e123_stack() {
+        let mut game = setup_with(&["A123", "E123"]);
+        let key = crate::card_stack::CardStackKey {
+            player: 0,
+            card_id: "E123".into(),
+        };
+        use crate::card_stack::CardStackToken::Good as StackGood;
+        game.public.players[0].house = House::Clay;
+        game.public.players[0].frame_builder_substitution = true;
+        game.public.card_stacks.insert(
+            key.clone(),
+            crate::card_stack::CardStack::new_stack(vec![
+                StackGood(Good::Reed),
+                StackGood(Good::Reed),
+                StackGood(Good::Wood),
+                StackGood(Good::Clay),
+                StackGood(Good::Clay),
+                StackGood(Good::Clay),
+            ]),
+        );
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        assert_eq!(payload["build_payments"], serde_json::json!(["frame_builder"]));
+        let site = build_sites(&payload)[0];
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"build_room","site":site,"payment":"frame_builder"}),
+        })
+        .expect("A123 payment funded by E123 resolves");
+        assert_eq!(room_count(&game, 0), 3);
+        assert!(game.public.card_stacks.get(&key).is_none());
+    }
+
+    /// The renovation path uses the same explicit A123 cost, including when
+    /// E123 supplies both the replacement wood and the reed.
+    #[test]
+    fn b087_a123_renovation_payment_can_use_e123_stack() {
+        let mut game = setup_with(&["A123", "E123"]);
+        let key = crate::card_stack::CardStackKey {
+            player: 0,
+            card_id: "E123".into(),
+        };
+        use crate::card_stack::CardStackToken::Good as StackGood;
+        game.public.players[0].frame_builder_substitution = true;
+        game.public.card_stacks.insert(
+            key.clone(),
+            crate::card_stack::CardStack::new_stack(vec![
+                StackGood(Good::Reed),
+                StackGood(Good::Wood),
+            ]),
+        );
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        assert_eq!(payload["renovate_payments"], serde_json::json!(["frame_builder"]));
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"renovate","payment":"frame_builder"}),
+        })
+        .expect("A123 renovation funded by E123 resolves");
+        assert_eq!(game.public.players[0].house, House::Clay);
+        assert!(game.public.card_stacks.get(&key).is_none());
+    }
+
+    /// D015's printed bundle is also a payment choice, not a reason to disable
+    /// E123's consecutive top-down resources.
+    #[test]
+    fn b087_d015_room_payment_can_use_e123_stack() {
+        let mut game = setup_with(&["D015", "E123"]);
+        let key = crate::card_stack::CardStackKey {
+            player: 0,
+            card_id: "E123".into(),
+        };
+        use crate::card_stack::CardStackToken::Good as StackGood;
+        game.public.players[0].house = House::Clay;
+        game.public.card_stacks.insert(
+            key.clone(),
+            crate::card_stack::CardStack::new_stack(vec![
+                StackGood(Good::Reed),
+                StackGood(Good::Wood),
+                StackGood(Good::Clay),
+                StackGood(Good::Clay),
+            ]),
+        );
+        let tr = use_day_laborer(&mut game);
+        let payload = assert_offer_payload(&tr).clone();
+        assert_eq!(payload["build_payments"], serde_json::json!(["clay_supports"]));
+        let site = build_sites(&payload)[0];
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"choice":"build_room","site":site,"payment":"clay_supports"}),
+        })
+        .expect("D015 payment funded by E123 resolves");
+        assert_eq!(room_count(&game, 0), 3);
+        assert!(game.public.card_stacks.get(&key).is_none());
+    }
+
     /// B087's build is resolved in the after-worker phase. B111's room reward
     /// belongs to the common post-resolution dispatcher and must fire once.
     #[test]

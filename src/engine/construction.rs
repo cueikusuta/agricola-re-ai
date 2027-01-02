@@ -159,6 +159,36 @@ fn clay_supports_charge(player: &Player, amount: u32, reed_due: u32) -> Result<S
     Ok(after)
 }
 
+/// D015's fixed bundle can also draw consecutive due goods from E123's
+/// ordered pile. The pile is only a payment source; it does not change the
+/// printed bundle or its discount caps.
+fn clay_supports_charge_with_e123_stack(
+    player: &Player,
+    amount: u32,
+    reed_due: u32,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Result<Supply> {
+    if let Some(registry) = stacks {
+        let costs = BTreeMap::from([
+            (Good::Clay, amount.min(2)),
+            (Good::Wood, 1),
+            (Good::Reed, reed_due.min(1)),
+        ]);
+        let mut stack_supply = player.supply.clone();
+        if crate::cards::per_card_generated::e123::try_pay_with_e123(
+            registry,
+            player,
+            &mut stack_supply,
+            &costs,
+        )
+        .unwrap_or(false)
+        {
+            return Ok(stack_supply);
+        }
+    }
+    clay_supports_charge(player, amount, reed_due)
+}
+
 /// D015's printed substitute bundle for one clay room.
 #[derive(Clone, serde::Serialize)]
 pub(crate) struct ClaySupportsQuote {
@@ -258,19 +288,38 @@ fn construction_charge_with_a123_preference(
             return Err("no payable reed may be replaced here".into());
         }
     }
+    // An explicit A123 payment is valid only when its own substitution
+    // applies. Check this before E123 so a pile cannot accidentally make an
+    // inapplicable A123 choice legal.
+    if a123_mode == A123ChargeMode::Force
+        && !frame_builder_substitution_applies(player, material, amount)
+    {
+        return Err("A123 substitution is not applicable to this payment".into());
+    }
     // E123 資材ためこみ屋: when the owner enters with an ordered pile, the
     // charge first pops consecutive top goods that are due (already-
     // discounted amounts) and pays the remainder from personal supply,
     // atomically. For an explicit B145 choice the due cost is the substituted
-    // one (the material plus one wood, with no reed), so an E123 payment can
-    // never silently bypass the substitution. `try_pay_with_e123` returns
-    // `false` for owners without the card or without a live stack, and the
-    // ordinary charge below runs unchanged in that case. The mutated stack is
+    // one (the material plus one wood, with no reed). For an explicit A123
+    // choice it is the remaining material plus one wood and the ordinary reed
+    // component. Thus E123 can fund either optional substitution without
+    // silently turning it into an ordinary payment. `try_pay_with_e123`
+    // returns `false` for owners without the card or without a live stack, and
+    // the charge below runs unchanged in that case. The mutated stack is
     // committed here because the charge result itself is the committed payment
     // (callers execute on a transaction clone).
-    if a123_mode != A123ChargeMode::Force {
-        if let (Some(key), Some(registry)) = (keys, stacks) {
-            let mut costs = BTreeMap::new();
+    if let (Some(key), Some(registry)) = (keys, stacks) {
+        let mut costs = BTreeMap::new();
+        if a123_mode == A123ChargeMode::Force {
+            let remaining_material = amount.saturating_sub(2);
+            if remaining_material > 0 {
+                costs.insert(material, remaining_material);
+            }
+            *costs.entry(Good::Wood).or_insert(0) += 1;
+            if reed_due > 0 {
+                costs.insert(Good::Reed, reed_due);
+            }
+        } else {
             if amount > 0 {
                 costs.insert(material, amount);
             }
@@ -283,19 +332,19 @@ fn construction_charge_with_a123_preference(
                     *costs.entry(Good::Reed).or_insert(0) += reed_due;
                 }
             }
-            let mut stack_supply = player.supply.clone();
-            let key = key.clone();
-            if crate::cards::per_card_generated::e123::try_pay_with_e123(
-                registry,
-                player,
-                &mut stack_supply,
-                &costs,
-            )
-            .unwrap_or(false)
-            {
-                let _ = key;
-                return Ok(stack_supply);
-            }
+        }
+        let mut stack_supply = player.supply.clone();
+        let key = key.clone();
+        if crate::cards::per_card_generated::e123::try_pay_with_e123(
+            registry,
+            player,
+            &mut stack_supply,
+            &costs,
+        )
+        .unwrap_or(false)
+        {
+            let _ = key;
+            return Ok(stack_supply);
         }
     }
     let Some(set) = selected else {
@@ -1526,6 +1575,15 @@ pub(super) fn build_room_clay_supports_at_round(
     i: usize,
     round: Option<u8>,
 ) -> Result<()> {
+    build_room_clay_supports_at_round_with_stacks(p, i, round, None)
+}
+
+fn build_room_clay_supports_at_round_with_stacks(
+    p: &mut Player,
+    i: usize,
+    round: Option<u8>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Result<()> {
     if i >= FARM_CELLS
         || !matches!(p.farm[i].tile, Tile::Empty)
         || p.farm[i].stable
@@ -1547,7 +1605,7 @@ pub(super) fn build_room_clay_supports_at_round(
     }
     let amount = room_build_cost_for_round(p, round);
     let reed = crate::persistent_effects::effective_room_reed_cost_for_round(p, 0, round);
-    p.supply = clay_supports_charge(p, amount, reed)?;
+    p.supply = clay_supports_charge_with_e123_stack(p, amount, reed, stacks)?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
     Ok(())
@@ -1706,7 +1764,13 @@ pub(crate) fn room_payment_candidate(
     let mut projected = p.clone();
     let mut projected_stacks = stacks.clone();
     if payment == GrantedConstructionPayment::ClaySupports {
-        build_room_clay_supports_at_round(&mut projected, site, round).ok()?;
+        build_room_clay_supports_at_round_with_stacks(
+            &mut projected,
+            site,
+            round,
+            Some(&mut projected_stacks),
+        )
+        .ok()?;
         return Some(GrantedConstructionCandidate {
             payment,
             player: projected,
