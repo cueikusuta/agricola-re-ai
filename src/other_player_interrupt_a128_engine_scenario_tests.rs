@@ -33,9 +33,7 @@
 use crate::cards::{card_set_for_game, CardKind};
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, House, Space, Tile};
-use crate::other_player_interrupt_t3_ops::{
-    a128_can_build_discounted_room, a128_valid_room_cells,
-};
+use crate::other_player_interrupt_t3_ops::{a128_can_build_discounted_room, a128_valid_room_cells};
 use crate::pending::{PendingDecision, PendingResolution, Transition};
 
 /// Build a `players`-player game whose card set is the implemented deal set
