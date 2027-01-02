@@ -26096,11 +26096,10 @@ fn c167_web_final_worker_d083_prefix_save_restore_and_tamper() {
     let mut forged_answer = plan.clone();
     forged_answer.animal = Animal::Sheep;
     let mut forged = saved.clone();
-    forged["c167"]["answers"][0] =
-        serde_json::to_value(PendingResolution::ChooseAnimalPlacement {
-            plan: forged_answer,
-        })
-        .unwrap();
+    forged["c167"]["answers"][0] = serde_json::to_value(PendingResolution::ChooseAnimalPlacement {
+        plan: forged_answer,
+    })
+    .unwrap();
     let mut candidate = session.clone();
     assert!(candidate.import_save(&forged).is_err());
     assert_eq!(candidate.export_save().unwrap(), saved);
@@ -26122,7 +26121,10 @@ fn c167_web_final_worker_d083_prefix_save_restore_and_tamper() {
         let projection = work.final_work_projection(&restored.game).unwrap();
         let projected = &projection.public.players[0];
         let cost = u32::try_from(offer["options"][0]["cost"].as_u64().unwrap()).unwrap();
-        assert_eq!(projected.supply.food, before.supply.food - u32::from(accept) * cost);
+        assert_eq!(
+            projected.supply.food,
+            before.supply.food - u32::from(accept) * cost
+        );
         assert_eq!(
             projected.animal_count(Animal::Sheep),
             before.animal_count(Animal::Sheep) + u32::from(accept)
