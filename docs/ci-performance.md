@@ -1503,3 +1503,23 @@ AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h�
   - `b161-weakling.test.cjs` は不変更（4,399ms）。
 - `scripts/e2e-durations.json` の 2 ファイルを計測値（5,102 / 3,566ms）に更新した（旧値 786 / 465ms は古い値で、今回の before 計測より大幅に小さかった）。
 - 判定: 採用。seed 探索ループを持つファイルのうち走査が実コストになっているのは、走査上限が大きいファイルよりも「1 回の試行が重いファイル」（a158 のような数百・千ゲームを再生するもの）だった。b161 は複数 attempt の観測を積み上げるタイプなので、先頭ヒントではなく「観測済み flags で必要な attempt を絞る」余地として別タスク候補に残す。
+
+
+### 2027-01-02: E2E build-server の内訳計測と mold / 並列フロントエンド化（AGRI-249、P7）
+
+AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 121.8 分/12h と報告した分の内訳。Actions API の jobs/steps 実時間とビルドログの `Compiling` 行で計測した（読み取りのみ、dispatch 追加なし）。
+
+- 同じ 12h 窓（141 exec）: 実ビルド 107 件 116.8 分 / 事前ビルド済みサーバーのキャッシュヒット 34 件 5.0 分。実ビルド 1 件の中央値は job 1.12 分・`cargo build` ステップ 0.90 分。ステップ内訳は `cargo build` 95.3 分（78.2%）、`rust-cache` restore 5.8、checkout 5.4、Set up job 2.3、キャッシュ保存 1.5、その他。
+- イベント別（job 分）: pull_request 70.6（82 exec）／workflow_run 31.7（32 exec、うち 29 件は shard を 1 本も実行せず mode=none）／workflow_dispatch 18.3（26 exec）／schedule 1.3。
+- 再計測（12.1h 窓 2027-01-01T22:30Z〜2027-01-02T10:37Z、192 exec / 167.0 分）: pull_request 109.7 分（実ビルド 93 件 104.9・キャッシュヒット 34 件 4.8）、workflow_dispatch 19.4 分（実ビルド 15・キャッシュヒット 11）、workflow_run 35.0 分（実ビルド 29、うちゲート前 26）、schedule 1.3。
+- 実ビルド 138 件のログ解析: 135 件が依存キャッシュヒット（`Swatinem/rust-cache` 復元、`Compiling` は workspace の `agricola-re-ai` のみ）で中央値 54.4 秒・p90 63.0 秒。依存から再コンパイルしたのは 3 件（62〜82 秒、旧キー / キャッシュ退避）。`cargo build` が job 時間の 85.3% を占める。
+- #4855（workflow_run path ゲート）後（2027-01-02T08:05Z〜10:37Z、2.53h）: workflow_run の exec は 3 件 3.4 分に減少（`select` の `HEAD_SHA` が `github.sha`＝main 先端のため、web を触る arena PR でも `mode=none` になり shard が走らない既存不具合による。別途報告）。
+- キャッシュ容量: リポジトリ全体 9.68 GB / 10 GB。`clippy-incremental` の per-run エントリ 11 件で 3.70 GB、`v0-rust-release-benchmark-mold` 14 件 2.36 GB、`web-e2e-server-src` 140 件 1.38 GB。容量逼迫が cold build（3 件）の一因。
+
+変更（`.github/workflows/web-e2e.yml` の `build-server` のみ）:
+
+- `Setup mold linker`（`rui314/setup-mold`、ci.yml と同じ SHA）を `Restore a server built from identical inputs` の後・`Build local web server` の前に追加。prebuilt ヒット時はスキップする。
+- `Build local web server` に `RUSTC_BOOTSTRAP: '1'` と `RUSTFLAGS: '-Z threads=4'` を追加（ci.yml の ci-test ビルドと同じ並列フロントエンド設定）。
+- `rust-cache` の `prefix-key` を `v2-rust` → `v3-rust` に更新。RUSTFLAGS が変わると既存エントリは復元できても fingerprint 不一致で全依存を再コンパイルするため、キーを分けて1回だけ cold にする。
+- 見込み: ウォームビルド 54 秒のうちリンクと並列化で 10〜15 秒の短縮（−18〜25%）。12h 138 ビルド換算で 23〜35 分/12h（日 45〜70 分）だが、実測はマージ後の build-server ログで確認する。
+- after 実測（1 回目 = v3-rust の cold、PR #4883 の run [53286256131](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286256131)）: build-server 76 秒、`cargo build` は依存をすべて再コンパイルして 60 秒（旧キャッシュキーでの cold は 67〜82 秒）。ウォーム値は次回の PR push で確認する。
