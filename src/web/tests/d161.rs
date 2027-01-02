@@ -46,7 +46,12 @@ fn d161_web_answer_validates_owner_decision_id_and_shape() {
             payload: json!({"accept": false}),
         }
     );
-    assert!(d161_answer(&json!({"decision_id": id + 1, "accept": true}), &pending, id).is_err());
+    assert!(d161_answer(
+        &json!({"decision_id": id + 1, "accept": true}),
+        &pending,
+        id
+    )
+    .is_err());
     assert!(d161_answer(
         &json!({"decision_id": id, "accept": true, "extra": 1}),
         &pending,

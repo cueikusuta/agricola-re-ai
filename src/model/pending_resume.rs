@@ -3450,8 +3450,9 @@ impl Game {
             .ok_or("D161 offer is missing the acting seat")?;
         let to_house: crate::model::House = serde_json::from_value(offer["to_house"].clone())
             .map_err(|_| "D161 offer names an unknown house".to_string())?;
-        let size: D161ImprovementSize = serde_json::from_value(offer["improvement_size"].clone())
-            .map_err(|_| "D161 offer names an unknown improvement size".to_string())?;
+        let size: D161ImprovementSize =
+            serde_json::from_value(offer["improvement_size"].clone())
+                .map_err(|_| "D161 offer names an unknown improvement size".to_string())?;
         if offer["price"].as_u64() != Some(u64::from(d161_price(size))) {
             return Err("D161 offer price does not match its improvement size".into());
         }
