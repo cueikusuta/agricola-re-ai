@@ -1369,3 +1369,21 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - after 1 は main が進んで選択が 4 ファイルに増えた run（[53252617611](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53252617611)）を避け、main を取り込んで 2 ファイル構成に戻してから測った。
 - `scripts/e2e-durations.json` の同 2 ファイルは after 2 回の平均（4,968 / 4,580ms）に更新した。
 - 判定: 採用。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地があり、表の上位は d099-final-harvest（10.4s）、c020-mole-plow（10.1s）、c112-thresher-web-verification（10.1s）。
+
+### 2027-01-02: c020 / d099 の DOM 往復を in-page 操作に集約（バッチ 15）
+
+バッチ 14 の次レバーだった `c020-mole-plow`（表の中央値 10.1s）と `d099-final-harvest`（10.4s）のテスト側 DOM 往復を、バッチ 11〜14 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4847）:
+  - `tests/e2e/c020-mole-plow.test.cjs`: `work`（盤面タイル選択 → `#cell` / `#plow` 入力 → `#confirm`）を 1 回の `waitForFunction` に集約し、`submit` / `settle` で `#confirm` の in-page クリックと `#editor.open` 待ちを統合。`#cancelPaidPlow` / `#paidPlowDecision` のクリック、`#paidPlowCell` の選択、収穫ボタン（`#actions button`）、`#saveGame` / `#quickSave` の disabled 確認も in-page に変更。
+  - `tests/e2e/d099-final-harvest.test.cjs`: 収穫詳細ボタン（`#actions button`）のクリックと `#confirm` の確定を `harvestStep` として 1 回の `waitForFunction` にまとめ、human_last の盤面タイル選択と確定を `playTile` に集約。最終収穫ボーナスの回答（`#finalHarvestBonus`）も in-page クリックに変更。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
+
+| ファイル | before（[53259828174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53259828174)） | after 1（[53260028970](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260028970)） | after 2（[53260587831](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260587831)） | after 3（[53260727578](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260727578)） | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c020-mole-plow.test.cjs | 10.0s | **4.8s** | 7.7s | **5.9s** | 10.1s |
+| d099-final-harvest.test.cjs | 9.5s | **5.2s** | 8.3s | **6.3s** | 10.4s |
+
+- after 3 回の平均では c020 10.01 → 6.15s（−39%）、d099 9.54 → 6.61s（−31%）。after の振れ（4.8 / 7.7 / 5.9s）は before 間の差より大きく、runner の混雑差と判断した。
+- `scripts/e2e-durations.json` の同 2 ファイルは after 3 回の平均（6,146 / 6,606ms）に更新した。
+- 判定: 採用。表の上位で残るのは c112-thresher-web-verification（10.1s、共有 helper 経由のため変更すると選択が広がる）。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地がある。
