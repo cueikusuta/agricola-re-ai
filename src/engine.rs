@@ -3741,9 +3741,8 @@ impl Game {
                     &mut self.public.card_stacks,
                     &mut self.public.card_uses_game,
                 )?;
-                if e005_space.is_some() {
+                if let Some(space) = e005_space {
                     if e005_owner_choice {
-                        let space = e005_space.expect("checked above");
                         let parent = parent_continuation.cloned().ok_or_else(|| {
                             "B131 E005 owner choice requires its parent continuation".to_owned()
                         })?;
@@ -3789,7 +3788,7 @@ impl Game {
                         self.pending = Some(child);
                         return Ok(());
                     }
-                    self.apply_night_loot_effects(player, card_id, e005_space)?;
+                    self.apply_night_loot_effects(player, card_id, Some(space))?;
                 }
                 if let Some(option) = chosen_option {
                     if let Some((max_stables, good, amount_per_stable)) = return_stables_spec {

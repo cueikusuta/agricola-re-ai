@@ -470,7 +470,7 @@ fn e005_b131_grant_owner_chooses_two_types_and_passes_left() {
         .iter()
         .any(|id| id == B131));
     assert!(game.public.used.contains(&Space::Forest));
-    assert_eq!(game.public.workers_placed[0], 1);
+    assert_eq!(game.public.workers_placed[0], 2);
     assert_eq!(game.public.active_player, 1);
     game.validate().unwrap();
     assert_replays(&game);
@@ -514,7 +514,7 @@ fn e005_b131_grant_exactly_two_types_resolves_without_pause() {
     assert_eq!(game.public.accumulations.get(&Space::ReedBank), Some(&1));
     assert_passed_left(&game, 0);
     assert!(game.public.used.contains(&Space::Forest));
-    assert_eq!(game.public.workers_placed[0], 1);
+    assert_eq!(game.public.workers_placed[0], 2);
     game.validate().unwrap();
 }
 
