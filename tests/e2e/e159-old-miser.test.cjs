@@ -389,30 +389,37 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   let view = await playOccupation(ctx, "E2E_SETUP_E159_END");
   view = await playOccupation(ctx, "E159", "extra_lessons");
 
-  // Three small pastures (14 of the 15 fences, mutually adjacent regions)
-  // house one animal of each species from the scoring fixture. Every base
-  // scoring category then stays non-negative — fields ≥ 2, pastures ≥ 1,
+  // Two pasture blocks (14 of the 15 fences) plus three stables (the
+  // farm_expansion action builds them, 2 wood each) house one animal of
+  // each species from the scoring fixture: sheep and boar take the
+  // pastures, the cattle takes an empty stable. Every base scoring
+  // category then stays non-negative — fields ≥ 2, pastures ≥ 1,
   // grain/vegetables/sheep/boar/cattle ≥ 1 (each of those is -1 at zero),
   // unused 0, begging 0 — so C135's all-players +3 must reach the E159
   // owner: the family replacement is not a negative-points component.
   view = await driveToGoal(ctx, view,
     v => v.legal.includes("fencing"),
-    () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[1, 2], [6], [7]]}}}),
+    () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[1, 2, 6, 7], [10, 11]]}}}),
     "pastures");
   view = await driveToGoal(ctx, view,
     v => !v.public.used.includes("lessons") && v.legal.includes("lessons"),
     () => tryPlay(ctx, {space: "lessons", detail: {PlayOccupation: {card_id: "C135"}}}),
     "C135 play");
   assert.ok(owner(view).played_cards.includes("C135"), "C135 is played");
+  // Stables before the scoring fixture, so the cattle has a home.
   view = await driveToGoal(ctx, view,
-    v => !v.public.used.includes("extra_lessons") && v.legal.includes("extra_lessons"),
-    () => tryPlay(ctx, {space: "extra_lessons", detail: {PlayOccupation: {card_id: "E2E_SETUP_E159_SCORE"}}}),
+    v => v.legal.includes("farm_expansion"),
+    () => tryPlay(ctx, {space: "farm_expansion", detail: {Build: {rooms: [], stables: [3, 4, 8]}}}),
+    "stables");
+  view = await driveToGoal(ctx, view,
+    v => !v.public.used.includes("lessons") && v.legal.includes("lessons"),
+    () => tryPlay(ctx, {space: "lessons", detail: {PlayOccupation: {card_id: "E2E_SETUP_E159_SCORE"}}}),
     "scoring fixture play");
   assert.ok(owner(view).played_cards.includes("E2E_SETUP_E159_SCORE"), "the scoring fixture is played");
 
-  // Plow adaptively until nine fields exist: the two fixture fields plus
-  // seven farmland actions cover every remaining free cell (the two
-  // starting rooms and the four pastured cells are already used).
+  // Plow adaptively until four fields exist: the two fixture fields plus
+  // two farmland actions cover the remaining free cells (the two starting
+  // rooms, the six pastured cells and the three stables are already used).
   const plowTarget = view => {
     const farm = owner(view).farm;
     const hasField = fieldCount(view) > 0;
@@ -423,7 +430,7 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
     }
     return null;
   };
-  while (fieldCount(view) < 9) {
+  while (fieldCount(view) < 4) {
     assert.ok(!view.public.finished, "the game finished before the farmyard was complete");
     view = await driveToGoal(ctx, view,
       v => v.legal.includes("farmland") && plowTarget(v) !== null,
@@ -432,8 +439,8 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   }
   let cats = view.standings.scores[0].categories;
   assert.equal(cats.unused, 0, "the farmyard is fully used");
-  assert.equal(cats.fields, 4, "9 plowed fields cap at 4 points");
-  assert.equal(cats.pastures, 3, "3 pastures score 3 points");
+  assert.equal(cats.fields, 3, "4 plowed fields score 3 points");
+  assert.equal(cats.pastures, 2, "2 pastures score 2 points");
   assert.equal(cats.grain, 1, "the sown grain scores");
   assert.equal(cats.vegetables, 1, "the sown vegetable scores");
   assert.equal(cats.sheep, 1, "the sheep scores");
