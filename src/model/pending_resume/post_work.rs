@@ -1239,7 +1239,7 @@ impl Game {
                             resume.optional_tail_eligible.clone(),
                         );
                     }
-                    // C146 and C153 owner choices are offered at the end of
+                    // C146, C153 and D161 owner choices are offered at the end of
                     // the actor's scans. The answered-owner state travels in
                     // the pending context, so the current choice is suppressed
                     // without hiding an independent sibling choice.
@@ -1248,11 +1248,13 @@ impl Game {
                             &card_set,
                             player,
                             &completion.previous_player,
+                            &cards,
                             &mut players,
                             &mut next.public.card_storage,
                             &mut event_budget,
                             true,
                             &owner_choice_suppressed,
+                            Some(&completion.action),
                         )?;
                     if let Transition::Paused(p) = owner_choice {
                         next.public.players = players;
@@ -2008,6 +2010,7 @@ impl Game {
                 // storage.
                 || p.is_c146_claim_offer()
                 || p.c153_pattern_maker_offer().is_some()
+                || p.d161_cabbage_buyer_offer().is_some()
                 || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
             {
                 p.player

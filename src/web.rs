@@ -1145,6 +1145,7 @@ impl HarvestWork {
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || c146_offer(p, p.id).is_some()
                             || c153_offer(p, p.id).is_some()
+                            || d161_offer(p, p.id).is_some()
                             || matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
                             || p.is_c138_day_laborer_offer()
                             || p.is_b087_build_or_renovate_offer()
@@ -2256,6 +2257,7 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| {
         c146_offer(p, p.id).is_some()
             || c153_offer(p, p.id).is_some()
+            || d161_offer(p, p.id).is_some()
             || renovate_offer_view(game, p, p.id).is_some()
     }) {
         return game.preview_resume_card_before_harvest(choice, space);
@@ -2852,7 +2854,11 @@ fn human_renovation_owner_choice_available(game: &Game) -> bool {
             .is_some_and(|storage| !storage.pairs.is_empty());
     let has_c153 =
         human.played_cards.iter().any(|id| id == "C153") && human.supply.get(Good::Wood) >= 2;
-    has_c146 || has_c153
+    // D161 is offered after any renovation (the owner's own included) whenever
+    // the owner can pay at least the cheapest price (1 food).
+    let has_d161 =
+        human.played_cards.iter().any(|id| id == "D161") && human.supply.get(Good::Food) >= 1;
+    has_c146 || has_c153 || has_d161
 }
 
 fn cpu_renovation_prefix_default(
@@ -4574,6 +4580,39 @@ fn c153_answer(
         .ok_or("C153の交換または辞退を選んでください。")?;
     Ok(PendingResolution::Custom {
         payload: json!({"confirmed": confirmed}),
+    })
+}
+
+fn d161_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (source_card, offer) = pending.d161_cabbage_buyer_offer()?;
+    Some(json!({
+        "type":"d161_cabbage_buyer","player":0,"decision_id":id,
+        "source_card":source_card,"actor_seat":offer["actor_seat"],
+        "from_house":offer["from_house"],"to_house":offer["to_house"],
+        "improvement_size":offer["improvement_size"],
+        "improvement_receipt":offer["improvement_receipt"],
+        "price":offer["price"],"vegetable":1,
+    }))
+}
+
+fn d161_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    d161_offer(pending, id).ok_or("現在のキャベツ買いの選択ではありません。")?;
+    let accept = input
+        .as_object()
+        .filter(|fields| fields.len() == 2)
+        .and_then(|fields| fields.get("accept"))
+        .and_then(Value::as_bool)
+        .ok_or("野菜を買うか、辞退を選んでください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"accept": accept}),
     })
 }
 
@@ -6663,6 +6702,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c153_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = d161_offer(decision, id) {
+        return Some(offer);
+    }
     if let PendingKind::ChooseGain {
         source_card,
         options,
@@ -7023,6 +7065,7 @@ impl Session {
                     || p.a150_stagehand_offer().is_some()
                     || p.is_a150_stagehand_child()
                     || p.c153_pattern_maker_offer().is_some()
+                    || p.d161_cabbage_buyer_offer().is_some()
                     || p.a132_publican_offer().is_some()
                     || p.a156_buyer_offer().is_some()
                     || p.a154_paymaster_offer().is_some()
@@ -7115,6 +7158,11 @@ impl Session {
             Some("c153_pattern_maker_exchange") => c153_answer(
                 input,
                 game.pending().ok_or("C153の選択がありません。")?,
+                *id,
+            )?,
+            Some("d161_cabbage_buyer") => d161_answer(
+                input,
+                game.pending().ok_or("キャベツ買いの選択がありません。")?,
                 *id,
             )?,
             Some("a132_publican") => a132_answer(
@@ -9727,7 +9775,9 @@ impl Session {
             let renovated = staged.public.players[actor].house != house_before;
             let human_owner_choice = offer.player == 0
                 && renovated
-                && (offer.is_c146_claim_offer() || c153_offer(offer, offer.id).is_some());
+                && (offer.is_c146_claim_offer()
+                    || c153_offer(offer, offer.id).is_some()
+                    || d161_offer(offer, offer.id).is_some());
             if human_owner_choice {
                 if harvesting {
                     self.pending = Some(PendingHarvest::PostWorkSequence {
@@ -11978,6 +12028,8 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if c153_offer(pending, pending.id).is_some() =>
                     c153_offer(pending, pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if d161_offer(pending, pending.id).is_some() =>
+                    d161_offer(pending, pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a159_offer(pending,pending.id).is_some() =>
                     a159_offer(pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a150_offer(pending,pending.id).is_some() =>
@@ -14770,6 +14822,7 @@ impl Session {
                 || b087_offer(p, p.id).is_some()
                 || c146_offer(p, p.id).is_some()
                 || c153_offer(p, p.id).is_some()
+                || d161_offer(p, p.id).is_some()
                 || renovate_offer_view(&projection, p, p.id).is_some()
                 || after_worker_occupation_offer(&projection, p, p.id).is_some()
         }) {
@@ -18451,6 +18504,14 @@ impl Session {
         }
         if c153_offer(pending, pending.id).is_some() {
             let answer = c153_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if d161_offer(pending, pending.id).is_some() {
+            let answer = d161_answer(input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;

@@ -3715,6 +3715,139 @@ impl Game {
         Some(child)
     }
 
+    /// D161 キャベツ買い: resolve the owner's buy/decline answer after a
+    /// completed renovation. Both answers re-validate the frozen renovation
+    /// receipt, context, and continuation (including the executed action and
+    /// post-play zone state for `RenovateAndPlayMinor`). Accepting pays the
+    /// verified price and grants 1 vegetable atomically; declining changes
+    /// nothing.
+    fn apply_d161_cabbage_buyer_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::other_player_interrupt_t3_ops::{
+            d161_buy_vegetable, d161_price, d161_renovation_receipt, D161ImprovementSize,
+            D161RenovationReceipt, OtherPlayerInterruptCardKind,
+        };
+        let accept = answer
+            .as_object()
+            .filter(|fields| fields.len() == 1)
+            .and_then(|fields| fields.get("accept"))
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("D161 answer must be {\"accept\": bool}")?;
+        let (source_card, offer) = pending
+            .d161_cabbage_buyer_offer()
+            .ok_or("D161 offer is not a custom decision")?;
+        let actor = offer["actor_seat"]
+            .as_u64()
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("D161 offer is missing the acting seat")?;
+        let from_house: crate::model::House =
+            serde_json::from_value(offer["from_house"].clone())
+                .map_err(|_| "D161 offer names an unknown previous house".to_string())?;
+        let to_house: crate::model::House = serde_json::from_value(offer["to_house"].clone())
+            .map_err(|_| "D161 offer names an unknown house".to_string())?;
+        if from_house == to_house {
+            return Err("D161 requires an actual renovation".into());
+        }
+        let size: D161ImprovementSize =
+            serde_json::from_value(offer["improvement_size"].clone())
+                .map_err(|_| "D161 offer names an unknown improvement size".to_string())?;
+        let receipt: D161RenovationReceipt =
+            serde_json::from_value(offer["improvement_receipt"].clone())
+                .map_err(|_| "D161 offer is missing a valid improvement receipt".to_string())?;
+        if receipt.size() != size {
+            return Err("D161 offer improvement size does not match its receipt".into());
+        }
+        if offer["price"].as_u64() != Some(u64::from(d161_price(size))) {
+            return Err("D161 offer price does not match its improvement size".into());
+        }
+        if pending.context["card"].as_str() != Some(source_card.as_str())
+            || pending.context["actor_seat"].as_u64() != Some(actor as u64)
+            || pending.context["from_house"] != offer["from_house"]
+            || pending.context["to_house"] != offer["to_house"]
+            || pending.context["improvement_size"] != offer["improvement_size"]
+            || pending.context["improvement_receipt"] != offer["improvement_receipt"]
+            || pending.context["price"] != offer["price"]
+        {
+            return Err("D161 payload and renovation context disagree".into());
+        }
+        // Both answers require the same committed renovation continuation.
+        let (previous_player, renovation_action) = match &pending.continuation {
+            crate::pending::Continuation::PostWork {
+                player, completion, ..
+            } => {
+                if *player != actor {
+                    return Err("D161 actor does not match the renovation continuation".into());
+                }
+                (&completion.previous_player, Some(&completion.action))
+            }
+            crate::pending::Continuation::FreeRenovation {
+                player, previous, ..
+            } => {
+                if *player != actor {
+                    return Err("D161 actor does not match the renovation continuation".into());
+                }
+                (previous.as_ref(), None)
+            }
+            _ => return Err("D161 offer is not attached to a renovation".into()),
+        };
+        if previous_player.house != from_house {
+            return Err("D161 renovation receipt does not match its continuation".into());
+        }
+        let owner_seat = pending.player;
+        let owner = self
+            .public
+            .players
+            .get(owner_seat)
+            .ok_or_else(|| format!("D161 owner {owner_seat} is not a valid player"))?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return Err("D161 owner no longer holds the card".into());
+        }
+        let source_definition = self
+            .card_set
+            .definition(source_card)
+            .ok_or("D161 source card is not in the active card set")?;
+        if !source_definition.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::OtherPlayerInterruptCard {
+                    kind: OtherPlayerInterruptCardKind::D161CabbageBuyer,
+                }
+            )
+        }) {
+            return Err("D161 source card does not declare the purchase".into());
+        }
+        let actor_player = self
+            .public
+            .players
+            .get(actor)
+            .ok_or_else(|| format!("D161 acting player {actor} is not a valid player"))?;
+        if actor_player.house != to_house {
+            return Err("D161 renovation receipt does not match the live house".into());
+        }
+        let expected_receipt = d161_renovation_receipt(
+            renovation_action,
+            &self.card_set,
+            actor,
+            previous_player,
+            actor_player,
+            &self.cards,
+            self.public.players.len(),
+        )?;
+        if expected_receipt.as_ref() != Some(&receipt) {
+            return Err("D161 improvement receipt does not match the executed action".into());
+        }
+        if !accept {
+            return Ok(());
+        }
+        let mut next_owner = owner.clone();
+        d161_buy_vegetable(&mut next_owner, size)?;
+        self.public.players[owner_seat] = next_owner;
+        Ok(())
+    }
+
     /// C153 原型製作者: resolve the card owner's answer to another seat's
     /// completed renovation. The frozen from/to receipt and the live actor
     /// house are checked before either answer is accepted. Acceptance pays
@@ -5412,6 +5545,13 @@ impl Game {
                 if pending.c153_pattern_maker_offer().is_some() =>
             {
                 self.apply_c153_pattern_maker_offer(pending, payload)
+            }
+            // D161 キャベツ買い: the owner's buy/decline answer to a completed
+            // renovation. `{"accept": false}` declines and changes nothing.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.d161_cabbage_buyer_offer().is_some() =>
+            {
+                self.apply_d161_cabbage_buyer_offer(pending, payload)
             }
             // C167 家畜買い取り人: the owner chooses whether to buy one animal
             // after another player's Fencing action.

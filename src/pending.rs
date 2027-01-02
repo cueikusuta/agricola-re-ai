@@ -1696,6 +1696,25 @@ impl PendingDecision {
         None
     }
 
+    /// D161 キャベツ買い: the owner's optional vegetable purchase after any
+    /// completed renovation. The payload freezes the actor, from/to houses,
+    /// the executed improvement receipt/size, and the food price.
+    pub(crate) fn d161_cabbage_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "D161"
+            && payload.get("type").and_then(serde_json::Value::as_str) == Some("d161_cabbage_buyer")
+        {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
     /// C146's post-renovation retrieval is a separate owner choice from the
     /// on-play pair placement (`PlaceResourcePairsOnCard`).  Match the claim
     /// kind and source explicitly so that mandatory placement is not included.
@@ -1710,17 +1729,22 @@ impl PendingDecision {
     /// interactive Web choice.
     pub(crate) fn is_human_renovation_owner_choice(&self) -> bool {
         self.player == 0
-            && (self.is_c146_claim_offer() || self.c153_pattern_maker_offer().is_some())
+            && (self.is_c146_claim_offer()
+                || self.c153_pattern_maker_offer().is_some()
+                || self.d161_cabbage_buyer_offer().is_some())
     }
 
-    /// Deterministic policy for a CPU-owned C146/C153 renovation offer.  The
-    /// default is a real logged decline; it is deliberately unavailable for
-    /// the human owner's pending decision.
+    /// Deterministic policy for a CPU-owned C146/C153/D161 renovation offer.
+    /// The default is a real logged decline; it is deliberately unavailable
+    /// for the human owner's pending decision.
     pub(crate) fn cpu_renovation_owner_choice_default(&self) -> Option<PendingResolution> {
         if self.player == 0 {
             return None;
         }
-        if self.is_c146_claim_offer() || self.c153_pattern_maker_offer().is_some() {
+        if self.is_c146_claim_offer()
+            || self.c153_pattern_maker_offer().is_some()
+            || self.d161_cabbage_buyer_offer().is_some()
+        {
             self.headless_default_resolution()
         } else {
             None
@@ -3039,6 +3063,20 @@ impl PendingKind {
             Self::ClaimPlacedResourcePair { .. } => {
                 Some(PendingResolution::ClaimPlacedResourcePair { pair: None })
             }
+            // D161 キャベツ買い: the printed purchase is optional, so the
+            // one-shot/headless policy DECLINES it and never spends food
+            // without a decision. Interactive callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "D161"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("d161_cabbage_buyer") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
             // C153 原型製作者: the one-shot/headless policy declines the
             // optional exchange. Interactive callers use
             // `apply_with_decisions`; the Web layer keeps seat 0's offer live.
@@ -3657,6 +3695,18 @@ impl PendingDecision {
                     Ok(())
                 } else {
                     Err("C153 answer must be {\"confirmed\": bool}".into())
+                }
+            }
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if self.d161_cabbage_buyer_offer().is_some() =>
+            {
+                if payload.as_object().is_some_and(|fields| {
+                    let accept = fields.get("accept").and_then(serde_json::Value::as_bool);
+                    fields.len() == 1 && accept.is_some()
+                }) {
+                    Ok(())
+                } else {
+                    Err("D161 answer must be {\"accept\": bool}".into())
                 }
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { .. }) => Ok(()),
