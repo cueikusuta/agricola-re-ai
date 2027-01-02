@@ -428,6 +428,7 @@
     "tests/e2e/c110-home-brewer.test.cjs": 365,
     "tests/e2e/c111-small-animal-breeder.test.cjs": 451,
     "tests/e2e/c112-pool-held.test.cjs": 494,
+    "tests/e2e/c112-thresher-web-verification.test.cjs": 10087,
     "tests/e2e/c113-winter-caretaker.test.cjs": 1359,
     "tests/e2e/c114-soil-scientist.test.cjs": 896,
     "tests/e2e/c115-sower.test.cjs": 413,
