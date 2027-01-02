@@ -1575,47 +1575,49 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 .effects
                 .iter()
                 .any(|effect| matches!(effect, CardEffect::OnPlayGainOrExchangeAnimal { .. }));
-        let deferred = (matches!(
-            played_on_space,
-            Some(
-                Space::MeetingPlace
-                    | Space::MajorImprovement
-                    | Space::FamilyGrowthWithRoom
-                    | Space::ModestFamilyGrowth
-            )
-        ) && (crate::on_play_real_actions::can_defer_dwelling_plan(
-            card,
-            &players[player],
-            card_set,
-        ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
-            || crate::on_play_real_actions::can_defer_d001(card, &players[player])
-            || crate::on_play_real_actions::can_defer_e004(card, &players[player])
-            || crate::on_play_real_actions::can_defer_e005(
-                card,
-                accumulations,
-                players.len(),
+        let deferred =
+            (matches!(
                 played_on_space,
-            )
-            || crate::on_play_real_actions::shelter_work_offer(card, &players[player]).is_some()
-            || (card.id == "B001"
-                && crate::engine::renovation_offer(
-                    &players[player],
-                    card_set,
-                    "B001",
-                    crate::cards::RenovateCost::Normal,
-                    None,
+                Some(
+                    Space::MeetingPlace
+                        | Space::MajorImprovement
+                        | Space::FamilyGrowthWithRoom
+                        | Space::ModestFamilyGrowth
                 )
-                .is_some())
-            || b003_offer
-            || b009_offer))
-            || (matches!(
-                played_on_space,
-                Some(Space::Forest | Space::Copse | Space::Grove)
-            ) && crate::on_play_real_actions::can_defer_e005_owner_choice(
+            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(
                 card,
-                accumulations,
-                players.len(),
-            ));
+                &players[player],
+                card_set,
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
+                || crate::on_play_real_actions::can_defer_d001(card, &players[player])
+                || crate::on_play_real_actions::can_defer_e004(card, &players[player])
+                || crate::on_play_real_actions::can_defer_e005(
+                    card,
+                    accumulations,
+                    players.len(),
+                    played_on_space,
+                )
+                || crate::on_play_real_actions::shelter_work_offer(card, &players[player])
+                    .is_some()
+                || (card.id == "B001"
+                    && crate::engine::renovation_offer(
+                        &players[player],
+                        card_set,
+                        "B001",
+                        crate::cards::RenovateCost::Normal,
+                        None,
+                    )
+                    .is_some())
+                || b003_offer
+                || b009_offer))
+                || (matches!(
+                    played_on_space,
+                    Some(Space::Forest | Space::Copse | Space::Grove)
+                ) && crate::on_play_real_actions::can_defer_e005_owner_choice(
+                    card,
+                    accumulations,
+                    players.len(),
+                ));
         let paper_knife = card.id == "A003";
         if paper_knife
             && !placements.granted_paper_knife

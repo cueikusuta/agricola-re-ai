@@ -52,7 +52,10 @@ fn two_player_e005_game() -> Game {
     let mut seat0 = occupations(0..7);
     seat0.push("E005".to_string());
     seat0.extend(minors(0..6));
-    let seat1: Vec<String> = occupations(7..14).into_iter().chain(minors(6..13)).collect();
+    let seat1: Vec<String> = occupations(7..14)
+        .into_iter()
+        .chain(minors(6..13))
+        .collect();
     Game::with_cards_and_hands_with_start_player(
         Config {
             players: 2,
@@ -93,8 +96,14 @@ fn three_player_b131_e005_game() -> Game {
     seat0.extend(occupations(0..6));
     seat0.push("E005".to_string());
     seat0.extend(minors(0..6));
-    let seat1: Vec<String> = occupations(6..13).into_iter().chain(minors(6..13)).collect();
-    let seat2: Vec<String> = occupations(13..20).into_iter().chain(minors(13..20)).collect();
+    let seat1: Vec<String> = occupations(6..13)
+        .into_iter()
+        .chain(minors(6..13))
+        .collect();
+    let seat2: Vec<String> = occupations(13..20)
+        .into_iter()
+        .chain(minors(13..20))
+        .collect();
     Game::with_cards_and_hands_with_start_player(
         Config {
             players: 3,
@@ -251,8 +260,7 @@ fn e005_web_b131_grant_opens_owner_choice_and_drops_e005_below_two_types() {
     let id = decision["decision_id"].as_u64().unwrap();
     let before = session.game.public.players[0].supply.clone();
     let before_acc = session.game.public.accumulations.clone();
-    let offered =
-        crate::on_play_real_actions::e005_available_goods(&before_acc, 3);
+    let offered = crate::on_play_real_actions::e005_available_goods(&before_acc, 3);
     assert!(offered.len() >= 3);
     let chosen = vec![offered[offered.len() - 2], offered[offered.len() - 1]];
 

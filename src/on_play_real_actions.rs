@@ -1160,8 +1160,7 @@ pub(crate) fn is_e005_pending(
     let Some(count) = e005_count(card) else {
         return false;
     };
-    let b131_child = pending.context.get("e005_b131_grant")
-        == Some(&serde_json::Value::Bool(true))
+    let b131_child = pending.context.get("e005_b131_grant") == Some(&serde_json::Value::Bool(true))
         && owner.played_cards.iter().any(|id| id == "B131");
     pending.player == player
         && game.public.active_player == player
