@@ -949,6 +949,55 @@ impl Game {
         )
     }
 
+    /// Resolve the actual A150 owner branch choice on a disposable
+    /// final-work projection. Accepting a branch spawns the sub-action
+    /// decision inside the projection; the preview caller then continues
+    /// with that following decision.
+    pub(crate) fn preview_resume_a150_stagehand(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a150_stagehand_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A150 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// A150's granted fencing branch precedes the Web final-worker harvest
+    /// the same way C016's fencing grant does.
+    pub(crate) fn preview_resume_a150_fences(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let expected = self.pending().is_some_and(|pending| {
+            pending.is_a150_stagehand_child()
+                && matches!(
+                    &pending.kind,
+                    PendingKind::GrantedAction {
+                        source_card,
+                        action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                        ..
+                    } if source_card == "A150"
+                )
+        });
+        if !expected {
+            return Err("expected an A150 fencing choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve an A003 answer on a disposable clone without entering harvest.
     pub(crate) fn preview_resume_paper_knife(
         &mut self,
@@ -4024,6 +4073,140 @@ impl Game {
         Ok(())
     }
 
+    /// A150 舞台の裏方 (Stagehand): resolve the owner's branch choice for
+    /// another player's Traveling Players use. Declining changes nothing;
+    /// accepting one printed branch spawns that ordinary action's own pending
+    /// decision (granted Build Fences / BuildStable at 2 wood / BuildRooms at
+    /// the normal room price) carrying this offer's post-work continuation,
+    /// so the acting player's chain resumes only after the owner's
+    /// sub-action is answered. Every step is re-validated against the live
+    /// state: the frozen offer (actor, trigger space, offered branches), the
+    /// distinct seats, the played A150 card, and the branch's current
+    /// legality/affordability.
+    fn apply_a150_stagehand_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::other_player_interrupt_t3_ops::{a150_performable_options, a150_stable_sites};
+        let choice = answer
+            .get("choice")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("A150 answer must be {\"choice\": string}")?;
+        if choice == "decline" {
+            // Declining the printed optional grant changes nothing.
+            return Ok(());
+        }
+        let Some(offer) = pending.a150_stagehand_offer() else {
+            return Err("A150 offer is not a stagehand decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A150 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            offer
+                .get("space")
+                .cloned()
+                .ok_or("A150 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "A150 offer names an unknown trigger space".to_string())?;
+        if space != Space::TravelingPlayers {
+            return Err("A150 triggers only on Traveling Players".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A150 triggers only when another player uses the space".into());
+        }
+        let offered: Vec<String> = serde_json::from_value(
+            offer
+                .get("options")
+                .cloned()
+                .ok_or("A150 offer is missing its options")?,
+        )
+        .map_err(|_| "A150 offer options are invalid".to_string())?;
+        if !offered.iter().any(|option| option == choice) {
+            return Err("A150 choice was not offered".into());
+        }
+        if !self
+            .public
+            .players
+            .get(owner_seat)
+            .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "A150"))
+        {
+            return Err("A150 owner no longer holds the card".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A150 acting player {actor} is not a valid player"));
+        }
+        let round = self.public.round;
+        let (kind, context) = {
+            let owner = &self.public.players[owner_seat];
+            let performable_now: Vec<String> =
+                a150_performable_options(owner, self.card_set.card_set(), round)
+                    .iter()
+                    .map(|option| (*option).to_owned())
+                    .collect();
+            if !performable_now.iter().any(|option| option == choice) {
+                return Err("A150 chosen branch is not currently performable".into());
+            }
+            let kind = match choice {
+                "fencing" => PendingKind::GrantedAction {
+                    source_card: "A150".into(),
+                    action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                    trigger_space: Space::TravelingPlayers,
+                    optional: true,
+                },
+                "build_stables" => {
+                    let valid_sites = a150_stable_sites(owner);
+                    if valid_sites.is_empty() || owner.supply.get(Good::Wood) < 2 {
+                        return Err("A150 stable branch is not currently performable".into());
+                    }
+                    PendingKind::BuildStable {
+                        source_card: "A150".into(),
+                        valid_sites,
+                        wood_cost: 2,
+                        trigger_space: Space::TravelingPlayers,
+                    }
+                }
+                "build_rooms" => {
+                    let valid_sites = crate::engine::room_build_candidates(owner);
+                    let default_sites =
+                        crate::engine::default_room_build_sites(owner, 0, Some(round));
+                    if valid_sites.is_empty()
+                        || (default_sites.is_empty()
+                            && !crate::engine::can_pay_room_with_wood(
+                                owner,
+                                0,
+                                self.card_set.card_set(),
+                            ))
+                    {
+                        return Err("A150 room branch is not currently performable".into());
+                    }
+                    PendingKind::BuildRooms {
+                        source_card: "A150".into(),
+                        valid_sites,
+                        default_sites,
+                        reed_discount_per_room: 0,
+                        trigger_space: Space::TravelingPlayers,
+                    }
+                }
+                _ => return Err("A150 choice was not offered".into()),
+            };
+            let mut context = pending.context.clone();
+            context["a150_stagehand_child"] = serde_json::Value::Bool(true);
+            (kind, context)
+        };
+        let id = self.next_decision_id;
+        self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+        let mut child = PendingDecision::new(id, owner_seat, kind, String::new(), context);
+        child.continuation = pending.continuation.clone();
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
+        Ok(())
+    }
+
     fn apply_c025_bake_grant(
         &mut self,
         pending: &PendingDecision,
@@ -4800,6 +4983,13 @@ impl Game {
                 if pending.a159_joiner_offer().is_some() =>
             {
                 self.apply_a159_joiner_offer(pending, payload)
+            }
+            // A150: resolve the owner branch, retaining the shared tail
+            // cursor on any child opened by that branch.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.a150_stagehand_offer().is_some() =>
+            {
+                self.apply_a150_stagehand_offer(pending, payload)
             }
             // A132 居酒屋の店主: the owner's accept/decline answer to another
             // player's unconditional Sow. `{"accept": false}` declines.
@@ -7465,6 +7655,37 @@ impl Game {
                     return Err("invalid C025 Bake Bread grant".into());
                 }
                 self.apply_c025_bake_grant(pending, *trigger_space, detail.as_ref())
+            }
+            // A150 舞台の裏方: the granted Build Fences branch of the
+            // owner's accepted choice. Only a genuine A150 child decision
+            // (spawned by `apply_a150_stagehand_offer`) may resolve here, and
+            // the fences go through the ordinary fencing builder at the
+            // printed action price.
+            (
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    trigger_space,
+                    optional,
+                },
+                PendingResolution::GrantedAction { detail },
+            ) if source_card == "A150"
+                && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences
+                && *trigger_space == Space::TravelingPlayers
+                && *optional =>
+            {
+                if !pending.is_a150_stagehand_child()
+                    || !self.public.players[pending.player]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "A150")
+                {
+                    return Err("invalid A150 fencing grant".into());
+                }
+                crate::other_player_interrupt_t3_ops::a150_resolve_fences(
+                    &mut self.public.players[pending.player],
+                    detail.as_ref(),
+                )
             }
             (
                 PendingKind::GrantedAction { action, .. },

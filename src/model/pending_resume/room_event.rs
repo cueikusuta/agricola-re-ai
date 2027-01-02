@@ -717,6 +717,10 @@ impl Game {
                         || decision.context.get("c025_outer_ordered_effects").is_some()
                         || decision.context.get("c025_before_bake").is_some()
                         || decision.context.get("c025_must_bake").is_some()
+                        // A150 舞台の裏方: the sub-action decision spawned by
+                        // the owner's accepted branch suspends the actor's
+                        // work step until the owner answers it.
+                        || decision.is_a150_stagehand_child()
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
