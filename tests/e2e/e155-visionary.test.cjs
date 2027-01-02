@@ -1,0 +1,201 @@
+"use strict";
+
+// E155: controlled legal 2p deal; no state/family/room injection.
+// The resource-only setup occupations are explicitly fixtures. All rooms,
+// worker placements, family growth, feeding and saves use canonical actions.
+// Starting seat determines starting food (2 or 3), NOT family size.
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {openBrowser, client} = require("./optional-choice-helpers.cjs");
+const {
+  BASE, idleAction, playOccupation, saveReload, finishHarvestApi,
+} = require("./support/verify-batch2.cjs");
+const {setupOccupation} = require("./support/verify.cjs");
+
+const CARD = "E155";
+const SETUP = "E2E_SETUP_E155";
+const CPU_SETUP = "E2E_CPU_E155_";
+const GROWTH = "family_growth_with_room";
+const roomCount = player => player.farm.filter(c => c.tile === "Room").length;
+const owner = view => view.public.players[0];
+const rival = view => view.public.players[1];
+const openGrowth = view => view.public.revealed.includes(GROWTH)
+  && !view.public.used.includes(GROWTH);
+const housed = view => roomCount(owner(view)) > owner(view).family;
+const gain = setupOccupation(SETUP, {wood: 5, reed: 2, food: 30});
+
+async function start(api, seed, definitions) {
+  return api("/api/new", {
+    players: 2, seed, budget: 1, card_set: {definitions},
+  });
+}
+
+async function prepareDeal(api, e155, seed, fundedRival) {
+  const defs = ["occupation", "minor_improvement"].flatMap(kind =>
+    Array.from({length: 14}, (_, i) => ({
+      id: `E2E_${kind}_${i}`, kind, cost: [], points: 0,
+      effects: [{Prerequisite: {rule: {minimum_round: 14}}}],
+    })));
+  const trial = await start(api, seed, defs);
+  if (trial.public.start_player !== 0) return null;
+  assert.equal(owner(trial).family, 2);
+  assert.equal(rival(trial).family, 2);
+  assert.equal(roomCount(owner(trial)), 2);
+  assert.equal(roomCount(rival(trial)), 2);
+  const occupations = trial.hand.filter(id => id.startsWith("E2E_occupation_"));
+  assert.equal(occupations.length, 7);
+  const replacements = new Map([[occupations[0], e155], [occupations[1], gain]]);
+  // Only the rival's controlled occupation hand gets legal resource-only
+  // setup cards in the early-escape scenario. The CPU must actually play
+  // occupations, build a room, and place a worker on Family Growth.
+  if (fundedRival) {
+    defs.filter(c => c.kind === "occupation" && !occupations.includes(c.id))
+      .forEach((c, i) => replacements.set(c.id,
+        setupOccupation(CPU_SETUP + i, {wood: 5, reed: 2, food: 8})));
+  }
+  return defs.map(c => replacements.get(c.id) ?? c);
+}
+
+function assertGains(before, after) {
+  assert.equal(after.supply.stone, before.supply.stone + 1);
+  assert.equal(after.supply.vegetable, before.supply.vegetable + 1);
+  assert.equal(after.pet, "boar");
+  const holding = after.card_animal_holdings.find(h => h.card_id === CARD);
+  assert.ok(holding, "second boar is in E155's holding");
+  assert.equal(holding.animals[0], "boar");
+  assert.ok(after.played_cards.includes(CARD));
+}
+
+async function play(api, space, detail = "None") {
+  return api("/api/play", {space, detail});
+}
+
+async function seek(ctx, view, mode, actual) {
+  const {api, page} = ctx;
+  let blockedSeen = false;
+  let built = false;
+  let e155Played = false;
+  let setupPlayed = false;
+  for (let step = 0; step < 180; step++) {
+    if (view.harvest) {
+      view = await finishHarvestApi(api, view);
+      continue;
+    }
+    if (view.decision || view.public.finished || view.public.round > 11) return null;
+    const round = view.public.round;
+    const p = owner(view);
+    if (!e155Played && view.legal.includes("lessons") && round <= 4) {
+      const before = p;
+      view = actual ? await playOccupation(ctx, CARD)
+        : await play(api, "lessons", {PlayOccupation: {card_id: CARD}});
+      assertGains(before, owner(view));
+      e155Played = true;
+      continue;
+    }
+    if (!setupPlayed && e155Played && view.legal.includes("lessons")) {
+      view = actual ? await playOccupation(ctx, SETUP)
+        : await play(api, "lessons", {PlayOccupation: {card_id: SETUP}});
+      assert.ok(owner(view).played_cards.includes(SETUP));
+      setupPlayed = true;
+      continue;
+    }
+    if (e155Played && setupPlayed && !built && roomCount(p) === 2
+        && p.supply.wood >= 5 && p.supply.reed >= 2
+        && view.legal.includes("farm_expansion")) {
+      const cell = view.detail_hints.farm_expansion?.room_cells?.[0];
+      if (Number.isInteger(cell)) {
+        view = await play(api, "farm_expansion", {Build: {rooms: [cell], stables: []}});
+        if (view.harvest) view = await finishHarvestApi(api, view);
+        assert.equal(roomCount(owner(view)), 3, "legal construction creates third room");
+        assert.equal(owner(view).supply.wood, p.supply.wood - 5);
+        assert.equal(owner(view).supply.reed, p.supply.reed - 2);
+        built = true;
+        continue;
+      }
+    }
+    if (e155Played && built && housed(view) && openGrowth(view)) {
+      assert.equal(p.family, 2, "owner has not grown yet");
+      const otherGrew = rival(view).family > 2;
+      if (round <= 10 && !otherGrew) {
+        assert.ok(!view.legal.includes(GROWTH), "E155 blocks unused housed growth");
+        if (!blockedSeen && actual) {
+          // Same legal board/house/worker, rejection is attributable to E155.
+          const saved = (await api("/api/save", {})).save_text;
+          const reply = await page.request.post(new URL("/api/play", BASE).href,
+            {data: {space: GROWTH, detail: "None"}});
+          assert.equal(reply.ok(), false, "blocked family growth is rejected");
+          assert.match(await reply.text(), /family growth not permitted|illegal space/i);
+          assert.equal((await api("/api/save", {})).save_text, saved,
+            "rejection leaves canonical save unchanged");
+        }
+        blockedSeen = true;
+      } else {
+        assert.ok(view.legal.includes(GROWTH), "unblocked housed growth is legal");
+        // R11 expiry must be independent of opponent growth; early escape must
+        // be independent of round-11 expiry. Never silently skip either.
+        if (mode === "expiry" && round === 11 && !otherGrew && blockedSeen) return view;
+        if (mode === "escape" && round <= 10 && otherGrew) return view;
+      }
+    }
+    if (mode === "expiry" && rival(view).family > 2) return null;
+    if (mode === "escape" && round >= 11) return null;
+    const action = idleAction(view);
+    if (!action) return null;
+    view = await play(api, action[0], action[1]);
+  }
+  return null;
+}
+
+for (const mode of ["expiry", "escape"]) {
+  test(`E155: legal housed growth ${mode === "expiry" ? "blocked then R11 expiry" : "unlocked by rival's actual growth"}`, {
+    timeout: 420000,
+  }, async t => {
+    const {page, errors} = await openBrowser(t, {deferLoad: true});
+    const ctx = {page, errors, ...client(page)};
+    const {api} = ctx;
+    const baseline = await api("/api/new", {players: 2, seed: 1, budget: 1, preset: "implemented"});
+    const e155 = baseline.card_definitions.find(card => card.id === CARD);
+    assert.ok(e155, "production E155 definition");
+    let chosen = null;
+    for (let seed = 1; seed <= 96 && !chosen; seed++) {
+      const definitions = await prepareDeal(api, e155, seed, mode === "escape");
+      if (!definitions) continue;
+      const dealt = await start(api, seed, definitions);
+      if (!dealt.hand.includes(CARD) || !dealt.hand.includes(SETUP)) continue;
+      const reached = await seek(ctx, dealt, mode, false);
+      if (reached) chosen = {seed, definitions};
+    }
+    assert.ok(chosen, `a legal controlled deal must reach the actual ${mode} condition`);
+    let view = await start(api, chosen.seed, chosen.definitions);
+    assert.equal(owner(view).family, 2);
+    assert.equal(rival(view).family, 2);
+    view = await seek(ctx, view, mode, true);
+    assert.ok(view, "chosen legal history must reproduce the required state");
+    const round = view.public.round;
+    assert.equal(owner(view).family, 2);
+    assert.ok(housed(view) && openGrowth(view));
+    if (mode === "expiry") {
+      assert.equal(round, 11);
+      assert.equal(rival(view).family, 2);
+    } else {
+      assert.ok(round <= 10);
+      assert.ok(rival(view).family > 2);
+      assert.ok(roomCount(rival(view)) >= 3, "rival actually built housing");
+    }
+    await ctx.reload();
+    await ctx.openSpace(GROWTH);
+    const result = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+    assert.ok(result.ok, result.text);
+    view = result.view;
+    if (view.harvest) view = await finishHarvestApi(api, view);
+    assert.equal(owner(view).family, 3, "real Web growth creates third family member");
+    const saved = (await api("/api/save", {})).save_text;
+    await saveReload(ctx, loaded => {
+      assert.deepEqual(loaded.public, view.public);
+      assert.ok(owner(loaded).played_cards.includes(CARD));
+      assert.equal(owner(loaded).family, 3);
+    });
+    assert.equal((await api("/api/save", {})).save_text, saved);
+    assert.deepEqual(errors, []);
+  });
+}

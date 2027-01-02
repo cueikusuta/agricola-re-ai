@@ -776,6 +776,7 @@
     "tests/e2e/e145-external-verification.test.cjs": 1276,
     "tests/e2e/e148-triggered-stable-web.test.cjs": 2107,
     "tests/e2e/e154-margrave.test.cjs": 2239,
+    "tests/e2e/e155-visionary.test.cjs": 786,
     "tests/e2e/e158-stone-custodian.test.cjs": 2694,
     "tests/e2e/e160-kelp-gatherer.test.cjs": 1589,
     "tests/e2e/e161-elder-baker.test.cjs": 824,
