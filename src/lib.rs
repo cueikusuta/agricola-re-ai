@@ -32,6 +32,8 @@ pub mod card_storage;
 pub mod card_zones;
 pub mod cards;
 pub mod construction_cost_pipeline;
+#[cfg(test)]
+pub(crate) mod d149_test_fixture;
 pub mod d156_retail_dealer_ops;
 pub mod dataset_split;
 pub mod decision_budget;
@@ -96,6 +98,8 @@ pub mod on_play_conditional_gains;
 pub mod on_play_immediate_batch_ops;
 pub mod on_play_immediate_ops;
 pub mod on_play_real_actions;
+#[cfg(test)]
+mod other_player_interrupt_a128_engine_scenario_tests;
 #[cfg(test)]
 mod other_player_interrupt_a128_scenario_tests;
 #[cfg(test)]

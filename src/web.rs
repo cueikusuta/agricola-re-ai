@@ -1078,10 +1078,12 @@ impl HarvestWork {
                             || p.a150_stagehand_offer().is_some()
                             || p.is_a150_stagehand_child()
                             || p.c167_cattle_buyer_offer().is_some()
+                            || p.d149_casual_worker_offer().is_some()
                             || c167_d083_prefix_default(&projected, p).is_some()
                             || p.a132_publican_offer().is_some()
                             || p.a156_buyer_offer().is_some()
                             || p.a154_paymaster_offer().is_some()
+                            || p.a128_riparian_builder_offer().is_some()
                             || is_a158_web_offer(p)
                             || nail_basket_fences(p, 0)
                             || cpu_nail_basket_default(p).is_some()
@@ -2345,6 +2347,12 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
+        .is_some_and(|p| p.d149_casual_worker_offer().is_some())
+    {
+        return game.preview_resume_d149_casual_worker(choice, space);
+    }
+    if game
+        .pending()
         .is_some_and(|p| p.a159_joiner_offer().is_some())
     {
         return game.preview_resume_a159_joiner(choice, space);
@@ -2380,6 +2388,12 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| p.a154_paymaster_offer().is_some())
     {
         return game.preview_resume_a154_paymaster(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| p.a128_riparian_builder_offer().is_some())
+    {
+        return game.preview_resume_a128_riparian_builder(choice, space);
     }
     if game.pending().is_some_and(is_a158_web_offer) {
         return game.preview_resume_card_before_harvest(choice, space);
@@ -3913,6 +3927,109 @@ fn a154_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     }
 }
 
+/// D149 臨時労働者 (Casual Worker): canonical Web view of the owner's
+/// exclusive choice after another player's Quarry (石切り場) use. Only the
+/// human owner (seat 0) is shown this decision. The stable branch advertises
+/// the cells that are legal RIGHT NOW (`free_stable_site_candidates` with the
+/// printed card's unrestricted scope); the answer is re-validated when it is
+/// resolved, so the list is a hint and never a stored grant.
+fn d149_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (_, offer) = pending.d149_casual_worker_offer()?;
+    let actor = offer.get("actor")?.as_u64()?;
+    let space: Space = serde_json::from_value(offer.get("space")?.clone()).ok()?;
+    if !matches!(space, Space::WesternQuarry | Space::EasternQuarry) {
+        return None;
+    }
+    let player = game.public.players.get(pending.player)?;
+    let cells = crate::other_player_interrupt_t3_ops::d149_stable_sites(player);
+    let mut options = vec![json!({"choice": "food", "food": 1})];
+    if !cells.is_empty() {
+        options.push(json!({"choice": "stable", "cells": cells}));
+    }
+    Some(json!({
+        "type": "d149_casual_worker",
+        "decision_id": id,
+        "player": 0,
+        "source_card": "D149",
+        "actor": actor,
+        "space": space,
+        "options": options,
+    }))
+}
+
+fn d149_answer(
+    game: &Game,
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = d149_offer(game, pending, id).ok_or("現在の臨時労働者の選択ではありません。")?;
+    let options = offer["options"]
+        .as_array()
+        .ok_or("臨時労働者の選択肢がありません")?;
+    let object = input
+        .as_object()
+        .ok_or("食料1を得るか厩を建てるか辞退してください")?;
+    if object
+        .keys()
+        .any(|key| !matches!(key.as_str(), "decision_id" | "choice" | "cell"))
+    {
+        return Err("臨時労働者の選択肢を確認してください".into());
+    }
+    if object.contains_key("cell") && object.get("choice").and_then(Value::as_str) != Some("stable")
+    {
+        return Err("厩を建てる場合だけマスを指定してください".into());
+    }
+    let choice = object.get("choice").and_then(Value::as_str);
+    match choice {
+        // `choice: null` is the explicit decline the browser sends; a bare
+        // decision only is accepted too, matching the other owner offers.
+        None if object.len() <= 2 && !object.contains_key("cell") => {
+            Ok(PendingResolution::Custom {
+                payload: json!({"accept": false}),
+            })
+        }
+        Some("food") if object.len() == 2 => Ok(PendingResolution::Custom {
+            payload: json!({"accept": true, "choice": "food"}),
+        }),
+        Some("stable") if object.len() == 3 => {
+            let cell = object
+                .get("cell")
+                .and_then(Value::as_u64)
+                .and_then(|cell| usize::try_from(cell).ok())
+                .ok_or("厩を建てるマスを選んでください")?;
+            let legal = options
+                .iter()
+                .find(|option| option["choice"] == "stable")
+                .and_then(|option| option["cells"].as_array())
+                .is_some_and(|cells| {
+                    cells
+                        .iter()
+                        .any(|value| value.as_u64() == Some(cell as u64))
+                });
+            if !legal {
+                return Err("いま厩を建てられるマスではありません".into());
+            }
+            Ok(PendingResolution::Custom {
+                payload: json!({"accept": true, "choice": "stable", "cell": cell}),
+            })
+        }
+        _ => Err("食料1を得るか厩を建てるか辞退してください".into()),
+    }
+}
+
+fn d149_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.d149_casual_worker_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
 fn a156_answer(
     input: &Value,
     pending: &PendingDecision,
@@ -3950,6 +4067,7 @@ fn optional_tail_cpu_default(pending: &PendingDecision) -> Option<PendingResolut
     a159_cpu_default(pending)
         .or_else(|| a156_cpu_default(pending))
         .or_else(|| a154_cpu_default(pending))
+        .or_else(|| a128_cpu_default(pending))
         .or({
             if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
                 Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
@@ -6029,6 +6147,65 @@ fn a159_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     }
 }
 
+/// A128 岸辺の建築士 (Riparian Builder): the owner's optional discounted room
+/// build when another player uses Reed Bank. The view advertises every legal
+/// room cell and the trigger-time discounted cost; the answer names one
+/// chosen cell or declines with `cell: null`. The engine re-validates the
+/// choice and re-prices against the house at resolution time.
+fn a128_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let (_, offer) = pending.a128_riparian_builder_offer()?;
+    let actor = offer["actor"].as_u64()?;
+    let space: Space = serde_json::from_value(offer["space"].clone()).ok()?;
+    if space != Space::ReedBank {
+        return None;
+    }
+    Some(json!({"type":"a128_riparian_builder","decision_id":id,
+        "source_card":"A128","player":0,"actor":actor,"space":space,
+        "valid_cells":offer["valid_cells"],"house":offer["house"],
+        "cost":offer["cost"]}))
+}
+fn a128_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    a128_offer(pending, id).ok_or("現在の岸辺の建築士の選択ではありません。")?;
+    let object = input
+        .as_object()
+        .ok_or("建設するマスを選ぶか辞退してください。")?;
+    if object
+        .keys()
+        .any(|key| !matches!(key.as_str(), "decision_id" | "cell"))
+    {
+        return Err("建設するマスを選ぶか辞退してください。".into());
+    }
+    let cell = object
+        .get("cell")
+        .ok_or("建設するマスを選ぶか辞退してください。")?;
+    if cell.is_null() {
+        return Ok(PendingResolution::Custom {
+            payload: json!({"cell": null}),
+        });
+    }
+    let chosen = cell
+        .as_u64()
+        .ok_or("建設するマスを選ぶか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"cell": chosen}),
+    })
+}
+fn a128_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.a128_riparian_builder_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
 fn a132_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -6334,6 +6511,12 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = c167_offer(game, decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = d149_offer(game, decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = a128_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = a156_buyer_offer(decision, id) {
@@ -6828,6 +7011,8 @@ impl Session {
                     || p.a154_paymaster_offer().is_some()
                     || is_a158_web_offer(p)
                     || p.c167_cattle_buyer_offer().is_some()
+                    || p.d149_casual_worker_offer().is_some()
+                    || p.a128_riparian_builder_offer().is_some()
                     || matches!(&p.kind, PendingKind::ClaimPlacedResourcePair { .. })
             }) {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
@@ -6892,6 +7077,17 @@ impl Session {
                 game,
                 input,
                 game.pending().ok_or("家畜買い取り人の選択がありません。")?,
+                *id,
+            )?,
+            Some("a128_riparian_builder") => a128_answer(
+                input,
+                game.pending().ok_or("岸辺の建築士の選択がありません。")?,
+                *id,
+            )?,
+            Some("d149_casual_worker") => d149_answer(
+                game,
+                input,
+                game.pending().ok_or("臨時労働者の選択がありません。")?,
                 *id,
             )?,
             Some("a156_buyer") => a156_answer(
@@ -9863,6 +10059,42 @@ impl Session {
                 return Ok(());
             }
         }
+        // D149 is the affected human owner's exclusive choice while a rival
+        // uses a Quarry (石切り場): 1 food or 1 free stable, or decline. Never
+        // resolve that owner's choice in CPU policy, and stage it in front of
+        // the final-work harvest like the other owner offers.
+        if self.game.public.active_player != 0
+            && matches!(action.space, Space::WesternQuarry | Space::EasternQuarry)
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "D149")
+        {
+            let (step, _) = self.game.probe_action(&action)?;
+            if matches!(&step, Transition::Paused(offer) if d149_offer(&self.game, offer, offer.id).is_some())
+            {
+                if self.game.will_harvest_after_work() {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(offer) = staged.apply_with_decisions(action.clone())?
+                    else {
+                        return Err("臨時労働者の選択を再現できません。".into());
+                    };
+                    if d149_offer(&staged, &offer, offer.id).is_none() {
+                        return Err("臨時労働者の選択を再現できません。".into());
+                    }
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action,
+                        answers: Vec::new(),
+                        offer_id: None,
+                    });
+                    self.bind_stage_id();
+                } else {
+                    self.game.apply_with_decisions(action)?;
+                }
+                return Ok(());
+            }
+        }
         if self.game.public.active_player != 0
             && action.space == Space::TravelingPlayers
             && self.game.public.players[0]
@@ -10939,6 +11171,10 @@ impl Session {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
+                if let Some(answer) = d149_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if let Some(answer) = a159_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
@@ -10971,6 +11207,10 @@ impl Session {
                     let answer = pending
                         .headless_default_resolution()
                         .ok_or("missing A150 child default")?;
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if let Some(answer) = a128_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -11706,12 +11946,19 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if c167_offer(&self.game, pending, pending.id).is_some() =>
                     c167_offer(&self.game, pending, pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. }
+                    if d149_offer(&self.game, pending, pending.id).is_some() =>
+                {
+                    d149_offer(&self.game, pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if c153_offer(pending, pending.id).is_some() =>
                     c153_offer(pending, pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a159_offer(pending,pending.id).is_some() =>
                     a159_offer(pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a150_offer(pending,pending.id).is_some() =>
                     a150_offer(pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if a128_offer(pending,pending.id).is_some() =>
+                    a128_offer(pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a132_offer(pending,pending.id).is_some() =>
                     a132_offer(pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a154_paymaster_offer(pending,pending.id).is_some() =>
@@ -18176,8 +18423,24 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if pending.d149_casual_worker_offer().is_some() {
+            let answer = d149_answer(&self.game, input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.a159_joiner_offer().is_some() {
             let answer = a159_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.a128_riparian_builder_offer().is_some() {
+            let answer = a128_answer(input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;

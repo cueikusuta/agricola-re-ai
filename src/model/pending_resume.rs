@@ -891,6 +891,29 @@ impl Game {
         )
     }
 
+    /// Resolve the actual D149 owner answer on a disposable final-work
+    /// projection, before the Web presents manual feeding.
+    pub(crate) fn preview_resume_d149_casual_worker(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !matches!(space, Space::WesternQuarry | Space::EasternQuarry)
+            || !self.pending().is_some_and(|pending| {
+                pending.d149_casual_worker_offer().is_some()
+                    && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                        if completion.action.space == space)
+            })
+            || !matches!(&resolution, PendingResolution::Custom { .. })
+        {
+            return Err("expected the recorded D149 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the actual A159 owner answer on a disposable final-work projection.
     pub(crate) fn preview_resume_a159_joiner(
         &mut self,
@@ -922,6 +945,25 @@ impl Game {
                     if completion.action.space == space)
         }) {
             return Err("expected an A156 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Resolve the actual A128 owner answer on a disposable final-work projection.
+    pub(crate) fn preview_resume_a128_riparian_builder(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a128_riparian_builder_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A128 worker continuation".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -3563,6 +3605,85 @@ impl Game {
         Ok(())
     }
 
+    /// A128 岸辺の建築士 (Riparian Builder): resolve the owner's answer to
+    /// another player's Reed Bank use. `{"cell": null}` is the printed
+    /// decline and changes nothing; `{"cell": n}` builds the discounted room
+    /// on the chosen cell. The cell must have been offered and is re-validated
+    /// against the current farm, the acting seat and trigger space are
+    /// re-validated against the frozen offer, and the discounted cost is paid
+    /// atomically by the engine helper.
+    fn apply_a128_riparian_builder_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let object = answer
+            .as_object()
+            .ok_or("A128 answer must be a JSON object")?;
+        if object.keys().any(|key| key != "cell") || object.len() != 1 {
+            return Err("A128 answer must be exactly {\"cell\": number | null}".into());
+        }
+        let cell = &object["cell"];
+        if cell.is_null() {
+            return Ok(());
+        }
+        let chosen = cell
+            .as_u64()
+            .and_then(|index| usize::try_from(index).ok())
+            .ok_or("A128 chosen cell must be a farm cell index")?;
+        let Some((source_card, offer)) = pending.a128_riparian_builder_offer() else {
+            return Err("A128 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A128 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            offer
+                .get("space")
+                .cloned()
+                .ok_or("A128 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "A128 offer names an unknown trigger space".to_string())?;
+        if space != Space::ReedBank {
+            return Err("A128 triggers only on Reed Bank".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A128 triggers only when another player uses Reed Bank".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A128 acting player {actor} is not a valid player"));
+        }
+        if !self
+            .public
+            .players
+            .get(owner_seat)
+            .is_some_and(|owner| owner.played_cards.iter().any(|id| id == source_card))
+        {
+            return Err("A128 owner no longer holds the card".into());
+        }
+        let offered = offer
+            .get("valid_cells")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("A128 offer is missing its valid cells")?;
+        if !offered
+            .iter()
+            .any(|offered_cell| offered_cell.as_u64() == Some(chosen as u64))
+        {
+            return Err("A128 chosen cell was not offered".into());
+        }
+        crate::other_player_interrupt_t3_ops::a128_build_discounted_room_at(
+            &mut self.public.players[owner_seat],
+            actor,
+            owner_seat,
+            space,
+            chosen,
+        )?;
+        Ok(())
+    }
+
     /// A154 主計官 (Paymaster): resolve the owner's accept/decline answer for
     /// another player's food accumulation space use. Accepting gives the actor
     /// 1 grain from the owner's supply and awards the owner 1 bonus point;
@@ -4204,6 +4325,103 @@ impl Game {
         child.continuation = pending.continuation.clone();
         child.state_hash_before = self.state_hash();
         self.pending = Some(child);
+        Ok(())
+    }
+
+    /// D149 臨時労働者 (Casual Worker): resolve the owner's exclusive choice
+    /// after another player used a Quarry (石切り場). The answer is
+    /// `{"accept": false}` to decline, `{"choice": "food"}` to take 1 food,
+    /// or `{"choice": "stable", "cell": n}` to build the printed free stable
+    /// (no wood) on that cell. Every field is re-validated against the live
+    /// board: the trigger seat/space must still be another player's Quarry
+    /// use, the owner must still hold the card, and the cell must still be a
+    /// legal stable site.
+    fn apply_d149_casual_worker_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let object = answer
+            .as_object()
+            .ok_or("D149 answer must be a JSON object")?;
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "accept" | "choice" | "cell"))
+        {
+            return Err("D149 answer contains an unknown field".into());
+        }
+        let accept = object
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("D149 answer must be {\"accept\": bool}")?;
+        if !accept {
+            // The printed 「〜できる」 declined: nothing changes. The decline
+            // carries no branch.
+            if object.len() != 1 {
+                return Err("D149 decline carries no other field".into());
+            }
+            return Ok(());
+        }
+        let choice = object
+            .get("choice")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("D149 acceptance must name food or stable")?;
+        let cell = match (choice, object.get("cell")) {
+            ("food", None) if object.len() == 2 => None,
+            ("food", _) => return Err("D149 food needs no farm cell".into()),
+            ("stable", Some(cell)) if object.len() == 3 => Some(
+                cell.as_u64()
+                    .and_then(|cell| usize::try_from(cell).ok())
+                    .ok_or("D149 stable cell must be a farm-cell index")?,
+            ),
+            ("stable", _) => return Err("D149 stable needs exactly one farm cell".into()),
+            _ => return Err("D149 acceptance must name food or stable".into()),
+        };
+        let Some((source_card, offer)) = pending.d149_casual_worker_offer() else {
+            return Err("D149 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("D149 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            offer
+                .get("space")
+                .cloned()
+                .ok_or("D149 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "D149 offer names an unknown trigger space".to_string())?;
+        if !matches!(space, Space::WesternQuarry | Space::EasternQuarry) {
+            return Err("D149 triggers only on a Quarry accumulation space".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("D149 triggers only when another player uses Quarry".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("D149 acting player {actor} is not a valid player"));
+        }
+        if !self
+            .public
+            .players
+            .get(owner_seat)
+            .is_some_and(|owner| owner.played_cards.iter().any(|id| id == source_card))
+        {
+            return Err("D149 owner no longer holds the card".into());
+        }
+        let choice = match choice {
+            "food" => crate::other_player_interrupt_t3_ops::D149Choice::Food,
+            _ => crate::other_player_interrupt_t3_ops::D149Choice::Stable,
+        };
+        crate::other_player_interrupt_t3_ops::d149_casual_worker_with_cell(
+            &mut self.public.players[owner_seat],
+            actor,
+            owner_seat,
+            space,
+            choice,
+            cell,
+        )?;
         Ok(())
     }
 
@@ -4990,6 +5208,21 @@ impl Game {
                 if pending.a150_stagehand_offer().is_some() =>
             {
                 self.apply_a150_stagehand_offer(pending, payload)
+            }
+            // D149 臨時労働者: the owner's exclusive 1-food / free-stable
+            // choice after another player's Quarry use. `{"accept": false}`
+            // is the printed "may" declined and changes nothing.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.d149_casual_worker_offer().is_some() =>
+            {
+                self.apply_d149_casual_worker_offer(pending, payload)
+            }
+            // A128 岸辺の建築士: the owner's room-cell choice (or
+            // `{"cell": null}` decline) after another player's Reed Bank use.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.a128_riparian_builder_offer().is_some() =>
+            {
+                self.apply_a128_riparian_builder_offer(pending, payload)
             }
             // A132 居酒屋の店主: the owner's accept/decline answer to another
             // player's unconditional Sow. `{"accept": false}` declines.

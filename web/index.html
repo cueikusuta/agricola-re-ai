@@ -1749,6 +1749,23 @@ if(decision.type==="sow_one_field"){
   decline.textContent="辞退する";
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice_index:null});
   $("actions").append(decline);
+ }else if(decision.type==="d149_casual_worker"){
+  $("notice").textContent="臨時労働者：ほかのプレイヤーが石切り場を使いました。食料1を得るか、木材を支払わずに厩1を建てるか、辞退してください。";
+  const d149Food=document.createElement("button");d149Food.type="button";d149Food.id="d149Food";
+  d149Food.textContent="食料1を得る";
+  d149Food.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"food"});
+  $("actions").append(d149Food);
+  const d149Stable=(decision.options||[]).find(option=>option.choice==="stable");
+  for(const cell of (d149Stable?d149Stable.cells:[])){
+   const b=document.createElement("button");b.type="button";b.id="d149Stable_"+cell;
+   b.textContent="マス"+(cell+1)+"に厩を建てる（木材0）";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"stable",cell});
+   $("actions").append(b);
+  }
+  const d149Decline=document.createElement("button");d149Decline.type="button";d149Decline.id="d149Decline";
+  d149Decline.textContent="辞退する";
+  d149Decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:null});
+  $("actions").append(d149Decline);
  }else if(decision.type==="a156_buyer"){
   $("notice").textContent="買い付け人：相手に食料1を渡して、同じ品物1つを共通のストックから得ますか？";
   for(const accept of [true,false]){
@@ -1843,6 +1860,20 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice});
    $("actions").append(b);
   }
+ }else if(decision.type==="a128_riparian_builder"){
+  const goodNames={wood:"木材",clay:"粘土",reed:"葦",stone:"石材"};
+  const costText=(decision.cost||[]).map(pair=>pair[1]+" "+(goodNames[pair[0]]||pair[0])).join("・");
+  $("notice").textContent="岸辺の建築士：相手が葦原を使いました。"+costText+"を払って1部屋建てますか？";
+  for(const cell of decision.valid_cells||[]){
+   const b=document.createElement("button");b.type="button";b.id="a128Choice_"+cell;
+   b.textContent="マス"+cell+"に部屋を建てる";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="a128Decline";
+  decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
+  $("actions").append(decline);
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent=decision.decline_cancels_play?"紙すき：木材1を払って食料を得て職業を出すか、職業を出さずに辞退してください。":"紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
@@ -3782,7 +3813,7 @@ function openBuildRooms(){
   if(q)return q;
   const house=player.house,material=house==="wood"?"wood":house==="clay"?"clay":"stone";
   const normal=player.room_material_cost??5;
-  const amount=house==="wood"?Math.min(normal,player.wooden_room_cost??5):house==="stone"?Math.max(0,normal-(player.stone_cost_discount??0)):normal;
+  const amount=house==="wood"?Math.min(normal,player.wooden_room_cost??5):house==="stone"?Math.max(0,normal-(player.stone_cost_discount??0)-(player.stone_room_cost_discount??0)):normal;
   return {material,amount,reed:Math.max(0,2-(decision.reed_discount_per_room??0))};
  };
  const draw=()=>{

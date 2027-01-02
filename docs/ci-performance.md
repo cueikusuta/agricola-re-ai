@@ -23,7 +23,7 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
-| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略。draft PR は `changes` が skip され全ジョブ skip） | `CI required` を出す必須ゲート。通常の PR は `changes`（整形チェックを含む）→ `lint-parallel`（`rustfmt & clippy (parallel)`）・unit・integration・benchmark を並列 → gate。`arena/*` PR だけは順序ゲート（[ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md)）で `lint`（`rustfmt & clippy`）が先に走り、heavy ジョブはその成功を待つ。main push は UTC 4 時間バケットに 1 回だけ `changes`（整形チェック込み）→ `lint-parallel`・`test-unit`・`warm-ci-test-deps` → gate（タグ記録は gate 内）を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。main push の unit テストは split3 と同じ build-once 経路（`build-unit-archive` → `test-unit-archive` 2 シャード）で実行する。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
+| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略。draft PR は `changes` が skip され全ジョブ skip） | `CI required` を出す必須ゲート。通常の PR は `changes`（整形チェックを含む）→ `lint-parallel`（`rustfmt & clippy (parallel)`）・unit・integration・benchmark を並列 → gate。`arena/*` PR だけは順序ゲート（[ci-arena-fail-fast-ordering.md](ci-arena-fail-fast-ordering.md)）で `lint`（`rustfmt & clippy`）が先に走り、heavy ジョブはその成功を待つ。main push は UTC 4 時間バケットに 1 回だけ `changes`（整形チェック込み）→ `lint-parallel`・`test-unit`・`warm-ci-test-deps` → gate（タグ記録は gate 内）を実行（[ci-main-push-batching.md](ci-main-push-batching.md)）。main push の unit テストは split3 と同じ build-once 経路（`build-unit-archive` → `test-shards` の unit 2 シャード）で実行する。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
 | Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
 | Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`schemas/bga-card-*.schema.json`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド。`test_bga_card_specs_builder.py` もここで実行する |
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
@@ -294,7 +294,7 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - 空きスロットは `CI_MAX_CONCURRENT_JOBS` から実行中ジョブ数（自ジョブ分を除く）を引いた値。`queued > 0` は「2本目のランナーまでは出すが3本目は出さない」という意味だけに使う。混雑時も `single` には落とさない。2026-12-31 の計測で、直近24件の Rust CI PR run のうち15件が `free_slots < 2` で `single` に落ち 477〜658秒かかっており、同じ期間の `split` はキュー待ちを含めても 226〜348秒だった。混雑時は `split` の2ジョブもキューに並ぶが、`single` は1本でも約10分ランナーを占有し合計ランナー時間でも不利。API エラー時は `split` に倒す。
 - `split3` の空きスロット閾値は 2027-01-01 の計測で 9 から 12 へ引き上げた（末尾「2027-01-01: split3 の費用対効果の再計測と閾値 9 → 12」）。split3 は `split` より 3 ジョブ多い 5 本構成で、test のランナー時間が +3.8 分（+46%）増える一方、critical path の短縮は約 58 秒（−17%）にとどまる。
 
-- `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total`、`unit_shards`、`unit_shard_total` を `changes` の出力に書く。`unit_shards` は `split3` のとき `[1, 2]`、それ以外は `[1]` で、unit シャードは matrix で `--partition slice:M/N` を渡す。`test`（`cargo test`）ジョブは `single` のときだけ実行する。`split` では `test-suite` が `suite: [unit, integration]` の matrix（`fail-fast: true`、チェック名は従来どおり `cargo test (unit 1/1)` / `cargo test (integration 1/1)`）として 2 suite を並列実行し、片方が失敗したらもう片方をキャンセルする（2027-01-02、下記）。`split3` では `build-unit-archive` + `test-unit-archive`（1/2・2/2）と `build-integration-lib` + `test-integration`（1/2・2/2）が実行される。main push の unit は `test-unit`（1/1）が担う。集約ジョブ `CI required` はこの排他（`single` は `test`、`split` は `test-suite`、`split3` は `test-unit-archive` と `test-integration`、main push は `test-unit-archive` または `test-unit` が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
+- `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total`、`unit_shards`、`unit_shard_total`、`suite_matrix` を `changes` の出力に書く。`unit_shards` は `split3` のとき `[1, 2]`、それ以外は `[1]` で、unit シャードは matrix で `--partition slice:M/N` を渡す。`test`（`cargo test`）ジョブは `single` のときだけ実行する。`split` では `test-suite` が `suite: [unit, integration]` の matrix（`fail-fast: true`、チェック名は従来どおり `cargo test (unit 1/1)` / `cargo test (integration 1/1)`）として 2 suite を並列実行し、片方が失敗したらもう片方をキャンセルする（2027-01-02、下記）。`split3` では `build-unit-archive` と `build-integration-lib` の後に `test-shards` が 1 つの matrix（`suite_matrix` の出力: unit 1/2・2/2 と integration 1/2・2/2、`fail-fast: true`）を実行し、suite をまたいで兄弟シャードをキャンセルする。チェック名は従来どおり `cargo test (unit 1/2)` など。main push の unit は `test-unit`（1/1）または `test-shards`（`split3` の 2 シャード）が担う。集約ジョブ `CI required` はこの排他（`single` は `test`、`split` は `test-suite`、`split3` は `test-shards`、main push は `test-shards` または `test-unit` が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
 - 統合テストの割り当ては `cargo metadata` から `[[test]]` と `#[test]` を持つ `[[bin]]` を動的に列挙し、`--test`／`--bin` のフラグに変換する。固定のテスト名一覧は持たず、新しい `[[test]]` を追加しても取りこぼさない。`split3` では2シャードが互いに素で全対象の和になる（`--shard K/N`）ことを Python テストで検査する。`Cargo.toml` に `autotests = false` を設定しているため、`tests/*.rs` は [build.rs](../build.rs) の `STANDALONE_TESTS` か `[[test]]` 登録のどちらかで必ず実行対象になる。単独 target にする場合は `STANDALONE_TESTS` と `[[test]]` の両方を同時に更新する。
 - キャッシュは依存クレートだけを保存する（`cache-workspace-crates: false`）。単一実行・統合シャード・共有ビルド・warm は `ci-test-deps-v5`、unit 側（`test-unit` / `build-unit-archive`）は `ci-test-fast-deps-v3` を使う（2027-01-01 の #4695 で v4/v3、#4740 で v5 に更新）。ワークスペース成果物を保存しないため、PR ごとのキャッシュ容量は依存分だけになる。
 - プロファイルは用途で分ける。`--lib`（テスト本体が小さく、ビルド時間が支配的）だけ `ci-test-unit`（`opt-level=0` / `codegen-units=16`）を使い、統合テストは `ci-test`（`opt-level=1` / `codegen-units=4`）のままにする。統合テストを `opt-level=0` にすると PUCT・リプレイ系の実行が5〜9倍遅くなった計測があり（ci.yml の該当コメント）、ビルド短縮を打ち消すため。codegen-units は 2026-12-31 の sweep で決めた（下記）。
@@ -1335,6 +1335,22 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（9,218 / 8,636ms）に更新した。
 - 判定: 採用。上位 4 ファイルのうち残るのは e018 / b145（バッチ 12 済み）と d032（API 駆動）で、次点は a017-reclamation-plow（11.1s）と draft 系。
 
+### 2027-01-02: split3 の suite 間 fail-fast とテスト失敗後の benchmark 直列化（AGRI-237）
+
+計測窓 2027-01-01T21:34Z〜2027-01-02T05:34Z（8 時間、`ci.yml` 252 run のうち split3 57 run、run ごとに Actions jobs API を取得してジョブの開始・終了時刻から算出）。
+
+1. **split3 の suite 間空走**: unit シャードと integration シャードが別々の matrix ジョブだったため、`fail-fast` は同じ suite の兄弟シャードしかキャンセルせず、unit シャードが失敗した後も integration シャードが完走していた。split3 の 12 件（のべ 14 シャード）で **14.6 runner 分 / 8h（約 44 分/日）**。内訳はすべて unit 失敗 → integration 継続で、1 シャードあたり平均 1.2 分。最大例は run [53243301161](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53243301161)（unit シャード失敗後、integration 1/2 が 1.78 分・2/2 が 1.67 分継続）。
+   - 変更: `split3` の 4 シャードを 1 ジョブ `test-shards` の matrix（`include: ${{ fromJson(needs.changes.outputs.suite_matrix) }}`、`fail-fast: true`）にまとめた。`suite_matrix` は `plan-build`（`split3` のとき unit 1/2・2/2 + integration 1/2・2/2、それ以外は `[]`）と main push の `main_unit_plan`（unit 2 件のみ）が `changes` の出力に書く。チェック名は従来どおり `cargo test (unit 1/2)` / `cargo test (integration 1/2)`。各エントリは自分の suite の受け渡し（unit は `ci-archive/unit.tar.zst`、integration は共有 `ci-test` ライブラリ）だけを復元する。`test-unit-archive` と `test-integration` は削除した（`split` は `test-suite`、`split3` は `test-shards`、`single` は `test`、main push の unit は `test-shards` または `test-unit`）。
+   - 制約: ジョブレベルの `if` では `matrix` コンテキストを参照できないため、共有ビルド（`build-unit-archive`／`build-integration-lib`）のどちらかが失敗した場合は全シャードを skip する（main push では `build-integration-lib` が skipped なので unit のみ）。以前は unit のビルドが失敗しても integration シャードは走っていたので、その場合の情報は減る（run は赤のまま）。
+   - after 見込み: 兄弟は失敗から数秒〜十数秒でキャンセルされるため空走はほぼ 0（14.6 分 → キャンセル伝播 12 件 × 10 秒 ≒ 2 分 / 8h）。緑 run の critical path 増は、unit シャードが共有 `ci-test` ライブラリのビルド完了を待つ分だけで、緑の split3 33 run に対する試算で中央値 0 秒・最大 46 秒（integration が critical path の run が大多数）。
+
+2. **テスト失敗後も継続する benchmark**: `benchmark` は `needs: [changes, lint]` でテストと並列に走っていたため、テストが失敗した run でも完走していた。15 件 / **11.7 runner 分 / 8h（約 35 分/日）**。benchmark 自体の長さは中央値 2.95 分（最大 3.63 分）。
+   - 変更: `benchmark` の `needs` にテスト系ジョブ（`test` / `test-unit` / `test-suite` / `test-shards`）を追加し、すべてが `success` か `skipped` のときだけ実行する。テストが失敗した run では benchmark が起動しない。
+   - after 見込み: 空走は 0（11.7 分 → 約 0 分 / 8h）。代わりに benchmark を要求する run（`perf` ラベル PR、4 時間バケットの main push 検証、手動 dispatch）は benchmark の開始がテスト完了後になり、critical path が約 3 分延びる。PR の必須チェック（`CI required`）を待たせるのは `perf` ラベル PR だけで、main push と dispatch は待ち時間に影響しない。
+   - 実動作の確認: 使い捨てブランチで `split3` を強制した dispatch 2 件。
+     - 正常系 run [53255373851](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53255373851): `build shared unit test archive` 05:40:14→05:41:29、`build shared ci-test library` 05:40:14→05:42:24、`cargo test (unit 1/2)` 05:42:27→05:43:47、`(unit 2/2)` 05:42:26→05:44:01、`(integration 1/2)` 05:42:27→05:46:40、`(integration 2/2)` 05:42:27→05:45:48（4 シャードが 1 ジョブの matrix として並列 success）。benchmark は最後のテスト完了（05:46:40）直後の 05:46:42 に開始し success、`CI required` success。
+     - 失敗系 run [53256606940](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53256606940)（unit テストを 1 件失敗させた）: `cargo test (unit 2/2)` が 05:55:29 に失敗 → `(integration 1/2)` 05:55:31、`(integration 2/2)` と `(unit 1/2)` 05:55:45 に cancelled（伝播 2〜16 秒）。benchmark は skipped、`CI required` は failure。
+
 ### 2027-01-02: a017 / draft-verified の DOM 往復を in-page 操作に集約（バッチ 14）
 
 バッチ 13 の次点だった `a017-reclamation-plow`（表の中央値 11.1s）と `draft-verified`（10.8s）のテスト側 DOM 往復を、バッチ 11〜13 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
@@ -1353,6 +1369,24 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - after 1 は main が進んで選択が 4 ファイルに増えた run（[53252617611](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53252617611)）を避け、main を取り込んで 2 ファイル構成に戻してから測った。
 - `scripts/e2e-durations.json` の同 2 ファイルは after 2 回の平均（4,968 / 4,580ms）に更新した。
 - 判定: 採用。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地があり、表の上位は d099-final-harvest（10.4s）、c020-mole-plow（10.1s）、c112-thresher-web-verification（10.1s）。
+
+### 2027-01-02: c020 / d099 の DOM 往復を in-page 操作に集約（バッチ 15）
+
+バッチ 14 の次レバーだった `c020-mole-plow`（表の中央値 10.1s）と `d099-final-harvest`（10.4s）のテスト側 DOM 往復を、バッチ 11〜14 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4847）:
+  - `tests/e2e/c020-mole-plow.test.cjs`: `work`（盤面タイル選択 → `#cell` / `#plow` 入力 → `#confirm`）を 1 回の `waitForFunction` に集約し、`submit` / `settle` で `#confirm` の in-page クリックと `#editor.open` 待ちを統合。`#cancelPaidPlow` / `#paidPlowDecision` のクリック、`#paidPlowCell` の選択、収穫ボタン（`#actions button`）、`#saveGame` / `#quickSave` の disabled 確認も in-page に変更。
+  - `tests/e2e/d099-final-harvest.test.cjs`: 収穫詳細ボタン（`#actions button`）のクリックと `#confirm` の確定を `harvestStep` として 1 回の `waitForFunction` にまとめ、human_last の盤面タイル選択と確定を `playTile` に集約。最終収穫ボーナスの回答（`#finalHarvestBonus`）も in-page クリックに変更。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
+
+| ファイル | before（[53259828174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53259828174)） | after 1（[53260028970](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260028970)） | after 2（[53260587831](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260587831)） | after 3（[53260727578](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260727578)） | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c020-mole-plow.test.cjs | 10.0s | **4.8s** | 7.7s | **5.9s** | 10.1s |
+| d099-final-harvest.test.cjs | 9.5s | **5.2s** | 8.3s | **6.3s** | 10.4s |
+
+- after 3 回の平均では c020 10.01 → 6.15s（−39%）、d099 9.54 → 6.61s（−31%）。after の振れ（4.8 / 7.7 / 5.9s）は before 間の差より大きく、runner の混雑差と判断した。
+- `scripts/e2e-durations.json` の同 2 ファイルは after 3 回の平均（6,146 / 6,606ms）に更新した。
+- 判定: 採用。表の上位で残るのは c112-thresher-web-verification（10.1s、共有 helper 経由のため変更すると選択が広がる）。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地がある。
 
 ### 2027-01-02: E2E 選択の比較基準を PR merge commit の第 1 親に変更
 

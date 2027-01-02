@@ -284,6 +284,16 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("integration_shard_total=2\n", text)
             self.assertIn("unit_shards=[1, 2]\n", text)
             self.assertIn("unit_shard_total=2\n", text)
+            matrix_line = next(line for line in text.splitlines() if line.startswith("suite_matrix="))
+            self.assertEqual(
+                json.loads(matrix_line.split("=", 1)[1]),
+                [
+                    {"suite": "unit", "shard": 1, "total": 2},
+                    {"suite": "unit", "shard": 2, "total": 2},
+                    {"suite": "integration", "shard": 1, "total": 2},
+                    {"suite": "integration", "shard": 2, "total": 2},
+                ],
+            )
 
     def test_cmd_plan_build_keeps_split_when_congested_with_queued_jobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -305,6 +315,7 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("integration_shard_total=1\n", text)
             self.assertIn("unit_shards=[1]\n", text)
             self.assertIn("unit_shard_total=1\n", text)
+            self.assertIn("suite_matrix=[]\n", text)
             self.assertIn("queued=3 free=4/20 -> split", text)
 
 
