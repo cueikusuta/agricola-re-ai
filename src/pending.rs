@@ -77,7 +77,7 @@ pub enum BeforeWorkStage {
 
 /// Where the post-work chain paused: which dispatcher step, which phase
 /// inside that step, and the effect position to resume strictly after.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PostWorkResume {
     pub step: ChainStep,
     pub phase: TriggerPhase,
@@ -93,7 +93,50 @@ pub struct PostWorkResume {
     /// bookkeeping happens here.
     #[serde(default)]
     pub space_applied: bool,
+    /// Next index into the canonical after-worker optional-tail scan order
+    /// for THIS placement: 0=E148 reserved stable, 1=A142 Cord Maker,
+    /// 2=C152 Puppeteer, 3=A150 Stagehand (slot reserved; its dispatch lands
+    /// with that card's wiring), 4=E095 Miller, 5=A159 Joiner of the Sea,
+    /// 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
+    /// 9=tail exhausted. The cursor advances when an offer is
+    /// OPENED (whatever the answer), so a resolved first interrupt resumes
+    /// at the next unopened scan instead of losing every later owner, and
+    /// never re-offers an already-opened one. This is a per-placement
+    /// continuation field, not a use count: the same card may legitimately
+    /// fire again on the next placement. `#[serde(default)]` (0) keeps
+    /// pre-existing saves loading; a save paused mid-tail by older code has
+    /// no cursor and may re-scan from the start on its next resume.
+    #[serde(default)]
+    pub optional_tail_next: u8,
+    /// `(seat, card_id)` pairs held in played areas when this placement's
+    /// optional tail was first reached. Scans after a resume only open
+    /// offers for these pairs: a card that ENTERS a played area during this
+    /// same placement (e.g. played for free by an accepted C152 interrupt)
+    /// must not retroactively trigger on the placement that was already in
+    /// progress; it fires from the next placement on. `None` (the serde
+    /// default for older saves) means no snapshot has been captured yet;
+    /// the runner captures one lazily at its first scan. Current-state
+    /// legality (resources, hands, targets) is still re-evaluated per scan.
+    #[serde(default)]
+    pub optional_tail_eligible: Option<OptionalTailEligibility>,
 }
+
+/// Trigger-time eligibility snapshot for the optional tail (see
+/// `PostWorkResume::optional_tail_eligible`).
+pub type OptionalTailEligibility = Vec<(usize, String)>;
+
+/// Read `optional_tail_eligible` stamped into a decision context by
+/// `stamp_optional_tail`, if present.
+pub(crate) fn optional_tail_eligibility_from_context(
+    context: &serde_json::Value,
+) -> Option<OptionalTailEligibility> {
+    let value = context.get("optional_tail_eligible")?;
+    serde_json::from_value(value.clone()).ok()
+}
+
+/// Index one past the last scan of the canonical after-worker optional-tail
+/// order (see `PostWorkResume::optional_tail_next`).
+pub const OPTIONAL_TAIL_DONE: u8 = 9;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1518,6 +1561,36 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    /// True for the cross-player optional offers of the canonical
+    /// after-worker optional tail (E148, A142, C152, E095, A159, A156,
+    /// A154 and A158; the reserved A150 payload type is included so its
+    /// separate wiring PR inherits the same second-pause owner preservation).
+    /// `commit_second_pause` uses this to keep the DECIDER as the card
+    /// owner instead of rewriting the decision to the acting player.
+    pub(crate) fn is_optional_tail_offer(&self) -> bool {
+        match &self.kind {
+            PendingKind::PlaceTriggeredReservedStable { .. }
+            | PendingKind::C152PuppeteerInterrupt { .. } => true,
+            PendingKind::ChooseGain { source_card, .. } if source_card == "A142" => true,
+            PendingKind::BakeBread { source_card, .. } if source_card == "E095" => true,
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
+                let ty = payload.get("type").and_then(|v| v.as_str());
+                matches!(
+                    (source_card.as_str(), ty),
+                    ("A154", Some("a154_paymaster"))
+                        | ("A156", Some("a156_buyer"))
+                        | ("A159", Some("a159_joiner_of_the_sea"))
+                        | ("A150", Some("a150_stagehand"))
+                        | ("A158", Some("a158_culinary_artist"))
+                )
+            }
+            _ => false,
+        }
+    }
+
     /// A154 主計官: `Some((source_card, offer))` when this decision is the
     /// owner's accept/decline offer for another player's food accumulation
     /// space use (Fishing / Traveling Players).
@@ -1546,6 +1619,23 @@ impl PendingDecision {
             return None;
         };
         if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// A156 買い付け人 (Buyer): `Some((source_card, offer))` when this
+    /// decision is the owner's buy offer for another player's Reed Bank /
+    /// Quarry / Sheep Market / Pig Market use.
+    pub(crate) fn a156_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A156" && payload["type"] == "a156_buyer" {
             return Some((source_card, payload));
         }
         None
