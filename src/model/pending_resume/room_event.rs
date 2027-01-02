@@ -592,12 +592,26 @@ impl Game {
                     // A132 Publican's before-sow offer precedes the Web
                     // final-worker harvest the same way (BeforeWork continuation).
                     let a132_preview = pending.a132_publican_offer().is_some();
+                    // C112 purchases a seed before the final worker's action.
+                    // Its disposable Web projection must stop before feeding,
+                    // just like the other typed BeforeWork exchange paths.
+                    let c112_preview = matches!(
+                        &pending.kind,
+                        PendingKind::BeforeWorkerExchange {
+                            source_card,
+                            pay_good: Good::Food,
+                            pay_amount: 1,
+                            gain_good: Good::Grain,
+                            gain_amount: 1,
+                            ..
+                        } if source_card == "C112"
+                    );
                     match self.resume_before_work(
                         player, stage, next_owner, next_card_index, completion,
                         match room_source {
                             RoomEventSource::PostWorkBeforeHarvest(space)
                                 if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
-                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview || e130_preview || a132_preview =>
+                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview || e130_preview || a132_preview || c112_preview =>
                             { Some(space) }
                             _ => None,
                         },

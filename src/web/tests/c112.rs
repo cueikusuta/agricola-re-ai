@@ -784,12 +784,17 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
         session.game.public.players[0].supply.food, food_at_offer,
         "the staged answer defers the exchange to the harvest commit"
     );
-    // The pre-harvest projection records the exchange before feeding. The
-    // displayed harvest preview already accounts for the two adult meals.
+    // The pre-harvest projection must stop on the same round and include
+    // the actual exchange and plow, not silently auto-feed before the user.
     let Some(PendingHarvest::Feeding(work)) = session.pending.as_ref() else {
         panic!("accepted exchange must lead to manual feeding");
     };
     let before_feeding = work.final_work_projection(&session.game).unwrap();
+    assert_eq!(before_feeding.public.round, round_before);
+    assert_eq!(
+        before_feeding.public.workers_placed,
+        before_feeding.public.work_quota
+    );
     let projected_owner = &before_feeding.public.players[0];
     assert_eq!(projected_owner.supply.food, food_at_offer - 1);
     assert_eq!(projected_owner.supply.grain, 1);
@@ -797,9 +802,25 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
     let view = session.view();
     assert_eq!(view["harvest"]["phase"], "feeding");
     let projected = &view["harvest"]["preview"]["players"][0];
-    assert_eq!(projected["supply"]["food"], json!(food_at_offer - 5));
+    assert_eq!(view["harvest"]["preview"]["round"], json!(round_before));
+    assert_eq!(projected["supply"]["food"], json!(food_at_offer - 1));
     assert_eq!(projected["supply"]["grain"], 1);
-    finish_harvest(&mut session);
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let breeding = session.view();
+    assert_eq!(breeding["harvest"]["phase"], "breeding");
+    let fed = &breeding["harvest"]["preview"]["players"][0]["supply"];
+    assert_eq!(fed["food"], json!(food_at_offer - 5));
+    assert_eq!(fed["grain"], 1);
+    session
+        .harvest(&json!({"breeding": BreedingPlan {
+            births: vec![],
+            before_birth: None,
+            e090_plows: 0,
+        }}))
+        .unwrap();
+    assert!(session.view()["harvest"].is_null());
     assert_eq!(session.game.public.round, round_before + 1);
     let owner = &session.game.public.players[0];
     assert_eq!(
