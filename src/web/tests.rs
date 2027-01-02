@@ -18906,6 +18906,7 @@ fn b087_real_web_final_worker_nested_renovation_precedes_manual_harvest() {
 
     let game = b087_web_final_worker_game_with(&["D081", "A037", "B016"]);
     let config = game.config.clone();
+    let round = game.public.round;
     let before = game.public.players[0].clone();
     let workers = game.public.workers_placed[0];
     let mut session = Session::new(config.clone()).unwrap();
@@ -19002,7 +19003,13 @@ fn b087_real_web_final_worker_nested_renovation_precedes_manual_harvest() {
     assert_eq!(committed.supply.stone, expected.supply.stone);
     assert_eq!(committed.bonus_points, expected.bonus_points);
     assert_eq!(committed.farm, expected.farm);
-    assert_eq!(session.game.public.workers_placed[0], workers + 1);
+    // The last placement triggers a harvest; completing breeding starts the
+    // next round (or ends the game in round 14) and clears all placements.
+    assert_eq!(
+        session.game.public.round,
+        if round == 14 { round } else { round + 1 }
+    );
+    assert!(session.game.public.workers_placed.iter().all(|&count| count == 0));
 
     let replay = Game::replay_with_setup_and_start_player(
         config,
