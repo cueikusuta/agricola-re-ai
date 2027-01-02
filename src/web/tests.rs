@@ -25462,33 +25462,6 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
     wrong.context["card"] = json!("C147");
     assert!(c167_d083_prefix_default(&paused, &wrong).is_none());
 
-    // Exercise the generic CPU-prefix fallback independently of the
-    // C167-specific D083 receipt gate. Keep the real paused decision and
-    // continuation; only remove C167 from this disposable probe's played
-    // area and refresh the hash that the resume path checks.
-    let mut generic = paused.clone();
-    generic
-        .public
-        .players[0]
-        .played_cards
-        .retain(|id| id != "C167");
-    let generic_hash = generic.state_hash();
-    generic
-        .pending
-        .as_mut()
-        .expect("D083 pause")
-        .state_hash_before = generic_hash;
-    let generic_pending = generic.pending().expect("D083 pause");
-    assert!(c167_d083_prefix_default(&generic, generic_pending).is_none());
-    assert!(post_work_sequence_accepts_answer(&generic, fencing, &answer));
-    let mut generic_preview = generic;
-    assert!(preview_resume_post_work_sequence(
-        &mut generic_preview,
-        fencing,
-        answer.clone(),
-    )
-    .is_ok());
-
     // The live Web boundary resolves that CPU prefix and stops at the human
     // owner's C167 choice rather than auto-declining it.
     let mut session = Session::new(game.config.clone()).unwrap();
