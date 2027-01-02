@@ -124,6 +124,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - concurrency: workflow レベルではなく書き込みジョブ（`rustfmt`）に置き、その手前に `resolve` ジョブを置く。`resolve` が「対象ブランチの現在 HEAD == `inputs.head_sha`」を `ls-remote` で確認して `eligible=true` のときだけ `rustfmt` ジョブが並行グループ `rustfmt-autofix-<repository>-<head_ref>-<head_sha>` に入る。グループには head SHA も含めるので、古い HEAD の実行が新しい HEAD の writer を取り消すことはなく、writer は checkout 後に branch HEAD を再確認し、非 force の push で同一 HEAD の 1 回だけ成功する。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。clippy opt-in は `clippy-autofix-<repository>-<ref>` で別管理。
 - 注意点: 自動修正コミットは HEAD を進めるため、進行中の独立レビュー・自動レビューの対象 HEAD は新しい SHA に読み替える必要がある。ドラフト PR も対象。既存の `rustfmt & clippy` チェックはそのまま残る。fmt 違反の検出は従来どおり ci.yml の `Check Rust formatting` が行い、`CI required` の判定も ci.yml のみ。autofix は失敗後に修正コミットを作るだけなので、修正後は新しい HEAD で CI がもう一度必要になる（修正到着は失敗 run の完了後）。
 - clippy 自動修正: PR の `lint` 失敗が rustfmt ではなく clippy だった場合も同じ reusable workflow が `cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features` と `cargo fmt --all` を実行し、MachineApplicable な差分があれば `chore(clippy): apply clippy fixes`（`GITHUB_TOKEN` 経路では `[skip ci]` 付き）を push する。ループ防止は修正種別ごとに行い、`chore(fmt)` コミットの後に別途見つかった clippy 修正は1回だけ適用できる。手動実行 `gh workflow run rustfmt-autofix.yml --ref <branch> -f apply_clippy_fixes=true` も従来どおり残す。push 後は既存の rustfmt 経路と同じく `ci.yml` を1回だけ dispatch し、残る clippy 警告やテストは CI で検証する。コンパイルエラーなど自動適用できない失敗では差分がなく、追加のコミットは作らない。
+- autofix 再実行の dispatch（2027-01-02）: `GITHUB_TOKEN` 経路の再実行は `gh workflow run ci.yml --ref <head> -f autofix_pr=<PR番号>` で起動する。入力 `autofix_pr` があると (a) ci.yml の concurrency を PR の run と同じ `rust-ci-<PR番号>` に置き、同じブランチへの新しい push の run が古い bot コミットの再実行を取り消す（従来は `rust-ci-dispatch-<ref>` で別グループだった）、(b) `workflow_dispatch` でも走っていた M1/M2/M7 seeded performance をスキップする（PR は `perf` ラベル時のみ実行するため、autofix 再実行はベンチマーク要求ではない）。`autofix_pr` を定義していない古い PR ブランチでは `gh workflow run` が入力を拒否するので、失敗時に `autofix_pr` なしの dispatch へフォールバックする。計測（2027-01-01T19:27Z〜2027-01-02T07:27Z の 12 時間、Actions jobs API）: bot が dispatch した ci.yml run は 23 件・265.3 job-min（平均 11.5 分）。23 件すべてで seeded benchmark が走り合計 62.5 job-min、13 件の 113.8 job-min は同じブランチへの新しい push の後（＝古い HEAD）に実行されていた。autofix ジョブ自身は #4838 の fmt-only 経路で 1 件 2.19 分（31 件 68.0 分/12h）から約 0.48 分（fmt 判定は `Detect lint failure kind` で行う）に短縮済み。
 - 既定の `GITHUB_TOKEN` 経路では、ci.yml を `workflow_dispatch` で起動するため check run は commit に付くが、PR のチェック一覧（`statusCheckRollup`）に表示されない場合がある（2026-12-27 に PR #3788 の bot コミットで確認）。PR 画面のチェック表示を確実にしたい場合は `RUSTFMT_AUTOFIX_TOKEN` を設定する。
 - 運用上の注意: 失敗 run の所要は中央値 12 秒（2026-12-26 の実測）で検出自体は既に速い。このワークフローの目的は検出の高速化ではなく、失敗 run と修正の往復そのものを減らすことにある。
 
@@ -173,6 +174,16 @@ PR で走る Python ゲートのうち、`ledger-premerge-gate.yml`・`card-audi
 - Pipeline Gates（37.4 分/190 run、全 PR 起動）: pull_request に paths を追加（spec / spec tests / catalog CSV / schema / card_scenarios / 対象 script・test）。12h の PR run 189 件のうち 127 件（67%）が起動しなくなる（約 −25 分/12h）。`merge_group` と main push の挙動は不変。
 - 合計の見込み after: 12h で約 −41 分（約 −82 分/日、対象 3 本の before 186 分/12h → 約 145 分/12h）。E2E・Rust CI には波及しない。
 - 失う検証範囲: (1) 台帳関連パスを触らない PR では Ledger gate の評価を skip する。カード所有テストが `src/cards/**` 以外の Rust ファイルに置かれ台帳状態を変えるケースはこの判定に含まれず、日次の `Ledger Daily Check` と次に台帳関連パスを触る PR まで検出が遅れる。(2) Pipeline Gates は paths 非該当 PR では走らないため、docs リンクの report-only 検査も docs のみの PR では走らない。
+
+## Rust CI オーケストレーションの実測（2027-01-02、P6: 削減余地なし）
+
+Rust CI の `changes`・計画・build 系ジョブを対象に計測した（`2027-01-02T06:43Z〜11:37Z` に完了した Rust CI 150 run: PR 114 / push 26 / workflow_dispatch 10、`actions/runs/{id}/jobs` の job・step 開始/終了時刻、読み取りのみ）。**待ち時間と計画ジョブの固定費は既に小さく、AGRI-241 P6 の見込み（オーケストレーション −10〜15 分/12h）は出ない**。
+
+- ジョブ間の待ち時間（中央値 / p90）: run 作成 → `changes` 開始 4 s / 27 s（PR）、`changes` 完了 → 最初の重いジョブ開始 3 s / 9 s、`build-*` 完了 → `test-shards` 開始 2 s / 3 s、`test-shards` 完了 → `CI required` 開始 3 s / 4 s。20 s を超える待ちは 50 run 中 8 run（98〜126 s）で、すべて `arena/*` PR が `lint` の順序ゲートを待つ意図的な待ち。
+- 計画ジョブ `changes` は平均 15.0 s。内訳は `Check Rust formatting` 5.3 s、checkout 0.8 s（PR の Rust 変更時は 2〜5 s）、paths-filter 3 回で 1.8 s、`Plan adaptive test build topology` 1.3 s、`Set up job` 1.1 s、残りはジョブ起動・終了。paths-filter を `git diff` に置き換えても最大 1.8 s/run の短縮で、docs-only PR に checkout が増えるため置き換えない。
+- 重複ステップ: 非 `changes` ジョブ 499 実行の固定費は checkout 3.0 s + rust-cache 2.9 s + `Set up job` 1.6 s + registry index 0.7 s + offline probe 0.6 s + nextest install 0.6 s ≒ 9.4 s/job。各ジョブが新しい runner で走る以上、ジョブを統合しない限り削れず、統合は critical path（build 77〜132 s + shard 83〜104 s）を伸ばすため行わない。
+- オーケストレーションジョブ（sample 150 run）: `Detect changed files` 150 件 / 2,222 s（15.0 s 平均）、`CI required` 148 件 / 531 s（3.6 s 平均）、`Delete the shared unit test archive cache` 56 件 / 256 s（4.6 s 平均）。前 2 つは必須チェック報告と変更判定の最小構成（1 ジョブ/run）で統合できない。
+- 検討して見送った変更: `cleanup-unit-archive` ジョブを `gate` の最終ステップに統合すると split3 1 run のジョブ数は 10 → 9 になるが、実測では runner 実時間がほぼ横ばい（cleanup −256 s / gate +約 250 s）で、ジョブ削除と gate への `actions: write` 追加に見合わないため採用しなかった（#4893 はクローズ）。
 
 ## Browser UI E2E の選択実行（2026-12-31）
 
@@ -1483,3 +1494,108 @@ AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h�
   - APT フォールバックの `apt-get download` と `apt-get update` に `timeout`（90s / 60s）、`dpkg-deb -x` に 30s、絵文字フォント導入に 120s を付け、失敗時は明示的に exit 1 する。以前は上限がなく 1 shard で 840s かかった。
   - ステップに `timeout-minutes: 3` を設定。job 構成・トリガー・matrix・インストールするフォント・検証内容は不変。
 - after 実測（PR #4858、4 shard の run [53273879617](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273879617)、head `eb0a4aeee`）: 3 / 3 / 2 / 2s（平均 2.5s）。並列化単体の差は runner 上では before（2〜4s）とのノイズ内で、主な改善は apt フォールバックの上限とステップ timeout による尾部の制限（840s 級を最大 3 分に抑える）。現在 main の 302 実行換算では 32.85 分 → 約 13 分（旧ステップ分 20.8 分の解消、本 PR の直前コミット #4681 で大半が完了）＋ 尾部リスクの除去。
+
+
+### 2027-01-02: 走査上限の大きい seed 探索ループの計測と seed ヒント（b161 / a158 / a132、バッチ 19）
+
+バッチ 18 の引き継ぎ候補だった走査上限の大きい 3 ファイルに一時的な `t.diagnostic` を入れ、PR #4879 の選択 E2E で seed 走査を実測した。a158 と a132 に既知 good seed の先頭試行を実装し、b161 は適用なしと判断した。
+
+- before 計測（[53280750065](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53280750065)、head `8a9b898d0`、mode=selected tests=3）:
+  - `a158-culinary-artist-effect.test.cjs`: `A158 effect scan: dealSeed=1 hitSeed=236 scannedSeeds=236 games=62 elapsedMs=31607`、テスト 36,034ms。236 seed の走査で 62 ゲームを再生していた。
+  - `a132-publican.test.cjs`: `A132 scan: hitSeed=37 scannedSeeds=37 dealt=3 played=2 offers=6 elapsedMs=1847`、テスト 5,106ms。
+  - `b161-weakling.test.cjs`: `B161 scan: lastSeed=14 scannedSeeds=14 attempts=2 elapsedMs=1710`、テスト 4,337ms。2 回のゲームで 6 境界を分け合って観測しており、seed 14 単独では全境界が揃わないため先頭試行ヒントは適用しない。
+- 変更:
+  - `tests/e2e/a158-culinary-artist-effect.test.cjs`: seed 順の先頭に既知の good seed 236 を置き、従来の `deal.seed..+600`・`games < 120` の全走査はフォールバックとして残した。resetMode / drainOrder の選択を `games` の走査位置ではなく `seed` から導くように変え、seed 236 は従来と同じ方針（resetMode=2、day_laborer 先行の drainOrder）になるため、探索順が結果を変えない。
+  - `tests/e2e/a132-publican.test.cjs`: seed 順の先頭に既知の good seed 37 を置き、1..160 の全走査はフォールバックとして残した。
+  - 検証内容・アサーション・`/api/*` 呼び出し回数は不変（seed の試行順と、a158 のモード導出のみ）。
+- after 計測（[53282226655](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53282226655)、head `b93d457f8`、mode=selected tests=3、success）:
+  - `a158-culinary-artist-effect.test.cjs`: `A158 effect scan: dealSeed=1 hitSeed=236 scannedSeeds=1 games=1 elapsedMs=569`、テスト 5,102ms（−30.9s、−86%）。同一 seed 236・round 13・actor 1・owed 4・a158Offers=3 で従来と同じ fixture。
+  - `a132-publican.test.cjs`: `A132 scan: hitSeed=37 scannedSeeds=1 dealt=1 played=1 offers=1 elapsedMs=276`、テスト 3,566ms（−1.5s、−30%）。同一 seed 37・R4・actor 1。
+  - `b161-weakling.test.cjs` は不変更（4,399ms）。
+- `scripts/e2e-durations.json` の 2 ファイルを計測値（5,102 / 3,566ms）に更新した（旧値 786 / 465ms は古い値で、今回の before 計測より大幅に小さかった）。
+- 判定: 採用。seed 探索ループを持つファイルのうち走査が実コストになっているのは、走査上限が大きいファイルよりも「1 回の試行が重いファイル」（a158 のような数百・千ゲームを再生するもの）だった。b161 は複数 attempt の観測を積み上げるタイプなので、先頭ヒントではなく「観測済み flags で必要な attempt を絞る」余地として別タスク候補に残す。
+
+
+### 2027-01-02: E2E build-server の内訳計測と mold / 並列フロントエンド化（AGRI-249、P7）
+
+AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 121.8 分/12h と報告した分の内訳。Actions API の jobs/steps 実時間とビルドログの `Compiling` 行で計測した（読み取りのみ、dispatch 追加なし）。
+
+- 同じ 12h 窓（141 exec）: 実ビルド 107 件 116.8 分 / 事前ビルド済みサーバーのキャッシュヒット 34 件 5.0 分。実ビルド 1 件の中央値は job 1.12 分・`cargo build` ステップ 0.90 分。ステップ内訳は `cargo build` 95.3 分（78.2%）、`rust-cache` restore 5.8、checkout 5.4、Set up job 2.3、キャッシュ保存 1.5、その他。
+- イベント別（job 分）: pull_request 70.6（82 exec）／workflow_run 31.7（32 exec、うち 29 件は shard を 1 本も実行せず mode=none）／workflow_dispatch 18.3（26 exec）／schedule 1.3。
+- 再計測（12.1h 窓 2027-01-01T22:30Z〜2027-01-02T10:37Z、192 exec / 167.0 分）: pull_request 109.7 分（実ビルド 93 件 104.9・キャッシュヒット 34 件 4.8）、workflow_dispatch 19.4 分（実ビルド 15・キャッシュヒット 11）、workflow_run 35.0 分（実ビルド 29、うちゲート前 26）、schedule 1.3。
+- 実ビルド 138 件のログ解析: 135 件が依存キャッシュヒット（`Swatinem/rust-cache` 復元、`Compiling` は workspace の `agricola-re-ai` のみ）で中央値 54.4 秒・p90 63.0 秒。依存から再コンパイルしたのは 3 件（62〜82 秒、旧キー / キャッシュ退避）。`cargo build` が job 時間の 85.3% を占める。
+- #4855（workflow_run path ゲート）後（2027-01-02T08:05Z〜10:37Z、2.53h）: workflow_run の exec は 3 件 3.4 分に減少（`select` の `HEAD_SHA` が `github.sha`＝main 先端のため、web を触る arena PR でも `mode=none` になり shard が走らない既存不具合による。別途報告）。
+- キャッシュ容量: リポジトリ全体 9.68 GB / 10 GB。`clippy-incremental` の per-run エントリ 11 件で 3.70 GB、`v0-rust-release-benchmark-mold` 14 件 2.36 GB、`web-e2e-server-src` 140 件 1.38 GB。容量逼迫が cold build（3 件）の一因。
+
+変更（`.github/workflows/web-e2e.yml` の `build-server` のみ）:
+
+- `Setup mold linker`（`rui314/setup-mold`、ci.yml と同じ SHA）を `Restore a server built from identical inputs` の後・`Build local web server` の前に追加。prebuilt ヒット時はスキップする。
+- `Build local web server` に `RUSTC_BOOTSTRAP: '1'` と `RUSTFLAGS: '-Z threads=4'` を追加（ci.yml の ci-test ビルドと同じ並列フロントエンド設定）。
+- `rust-cache` の `prefix-key` を `v2-rust` → `v3-rust` に更新。RUSTFLAGS が変わると既存エントリは復元できても fingerprint 不一致で全依存を再コンパイルするため、キーを分けて1回だけ cold にする。
+- 見込み: ウォームビルド 54 秒のうちリンクと並列化で 10〜15 秒の短縮（−18〜25%）。12h 138 ビルド換算で 23〜35 分/12h（日 45〜70 分）だが、実測はマージ後の build-server ログで確認する。
+- マージ後実測（2027-01-02T10:58Z のマージ後、`v3-rust` の main primary が無い状態 = 各 PR の初回は cold）:
+  - cold（30 クレート再コンパイル、job 期間 11:00〜11:40Z の 9 件）: `cargo build` 37.6〜64.0 秒、中央値 51.2 秒（旧キー cold は 62〜82 秒、中央値 67 秒）。
+  - warm（workspace のみ 1 クレート、同じ PR の 2 回目以降: [53290379278](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53290379278) / [53291926085](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53291926085)）: `cargo build` **22.6 秒 / 35.9 秒**（旧 warm は 135 件で中央値 54.4 秒・最速 36.1 秒）。ただし n=2 で runner 速度の差を含む。
+  - 参考: PR #4883 自身の run（[53286256131](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286256131)）の cold は 60 秒、同一ソースの再 push（[53286517254](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286517254)）は事前ビルド済みサーバーヒットで 10 秒。
+  - `v3-rust` の main primary は次の main E2E 実行（schedule / nightly-gates-fallback）で作られる。それまでは PR の初回が cold（旧 warm と同程度）になる。
+
+### 2027-01-02: E2E workflow_run の選択・checkout が main 先端を見ていた不具合の修正
+
+`arena/**` PR の E2E は Rust CI 成功後の `workflow_run` で起動するが、`workflow_run` の文脈では `github.sha` が main 先端になる。`select` の `Select e2e files from the diff` の `HEAD_SHA` が `${{ github.sha }}` のままで、web を触る arena PR でも差分が空 → `mode=none` となり、サーバーだけビルドして shard が 1 本も走っていなかった（2027-01-01 の順序ゲート以降）。あわせて `build-server` と `browser-ui` の checkout も `github.sha` だったため、仮に shard が走っても main のコードをビルド・テストしていた（例: run [53281306604](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53281306604) の build-server は main `028a749dd` を checkout、PR #4865 の head は `aef83cbf`）。
+
+- 変更（`.github/workflows/web-e2e.yml`）: `HEAD_SHA` と 3 か所の checkout（`select` は既存どおり、`build-server`・`browser-ui` に追加）を `${{ github.event.workflow_run.head_sha || github.sha }}` にした。`pull_request` イベントでは従来どおり `github.sha`（合成マージコミット）になる。
+- 契約テスト: `tests/test_ci_arena_ordering.py` の `WebE2eArenaOrderingContract` に、`HEAD_SHA` が `github.sha` でないことと 3 ジョブの checkout ref を確認する 1 件を追加。
+- コスト: これまで mode=none で捨てていた web arena PR の E2E が実際に走るようになる分、shard 分が増える（観測窓 2.53h で workflow_run 3 件 ≒ 1.2 件/h、正しくビルド＋4 shard で 1 件あたり数分の見込み）。無駄なビルドのみだった現状より正しい動作。
+
+### 2027-01-02: c016 / c015 の DOM 往復を in-page 操作に集約（バッチ 21）
+
+`scripts/e2e-durations.json` の上位から、まだ in-page 集約が入っていない独立ファイルの c016-field-fences（9,250ms）と c015-trellis（7,777ms）を対象に、バッチ 11〜15 と同じ in-page 集約を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 対象選定: 上位 2 件 e018 / b145 はバッチ 12 で in-page 済み、d032 / d001 は API 駆動（バッチ 11 で対象外判断済み）、card-batch1-web / c089 は共有ヘルパー経由（変更すると選択ファイルが広がる）、a020 は共有ヘルパーがバッチ 10 で in-page 済み。残る独立ファイルの上位が c016（9.25s）と c015（7.78s）。
+- 変更（`tests/e2e` のみ、PR #4890）:
+  - `tests/e2e/c016-field-fences.test.cjs`: `play`（`#actionNav` のページ送り → `meeting_place` タイル → `#minor` 選択 → `#confirm`）と `harvest`（「収穫の詳細を指定」→ `#confirm`）を 1 回の `waitForFunction` に集約。決断ボタン・`#pastures` の入力・`#cancel`・「この手を取り消す」/「辞退する」ボタン・`#saveGame` の disabled 確認・`#notice` の読み取りも in-page に変更し、4 サブテストで 1 ページを共有する。
+  - `tests/e2e/c015-trellis.test.cjs`: `play`（ページ送り → `pig_market` タイル → `#pet` / `#discard` → `#confirm`）と収穫の流れを同様に集約。`#c015FencesDecision` + `#pastures`、`#c015MarketPlacement` + `#farmPicker` + `#animalPastures` の確認 + `#discard` + `#confirm` も in-page にまとめ、2 サブテストで 1 ページを共有する。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
+
+| ファイル | before（[53291114008](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53291114008)、head `8f52745a4`） | after（[53291368248](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53291368248)、head `315c43255`） | 削減 |
+| --- | ---: | ---: | ---: |
+| c016-field-fences.test.cjs | 7,974ms | **3,016ms** | −62% |
+| c015-trellis.test.cjs | 8,072ms | **3,842ms** | −52% |
+
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（3,016 / 3,842ms）に更新した。
+- 判定: 採用。全件実行換算では約 −9.2s。次点の独立ファイルは d003-furrows（8.2s）、c139-harvest-feeding-choice（7.8s）、a081-interim-storage（7.7s）、d113-food-merchant（7.5s）など。
+
+### 2027-01-02: 走査上限の大きい seed 探索ループの計測と seed ヒント（e114 / a094 / e158、バッチ 20）
+
+バッチ 19 の引き継ぎ候補だった未計測の 3 ファイルに一時的な `t.diagnostic` を入れ、PR #4882 の選択 E2E で seed 走査を実測した。e114-web と a094-lazy-sowman-verification に既知 good seed の先頭試行を実装し、e158-stone-custodian は走査が実コストでないため不変更とした。
+
+- before 計測（[53285869040](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53285869040)、head `4c4e0faa7`、mode=selected tests=3、success）:
+  - `e114-web.test.cjs`: `E114 deal: seed=34 scannedSeeds=34 elapsedMs=1464` と `seed=34 scannedSeeds=34 elapsedMs=688`（2 サブテストがそれぞれ 34 seed を走査。テストファイル 7,276ms、走査だけで約 2.15s）。
+  - `a094-lazy-sowman-verification.test.cjs`: `minorMode=false hitSeed=5 scannedSeeds=5 elapsedMs=900`、`minorMode=true hitSeed=1 scannedSeeds=1 elapsedMs=314`。ファイル 3,501ms。major-only 側の 4 seed 分のパス探索が約 0.9s。
+  - `e158-stone-custodian.test.cjs`: `lastSeed=3 scannedSeeds=3 attempts=1 elapsedMs=1805`。ファイル 3,168ms。走査は 3 seed で、残りは 1 ゲームのプレイ（attempts=1）そのもの。seed ヒントで削れるのは通らない 2 seed の `/api/new` のみなので不変更。
+- 変更:
+  - `tests/e2e/e114-web.test.cjs`: `canonicalDealWithE114` の seed 順の先頭に 34 を置き、1..200 の全走査はフォールバックとして残した。
+  - `tests/e2e/a094-lazy-sowman-verification.test.cjs`: major-only 経路の seed 順の先頭に 5 を置き、1..300 の全走査はフォールバックとして残した。minor-only 経路は従来どおり 1 から。
+  - 検証内容・アサーション・`/api/*` 呼び出し回数は不変（seed の試行順のみ）。診断行は最終差分から除去。
+- after 計測（[53287257981](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53287257981)、head `374d336f5`、mode=selected tests=2、success）:
+  - `e114-web.test.cjs`: 6,366ms（before 7,276ms、−0.9s）。走査は 2 サブテストとも 1 seed のみ。
+  - `a094-lazy-sowman-verification.test.cjs`: 3,847ms（before 3,501ms）。ファイル合計は runner 変動で上回ったが、走査は minorMode=false が seed 5、minorMode=true が seed 1 で各 1 seed。
+  - 判定: 採用。残りの未計測候補では走査上限の大小より、1 回の試行の重さを見る方針を維持する。
+
+### 2027-01-02: d003 / d113 の DOM 往復を in-page 操作に集約（バッチ 22）
+
+`scripts/e2e-durations.json` の上位から独立ファイルの d003-furrows（8,175ms）と d113-food-merchant（7,525ms）を対象に、バッチ 11〜15・21 と同じ in-page 集約を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 対象選定: 上位のうち c139-harvest-feeding-choice / a081-interim-storage は共有ヘルパー（card-batch1 / verify-batch7）の /api 駆動ループが主体で、テスト側の DOM 往復が少ない。d003 と d113 はロケータ往復と page.reload が多い独立ファイル。
+- 変更（`tests/e2e` のみ、PR #4895）:
+  - `tests/e2e/d003-furrows.test.cjs`: `openMinor`（`#actionNav` のページ送り → `meeting_place` タイル → `#minor` 選択）、`chooseFurrows`（`#furrowsDecision` → `#furrowsPlant` 選択 → `#confirm`）、収穫詳細の展開と確定をそれぞれ 1 回の `waitForFunction` に集約。`#cancel`・無選択での `#confirm`（ヒント待ち）・`#saveGame`/`#quickSave` の disabled 確認・`#editorHint` 読み取り・`#actionPreview` も in-page に変更し、`previewWithoutCommit` の `/api/state` 再取得を 1 回にまとめた。
+  - `tests/e2e/d113-food-merchant.test.cjs`: farmland / grain_utilization のタイル選択 → 入力 → 確定を `beginWork` の 1 本に集約。収穫詳細の展開は共有 `openHarvestEditor`（毎回 `page.reload()`）の代わりに applyView ベースの `openHarvest` を使い、選択肢のラベル確認と選択は in-page の `evaluate` に変更した（`page.reload()` の往復を 6 回削減）。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
+
+| ファイル | before（[53294393054](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53294393054)、head `ac2acb466`） | after（[53294632010](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53294632010)、head `49195d140`） | 削減 |
+| --- | ---: | ---: | ---: |
+| d003-furrows.test.cjs | 9,759ms | **6,724ms** | −31% |
+| d113-food-merchant.test.cjs | 9,045ms | **6,536ms** | −28% |
+
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（6,724 / 6,536ms）に更新した。
+- 判定: 採用。全件実行換算では約 −5.5s。次点の独立ファイルは c139-harvest-feeding-choice（7.8s）、a081-interim-storage（7.7s）、d044-d045-well-deliveries（7.5s）。
