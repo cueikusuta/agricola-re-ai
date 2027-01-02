@@ -166,7 +166,7 @@ test("A132: actual rival Drill Harrow before-sow continuation renders owner choi
     assert.equal(after.harvest,null);
     assert.equal(after.decision,null);
     assert.equal(after.public.players[0].supply.grain,ownerBefore.supply.grain-Number(accept));
-    assert.equal(after.public.players[0].bonus_points,ownerBefore.bonus_points+Number(accept));
+    assert.equal(after.public.players[0].bonus_points ?? 0,(ownerBefore.bonus_points ?? 0)+Number(accept));
     const rival=after.public.players[actor];
     assert.equal(rival.supply.grain,actorBefore.supply.grain+Number(accept)-grainSeeds);
     assert.equal(rival.supply.food,actorBefore.supply.food,"D017 is not charged a second time");
