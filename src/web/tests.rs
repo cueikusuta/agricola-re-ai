@@ -25656,10 +25656,7 @@ fn e134_web_stores_actually_harvested_grain_and_replays() {
 
     let session = e134_r4_web_harvest(Some("E134"));
     assert_eq!(session.game.public.round, 4);
-    assert!(session
-        .game
-        .public
-        .players[0]
+    assert!(session.game.public.players[0]
         .played_cards
         .iter()
         .any(|id| id == "E134"));
@@ -25758,7 +25755,10 @@ fn e134_web_declines_storage_and_rejects_crops_that_were_not_harvested() {
             ..FeedingPlan::default()
         }}))
         .is_err());
-    assert_eq!(session.game.public, before, "a rejected choice mutates nothing");
+    assert_eq!(
+        session.game.public, before,
+        "a rejected choice mutates nothing"
+    );
 
     // Storing both a crop and a newborn in one harvest is one choice too many.
     let mut session = e134_r4_web_harvest(Some("E134"));
@@ -25772,10 +25772,7 @@ fn e134_web_declines_storage_and_rejects_crops_that_were_not_harvested() {
 
     // An owner who never played E134 cannot store anything.
     let mut session = e134_before_r4_web_harvest_final_worker();
-    assert!(!session
-        .game
-        .public
-        .players[0]
+    assert!(!session.game.public.players[0]
         .played_cards
         .iter()
         .any(|id| id == "E134"));
@@ -25942,4 +25939,3 @@ fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
     assert!(session.view()["free_action_hints"]["e134_exchange"].is_null());
     assert_eq!(session.game.public.players[0].bonus_points, 0);
 }
-
