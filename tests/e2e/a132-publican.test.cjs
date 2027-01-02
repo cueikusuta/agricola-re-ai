@@ -41,13 +41,15 @@ test("A132: actual rival Drill Harrow before-sow continuation renders owner choi
   assert.ok(!baseline.card_definitions.some(c=>c.id==="A132"));
   const d017 = baseline.card_definitions.find(c=>c.id==="D017");
   assert.ok(d017,"D017 is the real implemented Drill Harrow definition");
-  // Preparation occupations supply only ordinary resources, via a paid
-  // Lessons action. No stock/field/pending/save/hash is edited.
+  // The rival's Lessons occupation grants a normal improvement purchase
+  // after gaining resources. D017 still costs wood and is the only unlocked
+  // minor. Keep the owner's preparation resource-only.
   const prep = Array.from({length:8},(_,i)=>({
     id:"A132_PREP_"+i,kind:"occupation",cost:[],points:0,effects:[
       {OnPlayGain:{good:"food",amount:30}},
       {OnPlayGain:{good:"grain",amount:3}},
       {OnPlayGain:{good:"wood",amount:2}},
+      ...(i<4?["OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement"]:[]),
     ],
   }));
   const card_set = {definitions:[A132,d017,...prep,
@@ -61,7 +63,7 @@ test("A132: actual rival Drill Harrow before-sow continuation renders owner choi
     if(!view.hand.includes("A132")||view.hand.includes("D017")) continue;
     const start=JSON.parse((await api("/api/save",{})).save_text);
     const actor=start.game.cards.hands.findIndex(hand=>hand.includes("D017"));
-    if(actor<=0||!start.game.cards.hands[actor].some(id=>id.startsWith("A132_PREP_"))) continue;
+    if(actor<=0||!start.game.cards.hands[actor].some(id=>/^A132_PREP_[0-3]$/.test(id))) continue;
     dealt++;
     let didPlay=false;
     for(let step=0;step<32&&!found;step++){
@@ -109,7 +111,7 @@ test("A132: actual rival Drill Harrow before-sow continuation renders owner choi
         view=await playOccupation(ctx,"A132",lesson);
         continue;
       }
-      const prepCard=view.hand.find(id=>id.startsWith("A132_PREP_"));
+      const prepCard=view.hand.find(id=>/^A132_PREP_[4-7]$/.test(id));
       if(lesson&&prepCard&&(owner.supply.grain===0||owner.supply.food<4)){
         view=await api("/api/play",{space:lesson,detail:{PlayOccupation:{card_id:prepCard}}});
         continue;
