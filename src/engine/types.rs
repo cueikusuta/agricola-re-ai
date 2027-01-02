@@ -570,6 +570,9 @@ pub struct DetailHints {
     /// mislabel stone sowing as wood.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sow_stone_fields: Vec<usize>,
+    /// D025's empty standard card-field slots (grain/vegetable, not wood).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sow_d025_fields: Vec<usize>,
     pub occupations: Vec<String>,
     pub minors: Vec<String>,
     pub improvements: Vec<Improvement>,

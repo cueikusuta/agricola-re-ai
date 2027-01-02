@@ -1,8 +1,8 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const {connectBrowser} = require("./support/browser.cjs");
+const {captureReferenceScreenshot} = require("./support/screenshots.cjs");
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 function boundsInside(rect,view){return rect.x>=-2 && rect.x+rect.width <= view+2;}
 test("Issue #246: BGA-reference tabletop composition works in Chromium",async t=>{
@@ -64,22 +64,21 @@ test("Issue #246: BGA-reference tabletop composition works in Chromium",async t=
     assert.equal(await page.locator("#analysisPanel").isVisible(),true,"analysis mode displays server candidate evidence");
     assert.equal(await page.locator("#cardsPanel").isVisible(),false,"hand disappears from analysis sidebar");
     assert.match(await page.locator("#analysisContent").innerText(),/評価順ではありません/);
-    if(viewport.width===1280){fs.mkdirSync("artifacts",{recursive:true});await page.screenshot({path:"artifacts/bga-tabletop-analysis-1280.png"});}
+    if(viewport.width===1280)await captureReferenceScreenshot(page,"bga-tabletop-analysis-1280.png");
     await page.locator('#uiModeTabs button[data-ui-mode="verification"]').click();
     assert.equal(await page.locator("#verificationPanel").isVisible(),true);
     const verification=await page.locator("#verificationContent").innerText();
     assert.match(verification,/"round"/);
     assert.doesNotMatch(verification,/"hand"|"seed"|"card_definitions"|"state_hash"/,
       "verification must not leak hidden cards, seed or internal-only fields");
-    if(viewport.width===1280)await page.screenshot({path:"artifacts/bga-tabletop-verification-1280.png"});
+    if(viewport.width===1280)await captureReferenceScreenshot(page,"bga-tabletop-verification-1280.png");
     await page.locator('#uiModeTabs button[data-ui-mode="play"]').click();
     assert.equal(await page.locator("#cardsPanel").isVisible(),true);
     assert.equal(await page.locator("#verificationPanel").isVisible(),false);
     assert.deepEqual(errors,[],"no uncaught exceptions");
-    fs.mkdirSync("artifacts",{recursive:true});
     await page.evaluate(()=>window.scrollTo(0,0));
-    await page.screenshot({path:"artifacts/bga-tabletop-"+viewport.width+"-viewport.png"});
-    if(viewport.width===1280)await page.screenshot({path:"artifacts/bga-tabletop-1280-full.png",fullPage:true});
+    await captureReferenceScreenshot(page,"bga-tabletop-"+viewport.width+"-viewport.png");
+    if(viewport.width===1280)await captureReferenceScreenshot(page,"bga-tabletop-1280-full.png",{fullPage:true});
     const first=page.locator("#actions button[data-space]").first();
     await first.click();
     await page.locator("#editor").waitFor({state:"visible"});

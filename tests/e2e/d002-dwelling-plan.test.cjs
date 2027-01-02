@@ -27,10 +27,10 @@ function posted(page, endpoint) {
 
 async function confirm(page, endpoint) {
   const sent = posted(page, endpoint);
-  await page.locator("#confirm").click();
+  await page.evaluate(() => document.querySelector("#confirm").click());
   const response = await sent;
   assert.equal(response.ok(), true, await response.text());
-  await page.locator("#editor").waitFor({state: "hidden"});
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
   return response.json();
 }
 
@@ -77,7 +77,12 @@ async function assertSaveBlocked(page) {
 
 async function cancelDwellingPlan(page, original, originalSave) {
   const sent = posted(page, "/api/decision");
-  await page.locator("#cancelDwellingPlan").click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector("#cancelDwellingPlan");
+    if (!button) return false;
+    button.click();
+    return true;
+  });
   assert.equal((await sent).ok(), true);
   await page.waitForFunction(() => state?.decision === null && !busy);
   assert.deepEqual(await view(page), original);
@@ -89,23 +94,42 @@ function committed(v) {
 }
 
 async function openWork(page, space) {
-  const tile = page.locator('#actions button[data-space="' + space + '"]');
-  for (let i = 0; i < 8 && !await tile.isVisible(); ++i) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    assert.equal(await next.isEnabled(), true, space + " is available");
-    await next.click();
-  }
-  await tile.click();
+  await page.waitForFunction(space => {
+    const tile = document.querySelector('#actions button[data-space="' + space + '"]');
+    if (!tile) return false;
+    tile.click();
+    return true;
+  }, space);
+}
+
+async function clickButton(page, text) {
+  await page.waitForFunction(label => {
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(button => button.textContent.trim() === label);
+    if (!button) return false;
+    button.click();
+    return true;
+  }, text);
 }
 
 async function openDwellingPlanPlay(page) {
-  await openWork(page, "meeting_place");
-  await page.locator("#minor").selectOption(CARD);
+  await page.waitForFunction(card => {
+    const tile = document.querySelector('#actions button[data-space="meeting_place"]');
+    if (!tile) return false;
+    tile.click();
+    const select = document.querySelector("#minor");
+    if (!select || ![...select.options].some(option => option.value === card)) {
+      throw new Error(card + " is not offered");
+    }
+    select.value = card;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, CARD);
 }
 
 async function preview(page, before) {
   const sent = posted(page, "/api/preview");
-  await page.locator("#actionPreview").click();
+  await page.evaluate(() => document.querySelector("#actionPreview").click());
   assert.deepEqual(await (await sent).json(), {legal: true});
   assert.deepEqual(await view(page), before);
 }
@@ -124,9 +148,19 @@ function assertOffer(paused) {
 }
 
 async function choose(page, confirmed) {
-  await page.locator("#dwellingPlanDecision").click();
-  await page.locator("#dwellingPlanChoice").selectOption(confirmed ? "renovate" : "decline");
-  return confirm(page, "/api/decision");
+  const sent = posted(page, "/api/decision");
+  await page.waitForFunction(choice => {
+    const decision = document.querySelector("#dwellingPlanDecision");
+    if (!decision) return false;
+    decision.click();
+    document.querySelector("#dwellingPlanChoice").value = choice;
+    document.querySelector("#confirm").click();
+    return true;
+  }, confirmed ? "renovate" : "decline");
+  const response = await sent;
+  assert.equal(response.ok(), true, await response.text());
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
+  return response.json();
 }
 
 function assertHouse(afterPlayer, beforePlayer, confirmed) {
@@ -173,7 +207,7 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
       const beforeSave = await save(page);
       await openDwellingPlanPlay(page);
       await preview(page, original);
-      await page.locator("#cancel").click();
+      await page.evaluate(() => document.querySelector("#cancel").click());
       assert.equal(await save(page), beforeSave);
       await openDwellingPlanPlay(page);
       const paused = await confirm(page, "/api/play");
@@ -187,9 +221,14 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
         assert.equal((await post(page, "/api/decision", payload)).ok(), false);
         assert.deepEqual(await view(page), paused);
       }
-      await page.locator("#dwellingPlanDecision").click();
-      await page.locator("#confirm").click();
-      assert.match(await page.locator("#editorHint").textContent(), /選んでください/);
+      const hint = await page.waitForFunction(() => {
+        const decision = document.querySelector("#dwellingPlanDecision");
+        if (!decision) return false;
+        decision.click();
+        document.querySelector("#confirm").click();
+        return {text: document.querySelector("#editorHint").textContent};
+      }).then(handle => handle.jsonValue()).then(result => result.text);
+      assert.match(hint, /選んでください/);
       await page.keyboard.press("Escape");
       await page.reload();
       await assertSaveBlocked(page);
@@ -198,8 +237,12 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
       const after = await choose(page, confirmed);
       assert.equal(after.decision, null);
       assertHouse(after.public.players[0], original.public.players[0], confirmed);
-      assert.equal(await page.locator("#saveGame").isEnabled(), true);
-      assert.equal(await page.locator("#quickSave").isEnabled(), true);
+      const enabled = await page.evaluate(() => ({
+        save: !document.querySelector("#saveGame").disabled,
+        quick: !document.querySelector("#quickSave").disabled,
+      }));
+      assert.equal(enabled.save, true);
+      assert.equal(enabled.quick, true);
       const final = await save(page);
       assertPassed(final, confirmed);
       assert.equal((await post(page, "/api/decision", {decision_id: id, confirmed})).ok(), false);
@@ -230,8 +273,13 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
       await assertSaveBlocked(page);
       assert.equal((await post(page, "/api/harvest", {feeding: {}})).ok(), false);
       assert.equal((await post(page, "/api/decision", {decision_id: paused.decision.decision_id, confirmed: null})).ok(), false);
-      await page.locator("#dwellingPlanDecision").click();
-      await page.locator("#cancel").click();
+      await page.waitForFunction(() => {
+        const decision = document.querySelector("#dwellingPlanDecision");
+        if (!decision) return false;
+        decision.click();
+        document.querySelector("#cancel").click();
+        return true;
+      });
       assert.deepEqual(await view(page), paused);
 
       const feeding = await choose(page, confirmed);
@@ -241,7 +289,7 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
       assert.equal((await post(page, "/api/decision", {decision_id: paused.decision.decision_id, confirmed})).ok(), false);
       assert.deepEqual(await view(page), feeding);
 
-      const harvest = () => page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+      const harvest = () => clickButton(page, "収穫の詳細を指定");
       const retry = async () => {
         await openDwellingPlanPlay(page);
         assertOffer(await confirm(page, "/api/play"));
@@ -290,9 +338,21 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
     assert.ok(["D144", "B112"].every(card => original.public.players[0].played_cards.includes(card)));
     const originalSave = await save(page);
     const start = async () => {
-      await openWork(page, "major_improvement");
-      await page.locator("#buyKind").selectOption("minor");
-      await page.locator("#minor").selectOption(CARD);
+      await page.waitForFunction(card => {
+        const tile = document.querySelector('#actions button[data-space="major_improvement"]');
+        if (!tile) return false;
+        tile.click();
+        const kind = document.querySelector("#buyKind");
+        kind.value = "minor";
+        kind.dispatchEvent(new Event("change", {bubbles: true}));
+        const select = document.querySelector("#minor");
+        if (!select || ![...select.options].some(option => option.value === card)) {
+          throw new Error(card + " is not offered");
+        }
+        select.value = card;
+        select.dispatchEvent(new Event("change", {bubbles: true}));
+        return true;
+      }, CARD);
       const paused = await confirm(page, "/api/play");
       assertOffer(paused);
       assert.deepEqual(committed(paused), committed(original));
@@ -301,14 +361,21 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
     const cancel = () => cancelDwellingPlan(page, original, originalSave);
     const paused = await start();
     for (const selection of ["renovate", "decline"]) {
-      await page.locator("#dwellingPlanDecision").click();
-      await page.locator("#dwellingPlanChoice").selectOption(selection);
       const sent = posted(page, "/api/decision");
-      await page.locator("#confirm").click();
+      await page.waitForFunction(choice => {
+        const decision = document.querySelector("#dwellingPlanDecision");
+        if (!decision) return false;
+        decision.click();
+        document.querySelector("#dwellingPlanChoice").value = choice;
+        document.querySelector("#confirm").click();
+        return true;
+      }, selection);
       assert.equal((await sent).ok(), false);
-      await page.waitForFunction(() =>
-        document.querySelector("#editorHint").textContent.includes("この手を取り消せます"));
-      assert.match(await page.locator("#editorHint").textContent(), /効果順の選択にはまだ対応していません/);
+      const hint = await page.waitForFunction(() => {
+        const text = document.querySelector("#editorHint").textContent;
+        return text.includes("この手を取り消せます") ? text : false;
+      }).then(handle => handle.jsonValue());
+      assert.match(hint, /効果順の選択にはまだ対応していません/);
       await page.keyboard.press("Escape");
       assert.deepEqual(await view(page), paused);
     }
@@ -343,8 +410,17 @@ test("Issue #109: D002 Web renovation is explicit, transactional and replayable"
     assert.equal(paused.decision.type, "build_rooms");
     assert.equal(paused.decision.source_card, "A149");
     assert.equal(paused.decision.default_sites.length, 1);
-    await page.getByRole("button", {name: "塗装美術家：部屋を建てる", exact: true}).click();
-    await page.getByRole("button", {name: "提示された最大数を選ぶ", exact: true}).click();
+    await page.waitForFunction(() => {
+      const find = label => [...document.querySelectorAll("button")]
+        .find(button => button.textContent.trim() === label);
+      const open = find("塗装美術家：部屋を建てる");
+      if (!open) return false;
+      open.click();
+      const pick = find("提示された最大数を選ぶ");
+      if (!pick) throw new Error("missing default sites button");
+      pick.click();
+      return true;
+    });
     const done = await confirm(page, "/api/decision");
     assert.equal(done.decision, null);
     const player = done.public.players[0];

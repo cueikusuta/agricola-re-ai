@@ -77,7 +77,7 @@ pub enum BeforeWorkStage {
 
 /// Where the post-work chain paused: which dispatcher step, which phase
 /// inside that step, and the effect position to resume strictly after.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PostWorkResume {
     pub step: ChainStep,
     pub phase: TriggerPhase,
@@ -93,7 +93,60 @@ pub struct PostWorkResume {
     /// bookkeeping happens here.
     #[serde(default)]
     pub space_applied: bool,
+    /// Next index into the canonical after-worker optional-tail scan order
+    /// for THIS placement: 0=E148 reserved stable, 1=A142 Cord Maker,
+    /// 2=C152 Puppeteer, 3=A150 Stagehand, 4=E095 Miller, 5=A159 Joiner of
+    /// the Sea, 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
+    /// 9=C167 Cattle Buyer, 10=D149 Casual Worker, 11=A128 Riparian Builder,
+    /// 12=tail exhausted.
+    /// Existing cursor positions stay fixed when later slots are appended.
+    /// C167's own next cursor is tracked separately below.
+    /// The cursor advances when an offer is
+    /// OPENED (whatever the answer), so a resolved first interrupt resumes
+    /// at the next unopened scan instead of losing every later owner, and
+    /// never re-offers an already-opened one. This is a per-placement
+    /// continuation field, not a use count: the same card may legitimately
+    /// fire again on the next placement. `#[serde(default)]` (0) keeps
+    /// pre-existing saves loading; a save paused mid-tail by older code has
+    /// no cursor and may re-scan from the start on its next resume.
+    #[serde(default)]
+    pub optional_tail_next: u8,
+    /// `(seat, card_id)` pairs held in played areas when this placement's
+    /// optional tail was first reached. Scans after a resume only open
+    /// offers for these pairs: a card that ENTERS a played area during this
+    /// same placement (e.g. played for free by an accepted C152 interrupt)
+    /// must not retroactively trigger on the placement that was already in
+    /// progress; it fires from the next placement on. `None` (the serde
+    /// default for older saves) means no snapshot has been captured yet;
+    /// the runner captures one lazily at its first scan. Current-state
+    /// legality (resources, hands, targets) is still re-evaluated per scan.
+    #[serde(default)]
+    pub optional_tail_eligible: Option<OptionalTailEligibility>,
 }
+
+/// Trigger-time eligibility snapshot for the optional tail (see
+/// `PostWorkResume::optional_tail_eligible`).
+pub type OptionalTailEligibility = Vec<(usize, String)>;
+
+/// Read `optional_tail_eligible` stamped into a decision context by
+/// `stamp_optional_tail`, if present.
+pub(crate) fn optional_tail_eligibility_from_context(
+    context: &serde_json::Value,
+) -> Option<OptionalTailEligibility> {
+    let value = context.get("optional_tail_eligible")?;
+    serde_json::from_value(value.clone()).ok()
+}
+
+/// C167's canonical position in the after-worker optional-tail scan order.
+/// Keep this slot independent of the terminator: later cards may extend the
+/// tail after C167 without changing where C167 resumes.
+pub const OPTIONAL_TAIL_C167: u8 = 9;
+/// The first scan to try after C167 opens, whether it is accepted or declined.
+pub const OPTIONAL_TAIL_C167_NEXT: u8 = OPTIONAL_TAIL_C167 + 1;
+
+/// Index one past the last scan of the canonical after-worker optional-tail
+/// order (see `PostWorkResume::optional_tail_next`).
+pub const OPTIONAL_TAIL_DONE: u8 = 12;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1518,6 +1571,74 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    /// True for the cross-player optional offers of the canonical
+    /// after-worker optional tail (E148, A142, C152, A150, E095, A159, A156,
+    /// A154, A158, C167, D149 and A128).
+    /// `commit_second_pause` uses this to keep the DECIDER as the card
+    /// owner instead of rewriting the decision to the acting player.
+    pub(crate) fn is_optional_tail_offer(&self) -> bool {
+        match &self.kind {
+            PendingKind::PlaceTriggeredReservedStable { .. }
+            | PendingKind::C152PuppeteerInterrupt { .. } => true,
+            PendingKind::ChooseGain { source_card, .. } if source_card == "A142" => true,
+            PendingKind::BakeBread { source_card, .. } if source_card == "E095" => true,
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
+                let ty = payload.get("type").and_then(|v| v.as_str());
+                matches!(
+                    (source_card.as_str(), ty),
+                    ("A154", Some("a154_paymaster"))
+                        | ("A156", Some("a156_buyer"))
+                        | ("A159", Some("a159_joiner_of_the_sea"))
+                        | ("A150", Some("a150_stagehand"))
+                        | ("A158", Some("a158_culinary_artist"))
+                        | ("C167", Some("c167_cattle_buyer"))
+                        | ("D149", Some("d149_casual_worker"))
+                        | ("A128", Some("a128_riparian_builder"))
+                )
+            }
+            _ => false,
+        }
+    }
+
+    /// A154 主計官: `Some((source_card, offer))` when this decision is the
+    /// owner's accept/decline offer for another player's food accumulation
+    /// space use (Fishing / Traveling Players).
+    pub(crate) fn a154_paymaster_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A154" && payload["type"] == "a154_paymaster" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// A128 岸辺の建築士 (Riparian Builder): `Some((source_card, offer))` when
+    /// this decision is the owner's room-cell choice (or decline) after
+    /// another player's Reed Bank use. Keeping this as a custom payload
+    /// preserves the existing pending-decision serde shape and save
+    /// compatibility.
+    pub(crate) fn a128_riparian_builder_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A128" && payload["type"] == "a128_riparian_builder" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
     /// A159 海の指物師: `Some((source_card, offer))` when this decision is the owner's
     /// accept/decline offer for another player's Fishing / Reed Bank use.
     pub(crate) fn a159_joiner_offer(&self) -> Option<(&String, &serde_json::Value)> {
@@ -1532,6 +1653,157 @@ impl PendingDecision {
             return Some((source_card, payload));
         }
         None
+    }
+
+    /// A156 買い付け人 (Buyer): `Some((source_card, offer))` when this
+    /// decision is the owner's buy offer for another player's Reed Bank /
+    /// Quarry / Sheep Market / Pig Market use.
+    pub(crate) fn a156_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A156" && payload["type"] == "a156_buyer" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// C153 原型製作者: the owner's optional exchange after another seat's
+    /// completed renovation. The payload freezes the actor and the actual
+    /// from/to house materials so resolution can reject a stale or forged
+    /// receipt instead of turning this into an automatic reaction.
+    pub(crate) fn c153_pattern_maker_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "C153" && payload["type"] == "c153_pattern_maker_exchange" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// C146's post-renovation retrieval is a separate owner choice from the
+    /// on-play pair placement (`PlaceResourcePairsOnCard`).  Match the claim
+    /// kind and source explicitly so that mandatory placement is not included.
+    pub(crate) fn is_c146_claim_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::ClaimPlacedResourcePair { source_card, .. }
+            if source_card == "C146")
+    }
+
+    /// The two independent renovation reactions whose decider is the card
+    /// owner rather than the player who placed the worker.  Keep this check
+    /// owner-aware: a headless default for a CPU must never consume seat 0's
+    /// interactive Web choice.
+    pub(crate) fn is_human_renovation_owner_choice(&self) -> bool {
+        self.player == 0
+            && (self.is_c146_claim_offer() || self.c153_pattern_maker_offer().is_some())
+    }
+
+    /// Deterministic policy for a CPU-owned C146/C153 renovation offer.  The
+    /// default is a real logged decline; it is deliberately unavailable for
+    /// the human owner's pending decision.
+    pub(crate) fn cpu_renovation_owner_choice_default(&self) -> Option<PendingResolution> {
+        if self.player == 0 {
+            return None;
+        }
+        if self.is_c146_claim_offer() || self.c153_pattern_maker_offer().is_some() {
+            self.headless_default_resolution()
+        } else {
+            None
+        }
+    }
+
+    /// A132 居酒屋の店主 (Publican): `Some((source_card, offer))` when this
+    /// decision is the owner's accept/decline offer for another player's
+    /// unconditional Sow.
+    pub(crate) fn a132_publican_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A132" && payload["type"] == "a132_publican" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// C167 家畜買い取り人: the owner's optional animal purchase after another
+    /// player's Fencing action. Keeping this as a custom payload preserves the
+    /// existing pending-decision serde shape and save compatibility.
+    pub(crate) fn c167_cattle_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "C167" && payload["type"] == "c167_cattle_buyer" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// D149 臨時労働者 (Casual Worker): the owner's exclusive 「1 food or 1
+    /// free stable」 choice after another player used a Quarry. The payload
+    /// freezes only the trigger (actor + space); the legal stable cells are
+    /// recomputed from the live farm when the owner answers, so a stale view
+    /// can never build on an illegal cell.
+    pub(crate) fn d149_casual_worker_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "D149" && payload["type"] == "d149_casual_worker" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// A150 舞台の裏方: `Some(payload)` when this decision is the owner's
+    /// choice offer (fencing / build_stables / build_rooms / decline) opened
+    /// by another player's use of Traveling Players.
+    pub(crate) fn a150_stagehand_offer(&self) -> Option<&serde_json::Value> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A150" && payload["type"] == "a150_stagehand" {
+            return Some(payload);
+        }
+        None
+    }
+
+    /// True for the sub-action decision (BuildStable / BuildRooms / granted
+    /// Build Fences) spawned by an accepted A150 choice. The marker lets the
+    /// post-work resume suspend the acting player's chain until the owner's
+    /// sub-action is answered, exactly like the other named child groups.
+    pub(crate) fn is_a150_stagehand_child(&self) -> bool {
+        self.context.get("a150_stagehand_child") == Some(&serde_json::Value::Bool(true))
+            && matches!(&self.continuation, Continuation::PostWork { player, completion, .. }
+                if *player != self.player && completion.action.space == crate::model::Space::TravelingPlayers)
+            && matches!(&self.kind,
+                PendingKind::BuildStable { source_card, .. }
+                | PendingKind::BuildRooms { source_card, .. }
+                | PendingKind::GrantedAction { source_card, .. }
+                    if source_card == "A150")
     }
 
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
@@ -1678,6 +1950,22 @@ impl PendingDecision {
                     payload: serde_json::json!({"action":"choose_option","index":0}),
                 });
             }
+        }
+        // A158 台所の芸術家: the printed 〜できる exchange is declined on the
+        // one-shot headless path (the A159/A156 precedent) so simulations
+        // never spend a good without a decision. Interactive callers still
+        // receive the owner's choice, and the decline is logged as a real
+        // pending_resolution event so replay stays exact.
+        if matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "A158"
+                    && payload.get("type").and_then(|v| v.as_str())
+                        == Some("a158_culinary_artist")
+        ) {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": null}),
+            });
         }
         // B146 イリュージョニスト: the optional discard is confirmed with the
         // first hand card on the one-shot headless path, matching the
@@ -2404,6 +2692,19 @@ impl PendingKind {
                     payload: serde_json::json!({"accept": false}),
                 })
             }
+            // A154 主計官: the printed 「渡せば」 is optional, so the one-shot
+            // headless path DECLINES it (never spending the owner's grain
+            // without their decision). Interactive callers still receive the
+            // owner's accept/decline offer, and the decline travels as a real
+            // `pending_resolution` event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A154" && payload["type"] == "a154_paymaster" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
             // A027 窯置き場: the printed optional oven build takes the first
             // offered payable oven on the one-shot headless path (the
             // pre-interactive deterministic policy); interactive callers
@@ -2460,6 +2761,69 @@ impl PendingKind {
                 source_card,
                 payload,
             } if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A132 居酒屋の店主: the printed 「してもよい」 is optional, so the
+            // one-shot default declines and the sow proceeds unchanged.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A132" && payload["type"] == "a132_publican" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A128 岸辺の建築士: the printed room build is optional, so the
+            // one-shot headless path DECLINES it (`{"cell": null}`) and
+            // simulations never spend building resources or place a room
+            // without the owner's decision. Interactive callers still
+            // receive the owner's cell choice / decline offer, and the
+            // decline travels as a real `pending_resolution` event so
+            // replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A128" && payload["type"] == "a128_riparian_builder" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"cell": null}),
+                })
+            }
+            // C167 家畜買い取り人: the printed purchase is optional. Headless
+            // and CPU policy decline it rather than spending food without a
+            // player choice; interactive Web callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C167" && payload["type"] == "c167_cattle_buyer" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A150 舞台の裏方: the printed grant is optional, so the one-shot
+            // headless path DECLINES it (the A156/A159 precedent) and
+            // simulations never spend wood/building materials without the
+            // owner's decision. Interactive callers still receive the owner's
+            // branch choice, and the decline travels as a real
+            // `pending_resolution` event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A150" && payload["type"] == "a150_stagehand" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"choice": "decline"}),
+                })
+            }
+            // D149 臨時労働者: the printed 「食料1を得るか、木材を支払わずに
+            // 厩1を建設できる」 is optional and the choice belongs to the card
+            // owner, so headless/CPU policy declines it rather than taking
+            // food without a decision; interactive Web callers still receive
+            // the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "D149" && payload["type"] == "d149_casual_worker" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })
@@ -2622,10 +2986,24 @@ impl PendingKind {
                 pairs: candidate_pairs.iter().take(*count).copied().collect(),
             }),
             // C146 工房の助手: the optional retrieval is DECLINED on the
-            // one-shot headless path (the B016/A037 precedent), so
-            // simulations never move placed pairs without a decision.
+            // one-shot headless path, so simulations never move placed pairs
+            // without a decision. The Web layer keeps the human offer live.
             Self::ClaimPlacedResourcePair { .. } => {
                 Some(PendingResolution::ClaimPlacedResourcePair { pair: None })
+            }
+            // C153 原型製作者: the one-shot/headless policy declines the
+            // optional exchange. Interactive callers use
+            // `apply_with_decisions`; the Web layer keeps seat 0's offer live.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C153"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c153_pattern_maker_exchange") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed": false}),
+                })
             }
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
@@ -3164,6 +3542,17 @@ impl PendingDecision {
                     seen[idx] = true;
                 }
                 Ok(())
+            }
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if self.c153_pattern_maker_offer().is_some() =>
+            {
+                if payload.as_object().is_some_and(|fields| {
+                    fields.len() == 1 && fields["confirmed"].as_bool().is_some()
+                }) {
+                    Ok(())
+                } else {
+                    Err("C153 answer must be {\"confirmed\": bool}".into())
+                }
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { .. }) => Ok(()),
             (
