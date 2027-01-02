@@ -1232,12 +1232,12 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - 変更（`tests/e2e` のみ、アサーション・検証内容は不変）:
   - `tests/e2e/draft.test.cjs`: 6 シナリオが毎回行っていた `page.goto` を 1 回にまとめ、シナリオ間は `#draftReset` で解除する。`startDraft` のフォーム設定、各ラウンドのカード選択と確定、10-7 の 7 枚選択をそれぞれ 1 回の `evaluate` に集約（操作は実際のボタンの `click()`、`/api/*` の直接呼び出しは従来どおりなし）。
   - `tests/e2e/save-restore.test.cjs`: `chooseAction` の `#actionNav` ページ送り（現行 UI では `#actionNav` にボタンが入らない）とボタンごとの `innerText` ループを 1 回の `evaluate` に集約。`submit`・`plow`・`fingerprint`・`newGame` も 1 回の `evaluate` にまとめた。
-- 計測（before: main フル dispatch 2 run [53180872780](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53180872780) / [53173962901](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53173962901) の同ファイル、after: PR #4794 の選択 E2E run [53219521171](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53219521171) の 1/1 shard。すべて success）:
+- 計測（before: main フル dispatch 2 run [53180872780](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53180872780) / [53173962901](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53173962901) の同ファイル、after: PR #4794 の選択 E2E 2 run [53219521171](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53219521171) / [53220214159](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53220214159) の 1/1 shard。すべて success）:
 
-| ファイル | before run 53180872780 | before run 53173962901 | 表の中央値 | after | 削減（中央値比） |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| draft.test.cjs | 13.5s | 10.7s | 12.1s | **2.4s** | −80% |
-| save-restore.test.cjs | 11.3s | 11.1s | 11.2s | **3.4s** | −70% |
+| ファイル | before run 53180872780 | before run 53173962901 | 表の中央値 | after run 53219521171 | after run 53220214159 | 削減（中央値比） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| draft.test.cjs | 13.5s | 10.7s | 12.1s | **2.4s** | **3.5s** | −71〜80% |
+| save-restore.test.cjs | 11.3s | 11.1s | 11.2s | **3.4s** | **5.1s** | −54〜70% |
 
-- `scripts/e2e-durations.json` の同 2 ファイルも after の値（2,363 / 3,394ms）に更新した。
-- 判定: 採用。全件実行換算では約 −17.5s（12.1+11.2 → 2.4+3.4）、選択 E2E でも同 2 ファイルが対象になった PR では同程度短くなる。
+- `scripts/e2e-durations.json` の同 2 ファイルは after 2 run の平均（2,943 / 4,258ms）に更新した。
+- 判定: 採用。全件実行換算では約 −16s（12.1+11.2 → 2.9+4.3）、選択 E2E でも同 2 ファイルが対象になった PR では同程度短くなる。
