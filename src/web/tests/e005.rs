@@ -306,7 +306,14 @@ fn e005_web_b131_grant_opens_owner_choice_and_drops_e005_below_two_types() {
         .played_cards
         .iter()
         .any(|id| id == "B131"));
-    assert!(restored.game.public.used.contains(&Space::Forest));
+    assert!(
+        restored.game.log.events.iter().any(|event| {
+            event.kind == "work"
+                && event.player == Some(0)
+                && event.payload["space"] == serde_json::json!(Space::Forest)
+        }),
+        "the Forest worker step commits after the child E005 answer"
+    );
     restored.game.validate().unwrap();
 
     let mut low = three_player_b131_e005_game();
