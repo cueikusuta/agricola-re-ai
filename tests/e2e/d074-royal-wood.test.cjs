@@ -151,6 +151,9 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
   let settledAtHarvest = false;
   guard = 0;
   let current = rivalView;
+  t.diagnostic("harvest phase start round=" + current.public.round +
+    " active=" + current.public.active_player + " ownerWood=" + owner(current).supply.wood +
+    " stableCells=" + JSON.stringify(current.detail_hints?.farm_expansion?.stable_cells ?? null));
   while (guard++ < 1200 && !current.public.finished) {
     if (current.harvest) { current = await finishHarvest(api, current); continue; }
     if (current.decision) throw new Error("unexpected decision in harvest phase: " + current.decision.type);
@@ -165,7 +168,8 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
         space: "farm_expansion", detail: {Build: {rooms: [], stables: [cell]}},
       });
       const turned = after.public.active_player !== 0 ||
-        after.public.round !== current.public.round || Boolean(after.harvest);
+        after.public.round !== current.public.round || Boolean(after.harvest) ||
+        Boolean(after.decision);
       if (turned) {
         t.diagnostic("harvest-round stable build: round=" + current.public.round +
           " woodBefore=" + woodBefore + " afterWood=" + owner(after).supply.wood +
