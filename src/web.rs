@@ -9317,6 +9317,35 @@ impl Session {
                 .any(|id| id == "A132")
         {
             let (step, _) = self.game.probe_action(&action)?;
+            // Ordinary CPU sowing may first pause for its own Drill Harrow.
+            // Preserve that real before-work continuation and policy answer
+            // if it leads to the human Publican offer. Never use a search
+            // clone as the committed game, and leave final-worker staging to
+            // its separate harvest continuation contract.
+            if !self.game.will_harvest_after_work()
+                && matches!(&step, Transition::Paused(offer)
+                    if offer.player == self.game.public.active_player
+                        && matches!(&offer.kind, PendingKind::PlowFields { source_card, .. }
+                            if source_card == "D017")
+                        && matches!(&offer.continuation, crate::pending::Continuation::BeforeWork {
+                            player, stage: crate::pending::BeforeWorkStage::Actor, completion, ..
+                        } if *player == offer.player && completion.action == action))
+            {
+                let mut staged = self.game.clone();
+                let Transition::Paused(prefix) = staged.apply_with_decisions(action.clone())?
+                else {
+                    return Err("Drill Harrow choice path changed".into());
+                };
+                let answer = prefix
+                    .headless_default_resolution()
+                    .ok_or("missing Drill Harrow CPU default")?;
+                let after = staged.resolve_pending_and_resume(answer)?;
+                if matches!(&after, Transition::Paused(offer) if a132_offer(offer, offer.id).is_some())
+                {
+                    self.game = staged;
+                    return Ok(());
+                }
+            }
             if matches!(&step, Transition::Paused(offer) if a132_offer(offer,offer.id).is_some()) {
                 if self.game.will_harvest_after_work() {
                     let mut staged = self.game.clone();
