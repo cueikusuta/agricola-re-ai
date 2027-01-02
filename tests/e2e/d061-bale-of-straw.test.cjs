@@ -17,9 +17,6 @@ const ready = (v, space) => v.public.active_player === 0 && v.public.workers_pla
   v.legal.includes(space) && !v.decision && !v.harvest;
 const fieldCrop = (p, cell) => p.farm[cell].tile.Field?.crop;
 const countGrain = p => p.farm.filter(c => c.tile.Field?.crop === "grain" && c.tile.Field.remaining > 0).length;
-const uiTime = {total: 0, parts: {}};
-const timed = async (name, fn) => { const t0 = Date.now(); try { return await fn(); } finally { const ms = Date.now() - t0; uiTime.total += ms; uiTime.parts[name] = (uiTime.parts[name] ?? 0) + ms; } };
-
 async function show(page, view) {
   await page.evaluate(next => {
     const editor = document.querySelector("#editor");
@@ -118,11 +115,11 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     const ctx = await start(t, {players: 2, cardIds: [CARD, setup, ...(cardField ? ["D025"] : [])],
       definitions: {[setup]: setupOccupation(setup, {food: 30, grain: 3, vegetable: 1})}});
     let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
-    view = (await timed("playOcc", () => uiPlay(ctx.page, view, "lessons", {"#occupation": setup}))).view;
+    view = (await uiPlay(ctx.page, view, "lessons", {"#occupation": setup})).view;
     view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place"), quiet);
     const beforePlay = {...owner(view).supply};
     const meetingFood = view.public.accumulations.meeting_place ?? 0;
-    view = (await timed("playMinor", () => uiPlay(ctx.page, view, "meeting_place", {"#minor": CARD}))).view;
+    view = (await uiPlay(ctx.page, view, "meeting_place", {"#minor": CARD})).view;
     assert.ok(owner(view).played_cards.includes(CARD));
     assert.equal(owner(view).supply.food, beforePlay.food + meetingFood, "no immediate card food");
     assert.equal(countGrain(owner(view)), 0);
@@ -132,7 +129,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     // are independent and deliberately not changed.
     if (cardField) {
       view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place") && v.hand.includes("D025"), quiet);
-      view = (await timed("playMinor", () => uiPlay(ctx.page, view, "meeting_place", {"#minor": "D025"}))).view;
+      view = (await uiPlay(ctx.page, view, "meeting_place", {"#minor": "D025"})).view;
       assert.ok(owner(view).played_cards.includes("D025"));
       assert.equal(owner(view).card_fields.length, 1);
       assert.equal(owner(view).card_fields[0].spec.card_id, "D025");
@@ -146,7 +143,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
         (v.detail_hints?.farmland?.plow_cells ?? []).length > 0, quiet);
       const cell = view.detail_hints.farmland.plow_cells[0];
       assert.ok(!cells.includes(cell));
-      const plowed = await timed("post", () => uiPlay(ctx.page, view, "farmland", {"#cell": String(cell)}));
+      const plowed = await uiPlay(ctx.page, view, "farmland", {"#cell": String(cell)});
       view = plowed.view;
       assert.ok(owner(view).farm[cell].tile.Field);
       cells.push(cell);
@@ -164,8 +161,8 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     const plants = cells.map((cell, i) => cell + ":" +
       (!cardField && !positive && i === 2 ? "野菜" : "小麦"));
     if (cardField && positive) plants.push(cardCell + ":小麦");
-    const sown = await timed("post", () => uiPlay(ctx.page, view, "grain_utilization",
-      {"#plants": plants.join(",")}, cardField ? "#detailHint" : null));
+    const sown = await uiPlay(ctx.page, view, "grain_utilization",
+      {"#plants": plants.join(",")}, cardField ? "#detailHint" : null);
     if (cardField) {
       assert.match(sown.read,
         new RegExp("魔女の踊り場（小麦/野菜）: " + cardCell), "the real editor labels the card slot as crop, not wood");
@@ -213,7 +210,7 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     assert.ok(!view.harvest.preview.players[1].played_cards.includes(CARD));
     const owed = preview.family * 2;
     assert.ok(preview.supply.food >= owed);
-    const fed = await timed("harvestUi", () => confirmHarvest(ctx.page, view));
+    const fed = await confirmHarvest(ctx.page, view);
     assert.equal(fed.ok, true, fed.text);
     const completed = await finishHarvest(ctx.api, fed.view);
     assert.equal(completed.harvest ?? null, null);
@@ -245,10 +242,9 @@ for (const [positive, cardField] of [[true, false], [false, false], [true, true]
     }
     assert.equal(cpuPreview - cpuBefore, cpuBoardFood,
       "only independently recorded ordinary board food reaches the other seat; no D061 food");
-    await timed("saveReload", () => saveAndReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public)));
+    await saveAndReload(ctx, loaded => assert.deepEqual(loaded.public, completed.public));
     const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
     assert.equal(after.game.log.integrity_hash, raw.game.log.integrity_hash);
-    t.diagnostic("UI_TIMING D061 " + JSON.stringify(uiTime));
     assert.deepEqual(ctx.errors, []);
   });
 }

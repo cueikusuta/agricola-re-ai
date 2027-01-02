@@ -6,8 +6,6 @@ const {BASE,advanceUntil,apiFor,dealWithCards,finishHarvestApi,idleAction,
   owner,openSpace,playOccupationWithUi,reload,setupOccupation,state,uiPost}=require("./support/card-batch1.cjs");
 const id="D136",setup="E2E_SETUP_D136";
 const url=route=>new URL(route,BASE).href;
-const uiTime={total:0,parts:{}};
-const timed=async(name,fn)=>{const t0=Date.now();try{return await fn();}finally{const ms=Date.now()-t0;uiTime.total+=ms;uiTime.parts[name]=(uiTime.parts[name]??0)+ms;}};
 const actor=v=>(v.harvest?.preview??v.public).players[0];
 const fenced=p=>p.farm.filter(c=>c.stable&&c.tile?.Pasture).length;
 
@@ -19,7 +17,7 @@ test("D136 Animal Activist: actual wood thresholds and fenced-vs-unfenced stable
   t.after(()=>browser.close());
   const page=await browser.newPage({locale:"ja-JP",viewport:{width:1280,height:850}});
   const errors=[];page.on("pageerror",error=>errors.push(error.message));
-  await timed("goto",async()=>{await page.goto(BASE);await page.waitForFunction(()=>!!state&&!busy);});
+  await page.goto(BASE);await page.waitForFunction(()=>!!state&&!busy);
   const api=apiFor(page);
   const support=setupOccupation(setup,{wood:20,food:30});
   let view=(await dealWithCards(api,{players:3,cardIds:[id,setup],overrides:{[setup]:support}})).view;
@@ -27,14 +25,14 @@ test("D136 Animal Activist: actual wood thresholds and fenced-vs-unfenced stable
     view=await advanceUntil(api,view,v=>!v.harvest&&!v.decision&&v.public.round>=minRound&&v.legal.includes(space),idleAction);
   }
   await reach("lessons");
-  await timed("reload",()=>reload(page));
-  view=(await timed("play",()=>playOccupationWithUi(page,setup))).view;
+  await reload(page);
+  view=(await playOccupationWithUi(page,setup)).view;
   view=await finishHarvestApi(api,view);
   async function load(raw){
     const response=await page.request.post(url("/api/load"),{headers:{"content-type":"application/json"},data:raw});
     assert.ok(response.ok(),await response.text());
-    view=await response.json();await timed("reload",()=>reload(page));
-    assert.deepEqual((await timed("state",()=>state(page))).public,view.public);
+    view=await response.json();await reload(page);
+    assert.deepEqual((await state(page)).public,view.public);
   }
   async function replay(){
     const raw=(await api("/api/save",{})).save_text;
@@ -56,8 +54,8 @@ test("D136 Animal Activist: actual wood thresholds and fenced-vs-unfenced stable
     await reach("lessons",round);assert.equal(view.public.round,round);
     const baseline=(await api("/api/save",{})).save_text;
     const prior=owner(view).supply.wood;
-    await timed("reload",()=>reload(page));
-    view=(await timed("play",()=>playOccupationWithUi(page,id))).view;
+    await reload(page);
+    view=(await playOccupationWithUi(page,id)).view;
     assert.ok(actor(view).played_cards.includes(id));
     assert.equal(actor(view).supply.wood,prior+wood);
     view=await finishHarvestApi(api,view);
@@ -69,16 +67,16 @@ test("D136 Animal Activist: actual wood thresholds and fenced-vs-unfenced stable
   await reach("farm_expansion");
   const cell=view.detail_hints.farm_expansion.stable_cells[0];
   assert.ok(Number.isInteger(cell));
-  await timed("reload",()=>reload(page));await timed("open",()=>openSpace(page,"farm_expansion"));
-  await timed("fill",()=>page.locator("#stables").fill(String(cell)));
-  view=(await timed("post",()=>uiPost(page,"/api/play",()=>page.locator("#confirm").click()))).view;
+  await reload(page);await openSpace(page,"farm_expansion");
+  await page.locator("#stables").fill(String(cell));
+  view=(await uiPost(page,"/api/play",()=>page.locator("#confirm").click())).view;
   assert.equal(actor(view).farm[cell].stable,true);
   assert.equal(fenced(actor(view)),0,"a legal unfenced stable does not count");
   view=await finishHarvestApi(api,view);score();await replay();
   await reach("fencing");
-  await timed("reload",()=>reload(page));await timed("open",()=>openSpace(page,"fencing"));
-  await timed("fill",()=>page.locator("#pastures").fill(String(cell)));
-  view=(await timed("post",()=>uiPost(page,"/api/play",()=>page.locator("#confirm").click()))).view;
+  await reload(page);await openSpace(page,"fencing");
+  await page.locator("#pastures").fill(String(cell));
+  view=(await uiPost(page,"/api/play",()=>page.locator("#confirm").click())).view;
   assert.equal(actor(view).farm[cell].stable,true);
   assert.equal(fenced(actor(view)),1,"the actual fence makes that stable eligible");
   view=await finishHarvestApi(api,view);score();await replay();
@@ -92,6 +90,5 @@ test("D136 Animal Activist: actual wood thresholds and fenced-vs-unfenced stable
   score();
   const final=view.standings;await replay();
   assert.deepEqual(view.standings,final);score();
-  t.diagnostic("UI_TIMING D136 "+JSON.stringify(uiTime));
   assert.deepEqual(errors,[]);
 });

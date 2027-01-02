@@ -1,6 +1,6 @@
 {
   "source_runs": [
-    "53300477729"
+    "53313757628"
   ],
   "files": {
     "tests/e2e/a002-shifting-cultivation.test.cjs": 1752,
@@ -545,7 +545,7 @@
     "tests/e2e/d057-wholesale-market.test.cjs": 1151,
     "tests/e2e/d058-gritter.test.cjs": 2461,
     "tests/e2e/d060-large-pottery.test.cjs": 928,
-    "tests/e2e/d061-bale-of-straw.test.cjs": 8296,
+    "tests/e2e/d061-bale-of-straw.test.cjs": 7059,
     "tests/e2e/d062-beer-tap.test.cjs": 1116,
     "tests/e2e/d063-lynchet.test.cjs": 801,
     "tests/e2e/d064-baking-course.test.cjs": 749,
@@ -596,7 +596,7 @@
     "tests/e2e/d117-wood-expert.test.cjs": 2494,
     "tests/e2e/d118-bonehead.test.cjs": 1040,
     "tests/e2e/d120-clay-deliveryman.test.cjs": 1603,
-    "tests/e2e/d121-d123-renovation.test.cjs": 8039,
+    "tests/e2e/d121-d123-renovation.test.cjs": 6226,
     "tests/e2e/d122-clay-carrier.test.cjs": 1807,
     "tests/e2e/d124-emissary.test.cjs": 1096,
     "tests/e2e/d125-forest-trader.test.cjs": 4335,

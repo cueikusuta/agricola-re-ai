@@ -1620,3 +1620,20 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - ファイル合計は runner 変動が ±20% 以上あり、before/after の差は範囲内に収まった。そこでテスト内で UI ヘルパー呼び出しの所要時間を一時計測すると（計測用の `console.log` は最終差分から除去）、d089 の UI フェーズは 1,921 → 692ms（−1,229ms、−64%）だった。before は `syncPage` 6 回とロケータ操作、after は `show` 2 回と `play` / `decide` 計 6 回。両方とも 2/2 pass。
 - `scripts/e2e-durations.json` の d089 を paired after 実測の 5,965ms に更新した。最終 HEAD（`9e0c8365f`）の d089 単独選択 run（[53302127566](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53302127566)、1/1 shard、2/2 pass）ではファイル 4,615ms だった。
 - 判定: 採用。総実行時間は runner 変動より小さい改善だが、UI フェーズの局所計測で削減を確認できた。d044-d045 は、タイルクリックと editor 表示を同一 evaluate に畳む実装にしてから再計測する。
+
+### 2027-01-02: テスト内 UI フェーズ計測と D061 / D121 の in-page 集約（バッチ 25）
+
+`scripts/e2e-durations.json` 上位の残り独立ファイル 6 本（d035-fodder-chamber、d061-bale-of-straw、d121-d123-renovation、d136-animal-activist、e043-barn-cats、e157-usufructuary）に一時的な UI 計測を入れ、PR #4907 の選択 E2E run（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)、6 ファイル 1/1 shard）で取得した。テスト内の UI ヘルパー所要時間（ファイル内の全テスト合計、`/api` 応答待ちを含む）は d035 3,108ms、d061 4,427ms、d121 3,754ms、d136 2,250ms、e043 1,611ms、e157 3,310ms。計測コードは最終差分から除去した。
+
+- `tests/e2e/d061-bale-of-straw.test.cjs`: occupation / minor / farmland / grain_utilization のプレイと収穫確定（`openHarvestEditor` の full reload を含む）を、API が返した view を適用する `show` と 1 回の `waitForFunction` に集約した。`#detailHint` の読み取りは同じ in-page 実行に含め、保存→ロードの検証は `/api/load` 応答を直接 `show` する。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- `tests/e2e/d121-d123-renovation.test.cjs`: 3 テストを 1 ページ共有にまとめ（card-batch1-web と同じ形、goto は 1 回）、occupation / renovation / farm_expansion / reed_bank の操作と `#renovationTender` の選択肢読み取りを in-page の `uiPlay` に集約した。replay は `/api/load` 応答を `show` して `/api/state` の確認 1 回にした。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- 削減見込みが 1 秒未満の d035 / d136 / e043 / e157 は未変更（計測コードだけ元に戻した）。
+- 計測（同一 PR の選択 E2E、すべて success。`workflow_dispatch` は 0 回）:
+
+| ファイル | before UI フェーズ（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)） | after UI フェーズ（[53313757628](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53313757628)） | 削減 | before ファイル | after ファイル |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| d061-bale-of-straw.test.cjs | 4,427ms | **3,235ms** | −1,192ms（−27%） | 7,610ms | **7,060ms** |
+| d121-d123-renovation.test.cjs | 3,754ms | **2,809ms** | −945ms（−25%） | 7,015ms | **6,226ms** |
+
+- `scripts/e2e-durations.json` の同 2 ファイルを after 実測（7,059 / 6,226ms、source_runs 53313757628）に更新した。
+- 判定: 採用。ファイル合計は runner 変動内だが、UI フェーズは d061 −1.19s、d121 −0.95s を確認できた。残る独立ファイルの上位は d035（UI 3.1s の大半が `/api` 応答待ちと saveReload）、e157（3.3s）、d136（2.25s）で、純粋な DOM 往復は 1 秒未満と見込まれる。

@@ -11,8 +11,6 @@ const {
 // via a real paid pasture and rendered Sheep Market action. The setup
 // occupation has only resource gains; no livestock, farm or score injection.
 const SETUP = "E2E_SETUP_D035";
-const uiTime = {total: 0, parts: {}};
-const timed = async (name, fn) => { const t0 = Date.now(); try { return await fn(); } finally { const ms = Date.now() - t0; uiTime.total += ms; uiTime.parts[name] = (uiTime.parts[name] ?? 0) + ms; } };
 const owner = v => v.public.players[0];
 const sheep = p => p.pastures.filter(x => x.animal === "sheep")
   .reduce((sum, x) => sum + x.quantity, 0);
@@ -49,13 +47,13 @@ for (const [players, threshold] of [[2, 5], [3, 4], [4, 3]]) {
       players, cardIds: ["D035", SETUP], definitions: {[SETUP]: setup},
     });
     const {api, page, errors} = ctx;
-    let v = await timed("playOcc", () => playOccupation(ctx, SETUP));
+    let v = await playOccupation(ctx, SETUP);
     const ready = x => !x.decision && !x.harvest && x.public.active_player === 0 &&
       x.public.workers_placed[0] === 0;
     const wait = (current, pred) => driveUntil(api, current, x => ready(x) && pred(x), quiet, 400);
     v = await wait(v, x => x.legal.includes("meeting_place") && x.hand.includes("D035"));
     const before = owner(v);
-    v = await timed("playMinor", () => playMinor(ctx, "D035"));
+    v = await playMinor(ctx, "D035");
     assert.ok(owner(v).played_cards.includes("D035"));
     assert.equal(owner(v).supply.stone, before.supply.stone - 3);
     assert.equal(owner(v).supply.grain, before.supply.grain - 3);
@@ -81,11 +79,11 @@ for (const [players, threshold] of [[2, 5], [3, 4], [4, 3]]) {
         const n = Math.min(pile, target - existing);
         assert.ok(n > 0);
         const pastureId = owner(v).pastures[0].id;
-        await timed("reload", () => ctx.reload());
-        await timed("open", () => ctx.openSpace("sheep_market"));
-        await timed("fill", () => page.locator("#animalPastures").fill(`${pastureId}:${n}`));
-        await timed("fill", () => page.locator("#discard").fill(String(pile - n)));
-        const played = await timed("post", () => ctx.uiPost("/api/play", () => page.locator("#confirm").click()));
+        await ctx.reload();
+        await ctx.openSpace("sheep_market");
+        await page.locator("#animalPastures").fill(`${pastureId}:${n}`);
+        await page.locator("#discard").fill(String(pile - n));
+        const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
         assert.equal(played.ok, true, played.text);
         v = played.view;
         assert.equal(sheep(owner(v)), existing + n, "real allocated sheep increase exactly");
@@ -108,13 +106,12 @@ for (const [players, threshold] of [[2, 5], [3, 4], [4, 3]]) {
     }
     assert.equal(v.public.finished, true, "actual R14 end scoring");
     verifyScore(v, threshold, threshold);
-    await timed("saveReload", () => saveReload(ctx, restored => {
+    await saveReload(ctx, restored => {
       assert.equal(restored.public.finished, true);
       assert.deepEqual(restored.public, v.public);
       assert.deepEqual(restored.standings, v.standings);
       verifyScore(restored, threshold, threshold);
-    }));
-    t.diagnostic("UI_TIMING D035 " + JSON.stringify(uiTime));
+    });
     assert.deepEqual(errors, []);
   });
 }

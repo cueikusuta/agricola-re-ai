@@ -20,8 +20,6 @@ const quiet = v => {
 };
 const ready = (v, space) => v.legal.includes(space) && v.public.workers_placed[0] === 0 &&
   v.public.active_player === 0 && !v.harvest && !v.decision;
-const uiTime = {total: 0, parts: {}};
-const timed = async (name, fn) => { const t0 = Date.now(); try { return await fn(); } finally { const ms = Date.now() - t0; uiTime.total += ms; uiTime.parts[name] = (uiTime.parts[name] ?? 0) + ms; } };
 
 function markers(v, rounds) {
   const records = Object.entries(owner(v).round_space_deliveries ?? {})
@@ -37,10 +35,10 @@ async function replay(ctx, view, expected) {
   const raw = (await ctx.api("/api/save", {})).save_text;
   const before = JSON.parse(raw);
   assert.ok(before.game.log.integrity_hash);
-  const restored = await timed("saveReload", () => saveReload(ctx, loaded => {
+  const restored = await saveReload(ctx, loaded => {
     assert.deepEqual(loaded.public, view.public);
     markers(loaded, expected);
-  }));
+  });
   const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
   assert.equal(after.game.log.integrity_hash, before.game.log.integrity_hash);
   return restored;
@@ -76,7 +74,7 @@ async function runScenario(t, {stables, late = false, checkZeroPrereq = false}) 
   const definitions = {[setup]: setupOccupation(setup, {wood: stables * 2, food: 30})};
   const ctx = await start(t, {players: 2, cardIds: [CARD, setup], definitions});
   let view = await driveUntil(ctx.api, ctx.view, v => ready(v, "lessons"), quiet);
-  view = await timed("playOcc", () => playOccupation(ctx, setup));
+  view = await playOccupation(ctx, setup);
 
   if (checkZeroPrereq) {
     view = await driveUntil(ctx.api, view, v => ready(v, "meeting_place"), quiet);
@@ -86,8 +84,8 @@ async function runScenario(t, {stables, late = false, checkZeroPrereq = false}) 
       data: {space: "meeting_place", detail: {PlayMinor: {card_id: CARD}}},
     });
     assert.equal(denied.ok(), false, "0 stables cannot satisfy E043 prerequisite");
-    await timed("reload", () => ctx.reload());
-    view = await timed("eval", () => ctx.page.evaluate(() => state));
+    await ctx.reload();
+    view = await ctx.page.evaluate(() => state);
     assert.deepEqual(view.public, snapshot, "prerequisite rejection is atomic");
   }
 
@@ -98,11 +96,11 @@ async function runScenario(t, {stables, late = false, checkZeroPrereq = false}) 
   const stableCells = view.detail_hints.farm_expansion.stable_cells.slice(0, stables);
   assert.equal(stableCells.length, stables);
   const woodBeforeBuild = owner(view).supply.wood;
-  await timed("reload", () => ctx.reload());
-  await timed("open", () => ctx.openSpace("farm_expansion"));
-  await timed("fill", () => ctx.page.locator("#rooms").fill(""));
-  await timed("fill", () => ctx.page.locator("#stables").fill(stableCells.join(",")));
-  const built = await timed("post", () => ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()));
+  await ctx.reload();
+  await ctx.openSpace("farm_expansion");
+  await ctx.page.locator("#rooms").fill("");
+  await ctx.page.locator("#stables").fill(stableCells.join(","));
+  const built = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
   assert.equal(built.ok, true, built.text);
   view = built.view;
   assert.equal(owner(view).supply.wood, woodBeforeBuild - stables * 2, "each built stable costs 2 wood");
@@ -121,7 +119,7 @@ async function runScenario(t, {stables, late = false, checkZeroPrereq = false}) 
   const meetingFood = view.public.accumulations.meeting_place ?? 0;
   assert.ok(view.hand.includes(CARD));
 
-  view = await timed("playMinor", () => playMinor(ctx, CARD));
+  view = await playMinor(ctx, CARD);
   assert.equal(view.public.round, playRound);
   assert.ok(owner(view).played_cards.includes(CARD));
   assert.equal(view.hand.includes(CARD), false);
@@ -148,7 +146,6 @@ async function runScenario(t, {stables, late = false, checkZeroPrereq = false}) 
     markers(view, []);
   }
   await replay(ctx, view, []);
-  t.diagnostic("UI_TIMING E043 " + JSON.stringify(uiTime));
   assert.deepEqual(ctx.errors, []);
 }
 
