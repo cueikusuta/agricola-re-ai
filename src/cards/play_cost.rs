@@ -1684,8 +1684,22 @@ fn prerequisite_rules_met_in_context(
             ]
             .iter()
             .all(|animal| player.animal_count(*animal) > 0),
+            CardRequirement::MinimumFencedStables(min) => {
+                fenced_stable_count(player) >= usize::from(*min)
+            }
         }
     })
+}
+
+/// Number of stables standing inside fenced pastures (used by E033's
+/// `MinimumFencedStables` prerequisite).
+pub fn fenced_stable_count(player: &Player) -> usize {
+    player
+        .pastures
+        .iter()
+        .flat_map(|pasture| pasture.cells.iter())
+        .filter(|&&cell| cell < crate::model::FARM_CELLS && player.farm[cell].stable)
+        .count()
 }
 
 pub(super) fn safe_gain(player: &mut Player, good: Good, amount: u32) -> Result<(), String> {

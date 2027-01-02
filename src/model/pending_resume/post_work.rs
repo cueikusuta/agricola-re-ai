@@ -1269,6 +1269,7 @@ impl Game {
                             | Space::GrainUtilization
                             | Space::Cultivation
                             | Space::Farmland
+                            | Space::ResourceMarket
                     ) {
                         Some(completion.action.detail.clone())
                     } else {
