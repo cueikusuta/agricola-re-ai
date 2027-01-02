@@ -885,10 +885,9 @@ impl Game {
                                 &self.public.players[player],
                             )
                         {
-                            let valid_sites =
-                                crate::on_play_real_actions::e004_grain_cells(
-                                    &self.public.players[player],
-                                );
+                            let valid_sites = crate::on_play_real_actions::e004_grain_cells(
+                                &self.public.players[player],
+                            );
                             let decision = crate::pending::PendingDecision::new(
                                 0,
                                 player,

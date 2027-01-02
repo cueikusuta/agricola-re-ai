@@ -6396,11 +6396,10 @@ impl Game {
                 crate::on_play_real_actions::can_defer_e004(card, &next.public.players[id])
             });
         if grants_e004 {
-            if let Some(site) = crate::on_play_real_actions::e004_grain_cells(
-                &next.public.players[id],
-            )
-            .into_iter()
-            .next()
+            if let Some(site) =
+                crate::on_play_real_actions::e004_grain_cells(&next.public.players[id])
+                    .into_iter()
+                    .next()
             {
                 crate::on_play_real_actions::finish_e004(&mut next, id, site)?;
             }

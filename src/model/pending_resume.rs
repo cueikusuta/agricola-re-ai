@@ -6971,7 +6971,7 @@ impl Game {
                     if !crate::on_play_real_actions::is_e004_pending(self, pending, pending.player)
                     {
                         return Err(
-                            "E004 grain-field choice requires its real on-play offer".into(),
+                            "E004 grain-field choice requires its real on-play offer".into()
                         );
                     }
                     let [index] = site_indices.as_slice() else {

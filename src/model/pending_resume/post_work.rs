@@ -493,10 +493,9 @@ impl Game {
                                     // E004: re-derive the grain-field choice on
                                     // resume so an earlier pause in this chain
                                     // does not lose the owner's choice.
-                                    let valid_sites =
-                                        crate::on_play_real_actions::e004_grain_cells(
-                                            &players[player],
-                                        );
+                                    let valid_sites = crate::on_play_real_actions::e004_grain_cells(
+                                        &players[player],
+                                    );
                                     let dec = crate::pending::PendingDecision::new(
                                         0,
                                         player,

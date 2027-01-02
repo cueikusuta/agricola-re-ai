@@ -1043,9 +1043,7 @@ pub(crate) fn finish_e004(game: &mut Game, player: usize, site: usize) -> Result
         .effects
         .iter()
         .find_map(|effect| match effect {
-            CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
-                Some(*wood_per_grain)
-            }
+            CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => Some(*wood_per_grain),
             _ => None,
         })
         .ok_or_else(|| "E004 discard effect is missing".to_owned())?;
