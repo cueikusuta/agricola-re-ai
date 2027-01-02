@@ -143,9 +143,11 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
   assert.ok(rivalView.public.round >= 6 || cpuTurns >= 3,
     "several CPU turns were observed, owner gained nothing from them");
 
-  // Turn-end settlement before harvest: on a harvest round (7/14),
-  // the owner's farm-expansion stable build must include the refund
-  // already in the public state when harvest previews appear.
+  // Turn-end settlement before harvest: whenever the owner's
+  // farm-expansion stable build closes the turn on a harvest round,
+  // the refund must already be visible in the public state before
+  // the harvest previews are answered. The owner must first hold at
+  // least 2 wood, so gather wood with inert spaces until then.
   let settledAtHarvest = false;
   guard = 0;
   let current = rivalView;
@@ -154,31 +156,40 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
     if (current.decision) throw new Error("unexpected decision in harvest phase: " + current.decision.type);
     const fe = current.detail_hints?.farm_expansion;
     const isHarvestRound = [7, 14].includes(current.public.round);
-    if (isHarvestRound && current.public.active_player === 0 &&
-        current.legal.includes("farm_expansion") && ((fe?.stable_cells ?? []).length >= 1) &&
-        owner(current).supply.wood >= 2) {
+    const ownerTurn = current.public.active_player === 0;
+    if (isHarvestRound && ownerTurn && current.legal.includes("farm_expansion") &&
+        ((fe?.stable_cells ?? []).length >= 1) && owner(current).supply.wood >= 2) {
       const cell = fe.stable_cells[0];
       const woodBefore = owner(current).supply.wood;
-      // One stable costs 2 wood; refund floor(2/2)=1 at turn end, which
-      // precedes any harvest preview for this round.
       const after = await api("/api/play", {
         space: "farm_expansion", detail: {Build: {rooms: [], stables: [cell]}},
       });
-      if (after.harvest || after.public.round !== current.public.round || after.public.round === 8 || after.public.round === 15) {
-        // The turn closed (possibly straight into harvest): the rebate
-        // must already be visible before harvest previews are answered.
+      const turned = after.public.active_player !== 0 ||
+        after.public.round !== current.public.round || Boolean(after.harvest);
+      if (turned) {
+        t.diagnostic("harvest-round stable build: round=" + current.public.round +
+          " woodBefore=" + woodBefore + " afterWood=" + owner(after).supply.wood +
+          " afterRound=" + after.public.round + " harvest=" + Boolean(after.harvest) +
+          " active=" + after.public.active_player);
         assert.equal(owner(after).supply.wood, woodBefore - 2 + 1,
           "stable build on harvest round: 2 paid, 1 refunded before harvest");
         settledAtHarvest = true;
         current = after;
         break;
       }
-      // Turn continued (repeat placement): keep driving; the accumulator
-      // settles when the turn actually closes.
+      // Same owner turn continues (repeat placement): the accumulator
+      // settles when the turn actually closes; keep driving inertly.
       current = after;
+      const again = FILLER_NO_WOOD.find(id => current.legal.includes(id));
+      if (again) current = await api("/api/play", {space: again, detail: "None"});
       continue;
     }
-    const action = idle(current);
+    // Until the owner can pay 2 wood on a harvest round, gather wood
+    // (copse/grove/forest are the only wood sources) or stay inert.
+    const woodSpace = ["copse", "grove", "forest"].find(id => current.legal.includes(id));
+    const action = (!isHarvestRound || owner(current).supply.wood < 2)
+      ? (woodSpace ? [woodSpace, "None"] : idle(current))
+      : idle(current);
     assert.ok(action, "no legal action in harvest phase");
     current = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
