@@ -786,6 +786,7 @@
     "tests/e2e/e155-visionary.test.cjs": 786,
     "tests/e2e/e157-usufructuary.test.cjs": 8187,
     "tests/e2e/e158-stone-custodian.test.cjs": 2694,
+    "tests/e2e/e159-old-miser.test.cjs": 786,
     "tests/e2e/e160-kelp-gatherer.test.cjs": 1589,
     "tests/e2e/e161-elder-baker.test.cjs": 824,
     "tests/e2e/e162-entrepreneur-round-choice.test.cjs": 1732,
