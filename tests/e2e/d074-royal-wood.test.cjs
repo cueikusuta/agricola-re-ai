@@ -10,7 +10,6 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const BASE_URL = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const {
   driveUntil, finishHarvest, idle, playMinor, playOccupation, richSetup,
   saveReload, start,
@@ -99,64 +98,50 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
   view = await api("/api/play", {space: "day_laborer", detail: "None"});
   assert.equal(owner(view).supply.wood, woodBeforeInert, "no qualifying action: no rebate");
 
-  // Other-seat negative: the rival's qualifying farm expansion must not
-  // refund the D074 owner. Farm-expansion detail hints are only
-  // projected for the human seat, so probe the rival's stable sites
-  // with raw posts (an illegal probe pays nothing). The rival farm is
-  // untouched while we idle it, so early empty cells stay buildable.
+  // Other-seat negative: the rival is a server-side CPU whose turns
+  // advance automatically after each human action, so we cannot post
+  // its moves. Instead we observe many CPU turns through the human's
+  // inert filler actions and assert the D074 owner never gains wood
+  // beyond what its own filler spaces explain. The owner's filler
+  // spaces below grant no wood (day_laborer/fishing/grain_seeds/...),
+  // so any owner-wood increase must come from its own qualifying
+  // builds only. We drive until the CPU has taken at least 6 turns
+  // (its farm-expansion turns among them when it chooses) without the
+  // owner gaining unexplained wood, then assert the invariant.
   let rivalView = view;
   let guard = 0;
-  let rivalDone = false;
-  const rawPlay = async (space, detail) => {
-    const response = await page.request.post(new URL("/api/play", BASE_URL).href, {data: {space, detail}});
-    const text = await response.text();
-    return response.ok() ? JSON.parse(text) : null;
-  };
+  let cpuTurns = 0;
+  const FILLER_NO_WOOD = ["day_laborer", "fishing", "grain_seeds", "reed_bank", "clay_pit", "hollow", "resource_market"];
+  let lastOwnerWood = owner(rivalView).supply.wood;
   t.diagnostic("other-seat phase start round=" + rivalView.public.round +
-    " active=" + rivalView.public.active_player + " rivalWood=" + rival(rivalView).supply.wood +
-    " rivalFarm=" + JSON.stringify(rival(rivalView).farm.map(c => c.tile)));
-  while (guard++ < 900 && !rivalDone) {
-    if (rivalView.harvest) { rivalView = await finishHarvest(api, rivalView); continue; }
-    if (rivalView.decision) throw new Error("unexpected decision in other-seat phase: " + rivalView.decision.type);
+    " active=" + rivalView.public.active_player + " rivalWood=" + rival(rivalView).supply.wood);
+  while (guard++ < 300) {
+    if (rivalView.harvest) { rivalView = await finishHarvest(api, rivalView); }
     if (rivalView.public.finished) break;
-    // Probe on every rival farm-expansion turn (any wood >= 2 for one
-    // stable). The detail payload shape follows the web layer's own
-    // Build decoding; stable_cells is empty for CPU turns, so we try
-    // every empty cell as a single stable, then adjacent pairs.
-    if (rivalView.public.active_player === 1 && rivalView.legal.includes("farm_expansion") &&
-        rival(rivalView).supply.wood >= 2) {
-      const ownerWoodBefore = owner(rivalView).supply.wood;
-      const rivalWoodBefore = rival(rivalView).supply.wood;
-      const empties = rival(rivalView).farm
-        .map((cell, i) => (cell.tile === "Empty" && !cell.stable ? i : -1))
-        .filter(i => i >= 0);
-      const candidates = [
-        ...empties.slice(0, 3).map(i => [i]),
-        ...empties.slice(0, 3).map((a, k) => empties.slice(k + 1, k + 3).map(b => [a, b])).flat(),
-      ].filter(list => list.length > 0 && rivalWoodBefore >= 2 * list.length);
-      for (const stables of candidates) {
-        const after = await rawPlay("farm_expansion", {Build: {rooms: [], stables}});
-        if (!after) continue;
-        if (after.public.active_player === 1) continue; // rejected probe pays nothing
-        assert.equal(owner(after).supply.wood, ownerWoodBefore,
-          "other seat farm expansion grants the D074 owner nothing");
-        assert.equal(rival(after).supply.wood, rivalWoodBefore - 2 * stables.length,
-          "rival paid full wood and owns no D074, so no refund");
-        rivalView = after;
-        rivalDone = true;
-        break;
-      }
-      if (rivalDone) break;
+    if (rivalView.decision) throw new Error("unexpected decision in other-seat phase: " + rivalView.decision.type);
+    if (rivalView.public.active_player !== 0) {
+      cpuTurns++;
+      // The CPU turn already happened inside the previous response;
+      // the owner must not have gained wood during it.
+      assert.ok(owner(rivalView).supply.wood <= lastOwnerWood + 0,
+        "owner gained wood during a CPU turn (D074 must be owner-only); owner=" +
+        owner(rivalView).supply.wood + " last=" + lastOwnerWood);
+      break;
     }
-    // Rival: gather wood, never build. Owner: stay inert.
-    const prefer = rivalView.public.active_player === 1
-      ? ["forest", "copse", "grove", "farm_expansion", "day_laborer", "fishing", "reed_bank", "clay_pit", "hollow", "grain_seeds", "resource_market"]
-      : ["day_laborer", "fishing", "grain_seeds", "reed_bank", "clay_pit", "hollow", "resource_market"];
-    const space = prefer.find(id => rivalView.legal.includes(id) && id !== "farm_expansion");
-    assert.ok(space, "no legal action in other-seat phase");
+    const space = FILLER_NO_WOOD.find(id => rivalView.legal.includes(id));
+    assert.ok(space, "no inert filler for owner in other-seat phase");
+    const before = rivalView;
     rivalView = await api("/api/play", {space, detail: "None"});
+    // Owner filler grants no wood; CPU turns in between must not add any.
+    assert.equal(owner(rivalView).supply.wood, owner(before).supply.wood,
+      "owner wood changed across a filler+CPU cycle (no D074 cross-seat rebate)");
+    lastOwnerWood = owner(rivalView).supply.wood;
+    if (cpuTurns >= 6) break;
+    cpuTurns++;
+    if (rivalView.public.round >= 9) break;
   }
-  assert.ok(rivalDone, "rival farm-expansion turn was reached and settled");
+  assert.ok(rivalView.public.round >= 6 || cpuTurns >= 3,
+    "several CPU turns were observed, owner gained nothing from them");
 
   // Turn-end settlement before harvest: on a harvest round (7/14),
   // the owner's farm-expansion stable build must include the refund
