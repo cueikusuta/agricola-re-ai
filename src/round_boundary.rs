@@ -618,6 +618,47 @@ pub(crate) fn start_opening_offers(
             });
         }
     }
+    // E126: a mandatory choice, using the same resumable opening channel as B114.
+    if let Some(card) = game.card_set.definition("E126") {
+        if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+            crate::cards::CardEffect::StartRoundChooseGainIfStoneHouse { options } => Some(options),
+            _ => None,
+        }) {
+            let bundles: Vec<_> = options
+                .iter()
+                .map(|&(good, amount)| {
+                    let mut bundle = ResourceBundle::default();
+                    match good {
+                        Good::Wood => bundle.wood = amount,
+                        Good::Clay => bundle.clay = amount,
+                        Good::Reed => bundle.reed = amount,
+                        Good::Stone => bundle.stone = amount,
+                        _ => return Err("E126 requires building resources".to_string()),
+                    }
+                    Ok(bundle)
+                })
+                .collect::<Result<_, _>>()?;
+            for player in &game.public.players {
+                if player.house != crate::model::House::Stone {
+                    continue;
+                }
+                let Some(played_order) = player.played_cards.iter().position(|id| id == "E126")
+                else {
+                    continue;
+                };
+                queue.enqueue(RoundBoundaryOffer {
+                    stage: RoundBoundaryStage::BeforeRoundStart,
+                    player: player.id,
+                    card_id: "E126".into(),
+                    played_order,
+                    kind: RoundBoundaryOfferKind::ResourceChoice {
+                        options: bundles.clone(),
+                    },
+                    optional: false,
+                });
+            }
+        }
+    }
     // B114 子なし (Childless): each round start with exactly 2 family and 3+
     // rooms, choose 1 grain or 1 vegetable.
     for player in &game.public.players {
@@ -835,7 +876,7 @@ pub(crate) fn start_opening_offers(
 
 pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
     if !matches!(
-        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162")
+        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162" | "E126")
     ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
     {
         return None;
@@ -850,7 +891,7 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
             | ("B070", RoundBoundaryOfferKind::OptionalExchange { .. })
             | ("B081", RoundBoundaryOfferKind::AccumulationTake { .. })
             | ("B089", RoundBoundaryOfferKind::StoneHouseStable { .. })
-            | ("B114", RoundBoundaryOfferKind::ResourceChoice { .. })
+            | ("B114" | "E126", RoundBoundaryOfferKind::ResourceChoice { .. })
             | ("E162", RoundBoundaryOfferKind::Entrepreneur)
     );
     (valid && offer.player == pending.player
@@ -980,6 +1021,16 @@ pub(crate) fn resolve_opening_offer(
         if record.accepted {
             game.public.card_uses.insert("C143".into(), 1);
         }
+        return Ok(());
+    }
+    if offer.card_id == "E126" {
+        let player = &mut game.public.players[offer.player];
+        if player.house != crate::model::House::Stone
+            || !player.played_cards.iter().any(|id| id == "E126")
+        {
+            return Err("stale E126 round-start choice".into());
+        }
+        apply_offer_resolution(player, offer, &resolution)?;
         return Ok(());
     }
     if offer.card_id == "B114" {

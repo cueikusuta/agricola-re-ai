@@ -2098,6 +2098,14 @@ if(decision.type==="sow_one_field"){
   }
   const b=document.createElement("button");b.type="button";b.id="e162Decline";b.textContent="辞退する";
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e162_action:"decline"});$("actions").append(b);
+ }else if(decision.type==="e126_resource_choice"){
+  $("notice").textContent="収税官：ラウンド開始時に木2、レンガ2、葦1、石1から1つ選んでください。";
+  for(const option of decision.options){
+   const b=document.createElement("button");b.type="button";b.id="e126Choice_"+option.index;
+   b.textContent=(goods[option.good]||option.good)+option.amount;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:option.index});
+   $("actions").append(b);
+  }
  }else if(decision.type==="b114_resource_choice"){
   $("notice").textContent=cardLabel(decision.source_card)+"：ラウンド開始時に小麦1か野菜1を選んでください。";
   for(const option of decision.options){
