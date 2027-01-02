@@ -229,11 +229,11 @@ test("C153: actual final CPU renovation renders both answers before manual feedi
   }
 
   let found;
-  const scanStart = Date.now();
   // Same legal 7+7 deal definitions throughout; only the opening seed and
   // the human policy vary. No post-deal card or board mutation.
-  const seeds = [ctx.seed, ...Array.from({length: 48}, (_, i) => i + 1)
-    .filter(seed => seed !== ctx.seed)];
+  // Seed 17 is the known good deal; the full scan stays as the fallback.
+  const seeds = [...new Set([17, ctx.seed,
+    ...Array.from({length: 48}, (_, i) => i + 1)])];
   for (const seed of seeds) {
     const result = await run(seed, orders[seed % orders.length]);
     traces.push(seed);
@@ -241,9 +241,7 @@ test("C153: actual final CPU renovation renders both answers before manual feedi
   }
   assert.ok(found, `no actual final CPU renovation with an affordable C153 (seeds ${traces.join(",")})`);
   t.diagnostic(`actual C153 final placement: seed=${found.seed}, R${found.view.public.round}, actor=${found.view.decision.actor_seat}`);
-  t.diagnostic(`timing: seedScan=${Date.now() - scanStart}ms seedsTried=${traces.length}`);
 
-  const replayStart = Date.now();
   for (const confirmed of [false, true]) {
     const reached = confirmed
       ? await run(found.seed, found.order, found.tape)
@@ -281,6 +279,5 @@ test("C153: actual final CPU renovation renders both answers before manual feedi
     assert.deepEqual(loaded.public, next.public);
     assert.equal((await ctx.api("/api/save", {})).save_text, saved.save_text);
   }
-  t.diagnostic(`timing: replay=${Date.now() - replayStart}ms`);
   assert.deepEqual(ctx.errors, []);
 });
