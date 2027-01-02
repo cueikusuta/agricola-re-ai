@@ -32,6 +32,8 @@ pub mod card_storage;
 pub mod card_zones;
 pub mod cards;
 pub mod construction_cost_pipeline;
+#[cfg(test)]
+pub(crate) mod d149_test_fixture;
 pub mod d156_retail_dealer_ops;
 pub mod dataset_split;
 pub mod decision_budget;

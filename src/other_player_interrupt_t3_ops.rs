@@ -735,12 +735,48 @@ pub enum D149Choice {
     Stable,
 }
 
+/// Legal farm cells for D149's printed 「木材を支払わずに厩1を建設」 in farm
+/// order. The printed text sets no placement restriction, so every ordinary
+/// legal stable site qualifies (`StablePlacementScope::AnySite`): an empty
+/// farmyard cell or a pasture cell, no stable already standing there, fewer
+/// than four stables committed, and no future-locked cell. An empty result
+/// means the stable branch is not performable and the owner may only take the
+/// 1 food or decline.
+pub fn d149_stable_sites(owner: &Player) -> Vec<usize> {
+    crate::engine::free_stable_site_candidates(owner, crate::cards::StablePlacementScope::AnySite)
+}
+
+/// D149 臨時労働者 (Casual Worker): when another player uses Quarry, the owner
+/// may gain 1 food or build 1 stable without paying wood (exclusive choice).
+///
+/// This variant keeps the original convenience contract: the caller passes
+/// only the printed branch and a stable lands on the first legal cell. The
+/// engine's live path always names the cell (see
+/// [`d149_casual_worker_with_cell`]) so the owner's placement is a genuine
+/// choice instead of an implicit first-cell default.
 pub fn d149_casual_worker(
     owner: &mut Player,
     actor: usize,
     owner_seat: usize,
     space: Space,
     choice: D149Choice,
+) -> Result<(), String> {
+    d149_casual_worker_with_cell(owner, actor, owner_seat, space, choice, None)
+}
+
+/// D149 臨時労働者 (Casual Worker) resolution with an explicit stable cell.
+///
+/// Everything is re-validated here, at answer time, so a stale or forged
+/// receipt cannot mutate the board: the trigger must be another player's use
+/// of one of the two quarries, and `cell` must still be one of
+/// [`d149_stable_sites`]'s legal cells. The stable is free (no wood moves).
+pub fn d149_casual_worker_with_cell(
+    owner: &mut Player,
+    actor: usize,
+    owner_seat: usize,
+    space: Space,
+    choice: D149Choice,
+    cell: Option<usize>,
 ) -> Result<(), String> {
     if actor == owner_seat {
         return Err("D149 triggers only when another player uses Quarry".to_string());
@@ -750,16 +786,29 @@ pub fn d149_casual_worker(
     }
     match choice {
         D149Choice::Food => {
+            if cell.is_some() {
+                return Err("D149 gains 1 food without a farm-cell target".to_string());
+            }
             owner.supply.gain(Good::Food, 1);
         }
         D149Choice::Stable => {
-            // Build 1 stable without paying wood: the first empty, non-stable farm cell.
-            let cell = owner
-                .farm
-                .iter()
-                .position(|c| c.tile == Tile::Empty && !c.stable)
-                .ok_or_else(|| "D149 has no empty farm cell for a stable".to_string())?;
-            owner.farm[cell].stable = true;
+            let sites = d149_stable_sites(owner);
+            let chosen = match cell {
+                Some(cell) => {
+                    if !sites.contains(&cell) {
+                        return Err(
+                            "D149 stable location is not a legal empty farm cell".to_string()
+                        );
+                    }
+                    cell
+                }
+                None => *sites
+                    .first()
+                    .ok_or_else(|| "D149 has no legal farm cell for a stable".to_string())?,
+            };
+            // The printed stable is free: the canonical build path still
+            // charges wood, so it is called with a zero price.
+            crate::engine::build_free_stable(owner, chosen, 0)?;
         }
     }
     Ok(())

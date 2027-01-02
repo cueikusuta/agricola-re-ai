@@ -1488,7 +1488,8 @@ impl Game {
         )?;
 
         // Canonical after-worker optional tail (E148, A142, C152, A150,
-        // E095, A159, A156, A154, A158): continue from the cursor stamped
+        // E095, A159, A156, A154, A158, C167, D149): continue from the
+        // cursor stamped
         // when the previous offer opened, re-evaluating each scan against
         // the current state. This replaces the per-card re-offers that used
         // to live further down this tail (only E148/Cord Maker/Miller were
