@@ -45,12 +45,12 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 ## main push の Rust CI 軽量経路（2026-12-28）
 
 - 2026-12-28 の #4175 は main への merge ごとの Rust CI を 30 分間隔の `schedule` に移したが、GitHub Actions の scheduled workflow は実際には発火せず（`event=schedule` の run が 0 件）、#4202 で main push トリガーを復旧した。
-- 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` と `benchmark` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。
+- 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。`benchmark` は 2027-01-02 以降、PR では `perf` ラベル付与時のみ、main push では UTC 4 時間バケットの検証時（かつ性能対象パスの変更時）のみ実行する。
 - 2026-12-31 に main push の検証を **UTC 4 時間バケットで 1 回**にバッチ化した（[ci-main-push-batching.md](ci-main-push-batching.md)）。`changes` の `Main push batch gate`（`scripts/ci_main_batch_gate.py`）が現在 main HEAD か確認し、バケットタグ（`refs/tags/ci-main-batch/<YYYY-MM-DDTHH>`）が未記録の push だけ `changes` 内の整形チェック・`lint-parallel`・`test-unit`（と `warm-ci-test-deps`）を実行する。タグは `CI required` 成功後にそのジョブ内のステップが記録するため、キャンセル・失敗した検証は次の push が再試行する。タグ記録済みの push は `validation_scope=main-batch-skipped` として `CI required` が成功する。`schedule` は使わず push を心拍にし、API 失敗時は fail-open で検証を実行する。PR / `merge_group` / `workflow_dispatch` 経路は不変。
 - main push の unit は既存の `test-unit` ジョブを使い、`--lib` を `ci-test-unit` プロファイルで実行する。main push では `test`（single の全テスト）と `test-integration` をスキップし、`CI required` は `changes` success、`lint-parallel` success、`test-unit` success、残り skipped を正常とする（`lint` ジョブは `pull_request` かつ `arena/*` のときだけなので main push では常に skipped）。`data/bga-card-specs/**` のみの main 変更は従来どおり `test` の data-specs 経路を実行する。
 - `workflow_dispatch` は concurrency group を `rust-ci-dispatch-<ref>` に分離する。main push（`rust-ci-refs/heads/main`）の `cancel-in-progress` が手動の全検証をキャンセルしないようにする。
 - `CI required` の gate は `validation_scope=main-unit-only|main-batch-skipped|full|data-specs-only|docs-only` をログと step summary に記録し、軽量 main と全検証の成功を区別できるようにする。
-- **失う検証範囲**: main マージ後の integration テストと性能ベンチマークを CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。
+- **失う検証範囲**: main マージ後の integration テストは CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。性能ベンチマークは main push の 4 時間バケット検証で 1 回実行し、PR では `perf` ラベルを付けたときだけ実行する。
 - 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が concurrency によるキャンセルだった。main push の作業を lint + unit に絞ると、integration と benchmark の分だけ削減できる。1,020 分は run 時間ベースの観測値、削減率は個別 run の job 時間からの推計であり、ランナー消費額の実測値ではない。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
 
 ## 開発支援スクリプトの検証
@@ -64,20 +64,27 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 | Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
 | `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 | `tests/**`、`src/**/tests.rs`、`src/**/*_tests.rs`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
-| その他のRustソース、`Cargo.toml`、`Cargo.lock`、`build.rs`、`.cargo/**` | 実行 | 実行 | 通常 | 実行 |
+| その他のRustソース、`Cargo.toml`、`Cargo.lock`、`build.rs`、`.cargo/**` | 実行 | 実行 | 通常 | main push の 4 時間バケット検証時のみ（PR は `perf` ラベルで実行） |
 | `web/**`、`src/web.rs`、`src/web/**` | 実行 | 実行 | 通常 | スキップ |
 | `.github/workflows/**`、ツールチェーン設定、その他の未登録パス | 実行 | 実行 | 通常 | スキップ |
 | PR に `perf` ラベル（変更パスに関わらずベンチマークをオプトイン） | 変更パスによる | 変更パスによる | 変更パスによる | 実行 |
+| PR（`perf` ラベルなし） | 変更パスによる | 変更パスによる | 変更パスによる | スキップ（main push で事後実行） |
 | `workflow_dispatch`（既定）、`merge_group` | 実行 | 実行 | 通常 | 実行 |
 | `workflow_dispatch` で `data_specs_only=true`（台帳同期PR用） | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 
 PR時はPRのベースブランチとの差分、main/developへのpush時は直前コミットとの差分を判定する。PRとpushの重複実行を避けるため、`issue/**` へのpushではなくPRでCIを走らせる。未公開PRブランチの検査が必要なら手動実行する。
 
-ベンチマーク（M1/M2/M7 と `card_pool_report`）は `changes` の `perf` フィルタで判定する。対象は `src/**`（テスト専用モジュール `src/**/tests.rs`・`src/**/*_tests.rs`、`src/cards/band_*.rs`、ブラウザ UI/HTTP 層の `src/web.rs`・`src/web/**` を除く）と `Cargo.toml`・`Cargo.lock`・`build.rs`・`.cargo/**` のみ。ワークフロー YAML・`web/**`・ドキュメント・データ・スクリプトだけの PR では実行しない。ベンチマークが必要な非該当 PR（例: UI 経由の性能受入）は PR ラベル `perf` を付けると変更パスに関係なく実行され、`CI required` もその成功を要求する。`workflow_dispatch` と `merge_group` は従来どおり常に実行する。
+ベンチマーク（M1/M2/M7 と `card_pool_report`）は 2027-01-02 以降、PR では **`perf` ラベルを付けたときだけ**実行する（変更パスに関係なくオプトイン）。main push では `changes` の `perf` フィルタで判定し、UTC 4 時間バケットの検証（`main_verify_due=true`）かつ性能対象パスの変更時にだけ実行する。対象は `src/**`（テスト専用モジュール `src/**/tests.rs`・`src/**/*_tests.rs`、`src/cards/band_*.rs`、ブラウザ UI/HTTP 層の `src/web.rs`・`src/web/**` を除く）と `Cargo.toml`・`Cargo.lock`・`build.rs`・`.cargo/**` のみ。`workflow_dispatch` と `merge_group` は従来どおり常に実行する。`CI required` はベンチマークが実行対象のときだけ成功を要求し、スキップ時は成功する。ラベル追加だけでは CI は再起動しないため、追加後に push するか `gh workflow run ci.yml --ref <branch>` で再実行する。
 
 - 計測（2026-12-30T17:00Z〜2026-12-31T17:00Z、Rust CI 459 run）: ベンチマーク job は 453 件作られ、実行 243 件（success 205・cancelled 32・failure 6）、skip 210 件（main push・整形ゲート前のスキップ等）。実行分は 617.7 runner 分（PR 506.9 分・`workflow_dispatch` 110.8 分・median 2.85 分・p90 3.4 分）。
 - PR 実行 188 件のうち 168 件（454.4 分）を GitHub API のコミット→PR→変更ファイル対応で分類すると、新フィルタでスキップされるのは 55 件 / 144.1 分（31.7%）: `src/web.rs` のみ 19 件 55.2 分、`.github/workflows/**` のみ 16 件 73.4 分、`web/index.html` のみ 2 件 6.2 分、`src/web/tests/**` のみ 2 件 6.4 分。未対応 20 件（52.5 分）を同じ比率で按分すると PR 分の削減は約 160 分/日、ベンチマーク全体の約 26% と見積もる。Rust CI 全体（直近 6h 換算 約 5,400 分/日）の約 3% に相当する。
-- 検出を弱めない範囲に限定した: ゲームエンジン・カード実装の Rust ソース（`src/cards/**` を含む）は従来どおりベンチマーク対象で、除外は実行されない Web/HTTP 層と実行時挙動に影響しないメタファイルだけ。`Cargo.toml`/`Cargo.lock`/`build.rs`/`.cargo/**` はコンパイル設定や依存の性能影響を拾うため対象に残す。必要時は `perf` ラベルで全 PR をオプトインできる（ラベル追加だけでは CI は再起動しないため、追加後に push するか `gh workflow run ci.yml --ref <branch>` で再実行する）。
+- 検出を弱めない範囲に限定した: 性能対象パス（ゲームエンジン・カード実装の Rust ソース、`Cargo.toml`/`Cargo.lock`/`build.rs`/`.cargo/**`）の変更は main に取り込まれると 4 時間以内に必ず 1 回ベンチマークが走る。PR 単位の実行は `perf` ラベルで明示的にオプトインできる。
+
+### `perf` ラベル起動への変更（2027-01-02）
+
+- 計測（2027-01-01T21:13Z〜2027-01-02T03:13Z、6 時間、Rust CI 197 run）: ベンチマーク job の実行は 73 件 / 188.5 runner 分。内訳は PR 36 件 / 99.1 分（`perf` ラベル付き PR は 0 件）、`workflow_dispatch` 33 件 / 89.5 分、main push 4 件（キュー中キャンセルのみで実時間 0 分）。
+- 新しい条件では PR 分 36 件 / 99.1 分（6 時間あたり全体の約 50%）が消え、main push の 4 時間バケット実行が最大 2 件 / 約 5 分増える見込み。ネット −95 分 / 6 時間程度。
+- `workflow_dispatch` 分は計測 run 側の運用課題なのでこの変更の対象外。`merge_group` は常時実行のまま。
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
@@ -309,11 +316,11 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。
 
 ## 確認項目
-1. 通常の実行コード変更PRでrustfmt・clippy・通常テストとM1/M2/M7統合性能計測が実行され、CI requiredが成功する。
-2. testsのみの変更PRで統合ベンチマークだけがスキップされる。
+1. 通常の実行コード変更PRでrustfmt・clippy・通常テストが実行され、M1/M2/M7統合性能計測は `perf` ラベルなしではスキップされる。`perf` ラベル付き PR ではベンチマークが実行され、`CI required` がその成功を要求する。
+2. main push の 4 時間バケット検証で性能対象パスが変わっていればベンチマークが実行され、`CI required` がその成功を要求する。
 3. 通常の文書のみの変更PRでRustジョブがスキップされ、CI requiredが成功する。
 4. 手動実行で全ジョブが選択される。
-5. 新規の未登録パス（例 `examples/new.rs`）を変更したPRでも、Rustチェックとベンチマークの両方が実行される。
+5. 新規の未登録パス（例 `examples/new.rs`）を変更したPRでもRustチェックが実行され、main push では性能対象パスとしてベンチマークも実行される。
 6. 冷・温キャッシュそれぞれの最遅ジョブとCI全体の時間を確認する。
 
 公式の参考: [GitHub 必須チェックのスキップ仕様](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)、[dorny/paths-filter](https://github.com/dorny/paths-filter)、[Rust cache](https://github.com/Swatinem/rust-cache)、[Cargo test --release](https://doc.rust-lang.org/cargo/commands/cargo-test.html)。

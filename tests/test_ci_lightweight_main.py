@@ -129,15 +129,19 @@ class LightweightMainCiContractTests(unittest.TestCase):
             test_job,
         )
 
-    def test_main_push_skips_benchmark_and_adaptive_planning(self):
+    def test_main_push_runs_benchmark_only_when_verify_due(self):
         benchmark = self.job_block("benchmark")
         self.assertIn(
+            "needs.changes.outputs.main_verify_due == 'true'",
+            benchmark,
+        )
+        self.assertNotIn(
             "!(github.event_name == 'push' && github.ref == 'refs/heads/main')",
             benchmark,
         )
         self.assertIn(
             "!(github.event_name == 'push' && github.ref == 'refs/heads/main')",
-            self.workflow,
+            self.job_block("changes"),
         )
 
     def test_gate_accepts_main_push_unit_only_result(self):
@@ -147,7 +151,11 @@ class LightweightMainCiContractTests(unittest.TestCase):
             gate,
         )
         self.assertIn(
-            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1',
+            '[[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1',
+            gate,
+        )
+        self.assertIn(
+            'if [[ "$BENCHMARK" == true ]]; then\n                  [[ "$PERFORMANCE" == success ]] || exit 1',
             gate,
         )
         result = self.run_gate(
@@ -206,9 +214,58 @@ class LightweightMainCiContractTests(unittest.TestCase):
         self.assertIn("- 'build.rs'", changes)
         self.assertIn("'!src/web.rs'", changes)
         self.assertIn("'!src/web/**'", changes)
-        self.assertIn("contains(github.event.pull_request.labels.*.name, 'perf')", changes)
+        # PRs opt in with the `perf` label; the path filter only decides which
+        # main pushes run the benchmark in their 4-hour verify bucket.
+        self.assertIn(
+            "(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf'))",
+            changes,
+        )
+        self.assertIn(
+            "(github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.perf.outputs.benchmark == 'true')",
+            changes,
+        )
+        self.assertNotIn(
+            "|| steps.perf.outputs.benchmark == 'true' ||",
+            changes,
+        )
         benchmark = self.job_block("benchmark")
         self.assertIn("needs.changes.outputs.benchmark == 'true'", benchmark)
+
+    def test_main_push_gate_requires_benchmark_when_scheduled(self):
+        ran = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="skipped",
+            BENCHMARK="true",
+            PERFORMANCE="success",
+        )
+        self.assertEqual(0, ran.returncode, ran.stderr)
+        self.assertIn("validation_scope=main-unit-only", ran.stdout)
+        skipped_failure = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="skipped",
+            BENCHMARK="true",
+            PERFORMANCE="failure",
+        )
+        self.assertNotEqual(0, skipped_failure.returncode)
+        unexpected = self.run_gate(
+            MAIN_PUSH="true",
+            RUST="true",
+            LINT="success",
+            TEST="skipped",
+            TEST_UNIT="success",
+            TEST_INTEGRATION="skipped",
+            BENCHMARK="false",
+            PERFORMANCE="success",
+        )
+        self.assertNotEqual(0, unexpected.returncode)
 
     def test_pr_gate_accepts_skipped_benchmark_when_not_applicable(self):
         result = self.run_gate(
