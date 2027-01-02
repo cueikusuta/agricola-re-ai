@@ -1417,6 +1417,24 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - 表の before 中央値と after 2 回平均では c112 10.09 → 5.80s（−42%）、draft-resume 6.27 → 4.01s（−36%）。`scripts/e2e-durations.json` の同 2 ファイルは after 2 回の平均（5,802 / 4,008ms）に更新した。
 - 判定: 採用。next レバーは残る上位ファイルと、c112 の共有 helper（`card-batch3-helpers.cjs`）側の in-page 化（別途、依存ファイル込みの選択になるため単独 PR で）。
 
+### 2027-01-02: c153 / c144 の seed 探索に既知 good seed の先頭試行（バッチ 17）
+
+バッチ 16 の引き継ぎで seed 探索ループを持つファイルを洗い出し、上位の 2 本に同じ「既知 good seed を先頭試行＋全走査フォールバック」を適用した。検証内容・アサーション・`/api/*` 呼び出し回数は不変（seed の試行順のみ）。
+
+- before 計測で in-file の timing diagnostic を取り、c153（4.7s）の内訳は seed 走査 2.0s（17 seeds × フルゲーム 1 回） / 2 回答リプレイ 0.8s、c144（3.8s）は 4p 他席改築テストの seed 1..5 走査（2 drives）1.6s だった。
+- 変更（`tests/e2e` と docs / scripts のみ、PR #4863）:
+  - `tests/e2e/c153-pattern-maker.test.cjs`: 既知の good seed 17 を seed 順の先頭に置き、`ctx.seed` と 1..48 の全走査はフォールバックとして残した。
+  - `tests/e2e/c144-external-verification.test.cjs`: 4p 他席改築テストの seed 順の先頭に既知の good seed 5 を置き、1..80 の全走査・`drives < 12` の上限は維持した。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は timing diagnostic 追加のみの HEAD）:
+
+| ファイル | before（[53274069507](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274069507)） | after 1（[53274338658](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53274338658)） | 表の中央値（before） |
+| --- | ---: | ---: | ---: |
+| c153-pattern-maker.test.cjs | 4.7s | **4.9s**（テスト 3 は 2.9s → 2.3s） | 8.3s |
+| c144-external-verification.test.cjs | 3.8s | **4.2s**（4p テストは 2.0s → 1.6s） | 9.6s |
+
+- after のファイル合計は runner 混雑（同 run の他テストが 1.3〜1.4 倍遅い）で before を上回ったが、対象テスト単体は c153 2.9 → 2.3s（seed 走査 17 → 1）、c144 2.0 → 1.6s（drive 2 → 1）に短縮した。`scripts/e2e-durations.json` は after 1 の値（4,879 / 4,150ms）に更新した。
+- 判定: 採用。残る上位ファイルは e018 / b145（バッチ 12 で in-page 化済み）と d032 / d001 系。既知 seed の先頭試行は他ファイルの seed 探索ループにも同じ形で適用できる。
+
 ### 2027-01-02: E2E フォント導入ステップの並列化と apt フォールバックの時間制限（P4）
 
 AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h（約 300 実行）」を固定費としていた。実測で切り分けた結果、大半は `web-e2e.yml` が APT で `fonts-noto-cjk`（61MB）を入れていた旧ステップの名残だった。
@@ -1428,4 +1446,4 @@ AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h�
   - Regular / Bold の curl を並行実行する（ローカル計測で 1.26s → 0.44s）。
   - APT フォールバックの `apt-get download` と `apt-get update` に `timeout`（90s / 60s）、`dpkg-deb -x` に 30s、絵文字フォント導入に 120s を付け、失敗時は明示的に exit 1 する。以前は上限がなく 1 shard で 840s かかった。
   - ステップに `timeout-minutes: 3` を設定。job 構成・トリガー・matrix・インストールするフォント・検証内容は不変。
-- 見込み: 現在の main の 302 実行換算で 32.85 分 → 約 13 分（旧ステップ分の 20.8 分が消える）、本変更で 2.6s → 約 2.0s/shard となり約 3 分/12h の追加削減。最大の効果は尾部で、840s 級の 1 実行が最大 3 分に抑えられる。PR の E2E run で after を実測して追記する。
+- after 実測（PR #4858、4 shard の run [53273879617](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273879617)、head `eb0a4aeee`）: 3 / 3 / 2 / 2s（平均 2.5s）。並列化単体の差は runner 上では before（2〜4s）とのノイズ内で、主な改善は apt フォールバックの上限とステップ timeout による尾部の制限（840s 級を最大 3 分に抑える）。現在 main の 302 実行換算では 32.85 分 → 約 13 分（旧ステップ分 20.8 分の解消、本 PR の直前コミット #4681 で大半が完了）＋ 尾部リスクの除去。

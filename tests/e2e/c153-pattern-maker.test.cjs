@@ -231,8 +231,9 @@ test("C153: actual final CPU renovation renders both answers before manual feedi
   let found;
   // Same legal 7+7 deal definitions throughout; only the opening seed and
   // the human policy vary. No post-deal card or board mutation.
-  const seeds = [ctx.seed, ...Array.from({length: 48}, (_, i) => i + 1)
-    .filter(seed => seed !== ctx.seed)];
+  // Seed 17 is the known good deal; the full scan stays as the fallback.
+  const seeds = [...new Set([17, ctx.seed,
+    ...Array.from({length: 48}, (_, i) => i + 1)])];
   for (const seed of seeds) {
     const result = await run(seed, orders[seed % orders.length]);
     traces.push(seed);
