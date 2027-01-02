@@ -740,7 +740,7 @@ full web-e2e run 26 件（2026-12-31T22:24Z〜23:14Z、success/failure 完走分
 
 変更（job 構成・shard 数・トリガーは不変）:
 
-- `select` の checkout を `fetch-depth: 1` にし、pull request イベントのときだけ `git fetch --no-tags --depth=1 origin "$BASE_SHA"` でベースコミットを1つ取得する。`scripts/select-e2e-tests.cjs` は shallow クローンで merge base が引けない場合に `git diff base..head`（ツリー比較）へフォールバックする（PR の merge commit に対しては three-dot と同一の差分になることを直近 12 merge commit で確認）。
+- `select` の checkout を `fetch-depth: 1` にし、pull request イベントのときだけ `git fetch --no-tags --depth=1 origin "$BASE_SHA"` でベースコミットを1つ取得する。`scripts/select-e2e-tests.cjs` は shallow クローンで merge base が引けない場合に `git diff base..head`（ツリー比較）へフォールバックする（PR の merge commit に対しては three-dot と同一の差分になることを直近 12 merge commit で確認。ただし `base.sha` がチェックアウトされる merge commit の第 1 親より古いと base 側の変更が混ざるため、2027-01-02 に merge commit の第 1 親を基準にする修正を入れた。末尾の「E2E 選択の比較基準を PR merge commit の第 1 親に変更」を参照）。
 - `build-server` の `cargo build --locked` に `CARGO_PROFILE_DEV_DEBUG=0` を渡し、E2E 用サーバーバイナリから debuginfo を落とす。生成物は 37.0MB → 11.0MB になり、Actions キャッシュの転送量も約 1/3 になる。
 
 計測（full `workflow_dispatch`、いずれも全ジョブ success）:
@@ -1387,6 +1387,17 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - after 3 回の平均では c020 10.01 → 6.15s（−39%）、d099 9.54 → 6.61s（−31%）。after の振れ（4.8 / 7.7 / 5.9s）は before 間の差より大きく、runner の混雑差と判断した。
 - `scripts/e2e-durations.json` の同 2 ファイルは after 3 回の平均（6,146 / 6,606ms）に更新した。
 - 判定: 採用。表の上位で残るのは c112-thresher-web-verification（10.1s、共有 helper 経由のため変更すると選択が広がる）。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地がある。
+
+### 2027-01-02: E2E 選択の比較基準を PR merge commit の第 1 親に変更
+
+`pull_request` イベントの `select` は `github.event.pull_request.base.sha` を基準に two-dot diff を取っていた。この sha はイベント発火時点の base 先端で、チェックアウトされる merge commit（`github.sha`）の第 1 親（merge が実際に取り込んだ base 先端）より古いことがある。base が進むと、その間にマージされた他 PR の変更（台帳行・カード spec・共有ソース）がこの PR の差分として混ざり、選択ファイルが増えたり `full`（4 shard + Full Game）に落ちたりしていた。
+
+- 実例（[53255997981](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53255997981)、a017/draft-verified の PR #4841）: 選択は `mode=full`、reason は `changed ledger rows: data/bga-card-base-ledger.csv; changed card spec: E015; E103; shared path changed: scripts/check_web_decision_types.py`。いずれも PR の変更外（base 側でマージ済みの他 PR）だった。merge commit `ebb52cf` の第 1 親 `24a86cac` を基準に同じ PR の差分を取り直すと `tests/e2e/a017-reclamation-plow.test.cjs` と `tests/e2e/draft-verified.test.cjs` の 2 ファイル選択になる。同じ push の [53252617611](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53252617611)（本来 2 ファイル）も base 側の A132/C049 の台帳行・spec が混ざって 4 ファイル選択になっていた。
+- 変更（PR #4854）:
+  - `.github/workflows/web-e2e.yml`: `select` の `pull_request` 経路で `github.event.pull_request.head.sha` を `--pr-head-sha` として渡す。job 構成・トリガー・matrix・必須チェックは不変。
+  - `scripts/select-e2e-tests.cjs`: `--pr-head-sha` が与えられ、head がその PR head に対する synthetic merge commit（親が 2 つで第 2 親が PR head と一致）のとき、差分基準を第 1 親にする。shallow チェックアウトには第 1 親が入っていないので `git fetch --no-tags --depth=1 origin <第 1 親>` で取得し、取得できなければ従来の `base` にフォールバックする（選択は広がる方向にだけ倒れる）。台帳のカード ID 抽出も同じ基準を使う。head が merge commit でない場合（base と conflict して synthetic merge が作れない等）と `workflow_run`（arena）経路は従来どおり。
+  - 契約テスト: `tests/test_web_e2e_selection.py` に 4 件追加。merge の第 1 親基準で base 側の変更が混ざらないこと、フラグなしでは従来どおり混ざること、head が merge commit でなければフラグを無視すること、shallow 1 commit クローンで第 1 親を fetch して選択できること。合計 24 件。
+- 計測（2027-01-01T10:26Z〜2027-01-02T06:52Z の web-e2e、select job が走った PR/arena run 128 件のログを全数、各 PR のファイル一覧と照合）: `full` 67 件のうち 22 件は reason のパスがすべて PR の変更外（base 側の変更だけが原因の偽 full）。`selected` 59 件のうち 7 件は選択ファイルが base 側の変更で膨らんでいた（例: 2 ファイルの PR が 4 ファイル選択）。残りは `none` 2 件。偽 full 1 件あたり full 10.4 分 − selected 1.98 分 ≈ 8.4 runner 分とすると、この 24 時間で約 −185 runner 分/日、テスト網羅は変わらない。
 
 ### 2027-01-02: c112 / draft-resume の in-page 集約とシード探索・サブテスト並列化（バッチ 16）
 
