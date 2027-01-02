@@ -26041,11 +26041,7 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
         "the CPU-prefix gate cannot consume a human decision"
     );
     let mut wrong_context = paused.clone();
-    wrong_context
-        .pending
-        .as_mut()
-        .expect("D083 pause")
-        .context["card"] = json!("C147");
+    wrong_context.pending.as_mut().expect("D083 pause").context["card"] = json!("C147");
     let wrong_pending = wrong_context.pending().expect("D083 pause");
     assert!(c167_d083_prefix_default(&wrong_context, wrong_pending).is_none());
     assert!(
