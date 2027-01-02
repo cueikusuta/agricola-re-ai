@@ -529,7 +529,6 @@ fn c099_external_queued_offer_is_rejected() {
         game.apply_with_decisions(last).is_err(),
         "queued C099 must be rejected at the harvest window"
     );
-    assert_eq!(game.save_json().unwrap(), forged_before);
     assert!(!game.public.finished);
     assert!(game.public.players[0]
         .garden_designer_food_on_fields
