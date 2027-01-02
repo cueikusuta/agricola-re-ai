@@ -152,15 +152,15 @@ fn explicit_hands(set: &CardSet, owner: usize, actor: usize) -> Result<Vec<Vec<S
             .definitions
             .iter()
             .filter(|card| card.kind == kind && !REAL_CARDS.contains(&card.id.as_str()));
-        for seat in 0..4 {
-            let reserved = hands[seat]
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = hand
                 .iter()
                 .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
                 .count();
             let needed = 7usize
                 .checked_sub(reserved)
                 .ok_or_else(|| format!("seat {seat} has too many scripted {kind:?} cards"))?;
-            hands[seat].extend(pool.by_ref().take(needed).map(|card| card.id.clone()));
+            hand.extend(pool.by_ref().take(needed).map(|card| card.id.clone()));
         }
     }
     if hands.iter().any(|hand| hand.len() != 14) {
@@ -199,21 +199,21 @@ fn setup_round_actions(
     let actions = match round {
         1 => vec![
             (owner, occupation(Space::Lessons, "C167")),
-            (actor, simple(Space::Copse)),
+            (actor, simple(Space::Forest)),
             (filler_one, simple(Space::Grove)),
             (filler_two, simple(Space::DayLaborer)),
             (owner, simple(Space::ResourceMarket)),
             (actor, simple(Space::GrainSeeds)),
             (filler_one, simple(Space::ReedBank)),
-            (filler_two, simple(Space::Forest)),
+            (filler_two, simple(Space::Copse)),
         ],
         2 => vec![
             (owner, simple(Space::ResourceMarket)),
             (actor, occupation(Space::Lessons, "B094")),
-            (filler_one, simple(Space::Forest)),
+            (filler_one, simple(Space::GrainSeeds)),
             (filler_two, simple(Space::Hollow)),
             (owner, simple(Space::Fishing)),
-            (actor, simple(Space::GrainSeeds)),
+            (actor, simple(Space::Forest)),
             (filler_one, simple(Space::DayLaborer)),
             (filler_two, simple(Space::Copse)),
         ],
@@ -409,11 +409,12 @@ fn build_fencing_fixture(owner: usize, final_worker: bool, with_d083: bool) -> (
     let actor = (owner + 1) % 4;
     let set = fixture_card_set();
     let hands = explicit_hands(&set, owner, actor).expect("valid C167 explicit hands");
-    let mut last_error = String::new();
+    let mut last_error = "no seed reveals Fencing in round four".to_owned();
     for seed in 1u64..=512 {
         match try_fixture(&set, &hands, owner, actor, final_worker, with_d083, seed) {
             Ok(fixture) => return fixture,
-            Err(error) => last_error = error,
+            Err(error) if error == "seed does not reveal Fencing in round four" => {}
+            Err(error) => last_error = format!("seed {seed}: {error}"),
         }
     }
     panic!(

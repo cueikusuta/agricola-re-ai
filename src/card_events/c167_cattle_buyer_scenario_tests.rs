@@ -433,7 +433,7 @@ fn c167_live_purchase_uses_pasture_stable_pet_and_overflow_accommodation() {
         card_owner.card_animal_holdings[0].animals,
         vec![Animal::Boar]
     );
-    assert_eq!(card_owner.supply.get(Good::Food), 1);
+    assert_eq!(card_owner.supply.get(Good::Food), 0);
 }
 
 #[test]
