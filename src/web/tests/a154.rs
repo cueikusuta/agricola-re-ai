@@ -723,6 +723,7 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     game.public.players[0].supply.wood = 1;
     game.public.players[2].supply.food = 0;
     let owner_before = game.public.players[0].supply.clone();
+    let actor_before = game.public.players[1].supply.clone();
     let a156_before = game.public.players[2].supply.clone();
 
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -747,12 +748,46 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
         session.game.pending().is_none(),
         "no unanswerable Buyer offer may strand the staged sequence"
     );
+    // The final-worker placement rolls the round into the manual harvest.
+    assert!(
+        matches!(&session.pending, Some(PendingHarvest::Feeding(_))),
+        "manual feeding expected after the final-worker Reed Bank tail"
+    );
+    // The accept's resource effects live in the queued harvest work (the
+    // staged sequence replays when the harvest resolves), so resolve the
+    // manual harvest and assert the durable effects on the committed state:
+    // the accepted A159 handed the owner's wood to the Reed Bank actor and
+    // paid the owner 3 Reed Bank food, which the size-2 family then ate
+    // from 6 down to 2.
+    session
+        .harvest(&json!({"feeding": FeedingPlan {
+            preserve_pairs_first: false,
+            ..FeedingPlan::default()
+        }}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding expected after feeding");
+    };
+    let projected = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 5);
     let players = &session.game.public.players;
-    assert_eq!(players[0].supply.get(Good::Wood), owner_before.wood - 1);
+    assert_eq!(
+        players[0].supply.get(Good::Wood),
+        owner_before.wood - 1,
+        "the accepted A159 paid the owner's wood exactly once"
+    );
+    assert_eq!(
+        players[1].supply.get(Good::Wood),
+        actor_before.wood + 1,
+        "the Reed Bank actor received the handed wood"
+    );
     assert_eq!(
         players[0].supply.get(Good::Food),
-        owner_before.food + 2,
-        "A159 Reed Bank food applied exactly once"
+        owner_before.food + 3 - 4,
+        "A159 Reed Bank food (3) applied once; the size-2 family ate 4"
     );
     assert!(
         players[2].played_cards.iter().any(|card| card == "A156"),
@@ -762,11 +797,6 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
         players[2].supply.get(Good::Reed),
         a156_before.reed,
         "no Buyer offer opens (owner lacks food), so seat 2's reed is untouched"
-    );
-    // The final-worker placement rolls the round into the manual harvest.
-    assert!(
-        matches!(&session.pending, Some(PendingHarvest::Feeding(_))),
-        "manual feeding expected after the final-worker Reed Bank tail"
     );
 }
 
