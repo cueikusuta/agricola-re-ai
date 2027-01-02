@@ -27266,20 +27266,24 @@ fn e134_drive_real_two_harvest_game() -> Session {
             if !sown && round > 12 {
                 panic!("the vegetable was never sown before the round-13 harvest");
             }
-            if sown {
+            let plan = if sown {
                 // The standing vegetable field is this harvest's actual
                 // receipt: store it as the second distinct type.
-                session
-                    .harvest(&json!({"feeding": FeedingPlan {
-                        e134_store_crop: Some(Good::Vegetable),
-                        ..FeedingPlan::default()
-                    }}))
-                    .unwrap();
+                FeedingPlan {
+                    e134_store_crop: Some(Good::Vegetable),
+                    ..FeedingPlan::default()
+                }
+            } else if round == 4 {
+                // The round-4 field phase reaps the two standing grain fields:
+                // store one of them as the first distinct type.
+                FeedingPlan {
+                    e134_store_crop: Some(Good::Grain),
+                    ..FeedingPlan::default()
+                }
             } else {
-                session
-                    .harvest(&json!({"feeding": FeedingPlan::default()}))
-                    .unwrap();
-            }
+                FeedingPlan::default()
+            };
+            session.harvest(&json!({"feeding": plan})).unwrap();
             e134_finish_web_harvest(&mut session);
             if sown {
                 break;
@@ -27393,7 +27397,6 @@ fn e134_drive_real_two_harvest_game() -> Session {
 }
 
 #[test]
-#[ignore = "temp: CI bisect round 4 - only the driving helper runs"]
 fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
     let mut session = e134_drive_real_two_harvest_game();
 
@@ -27461,9 +27464,4 @@ fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
         replay.public, result,
         "the full log replay stores and exchanges the same way"
     );
-}
-
-#[test]
-fn e134_web_drive_real_two_harvest_storage_bisect() {
-    let _ = e134_drive_real_two_harvest_game();
 }
