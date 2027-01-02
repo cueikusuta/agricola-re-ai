@@ -76,7 +76,10 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
   let view = null;
   let setupSeed = null;
   let lastTrace = "";
+  const scanStarted = Date.now();
+  let scannedSeeds = 0;
   for (let seed = 1; seed <= 300 && !view; seed++) {
+    scannedSeeds++;
     let candidate = await ui.api("/api/new", {
       players: 2, seed, budget: 1, extra: false, card_set: deal,
     });
@@ -144,6 +147,7 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
       candidate = await ui.api("/api/play", action);
     }
   }
+  t.diagnostic(`A094 scan: minorMode=${minorMode} hitSeed=${setupSeed} scannedSeeds=${scannedSeeds} elapsedMs=${Date.now() - scanStarted}`);
   assert.ok(view, `a legal seed reaches A094 + oven + grain with Grain Utilization available (${lastTrace})`);
   assert.ok(view.public.players[0].played_cards.includes("A094"));
   if (minorMode) {

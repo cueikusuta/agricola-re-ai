@@ -220,9 +220,15 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
   }
 
   async function canonicalDealWithE114(api) {
+    const started = Date.now();
+    let scanned = 0;
     for (let seed = 1; seed <= 200; seed++) {
+      scanned++;
       const view = await api("/api/new", {players: 2, seed, budget: 1, preset: "implemented"});
-      if (view.hand.includes("E114")) return {seed, view};
+      if (view.hand.includes("E114")) {
+        t.diagnostic(`E114 deal: seed=${seed} scannedSeeds=${scanned} elapsedMs=${Date.now() - started}`);
+        return {seed, view};
+      }
     }
     throw new Error("no canonical implemented-pool seed dealt E114 to seat 0");
   }
