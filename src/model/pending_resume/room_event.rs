@@ -209,8 +209,12 @@ impl Game {
             .and_then(|()| {
                 // A confirmed farm change earns the milestone before any remaining effects.
                 crate::a144_milestone::settle(self, &a144_before);
-                let room_event =
-                    self.settle_a149_room_event(&state_snapshot, &pending, &resolution, room_source)?;
+                let room_event = self.settle_a149_room_event(
+                    &state_snapshot,
+                    &pending,
+                    &resolution,
+                    room_source,
+                )?;
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
