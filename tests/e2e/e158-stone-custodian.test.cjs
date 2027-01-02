@@ -54,16 +54,12 @@ test("E158: real final worker counts occupied quarry piles, not their stone quan
   const {api, errors} = ctx;
   const covered = new Set();
   let checkedMultiStone = false, checkedMidRound = false, attempts = 0;
-  const scanStarted = Date.now();
-  let scannedSeeds = 0, lastSeed = 0;
   // Genuine random deals only. Seat 1 starting keeps seat 0 last in ordinary
   // two-person rounds, so the pre-action pile observation is independent of
   // any later CPU stone-taking. Try other real seeds if CPU growth prevents
   // an exact last-worker boundary or leaves a quarry empty.
   for (let seed = 1; seed <= 256 && attempts < 18; seed++) {
     if (covered.size === 3 && checkedMultiStone && checkedMidRound) break;
-    scannedSeeds++;
-    lastSeed = seed;
     let view = await api("/api/new", {
       players: 2, seed, budget: 1, card_set: ctx.deal.card_set,
     });
@@ -151,7 +147,6 @@ test("E158: real final worker counts occupied quarry piles, not their stone quan
       view = await api("/api/play", {space: idle, detail: "None"});
     }
   }
-  t.diagnostic(`E158 scan: lastSeed=${lastSeed} scannedSeeds=${scannedSeeds} attempts=${attempts} elapsedMs=${Date.now() - scanStarted}`);
   assert.deepEqual([...covered].sort(), [0, 1, 2], "true final-work coverage for 0/1/2 occupied quarries");
   assert.equal(checkedMultiStone, true, "multiple stones in one quarry still count once");
   assert.equal(checkedMidRound, true);

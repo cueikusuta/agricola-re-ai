@@ -76,10 +76,12 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
   let view = null;
   let setupSeed = null;
   let lastTrace = "";
-  const scanStarted = Date.now();
-  let scannedSeeds = 0;
-  for (let seed = 1; seed <= 300 && !view; seed++) {
-    scannedSeeds++;
+  // Seed 5 already yields A094 + fireplace2 + grain with Grain Utilization
+  // available for the major-only route; the full 1..300 scan stays as a fallback.
+  const hintedSeeds = minorMode ? [] : [5];
+  const seeds = [...hintedSeeds, ...Array.from({length: 300}, (_, i) => i + 1).filter(seed => !hintedSeeds.includes(seed))];
+  for (const seed of seeds) {
+    if (view) break;
     let candidate = await ui.api("/api/new", {
       players: 2, seed, budget: 1, extra: false, card_set: deal,
     });
@@ -147,7 +149,6 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
       candidate = await ui.api("/api/play", action);
     }
   }
-  t.diagnostic(`A094 scan: minorMode=${minorMode} hitSeed=${setupSeed} scannedSeeds=${scannedSeeds} elapsedMs=${Date.now() - scanStarted}`);
   assert.ok(view, `a legal seed reaches A094 + oven + grain with Grain Utilization available (${lastTrace})`);
   assert.ok(view.public.players[0].played_cards.includes("A094"));
   if (minorMode) {
