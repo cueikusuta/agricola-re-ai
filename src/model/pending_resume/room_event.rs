@@ -221,8 +221,14 @@ impl Game {
                         if crate::paper_knife::is_child(child) {
                             child.context["ordered_effects"] = tail.clone();
                         } else if child.context.get("b087_parent_continuation").is_some() {
-                            if let Some(suffix) = tail.clone().into() { child.context["b087_ordered_suffix"] = suffix; }
-                        } else if matches!(&child.continuation, crate::pending::Continuation::FreeRenovation { .. }) && child.context.get("b087_parent_continuation").is_some() {
+                            if let Some(suffix) = tail.clone().into() {
+                                child.context["b087_ordered_suffix"] = suffix;
+                            }
+                        } else if matches!(
+                            &child.continuation,
+                            crate::pending::Continuation::FreeRenovation { .. }
+                        ) && child.context.get("b087_parent_continuation").is_some()
+                        {
                             child.context["b087_ordered_suffix"] = tail.clone();
                         } else if child.context.get("c025_parent_resume").is_some()
                             || child.context.get("c025_before_bake").is_some()
@@ -389,10 +395,18 @@ impl Game {
                 };
                 let owner_choice_suppressed =
                     crate::card_events::RenovationOwnerChoiceSuppression::from_decision(&pending);
-                let b087_parent: Option<crate::pending::Continuation> =
-                    pending.context.get("b087_parent_continuation").cloned().map(|v| {
-                        serde_json::from_value(v).map_err(|e| e.to_string())
-                    }).transpose().map_err(|error| { *self = state_snapshot; error }).ok().flatten();
+                let b087_parent: Option<crate::pending::Continuation> = pending
+                    .context
+                    .get("b087_parent_continuation")
+                    .cloned()
+                    .map(|v| serde_json::from_value(v).map_err(|e| e.to_string()))
+                    .transpose()
+                    .map_err(|error| {
+                        *self = state_snapshot;
+                        error
+                    })
+                    .ok()
+                    .flatten();
                 let next = if !queued.is_empty() {
                     queued_handed_off = true;
                     if self.pending.is_some() {
@@ -453,7 +467,10 @@ impl Game {
                                 Transition::Paused(_) => {
                                     let child = self.pending.as_mut().expect("renovation paused");
                                     if let Some(p) = &b087_parent {
-                                        child.context["b087_parent_continuation"] = serde_json::to_value(p).map_err(|e| e.to_string()).unwrap_or(serde_json::Value::Null);
+                                        child.context["b087_parent_continuation"] =
+                                            serde_json::to_value(p)
+                                                .map_err(|e| e.to_string())
+                                                .unwrap_or(serde_json::Value::Null);
                                     }
                                     if let Some(s) = pending.context.get("b087_ordered_suffix") {
                                         child.context["b087_ordered_suffix"] = s.clone();
@@ -463,14 +480,20 @@ impl Game {
                                 Transition::Completed => {
                                     let parent_cont = b087_parent.unwrap();
                                     let resume_result = (|| -> Result<Transition, String> {
-                                        if let Some(suffix) = pending.context.get("b087_ordered_suffix") {
-                                            let order: OrderedEffects = serde_json::from_value(suffix.clone()).map_err(|e| e.to_string())?;
+                                        if let Some(suffix) =
+                                            pending.context.get("b087_ordered_suffix")
+                                        {
+                                            let order: OrderedEffects =
+                                                serde_json::from_value(suffix.clone())
+                                                    .map_err(|e| e.to_string())?;
                                             if !order.effects.is_empty() {
                                                 let mut synthetic = pending.clone();
                                                 synthetic.continuation = parent_cont.clone();
                                                 self.run_ordered_effects(&synthetic, order)?;
                                                 if let Some(child) = self.pending() {
-                                                    return Ok(Transition::Paused(Box::new(child.clone())));
+                                                    return Ok(Transition::Paused(Box::new(
+                                                        child.clone(),
+                                                    )));
                                                 }
                                             }
                                         }
@@ -488,7 +511,10 @@ impl Game {
                                     })();
                                     match resume_result {
                                         Ok(t) => t,
-                                        Err(error) => { *self = state_snapshot; return Err(error); }
+                                        Err(error) => {
+                                            *self = state_snapshot;
+                                            return Err(error);
+                                        }
                                     }
                                 }
                             }

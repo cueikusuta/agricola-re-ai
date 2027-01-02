@@ -116,7 +116,10 @@ pub(super) fn b087_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
                     .collect::<Option<Vec<u64>>>()
             })
             .unwrap_or_default();
-        let pays: Vec<&str> = payload["build_payments"].as_array().map(|a| a.iter().filter_map(|v| v.as_str()).collect()).unwrap_or_else(|| vec!["ordinary"]);
+        let pays: Vec<&str> = payload["build_payments"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_else(|| vec!["ordinary"]);
         for site in sites {
             for p in &pays {
                 options.push(json!({"choice":"build_room","site":site,"payment":p}));
@@ -124,7 +127,10 @@ pub(super) fn b087_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         }
     }
     if payload["can_renovate"] == true {
-        let pays: Vec<&str> = payload["renovate_payments"].as_array().map(|a| a.iter().filter_map(|v| v.as_str()).collect()).unwrap_or_else(|| vec!["ordinary"]);
+        let pays: Vec<&str> = payload["renovate_payments"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_else(|| vec!["ordinary"]);
         for p in pays {
             options.push(json!({"choice":"renovate","payment":p}));
         }
@@ -152,11 +158,19 @@ pub(super) fn b087_answer(
         });
     }
     let site = input.get("site").and_then(Value::as_u64);
-    let payment = input.get("payment").and_then(Value::as_str).unwrap_or("ordinary");
+    let payment = input
+        .get("payment")
+        .and_then(Value::as_str)
+        .unwrap_or("ordinary");
     let offered = offer["options"].as_array().is_some_and(|options| {
         options.iter().any(|option| {
-            option["choice"] == choice && option.get("site").and_then(Value::as_u64) == site
-                && option.get("payment").and_then(Value::as_str).unwrap_or("ordinary") == payment
+            option["choice"] == choice
+                && option.get("site").and_then(Value::as_u64) == site
+                && option
+                    .get("payment")
+                    .and_then(Value::as_str)
+                    .unwrap_or("ordinary")
+                    == payment
         })
     });
     if !offered {

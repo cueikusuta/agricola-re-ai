@@ -23,11 +23,10 @@ pub(crate) use construction::room_build_site_available;
 use construction::*;
 pub(crate) use construction::{
     action_renovation_payment, apply_hammer_crusher_gain, build_free_stable,
-    build_room_paid_at_round_preference_with_e123_stack,
-    build_room_with_payment, build_room_with_reed_discount,
-    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
-    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
-    check_clay_supports_sites, check_wood_sites, clay_supports_room_quote,
+    build_room_paid_at_round_preference_with_e123_stack, build_room_with_payment,
+    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
+    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
+    can_renovate_with_cost, check_clay_supports_sites, check_wood_sites, clay_supports_room_quote,
     default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
     hammer_crusher_before_stone_renovation, hammer_crusher_boosted, hammer_crusher_room_offer,
     renovate_for_action, renovate_for_action_with_e123_stack, renovate_with_cost, renovation_offer,

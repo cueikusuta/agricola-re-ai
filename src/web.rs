@@ -37,8 +37,8 @@ mod draft_save;
 mod mushroom;
 mod paid_plow;
 use decisions::{
-    b087_answer, b087_offer, c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_choice,
-    e082_offer, e146_answer, e146_offer,
+    b087_answer, b087_offer, c060_answer, c060_before_bake_offer, c138_answer, c138_offer,
+    e082_answer, e082_choice, e082_offer, e146_answer, e146_offer,
 };
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
@@ -2283,7 +2283,10 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c138_choice(choice, space);
     }
-    if game.pending().is_some_and(|p| p.is_b087_build_or_renovate_offer()) {
+    if game
+        .pending()
+        .is_some_and(|p| p.is_b087_build_or_renovate_offer())
+    {
         return game.preview_resume_b087_choice(choice, space);
     }
     if game.pending().is_some_and(|p| {
@@ -6548,11 +6551,9 @@ impl Session {
                 game.pending().ok_or("日雇いの選択がありません。")?,
                 *id,
             )?,
-            Some("b087_build_or_renovate") => b087_answer(
-                input,
-                game.pending().ok_or("B087 choice is missing.")?,
-                *id,
-            )?,
+            Some("b087_build_or_renovate") => {
+                b087_answer(input, game.pending().ok_or("B087 choice is missing.")?, *id)?
+            }
             Some("c146_place_pairs" | "c146_claim_pair") => {
                 c146_answer(input, game.pending().ok_or("missing C146 decision")?, *id)?
             }

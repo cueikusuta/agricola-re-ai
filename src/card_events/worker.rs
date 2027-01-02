@@ -806,49 +806,59 @@ pub(super) fn handle_after_worker_day_laborer_build_or_renovate(
             &crate::pending::PendingResolution::Renovate { confirmed: true },
             &mut trial_stacks,
         )
-        .is_ok() || {
-            let mut p2 = player.clone();
-            let mut t2 = ctx.card_stacks.cloned().unwrap_or_default();
-            crate::engine::settle_renovation_decision_with_e123_stack(
-                &mut p2,
+        .is_ok()
+            || {
+                let mut p2 = player.clone();
+                let mut t2 = ctx.card_stacks.cloned().unwrap_or_default();
+                crate::engine::settle_renovation_decision_with_e123_stack(
+                    &mut p2,
+                    ctx.card_set,
+                    crate::cards::RenovateCost::Normal,
+                    None,
+                    &crate::pending::PendingResolution::RenovateWithWood,
+                    &mut t2,
+                )
+                .is_ok()
+            }
+    };
+    let build_payments: Vec<&str> = (0..=1)
+        .filter_map(|wood| {
+            let site_ok = build_sites.first().is_some_and(|&site| {
+                let mut projected = player.clone();
+                let mut trial_stacks = ctx.card_stacks.cloned().unwrap_or_default();
+                crate::engine::build_room_paid_at_round_preference_with_e123_stack(
+                    &mut projected,
+                    site,
+                    if wood == 1 { Some(ctx.card_set) } else { None },
+                    Some(ctx.round),
+                    false,
+                    &mut trial_stacks,
+                )
+                .is_ok()
+            });
+            site_ok.then_some(if wood == 1 { "wood" } else { "ordinary" })
+        })
+        .collect();
+    let renovate_payments: Vec<&str> = (0..=1)
+        .filter_map(|wood| {
+            let mut projected = player.clone();
+            let mut trial_stacks = ctx.card_stacks.cloned().unwrap_or_default();
+            let ok = crate::engine::settle_renovation_decision_with_e123_stack(
+                &mut projected,
                 ctx.card_set,
                 crate::cards::RenovateCost::Normal,
                 None,
-                &crate::pending::PendingResolution::RenovateWithWood,
-                &mut t2,
-            )
-            .is_ok()
-        }
-    };
-    let build_payments: Vec<&str> = (0..=1).filter_map(|wood| {
-        let site_ok = build_sites.first().is_some_and(|&site| {
-            let mut projected = player.clone();
-            let mut trial_stacks = ctx.card_stacks.cloned().unwrap_or_default();
-            crate::engine::build_room_paid_at_round_preference_with_e123_stack(
-                &mut projected,
-                site,
-                if wood == 1 { Some(ctx.card_set) } else { None },
-                Some(ctx.round),
-                false,
+                if wood == 1 {
+                    &crate::pending::PendingResolution::RenovateWithWood
+                } else {
+                    &crate::pending::PendingResolution::Renovate { confirmed: true }
+                },
                 &mut trial_stacks,
             )
-            .is_ok()
-        });
-        site_ok.then_some(if wood == 1 { "wood" } else { "ordinary" })
-    }).collect();
-    let renovate_payments: Vec<&str> = (0..=1).filter_map(|wood| {
-        let mut projected = player.clone();
-        let mut trial_stacks = ctx.card_stacks.cloned().unwrap_or_default();
-        let ok = crate::engine::settle_renovation_decision_with_e123_stack(
-            &mut projected,
-            ctx.card_set,
-            crate::cards::RenovateCost::Normal,
-            None,
-            if wood == 1 { &crate::pending::PendingResolution::RenovateWithWood } else { &crate::pending::PendingResolution::Renovate { confirmed: true } },
-            &mut trial_stacks,
-        ).is_ok();
-        ok.then_some(if wood == 1 { "wood" } else { "ordinary" })
-    }).collect();
+            .is_ok();
+            ok.then_some(if wood == 1 { "wood" } else { "ordinary" })
+        })
+        .collect();
     if !can_build_room && !can_renovate {
         return Ok(EffectResult::Resolved);
     }

@@ -1156,7 +1156,13 @@ impl Game {
         phase: crate::card_effect_meta::TriggerPhase,
         owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
     ) -> Result<crate::pending::Transition> {
-        self.advance_free_renovation_with_parent(player, previous, phase, owner_choice_suppressed, None)
+        self.advance_free_renovation_with_parent(
+            player,
+            previous,
+            phase,
+            owner_choice_suppressed,
+            None,
+        )
     }
 
     /// B087: same canonical phases, but the paused child carries the Day

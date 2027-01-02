@@ -1358,12 +1358,22 @@ impl Game {
             return Err(format!("B087 option {choice} is not available"));
         }
         let seat = pending.player;
-        let payment = payload.get("payment").and_then(serde_json::Value::as_str).unwrap_or("ordinary");
+        let payment = payload
+            .get("payment")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("ordinary");
         if !matches!(payment, "ordinary" | "wood") {
             return Err(format!("unsupported B087 payment: {payment}"));
         }
-        let payments_key = match choice { "build_room" => "build_payments", "renovate" => "renovate_payments", _ => unreachable!() };
-        if let Some(allowed) = kind_payload.get(payments_key).and_then(serde_json::Value::as_array) {
+        let payments_key = match choice {
+            "build_room" => "build_payments",
+            "renovate" => "renovate_payments",
+            _ => unreachable!(),
+        };
+        if let Some(allowed) = kind_payload
+            .get(payments_key)
+            .and_then(serde_json::Value::as_array)
+        {
             if !allowed.iter().any(|v| v.as_str() == Some(payment)) {
                 return Err(format!("B087 payment {payment} was not offered"));
             }
@@ -1404,7 +1414,11 @@ impl Game {
                 crate::engine::build_room_paid_at_round_preference_with_e123_stack(
                     &mut projected,
                     site,
-                    if payment == "wood" { Some(&self.card_set) } else { None },
+                    if payment == "wood" {
+                        Some(&self.card_set)
+                    } else {
+                        None
+                    },
                     Some(self.public.round),
                     false,
                     &mut projected_stacks,
@@ -1437,7 +1451,11 @@ impl Game {
                     &self.card_set,
                     crate::cards::RenovateCost::Normal,
                     None,
-                    if payment == "wood" { &crate::pending::PendingResolution::RenovateWithWood } else { &crate::pending::PendingResolution::Renovate { confirmed: true } },
+                    if payment == "wood" {
+                        &crate::pending::PendingResolution::RenovateWithWood
+                    } else {
+                        &crate::pending::PendingResolution::Renovate { confirmed: true }
+                    },
                     &mut projected_stacks,
                 )
                 .map_err(|e| format!("B087 renovation failed: {e}"))?;
