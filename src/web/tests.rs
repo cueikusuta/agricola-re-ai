@@ -26070,6 +26070,82 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
 }
 
 #[test]
+fn c167_web_final_worker_d083_prefix_save_restore_and_tamper() {
+    let (game, _actor) = crate::c167_test_fixture::game_before_earlier_pause_c167_final(0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(crate::c167_test_fixture::fencing_action(&session.game))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c167_cattle_buyer");
+    let id = offer["decision_id"].as_u64().unwrap();
+    let saved = session.export_save().unwrap();
+    assert_eq!(saved["session"]["c167_staged"], json!(true));
+    let recorded_answers = saved["c167"]["answers"].as_array().unwrap();
+    assert_eq!(recorded_answers.len(), 1, "only the genuine D083 prefix");
+    let recorded_answer = match &session.pending {
+        Some(PendingHarvest::PostWorkSequence { answers, .. }) => {
+            answers.first().cloned().expect("D083 answer")
+        }
+        _ => panic!("the final D083 prefix must be staged"),
+    };
+    let PendingResolution::ChooseAnimalPlacement { plan } = recorded_answer else {
+        panic!("D083 must record its animal placement");
+    };
+    let mut forged_answer = plan.clone();
+    forged_answer.animal = Animal::Sheep;
+    let mut forged = saved.clone();
+    forged["c167"]["answers"][0] =
+        serde_json::to_value(PendingResolution::ChooseAnimalPlacement {
+            plan: forged_answer,
+        })
+        .unwrap();
+    let mut candidate = session.clone();
+    assert!(candidate.import_save(&forged).is_err());
+    assert_eq!(candidate.export_save().unwrap(), saved);
+
+    for accept in [false, true] {
+        let mut restored = Session::new(session.game.config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.view()["decision"], offer);
+        assert_eq!(restored.export_save().unwrap(), saved);
+        let before = restored.game.public.players[0].clone();
+        let selection = if accept { json!(0) } else { Value::Null };
+        restored
+            .resolve_decision(&json!({"decision_id":id,"choice_index":selection}))
+            .unwrap();
+        assert_eq!(restored.game.public.players[0].supply, before.supply);
+        let Some(PendingHarvest::Feeding(work)) = restored.pending.as_ref() else {
+            panic!("the restored C167 answer must lead to manual feeding");
+        };
+        let projection = work.final_work_projection(&restored.game).unwrap();
+        let projected = &projection.public.players[0];
+        let cost = u32::try_from(offer["options"][0]["cost"].as_u64().unwrap()).unwrap();
+        assert_eq!(projected.supply.food, before.supply.food - u32::from(accept) * cost);
+        assert_eq!(
+            projected.animal_count(Animal::Sheep),
+            before.animal_count(Animal::Sheep) + u32::from(accept)
+        );
+        restored
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        if restored.view()["harvest"]["phase"] == "breeding" {
+            restored
+                .harvest(&json!({"breeding": crate::breeding::BreedingPlan {
+                    births: vec![],
+                    before_birth: None,
+                    e090_plows: 0,
+                }}))
+                .unwrap();
+        }
+        assert!(restored.view()["harvest"].is_null());
+        assert_eq!(restored.game.public.round, 5);
+        replay::assert_session_replay(&mut restored);
+    }
+}
+
+#[test]
 fn c167_web_cpu_owner_uses_decline_default() {
     let (game, _actor) = crate::c167_test_fixture::game_before_fencing(1, false);
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -26303,6 +26379,21 @@ fn e148_web_place_triggered_reserved_stable_before_harvest() {
     let site_index = sites.len() - 1;
     let cell = sites[site_index].as_u64().unwrap() as usize;
     let id = view["decision_id"].as_u64().unwrap();
+
+    // E148's printed reservations do not include Fencing. A recorded stable
+    // answer must not be replayed against a different triggering action, and
+    // an unresolved E148-only stage is not a supported save sidecar.
+    let mut wrong_action = match &session.pending {
+        Some(PendingHarvest::PostWorkSequence { game, .. }) => (**game).clone(),
+        _ => panic!("the E148 final-work stage must be staged"),
+    };
+    assert!(preview_resume_post_work_sequence(
+        &mut wrong_action,
+        Space::Fencing,
+        PendingResolution::PlaceTriggeredReservedStable { site_index },
+    )
+    .is_err());
+    assert!(session.export_save().is_err());
 
     session
         .resolve_decision(&json!({"decision_id": id, "site_index": site_index}))

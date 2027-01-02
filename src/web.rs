@@ -13299,8 +13299,18 @@ impl Session {
             // human choice. Do not resolve the live C167 offer while looking
             // for it below; an unsupported human prefix must fail closed.
             let post_work_prefix = staged.pending().is_some_and(|pending| {
-                !(pending.player == 0 && c167_offer(&staged, pending, pending.id).is_some())
-                    && post_work_sequence_accepts_answer(&staged, action.space, answer)
+                matches!(
+                    &pending.continuation,
+                    crate::pending::Continuation::PostWork { completion, .. }
+                        if completion.action.space == action.space
+                ) && (optional_tail_cpu_default(pending).as_ref() == Some(answer)
+                    || c167_d083_prefix_default(&staged, pending).as_ref() == Some(answer)
+                    // E148 is a human owner choice, not a CPU default. Its
+                    // preview validator additionally requires the matching
+                    // trigger space and validates the stable placement.
+                    || (pending.player == 0
+                        && matches!(&pending.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+                        && post_work_sequence_offer(&staged, pending.id).is_some()))
             });
             if !post_work_prefix {
                 return Err("C167 save crosses an unrelated decision".into());
