@@ -28,10 +28,17 @@ const A154 = {
   effects: [{OtherPlayerInterruptCard: {kind: "a154_quartermaster"}}],
 };
 
-function makeFillers(players, occupiedSlots, occEffects) {
+function makeFillers(players, occupiedSlots, occEffects, playableOccCount = 0) {
   const occCount = players * 7 - occupiedSlots;
   const minorCount = players * 7;
-  const occs = Array.from({length: occCount}, (_, index) => ({
+  const playableOccs = Array.from({length: playableOccCount}, (_, index) => ({
+    id: `E2E_A154_PLAYABLE_${index}`,
+    kind: "occupation",
+    cost: [],
+    points: 0,
+    effects: [],
+  }));
+  const occs = Array.from({length: occCount - playableOccCount}, (_, index) => ({
     id: `E2E_A154_OCC_${index}`,
     kind: "occupation",
     cost: [],
@@ -45,7 +52,7 @@ function makeFillers(players, occupiedSlots, occEffects) {
     points: 0,
     effects: [{Prerequisite: {rule: {minimum_round: 14}}}],
   }));
-  return [...occs, ...minors];
+  return [...playableOccs, ...occs, ...minors];
 }
 
 function findPrefixEvent(events, {actor, prefixSeat, prefixCardId, targetSpace}) {
@@ -85,8 +92,9 @@ const NO_DETAIL_SPACES = [
 
 function pickSetupAction(view, {targetSpace, preferOpenSpaces}) {
   const me = view.public.players[0];
+  const minGrain = targetSpace === "traveling_players" ? 1 : 3;
   if (!me.played_cards.includes("A154")) {
-    if (me.supply.grain < 3 && view.legal.includes("grain_seeds")) {
+    if (me.supply.grain < minGrain && view.legal.includes("grain_seeds")) {
       return {space: "grain_seeds", detail: "None"};
     }
     if (view.hand.includes("A154")) {
@@ -97,12 +105,19 @@ function pickSetupAction(view, {targetSpace, preferOpenSpaces}) {
         return {space: "extra_lessons", detail: {PlayOccupation: {card_id: "A154"}}};
       }
     }
+    if (targetSpace === "traveling_players" && view.legal.includes("fishing")) {
+      return {space: "fishing", detail: "None"};
+    }
     if (me.supply.food < 2 && view.legal.includes("day_laborer") && targetSpace !== "traveling_players") {
       return {space: "day_laborer", detail: "None"};
     }
   } else {
-    if (me.supply.grain < 2 && view.legal.includes("grain_seeds")) {
+    if (me.supply.grain < (targetSpace === "traveling_players" ? 1 : 2)
+      && view.legal.includes("grain_seeds")) {
       return {space: "grain_seeds", detail: "None"};
+    }
+    if (targetSpace === "traveling_players" && view.legal.includes("fishing")) {
+      return {space: "fishing", detail: "None"};
     }
     if (me.supply.food < 2 && view.legal.includes("day_laborer") && targetSpace !== "traveling_players") {
       return {space: "day_laborer", detail: "None"};
@@ -125,27 +140,38 @@ function pickSetupAction(view, {targetSpace, preferOpenSpaces}) {
 async function findChainedPause(ctx, {
   prefixCard,
   occFillers,
+  playableOccCount = 0,
+  requirePlayableOcc = false,
   targetSpace,
   preferOpenSpaces,
+  preferredSeeds = [],
   maxSeeds = 64,
 }) {
   const {api, page} = ctx;
-  const definitions = [A154, prefixCard, ...makeFillers(4, 2, occFillers)];
+  const definitions = [A154, prefixCard, ...makeFillers(4, 2, occFillers, playableOccCount)];
+  const preferredSet = new Set(preferredSeeds);
+  const seeds = [
+    ...preferredSeeds,
+    ...Array.from({length: maxSeeds}, (_, i) => i + 1).filter(s => !preferredSet.has(s)),
+  ];
   let dealsChecked = 0;
   let gamesFinished = 0;
   let nonPrefixOffers = 0;
   let prefixPlayedGames = 0;
+  let prefixPlayedTargetOffers = 0;
   let lastTargetTailSample = null;
 
-  for (let seed = 1; seed <= maxSeeds; seed++) {
+  for (const seed of seeds) {
     let view = await api("/api/new", {players: 4, seed, budget: 1, card_set: {definitions}});
     const initSave = await readSave(ctx);
     const hands = initSave.game.cards.hands;
     const ownerHasA154 = view.hand.includes("A154")
       || view.public.players[0].played_cards.includes("A154");
     const prefixSeat = [1, 2, 3].find(seat =>
-      hands[seat].includes(prefixCard.id)
-      || initSave.game.public.players[seat].played_cards.includes(prefixCard.id));
+      (hands[seat].includes(prefixCard.id)
+        || initSave.game.public.players[seat].played_cards.includes(prefixCard.id))
+      && (!requirePlayableOcc
+        || hands[seat].some(id => id.startsWith("E2E_A154_PLAYABLE_"))));
     if (!ownerHasA154 || prefixSeat === undefined) continue;
     dealsChecked++;
 
@@ -158,6 +184,7 @@ async function findChainedPause(ctx, {
           const saveGame = JSON.parse(saved.save_text).game;
           const prefixPlayed = saveGame.public.players[prefixSeat].played_cards.includes(prefixCard.id);
           if (prefixPlayed && view.decision.space === targetSpace) {
+            prefixPlayedTargetOffers++;
             let workIndex = -1;
             for (let i = saveGame.log.events.length - 1; i >= 0; i--) {
               const ev = saveGame.log.events[i];
@@ -227,9 +254,10 @@ async function findChainedPause(ctx, {
     }
   }
   assert.fail(
-    `no ${prefixCard.id} -> A154 chain on ${targetSpace} found in ${maxSeeds} seeds `
+    `no ${prefixCard.id} -> A154 chain on ${targetSpace} found in ${seeds.length} seeds `
     + `(dealsChecked=${dealsChecked}, gamesFinished=${gamesFinished}, prefixPlayedGames=${prefixPlayedGames}, `
-    + `nonPrefixOffers=${nonPrefixOffers}, lastTargetTailSample=${lastTargetTailSample})`,
+    + `prefixPlayedTargetOffers=${prefixPlayedTargetOffers}, nonPrefixOffers=${nonPrefixOffers}, `
+    + `lastTargetTailSample=${lastTargetTailSample})`,
   );
 }
 
@@ -261,7 +289,14 @@ async function settleForSave(api, view) {
 }
 
 async function verifyChainScenario(t, {
-  prefixCard, occFillers, targetSpace, preferOpenSpaces, maxSeeds = 128,
+  prefixCard,
+  occFillers,
+  playableOccCount = 0,
+  requirePlayableOcc = false,
+  targetSpace,
+  preferOpenSpaces,
+  preferredSeeds = [],
+  maxSeeds = 128,
 }) {
   const {page, errors} = await openBrowser(t, {deferLoad: true});
   const ui = client(page);
@@ -279,8 +314,11 @@ async function verifyChainScenario(t, {
   const found = await findChainedPause(ctx, {
     prefixCard: livePrefixDef,
     occFillers,
+    playableOccCount,
+    requirePlayableOcc,
     targetSpace,
     preferOpenSpaces,
+    preferredSeeds,
     maxSeeds,
   });
   const {decision, saved, saveGame, prefixSeat, prefixEvent, workEvent} = found;
@@ -442,6 +480,8 @@ test("A154: Fishing after preceding CPU A159 decline renders, rejects invalid an
     occFillers: [{Prerequisite: {rule: {minimum_round: 14}}}],
     targetSpace: "fishing",
     preferOpenSpaces: ["clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place", "western_quarry", "eastern_quarry"],
+    // Verified passing seed from Hosted CI job 164839810700 (tried first for speed).
+    preferredSeeds: [61],
   });
 });
 
@@ -450,11 +490,14 @@ test("A154: Traveling Players after preceding CPU C152 decline renders, rejects 
 }, async t => {
   await verifyChainScenario(t, {
     prefixCard: {id: "C152"},
-    // Playable 0-cost filler occupations guarantee the CPU C152 owner satisfies
-    // C152's performability check (food >= 1 + playable hand occupation at fee 0).
-    occFillers: [],
+    // Keep 8 playable 0-cost filler occupations so the CPU C152 owner holds a
+    // playable hand occupation at fee 0 (satisfying C152 performability) while
+    // limiting non-C152 seats from crowding Lessons.
+    occFillers: [{Prerequisite: {rule: {minimum_round: 14}}}],
+    playableOccCount: 8,
+    requirePlayableOcc: true,
     targetSpace: "traveling_players",
     preferOpenSpaces: ["clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place", "western_quarry", "eastern_quarry", "forest", "copse", "grove"],
-    maxSeeds: 256,
+    maxSeeds: 400,
   });
 });
