@@ -214,7 +214,7 @@ fn d161_compound_final_worker_ready() -> Game {
         (1, Space::GrainSeeds),
         (2, Space::ReedBank),
         (3, Space::Hollow),
-        (0, Space::ClayPit),
+        (0, Space::DayLaborer),
         (1, Space::DayLaborer),
         (2, Space::TravelingPlayers),
         (3, Space::ClayPit),

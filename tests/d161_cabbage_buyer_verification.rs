@@ -248,7 +248,15 @@ fn ready_owner_renovation() -> Game {
 }
 
 fn is_d161_offer(pending: &PendingDecision) -> bool {
-    pending.d161_cabbage_buyer_offer().is_some()
+    matches!(
+        &pending.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "D161"
+                && payload
+                    .get("type")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("d161_cabbage_buyer")
+    )
 }
 
 fn offer_payload(pending: &PendingDecision) -> serde_json::Value {

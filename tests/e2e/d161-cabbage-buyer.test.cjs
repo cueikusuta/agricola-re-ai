@@ -133,7 +133,11 @@ test("D161: rendered owner buy/decline from a real CPU renovation, with pre/post
   timeout: 600000,
 }, async t => {
   for (const accept of [false, true]) {
-    const ctx = await start(t, {players: 4, cardIds: ["D161"]});
+    // D161 は通常配布 pool から held のまま（pool 解除なし）。controlled card definition
+    // を definitions で注入し、真正に配札・プレイできるようにする（D053 茶屋 E2E と同パターン）。
+    const ctx = await start(t, {players: 4, cardIds: ["D161"], definitions: {
+      D161: {id: "D161", kind: "occupation", cost: [], points: 0, effects: []},
+    }});
     let view = await playOccupation(ctx, "D161");
     assert.ok(owner(view).played_cards.includes("D161"));
     view = await driveToOffer(ctx, view);
