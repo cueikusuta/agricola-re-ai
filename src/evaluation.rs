@@ -2035,15 +2035,15 @@ mod e150_stone_room_projection_tests {
         };
         let projected = project_action(&obs, &action).unwrap();
         assert_eq!(
-            projected.player.supply.stone, 3,
-            "the projection must charge the E150-discounted 3 stone"
+            projected.player.supply.stone, 2,
+            "the projection charges the E150-discounted 3 stone (5 - 3 = 2)"
         );
         assert_eq!(projected.player.supply.reed, 0, "reed stays at 2 per room");
 
         game.apply(action).unwrap();
         assert_eq!(
-            game.public.players[0].supply.stone, 3,
-            "the engine settles the same discounted stone cost"
+            game.public.players[0].supply.stone, 2,
+            "the engine settles the same discounted stone cost (5 - 3 = 2)"
         );
         assert_eq!(game.public.players[0].supply.reed, 0);
     }
