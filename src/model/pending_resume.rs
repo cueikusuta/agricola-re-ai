@@ -3447,6 +3447,78 @@ impl Game {
         Some(child)
     }
 
+    /// D161 キャベツ買い: resolve the owner's buy/decline answer after a
+    /// completed renovation. Declining changes nothing. Accepting re-validates
+    /// the frozen receipt against the live state (held card, acting seat,
+    /// live house, and the price implied by the frozen improvement size) and
+    /// then buys 1 vegetable for that food atomically.
+    fn apply_d161_cabbage_buyer_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::other_player_interrupt_t3_ops::{
+            d161_buy_vegetable, d161_price, D161ImprovementSize, OtherPlayerInterruptCardKind,
+        };
+        let accept = answer
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("D161 answer must be {\"accept\": bool}")?;
+        if !accept {
+            return Ok(());
+        }
+        let (source_card, offer) = pending
+            .d161_cabbage_buyer_offer()
+            .ok_or("D161 offer is not a custom decision")?;
+        let owner_seat = pending.player;
+        let owner = self
+            .public
+            .players
+            .get(owner_seat)
+            .ok_or_else(|| format!("D161 owner {owner_seat} is not a valid player"))?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return Err("D161 owner no longer holds the card".into());
+        }
+        let source_definition = self
+            .card_set
+            .definition(source_card)
+            .ok_or("D161 source card is not in the active card set")?;
+        if !source_definition.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::OtherPlayerInterruptCard {
+                    kind: OtherPlayerInterruptCardKind::D161CabbageBuyer,
+                }
+            )
+        }) {
+            return Err("D161 source card does not declare the purchase".into());
+        }
+        let actor = offer["actor_seat"]
+            .as_u64()
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("D161 offer is missing the acting seat")?;
+        let to_house: crate::model::House = serde_json::from_value(offer["to_house"].clone())
+            .map_err(|_| "D161 offer names an unknown house".to_string())?;
+        let size: D161ImprovementSize =
+            serde_json::from_value(offer["improvement_size"].clone())
+                .map_err(|_| "D161 offer names an unknown improvement size".to_string())?;
+        if offer["price"].as_u64() != Some(u64::from(d161_price(size))) {
+            return Err("D161 offer price does not match its improvement size".into());
+        }
+        let actor_player = self
+            .public
+            .players
+            .get(actor)
+            .ok_or_else(|| format!("D161 acting player {actor} is not a valid player"))?;
+        if actor_player.house != to_house {
+            return Err("D161 renovation receipt does not match the live house".into());
+        }
+        let mut next_owner = self.public.players[owner_seat].clone();
+        d161_buy_vegetable(&mut next_owner, size)?;
+        self.public.players[owner_seat] = next_owner;
+        Ok(())
+    }
+
     /// C153 原型製作者: resolve the card owner's answer to another seat's
     /// completed renovation. The frozen from/to receipt and the live actor
     /// house are checked before either answer is accepted. Acceptance pays
@@ -4884,6 +4956,13 @@ impl Game {
                 if pending.c153_pattern_maker_offer().is_some() =>
             {
                 self.apply_c153_pattern_maker_offer(pending, payload)
+            }
+            // D161 キャベツ買い: the owner's buy/decline answer to a completed
+            // renovation. `{"accept": false}` declines and changes nothing.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.d161_cabbage_buyer_offer().is_some() =>
+            {
+                self.apply_d161_cabbage_buyer_offer(pending, payload)
             }
             // C167 家畜買い取り人: the owner chooses whether to buy one animal
             // after another player's Fencing action.

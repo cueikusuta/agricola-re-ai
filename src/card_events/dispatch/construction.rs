@@ -460,6 +460,7 @@ pub(crate) fn dispatch_other_player_renovation(
 pub(crate) struct RenovationOwnerChoiceSuppression {
     pub claim_pair_owners: Vec<usize>,
     pub pattern_maker_owners: Vec<usize>,
+    pub cabbage_buyer_owners: Vec<usize>,
     pub owner_choice_only: bool,
 }
 
@@ -487,6 +488,7 @@ impl RenovationOwnerChoiceSuppression {
         Self {
             claim_pair_owners: Self::owners(context, "c146_answered_owners"),
             pattern_maker_owners: Self::owners(context, "c153_answered_owners"),
+            cabbage_buyer_owners: Self::owners(context, "d161_answered_owners"),
             owner_choice_only: context["free_renovation_owner_choice_only"] == true,
         }
     }
@@ -500,6 +502,9 @@ impl RenovationOwnerChoiceSuppression {
             _ if decision.c153_pattern_maker_offer().is_some() => {
                 Self::push_owner(&mut suppression.pattern_maker_owners, decision.player);
             }
+            _ if decision.d161_cabbage_buyer_offer().is_some() => {
+                Self::push_owner(&mut suppression.cabbage_buyer_owners, decision.player);
+            }
             _ => {}
         }
         suppression
@@ -510,6 +515,7 @@ impl RenovationOwnerChoiceSuppression {
     pub fn stamp_context(&self, context: &mut serde_json::Value) {
         context["c146_answered_owners"] = serde_json::json!(self.claim_pair_owners);
         context["c153_answered_owners"] = serde_json::json!(self.pattern_maker_owners);
+        context["d161_answered_owners"] = serde_json::json!(self.cabbage_buyer_owners);
     }
 }
 
@@ -703,7 +709,19 @@ pub(crate) fn dispatch_other_player_renovation_owner_choice(
     if let Transition::Paused(child) = claim {
         return Ok(Transition::Paused(child));
     }
-    dispatch_other_player_renovation_pattern_maker(
+    let pattern_maker = dispatch_other_player_renovation_pattern_maker(
+        card_set,
+        actor,
+        previous,
+        players,
+        event_budget,
+        pause_permitted,
+        suppressed,
+    )?;
+    if let Transition::Paused(child) = pattern_maker {
+        return Ok(Transition::Paused(child));
+    }
+    dispatch_other_player_renovation_cabbage_buyer(
         card_set,
         actor,
         previous,
@@ -712,6 +730,117 @@ pub(crate) fn dispatch_other_player_renovation_owner_choice(
         pause_permitted,
         suppressed,
     )
+}
+
+/// The improvement size a completed renovation action built, for D161's
+/// food price: a new major improvement (board piece) wins; otherwise a newly
+/// played minor improvement card; otherwise none. Compared against the
+/// pre-action snapshot, so only this action's builds count.
+pub(crate) fn d161_improvement_size(
+    card_set: &CardSet,
+    previous: &Player,
+    actor: &Player,
+) -> crate::other_player_interrupt_t3_ops::D161ImprovementSize {
+    use crate::cards::CardKind;
+    use crate::other_player_interrupt_t3_ops::D161ImprovementSize;
+    if actor
+        .improvements
+        .iter()
+        .any(|improvement| !previous.improvements.contains(improvement))
+    {
+        return D161ImprovementSize::Major;
+    }
+    let minor_built = actor.played_cards.iter().any(|id| {
+        !previous.played_cards.contains(id)
+            && card_set
+                .definition(id)
+                .is_some_and(|card| matches!(card.kind, CardKind::MinorImprovement))
+    });
+    if minor_built {
+        D161ImprovementSize::Minor
+    } else {
+        D161ImprovementSize::None
+    }
+}
+
+/// D161 キャベツ買い (Cabbage Buyer): after any completed renovation (the
+/// owner's own included), the owner may buy 1 vegetable for 3 / 2 / 1 food
+/// according to the improvement that action built (none / minor / major).
+/// This is an optional owner decision (`decision_owner: owner`), so it opens
+/// a Custom pending decision carrying the frozen receipt and the price. It is
+/// offered only when the owner can pay the price, and at most once per
+/// renovation event: the answered owner is suppressed on resume.
+pub(crate) fn dispatch_other_player_renovation_cabbage_buyer(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    pause_permitted: bool,
+    suppressed: &RenovationOwnerChoiceSuppression,
+) -> Result<Transition, String> {
+    use crate::other_player_interrupt_t3_ops::{d161_price, OtherPlayerInterruptCardKind};
+    if !pause_permitted || previous.house == players[actor].house {
+        return Ok(Transition::Completed);
+    }
+    let size = d161_improvement_size(card_set, previous, &players[actor]);
+    let price = d161_price(size);
+    for offset in 0..players.len() {
+        let owner = (actor + offset) % players.len();
+        if suppressed.cabbage_buyer_owners.contains(&owner)
+            || players[owner].supply.get(Good::Food) < price
+        {
+            continue;
+        }
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let has_cabbage_buyer = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::D161CabbageBuyer,
+                    }
+                )
+            });
+            if !has_cabbage_buyer {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let size_value = serde_json::to_value(size)
+                .map_err(|_| "D161 improvement size is not serializable".to_string())?;
+            let mut context = serde_json::json!({
+                "card": card_id,
+                // The actor's own After/Interrupt phases already ran, so the
+                // resume position sits past every actor card (the A159 sentinel).
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            });
+            suppressed.stamp_context(&mut context);
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                crate::pending::PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "d161_cabbage_buyer",
+                        "actor_seat": actor,
+                        "from_house": previous.house,
+                        "to_house": players[actor].house,
+                        "improvement_size": size_value,
+                        "price": price,
+                    }),
+                },
+                String::new(),
+                context,
+            );
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+    Ok(Transition::Completed)
 }
 
 /// Award other seats' per-room gains for rooms the actor built through a
@@ -1087,4 +1216,58 @@ pub(crate) fn dispatch_clay_construction_phases(
         return Ok(Transition::Paused(child));
     }
     Ok(Transition::Completed)
+}
+
+#[cfg(test)]
+mod d161_size_tests {
+    use super::*;
+    use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
+    use crate::model::{Improvement, Player};
+    use crate::other_player_interrupt_t3_ops::D161ImprovementSize;
+
+    fn minor(id: &str) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    #[test]
+    fn d161_size_counts_only_this_actions_builds() {
+        let set = CardSet {
+            definitions: vec![minor("M1")],
+        };
+        let previous = Player::new(1, 3);
+        let mut actor = previous.clone();
+        assert_eq!(
+            d161_improvement_size(&set, &previous, &actor),
+            D161ImprovementSize::None,
+            "a renovation with no build is the 3-food tier"
+        );
+        actor.played_cards.push("M1".to_owned());
+        assert_eq!(
+            d161_improvement_size(&set, &previous, &actor),
+            D161ImprovementSize::Minor,
+            "a newly played minor improvement is the 2-food tier"
+        );
+        actor.improvements.push(Improvement::Well);
+        assert_eq!(
+            d161_improvement_size(&set, &previous, &actor),
+            D161ImprovementSize::Major,
+            "a newly built major improvement wins the 1-food tier"
+        );
+
+        let mut held = previous.clone();
+        held.played_cards.push("M1".to_owned());
+        assert_eq!(
+            d161_improvement_size(&set, &held, &held.clone()),
+            D161ImprovementSize::None,
+            "a minor held before the action is not built by it"
+        );
+    }
 }
