@@ -911,6 +911,55 @@ impl Game {
                                 Some(crate::pending::ChainStep::AfterCardPlay),
                             ));
                         }
+                        // E005 夜の戦利品: when more than the printed two
+                        // building-resource types are available, the owner
+                        // chooses which two to take. Pause only for ordinary
+                        // worker plays; every other route keeps auto-selection.
+                        if matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
+                        ) && crate::on_play_real_actions::is_e005(card)
+                            && crate::on_play_real_actions::e005_work_space(Some(action.space))
+                            && crate::on_play_real_actions::can_defer_e005(
+                                card,
+                                &self.public.accumulations,
+                                self.public.players.len(),
+                                Some(action.space),
+                            )
+                        {
+                            let offered_goods = crate::on_play_real_actions::e005_available_goods(
+                                &self.public.accumulations,
+                                self.public.players.len(),
+                            );
+                            let count = card
+                                .effects
+                                .iter()
+                                .find_map(|effect| match effect {
+                                    crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => Some(u32::from(*count)),
+                                    _ => None,
+                                })
+                                .unwrap_or(2);
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::NightLoot {
+                                    source_card: card_id.clone(),
+                                    available_goods: offered_goods,
+                                    count,
+                                    trigger_space: action.space,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
                         if card_id == "D095"
                             && matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
                         {

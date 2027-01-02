@@ -1069,6 +1069,187 @@ pub(crate) fn finish_e004(game: &mut Game, player: usize, site: usize) -> Result
     .map_err(|err| err.to_string())
 }
 
+pub(crate) fn is_e005(card: &CardDefinition) -> bool {
+    card.id == "E005"
+        && card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
+            )
+        })
+        && (card.post_play == PostPlayDestination::LeftNeighborHand
+            || card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)))
+}
+
+fn e005_count(card: &CardDefinition) -> Option<usize> {
+    card.effects.iter().find_map(|effect| match effect {
+        CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => {
+            Some(usize::from(*count))
+        }
+        _ => None,
+    })
+}
+
+pub(crate) fn e005_work_space(space: Option<crate::model::Space>) -> bool {
+    d001_work_space(space)
+}
+
+/// The building-resource types with stock >= 1 on accumulation spaces, in a
+/// deterministic order (the historical Stone > Reed > Clay > Wood priority).
+pub fn e005_available_goods(
+    accumulations: &std::collections::BTreeMap<crate::model::Space, u32>,
+    players: usize,
+) -> Vec<Good> {
+    const PRIORITY: [Good; 4] = [Good::Stone, Good::Reed, Good::Clay, Good::Wood];
+    PRIORITY
+        .into_iter()
+        .filter(|&good| {
+            accumulations.iter().any(|(&space, &stock)| {
+                stock >= 1
+                    && space
+                        .accumulation_for(players)
+                        .is_some_and(|(space_good, _)| space_good == good)
+            })
+        })
+        .collect()
+}
+
+/// True when E005 has more available building-resource types than its printed
+/// count, so the owner must choose which `count` types to take. Independent
+/// of the play route, so both ordinary worker plays and B131's granted play
+/// share the same offer condition.
+pub(crate) fn can_defer_e005_owner_choice(
+    card: &CardDefinition,
+    accumulations: &std::collections::BTreeMap<crate::model::Space, u32>,
+    players: usize,
+) -> bool {
+    is_e005(card)
+        && e005_count(card)
+            .is_some_and(|count| e005_available_goods(accumulations, players).len() > count)
+}
+
+/// Pause only for an ordinary worker minor-improvement play when more types
+/// are available than the printed count, so the owner chooses the pair.
+/// With exactly `count` types the only legal combination resolves immediately.
+pub(crate) fn can_defer_e005(
+    card: &CardDefinition,
+    accumulations: &std::collections::BTreeMap<crate::model::Space, u32>,
+    players: usize,
+    space: Option<crate::model::Space>,
+) -> bool {
+    e005_work_space(space) && can_defer_e005_owner_choice(card, accumulations, players)
+}
+
+pub(crate) fn is_e005_pending(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+    player: usize,
+) -> bool {
+    let Some(owner) = game.public.players.get(player) else {
+        return false;
+    };
+    let Some(card) = game.card_set.definition("E005") else {
+        return false;
+    };
+    if !is_e005(card) {
+        return false;
+    }
+    let Some(count) = e005_count(card) else {
+        return false;
+    };
+    let b131_child = pending.context.get("e005_b131_grant") == Some(&serde_json::Value::Bool(true))
+        && owner.played_cards.iter().any(|id| id == "B131");
+    pending.player == player
+        && game.public.active_player == player
+        && matches!(
+            &pending.kind,
+            PendingKind::NightLoot {
+                source_card,
+                available_goods,
+                count: pending_count,
+                trigger_space,
+            } if source_card == "E005"
+                && *pending_count as usize == count
+                && (e005_work_space(Some(*trigger_space))
+                    || (b131_child
+                        && matches!(
+                            *trigger_space,
+                            crate::model::Space::Forest
+                                | crate::model::Space::Copse
+                                | crate::model::Space::Grove
+                        )))
+                && *available_goods
+                    == e005_available_goods(
+                        &game.public.accumulations,
+                        game.public.players.len(),
+                    )
+        )
+        && match &pending.continuation {
+            Continuation::PostWork {
+                player: pause_player,
+                resume,
+                ..
+            } if *pause_player == player => {
+                if b131_child {
+                    resume.step == ChainStep::AfterWorker
+                } else {
+                    resume.step == ChainStep::AfterCardPlay
+                }
+            }
+            _ => false,
+        }
+        && owner.played_cards.iter().any(|id| id == "E005")
+}
+
+/// Take the E005 owner's chosen distinct building resources, then pass left.
+pub(crate) fn finish_e005(game: &mut Game, player: usize, goods: &[Good]) -> Result<(), String> {
+    let count = game
+        .card_set
+        .definition("E005")
+        .and_then(e005_count)
+        .ok_or_else(|| "E005 definition is missing".to_owned())?;
+    if goods.len() != count {
+        return Err(format!(
+            "E005 requires exactly {count} distinct building resources"
+        ));
+    }
+    let offered = e005_available_goods(&game.public.accumulations, game.public.players.len());
+    if goods.iter().any(|good| !offered.contains(good)) {
+        return Err("E005 selection is not offered".into());
+    }
+    let players = game.public.players.len();
+    let taken = crate::pass_left_special_ops::apply_e005_night_loot_selected(
+        &mut game.public.players[player],
+        &mut game.public.accumulations,
+        players,
+        goods,
+        count,
+    )?;
+    for (space, _) in taken {
+        if game.public.accumulations.get(&space) == Some(&0) {
+            game.public.accumulations.remove(&space);
+        }
+    }
+    let mut ctx = CardMoveCtx {
+        cards: &mut game.cards,
+        players: &mut game.public.players,
+        improvement_market: &mut game.public.improvement_market,
+    };
+    crate::post_play_destination::resolve_post_play_destination(
+        &mut ctx,
+        &game.card_set,
+        player,
+        "E005",
+        game.public.round,
+        None,
+    )
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
 fn furrows_pending_options<'a>(
     game: &'a Game,
     player: usize,
