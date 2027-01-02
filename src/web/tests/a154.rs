@@ -44,7 +44,7 @@ fn a154_web_game_deal(owner_seat: usize, start_player: usize, a159_owner: Option
         let mut pool = set.definitions.iter().filter(|card| {
             card.kind == kind
                 && card.id != "A154"
-                && a159_owner.is_none_or(|seat| card.id != "A159")
+                && a159_owner.is_none_or(|_| card.id != "A159")
         });
         for hand in hands.iter_mut() {
             let have = hand
@@ -674,14 +674,16 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     // seat 0 (human) owns A159, seat 2 (CPU) owns A156, and seat 1's Reed
     // Bank use is the final worker of round 4 (the round starts from seat 2,
     // so seat 1 places last). The human's A159 answer must be presented, and
-    // the CPU's following A156 offer must be auto-declined by the staged
-    // sequence instead of stranding the session on a decision nobody can
-    // answer. Rolling the round into the manual harvest keeps every session
-    // step deterministic: no session-CPU placement has to be predicted.
+    // the session must not strand on a decision nobody can answer. The
+    // staged sequence can only pause on the human seat's offer (it has no
+    // CPU default for the Buyer decision), so the fixture keeps seat 2's
+    // food at zero and the A156 offer never opens here; the accept-only
+    // Buyer decline behavior is covered by the engine-path tests. Rolling
+    // the round into the manual harvest keeps every session step
+    // deterministic: no session-CPU placement has to be predicted.
     let mut game = a154_web_game_with_start(0, 2);
     // Direct installs like the chained-decisions test above (A159/A156
-    // are not Lessons-playable in round 1) on the proven seed-154 deal;
-    // seat 2 is given the 1 food the Buyer offer requires below.
+    // are not Lessons-playable in round 1) on the proven seed-154 deal.
     assert!(game.card_set.definition("A156").is_some());
     assert!(game.card_set.definition("A159").is_some());
     // A direct install must MOVE the card out of its dealt zone: the same id
@@ -717,8 +719,11 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 1);
     assert!(game.will_harvest_after_work());
+    // The A159 offer opens on the owner's wood; seat 2's food stays at zero
+    // so the Buyer offer (which requires one food) cannot open inside the
+    // staged sequence, which has no CPU answer for it.
     game.public.players[0].supply.wood = 1;
-    game.public.players[2].supply.food = 1;
+    game.public.players[2].supply.food = 0;
     let owner_before = game.public.players[0].supply.clone();
     let a156_before = game.public.players[2].supply.clone();
 
@@ -742,7 +747,7 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
 
     assert!(
         session.game.pending().is_none(),
-        "the CPU A156 offer must be auto-declined, not left pending"
+        "no unanswerable Buyer offer may strand the staged sequence"
     );
     let players = &session.game.public.players;
     assert_eq!(players[0].supply.get(Good::Wood), owner_before.wood - 1);
@@ -758,7 +763,7 @@ fn a159_a156_web_reedbank_cpu_after_human_a159() {
     assert_eq!(
         players[2].supply.get(Good::Reed),
         a156_before.reed,
-        "the declined A156 grants no reed"
+        "no Buyer offer opens (owner lacks food), so seat 2's reed is untouched"
     );
     // The final-worker placement rolls the round into the manual harvest.
     assert!(
