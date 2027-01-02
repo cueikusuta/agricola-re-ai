@@ -152,6 +152,7 @@
     "tests/e2e/a155-conjurer.test.cjs": 610,
     "tests/e2e/a156-buyer.test.cjs": 831,
     "tests/e2e/a157-bohemian.test.cjs": 536,
+    "tests/e2e/a158-culinary-artist-effect.test.cjs": 786,
     "tests/e2e/a158-culinary-artist.test.cjs": 447,
     "tests/e2e/a159-joiner-of-the-sea.test.cjs": 1069,
     "tests/e2e/a160-lutenist.test.cjs": 2328,
