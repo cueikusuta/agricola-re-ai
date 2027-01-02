@@ -128,7 +128,9 @@ fn find_adjacent_empty_cells_for_room(player: &Player) -> Vec<usize> {
 }
 
 fn find_adjacent_empty_cell_for_room(player: &Player) -> Option<usize> {
-    find_adjacent_empty_cells_for_room(player).into_iter().next()
+    find_adjacent_empty_cells_for_room(player)
+        .into_iter()
+        .next()
 }
 
 /// A128 岸辺の建築士 (Shore Architect): when another player uses `ReedBank`, owner may

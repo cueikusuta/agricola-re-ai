@@ -33,8 +33,8 @@
 use crate::cards::{card_set_for_game, CardKind};
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, House, Space, Tile};
-use crate::pending::{PendingDecision, PendingResolution, Transition};
 use crate::other_player_interrupt_t3_ops::a128_valid_room_cells;
+use crate::pending::{PendingDecision, PendingResolution, Transition};
 
 /// Build a `players`-player game whose card set is the implemented deal set
 /// plus the A128 definition, with A128 dealt into seat 0's occupation hand.
@@ -70,7 +70,10 @@ fn game_with_a128_in_seat0(players: usize, seed: u64) -> Game {
         occupations.len() + 1 >= 7 * players,
         "need 7 occupations per seat"
     );
-    assert!(minors.len() >= 7 * players, "need 7 minor improvements per seat");
+    assert!(
+        minors.len() >= 7 * players,
+        "need 7 minor improvements per seat"
+    );
     occupations.insert(0, "A128".to_owned());
 
     let mut hands = vec![Vec::new(); players];
@@ -138,7 +141,10 @@ fn filler_turn(game: &mut Game) {
         apply_log(game, Space::Farmland, Detail::Plow { cell }, "filler plow");
         return;
     }
-    panic!("no filler space is legal for seat {}", game.public.active_player);
+    panic!(
+        "no filler space is legal for seat {}",
+        game.public.active_player
+    );
 }
 
 /// Drive ordinary filler turns until `seat` is active and `space` is legal
@@ -156,7 +162,10 @@ fn until_seat_can(game: &mut Game, seat: usize, space: Space) {
 /// Seat 0 takes `space` with `detail` as soon as it is their turn.
 fn take_as_owner(game: &mut Game, space: Space, detail: Detail) {
     until_seat_can(game, 0, space);
-    assert_eq!(game.public.active_player, 0, "seat 0 must be active to take {space:?}");
+    assert_eq!(
+        game.public.active_player, 0,
+        "seat 0 must be active to take {space:?}"
+    );
     apply_log(game, space, detail, "owner take");
 }
 
@@ -191,7 +200,11 @@ fn play_a128(game: &mut Game) {
             .any(|id| id == "A128"),
         "A128 must be in the played area through the canonical path"
     );
-    assert_eq!(room_count(game, 0), 2, "playing A128 never builds anything by itself");
+    assert_eq!(
+        room_count(game, 0),
+        2,
+        "playing A128 never builds anything by itself"
+    );
 }
 
 /// Renovate seat 0's house one step (wood → clay → stone) through the
@@ -232,9 +245,21 @@ fn clay_house_ready(game: &mut Game) {
     gather_until(game, Good::Reed, 3, &[Space::ReedBank]);
     renovate_as_owner(game);
     let owner = &game.public.players[0];
-    assert_eq!(owner.house, House::Clay, "the renovation must reach a clay house");
-    assert!(owner.supply.get(Good::Clay) >= 4, "clay after renovation: {:?}", owner.supply);
-    assert!(owner.supply.get(Good::Reed) >= 2, "reed after renovation: {:?}", owner.supply);
+    assert_eq!(
+        owner.house,
+        House::Clay,
+        "the renovation must reach a clay house"
+    );
+    assert!(
+        owner.supply.get(Good::Clay) >= 4,
+        "clay after renovation: {:?}",
+        owner.supply
+    );
+    assert!(
+        owner.supply.get(Good::Reed) >= 2,
+        "reed after renovation: {:?}",
+        owner.supply
+    );
 }
 
 /// Seat 0 in a stone house holding at least the discounted stone-room price
@@ -249,9 +274,21 @@ fn stone_house_ready(game: &mut Game) {
     gather_until(game, Good::Stone, 5, &[Space::WesternQuarry]);
     renovate_as_owner(game);
     let owner = &game.public.players[0];
-    assert_eq!(owner.house, House::Stone, "the second renovation must reach a stone house");
-    assert!(owner.supply.get(Good::Stone) >= 3, "stone after renovations: {:?}", owner.supply);
-    assert!(owner.supply.get(Good::Reed) >= 2, "reed after renovations: {:?}", owner.supply);
+    assert_eq!(
+        owner.house,
+        House::Stone,
+        "the second renovation must reach a stone house"
+    );
+    assert!(
+        owner.supply.get(Good::Stone) >= 3,
+        "stone after renovations: {:?}",
+        owner.supply
+    );
+    assert!(
+        owner.supply.get(Good::Reed) >= 2,
+        "reed after renovations: {:?}",
+        owner.supply
+    );
 }
 
 /// `actor` uses the Reed Bank through its ordinary action path. Returns the
@@ -322,7 +359,10 @@ fn assert_save_load_and_replay(game: &Game) {
         final_hash,
         "save → load must reproduce the state hash"
     );
-    assert_eq!(loaded.log.events, game.log.events, "load keeps the event log");
+    assert_eq!(
+        loaded.log.events, game.log.events,
+        "load keeps the event log"
+    );
     let replayed = Game::replay_with_setup_and_start_player(
         loaded.config.clone(),
         (*loaded.card_set).clone(),
@@ -360,7 +400,10 @@ fn a128_engine_wood_house_owner_chooses_cell_and_replays() {
         a128_valid_room_cells(&game.public.players[0]),
         "the offer advertises exactly the currently legal cells"
     );
-    assert!(cells.len() >= 2, "the owner must have a real choice: {cells:?}");
+    assert!(
+        cells.len() >= 2,
+        "the owner must have a real choice: {cells:?}"
+    );
     let (_, offer) = decision.a128_riparian_builder_offer().expect("A128 offer");
     assert_eq!(
         offer["cost"],
@@ -375,7 +418,10 @@ fn a128_engine_wood_house_owner_chooses_cell_and_replays() {
     });
     assert!(refused.is_err(), "an unoffered cell must be rejected");
     assert!(game.has_pending(), "the offer survives a refused answer");
-    assert_eq!(game.public.players[0].supply, owner_before, "a refusal pays nothing");
+    assert_eq!(
+        game.public.players[0].supply, owner_before,
+        "a refusal pays nothing"
+    );
 
     let chosen = *cells.last().expect("a legal cell is offered");
     resolve_cell(&mut game, Some(chosen));
@@ -386,8 +432,16 @@ fn a128_engine_wood_house_owner_chooses_cell_and_replays() {
         "play continues with another seat after the interrupt"
     );
     let owner = &game.public.players[0];
-    assert_eq!(owner.farm[chosen].tile, Tile::Room, "the room stands on the chosen cell");
-    assert_eq!(room_count(&game, 0), rooms_before + 1, "exactly one room was built");
+    assert_eq!(
+        owner.farm[chosen].tile,
+        Tile::Room,
+        "the room stands on the chosen cell"
+    );
+    assert_eq!(
+        room_count(&game, 0),
+        rooms_before + 1,
+        "exactly one room was built"
+    );
     assert_eq!(
         owner.supply.get(Good::Wood),
         owner_before.get(Good::Wood) - 5,
@@ -424,7 +478,11 @@ fn a128_engine_clay_house_discounted_room_and_replays() {
 
     assert!(!game.has_pending());
     let owner = &game.public.players[0];
-    assert_eq!(owner.farm[chosen].tile, Tile::Room, "the room stands on the chosen cell");
+    assert_eq!(
+        owner.farm[chosen].tile,
+        Tile::Room,
+        "the room stands on the chosen cell"
+    );
     assert_eq!(room_count(&game, 0), rooms_before + 1);
     assert_eq!(
         owner.supply.get(Good::Clay),
@@ -463,7 +521,11 @@ fn a128_engine_stone_house_discounted_room_and_replays() {
 
     assert!(!game.has_pending());
     let owner = &game.public.players[0];
-    assert_eq!(owner.farm[chosen].tile, Tile::Room, "the room stands on the chosen cell");
+    assert_eq!(
+        owner.farm[chosen].tile,
+        Tile::Room,
+        "the room stands on the chosen cell"
+    );
     assert_eq!(room_count(&game, 0), rooms_before + 1);
     assert_eq!(
         owner.supply.get(Good::Stone),
@@ -501,9 +563,19 @@ fn a128_engine_decline_leaves_everything_and_replays() {
     resolve_cell(&mut game, None);
 
     assert!(!game.has_pending(), "declining returns the turn");
-    assert_ne!(game.public.active_player, 1, "play continues with another seat");
-    assert_eq!(room_count(&game, 0), rooms_before, "a decline builds no room");
-    assert_eq!(game.public.players[0].supply, owner_before, "a decline pays nothing");
+    assert_ne!(
+        game.public.active_player, 1,
+        "play continues with another seat"
+    );
+    assert_eq!(
+        room_count(&game, 0),
+        rooms_before,
+        "a decline builds no room"
+    );
+    assert_eq!(
+        game.public.players[0].supply, owner_before,
+        "a decline pays nothing"
+    );
     assert_eq!(
         game.public.players[1].supply.get(Good::Reed),
         actor_before + pile,
@@ -625,10 +697,20 @@ fn a128_engine_four_player_wood_house_choice_and_replays() {
 
     assert!(!game.has_pending(), "resolving the offer returns the turn");
     let owner = &game.public.players[0];
-    assert_eq!(owner.farm[chosen].tile, Tile::Room, "the room stands on the chosen cell");
+    assert_eq!(
+        owner.farm[chosen].tile,
+        Tile::Room,
+        "the room stands on the chosen cell"
+    );
     assert_eq!(room_count(&game, 0), rooms_before + 1);
-    assert_eq!(owner.supply.get(Good::Wood), owner_before.get(Good::Wood) - 5);
-    assert_eq!(owner.supply.get(Good::Reed), owner_before.get(Good::Reed) - 2);
+    assert_eq!(
+        owner.supply.get(Good::Wood),
+        owner_before.get(Good::Wood) - 5
+    );
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        owner_before.get(Good::Reed) - 2
+    );
 
     assert_save_load_and_replay(&game);
 }

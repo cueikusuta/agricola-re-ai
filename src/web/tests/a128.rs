@@ -102,7 +102,10 @@ fn owner_take(game: &mut Game, space: Space, detail: Detail) {
         fill_one(game, FILLER_AVOID);
     }
     assert_eq!(game.public.active_player, 0);
-    assert!(game.legal_spaces().contains(&space), "{space:?} must be legal for seat 0");
+    assert!(
+        game.legal_spaces().contains(&space),
+        "{space:?} must be legal for seat 0"
+    );
     game.apply(Action { space, detail }).unwrap();
 }
 
@@ -171,7 +174,10 @@ fn a128_web_four_player_owner_cell_choice_decline_rejections_and_replay() {
         .iter()
         .map(|cell| cell.as_u64().unwrap())
         .collect();
-    assert!(valid_cells.len() >= 2, "the owner must have a real choice: {valid_cells:?}");
+    assert!(
+        valid_cells.len() >= 2,
+        "the owner must have a real choice: {valid_cells:?}"
+    );
     let id = decision["decision_id"].as_u64().unwrap();
     assert_eq!(session.game.pending().unwrap().player, 0);
     assert_eq!(

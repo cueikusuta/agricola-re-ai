@@ -5845,7 +5845,10 @@ fn a128_answer(
     let object = input
         .as_object()
         .ok_or("建設するマスを選ぶか辞退してください。")?;
-    if object.keys().any(|key| !matches!(key.as_str(), "decision_id" | "cell")) {
+    if object
+        .keys()
+        .any(|key| !matches!(key.as_str(), "decision_id" | "cell"))
+    {
         return Err("建設するマスを選ぶか辞退してください。".into());
     }
     let cell = object
