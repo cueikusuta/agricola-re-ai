@@ -76,7 +76,12 @@ for (const minorMode of [false, true]) test("A094: " + (minorMode ? "actual mino
   let view = null;
   let setupSeed = null;
   let lastTrace = "";
-  for (let seed = 1; seed <= 300 && !view; seed++) {
+  // Seed 5 already yields A094 + fireplace2 + grain with Grain Utilization
+  // available for the major-only route; the full 1..300 scan stays as a fallback.
+  const hintedSeeds = minorMode ? [] : [5];
+  const seeds = [...hintedSeeds, ...Array.from({length: 300}, (_, i) => i + 1).filter(seed => !hintedSeeds.includes(seed))];
+  for (const seed of seeds) {
+    if (view) break;
     let candidate = await ui.api("/api/new", {
       players: 2, seed, budget: 1, extra: false, card_set: deal,
     });
