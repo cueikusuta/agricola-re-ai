@@ -126,6 +126,16 @@ fn e166_web_presents_roastmaster_offer_and_accept_applies_atomically() {
     let id = decision["decision_id"].as_u64().unwrap();
 
     let food_at_pause = session.game.public.players[0].supply.get(Good::Food);
+    // The placement may sit either side of a round boundary (the automatic
+    // CPU advance completes the round and refills the paired accumulation),
+    // so the paired-space expectations are relative to the pause state.
+    let tp_at_pause = session
+        .game
+        .public
+        .accumulations
+        .get(&Space::TravelingPlayers)
+        .copied()
+        .unwrap_or(0);
 
     // Rejected answers leave the offer and the board untouched.
     let before = session.export_save().unwrap();
@@ -157,9 +167,11 @@ fn e166_web_presents_roastmaster_offer_and_accept_applies_atomically() {
             .game
             .public
             .accumulations
-            .get(&Space::TravelingPlayers),
-        Some(&2),
-        "1 food moved onto the paired space (1 natural + 1 moved)"
+            .get(&Space::TravelingPlayers)
+            .copied()
+            .unwrap_or(0),
+        tp_at_pause + 1,
+        "1 food moved onto the paired accumulation"
     );
     assert_eq!(owner.animal_count(Animal::Cattle), 1, "1 cattle gained");
     assert!(!session.game.has_pending());
@@ -177,6 +189,13 @@ fn e166_web_decline_changes_nothing() {
     assert_eq!(session.view()["decision"]["type"], "e166_roastmaster");
     let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
     let food_at_pause = session.game.public.players[0].supply.get(Good::Food);
+    let tp_at_pause = session
+        .game
+        .public
+        .accumulations
+        .get(&Space::TravelingPlayers)
+        .copied()
+        .unwrap_or(0);
 
     session
         .resolve_decision(&json!({"decision_id": id, "confirmed": false}))
@@ -191,8 +210,10 @@ fn e166_web_decline_changes_nothing() {
             .game
             .public
             .accumulations
-            .get(&Space::TravelingPlayers),
-        Some(&1),
+            .get(&Space::TravelingPlayers)
+            .copied()
+            .unwrap_or(0),
+        tp_at_pause,
         "a decline moves nothing"
     );
     assert_eq!(

@@ -149,7 +149,13 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
       }
       assert.ok(
         serverDecision && serverDecision.type === "e166_roastmaster",
-        `the open E166 decision vanished from the session view: ${JSON.stringify(serverDecision)}`,
+        `the open E166 decision vanished from the session view: ${JSON.stringify({
+          serverDecision,
+          capturedRound: view.public.round,
+          capturedWorkersPlaced: view.public.workers_placed,
+          capturedDecisionId: view.decision && view.decision.decision_id,
+          capturedLegalHasFishing: (view.legal || []).includes("fishing"),
+        })}`,
       );
       await syncPage();
       assert.equal(view.decision.type, "e166_roastmaster");
