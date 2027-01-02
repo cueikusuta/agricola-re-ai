@@ -946,6 +946,16 @@ function renderC138DayLaborerChoice(decision,actions){
  }
  appendDecisionButton(actions,decision,"c138Decline","辞退する",{choice:"none"});
 }
+function renderB087BuildOrRenovate(decision,actions){
+ $("notice").textContent="日雇い農夫：日雇いを使うたびに、部屋を1つ建てるか、改築するか、辞退できます（コストは支払います）。";
+ for(const option of decision.options){
+  const label=option.choice==="build_room"?("部屋を1つ建てる（区画"+option.site+"）"):"改築する";
+  const pay=option.payment==="wood"?"・葦を木で代替":option.payment==="frame_builder"?"・梁打ちで2資材を木1に代替":option.payment==="clay_supports"?"・レンガの柱の代替支払い":"";
+  const siteId=option.site??"renovate";
+  appendDecisionButton(actions,decision,"b087_"+option.choice+"_"+siteId+"_"+(option.payment||"ordinary"),label+pay,{choice:option.choice,site:option.site??null,payment:option.payment||"ordinary"});
+ }
+ appendDecisionButton(actions,decision,"b087Decline","辞退する",{choice:"none"});
+}
 function renderC060BeforeBakeBuild(decision,actions){
  $("notice").textContent="陶工の小窯：パン焼きの前に、クレイの窯または石の窯を通常の費用で建てられます。";
  const labels={clay_oven:"クレイの窯",stone_oven:"石の窯"};
@@ -1740,6 +1750,8 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e146_accept:confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="b087_build_or_renovate"){
+  renderB087BuildOrRenovate(decision,$("actions"));
  }else if(decision.type==="c138_day_laborer_choice"){
   renderC138DayLaborerChoice(decision,$("actions"));
  }else if(decision.type==="c167_cattle_buyer"){

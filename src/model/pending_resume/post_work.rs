@@ -781,6 +781,7 @@ impl Game {
                             worker_ordinal: 0,
                             animal_accumulations_mut: None,
                             space_extra_goods: None,
+                            card_stacks: Some(&next.public.card_stacks),
                             player_count: next.public.players.len(),
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
@@ -1035,6 +1036,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         well_food_schedule: Some(&mut well_food_schedule),
@@ -1151,6 +1153,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         well_food_schedule: Some(&mut well_food_schedule),
@@ -1290,6 +1293,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         // A140 ショベル運搬人 reads the OTHER clay accumulation
@@ -1443,6 +1447,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         // A140 ショベル運搬人 reads the OTHER clay accumulation

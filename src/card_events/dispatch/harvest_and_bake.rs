@@ -130,6 +130,7 @@ pub fn dispatch_harvest_field_with_board_spaces(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: Some(space_extra_goods),
+        card_stacks: None,
         player_count,
     };
 
@@ -268,6 +269,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: _player_count,
     };
 
@@ -396,6 +398,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: _player_count,
     };
 
@@ -496,6 +499,7 @@ pub fn dispatch_before_bake_bread(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: _player_count,
     };
     let trigger = PhaseTriggerData {
@@ -585,6 +589,7 @@ pub fn dispatch_after_bake_bread(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: _player_count,
     };
     let trigger = PhaseTriggerData {
@@ -939,6 +944,7 @@ pub fn dispatch_round_end_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
+            card_stacks: None,
             player_count: _player_count,
         };
         resolve_phase(

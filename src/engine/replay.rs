@@ -287,7 +287,8 @@ impl Game {
                 // A149 logs old enough to omit the annotation must reproduce
                 // their historical counter totals. New logs must prove the
                 // actual room addition from the replayed decision; the
-                // annotation is neither a grant nor a worker action.
+                // annotation is neither a grant nor a worker action. B087's
+                // confirmed paid build is the other granted-room path.
                 let room_event = event
                     .payload
                     .get("PendingResolution")
@@ -295,13 +296,23 @@ impl Game {
                     .map(|value| serde_json::from_value(value.clone()))
                     .transpose()
                     .map_err(|e| format!("invalid room construction event: {e}"))?;
-                if let Some(pending) = self.pending.as_ref().filter(|p| p.is_a149_room_grant()) {
+                let room_decision = self.pending.as_ref().filter(|p| {
+                    p.is_a149_room_grant()
+                        || (p.is_b087_build_or_renovate_offer()
+                            && matches!(&resolution, crate::pending::PendingResolution::Custom { payload }
+                                if payload.get("choice").and_then(serde_json::Value::as_str)
+                                    == Some("build_room")))
+                });
+                if let Some(pending) = room_decision {
                     if player != pending.player || (!from_resume && room_event.is_some()) {
                         return Err("replay room construction metadata/player mismatch".into());
                     }
                     self.replay_pending_room_event(resolution, room_event.as_ref(), &event.after)?;
                 } else if room_event.is_some() {
-                    return Err("recorded room construction requires a real A149 grant".into());
+                    return Err(
+                        "recorded room construction requires an A149 grant or B087 room build"
+                            .into(),
+                    );
                 } else {
                     // Replay every other decision and its continuation unchanged.
                     self.resolve_pending_and_resume(resolution).map(|_| ())?;

@@ -350,6 +350,7 @@ fn b146_decision_is_replaceable() {
         worker_ordinal: 1,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: 3,
     };
     let last = |hand: &[String]| hand.last().cloned();
