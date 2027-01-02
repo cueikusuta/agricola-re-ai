@@ -337,7 +337,6 @@ fn assert_rejected_without_change(mut g: Game, payload: serde_json::Value) {
 }
 
 #[test]
-#[ignore = "bisect"]
 fn other_seat_none_renovation_accept_pays_three_food_for_one_vegetable() {
     let mut g = ready_other_seat_renovation();
     let owner_before = g.public.players[0].supply.clone();
@@ -363,7 +362,6 @@ fn other_seat_none_renovation_accept_pays_three_food_for_one_vegetable() {
 }
 
 #[test]
-#[ignore = "bisect"]
 fn other_seat_none_renovation_decline_changes_nothing() {
     let mut g = ready_other_seat_renovation();
     let owner_before = g.public.players[0].supply.clone();
@@ -381,7 +379,6 @@ fn other_seat_none_renovation_decline_changes_nothing() {
 }
 
 #[test]
-#[ignore = "bisect"]
 fn renovation_with_major_build_in_same_action_prices_one_food_at_the_boundary() {
     let mut g = ready_other_seat_renovation();
     // Two rooms of clay plus the Fireplace (2 clay) need more clay than the
@@ -404,7 +401,6 @@ fn renovation_with_major_build_in_same_action_prices_one_food_at_the_boundary() 
 }
 
 #[test]
-#[ignore = "bisect"]
 fn owner_own_renovation_offers_the_owner_too() {
     let mut g = ready_owner_renovation();
     let owner_before = g.public.players[0].supply.clone();
@@ -456,7 +452,6 @@ fn forged_price_is_refused_atomically() {
 }
 
 #[test]
-#[ignore = "bisect"]
 fn malformed_answers_are_refused_atomically() {
     let mut g = ready_other_seat_renovation();
     advance_to_d161(&mut g, renovation_action(None)).expect("D161 offer");

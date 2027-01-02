@@ -3469,7 +3469,10 @@ impl PendingDecision {
             {
                 if payload
                     .as_object()
-                    .is_some_and(|fields| fields.len() == 1 && fields["accept"].as_bool().is_some())
+                    .is_some_and(|fields| {
+                        let accept = fields.get("accept").and_then(serde_json::Value::as_bool);
+                        fields.len() == 1 && accept.is_some()
+                    })
                 {
                     Ok(())
                 } else {
