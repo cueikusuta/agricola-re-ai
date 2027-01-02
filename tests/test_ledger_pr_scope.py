@@ -241,6 +241,65 @@ class LedgerPrScopeTests(unittest.TestCase):
             self.assertIn("scope_kind=error", output.read_text(encoding="utf-8"))
             self.assertIn("PR base mismatch", summary.read_text(encoding="utf-8"))
 
+    def test_ledger_relevant_paths_cover_card_and_ledger_inputs(self):
+        changed = [
+            "src/cards/per_card/a144.rs",
+            "data/bga-card-base-ledger.csv",
+            "data/bga-card-specs/A144.json",
+            "src/registry.rs",
+            "src/registry/builder.rs",
+            "tests/card_scenarios/band_a.rs",
+            "scripts/sync_card_ledger.py",
+            "docs/design.md",
+            "src/engine.rs",
+            "scripts/ci_metrics.py",
+            "",
+        ]
+        self.assertEqual(
+            module.ledger_relevant_paths(changed),
+            [
+                "data/bga-card-base-ledger.csv",
+                "data/bga-card-specs/A144.json",
+                "scripts/sync_card_ledger.py",
+                "src/cards/per_card/a144.rs",
+                "src/registry.rs",
+                "src/registry/builder.rs",
+                "tests/card_scenarios/band_a.rs",
+            ],
+        )
+        self.assertEqual(module.ledger_relevant_paths(["docs/design.md", "src/engine.rs"]), [])
+
+    def test_github_scope_reports_ledger_relevance_in_outputs(self):
+        head = "a" * 40
+        base_sha = "c" * 40
+        meta = {
+            "head": {"sha": head},
+            "base": {"sha": base_sha, "ref": "main"},
+            "changed_files": 1,
+            "body": "",
+        }
+        for filename, expected in [
+            ("src/cards/per_card/b002.rs", "ledger_relevant=true"),
+            ("docs/design.md", "ledger_relevant=false"),
+        ]:
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as temp_dir, \
+                    mock.patch.object(subprocess, "check_output", side_effect=lambda command, *a, **k: (
+                        json.dumps([[{"filename": filename}]])
+                        if "pulls/12/files" in " ".join(command)
+                        else json.dumps(meta)
+                    )):
+                base = Path(temp_dir)
+                body = base / "body.md"
+                body.write_text("", encoding="utf-8")
+                output = base / "output.txt"
+                self.assertEqual(
+                    module.resolve_github_pr_scope(
+                        "o/r", 12, head, base_sha, "main", body, output, None
+                    ),
+                    0,
+                )
+                self.assertIn(expected, output.read_text(encoding="utf-8"))
+
     def test_github_scope_resolves_missing_ledger_patch_from_snapshots(self) -> None:
         head = "a" * 40
         base_sha = "c" * 40

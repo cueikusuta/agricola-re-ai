@@ -1,5 +1,7 @@
 # Ledger Sync pre-merge 化の観測・段階2設計・長期案
 
+> 2027-01-02: 必須化（`vars.LEDGER_PRE_MERGE_REQUIRED=true`）以降、`card-audits.yml` の report-only 2 ステップ（`Resolve PR card scope` / `Report sync_card_ledger status`）は削除しました。観測手順は歴史的記録として残します。台帳 drift の検査は PR の `Ledger pre-merge gate` が単一所有者です。
+
 `#4189` で report-only の drift 計測を開始した。この文書は実装ではなく、数日観測の手順と記録先、段階2（必須化）の設計比較、台帳の `implementation_status` を生成物として持たない長期案の実現可能性をまとめる。
 
 ## 1. report-only drift の数日観測
