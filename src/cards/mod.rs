@@ -6334,7 +6334,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
-            "A040" | "B030" | "B038" | "C035" | "C117" | "E016" | "E033" | "E036"
+            "A040" | "B030" | "B038" | "C035" | "E016" | "E033" | "E036"
         ) {
             CardKind::MinorImprovement
         } else {
