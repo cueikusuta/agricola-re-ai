@@ -2790,7 +2790,7 @@ CARDS = {
             effect("on_play", [special("take_from_accumulations", count=2,
                                        distinct_types=True)]),
         ],
-        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. Web test status passed (2027-01-02, PR #4887): distinct-resource taking, rejection of same-type/invalid/insufficient types or food, pass-left, save/reload and replay are covered by tests/e005_night_loot.rs and tests/e2e/e005-night-loot.test.cjs.",
+        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. web_test_status remains not_run (PR #4508/#4517 hold preserved): (1) B131 GrantedActionKind::PlayMinorImprovement (src/engine.rs:3563-3749) does not call check_night_loot_prereqs/apply_night_loot_effects and dispatch_play_with_accumulations_and_space passes DispatchContext.accumulations=None (src/card_events/dispatch/play.rs:675), silently dropping the resource gain after paying 2 food and passing left; (2) when 3+ building resource types have stock >= 1, apply_e005_night_loot_auto picks Stone > Reed > Clay > Wood with no Web owner-selection pending/UI; (3) tests/e2e/e005-night-loot.test.cjs covers the meeting_place happy path (pass-left, save/reload), food < 2 rejection, and < 2 distinct resource types rejection (not same-type rejection, B131, or 3+ type owner choice). tests/e005_night_loot.rs covers real-play auto-selection, prereq rejections, direct apply_e005_night_loot_selected rejections, pass-left, save/reload, and replay.",
         "tests": [
             case("E005-normal", {"forest_wood": 2, "clay_pit_clay": 1},
                  {"play": "E005", "take": ["wood", "clay"]},
