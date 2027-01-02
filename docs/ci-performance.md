@@ -1532,6 +1532,24 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - 契約テスト: `tests/test_ci_arena_ordering.py` の `WebE2eArenaOrderingContract` に、`HEAD_SHA` が `github.sha` でないことと 3 ジョブの checkout ref を確認する 1 件を追加。
 - コスト: これまで mode=none で捨てていた web arena PR の E2E が実際に走るようになる分、shard 分が増える（観測窓 2.53h で workflow_run 3 件 ≒ 1.2 件/h、正しくビルド＋4 shard で 1 件あたり数分の見込み）。無駄なビルドのみだった現状より正しい動作。
 
+### 2027-01-02: c016 / c015 の DOM 往復を in-page 操作に集約（バッチ 21）
+
+`scripts/e2e-durations.json` の上位から、まだ in-page 集約が入っていない独立ファイルの c016-field-fences（9,250ms）と c015-trellis（7,777ms）を対象に、バッチ 11〜15 と同じ in-page 集約を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 対象選定: 上位 2 件 e018 / b145 はバッチ 12 で in-page 済み、d032 / d001 は API 駆動（バッチ 11 で対象外判断済み）、card-batch1-web / c089 は共有ヘルパー経由（変更すると選択ファイルが広がる）、a020 は共有ヘルパーがバッチ 10 で in-page 済み。残る独立ファイルの上位が c016（9.25s）と c015（7.78s）。
+- 変更（`tests/e2e` のみ、PR #4890）:
+  - `tests/e2e/c016-field-fences.test.cjs`: `play`（`#actionNav` のページ送り → `meeting_place` タイル → `#minor` 選択 → `#confirm`）と `harvest`（「収穫の詳細を指定」→ `#confirm`）を 1 回の `waitForFunction` に集約。決断ボタン・`#pastures` の入力・`#cancel`・「この手を取り消す」/「辞退する」ボタン・`#saveGame` の disabled 確認・`#notice` の読み取りも in-page に変更し、4 サブテストで 1 ページを共有する。
+  - `tests/e2e/c015-trellis.test.cjs`: `play`（ページ送り → `pig_market` タイル → `#pet` / `#discard` → `#confirm`）と収穫の流れを同様に集約。`#c015FencesDecision` + `#pastures`、`#c015MarketPlacement` + `#farmPicker` + `#animalPastures` の確認 + `#discard` + `#confirm` も in-page にまとめ、2 サブテストで 1 ページを共有する。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
+
+| ファイル | before（[53291114008](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53291114008)、head `8f52745a4`） | after（[53291368248](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53291368248)、head `315c43255`） | 削減 |
+| --- | ---: | ---: | ---: |
+| c016-field-fences.test.cjs | 7,974ms | **3,016ms** | −62% |
+| c015-trellis.test.cjs | 8,072ms | **3,842ms** | −52% |
+
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（3,016 / 3,842ms）に更新した。
+- 判定: 採用。全件実行換算では約 −9.2s。次点の独立ファイルは d003-furrows（8.2s）、c139-harvest-feeding-choice（7.8s）、a081-interim-storage（7.7s）、d113-food-merchant（7.5s）など。
+
 ### 2027-01-02: 走査上限の大きい seed 探索ループの計測と seed ヒント（e114 / a094 / e158、バッチ 20）
 
 バッチ 19 の引き継ぎ候補だった未計測の 3 ファイルに一時的な `t.diagnostic` を入れ、PR #4882 の選択 E2E で seed 走査を実測した。e114-web と a094-lazy-sowman-verification に既知 good seed の先頭試行を実装し、e158-stone-custodian は走査が実コストでないため不変更とした。

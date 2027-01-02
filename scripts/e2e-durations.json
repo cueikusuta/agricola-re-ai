@@ -1,7 +1,6 @@
 {
   "source_runs": [
-    "53180872780",
-    "53173962901"
+    "53291368248"
   ],
   "files": {
     "tests/e2e/a002-shifting-cultivation.test.cjs": 1752,
@@ -341,8 +340,8 @@
     "tests/e2e/c012-cattle-farm.test.cjs": 877,
     "tests/e2e/c013-wood-slide-hammer.test.cjs": 681,
     "tests/e2e/c014-straw-thatched-roof.test.cjs": 530,
-    "tests/e2e/c015-trellis.test.cjs": 7777,
-    "tests/e2e/c016-field-fences.test.cjs": 9250,
+    "tests/e2e/c015-trellis.test.cjs": 3842,
+    "tests/e2e/c016-field-fences.test.cjs": 3016,
     "tests/e2e/c017-newly-plowed-field.test.cjs": 380,
     "tests/e2e/c018-roll-over-plow.test.cjs": 779,
     "tests/e2e/c019-swing-plow.test.cjs": 4509,
