@@ -1,4 +1,5 @@
 "use strict";
+// batch 27 before measurement
 
 // E114 物置小屋作り (Shed Builder) — canonical Web acceptance with save/load/replay.
 // The deal comes from the real implemented pool via /api/new (no injected cards
