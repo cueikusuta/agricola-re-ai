@@ -12,7 +12,6 @@ const {
   playOccupation,
   reload,
   saveReload,
-  uiPost,
   woodAction,
   start,
 } = require("./support/verify-batch2.cjs");
@@ -20,6 +19,12 @@ const {
 async function reject(page, route, data) {
   const response = await page.request.post(new URL(route, BASE).href, {data});
   assert.equal(response.ok(), false, `${route} should reject invalid input`);
+}
+
+async function postDecision(ctx, action) {
+  const result = await ctx.uiPost("/api/decision", action);
+  assert.equal(result.ok, true, result.text);
+  return result.view;
 }
 
 async function driveToRound4D097(api, view) {
@@ -98,7 +103,7 @@ test("B088: Lessons normal accept/decline and no-wood renovation", {timeout: 120
 
     await ctx.page.locator("#c016FencesDecision").click();
     await ctx.page.locator("#pastures").fill("13,14");
-    const done = await uiPost(ctx.page, "/api/decision", () => ctx.page.locator("#confirm").click());
+    const done = await postDecision(ctx, () => ctx.page.locator("#confirm").click());
     assert.equal(done.decision, null);
     assert.equal(owner(done).house, "clay");
     assert.equal(owner(done).fences.length, 6);
@@ -121,7 +126,7 @@ test("B088: Lessons normal accept/decline and no-wood renovation", {timeout: 120
     const paused = await playOccupation(ctx, "B088", "lessons");
     assert.equal(paused.decision?.type, "c016_fences");
     assert.equal(paused.decision?.source_card, "B088");
-    const done = await uiPost(ctx.page, "/api/decision", () =>
+    const done = await postDecision(ctx, () =>
       ctx.page.locator("#actions").getByRole("button", {name: "辞退する", exact: true}).click()
     );
     assert.equal(done.decision, null);
@@ -168,7 +173,7 @@ test("B088: D097 harvest-start free occupation offers paid fences before manual 
       assert.equal(view.decision.source_card, "D097");
       assert.equal(view.decision.op.op, "night_school_occupation");
 
-      const fenceView = await uiPost(ctx.page, "/api/decision", () =>
+      const fenceView = await postDecision(ctx, () =>
         ctx.page.locator("#actions button").filter({hasText: /B088/}).click()
       );
       assert.equal(fenceView.decision?.type, "c016_fences");
@@ -193,9 +198,9 @@ test("B088: D097 harvest-start free occupation offers paid fences before manual 
       if (build) {
         await ctx.page.locator("#c016FencesDecision").click();
         await ctx.page.locator("#pastures").fill("13,14");
-        afterFence = await uiPost(ctx.page, "/api/decision", () => ctx.page.locator("#confirm").click());
+        afterFence = await postDecision(ctx, () => ctx.page.locator("#confirm").click());
       } else {
-        afterFence = await uiPost(ctx.page, "/api/decision", () =>
+        afterFence = await postDecision(ctx, () =>
           ctx.page.locator("#actions").getByRole("button", {name: "辞退する", exact: true}).click()
         );
       }

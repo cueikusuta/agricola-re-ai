@@ -17056,6 +17056,7 @@ impl Session {
                     }
                 }
                 ReturningHomeOp::NightSchoolOccupation { choices, .. } => {
+                    let mut manual_harvest = false;
                     let mut payload = if response.is_null() {
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
@@ -17065,12 +17066,15 @@ impl Session {
                         if index >= choices.len() {
                             return Err("選べない職業です。".into());
                         }
+                        manual_harvest =
+                            crate::returning_home::is_fee_zero_free_occupation_offer(pending)
+                                && choices[index].card_id == "B088";
                         serde_json::to_value(ReturningHomeResolution::ChooseOption { index })
                             .map_err(|e| e.to_string())?
                     } else {
                         return Err("職業を選ぶか、辞退してください。".into());
                     };
-                    if crate::returning_home::is_fee_zero_free_occupation_offer(pending) {
+                    if manual_harvest {
                         payload["manual_harvest"] = json!(true);
                     }
                     payload
