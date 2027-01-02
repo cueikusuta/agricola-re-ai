@@ -4904,6 +4904,54 @@ fn e167_answer(
     Ok(PendingResolution::Custom { payload: choice })
 }
 
+/// E166 肉焼き名人 (Roastmaster): after the owner uses Fishing or Traveling
+/// Players with at least 1 food on the space before collection, the owner may
+/// move 1 food from that space's accumulation to the paired space and gain 1
+/// cattle. The Web renders accept/decline; the engine applies an acceptance
+/// atomically (pending_resume.rs `e166_roastmaster` branch). A decline or an
+/// empty space changes nothing.
+fn e166_roastmaster_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom { source_card, payload } = &pending.kind else {
+        return None;
+    };
+    if source_card.as_str() != "E166"
+        || payload.get("type").and_then(Value::as_str) != Some("e166_roastmaster")
+    {
+        return None;
+    }
+    Some(json!({
+        "type": "e166_roastmaster",
+        "decision_id": id,
+        "source_card": source_card,
+        "space": payload.get("space"),
+        "other_space": payload.get("other_space"),
+        "cost_good": payload.get("cost_good"),
+        "cost_amount": payload.get("cost_amount"),
+        "animal": payload.get("animal"),
+        "animal_amount": payload.get("animal_amount"),
+    }))
+}
+
+fn e166_roastmaster_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = e166_roastmaster_offer(pending, id)
+        .ok_or("現在の肉焼き名人の選択ではありません。")?;
+    let confirmed = input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or("肉焼き名人の効果を適用するか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"confirmed": confirmed}),
+    })
+}
+
 fn e167_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     if pending.player != 0 && pending.is_e167_dairy_offer() {
         pending.headless_default_resolution()
@@ -6691,6 +6739,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = e167_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e166_roastmaster_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = e148_reserve_stables_offer(decision, id) {
         return Some(offer);
     }
@@ -7408,6 +7459,11 @@ impl Session {
             Some("e167_dairy_crier") => e167_answer(
                 input,
                 game.pending().ok_or("酪農家の選択がありません。")?,
+                *id,
+            )?,
+            Some("e166_roastmaster") => e166_roastmaster_answer(
+                input,
+                game.pending().ok_or("肉焼き名人の選択がありません。")?,
                 *id,
             )?,
             Some("d093_return_placed_person_home") => d093_answer(
@@ -11856,6 +11912,9 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if e167_offer(pending, pending.id).is_some() => {
                     e167_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if e166_roastmaster_offer(pending, pending.id).is_some() => {
+                    e166_roastmaster_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if e106_offer(pending, pending.id).is_some() => {
                     e106_offer(pending, pending.id).unwrap_or(Value::Null)
