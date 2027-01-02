@@ -1132,7 +1132,7 @@ main push の検証（UTC 4 時間バケットに 1 回）は `cargo test (unit 
 
 - 実装: `changes` に `Plan main push unit shards` ステップを追加し、main push がバケット検証の対象（`rust == true` かつ due）のときだけ `build_mode=split3`・`unit_shards=[1,2]`・`unit_shard_total=2` を出力する。`build-unit-archive`／`cleanup-unit-archive` の main push 除外を外し（`build-unit-archive` には `main_verify_due == 'true'` を追加）、`test-unit` は main push では `build_mode == 'single'`（計画ステップが走らなかったフォールバック）のときだけ実行する。`gate` は main push でも `BUILD_MODE == split3` なら `test-unit-archive` の成功を要求する。
 - 見込み: 検証 1 回あたり critical path −約 90 秒（−33%）、runner 時間 +6 秒（+2%、ほぼ中立）。バケットゲートで検証は最大 6 回/日なので日次では wall −5〜9 分・runner 分 +0.5 分程度と小さいが、main push の `CI required` が緑になるまでの待ちと、検証中に届いた push が二重検証される時間窓が約 3 割減る。
-- 未検証: main push 経路そのもの（`Plan main push unit shards` が走る分岐）は merge 後にしか動かせない。archive/shard の受け渡しと gate の判定は split3 の PR run と `tests/test_ci_lightweight_main.py` で確認した。
+- 実動作の確認（merge commit `156ec9138`、最初の due=true な main push run [53245644118](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53245644118)、2027-01-02 04:03Z）: changes 17 秒 → `build shared unit test archive` 76 秒 → `cargo test (unit 1/2)` 92 秒・`(unit 2/2)` 80 秒（並列）→ `CI required` 4 秒、cleanup 6 秒。gate ログは `build_mode=split3`・`test_unit=skipped`・`test_unit_archive=success`・`validation_scope=main-unit-only`。run 作成から gate 完了まで **200 秒**（同じ時刻帯の単一ジョブ run [53111611478](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53111611478) は 281 秒、**−81 秒 / −29%**）。unit 経路の runner 時間は 249 秒 → build 76 + 2 シャード 172 + cleanup 6 = 254 秒（+5 秒、+2%）で見込みどおり。
 
 ## 2027-01-01: 補助 E2E ヘルパーの往復削減（バッチ 10）
 
