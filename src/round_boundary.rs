@@ -565,21 +565,22 @@ pub(crate) fn start_opening_offers(
     // refreshed at the front, since another opening offer may change them.
     if game.config.players >= 3
         && game.card_set.definition("B135").is_some_and(|card| {
-            card.effects.iter().any(|effect| matches!(
-                effect,
-                crate::cards::CardEffect::StartRoundExchangeForFoodAndPoints {
-                    give_animal: true,
-                    give_grain: 1,
-                    give_vegetable: 1,
-                    receive_food: 5,
-                    receive_points: 2,
-                }
-            ))
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::StartRoundExchangeForFoodAndPoints {
+                        give_animal: true,
+                        give_grain: 1,
+                        give_vegetable: 1,
+                        receive_food: 5,
+                        receive_points: 2,
+                    }
+                )
+            })
         })
     {
         for player in &game.public.players {
-            let Some(played_order) = player.played_cards.iter().position(|id| id == "B135")
-            else {
+            let Some(played_order) = player.played_cards.iter().position(|id| id == "B135") else {
                 continue;
             };
             queue.enqueue(RoundBoundaryOffer {
@@ -1074,8 +1075,15 @@ fn resolve_b135(
     next.supply.pay(Good::Grain, 1)?;
     next.supply.pay(Good::Vegetable, 1)?;
     crate::field_sow_occ_ops::remove_animals_from_any_location(&mut next, animal, 1)?;
-    next.supply.food = next.supply.food.checked_add(5).ok_or("B135 food overflow")?;
-    next.bonus_points = next.bonus_points.checked_add(2).ok_or("B135 points overflow")?;
+    next.supply.food = next
+        .supply
+        .food
+        .checked_add(5)
+        .ok_or("B135 food overflow")?;
+    next.bonus_points = next
+        .bonus_points
+        .checked_add(2)
+        .ok_or("B135 points overflow")?;
     game.public.players[offer.player] = next;
     Ok(())
 }
@@ -1727,7 +1735,9 @@ mod tests {
             resolve_b135(
                 &mut branch,
                 &offer,
-                RoundBoundaryResolution::AcceptAnimalChoice { option_index: index },
+                RoundBoundaryResolution::AcceptAnimalChoice {
+                    option_index: index,
+                },
             )
             .unwrap();
             let owner = &branch.public.players[0];
