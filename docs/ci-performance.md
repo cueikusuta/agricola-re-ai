@@ -1363,11 +1363,11 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
   - `tests/e2e/d099-final-harvest.test.cjs`: 収穫詳細ボタン（`#actions button`）のクリックと `#confirm` の確定を `harvestStep` として 1 回の `waitForFunction` にまとめ、human_last の盤面タイル選択と確定を `playTile` に集約。最終収穫ボーナスの回答（`#finalHarvestBonus`）も in-page クリックに変更。
 - 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
 
-| ファイル | before（[53259828174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53259828174)） | after 1（[53260028970](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260028970)） | after 2（[53260587831](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260587831)） | 表の中央値（before） |
-| --- | ---: | ---: | ---: | ---: |
-| c020-mole-plow.test.cjs | 10.0s | **4.8s** | 7.7s | 10.1s |
-| d099-final-harvest.test.cjs | 9.5s | **5.2s** | 8.3s | 10.4s |
+| ファイル | before（[53259828174](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53259828174)） | after 1（[53260028970](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260028970)） | after 2（[53260587831](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260587831)） | after 3（[53260727578](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53260727578)） | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c020-mole-plow.test.cjs | 10.0s | **4.8s** | 7.7s | **5.9s** | 10.1s |
+| d099-final-harvest.test.cjs | 9.5s | **5.2s** | 8.3s | **6.3s** | 10.4s |
 
-- after 2 回の平均では c020 10.01 → 6.26s（−37%）、d099 9.54 → 6.76s（−29%）。after の 2 サンプル間の振れ（4.8 / 7.7s）は before 間の差より大きく、runner の混雑差と判断した。
-- `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（6,257 / 6,758ms）に更新した。
+- after 3 回の平均では c020 10.01 → 6.15s（−39%）、d099 9.54 → 6.61s（−31%）。after の振れ（4.8 / 7.7 / 5.9s）は before 間の差より大きく、runner の混雑差と判断した。
+- `scripts/e2e-durations.json` の同 2 ファイルは after 3 回の平均（6,146 / 6,606ms）に更新した。
 - 判定: 採用。表の上位で残るのは c112-thresher-web-verification（10.1s、共有 helper 経由のため変更すると選択が広がる）。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地がある。
