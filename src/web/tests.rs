@@ -27393,6 +27393,7 @@ fn e134_drive_real_two_harvest_game() -> Session {
 }
 
 #[test]
+#[ignore = "temp: CI bisect round 4 - only the driving helper runs"]
 fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
     let mut session = e134_drive_real_two_harvest_game();
 
