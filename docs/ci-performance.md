@@ -1277,3 +1277,22 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 
 - `scripts/e2e-durations.json` の同 2 ファイルは after 2 run の平均（6,759 / 6,695ms）に更新した。
 - 判定: 採用。全件実行換算では約 −14s。d032-external-verification（11.3s、上位 8 位）は 4 ケースで計約 150 回の `/api/play`・`/api/harvest` を送る API 駆動が本体で、テスト側の DOM 往復は load/save と数回の UI 操作に限られるため今回は対象外とした。
+
+### 2027-01-02: b145 / e018 の DOM 往復を in-page 操作に集約（バッチ 12）
+
+`scripts/e2e-durations.json` 上位 2 ファイル（`b145-brushwood-collector` 45.8s、`e018-seed-almanac` 35.8s）のテスト側の余剰を削減した。内訳推定（バッチ 11 の記録）では b145 は load 34 回 + save 66 回で約 27s / ブラウザ操作 約 18s、e018 は load 32 回 + save 54 回で約 20s / ブラウザ操作 約 16s で、後者を対象にした。検証内容・アサーション・`/api/*` の呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4835）:
+  - `tests/e2e/b145-brushwood-collector.test.cjs`: `confirm`（`#confirm` in-page クリック + `#editor.open` 待ち）、`openWork`（ページ送りを含む 1 回の `waitForFunction`）、`openDwellingPlanPlay`、`#rooms` 入力、部屋・改築・美術家・住居計画の支払い選択と価格確認（オプション確認と選択を 1 回の `waitForFunction` に集約）、`#cancelDwellingPlan` / `#dwellingPlanDecision` / `#actionPreview` / `[data-site]` / 収穫ボタン / `#saveGame` の disabled 確認を in-page 操作に変更。
+  - `tests/e2e/e018-seed-almanac.test.cjs`: `confirm`、`openMinor`（タイル選択 + `#minor` 選択を 1 回の `waitForFunction` に集約）、`previewWithoutCommit`、`answerCube`、`choose`（`#paidPlowDecision` + `#paidPlowCell`）、`openAndConfirmHarvest`、`cancel`、D002/D003 の選択、`#saveGame`/`#quickSave` の disabled 確認を同様に変更。不正な確定でエディタが閉じない確認は `#confirm` の in-page クリック後の `#editor.open` を返す形にし、Escape の代わりに `#editor.close()` を使う（アプリに dialog の cancel ハンドラがないことを確認済み）。
+  - `selectOption` 相当は `select.value` 設定と `change` イベント送出で再現し、`#minor`・`#rooms`・支払い選択の UI 再描画リスナーを従来どおり動かす。`waitForFunction` には複数引数を渡さず 1 つのオブジェクト引数にまとめる。
+- 計測（before: `scripts/e2e-durations.json` の中央値、after: PR #4835 の選択 E2E [53242910082](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53242910082)。1/1 shard・この 2 ファイルのみ、すべて success）:
+
+| ファイル | before（表の中央値） | after | 削減（中央値比） |
+| --- | ---: | ---: | ---: |
+| b145-brushwood-collector.test.cjs | 45.8s | **17.0s** | −63% |
+| e018-seed-almanac.test.cjs | 35.8s | **17.3s** | −52% |
+
+- e018 は前 attempt ([53241930561](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53241930561)) でも成功しており 21.0s（b145 側のテストコードの不具合で run 全体は失敗）。
+- `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（16,983 / 17,309ms）に更新した。
+- 判定: 採用。全件実行換算では約 −47s（45.8+35.8 → 17.0+17.3）。上位 3 位の c098-cube-cutter（20.0s）も 11s がブラウザ操作で、同じ手法の余地がある。
