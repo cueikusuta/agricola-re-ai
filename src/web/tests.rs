@@ -21243,7 +21243,9 @@ fn renovation_payment_web_game(held: &str, played: &[&str]) -> (Config, Game) {
         additional_action_space_enabled: false,
     };
     let set = card_set_for_game(3, true);
-    let named: Vec<&str> = std::iter::once(held).chain(played.iter().copied()).collect();
+    let named: Vec<&str> = std::iter::once(held)
+        .chain(played.iter().copied())
+        .collect();
     for id in &named {
         assert!(
             set.definition(id).is_some(),
@@ -21269,7 +21271,9 @@ fn renovation_payment_web_game(held: &str, played: &[&str]) -> (Config, Game) {
     for hand in &mut game.cards.hands {
         hand.retain(|id| !named.contains(&id.as_str()));
     }
-    game.cards.undealt.retain(|id| !named.contains(&id.as_str()));
+    game.cards
+        .undealt
+        .retain(|id| !named.contains(&id.as_str()));
     game.cards.hands[0].push(held.to_owned());
     for id in played {
         game.public.players[0].played_cards.push((*id).to_owned());
@@ -21485,10 +21489,7 @@ fn b145_web_renovation_payment_without_a_reed_offers_the_wood_payment() {
         session.game.cards.hands[1].iter().any(|id| id == "B001"),
         "the traveling card still passes left after the payment"
     );
-    assert!(!session
-        .game
-        .public
-        .players[0]
+    assert!(!session.game.public.players[0]
         .played_cards
         .iter()
         .any(|id| id == "B001"));
