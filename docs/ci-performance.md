@@ -1679,3 +1679,20 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - 最終 HEAD（`4311981af`）の 2 ファイル選択 run（[53315123811](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53315123811)、1/1 shard、2/2 pass）ではファイル d061 5,410ms / d121 4,918ms だった（d121 はバッチ 26 の 4,352ms より大きいが runner 変動の範囲）。
 - `scripts/e2e-durations.json` の同 2 ファイルを最終 run 実測（5,410 / 4,918ms、source_runs 53315123811）に更新した。
 - 判定: 採用。ファイル合計は runner 変動内だが、UI フェーズは d061 −1.19s、d121 −0.95s を確認できた。残る独立ファイルの上位は d035（UI 3.1s の大半が `/api` 応答待ちと saveReload）、e157（3.3s）、d136（2.25s）で、純粋な DOM 往復は 1 秒未満と見込まれる。
+
+### 2027-01-02: D095 / E114 のブラウザページ共有（バッチ 27）
+
+`scripts/e2e-durations.json` 上位から、サブテストごとに `browser.newPage()`（新しい browser context + page + goto）を作っていた d095-site-manager（4,512ms）と e114-web（6,366ms）を選び、1 プロセス 1 ページの共有（バッチ 24 / 26 と同じ手法）を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- `tests/e2e/d095-site-manager.test.cjs`: 3 サブテストがそれぞれ `browser.newPage()` + `goto` を作っていたのを 1 ページに集約し、`page.close()` の try/finally を削除（`browser.close()` が閉じる）。
+- `tests/e2e/e114-web.test.cjs`: 2 サブテストの `newPage()` が毎回 page + goto を作っていたのを 1 ページの使い回しに変更。pageerror 配列はサブテスト開始時にクリア。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメントのみの HEAD、after は実装 HEAD。`workflow_dispatch` 0 回）:
+
+| ファイル | before（[53315948466](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53315948466)、head `5141af5d0`） | after（[53316456440](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53316456440)、head `4c25cf308`） | 削減 |
+| --- | ---: | ---: | ---: |
+| d095-site-manager.test.cjs | 4,360ms | **2,799ms** | −36% |
+| e114-web.test.cjs | 5,966ms | **4,411ms** | −26% |
+
+- 2 回目以降のサブテストはページ準備が消えた（D095 の追加ケース: 504 → 172ms、E114 テスト 2: 1,399 → 1,114ms）。
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（2,799 / 4,411ms、source_runs `53316456440`）に更新した。
+- 判定: 採用。全件実行換算では約 −3.1s。ページを毎サブテスト作る残りは e033-beaver-colony（1s）・d046-pellet-press-decline（2s）など小さいファイルのみ。
