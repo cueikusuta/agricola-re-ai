@@ -1122,6 +1122,7 @@ impl HarvestWork {
                                     if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128")
                             )
                             || a137_take_other_accumulation_offer(p, p.id).is_some()
+                            || e166_roastmaster_offer(&projected, p.id).is_some()
                             || a147_animal_purchase_offer(&projected, p.id).is_some()
                             || a027_oven_offer(p, p.id).is_some()
                             || b003_moonshine_view(p, p.id).is_some()
@@ -2484,6 +2485,7 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| {
         after_worker_optional_offer(p, p.id).is_some()
             || a137_take_other_accumulation_offer(p, p.id).is_some()
+            || e166_roastmaster_offer(game, p.id).is_some()
             || p.is_c003_offer()
             // C022 籠椅子: the confirmed first-person move resolves through the
             // same pre-harvest room-event resume as the other optional
@@ -5660,6 +5662,72 @@ fn a137_take_other_accumulation_answer(
     })
 }
 
+/// E166 肉焼き名人 (Roastmaster): after the owner used Fishing or Traveling
+/// Players while the space still held at least 1 food before collection, the
+/// optional 1 food -> 1 cattle exchange. The engine pays the food, moves it
+/// onto the paired accumulation and places the cattle in one atomic step at
+/// resolution (`apply_pending_resolution`'s `e166_roastmaster` branch); this
+/// offer only surfaces the decision. Like A164, the derived placement plan is
+/// shown to the owner and the engine re-derives the same plan when the answer
+/// carries no explicit plan.
+fn e166_roastmaster_offer(game: &Game, id: u64) -> Option<Value> {
+    let pending = game.pending()?;
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "E166"
+        || payload.get("type").and_then(Value::as_str) != Some("e166_roastmaster")
+    {
+        return None;
+    }
+    let animal: Animal = serde_json::from_value(payload.get("animal")?.clone()).ok()?;
+    let animal_amount = payload.get("animal_amount")?.as_u64()? as u32;
+    let owner = &game.public.players[pending.player];
+    let plan = crate::card_events::auto_animal_plan(owner, animal, animal_amount);
+    Some(json!({
+        "type": "e166_roastmaster",
+        "decision_id": id,
+        "source_card": source_card,
+        "space": payload.get("space"),
+        "other_space": payload.get("other_space"),
+        "cost_good": payload.get("cost_good"),
+        "cost_amount": payload.get("cost_amount"),
+        "animal": payload.get("animal"),
+        "animal_amount": payload.get("animal_amount"),
+        "plan": plan,
+    }))
+}
+
+fn e166_roastmaster_answer(
+    game: &Game,
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if e166_roastmaster_offer(game, id).is_none() {
+        return Err("現在の肉焼き名人の選択ではありません。".into());
+    }
+    let confirmed = input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or("牛を受け取るか辞退してください。")?;
+    let payload = match input.get("plan") {
+        // An explicit plan is validated by the engine at resolution; the plan
+        // the offer derived is the deterministic default.
+        Some(plan) if confirmed && !plan.is_null() => json!({"confirmed": true, "plan": plan}),
+        _ => json!({"confirmed": confirmed}),
+    };
+    Ok(PendingResolution::Custom { payload })
+}
+
 fn a147_animal_purchase_offer(game: &Game, id: u64) -> Option<Value> {
     let pending = game.pending().filter(|decision| decision.player == 0)?;
     let PendingKind::Custom {
@@ -6740,6 +6808,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = a137_take_other_accumulation_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e166_roastmaster_offer(game, id) {
+        return Some(offer);
+    }
     if let Some(offer) = a147_animal_purchase_offer(game, id) {
         return Some(offer);
     }
@@ -7225,6 +7296,12 @@ impl Session {
                 let pending = game.pending().ok_or("任意効果の選択がありません。")?;
                 a137_take_other_accumulation_answer(input, pending, *id)?
             }
+            Some("e166_roastmaster") => e166_roastmaster_answer(
+                game,
+                input,
+                game.pending().ok_or("肉焼き名人の選択がありません。")?,
+                *id,
+            )?,
             Some("a147_animal_purchase") => {
                 let pending = game.pending().ok_or("家畜購入の選択がありません。")?;
                 a147_animal_purchase_answer(game, input, pending, *id)?
@@ -11925,6 +12002,9 @@ impl Session {
                 PendingKind::Custom { .. } if a137_take_other_accumulation_offer(pending, pending.id).is_some() => {
                     a137_take_other_accumulation_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if e166_roastmaster_offer(&self.game, pending.id).is_some() => {
+                    e166_roastmaster_offer(&self.game, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if a147_animal_purchase_offer(&self.game, pending.id).is_some() => {
                     a147_animal_purchase_offer(&self.game, pending.id).unwrap_or(Value::Null)
                 }
@@ -15119,6 +15199,7 @@ impl Session {
             after_worker_optional_offer(p, p.id).is_some()
                 || c142_bundle_offer(p, p.id).is_some()
                 || a137_take_other_accumulation_offer(p, p.id).is_some()
+                || e166_roastmaster_offer(&projection, p.id).is_some()
                 || a147_animal_purchase_offer(&projection, p.id).is_some()
                 || p.is_c003_offer()
                 || p.is_c022_offer()
@@ -18889,6 +18970,11 @@ impl Session {
                 if a137_take_other_accumulation_offer(pending, pending.id).is_some() =>
             {
                 a137_take_other_accumulation_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. }
+                if e166_roastmaster_offer(&self.game, pending.id).is_some() =>
+            {
+                e166_roastmaster_answer(&self.game, input, pending, pending.id)?
             }
             PendingKind::Custom { .. }
                 if a147_animal_purchase_offer(&self.game, pending.id).is_some() =>

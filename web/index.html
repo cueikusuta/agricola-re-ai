@@ -1635,6 +1635,17 @@ if(decision.type==="sow_one_field"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="e166_roastmaster"){
+  const {plan}=decision;
+  const place=plan.pet?"家":plan.to_stables.length?`厩（マス${plan.to_stables[0]}）`:plan.to_pastures.length?`牧場${plan.to_pastures[0][0]}`:"";
+  const target=names[decision.other_space]||decision.other_space;
+  $("notice").textContent=cardLabel(decision.source_card)+"："+(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount+"を"+target+"に移して牛1頭を受け取りますか？"+(place?`牛は${place}に入ります。`:"牛を置く場所がないため、交換しても牛は失われます。");
+  for(const take of [true,false]){
+   const b=document.createElement("button");b.type="button";b.id=take?"e166RoastAccept":"e166RoastDecline";
+   b.textContent=take?"食料1を牛1頭に交換する"+(place?"":"（牛は失われる）"):"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:take});
+   $("actions").append(b);
+  }
  }else if(decision.type==="c147_animal_placement"){
   $("notice").textContent=cardLabel(decision.source_card)+"："+animals[decision.animal]+"1頭の置き先を選んでください。";
   for(const [index,plan] of decision.options.entries()){
