@@ -25931,8 +25931,7 @@ fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
     ]);
     let view = session.view();
     assert_eq!(
-        view["free_action_hints"]["e134_exchange"]["points"],
-        3,
+        view["free_action_hints"]["e134_exchange"]["points"], 3,
         "the duplicate grain does not raise the tier"
     );
     let action = view["free_action_hints"]["e134_exchange"]["action"].clone();
