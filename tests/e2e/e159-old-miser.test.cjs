@@ -50,6 +50,7 @@ async function playE159AndSetup(ctx, view) {
 //   onAfterHarvest(afterView, harvestNo, foodBefore) — 給餌完了直後
 // 戻り値は {view: 終局ビュー, harvests: 収穫回数}。
 async function driveFullGame(api, view, onFeeding, onAfterHarvest) {
+  if (typeof onAfterHarvest !== "function") onAfterHarvest = () => {};
   let cur = view;
   let harvests = 0;
   while (!cur.public.finished) {
