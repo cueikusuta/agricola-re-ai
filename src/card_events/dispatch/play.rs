@@ -1577,7 +1577,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 .iter()
                 .any(|effect| matches!(effect, CardEffect::OnPlayGainOrExchangeAnimal { .. }));
         let deferred =
-            matches!(
+            (matches!(
                 played_on_space,
                 Some(
                     Space::MeetingPlace
@@ -1592,6 +1592,12 @@ pub fn dispatch_play_with_board_spaces<'a>(
             ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
                 || crate::on_play_real_actions::can_defer_d001(card, &players[player])
                 || crate::on_play_real_actions::can_defer_e004(card, &players[player])
+                || crate::on_play_real_actions::can_defer_e005(
+                    card,
+                    accumulations,
+                    players.len(),
+                    played_on_space,
+                )
                 || crate::on_play_real_actions::shelter_work_offer(card, &players[player])
                     .is_some()
                 || (card.id == "B001"
@@ -1604,7 +1610,15 @@ pub fn dispatch_play_with_board_spaces<'a>(
                     )
                     .is_some())
                 || b003_offer
-                || b009_offer);
+                || b009_offer))
+                || (matches!(
+                    played_on_space,
+                    Some(Space::Forest | Space::Copse | Space::Grove)
+                ) && crate::on_play_real_actions::can_defer_e005_owner_choice(
+                    card,
+                    accumulations,
+                    players.len(),
+                ));
         let paper_knife = card.id == "A003";
         if paper_knife
             && !placements.granted_paper_knife

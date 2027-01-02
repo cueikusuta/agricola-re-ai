@@ -577,13 +577,25 @@ pub(super) fn resolve_on_play(
             EffectResult::Resolved
         }
         CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => {
-            if let Some(acc) = ctx.accumulations.as_deref_mut() {
-                crate::pass_left_special_ops::apply_e005_night_loot_auto(
-                    ctx.player,
-                    acc,
-                    player_count,
-                    usize::from(*count),
-                )?;
+            let defer_to_owner_choice = ctx.card_set.definition(card_id).is_some_and(|card| {
+                ctx.accumulations.as_deref().is_some_and(|acc| {
+                    crate::on_play_real_actions::can_defer_e005(
+                        card,
+                        acc,
+                        player_count,
+                        trigger_data.space,
+                    )
+                })
+            });
+            if !defer_to_owner_choice {
+                if let Some(acc) = ctx.accumulations.as_deref_mut() {
+                    crate::pass_left_special_ops::apply_e005_night_loot_auto(
+                        ctx.player,
+                        acc,
+                        player_count,
+                        usize::from(*count),
+                    )?;
+                }
             }
             EffectResult::Resolved
         }

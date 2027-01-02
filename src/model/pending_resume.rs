@@ -7160,6 +7160,14 @@ impl Game {
                 }
                 Ok(())
             }
+            (PendingKind::NightLoot { .. }, PendingResolution::NightLoot { goods }) => {
+                if !crate::on_play_real_actions::is_e005_pending(self, pending, pending.player) {
+                    return Err(
+                        "E005 building-resource choice requires its real on-play offer".into(),
+                    );
+                }
+                crate::on_play_real_actions::finish_e005(self, pending.player, goods)
+            }
             (
                 PendingKind::PlowFields {
                     source_card,
@@ -7710,7 +7718,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
-                        self.apply_night_loot_effects(pending.player, card_id)?;
+                        self.apply_night_loot_effects(pending.player, card_id, None)?;
                         if granted_paper_knife {
                             return crate::paper_knife::enable_granted(self, pending);
                         }
@@ -7944,7 +7952,7 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
-                        self.apply_night_loot_effects(owner, card_id)?;
+                        self.apply_night_loot_effects(owner, card_id, None)?;
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();
                         let mut ctx = crate::card_zones::CardMoveCtx {
@@ -8165,7 +8173,11 @@ impl Game {
                 )
             }
             (
-                PendingKind::GrantedAction { action, .. },
+                PendingKind::GrantedAction {
+                    action,
+                    trigger_space,
+                    ..
+                },
                 PendingResolution::GrantedAction { detail },
             ) => {
                 if matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
@@ -8183,7 +8195,13 @@ impl Game {
                 {
                     return Err("oven on-play baking requires typed allocation".into());
                 }
-                self.execute_granted_action(pending.player, *action, detail.as_ref())
+                self.execute_granted_action(
+                    pending.player,
+                    *action,
+                    detail.as_ref(),
+                    Some(*trigger_space),
+                    Some(&pending.continuation),
+                )
             }
             (
                 PendingKind::BuildRooms {
