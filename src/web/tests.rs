@@ -23801,12 +23801,9 @@ fn a132_web_game_with_drill_harrow(drill_harrow: bool) -> Game {
         hands[3].push("D017".to_owned());
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| {
-                card.kind == kind && card.id != "A132" && (!drill_harrow || card.id != "D017")
-            });
+        let mut pool = set.definitions.iter().filter(|card| {
+            card.kind == kind && card.id != "A132" && (!drill_harrow || card.id != "D017")
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = if (kind == CardKind::Occupation && seat == 0)
                 || (drill_harrow && kind == CardKind::MinorImprovement && seat == 3)
@@ -24066,7 +24063,10 @@ fn a132_web_real_drill_harrow_cpu_prefix_keeps_owner_offer_and_replay() {
     assert_eq!(offer["type"], "a132_publican");
     assert_eq!(offer["actor"], 3);
     assert_eq!(session.game.public.players[3].supply.food, actor_food - 3);
-    assert_eq!(session.game.public.players[3].farm_fields(), actor_fields + 1);
+    assert_eq!(
+        session.game.public.players[3].farm_fields(),
+        actor_fields + 1
+    );
     assert_eq!(session.game.public.workers_placed[3], 0);
     let saved = session.export_save().unwrap();
     let mut restored = Session::new(session.game.config.clone()).unwrap();
@@ -24086,7 +24086,10 @@ fn a132_web_real_drill_harrow_cpu_prefix_keeps_owner_offer_and_replay() {
             branch.game.public.players[0].bonus_points,
             i32::from(accept)
         );
-        assert_eq!(branch.game.public.players[3].supply.grain, u32::from(accept));
+        assert_eq!(
+            branch.game.public.players[3].supply.grain,
+            u32::from(accept)
+        );
         assert_eq!(
             branch.game.public.players[3].supply.get(Good::Food),
             actor_food - 3

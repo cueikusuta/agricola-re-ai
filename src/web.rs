@@ -9340,7 +9340,8 @@ impl Session {
                     .headless_default_resolution()
                     .ok_or("missing Drill Harrow CPU default")?;
                 let after = staged.resolve_pending_and_resume(answer)?;
-                if matches!(&after, Transition::Paused(offer) if a132_offer(offer, offer.id).is_some()) {
+                if matches!(&after, Transition::Paused(offer) if a132_offer(offer, offer.id).is_some())
+                {
                     self.game = staged;
                     return Ok(());
                 }
