@@ -110,7 +110,7 @@ class LedgerDataDispatchGuard(unittest.TestCase):
                 self.assertEqual((output, log), ("", ""))
 
     def test_only_verified_output_can_select_data_only(self):
-        for key in ("rust", "runtime"):
+        for key in ("rust", "benchmark"):
             line = next(x for x in self.workflow.splitlines() if x.startswith(f"      {key}:"))
             self.assertIn("steps.verified_data_specs.outputs.verified != 'true'", line)
             self.assertNotIn("data_specs_only", line)
