@@ -25,12 +25,25 @@ const SETUP_DEF = {
 const owner = view => view.public.players[0];
 const atFeeding = view => Boolean(view.harvest && view.harvest.phase === "feeding");
 
-// E159 とセットアップ職業を席0の手番で順にプレイする。席0でない手番
-// と合間は全席が待機スペースを使い、サーバーの通常ターン進行を使う。
+// `lessons` 職業スペースは席0のラウンド開始手番（workers_placed[0] === 0）
+// でしか提供されない。その手番まで全席を待機させ、cardId をプレイする。
+async function playOpeningOccupation(ctx, view, cardId) {
+  let cur = await driveUntil(ctx.api, view,
+    v => v.legal.includes("lessons") &&
+      v.public.active_player === 0 &&
+      v.public.workers_placed[0] === 0 &&
+      !v.decision && !v.harvest &&
+      v.hand.includes(cardId),
+    idle, 800);
+  assert.ok(cur.hand.includes(cardId), `${cardId} is in seat 0's hand at a lessons turn`);
+  assert.ok(cur.legal.includes("lessons"), "lessons is offered at the start of seat 0's round");
+  return await playOccupation(ctx, cardId);
+}
+
+// E159 とセットアップ職業を席0の通常手番で順にプレイする。
 async function playE159AndSetup(ctx, view) {
-  let cur = await playOccupation(ctx, "E159");
-  cur = await driveUntil(ctx.api, cur, v => v.public.active_player === 0, idle, 400);
-  cur = await playOccupation(ctx, SETUP);
+  let cur = await playOpeningOccupation(ctx, ctx.view, SETUP);
+  cur = await playOpeningOccupation(ctx, cur, "E159");
   return cur;
 }
 
@@ -101,7 +114,7 @@ test("E159: 4-player game — a newborn costs 0 food at harvest feeding (1 -> 0)
   let view = await playE159AndSetup(ctx, ctx.view);
   assert.ok(owner(view).played_cards.includes("E159"));
 
-  // 席0が部屋を増築してから家族増加を行い、最初の収穫前に新生児が加わる。
+  // 席0が部屋を増築してから家族増加を行い、収穫前に新生児が加わる。
   view = await driveUntil(api, view,
     v => v.harvest && v.harvest.phase === "feeding" && owner(v).newborns > 0,
     steerToNewborn, 800);
@@ -130,7 +143,7 @@ test("E159: control — without the card a newborn still costs 1 food", {
   });
   const {api, errors} = ctx;
 
-  let view = await playOccupation(ctx, SETUP);
+  let view = await playOpeningOccupation(ctx, ctx.view, SETUP);
   view = await driveUntil(api, view,
     v => v.harvest && v.harvest.phase === "feeding" && owner(v).newborns > 0,
     steerToNewborn, 800);
