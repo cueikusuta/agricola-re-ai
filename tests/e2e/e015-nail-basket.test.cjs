@@ -293,11 +293,13 @@ test("E015: decline leaves board untouched, stone shortage never offers, final w
   assert.equal(extraStone(declined), 0);
   assert.deepEqual((await saveAndReplay(ctx)).public, declined.public);
 
-  // Reach the harvest round and stage E015 as the final worker of the round.
+  // Reach the harvest round and stage E015 as the last worker of the round.
+  // Starting seat is 1, so seat 0 acts last: both quotas must already be
+  // complete for the next worker placement to trigger harvest.
   await until(ctx, v => {
     const q = v.public.work_quota, p = v.public.workers_placed;
     return HARVEST_ROUNDS.includes(v.public.round) && v.public.active_player === 0 &&
-      p[0] + 1 === q[0] && p[1] === q[1] &&
+      p[0] === q[0] && p[1] === q[1] &&
       v.legal.includes(WOOD_SPACE) && v.decision === null && v.harvest === null;
   }, quiet, 600);
   assert.equal(HARVEST_ROUNDS.includes(ctx.view.public.round), true);
