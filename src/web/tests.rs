@@ -18575,7 +18575,10 @@ fn b087_web_final_worker_game_with(extras: &[&str]) -> Game {
     let named_minors = named
         .iter()
         .copied()
-        .filter(|id| set.definition(id).is_some_and(|card| card.kind == CardKind::MinorImprovement))
+        .filter(|id| {
+            set.definition(id)
+                .is_some_and(|card| card.kind == CardKind::MinorImprovement)
+        })
         .collect::<Vec<_>>();
     let needs_resources = !extras.is_empty();
     let mut hands = vec![Vec::new(); 3];
@@ -18585,10 +18588,7 @@ fn b087_web_final_worker_game_with(extras: &[&str]) -> Game {
             let already = if seat == 0 {
                 named
                     .iter()
-                    .filter(|id| {
-                        set.definition(id)
-                            .is_some_and(|card| card.kind == kind)
-                    })
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
                     .count()
             } else {
                 0
@@ -18629,7 +18629,10 @@ fn b087_web_final_worker_game_with(extras: &[&str]) -> Game {
                     let player = &game.public.players[0];
                     let played = player.played_cards.iter().any(|id| id == "B087")
                         && named_minors.iter().all(|id| {
-                            player.played_cards.iter().any(|played| played.as_str() == *id)
+                            player
+                                .played_cards
+                                .iter()
+                                .any(|played| played.as_str() == *id)
                         });
                     let resourced = !needs_resources
                         || (player.supply.wood >= 5
@@ -18694,9 +18697,7 @@ fn b087_web_final_worker_game_with(extras: &[&str]) -> Game {
                                     .find(|space| legal.contains(space))
                             } else if player.supply.clay < 2 && legal.contains(&Space::ClayPit) {
                                 Some(Space::ClayPit)
-                            } else if player.supply.reed < 2
-                                && legal.contains(&Space::ReedBank)
-                            {
+                            } else if player.supply.reed < 2 && legal.contains(&Space::ReedBank) {
                                 Some(Space::ReedBank)
                             } else {
                                 None

@@ -1767,18 +1767,10 @@ pub(crate) fn renovation_payment_candidates(
     set: &crate::cards::CardSet,
     stacks: &crate::card_stack::CardStackRegistry,
 ) -> Vec<GrantedConstructionCandidate> {
-    let ordinary = renovation_payment_candidate(
-        p,
-        set,
-        stacks,
-        GrantedConstructionPayment::Ordinary,
-    );
-    let wood = renovation_payment_candidate(
-        p,
-        set,
-        stacks,
-        GrantedConstructionPayment::ReedForWood,
-    );
+    let ordinary =
+        renovation_payment_candidate(p, set, stacks, GrantedConstructionPayment::Ordinary);
+    let wood =
+        renovation_payment_candidate(p, set, stacks, GrantedConstructionPayment::ReedForWood);
     let mut candidates = Vec::new();
     if let Some(candidate) = ordinary.clone() {
         candidates.push(candidate);

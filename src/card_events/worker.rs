@@ -785,11 +785,8 @@ pub(super) fn handle_after_worker_day_laborer_build_or_renovate(
         } else {
             Vec::new()
         };
-    let renovate_candidates = crate::engine::renovation_payment_candidates(
-        player,
-        ctx.card_set,
-        stacks,
-    );
+    let renovate_candidates =
+        crate::engine::renovation_payment_candidates(player, ctx.card_set, stacks);
     let can_build_room = !build_candidates.is_empty();
     let can_renovate = !renovate_candidates.is_empty();
     let mut build_sites: Vec<usize> = Vec::new();
