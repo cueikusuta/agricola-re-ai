@@ -68,7 +68,7 @@ function checkPrice(options, material, reed, ordinary) {
 }
 
 async function chooseTender(page, selector, mode) {
-  const handle = await page.waitForFunction((selector, mode) => {
+  const handle = await page.waitForFunction(({selector, mode}) => {
     const select = document.querySelector(selector);
     if (!select || !select.options.length) return null;
     if (mode !== null && ![...select.options].some(option => option.value === mode)) return null;
@@ -79,7 +79,7 @@ async function chooseTender(page, selector, mode) {
       select.dispatchEvent(new Event("change", {bubbles: true}));
     }
     return {options, values};
-  }, selector, mode);
+  }, {selector, mode});
   return handle.jsonValue();
 }
 

@@ -56,14 +56,14 @@ async function clickButton(page, label) {
 }
 
 async function pick(page, selector, value) {
-  await page.waitForFunction((selector, value) => {
+  await page.waitForFunction(({selector, value}) => {
     const editor = document.querySelector("#editor");
     const select = document.querySelector(selector);
     if (!editor.open || !select || ![...select.options].some(option => option.value === value)) return false;
     select.value = value;
     select.dispatchEvent(new Event("change", {bubbles: true}));
     return true;
-  }, selector, value);
+  }, {selector, value});
 }
 
 async function disabled(page, selector) {
