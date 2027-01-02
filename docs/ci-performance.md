@@ -1379,6 +1379,11 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
      - 正常系 run [53255373851](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53255373851): `build shared unit test archive` 05:40:14→05:41:29、`build shared ci-test library` 05:40:14→05:42:24、`cargo test (unit 1/2)` 05:42:27→05:43:47、`(unit 2/2)` 05:42:26→05:44:01、`(integration 1/2)` 05:42:27→05:46:40、`(integration 2/2)` 05:42:27→05:45:48（4 シャードが 1 ジョブの matrix として並列 success）。benchmark は最後のテスト完了（05:46:40）直後の 05:46:42 に開始し success、`CI required` success。
      - 失敗系 run [53256606940](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53256606940)（unit テストを 1 件失敗させた）: `cargo test (unit 2/2)` が 05:55:29 に失敗 → `(integration 1/2)` 05:55:31、`(integration 2/2)` と `(unit 1/2)` 05:55:45 に cancelled（伝播 2〜16 秒）。benchmark は skipped、`CI required` は failure。
 
+#### #4843 マージ後の実測（2027-01-02T06:48Z〜14:51Z、8.05h、`ci.yml` 254 run / split3 88 run）
+
+- suite 間 fail-fast は split3 の失敗 run 15 件すべてで動作し、失敗シャード以外の兄弟シャードが cancelled（キャンセル伝播 2〜20 秒）。suite 間の残余空走は 9.30 runner 分 / 8h（失敗 run あたり 0.62 分、before 1.56 分）。テスト失敗後に benchmark が完走した残余は 3 件 / 0.95 分 / 8h（before 16 件 / 12.43 分）で、テスト失敗時に benchmark が skipped になった run は 24 件。
+- **回帰と修正**: `test-shards` の `RUSTC_BOOTSTRAP`／`RUSTFLAGS` をステップレベルに移したため、`Swatinem/rust-cache` のキャッシュキーが変わり integration シャードが依存キャッシュを引けなくなった（`No cache found.`、build ステップ 31 秒 → 127 秒）。緑 split3 run の changes→gate 中央値が 286 → 368 秒に伸びた主因。ジョブレベルの `env` に戻して修正（契約テストでジョブレベルにあることを検査）。
+
 ### 2027-01-02: a017 / draft-verified の DOM 往復を in-page 操作に集約（バッチ 14）
 
 バッチ 13 の次点だった `a017-reclamation-plow`（表の中央値 11.1s）と `draft-verified`（10.8s）のテスト側 DOM 往復を、バッチ 11〜13 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
