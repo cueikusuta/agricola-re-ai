@@ -347,7 +347,10 @@ test("E015: decline leaves board untouched, stone shortage never offers, final w
     finalBefore.supply.stone - 1);
   assert.equal(accepted.harvest.preview.players[0].pastures.length, 1);
   assert.equal(accepted.harvest.preview.space_extra_goods?.[WOOD_SPACE]?.stone, 1);
-  assert.equal(owner(accepted).supply.wood, finalBefore.supply.wood + finalGain - 4);
+  assert.equal(owner(staged).supply.wood, finalBefore.supply.wood + finalGain,
+    `final Forest gain mismatch: before=${finalBefore.supply.wood}, pile=${finalGain}, staged=${owner(staged).supply.wood}`);
+  assert.equal(owner(accepted).supply.wood, owner(staged).supply.wood - 4,
+    `normal 4-wood fence cost: staged=${owner(staged).supply.wood}, accepted=${owner(accepted).supply.wood}`);
   assert.equal(extraStone(accepted), 1);
   await finishHarvest(api, accepted);
   const replayed = await saveAndReplay(ctx);
