@@ -27188,10 +27188,10 @@ fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
     // stays with the held #3784 harvest-option work.
     let before = session.game.public.clone();
     let forged = json!({"cube_cutter":true,"decision_id":feeding["decision_id"],
-        "feeding":FeedingPlan {
-            e134_store_crop: Some(Good::Grain),
-            ..FeedingPlan::default()
-        }});
+    "feeding":FeedingPlan {
+        e134_store_crop: Some(Good::Grain),
+        ..FeedingPlan::default()
+    }});
     assert!(session.harvest(&forged).is_err());
     assert_eq!(
         session.game.public, before,
@@ -27200,10 +27200,15 @@ fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
 
     // Without the choice the frozen submission settles into manual breeding.
     session
-        .harvest(&json!({"cube_cutter":true,"decision_id":feeding["decision_id"],
-            "feeding":FeedingPlan::default()}))
+        .harvest(
+            &json!({"cube_cutter":true,"decision_id":feeding["decision_id"],
+            "feeding":FeedingPlan::default()}),
+        )
         .unwrap();
-    assert!(matches!(session.pending, Some(PendingHarvest::CubeCutter(_))));
+    assert!(matches!(
+        session.pending,
+        Some(PendingHarvest::CubeCutter(_))
+    ));
     finish_staged_breeding(&mut session);
     assert_eq!(session.game.public.round, 5);
     assert_eq!(
@@ -27387,8 +27392,7 @@ fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
     assert!(session.pending.is_none() && session.game.public.active_player == 0);
     let view = session.view();
     assert_eq!(
-        view["free_action_hints"]["e134_exchange"]["points"],
-        3,
+        view["free_action_hints"]["e134_exchange"]["points"], 3,
         "two distinct stored crops quote 3 points"
     );
     let action = view["free_action_hints"]["e134_exchange"]["action"].clone();
