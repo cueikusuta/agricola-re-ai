@@ -810,6 +810,7 @@ pub(super) enum WorkResolution {
     LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
     ReplayWebWaresSalesman,
+    ReplayWebC167,
     ReplayComplete,
 }
 
@@ -819,6 +820,7 @@ pub(super) enum PostWorkStamp {
     B060,
     Default,
     WebWaresSalesman,
+    WebC167,
 }
 
 impl PostWorkStamp {
@@ -844,6 +846,7 @@ impl PostWorkStamp {
             Self::B060 => Some("headless_b060_fishing"),
             Self::Default => Some("headless_post_work"),
             Self::WebWaresSalesman => Some("web_wares_salesman"),
+            Self::WebC167 => Some("web_c167"),
         }
     }
 }
@@ -4444,7 +4447,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
-            WorkResolution::ReplayWebWaresSalesman => (true, false),
+            WorkResolution::ReplayWebWaresSalesman | WorkResolution::ReplayWebC167 => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
@@ -4976,7 +4979,17 @@ impl Game {
                 // precise Err below: `next` is NOT committed, so the game is
                 // byte-for-byte unchanged.
                 let original = self.clone();
-                let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
+                let post_work_stamp = if pending.c167_cattle_buyer_offer().is_some() {
+                    if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                        && pending.player == 0
+                    {
+                        PostWorkStamp::WebC167
+                    } else {
+                        PostWorkStamp::Default
+                    }
+                } else {
+                    PostWorkStamp::from_headless(action.space, &pending)
+                };
                 crate::a144_milestone::settle(&mut next, &a144_before);
                 let result = self
                     .commit_pause_decision(
@@ -4999,7 +5012,16 @@ impl Game {
             }
             Transition::Paused(pending) => {
                 // Preserve the original headless post-work entry in replayed saves.
-                let post_work_stamp = if matches!(
+                let post_work_stamp = if pending.c167_cattle_buyer_offer().is_some() {
+                    match resolution {
+                        WorkResolution::ReplayWebC167 => PostWorkStamp::WebC167,
+                        WorkResolution::ReplayPaused {
+                            offer_trigger_order: false,
+                        } => PostWorkStamp::Default,
+                        _ if offer_trigger_order => PostWorkStamp::None,
+                        _ => PostWorkStamp::from_headless(action.space, &pending),
+                    }
+                } else if matches!(
                     resolution,
                     WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayWebWaresSalesman
                 ) && pending.player == 0

@@ -136,7 +136,7 @@ pub(crate) fn optional_tail_eligibility_from_context(
 
 /// Index one past the last scan of the canonical after-worker optional-tail
 /// order (see `PostWorkResume::optional_tail_next`).
-pub const OPTIONAL_TAIL_DONE: u8 = 9;
+pub const OPTIONAL_TAIL_DONE: u8 = 10;
 
 /// Public board inputs to worker effects, captured before placement collects goods.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1591,6 +1591,7 @@ impl PendingDecision {
                         | ("A159", Some("a159_joiner_of_the_sea"))
                         | ("A150", Some("a150_stagehand"))
                         | ("A158", Some("a158_culinary_artist"))
+                        | ("C167", Some("c167_cattle_buyer"))
                 )
             }
             _ => false,
@@ -1711,6 +1712,55 @@ impl PendingDecision {
             return Some((source_card, payload));
         }
         None
+    }
+
+    /// C167 家畜買い取り人: the owner's optional animal purchase after another
+    /// player's Fencing action. Keeping this as a custom payload preserves the
+    /// existing pending-decision serde shape and save compatibility.
+    pub(crate) fn c167_cattle_buyer_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "C167" && payload["type"] == "c167_cattle_buyer" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    /// A150 舞台の裏方: `Some(payload)` when this decision is the owner's
+    /// choice offer (fencing / build_stables / build_rooms / decline) opened
+    /// by another player's use of Traveling Players.
+    pub(crate) fn a150_stagehand_offer(&self) -> Option<&serde_json::Value> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A150" && payload["type"] == "a150_stagehand" {
+            return Some(payload);
+        }
+        None
+    }
+
+    /// True for the sub-action decision (BuildStable / BuildRooms / granted
+    /// Build Fences) spawned by an accepted A150 choice. The marker lets the
+    /// post-work resume suspend the acting player's chain until the owner's
+    /// sub-action is answered, exactly like the other named child groups.
+    pub(crate) fn is_a150_stagehand_child(&self) -> bool {
+        self.context.get("a150_stagehand_child") == Some(&serde_json::Value::Bool(true))
+            && matches!(&self.continuation, Continuation::PostWork { player, completion, .. }
+                if *player != self.player && completion.action.space == crate::model::Space::TravelingPlayers)
+            && matches!(&self.kind,
+                PendingKind::BuildStable { source_card, .. }
+                | PendingKind::BuildRooms { source_card, .. }
+                | PendingKind::GrantedAction { source_card, .. }
+                    if source_card == "A150")
     }
 
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
@@ -2692,6 +2742,31 @@ impl PendingKind {
             } if source_card == "A132" && payload["type"] == "a132_publican" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // C167 家畜買い取り人: the printed purchase is optional. Headless
+            // and CPU policy decline it rather than spending food without a
+            // player choice; interactive Web callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C167" && payload["type"] == "c167_cattle_buyer" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // A150 舞台の裏方: the printed grant is optional, so the one-shot
+            // headless path DECLINES it (the A156/A159 precedent) and
+            // simulations never spend wood/building materials without the
+            // owner's decision. Interactive callers still receive the owner's
+            // branch choice, and the decline travels as a real
+            // `pending_resolution` event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A150" && payload["type"] == "a150_stagehand" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"choice": "decline"}),
                 })
             }
             // D016 木製ホエイ桶: the printed 「〜できる」 is optional, so the

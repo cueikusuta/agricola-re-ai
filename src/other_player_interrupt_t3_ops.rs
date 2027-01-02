@@ -214,9 +214,11 @@ pub fn a142_on_reed_bank_taken(
 /// A150 舞台の裏方 (Stagehand): when another player uses the accumulation space
 /// 小劇場 (`TravelingPlayers`, a 4-player-only space), the owner may choose one
 /// of the printed actions — Build Fences, Build Stables, or Build Rooms. The
-/// stable option is resolved here at the normal 2-Wood price on a valid empty
-/// cell; the fencing and room options are granted as action choices without a
-/// state change (sub-action resolution awaits interrupt decision wiring).
+/// stable option is resolved here at the normal 2-Wood price; the fencing and
+/// room options are granted as action choices by this helper and resolved by
+/// the owner's follow-up pending decisions in live dispatch (the after-worker
+/// dispatch tail opens the choice, `apply_a150_stagehand_offer` in
+/// `model::pending_resume` spawns the chosen sub-action decision).
 pub fn a150_on_other_traveling_players(
     owner: &mut Player,
     acting_player: usize,
@@ -228,16 +230,93 @@ pub fn a150_on_other_traveling_players(
         return Err("A150 triggers only when another player uses Traveling Players".to_string());
     }
     if let A150ActionChoice::BuildStable(cell) = choice {
-        if cell >= owner.farm.len()
-            || owner.farm[cell].tile != Tile::Empty
-            || owner.farm[cell].stable
-        {
+        // The printed option is the ordinary Build Stables action, so its
+        // site legality is the ordinary one (`stable_site_available`): an
+        // empty farmyard cell OR a pasture cell, no stable already there,
+        // the 4-stable personal budget not exhausted, and no future-building
+        // site lock. The previous Empty-only check wrongly rejected pasture
+        // stables and wrongly allowed a fifth stable.
+        if !crate::engine::stable_site_available(owner, cell) {
             return Err("A150 stable target cell is invalid or already occupied".to_string());
         }
         owner.supply.pay(Good::Wood, 2)?;
         owner.farm[cell].stable = true;
     }
     Ok(choice)
+}
+
+/// Legal Build Stables sites for A150's owner under the ordinary action
+/// rules (empty or pasture cells within the 4-stable budget).
+pub fn a150_stable_sites(owner: &Player) -> Vec<usize> {
+    crate::engine::free_stable_site_candidates(owner, crate::cards::StablePlacementScope::AnySite)
+}
+
+/// The printed A150 branches the owner can actually perform right now, in
+/// printed order (`fencing`, `build_stables`, `build_rooms`). Live dispatch
+/// opens no decision when this list is empty (the printed "may" then simply
+/// does not happen), and the answer handler re-checks the chosen branch
+/// against this list before spawning its sub-action decision. Fencing uses
+/// the canonical fence hints for the owner (which already account for wood,
+/// substitutions and the 15-piece supply); rooms use the same candidate /
+/// default-site computation as the A149 Build Rooms offer.
+pub fn a150_performable_options(
+    owner: &Player,
+    card_set: &crate::cards::CardSet,
+    round: u8,
+) -> Vec<&'static str> {
+    let mut options = Vec::new();
+    if !crate::model::Game::fence_hints_for_payer(owner)
+        .proposals
+        .is_empty()
+    {
+        options.push("fencing");
+    }
+    if owner.supply.get(Good::Wood) >= 2 && !a150_stable_sites(owner).is_empty() {
+        options.push("build_stables");
+    }
+    let room_performable = !crate::engine::room_build_candidates(owner).is_empty()
+        && (!crate::engine::default_room_build_sites(owner, 0, Some(round)).is_empty()
+            || crate::engine::can_pay_room_with_wood(owner, 0, card_set));
+    if room_performable {
+        options.push("build_rooms");
+    }
+    options
+}
+
+/// Resolve A150's granted Build Fences action (`GrantedActionKind::BuildFences`
+/// with source card A150) through the ordinary fencing builder at the printed
+/// action price. `None` is the owner's decline of the granted action.
+pub fn a150_resolve_fences(
+    owner: &mut Player,
+    detail: Option<&crate::engine::Detail>,
+) -> Result<(), String> {
+    use crate::engine::Detail;
+    let Some(detail) = detail else {
+        return Ok(());
+    };
+    let (regions, occupancy, substitution) = match detail {
+        Detail::Fence { pastures } => (pastures, None, None),
+        Detail::FenceDetailed {
+            pastures,
+            occupancy,
+        } => (pastures, Some(occupancy.as_slice()), None),
+        Detail::WithCostSubstitution { detail, plan } => match detail.as_ref() {
+            Detail::Fence { pastures } => (pastures, None, Some(plan)),
+            Detail::FenceDetailed {
+                pastures,
+                occupancy,
+            } => (pastures, Some(occupancy.as_slice()), Some(plan)),
+            _ => return Err("A150 resolution must be a Build Fences detail".into()),
+        },
+        _ => return Err("A150 resolution must be a Build Fences detail".into()),
+    };
+    crate::engine::build_pastures_with_plan_on_space(
+        owner,
+        regions,
+        occupancy,
+        substitution,
+        Some(Space::Fencing),
+    )
 }
 
 /// A154 主計官 (Paymaster): when another player uses a food accumulation space
@@ -509,6 +588,15 @@ pub fn c151_grants_sow_action(acting_player: usize, owner_seat: usize, space: Sp
     acting_player != owner_seat && space == Space::GrainUtilization
 }
 
+/// C167 家畜買い取り人 (Cattle Buyer): the food price of one animal from the
+/// common stock. The printed prices are sheep 1, boar 2, cattle 2 food.
+pub fn c167_food_cost(animal: Animal) -> u32 {
+    match animal {
+        Animal::Sheep => 1,
+        Animal::Boar | Animal::Cattle => 2,
+    }
+}
+
 /// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may buy
 /// exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food. The animal is
 /// housed through the standard placement path (pastures, stables, pet slot; overflow discarded).
@@ -525,13 +613,61 @@ pub fn c167_buy_animal(
     if space != Space::Fencing {
         return Err("C167 triggers only on the Fencing action space".to_string());
     }
-    let cost = match animal {
-        Animal::Sheep => 1,
-        Animal::Boar | Animal::Cattle => 2,
-    };
-    owner.supply.pay(Good::Food, cost)?;
+    owner.supply.pay(Good::Food, c167_food_cost(animal))?;
     let plan = crate::card_events::auto_animal_plan(owner, animal, 1);
     crate::engine::place_animals(owner, &plan, 1, &[])?;
+    Ok(animal)
+}
+
+/// Live C167 purchase through the same standard animal-accommodation path as
+/// the other card effects. There is no separate animal-stock ledger in the
+/// engine: buying from the common stock creates one animal, and
+/// `auto_animal_plan` returns any overflow to that general supply by marking
+/// it discarded. Payment, placement, and acquisition bonuses are committed
+/// together so a failed placement cannot leave a half-completed purchase.
+pub fn c167_buy_animal_with_card_set(
+    owner: &mut Player,
+    actor: usize,
+    owner_seat: usize,
+    space: Space,
+    animal: Animal,
+    cards: &crate::cards::CardSet,
+) -> Result<Animal, String> {
+    if actor == owner_seat {
+        return Err("C167 triggers only when another player uses Fencing".to_string());
+    }
+    if space != Space::Fencing {
+        return Err("C167 triggers only on the Fencing action space".to_string());
+    }
+    let mut updated = owner.clone();
+    updated.supply.pay(Good::Food, c167_food_cost(animal))?;
+    let mut plan = crate::card_events::auto_animal_plan(&updated, animal, 1);
+    // The shared automatic planner historically covers pastures, stables,
+    // the pet slot, and overflow. C167 must also use any legal card-held
+    // animal space before discarding the purchased animal. Probe on a clone
+    // so a rejected card has no side effects; `place_animals` performs the
+    // actual checked placement below.
+    if plan.discard > 0 {
+        for card_id in &updated.played_cards {
+            let mut probe = updated.clone();
+            if crate::card_animal_hold::place(&mut probe, card_id, animal, &cards.definitions)
+                .is_ok()
+            {
+                plan.discard = plan.discard.saturating_sub(1);
+                plan.to_cards.push(crate::engine::CardAnimalMove {
+                    card_id: card_id.clone(),
+                    quantity: 1,
+                });
+                break;
+            }
+        }
+    }
+    crate::engine::place_animals(&mut updated, &plan, 1, &cards.definitions)
+        .map_err(|error| format!("C167 animal placement failed: {error}"))?;
+    // A153/B154 and similar acquisition bonuses observe the animal after the
+    // ordinary placement, including when the animal was housed on a card.
+    crate::card_events::award_animal_acquisition_bonuses(cards, &mut updated)?;
+    *owner = updated;
     Ok(animal)
 }
 
