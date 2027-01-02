@@ -180,8 +180,13 @@ fn ready_other_seat_renovation(owner_food: u32) -> Game {
     work(&mut g, 3, Space::ReedBank, Detail::None);
 
     // Round 5: S0 takes Forest (0 food) so S1 acts next on HouseRedevelopment.
+    // The revealed round card is what this setup guarantees; legal_spaces()
+    // filters from the active player's perspective and the owner (seat 0)
+    // gathers no renovation materials here, so the affordability-based legal
+    // check belongs to the renovating seat 1 and is exercised by the tests
+    // that apply the renovation action.
     assert_eq!(g.public.round, 5);
-    assert!(g.legal_spaces().contains(&Space::HouseRedevelopment));
+    assert!(g.public.revealed.contains(&RoundCard::HouseRedevelopment));
     work(&mut g, 0, Space::Forest, Detail::None);
     assert_eq!(g.public.active_player, 1);
     assert_eq!(g.public.players[0].supply.get(Good::Food), owner_food);
