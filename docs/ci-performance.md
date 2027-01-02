@@ -1296,3 +1296,21 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - e018 は前 attempt ([53241930561](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53241930561)) でも成功しており 21.0s（b145 側のテストコードの不具合で run 全体は失敗）。
 - `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（16,983 / 17,309ms）に更新した。
 - 判定: 採用。全件実行換算では約 −47s（45.8+35.8 → 17.0+17.3）。上位 3 位の c098-cube-cutter（20.0s）も 11s がブラウザ操作で、同じ手法の余地がある。
+
+### 2027-01-02: c098 / a016 の DOM 往復を in-page 操作に集約（バッチ 13）
+
+`scripts/e2e-durations.json` 上位のうち、ブラウザ操作の割合が大きい c098-cube-cutter（20.0s、うちブラウザ操作 約 11s）と a016-fence-payment（18.4s、うち約 5s）のテスト側 DOM 往復を、バッチ 11/12 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` の呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4840）:
+  - `tests/e2e/c098-cube-cutter.test.cjs`: `click` / `submit` を in-page の `click()` + `#editor.open` 待ちに変更し、`#editor` の表示待ちと Response 後の待機を統合。`openWork`（`#actionNav` 送り・タイル選択・`#minor` 選択）と `step`（収穫ボタン・`#birth_sheep` 選択・`#confirm`）をそれぞれ 1 回の `waitForFunction` に集約。A149 の「塗装美術家：部屋を建てる」ボタン、`#artistTender`、`[data-site="1"]`、D002/D003 の `#dwellingPlanDecision` / `#dwellingPlanChoice` / `#furrowsDecision` / `#furrowsPlant`、`#quickSave` の disabled 確認も in-page 操作に変更。
+  - `tests/e2e/a016-fence-payment.test.cjs`: `open`（アクションタイル + `#pastures` 入力）、`preview`（`#actionPreview`）、`commit`（`#confirm` + `#editor.open` 待ち）、`#cancel`、`#fenceTender` / `#renovationTender` の選択、`#fenceAnimals` / `#pastures` の入力、`#fenceTender` の有無・`#actionPreviewStatus`・`#editorHint` の確認を in-page に変更。各 subtest 冒頭の `#editor` の Escape は `editor.close()`（アプリに dialog の cancel ハンドラなし）に置き換え。`#editorHint` の失敗メッセージは文字列一致を in-page でポーリングする。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success）:
+
+| ファイル | before（[53247606091](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53247606091)、一時コメント追加のみの HEAD） | after（[53248679541](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53248679541)） | 削減 | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: |
+| c098-cube-cutter.test.cjs | 14.5s | **9.2s** | −36% | 20.0s |
+| a016-fence-payment.test.cjs | 12.5s | **8.6s** | −31% | 18.4s |
+
+- before は同じ 2 ファイル構成の選択 E2E で測り直した（フル dispatch の中央値は runner 差を含むため）。全件実行換算では表の中央値比で約 −20.6s（20.0+18.4 → 9.2+8.6）。
+- `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（9,218 / 8,636ms）に更新した。
+- 判定: 採用。上位 4 ファイルのうち残るのは e018 / b145（バッチ 12 済み）と d032（API 駆動）で、次点は a017-reclamation-plow（11.1s）と draft 系。
