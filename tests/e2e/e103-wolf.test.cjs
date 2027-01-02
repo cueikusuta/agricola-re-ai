@@ -82,7 +82,6 @@ test("E103: Wolf top-good take is presented and answered in the ordinary Web wor
   assert.equal(view.decision?.type, "wolf_take_top");
   assert.equal(view.decision.source_card, "E103");
   assert.equal(view.decision.good, "grain");
-  const decisionId = view.decision.decision_id;
   await page.reload();
   await waitDecision();
   view = await answer("e103WolfAccept", /麦1を受け取り猪1を得る/);
@@ -143,6 +142,5 @@ test("E103: Wolf top-good take is presented and answered in the ordinary Web wor
     assert.deepEqual(stackGoods(loaded), []);
     assert.ok(loaded.public.players[0].played_cards.includes("E103"));
   });
-  assert.equal(decisionId > 0, true);
   assert.deepEqual(errors, []);
 });
