@@ -5471,6 +5471,17 @@ impl Game {
                                         | ("B147", Some("optional_pay_good_gain_animal"))
                                 )
                         ))
+                    // E166 肉焼き名人: the optional food-for-cattle exchange
+                    // after Fishing or Traveling Players is the human owner's
+                    // choice in the Web UI.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if source_card == "E166"
+                                    && payload.get("type").and_then(serde_json::Value::as_str)
+                                        == Some("e166_roastmaster")
+                        ))
                     // B156: the clay-or-grain choice after Resource Market is
                     // rendered as a ChooseGain decision for the human owner.
                     || (pending.player == 0
