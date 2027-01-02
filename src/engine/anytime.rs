@@ -1262,6 +1262,7 @@ impl Game {
             player,
             previous: Box::new(previous.clone()),
             resume_interrupt,
+            parent: b087_parent.clone().map(Box::new),
         };
         self.pending = Some((*child).clone());
         Ok(Transition::Paused(child))

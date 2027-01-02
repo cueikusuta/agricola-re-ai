@@ -210,7 +210,7 @@ impl Game {
                 // A confirmed farm change earns the milestone before any remaining effects.
                 crate::a144_milestone::settle(self, &a144_before);
                 let room_event =
-                    self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
+                    self.settle_a149_room_event(&state_snapshot, &pending, &resolution, room_source)?;
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
@@ -375,6 +375,7 @@ impl Game {
                 player,
                 previous,
                 resume_interrupt,
+                parent,
             } => {
                 // Same queued on-play choice contract as the PostWork arm
                 // below (the ordered-suffix precedent supports exactly
@@ -392,21 +393,18 @@ impl Game {
                     player,
                     previous: previous.clone(),
                     resume_interrupt,
+                    parent: parent.clone(),
                 };
                 let owner_choice_suppressed =
                     crate::card_events::RenovationOwnerChoiceSuppression::from_decision(&pending);
-                let b087_parent: Option<crate::pending::Continuation> = pending
-                    .context
-                    .get("b087_parent_continuation")
-                    .cloned()
-                    .map(|v| serde_json::from_value(v).map_err(|e| e.to_string()))
-                    .transpose()
-                    .map_err(|error| {
-                        *self = state_snapshot;
-                        error
-                    })
-                    .ok()
-                    .flatten();
+                let b087_parent: Option<crate::pending::Continuation> = match parent {
+                    Some(p) => Some((*p).clone()),
+                    None => pending
+                        .context
+                        .get("b087_parent_continuation")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok()),
+                };
                 let next = if !queued.is_empty() {
                     queued_handed_off = true;
                     if self.pending.is_some() {
@@ -462,7 +460,7 @@ impl Game {
                                     })
                                 }
                             }
-                        } else if b087_parent.is_some() {
+                        } else if let Some(parent_cont) = b087_parent.clone() {
                             match transition {
                                 Transition::Paused(_) => {
                                     let child = self.pending.as_mut().expect("renovation paused");
@@ -478,7 +476,6 @@ impl Game {
                                     Transition::Paused(Box::new(child.clone()))
                                 }
                                 Transition::Completed => {
-                                    let parent_cont = b087_parent.unwrap();
                                     let resume_result = (|| -> Result<Transition, String> {
                                         if let Some(suffix) =
                                             pending.context.get("b087_ordered_suffix")

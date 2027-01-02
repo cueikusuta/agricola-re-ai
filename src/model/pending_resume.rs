@@ -1145,6 +1145,7 @@ impl Game {
                 .ok_or("invalid trigger owner")?,
             card_accumulations: &mut self.public.card_accumulations,
             cards: &mut self.cards,
+            card_stacks: Some(&self.public.card_stacks),
             improvement_market: &mut self.public.improvement_market,
             delayed_well: &mut self.delayed_well,
             round: self.public.round,
@@ -1186,7 +1187,6 @@ impl Game {
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            card_stacks: Some(&self.public.card_stacks),
             player_count: self.config.players,
         };
 
@@ -2227,6 +2227,7 @@ impl Game {
             player: &mut self.public.players[actor],
             card_accumulations: &mut self.public.card_accumulations,
             cards: &mut self.cards,
+            card_stacks: Some(&self.public.card_stacks),
             improvement_market: &mut self.public.improvement_market,
             delayed_well: &mut self.delayed_well,
             round: self.public.round,
