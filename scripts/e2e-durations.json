@@ -417,6 +417,7 @@
     "tests/e2e/c096-merchant.test.cjs": 500,
     "tests/e2e/c097-seed-researcher.test.cjs": 1694,
     "tests/e2e/c098-cube-cutter.test.cjs": 9218,
+    "tests/e2e/c099-garden-designer.test.cjs": 786,
     "tests/e2e/c100-butler.test.cjs": 1452,
     "tests/e2e/c101-stall-holder.test.cjs": 520,
     "tests/e2e/c102-tree-guard.test.cjs": 518,
