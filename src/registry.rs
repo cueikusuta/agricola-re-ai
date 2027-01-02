@@ -767,7 +767,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         }
     }
 
-    const LIVE_MECHANISM_CARD_IDS: &[&str] = &["A040", "B030", "B038", "B100"];
+    const LIVE_MECHANISM_CARD_IDS: &[&str] = &["A040", "B030", "B038", "B100", "C035"];
     for players in 2..=4 {
         collect_cards(
             &mut cards_by_id,
