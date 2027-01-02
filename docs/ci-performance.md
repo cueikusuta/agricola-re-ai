@@ -1441,3 +1441,11 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 
 - after のファイル合計は runner 混雑（同 run の他テストが 1.3〜1.4 倍遅い）で before を上回ったが、対象テスト単体は c153 2.9 → 2.3s（seed 走査 17 → 1）、c144 2.0 → 1.6s（drive 2 → 1）に短縮した。`scripts/e2e-durations.json` は after 1 の値（4,879 / 4,150ms）に更新した。
 - 判定: 採用。残る上位ファイルは e018 / b145（バッチ 12 で in-page 化済み）と d032 / d001 系。既知 seed の先頭試行は他ファイルの seed 探索ループにも同じ形で適用できる。
+
+### 2027-01-02: E2E workflow_run の事前 path ゲート（非 web arena PR の空振り削減）
+
+`arena/**` PR の E2E は Rust CI 成功後に `workflow_run` で起動する。`workflow_run` にはパスフィルタが無く、web を触らない arena PR でもジョブが起動し、`select` が `mode=none` を出すまで `build-server` が checkout・キャッシュ復元・サーバービルドを実行していた（2027-01-01T19:16Z〜2027-01-02T07:16Z の 12h: workflow_run 98 run のうち 32 run で稼働、job 実時間 38.1 分 = build-server 31.7 分 + select 6.5 分、browser-ui 実行 0 回。build-server は 26/32 が実ビルド、median 63.5 秒）。
+
+- 変更（`.github/workflows/web-e2e.yml`）: `select` と `build-server` の先頭に API 専用のゲートステップ `Gate non-web arena PRs` を置き、`workflow_run` イベントのときだけ PR の draft と変更ファイル一覧（`GET /pulls/{n}` と `GET /pulls/{n}/files`）を取得する。draft または web-e2e パス（`web/*`, `src/web.rs`, `src/web/*`, `tests/e2e/*`, `package.json`, `.github/workflows/web-e2e.yml`、`src/web/tests.rs` は除外）を触らない PR なら `mode=none` / `skip=true` を出力し、後続の checkout・node setup・キャッシュ復元・ビルドをすべてスキップする。`select` は `pick` が走らないときの `mode` / `reason` をゲートの出力から埋める。API 取得に失敗した場合・PR 番号が payload に無い場合は従来どおり実行する（fail-open）。`select` の既存の差分ベース判定（`Resolve the arena PR base commit` と `web_changed` チェック）はそのまま残し、ゲートはその手前の早期判定として動く。
+- 計測と検証: 12h の 32 run でゲートの 2 ジョブが実行するのは runner 起動 + API 2 回（計 10 秒未満/ジョブ）になる見込みで、38.1 分 → 8〜9 分（約 −30 分/12h = 約 −60 runner 分/日）。ゲートスクリプトを実際の PR 12 件（#4843〜#4854）にローカルで当てて確認し、非 web PR（#4852 #4851 #4850 #4844 #4843）は `mode=none`、web/e2e 変更 PR（#4854 #4853 #4849 #4848 #4847）は従来どおり続行になった。契約テストは `tests/test_ci_arena_ordering.py` に 2 件追加。
+- 既知のトレードオフ: web を触る arena PR の critical path に API 2 回分（1〜2 秒）が増える。`select` を `needs` にしないので build-server の並列開始は保たれる。
