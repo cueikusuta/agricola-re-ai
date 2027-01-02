@@ -38,8 +38,8 @@ mod draft_save;
 mod mushroom;
 mod paid_plow;
 use decisions::{
-    c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_choice,
-    e082_offer, e146_answer, e146_offer,
+    b087_answer, b087_offer, c060_answer, c060_before_bake_offer, c138_answer, c138_offer,
+    e082_answer, e082_choice, e082_offer, e146_answer, e146_offer,
 };
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
@@ -1147,6 +1147,7 @@ impl HarvestWork {
                             || c153_offer(p, p.id).is_some()
                             || matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
                             || p.is_c138_day_laborer_offer()
+                            || p.is_b087_build_or_renovate_offer()
                             || e146_offer(p, p.id).is_some()
                             || p.is_e082_exchange_offer()
                             || is_e106_offer(p)
@@ -2295,6 +2296,12 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c138_choice(choice, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| p.is_b087_build_or_renovate_offer())
+    {
+        return game.preview_resume_b087_choice(choice, space);
+    }
     if game.pending().is_some_and(|p| {
         a096_entry(p).is_some()
             || p.is_a092_adopt_newborn_offer()
@@ -2886,6 +2893,12 @@ fn cpu_renovation_prefix_default(
 }
 
 fn is_renovation_work_choice(pending: &PendingDecision) -> bool {
+    // B087 stores its Day Laborer PostWork parent inside FreeRenovation. Keep
+    // that nested owner choice in the same Web sequence without broadening
+    // the ordinary PostWork/D151 continuation contract.
+    if pending.is_b087_nested_renovation_work_choice() {
+        return true;
+    }
     matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if matches!(completion.action.space, Space::HouseRedevelopment | Space::FarmRedevelopment))
         && match &pending.kind {
             PendingKind::ChooseTriggerOrder { triggers, .. } => {
@@ -6640,6 +6653,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = b087_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = c146_offer(decision, id) {
         return Some(offer);
     }
@@ -7336,6 +7352,9 @@ impl Session {
                 game.pending().ok_or("日雇いの選択がありません。")?,
                 *id,
             )?,
+            Some("b087_build_or_renovate") => {
+                b087_answer(input, game.pending().ok_or("B087 choice is missing.")?, *id)?
+            }
             Some("c146_place_pairs" | "c146_claim_pair") => {
                 c146_answer(input, game.pending().ok_or("missing C146 decision")?, *id)?
             }
@@ -11850,6 +11869,11 @@ impl Session {
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_c138_day_laborer_offer() => {
                     c138_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && pending.is_b087_build_or_renovate_offer() =>
+                {
+                    b087_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
+                }
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_e082_exchange_offer() => {
                     e082_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
@@ -14737,6 +14761,7 @@ impl Session {
         }
         if projection.pending().is_some_and(|p| {
             c138_offer(p, p.id).is_some()
+                || b087_offer(p, p.id).is_some()
                 || c146_offer(p, p.id).is_some()
                 || c153_offer(p, p.id).is_some()
                 || renovate_offer_view(&projection, p, p.id).is_some()
@@ -15425,10 +15450,10 @@ impl Session {
                     && (matches!(pending.kind, PendingKind::BuildStable { .. })
                         || pending.is_c147_d164_cattle_order()
                         || (is_renovation_work_choice(pending)
-                            && !matches!(
+                            && (!matches!(
                                 pending.kind,
                                 PendingKind::AfterRenovationBuildStable { .. }
-                            )))
+                            ) || pending.is_b087_nested_renovation_work_choice())))
             }))
             && post_work_sequence_offer(&projection, 0).is_some_and(|value| {
                 matches!(
@@ -18621,6 +18646,9 @@ impl Session {
                 }
             }
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
+            _ if pending.is_b087_build_or_renovate_offer() => {
+                b087_answer(input, pending, pending.id)?
+            }
             _ if pending.is_e082_exchange_offer() => e082_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?

@@ -1627,6 +1627,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         worker_ordinal,
         animal_accumulations_mut: Some(animal_accumulations),
         space_extra_goods: Some(space_extra_goods),
+        card_stacks: Some(&*card_stacks),
         player_count,
     };
     let after_result = if let Some(after) = resume_after {
@@ -1702,6 +1703,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         worker_ordinal,
         animal_accumulations_mut: Some(animal_accumulations),
         space_extra_goods: Some(space_extra_goods),
+        card_stacks: Some(&*card_stacks),
         player_count,
     };
 

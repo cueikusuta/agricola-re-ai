@@ -95,6 +95,7 @@ fn resolve_c095_on_play(player: &mut Player, market: &mut Vec<Improvement>) {
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: 2,
     };
     resolve_effect(
@@ -178,6 +179,7 @@ fn resolution_routes_preserve_special_cases() {
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: 2,
     };
     let trigger = serde_json::from_value(serde_json::json!({
@@ -416,6 +418,7 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
+            card_stacks: None,
             player_count: 2,
         };
         // `_all_players` is unused by execute_chosen_triggers; pass an
@@ -8339,6 +8342,7 @@ fn e026_gate_holds(round: u8) -> bool {
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
+        card_stacks: None,
         player_count: 2,
     };
     effect_condition_holds(&effect, &trigger, &ctx, "E026", 4)
