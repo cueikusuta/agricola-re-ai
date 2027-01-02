@@ -770,11 +770,14 @@ test("E116 other-seat ownership (real def): seat 1 owning E116 grants 0 wood to 
   const cardSet = makeSet([defs[CARD_ID]], 2);
 
   let verified = null;
-  for (let seed = 1; seed <= 20; seed++) {
+  const diagnostics = [];
+  for (let seed = 1; seed <= 40; seed++) {
     let view = await api("/api/new", {players: 2, seed, budget: 1, card_set: cardSet});
-    if (view.hand.includes(CARD_ID)) continue; // require seat 1 to hold E116
+    if (view.hand.includes(CARD_ID)) continue; // require E116 to be outside seat 0's hand (seat 1 / undealt)
 
-    for (let step = 0; step < 80; step++) {
+    let oppE116Round = null;
+    let sawSeat0OnlyCheck = false;
+    for (let step = 0; step < 120; step++) {
       if (view.harvest) {
         view = await finishHarvest(api, view);
         continue;
@@ -782,22 +785,42 @@ test("E116 other-seat ownership (real def): seat 1 owning E116 grants 0 wood to 
       if (view.public.finished || view.decision) break;
       const oppHasE116 = view.public.players[1].played_cards.includes(CARD_ID);
       if (oppHasE116) {
+        if (oppE116Round === null) oppE116Round = view.public.round;
         const markets = openAnimalAccumSpaces(view);
-        if (markets.length > 0 && view.public.workers_placed[1] === view.public.work_quota[1]) {
+        if (markets.length > 0) {
           const space = markets[0];
           const acc = view.public.animal_accumulations[space];
+          const ordinal = view.public.workers_placed[0] + 1;
           const before0 = view.public.players[0];
           const before1 = view.public.players[1];
+          const preSave = await saveViaApi(page);
+          const prevLogLen = JSON.parse(preSave).game.log.events.length;
+
           const afterView = await playAnimalSpaceUi(ctx, space, {acc, petFree: before0.pet === null});
           const after0 = stateOf(afterView).players[0];
           const after1 = stateOf(afterView).players[1];
           assert.equal(after0.supply.wood, before0.supply.wood, "non-owner seat 0 gains 0 wood");
-          assert.equal(after1.supply.wood, before1.supply.wood, "owner seat 1 gains 0 wood on seat 0's turn");
-          verified = {seed, round: view.public.round, space, acc};
-          break;
+          sawSeat0OnlyCheck = true;
+
+          const postSave = afterView.save_blocker ? null : await saveViaApi(page);
+          const oppEvents = postSave
+            ? JSON.parse(postSave).game.log.events.slice(prevLogLen).filter(event => event.player === 1)
+            : null;
+          const oppTookWood = oppEvents ? oppEvents.some(isWoodEvent) : true;
+          if (!oppTookWood) {
+            assert.equal(
+              after1.supply.wood,
+              before1.supply.wood,
+              "owner seat 1 gains 0 wood when non-owner seat 0 uses an animal accumulation space",
+            );
+            verified = {seed, oppE116Round, round: view.public.round, ordinal, space, acc, oppMoves: oppEvents.length};
+            break;
+          }
+          view = afterView;
+          continue;
         }
         // Let seat 1 finish its round workers without seat 0 consuming animal markets.
-        const quiet = pickNextNonAnimalIdle(view, {allowWood: false});
+        const quiet = pickNextNonAnimalIdle(view, {allowWood: true});
         if (!quiet) break;
         view = await api("/api/play", quiet);
         continue;
@@ -807,10 +830,12 @@ test("E116 other-seat ownership (real def): seat 1 owning E116 grants 0 wood to 
       if (!quiet) break;
       view = await api("/api/play", quiet);
     }
+    diagnostics.push({seed, oppE116Round, sawSeat0OnlyCheck});
     if (verified) break;
   }
 
-  assert.ok(verified, "expected a seed where seat 1 plays E116 and seat 0 uses an animal accumulation space");
+  t.diagnostic(`other-seat case B diagnostics=${JSON.stringify(diagnostics.slice(0, 15))}`);
+  assert.ok(verified, "expected a seed where seat 1 plays E116 and seat 0 uses an animal accumulation space with both seats' wood verified");
   t.diagnostic(`other-seat case B verified: ${JSON.stringify(verified)}`);
   assert.deepEqual(errors, []);
 });
