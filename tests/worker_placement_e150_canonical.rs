@@ -323,11 +323,9 @@ fn e150_stone_room_discount_scales_per_room_and_keeps_other_materials() {
     assert_eq!(g.public.players[0].supply.wood, 0);
     assert_eq!(g.public.players[0].supply.reed, 0);
 
-    // The opponents spend their quotas; the round boundary fires inside the
-    // last placement and round 2 begins with a fresh board.
-    seat_takes(&mut g, 1, Space::Forest, Detail::None);
-    seat_takes(&mut g, 2, Space::ClayPit, Detail::None);
-    seat_takes(&mut g, 3, Space::Fishing, Detail::None);
+    // The opponents spend their first quotas inside the wait loop above
+    // (Forest / ClayPit / Fishing); their second placements below fill the
+    // round, and the boundary fires inside the last one.
     seat_takes(&mut g, 1, Space::DayLaborer, Detail::None);
     seat_takes(&mut g, 2, Space::GrainSeeds, Detail::None);
     seat_takes(&mut g, 3, Space::Copse, Detail::None);
