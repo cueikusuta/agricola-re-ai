@@ -1843,6 +1843,21 @@ impl Game {
         action: &Action,
         previous: &Player,
     ) {
+        self.apply_post_worker_space_reactions_at(
+            player,
+            action,
+            previous,
+            self.public.workers_placed[player],
+        );
+    }
+
+    pub(crate) fn apply_post_worker_space_reactions_at(
+        &mut self,
+        player: usize,
+        action: &Action,
+        previous: &Player,
+        turn_index_in_round: u8,
+    ) {
         // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions
         // from other players' cards that respond to this action space use.
@@ -1879,12 +1894,12 @@ impl Game {
             };
             let action_uid = format!(
                 "r{}-t{}-p{}",
-                self.public.round, self.public.workers_placed[player], player
+                self.public.round, turn_index_in_round, player
             );
             let ctx = crate::other_player_reactions::ActionSpaceReactionContext {
                 action_uid,
                 round: self.public.round,
-                turn_index_in_round: self.public.workers_placed[player] as usize,
+                turn_index_in_round: turn_index_in_round as usize,
                 acting_player: player,
                 used_space: action.space,
                 performed_family_growth,

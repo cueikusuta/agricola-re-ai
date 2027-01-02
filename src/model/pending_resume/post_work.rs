@@ -1710,22 +1710,9 @@ impl Game {
             }
         }
 
-        // A moved worker belongs to the suspended home queue. Only that
-        // queue may advance the round once the work chain is exhausted.
-        if relocated {
-            *self = next;
-            return Ok(Transition::Completed);
-        }
-
-        if let Some(expected_space) = stop_before_harvest {
-            if !will_harvest || space != expected_space {
-                return Err("expected the specified final worker before harvest".into());
-            }
-            *self = next;
-            return Ok(Transition::Completed);
-        }
-
-        if resume.step != crate::pending::ChainStep::FinishPlacement
+        if !relocated
+            && stop_before_harvest.is_none()
+            && resume.step != crate::pending::ChainStep::FinishPlacement
             && !will_harvest
             && next.pending.is_none()
         {
@@ -1741,6 +1728,39 @@ impl Game {
                 );
             }
         }
+        // Other-player action-space reactions (e.g. E160 Kelp Gatherer) run
+        // once all post-work pauses finish, matching apply_post_work_card_effects.
+        // Non-relocated resumes already committed workers_placed[player] above, so
+        // subtract 1 to preserve the placement's 0-based turn index and action_uid.
+        if next.pending.is_none() {
+            let reaction_turn_index = if relocated {
+                next.public.workers_placed[player]
+            } else {
+                next.public.workers_placed[player].saturating_sub(1)
+            };
+            next.apply_post_worker_space_reactions_at(
+                player,
+                &completion.action,
+                &completion.previous_player,
+                reaction_turn_index,
+            );
+        }
+
+        // A moved worker belongs to the suspended home queue. Only that
+        // queue may advance the round once the work chain is exhausted.
+        if relocated {
+            *self = next;
+            return Ok(Transition::Completed);
+        }
+
+        if let Some(expected_space) = stop_before_harvest {
+            if !will_harvest || space != expected_space {
+                return Err("expected the specified final worker before harvest".into());
+            }
+            *self = next;
+            return Ok(Transition::Completed);
+        }
+
         if keep_fencing_actor {
             if will_harvest || next.pending.is_some() {
                 return Err("cannot continue this fencing turn".into());
