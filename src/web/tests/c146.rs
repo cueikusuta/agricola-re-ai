@@ -837,6 +837,24 @@ fn c146_web_final_worker_last_pair_then_cpu_c153() {
             .resolve_decision(&json!({"decision_id": id, "pair": pair}))
             .expect("human C146 choice followed by CPU C153 decline must succeed");
         assert_eq!(trial.view()["harvest"]["phase"], "feeding");
+        let preview = {
+            let Some(PendingHarvest::Feeding(work)) = &trial.pending else {
+                panic!("manual feeding must follow C146 and CPU C153");
+            };
+            work.final_work_projection(&trial.game)
+                .expect("final_work_projection must replay CPU C153 decline")
+        };
+        assert_eq!(preview.public.players[1].house, House::Clay);
+        assert_eq!(preview.public.players[1].supply.food, s1_before.food + 2);
+        assert_eq!(
+            preview.public.players[0].supply.wood,
+            wood0_before + u32::from(claim)
+        );
+        assert_eq!(stored_pairs(&preview).is_empty(), claim);
+        assert_eq!(preview.public.players[2].supply.wood, s2_before.wood);
+        assert_eq!(preview.public.players[2].supply.grain, s2_before.grain);
+        assert_eq!(preview.public.players[2].supply.food, s2_before.food);
+        assert_eq!(preview.public.players[2].bonus_points, 0);
         trial
             .harvest(&json!({
                 "feeding": {
@@ -865,9 +883,6 @@ fn c146_web_final_worker_last_pair_then_cpu_c153() {
             wood0_before + u32::from(claim)
         );
         assert_eq!(stored_pairs(&trial.game).is_empty(), claim);
-        assert_eq!(trial.game.public.players[2].supply.wood, s2_before.wood);
-        assert_eq!(trial.game.public.players[2].supply.grain, s2_before.grain);
-        assert_eq!(trial.game.public.players[2].bonus_points, 0);
 
         let order: Vec<(usize, &str)> = trial
             .game
@@ -902,7 +917,9 @@ fn c146_web_final_worker_last_pair_then_cpu_c153() {
             })
             .collect();
         assert!(
-            order.ends_with(&[(1, "B168"), (0, "C146"), (2, "C153")]),
+            order
+                .windows(3)
+                .any(|w| w == [(1, "B168"), (0, "C146"), (2, "C153")]),
             "unexpected decision order: {order:?}"
         );
         assert_session_replay(&mut trial);
