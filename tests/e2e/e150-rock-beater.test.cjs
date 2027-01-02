@@ -271,6 +271,20 @@ test("E150: stone rooms cost 2 stone less per room in the real build UI", {
 
   // Insufficient stone is rejected by the engine (2 stone < the 3 due).
   assert.ok(owner(view).supply.stone < 3, "the remaining stock cannot pay one room");
+  // The last human work action snapshot: the two builds went through the
+  // farm-expansion UI. Snapshotted before further driving, which may idle
+  // on other spaces and append newer work events.
+  const saved = await api("/api/save", {});
+  const game = JSON.parse(saved.save_text).game;
+  const workActions = game.log.events
+    .filter(event => event.kind === "work" && event.player === 0)
+    .map(event => event.payload?.Work?.action);
+  assert.equal(workActions.at(-1)?.space, "farm_expansion");
+
+  // The rejection needs a live work turn: drive to one first (the drive may
+  // idle, e.g. across the round boundary or a harvest), then post the
+  // unaffordable one-room build.
+  view = await driveTo(api, view, BUILD_READY);
   await ctx.reload();
   const sites = await buildableSites(ctx);
   assert.ok(sites.length >= 1, "a further room site exists");
@@ -345,13 +359,7 @@ test("E150: stone rooms cost 2 stone less per room in the real build UI", {
     document.querySelector("#editor")?.close();
   });
 
-  // The last human work action and the save -> load -> re-save round trip.
-  const saved = await api("/api/save", {});
-  const game = JSON.parse(saved.save_text).game;
-  const workActions = game.log.events
-    .filter(event => event.kind === "work" && event.player === 0)
-    .map(event => event.payload?.Work?.action);
-  assert.equal(workActions.at(-1)?.space, "farm_expansion");
+  // The save -> load -> re-save round trip.
   await saveReload(ctx, loaded => {
     assert.equal(rooms(owner(loaded)), 5);
     assert.equal(owner(loaded).house, "stone");
