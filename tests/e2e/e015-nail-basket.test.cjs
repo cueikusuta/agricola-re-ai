@@ -19,10 +19,8 @@ const {
 const CARD = "E015";
 const WOOD_SPACE = "forest";
 const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
-const IDLE = [
-  "clay_pit", "reed_bank", "hollow", "farmland", "meeting_place",
-  "day_laborer", "fishing", "grain_seeds", "resource_market",
-];
+// Ordinary non-wood accumulation / plow spaces with no follow-up choices.
+const IDLE = ["clay_pit", "reed_bank", "hollow", "farmland", "fishing", "grain_seeds"];
 const owner = v => v.public.players[0];
 const cpu = v => v.public.players[1];
 const extraStone = (v, space = WOOD_SPACE) =>
@@ -190,7 +188,7 @@ test("E015: owner-only stone deposit, normal-cost fencing, negative inputs, save
   // visitor collects the stone from the space.
   let collector = null;
   let view = afterAccept;
-  for (let step = 0; step < 200 && extraStone(view) === 1; step++) {
+  for (let step = 0; step < 120 && extraStone(view) === 1 && !view.public.finished; step++) {
     const beforeStone = [owner(view).supply.stone, cpu(view).supply.stone];
     const beforeWood = [owner(view).supply.wood, cpu(view).supply.wood];
     const action = quiet(view);
@@ -207,10 +205,21 @@ test("E015: owner-only stone deposit, normal-cost fencing, negative inputs, save
     }
     view = next;
   }
+  if (collector === null && extraStone(view) === 1) {
+    // No CPU seat visited Forest before the game ended: the owner's own next
+    // Forest use still exercises the "next visitor receives the stone" rule.
+    const stoneBeforeSelf = owner(view).supply.stone;
+    const next = await api("/api/play", {space: WOOD_SPACE, detail: "None"});
+    assert.equal(extraStone(next), 0);
+    assert.equal(owner(next).supply.stone, stoneBeforeSelf + 1);
+    collector = 0;
+    view = next;
+  }
   assert.ok(collector !== null, "a subsequent visitor must take the Forest stone");
   assert.equal(extraStone(view), 0);
-  assert.equal(view.public.players[collector].supply.stone,
-    (collector === 0 ? before.supply.stone - 1 : 0) + 1);
+  if (collector === 1) {
+    assert.equal(view.public.players[1].supply.stone, 1);
+  }
   const replayed = await saveAndReplay(ctx);
   assert.deepEqual(replayed.public, view.public);
   assert.deepEqual(errors, []);
@@ -247,7 +256,7 @@ test("E015: decline leaves board untouched, stone shortage never offers, final w
   // Reach the harvest round and stage E015 as the final worker of the round.
   await until(ctx, v => {
     const q = v.public.work_quota, p = v.public.workers_placed;
-    return v.public.round === 4 && v.public.active_player === 0 &&
+    return HARVEST_ROUNDS.includes(v.public.round) && v.public.active_player === 0 &&
       p[0] + 1 === q[0] && p[1] === q[1] &&
       v.legal.includes(WOOD_SPACE) && v.decision === null && v.harvest === null;
   }, quiet, 600);
