@@ -21231,6 +21231,342 @@ fn b128_web_quotes_discounted_material_and_reed_before_confirmation() {
     assert_eq!((owner.supply.clay, owner.supply.reed), (0, 0));
 }
 
+/// Issue #3921 fixture: three seats, cards enabled, `held` in seat 0's hand
+/// and `played` in seat 0's played area. The named cards never enter another
+/// hand or the undealt deck, so a played copy is the only copy in the game.
+fn renovation_payment_web_game(held: &str, played: &[&str]) -> (Config, Game) {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let config = Config {
+        players: 3,
+        seed: 3921,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(3, true);
+    let named: Vec<&str> = std::iter::once(held).chain(played.iter().copied()).collect();
+    for id in &named {
+        assert!(
+            set.definition(id).is_some(),
+            "{id} must be in the 3-player pool"
+        );
+    }
+    let mut hands = vec![vec![held.to_owned()], Vec::new(), Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(cards.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+        .expect("renovation payment fixture");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| !named.contains(&id.as_str()));
+    }
+    game.cards.undealt.retain(|id| !named.contains(&id.as_str()));
+    game.cards.hands[0].push(held.to_owned());
+    for id in played {
+        game.public.players[0].played_cards.push((*id).to_owned());
+    }
+    game.public.active_player = 0;
+    (config, game)
+}
+
+/// Goods a Web renovation quote spends, sorted so the assertion never depends
+/// on the `ALL_GOODS` emission order.
+fn renovation_quote_spend(quote: &Value) -> Vec<(String, u64)> {
+    let mut goods: Vec<(String, u64)> = quote["payment"]
+        .as_array()
+        .expect("a renovation quote exposes a payment array")
+        .iter()
+        .map(|part| {
+            (
+                part["good"].as_str().expect("good name").to_owned(),
+                part["amount"].as_u64().expect("good amount"),
+            )
+        })
+        .collect();
+    goods.sort();
+    goods
+}
+
+/// Issue #3921 P1: `PendingKind::RenovationPayment` is the owner's payment
+/// choice, and B145 薪木集め makes the wood-for-reed substitution legal next
+/// to the printed charge. A normal Web turn must hold that wait and pay the
+/// payment the owner picked, not a headless default.
+#[test]
+fn b128_b145_web_payment_choice_pays_wood_and_resumes_the_turn() {
+    use crate::model::{House, Improvement, RoundCard, Tile};
+
+    let (config, mut game) = renovation_payment_web_game("A014", &["B128", "B145"]);
+    game.public.round = 2;
+    game.public.revealed = vec![RoundCard::MajorImprovement];
+    {
+        let owner = &mut game.public.players[0];
+        // Three rooms print a 3-clay renovation, so B128's 2-resource discount
+        // leaves 1 clay + 1 reed (or 1 clay + 1 wood through B145).
+        owner.farm[1].tile = Tile::Room;
+        owner.supply.clay = 3;
+        owner.supply.reed = 1;
+        owner.supply.wood = 2;
+    }
+    let mut session = Session::new(config).expect("web session");
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::MajorImprovement,
+            "detail": Detail::Buy { improvement: Improvement::Fireplace2, instant_bake: 0 },
+        }))
+        .expect("the Major Improvement use is legal");
+
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "renovate_offer", "decision: {offer}");
+    assert_eq!(offer["source_card"], "B128", "decision: {offer}");
+    assert_eq!(offer["target_house"], "clay", "decision: {offer}");
+    assert_eq!(offer["payment_choice"], true, "decision: {offer}");
+    assert_eq!(offer["ordinary"], true, "decision: {offer}");
+    assert_eq!(
+        renovation_quote_spend(&offer),
+        vec![("clay".to_owned(), 1), ("reed".to_owned(), 1)],
+        "the printed charge is quoted as the ordinary payment"
+    );
+    assert_eq!(
+        renovation_quote_spend(&offer["wood"]),
+        vec![("clay".to_owned(), 1), ("wood".to_owned(), 1)],
+        "B145 replaces the reed with one wood: {offer}"
+    );
+    let id = offer["decision_id"].as_u64().expect("decision id");
+
+    // Save / restore reproduces the same payment wait.
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], offer);
+
+    // Fake or unusable answers never spend anything.
+    let before = session.game.public.players[0].supply.clone();
+    for bad in [
+        json!({"decision_id": id + 1, "renovation_payment": "wood"}),
+        json!({"decision_id": id, "renovation_payment": "wood", "extra": 1}),
+        json!({"decision_id": id, "renovation_payment": "free"}),
+        json!({"decision_id": id, "renovation_payment": true}),
+        json!({"decision_id": id, "renovate_confirmed": "yes"}),
+    ] {
+        let mut rejected = session.clone();
+        assert!(
+            rejected.resolve_decision(&bad).is_err(),
+            "accepted an unoffered answer {bad}"
+        );
+        assert_eq!(rejected.game.public.players[0].supply, before);
+        assert_eq!(rejected.game.public.players[0].house, House::Wood);
+    }
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "renovation_payment": "decline"}))
+        .expect("declining the optional renovation resolves");
+    let owner = &declined.game.public.players[0];
+    assert_eq!(owner.house, House::Wood);
+    assert_eq!(owner.supply, before);
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "renovation_payment": "wood"}))
+        .expect("the wood substitution pays the renovation");
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.house, House::Clay, "the wood payment renovates");
+    assert_eq!(
+        (owner.supply.clay, owner.supply.reed, owner.supply.wood),
+        (0, 1, 1),
+        "one clay and one wood were paid; the reed is untouched"
+    );
+    assert!(session.game.pending().is_none());
+    assert!(
+        session.view()["decision"].is_null(),
+        "no decision is left after the payment"
+    );
+    assert_eq!(
+        session.game.public.workers_placed[0], 1,
+        "the work turn completed and play resumed"
+    );
+}
+
+/// Issue #3921 P1 (loss of a legal renovation): with B145 薪木集め and no
+/// reed the printed charge is unaffordable while the wood payment is legal,
+/// so `renovation_offer` hands out `RenovationPayment { ordinary: false }`.
+/// The Web turn must offer exactly that wood payment plus the decline.
+#[test]
+fn b145_web_renovation_payment_without_a_reed_offers_the_wood_payment() {
+    use crate::model::House;
+
+    let (config, mut game) = renovation_payment_web_game("B001", &["B145"]);
+    {
+        let owner = &mut game.public.players[0];
+        // B001 costs 3 wood and then gains 5 clay; two rooms print a 2-clay
+        // renovation that also needs one reed the owner does not have.
+        owner.supply.wood = 4;
+        owner.supply.clay = 0;
+        owner.supply.reed = 0;
+        owner.supply.food = 2;
+    }
+    let mut session = Session::new(config).expect("web session");
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::MeetingPlace,
+            "detail": Detail::PlayMinor { card_id: "B001".to_owned() },
+        }))
+        .expect("B001 is playable at the MeetingPlace");
+
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "renovate_offer", "decision: {offer}");
+    assert_eq!(offer["source_card"], "B001", "decision: {offer}");
+    assert_eq!(offer["payment_choice"], true, "decision: {offer}");
+    assert_eq!(
+        offer["ordinary"], false,
+        "the printed charge is unaffordable without a reed: {offer}"
+    );
+    assert_eq!(offer["payment"], json!([]), "decision: {offer}");
+    assert_eq!(
+        renovation_quote_spend(&offer["wood"]),
+        vec![("clay".to_owned(), 2), ("wood".to_owned(), 1)],
+        "the wood payment is quoted from the settled charge: {offer}"
+    );
+    let id = offer["decision_id"].as_u64().expect("decision id");
+
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], offer);
+
+    let before = session.game.public.players[0].supply.clone();
+    assert_eq!((before.clay, before.reed, before.wood), (5, 0, 1));
+    for bad in [
+        json!({"decision_id": id, "renovation_payment": "ordinary"}),
+        json!({"decision_id": id, "renovate_confirmed": true}),
+        json!({"decision_id": id + 1, "renovation_payment": "wood"}),
+        json!({"decision_id": id, "renovation_payment": "wood", "extra": 1}),
+    ] {
+        let mut rejected = session.clone();
+        assert!(
+            rejected.resolve_decision(&bad).is_err(),
+            "accepted an impossible payment {bad}"
+        );
+        assert_eq!(rejected.game.public.players[0].supply, before);
+        assert_eq!(rejected.game.public.players[0].house, House::Wood);
+    }
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "renovation_payment": "decline"}))
+        .expect("declining the optional renovation resolves");
+    assert_eq!(declined.game.public.players[0].house, House::Wood);
+    assert_eq!(declined.game.public.players[0].supply, before);
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "renovation_payment": "wood"}))
+        .expect("the wood payment resolves without a reed");
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.house, House::Clay);
+    assert_eq!(
+        (owner.supply.clay, owner.supply.reed, owner.supply.wood),
+        (3, 0, 0),
+        "two clay and one wood were paid"
+    );
+    assert!(session.game.pending().is_none());
+    assert!(session.view()["decision"].is_null());
+    assert_eq!(session.game.public.workers_placed[0], 1);
+    assert!(
+        session.game.cards.hands[1].iter().any(|id| id == "B001"),
+        "the traveling card still passes left after the payment"
+    );
+    assert!(!session
+        .game
+        .public
+        .players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "B001"));
+}
+
+/// Issue #3921: the same payment wait must be held when the card-triggered
+/// renovation is the last work of a harvest round, where the Web layer stages
+/// the post-work sequence before feeding.
+#[test]
+fn b128_b145_web_payment_choice_is_held_before_the_harvest() {
+    use crate::model::{House, Improvement, RoundCard, Tile};
+
+    let (config, mut game) = renovation_payment_web_game("A014", &["B128", "B145"]);
+    game.public.round = 4;
+    game.public.revealed = vec![RoundCard::MajorImprovement];
+    {
+        let owner = &mut game.public.players[0];
+        owner.farm[1].tile = Tile::Room;
+        owner.supply.clay = 4;
+        owner.supply.reed = 1;
+        owner.supply.wood = 2;
+        owner.supply.food = 8;
+    }
+    // The fixture places every worker but seat 0's last one, so this action
+    // closes the work phase and the Web layer stages the pre-harvest sequence.
+    let quota = game.public.work_quota.clone();
+    game.public.workers_placed = vec![
+        quota[0].saturating_sub(1),
+        quota.get(1).copied().unwrap_or(0),
+        quota.get(2).copied().unwrap_or(0),
+    ];
+    game.public.players[1].supply.food = 8;
+    game.public.players[2].supply.food = 8;
+    assert!(
+        game.will_harvest_after_work(),
+        "the fixture must place the last worker of a harvest round"
+    );
+
+    let mut session = Session::new(config).expect("web session");
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::MajorImprovement,
+            "detail": Detail::Buy { improvement: Improvement::Fireplace2, instant_bake: 0 },
+        }))
+        .expect("the final-worker Major Improvement use is legal");
+
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "renovate_offer", "decision: {offer}");
+    assert_eq!(offer["source_card"], "B128", "decision: {offer}");
+    assert_eq!(offer["payment_choice"], true, "decision: {offer}");
+    assert_eq!(
+        renovation_quote_spend(&offer["wood"]),
+        vec![("clay".to_owned(), 1), ("wood".to_owned(), 1)],
+        "decision: {offer}"
+    );
+    let id = offer["decision_id"].as_u64().expect("decision id");
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], offer);
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "renovation_payment": "wood"}))
+        .expect("the staged wood payment resolves before feeding");
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.house, House::Clay);
+    assert_eq!(
+        (owner.supply.clay, owner.supply.reed, owner.supply.wood),
+        (1, 1, 1),
+        "one clay and one wood were paid"
+    );
+    assert!(
+        matches!(&session.pending, Some(PendingHarvest::Feeding(_))),
+        "the held payment continues into the harvest feed"
+    );
+}
+
 #[test]
 fn c015_write_browser_fixtures() {
     if let Some(dir) = std::env::var_os("AGRICOLA_C015_FIXTURE_DIR") {
