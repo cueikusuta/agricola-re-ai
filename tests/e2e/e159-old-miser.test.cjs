@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  driveUntil, finishHarvest, playOccupation, safe, saveReload, start,
+  BASE, driveUntil, finishHarvest, playOccupation, safe, saveReload, start,
 } = require("./support/verify-batch7.cjs");
 const {openBrowser, client} = require("./optional-choice-helpers.cjs");
 
@@ -17,6 +17,7 @@ const {openBrowser, client} = require("./optional-choice-helpers.cjs");
 
 const owner = view => view.public.players[0];
 const sumCategories = categories => Object.values(categories).reduce((a, b) => a + b, 0);
+const HARVEST_ROUNDS = [4, 6, 8, 10, 12, 14];
 
 // Rich filler occupation so the E159 owner can build a room, grow the
 // family and pay every harvest without touching food-granting filler
@@ -40,6 +41,86 @@ const richSetup = (id, {food = 40} = {}) => ({
   ],
 });
 
+// The authoritative server view (GET /api/state), used to re-sync after a
+// rejected play instead of driving on a stale snapshot.
+async function serverView(ctx) {
+  const response = await ctx.page.request.get(new URL("/api/state", BASE).href);
+  assert.ok(response.ok(), await response.text());
+  return response.json();
+}
+
+// Posts /api/play without asserting, so the driver can react to a rejection.
+async function tryPlay(ctx, body) {
+  const response = await ctx.page.request.post(new URL("/api/play", BASE).href, {data: body});
+  const text = await response.text();
+  return response.ok() ? {view: JSON.parse(text)} : {error: text};
+}
+
+// Drives the human seat with neutral filler work until `ready(view)` holds
+// on the human turn, then performs `act(view)` once. A rejected action
+// (turn raced past the snapshot) re-syncs with the server and keeps
+// driving instead of failing the scenario.
+async function driveToGoal(ctx, view, ready, act, label, maxSteps = 900) {
+  const {api} = ctx;
+  let cur = view;
+  let rejections = 0;
+  for (let i = 0; i < maxSteps; i++) {
+    if (cur.harvest) { cur = await finishHarvest(api, cur); continue; }
+    assert.equal(cur.decision, null, `${label}: unexpected decision`);
+    if (cur.public.finished) throw new Error(`${label}: the game finished first`);
+    if (cur.public.active_player === 0 && ready(cur)) {
+      const attempt = await act(cur);
+      if (attempt.view) {
+        assert.equal(attempt.view.decision, null, `${label}: unresolved decision`);
+        return attempt.view;
+      }
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      cur = await serverView(ctx);
+      continue;
+    }
+    const action = safe(cur);
+    assert.ok(action, `${label}: a filler action exists at round ${cur.public.round}`);
+    const attempt = await tryPlay(ctx, {space: action[0], detail: action[1] ?? "None"});
+    if (attempt.view) {
+      cur = attempt.view;
+    } else {
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      cur = await serverView(ctx);
+    }
+  }
+  throw new Error(`${label}: not reached within ${maxSteps} steps`);
+}
+
+// Drives to the feeding phase of the CURRENT harvest round: the same round
+// in which a family growth just landed, so the newborn still counts for
+// this harvest's feeding.
+async function driveToFeeding(ctx, view, label) {
+  const {api} = ctx;
+  let cur = view;
+  const round = cur.public.round;
+  let rejections = 0;
+  for (let i = 0; i < 900; i++) {
+    if (cur.harvest) {
+      if (cur.harvest.phase === "feeding") return cur;
+      cur = await finishHarvest(api, cur);
+      continue;
+    }
+    assert.equal(cur.decision, null, `${label}: unexpected decision`);
+    if (cur.public.finished) throw new Error(`${label}: the game finished first`);
+    assert.equal(cur.public.round, round, `${label}: the harvest round moved on`);
+    const action = safe(cur);
+    assert.ok(action, `${label}: a filler action exists at round ${cur.public.round}`);
+    const attempt = await tryPlay(ctx, {space: action[0], detail: action[1] ?? "None"});
+    if (attempt.view) {
+      cur = attempt.view;
+    } else {
+      assert.ok(++rejections <= 6, `${label}: ${attempt.error}`);
+      cur = await serverView(ctx);
+    }
+  }
+  throw new Error(`${label}: the feeding phase was not reached`);
+}
+
 // Saves the finished state, reloads it and asserts the public state and the
 // log integrity hash replay identically (the d065 saved-replay pattern).
 async function assertReplayIdentical(ctx, view) {
@@ -50,22 +131,6 @@ async function assertReplayIdentical(ctx, view) {
   const after = JSON.parse((await ctx.api("/api/save", {})).save_text);
   assert.equal(after.game.log.integrity_hash, before.game.log.integrity_hash,
     "the replayed log has the same integrity hash");
-}
-
-// Drives player 0 with neutral filler work until the harvest reaches the
-// feeding phase (no fields, so the field phase never appears).
-async function driveToFeeding(api, view, maxSteps = 800) {
-  let cur = view;
-  for (let i = 0; i < maxSteps && !(cur.harvest && cur.harvest.phase === "feeding"); i++) {
-    if (cur.harvest) { cur = await finishHarvest(api, cur); continue; }
-    assert.equal(cur.decision, null);
-    if (cur.public.finished) throw new Error("game finished before the feeding phase");
-    const action = safe(cur);
-    assert.ok(action, `a filler action exists at round ${cur.public.round}`);
-    cur = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
-  }
-  assert.ok(cur.harvest && cur.harvest.phase === "feeding", "a harvest feeding phase is reached");
-  return cur;
 }
 
 test("E159: the 4-player feeding owes 1 food per adult and 0 for the newborn", {
@@ -89,30 +154,37 @@ test("E159: the 4-player feeding owes 1 food per adult and 0 for the newborn", {
   assert.equal(cats.card_bonus, -2, "the replacement subtracts 1 point per member via card_bonus");
   assert.equal(view.standings.scores[0].total, sumCategories(cats), "total equals the category sum");
 
-  // A room and a family growth: the newborn joins before the first harvest.
-  view = await driveUntil(api, view, v => v.legal.includes("farm_expansion") &&
-    (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1, safe);
-  view = await api("/api/play", {
-    space: "farm_expansion",
-    detail: {Build: {rooms: [view.detail_hints.farm_expansion.room_cells[0]], stables: []}},
-  });
-  view = await driveUntil(api, view, v => v.legal.includes("family_growth_with_room"), safe);
-  view = await api("/api/play", {space: "family_growth_with_room", detail: "None"});
+  // A room first (any round before the growth), so the family can expand.
+  view = await driveToGoal(ctx, view,
+    v => v.legal.includes("farm_expansion"),
+    cur => tryPlay(ctx, {
+      space: "farm_expansion",
+      detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+    }),
+    "room build");
+
+  // Grow the family inside a harvest round: a member gained in the harvest
+  // round still counts as a newborn for that round's feeding phase.
+  view = await driveToGoal(ctx, view,
+    v => HARVEST_ROUNDS.includes(v.public.round) && v.legal.includes("family_growth_with_room"),
+    () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
+    "family growth");
   assert.equal(owner(view).family, 3);
-  assert.equal(owner(view).newborns, 1, "a newborn joined the family");
+  assert.equal(owner(view).newborns, 1, "a newborn joined the family this round");
   cats = view.standings.scores[0].categories;
   assert.equal(cats.family, 9, "still 3 per member in the family category");
   assert.equal(cats.card_bonus, -3, "the delta tracks the grown family 1:1");
 
-  // Feeding phase of the first harvest (round 4): 2 adults owe 1 each and
-  // the newborn owes 0, so the web hint must report 2 owed.
-  view = await driveToFeeding(api, view);
+  // Feeding phase of this harvest: 2 adults owe 1 each and the newborn owes
+  // 0, so the web hint must report 2 owed.
+  const foodBefore = owner(view).supply.food;
+  view = await driveToFeeding(ctx, view, "feeding");
   assert.equal(view.feeding_hints?.owed_food, 2,
     "2 adults × (2-1) + 1 newborn × max(1-1, 0) = 2");
-  assert.equal(view.feeding_hints?.stored_food, 40);
+  assert.equal(view.feeding_hints?.stored_food, foodBefore);
 
   view = await finishHarvest(api, view);
-  assert.equal(owner(view).supply.food, 38, "40 stored − 2 owed");
+  assert.equal(owner(view).supply.food, foodBefore - 2, "only the discounted owed food is eaten");
   assert.equal(owner(view).begging, 0, "no begging markers with enough food");
   assert.equal(owner(view).newborns, 0, "the newborn is reset after the feeding");
   cats = view.standings.scores[0].categories;
@@ -135,29 +207,34 @@ test("E159: a food shortage takes begging cards for the discounted owed amount o
   const {api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_E159_POOR");
   view = await playOccupation(ctx, "E159", "extra_lessons");
-  view = await driveUntil(api, view, v => v.legal.includes("farm_expansion") &&
-    (v.detail_hints?.farm_expansion?.room_cells ?? []).length >= 1, safe);
-  view = await api("/api/play", {
-    space: "farm_expansion",
-    detail: {Build: {rooms: [view.detail_hints.farm_expansion.room_cells[0]], stables: []}},
-  });
-  view = await driveUntil(api, view, v => v.legal.includes("family_growth_with_room"), safe);
-  view = await api("/api/play", {space: "family_growth_with_room", detail: "None"});
+  view = await driveToGoal(ctx, view,
+    v => v.legal.includes("farm_expansion"),
+    cur => tryPlay(ctx, {
+      space: "farm_expansion",
+      detail: {Build: {rooms: [cur.detail_hints.farm_expansion.room_cells[0]], stables: []}},
+    }),
+    "room build");
+  view = await driveToGoal(ctx, view,
+    v => HARVEST_ROUNDS.includes(v.public.round) && v.legal.includes("family_growth_with_room"),
+    () => tryPlay(ctx, {space: "family_growth_with_room", detail: "None"}),
+    "family growth");
   assert.equal(owner(view).newborns, 1);
 
-  view = await driveToFeeding(api, view);
+  const beggingBefore = owner(view).begging;
+  view = await driveToFeeding(ctx, view, "feeding");
   assert.equal(view.feeding_hints?.owed_food, 2, "2 adults owe 1 each; the newborn owes 0");
   assert.equal(view.feeding_hints?.stored_food, 0, "no food is stored");
 
   view = await finishHarvest(api, view);
   // The owed amount floors at 0 per newborn instead of underflowing: the
-  // shortage converts exactly the 2 adult food into 2 begging cards (never
-  // 3, and never a negative marker count).
-  assert.equal(owner(view).begging, 2, "only the discounted owed amount becomes begging cards");
+  // shortage converts exactly the 2 adult food into 2 more begging cards
+  // (never 3, and never a negative marker count).
+  assert.equal(owner(view).begging, beggingBefore + 2,
+    "only the discounted owed amount becomes begging cards");
   assert.equal(owner(view).supply.food, 0);
   assert.equal(owner(view).newborns, 0);
   const cats = view.standings.scores[0].categories;
-  assert.equal(cats.begging, -6, "2 begging cards cost 3 points each at scoring");
+  assert.equal(cats.begging, -3 * owner(view).begging, "each begging card costs 3 points");
   assert.equal(view.standings.scores[0].total, sumCategories(cats));
 
   await assertReplayIdentical(ctx, view);
@@ -182,21 +259,21 @@ test("E159: final scoring pays 2 per family member and C135 still qualifies the 
   // except E159's bounded replacement, C135's all-players +3 must still
   // reach the owner — the printed replacement is not a negative-points
   // component.
+  view = await driveToGoal(ctx, view,
+    v => !v.public.used.includes("lessons") && v.legal.includes("lessons"),
+    () => tryPlay(ctx, {space: "lessons", detail: {PlayOccupation: {card_id: "C135"}}}),
+    "C135 play");
+  assert.ok(owner(view).played_cards.includes("C135"), "C135 is played");
+  view = await driveToGoal(ctx, view,
+    v => v.legal.includes("fencing"),
+    () => tryPlay(ctx, {space: "fencing", detail: {Fence: {pastures: [[14]]}}}),
+    "pasture fence");
   const plowCells = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13];
-  const goals = [
-    view => view.legal.includes("lessons"),
-    view => view.legal.includes("fencing"),
-    ...plowCells.map(() => view => view.legal.includes("farmland")),
-  ];
-  const acts = [
-    () => playOccupation(ctx, "C135", "lessons"),
-    () => api("/api/play", {space: "fencing", detail: {Fence: {pastures: [[14]]}}}),
-    ...plowCells.map(cell => () => api("/api/play", {space: "farmland", detail: {Plow: {cell}}})),
-  ];
-  for (let goal = 0; goal < goals.length; goal++) {
-    view = await driveUntil(api, view, goals[goal], safe, 600);
-    view = await acts[goal]();
-    assert.equal(view.decision, null, `goal ${goal} resolves without a pending decision`);
+  for (const cell of plowCells) {
+    view = await driveToGoal(ctx, view,
+      v => v.legal.includes("farmland"),
+      () => tryPlay(ctx, {space: "farmland", detail: {Plow: {cell}}}),
+      `plow ${cell}`);
   }
   let cats = view.standings.scores[0].categories;
   assert.equal(cats.unused, 0, "the farmyard is fully used");
