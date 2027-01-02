@@ -552,6 +552,17 @@ mod tests {
             .retain(|hidden| !revealed.contains(hidden));
     }
 
+    /// Unwrap a paused transition in the nested scenarios below.
+    fn expect_paused(
+        transition: Transition,
+        what: &str,
+    ) -> Box<crate::pending::PendingDecision> {
+        match transition {
+            Transition::Paused(offer) => offer,
+            other => panic!("{what}: {other:?}"),
+        }
+    }
+
     /// P1 regression (Issue #4111): the extra person joins an occupied Day
     /// Laborer, whose C138 家畜餌やり choice becomes a nested decision. The
     /// engine must present that choice, then finish both actions and consume
@@ -568,9 +579,10 @@ mod tests {
 
         let transition =
             confirm(&mut game, Space::DayLaborer, Detail::None).expect("occupied Day Laborer");
-        let Transition::Paused(offer) = transition else {
-            panic!("C138 must open its choice instead of failing closed: {transition:?}");
-        };
+        let offer = expect_paused(
+            transition,
+            "C138 must open its choice instead of failing closed",
+        );
         assert!(offer.is_c138_day_laborer_offer());
         assert!(
             matches!(
@@ -731,9 +743,10 @@ mod tests {
 
         let transition = confirm(&mut game, Space::FamilyGrowthWithRoom, Detail::None)
             .expect("the extra placement opens the E130 offer before the growth");
-        let Transition::Paused(offer) = transition else {
-            panic!("E130 must open its discounted improvement offer: {transition:?}");
-        };
+        let offer = expect_paused(
+            transition,
+            "E130 must open its discounted improvement offer",
+        );
         assert!(matches!(
             &offer.kind,
             PendingKind::DiscountedImprovementAction { source_card, .. } if source_card == "E130"
@@ -783,16 +796,14 @@ mod tests {
             },
         )
         .expect("the extra person plays E167 at Lessons");
-        let Transition::Paused(offer) = transition else {
-            panic!("E167 must open its per-seat choice: {transition:?}");
-        };
+        let offer = expect_paused(transition, "E167 must open its per-seat choice");
         assert!(offer.is_e167_dairy_offer());
         assert!(matches!(
             &offer.continuation,
             crate::pending::Continuation::Nested { .. }
         ));
 
-        let mut step = Transition::Paused(Box::new(offer));
+        let mut step = Transition::Paused(offer);
         let mut answered = 0;
         while matches!(step, Transition::Paused(_)) {
             answered += 1;

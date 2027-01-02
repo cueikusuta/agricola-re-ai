@@ -210,6 +210,10 @@ impl Game {
                     }
                 }
                 crate::a144_milestone::settle(self, &a144_before);
+                // D151's nested frame stamps its `state_hash_before` while the
+                // extra action pauses; a milestone claim settled here (the
+                // extra action may build or plow) is part of the same
+                // resolution and must not invalidate that stamp.
                 if pending.context.get("c025_before_bake").is_some() && self.pending.is_none() {
                     self.advance_c025_before_bake(&pending, &resolution)?;
                 }
@@ -1436,6 +1440,7 @@ impl Game {
                     if matches!(
                         child.continuation,
                         crate::pending::Continuation::PostWork { .. }
+                            | crate::pending::Continuation::Nested { .. }
                     ) && child
                         .context
                         .get(crate::pending::QUEUED_ON_PLAY_CHOICES_KEY)
@@ -1489,6 +1494,23 @@ impl Game {
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
         crate::a144_milestone::settle(self, &a144_before);
+        // D151's nested frame stamped `state_hash_before` when the extra
+        // action paused; everything settled afterwards by this same
+        // resolution (milestones, ordered-effect suffixes, queue transfer)
+        // belongs to that transaction, so re-stamp it here once.
+        let nested_child_hash = self
+            .pending
+            .as_ref()
+            .is_some_and(|child| {
+                matches!(
+                    child.continuation,
+                    crate::pending::Continuation::Nested { .. }
+                )
+            })
+            .then(|| self.state_hash());
+        if let (Some(hash), Some(child)) = (nested_child_hash, self.pending.as_mut()) {
+            child.state_hash_before = hash;
+        }
         if let RoomEventSource::Replay { expected_after, .. } = room_source {
             if self.state_hash() != expected_after {
                 *self = state_snapshot;
