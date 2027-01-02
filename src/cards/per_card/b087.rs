@@ -791,10 +791,11 @@ pub(crate) mod tests {
         game.public.players[0].house = House::Clay;
         game.public.players[0].supply.set(Good::Clay, 5);
         game.public.players[0].supply.set(Good::Reed, 2);
-        let before_food = game.public.players[0].supply.food;
-        let before_points = game.public.players[0].bonus_points;
         let tr = use_day_laborer(&mut game);
         let payload = assert_offer_payload(&tr).clone();
+        // Day Laborer's own 2-food income is not part of B111's reward.
+        let before_food = game.public.players[0].supply.food;
+        let before_points = game.public.players[0].bonus_points;
         let site = build_sites(&payload)[0];
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"choice":"build_room","site":site,"payment":"ordinary"}),
@@ -812,9 +813,10 @@ pub(crate) mod tests {
         let mut game = setup_with(&["E049"]);
         game.public.players[0].supply.set(Good::Wood, 5);
         game.public.players[0].supply.set(Good::Reed, 2);
-        let before_food = game.public.players[0].supply.food;
         let tr = use_day_laborer(&mut game);
         let payload = assert_offer_payload(&tr).clone();
+        // Exclude Day Laborer's own 2-food income from the exactly-once check.
+        let before_food = game.public.players[0].supply.food;
         let site = build_sites(&payload)[0];
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"choice":"build_room","site":site,"payment":"ordinary"}),

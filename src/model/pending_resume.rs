@@ -1554,7 +1554,7 @@ impl Game {
                 )
                 .ok_or_else(|| format!("B087 room payment {payment} is not available"))?;
                 let mut projected = candidate.player;
-                let mut projected_stacks = candidate.stacks;
+                let projected_stacks = candidate.stacks;
                 // The common pending resolver handles the other reward
                 // categories; these two granted-build reward paths are settled
                 // here exactly once.
