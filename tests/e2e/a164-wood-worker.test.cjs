@@ -126,6 +126,9 @@ test("A164: the owner sees where the sheep goes before exchanging wood", {timeou
   const deal = (seed, definitions) =>
     api("/api/new", {players: 4, seed, budget: 1, card_set: {definitions}});
   let saves = null;
+  let winningSeed = 0;
+  let seedsTried = 0;
+  const scanStart = Date.now();
   for (let seed = 1; !saves && seed <= 16; seed++) {
     // A deal depends on card positions, not identities: replacing two of the
     // human's own fillers in place deals both real cards without a search.
@@ -133,9 +136,12 @@ test("A164: the owner sees where the sheep goes before exchanging wood", {timeou
     const slots = hand.filter(id => id.startsWith("A164_occupation_")).slice(0, 2);
     const dealt = await deal(seed, fillers.map(card => cards[slots.indexOf(card.id)] ?? card));
     assert.ok(cards.every(card => dealt.hand.includes(card.id)));
+    seedsTried++;
     saves = await prepare();
+    if (saves) winningSeed = seed;
   }
   assert.ok(saves, "no ordinary game reached every A164 position");
+  t.diagnostic(`A164 setup: seed=${winningSeed} seedsTried=${seedsTried} elapsedMs=${Date.now() - scanStart}`);
 
   async function useWood(text) {
     const before = await load(text);

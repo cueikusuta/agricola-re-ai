@@ -68,12 +68,20 @@ test("D132: pay or decline through the normal final-harvest UI, then reload", { 
   const definitions = [d132, ...fillers("occupation", 20), ...fillers("minor_improvement", 21)];
 
   let view;
+  let winningSeed = 0;
+  let seedsTried = 0;
+  const scanStart = Date.now();
   for (let seed = 1; seed <= 24; seed++) {
     view = await post("/api/new", { players: 3, seed, budget: 1, card_set: { definitions } });
+    seedsTried++;
     if (view.hand.includes("D132") &&
         view.legal.includes("lessons") &&
-        view.detail_hints?.lessons?.occupations?.includes("D132")) break;
+        view.detail_hints?.lessons?.occupations?.includes("D132")) {
+      winningSeed = seed;
+      break;
+    }
   }
+  t.diagnostic(`D132 deal: seed=${winningSeed} seedsTried=${seedsTried} elapsedMs=${Date.now() - scanStart}`);
   assert.equal(view.public.round, 1);
   assert.ok(view.hand.includes("D132") && view.legal.includes("lessons") &&
     view.detail_hints?.lessons?.occupations?.includes("D132"), "ordinary R1 hand and legal lessons");
