@@ -827,6 +827,14 @@ impl Game {
                                     effect_index: index("effect_index"),
                                 },
                                 space_applied: true,
+                                optional_tail_next: child
+                                    .context
+                                    .get("optional_tail_next")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0) as u8,
+                                optional_tail_eligible: crate::pending::optional_tail_eligibility_from_context(
+                                    &child.context,
+                                ),
                             },
                             completion: Box::new(completion),
                         };

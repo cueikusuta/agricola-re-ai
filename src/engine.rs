@@ -5190,6 +5190,7 @@ impl Game {
                                 pending,
                             ))
                         || pending.asset_value_options().is_some()
+                        || (pending.player == 0 && pending.is_optional_tail_offer())
                         || pending.is_d132_exemption_offer()
                         || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
@@ -5310,6 +5311,11 @@ impl Game {
                     || (pending.player == 0
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
+                    // Human-owned optional-tail offers stay live at the
+                    // Web round boundary instead of being defaulted away
+                    // after a CPU prefix offer (e.g. CPU A159 declined,
+                    // then the human's A154 opens).
+                    || (pending.player == 0 && pending.is_optional_tail_offer())
                     || pending.is_d132_exemption_offer()
                     || pending.is_e027_after_harvest_deposit()
                     || pending.c071_sow_options().is_some()
@@ -5759,6 +5765,14 @@ impl Game {
             // bookkeeping has NOT been applied yet (it happens at
             // completion in `resume_post_work`).
             space_applied: false,
+            optional_tail_next: pending
+                .context
+                .get("optional_tail_next")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u8,
+            optional_tail_eligible: crate::pending::optional_tail_eligibility_from_context(
+                &pending.context,
+            ),
         };
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
@@ -6047,6 +6061,14 @@ impl Game {
                     phase: pause_phase,
                     after,
                     space_applied: false,
+                    optional_tail_next: pending
+                        .context
+                        .get("optional_tail_next")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as u8,
+                    optional_tail_eligible: crate::pending::optional_tail_eligibility_from_context(
+                        &pending.context,
+                    ),
                 },
                 completion: Box::new(updated_completion),
             };
