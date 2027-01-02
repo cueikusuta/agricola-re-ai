@@ -18,19 +18,25 @@ const {openBrowser, client} = require("./optional-choice-helpers.cjs");
 const owner = view => view.public.players[0];
 const sumCategories = categories => Object.values(categories).reduce((a, b) => a + b, 0);
 
-// Rich filler occupation so the E159 owner can build a room, grow the family
-// and pay every harvest without touching food-granting filler actions.
+// Rich filler occupation so the E159 owner can build a room, grow the
+// family and pay every harvest without touching food-granting filler
+// actions. Each OnPlayGain amount stays within the card-set validation
+// ceiling of 30 (effect_validation.rs), splitting larger totals across
+// several grants.
 const richSetup = (id, {food = 40} = {}) => ({
   id,
   kind: "occupation",
   cost: [],
   points: 0,
   effects: [
-    {OnPlayGain: {good: "food", amount: food}},
-    {OnPlayGain: {good: "wood", amount: 48}},
-    {OnPlayGain: {good: "clay", amount: 24}},
-    {OnPlayGain: {good: "reed", amount: 12}},
-    {OnPlayGain: {good: "stone", amount: 8}},
+    ...(food > 0
+      ? [{OnPlayGain: {good: "food", amount: Math.min(food, 30)}},
+         ...(food > 30 ? [{OnPlayGain: {good: "food", amount: food - 30}}] : [])]
+      : []),
+    {OnPlayGain: {good: "wood", amount: 12}},
+    {OnPlayGain: {good: "clay", amount: 8}},
+    {OnPlayGain: {good: "reed", amount: 8}},
+    {OnPlayGain: {good: "stone", amount: 4}},
   ],
 });
 
