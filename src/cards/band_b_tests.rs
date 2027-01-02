@@ -4372,16 +4372,19 @@ mod b092_little_stick_knitter_tests {
             }
             assert!(game.public.round <= target_round);
             if player == 2 {
-                let pending_card = order.iter().find(|id| {
-                    game.cards.hands[2].iter().any(|held| held.as_str() == **id)
-                });
+                let pending_card = order
+                    .iter()
+                    .find(|id| game.cards.hands[2].iter().any(|held| held.as_str() == **id));
                 if let Some(card) =
                     pending_card.filter(|_| game.legal_spaces().contains(&Space::Lessons))
                 {
                     game.apply(Action {
                         space: Space::Lessons,
-                        detail: Detail::PlayOccupation { card_id: (*card).to_owned() },
-                    }).unwrap();
+                        detail: Detail::PlayOccupation {
+                            card_id: (*card).to_owned(),
+                        },
+                    })
+                    .unwrap();
                     continue;
                 }
                 if game.public.players[2].rooms() < 4
@@ -4396,7 +4399,8 @@ mod b092_little_stick_knitter_tests {
                             rooms: vec![cell],
                             stables: vec![],
                         },
-                    }).unwrap();
+                    })
+                    .unwrap();
                     continue;
                 }
             }
@@ -4420,17 +4424,20 @@ mod b092_little_stick_knitter_tests {
             let Transition::Paused(first) = game.apply_with_decisions(action).unwrap() else {
                 panic!("A137 must pause before B092 growth");
             };
-            assert!(matches!(&first.kind, PendingKind::Custom { source_card, .. } if source_card == "A137"));
+            assert!(
+                matches!(&first.kind, PendingKind::Custom { source_card, .. } if source_card == "A137")
+            );
             assert_eq!(game.public.players[2].family, 2);
             let paused = game.save_json().unwrap();
             for take_reed in [false, true] {
                 let mut resumed = Game::load_json(&paused).expect("actual A137 pause replays");
                 assert_eq!(resumed.state_hash(), game.state_hash());
-                let Transition::Paused(second) = resumed.resolve_pending_and_resume(
-                    PendingResolution::Custom {
+                let Transition::Paused(second) = resumed
+                    .resolve_pending_and_resume(PendingResolution::Custom {
                         payload: serde_json::json!({"confirmed": take_reed}),
-                    },
-                ).unwrap() else {
+                    })
+                    .unwrap()
+                else {
                     panic!("B092 must grow before the later A092 newborn choice");
                 };
                 assert!(second.is_a092_adopt_newborn_offer());
@@ -4441,26 +4448,37 @@ mod b092_little_stick_knitter_tests {
                 let saved = resumed.save_json().unwrap();
                 let mut restored = Game::load_json(&saved).expect("actual A092 pause replays");
                 assert_eq!(restored.integrity_hash(), resumed.integrity_hash());
-                let step = restored.resolve_pending_and_resume(PendingResolution::Custom {
-                    payload: serde_json::json!({"confirmed": false}),
-                }).unwrap();
+                let step = restored
+                    .resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: serde_json::json!({"confirmed": false}),
+                    })
+                    .unwrap();
                 assert!(matches!(step, Transition::Completed));
                 let owner = &restored.public.players[2];
-                assert_eq!(owner.family, 3, "the second resume cannot grant a second child");
+                assert_eq!(
+                    owner.family, 3,
+                    "the second resume cannot grant a second child"
+                );
                 assert_eq!(owner.pet, Some(Animal::Sheep));
                 assert_eq!(restored.public.players[0].family, 2);
                 assert_eq!(restored.public.players[1].family, 2);
-                assert_eq!(restored.public.round, if final_worker { round + 1 } else { round });
+                assert_eq!(
+                    restored.public.round,
+                    if final_worker { round + 1 } else { round }
+                );
                 assert_eq!(owner.newborns, if final_worker { 0 } else { 1 });
-                assert_eq!(restored.public.work_quota[2], if final_worker { 3 } else { 2 });
+                assert_eq!(
+                    restored.public.work_quota[2],
+                    if final_worker { 3 } else { 2 }
+                );
                 let finished = restored.save_json().unwrap();
-                let replay = Game::load_json(&finished).expect("completed canonical history replays");
+                let replay =
+                    Game::load_json(&finished).expect("completed canonical history replays");
                 assert_eq!(replay.state_hash(), restored.state_hash());
                 assert_eq!(replay.integrity_hash(), restored.integrity_hash());
             }
         }
     }
-
 }
 
 /// Tests for B024 投げ縄 (Lasso) (Issue #2678): the owner may place a second

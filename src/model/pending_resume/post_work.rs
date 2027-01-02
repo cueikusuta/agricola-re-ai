@@ -1552,12 +1552,7 @@ impl Game {
                     .map(|record| usize::from(record.turn_seq))
             };
             if let (Some(sequence), Some(placement)) = (sequence, completion.placement.as_ref()) {
-                next.apply_b092_sheep_market_growth(
-                    player,
-                    space,
-                    placement.ordinal,
-                    sequence,
-                )?;
+                next.apply_b092_sheep_market_growth(player, space, placement.ordinal, sequence)?;
             }
         }
 
