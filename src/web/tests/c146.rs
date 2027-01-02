@@ -878,15 +878,11 @@ fn c146_web_final_worker_last_pair_then_cpu_c153() {
                 if event.kind != "pending_resolution" {
                     return None;
                 }
-                match serde_json::from_value::<crate::engine::RecordedAction>(
-                    event.payload.clone(),
-                )
-                .ok()?
+                match serde_json::from_value::<crate::engine::RecordedAction>(event.payload.clone())
+                    .ok()?
                 {
                     crate::engine::RecordedAction::PendingResolution {
-                        player,
-                        resolution,
-                        ..
+                        player, resolution, ..
                     } => match resolution {
                         PendingResolution::ChooseTriggerOrder { .. } if player == 1 => {
                             Some((player, "B168"))
