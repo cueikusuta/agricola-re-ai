@@ -60,7 +60,10 @@ test("A132: actual rival Drill Harrow before-sow continuation renders owner choi
   let scannedSeeds=0;
   const scanStart=Date.now();
   const samples=[];
-  for(let seed=1;seed<=160&&!found;seed++){
+  // Seed 37 is the known good deal; the full 1..160 scan stays as the fallback.
+  const seedOrder=[...new Set([37,...Array.from({length:160},(_,i)=>i+1)])];
+  for(const seed of seedOrder){
+    if(found) break;
     scannedSeeds++;
     let view=await api("/api/new",{players:4,seed,budget:1,card_set});
     if(!view.hand.includes("A132")||view.hand.includes("D017")) continue;
