@@ -162,6 +162,9 @@ fn e166_web_presents_roastmaster_offer_and_accept_applies_atomically() {
         food_at_pause - 1,
         "collected 1, paid 1, keeps one less"
     );
+    // `resolve_decision` advances the CPU through the rest of the round, so the
+    // round boundary refills TravelingPlayers once in addition to the E166 food
+    // moved onto it.
     assert_eq!(
         session
             .game
@@ -170,8 +173,8 @@ fn e166_web_presents_roastmaster_offer_and_accept_applies_atomically() {
             .get(&Space::TravelingPlayers)
             .copied()
             .unwrap_or(0),
-        tp_at_pause + 1,
-        "1 food moved onto the paired accumulation"
+        tp_at_pause + 2,
+        "E166 moves 1 food plus the round refill"
     );
     assert_eq!(owner.animal_count(Animal::Cattle), 1, "1 cattle gained");
     assert!(!session.game.has_pending());
@@ -205,6 +208,9 @@ fn e166_web_decline_changes_nothing() {
         food_at_pause,
         "a decline keeps the collected food"
     );
+    // `resolve_decision` advances the CPU through the rest of the round, so the
+    // round boundary refills TravelingPlayers once. A decline moves no E166
+    // food, so the paired accumulation holds only the round refill.
     assert_eq!(
         session
             .game
@@ -213,8 +219,8 @@ fn e166_web_decline_changes_nothing() {
             .get(&Space::TravelingPlayers)
             .copied()
             .unwrap_or(0),
-        tp_at_pause,
-        "a decline moves nothing"
+        tp_at_pause + 1,
+        "a decline moves nothing (round refill only)"
     );
     assert_eq!(
         session.game.public.players[0].animal_count(Animal::Cattle),
@@ -228,33 +234,19 @@ fn e166_web_decline_changes_nothing() {
 #[test]
 fn e166_web_empty_space_offers_no_choice() {
     let mut game = e166_web_game();
-    game.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation {
-            card_id: "E166".into(),
-        },
-    })
-    .expect("seat 0 plays E166 at Lessons");
-    // Seat 1 drains the naturally accumulated Fishing food through an
-    // ordinary placement, so seat 0 later uses a genuinely empty space.
-    game.apply(Action {
-        space: Space::Fishing,
-        detail: Detail::None,
-    })
-    .expect("seat 1 empties Fishing");
+    play_e166_and_park_rivals(&mut game);
+    // Fishing is emptied without marking the space used this round: a space
+    // may be worked only once per round, so draining it via
+    // `game.apply(Fishing)` would consume Fishing and make the later
+    // `session.play(Fishing)` illegal ("illegal space Fishing"). Emptying the
+    // accumulation directly leaves Fishing unused and available for seat 0.
+    game.public.accumulations.remove(&Space::Fishing);
     assert_eq!(
         game.public.accumulations.get(&Space::Fishing),
         None,
         "Fishing holds nothing before seat 0's use"
     );
-    for space in [Space::ClayPit, Space::ReedBank] {
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .unwrap_or_else(|err| panic!("rival placement on {space:?}: {err}"));
-    }
-    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.active_player, 0, "seat 0's turn");
 
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
