@@ -117,7 +117,7 @@ impl Game {
                     resume,
                     completion,
                 } => {
-                    let mut resume = *resume;
+                    let mut resume = resume.clone();
                     resume.step = crate::pending::ChainStep::AfterCardPlay;
                     resume.phase = crate::card_events::TriggerPhase::After;
                     resume.after = position;
@@ -136,6 +136,8 @@ impl Game {
                         phase: crate::card_events::TriggerPhase::After,
                         after: position,
                         space_applied: false,
+                        optional_tail_next: 0,
+                        optional_tail_eligible: None,
                     },
                     completion: completion.clone(),
                 },
@@ -226,6 +228,33 @@ impl Game {
     ) -> Result<Transition, String> {
         self.resume_pending_with_room_event(
             PendingResolution::AfterTurnBuildWorkshop { option },
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// E138 家畜の専門家 (Livestock Expert): the mandatory species choice is
+    /// queued after the play turn's work, so the Web final-worker harvest has
+    /// to replay it before the feeding editor opens (Issue #3915).
+    pub(crate) fn preview_resume_livestock_double(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::ChooseAnimalDouble { source_card, .. } if source_card == "E138"
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, player, .. }
+                    if completion.action.space == space && *player == pending.player
+            )
+        }) || !matches!(&resolution, PendingResolution::ChooseAnimalDouble { .. })
+        {
+            return Err("expected the recorded E138 choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
             RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
@@ -714,6 +743,25 @@ impl Game {
         )
     }
 
+    /// Resolve E148's mandatory free-stable placement on a disposable
+    /// final-worker projection, stopping before the manual harvest.
+    pub(crate) fn preview_resume_e148_reserved_stable(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::PlaceTriggeredReservedStable { trigger_space, .. } if *trigger_space == space)
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if completion.action.space == space)
+        }) {
+            return Err("expected the recorded E148 reserved-stable choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the C138 choice from the actual final Day Laborer placement.
     pub(crate) fn preview_resume_c138_choice(
         &mut self,
@@ -801,6 +849,25 @@ impl Game {
         )
     }
 
+    /// Resolve the actual A154 owner answer on a disposable final-work projection.
+    pub(crate) fn preview_resume_a154_paymaster(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a154_paymaster_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A154 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the actual C167 owner answer on a disposable final-work
     /// projection, before the Web presents manual feeding.
     pub(crate) fn preview_resume_c167_cattle_buyer(
@@ -836,6 +903,45 @@ impl Game {
                     if completion.action.space == space)
         }) {
             return Err("expected an A159 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Resolve the actual A156 owner answer on a disposable final-work projection.
+    pub(crate) fn preview_resume_a156_buyer(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a156_buyer_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A156 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Resolve an A132 Publican owner answer on a disposable final-work
+    /// projection without entering harvest.
+    pub(crate) fn preview_resume_a132_publican(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.a132_publican_offer().is_some()
+                && matches!(&pending.continuation, crate::pending::Continuation::BeforeWork { completion, .. }
+                    if completion.action.space == space)
+        }) {
+            return Err("expected an A132 before-work continuation".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -2397,7 +2503,7 @@ impl Game {
                 // An E097 minor has the same actual on-play engine hooks as a
                 // normally purchased minor (card spaces and worker retrieval).
                 // This is not a second worker placement.
-                self.apply_post_play_engine_effects(owner, card_id)?;
+                self.apply_post_play_engine_effects(owner, card_id, None)?;
                 if paper_knife {
                     // The existing child stamps the original E097 work
                     // continuation, does its own genuine draw and passes
@@ -3292,6 +3398,185 @@ impl Game {
         Some(child)
     }
 
+    /// C153 原型製作者: resolve the card owner's answer to another seat's
+    /// completed renovation. The frozen from/to receipt and the live actor
+    /// house are checked before either answer is accepted. Acceptance pays
+    /// exactly 2 wood and grants grain, food and one bonus point atomically;
+    /// decline changes nothing.
+    fn apply_c153_pattern_maker_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let (source_card, offer) = pending
+            .c153_pattern_maker_offer()
+            .ok_or("C153 offer is not a custom decision")?;
+        if !answer.as_object().is_some_and(|fields| fields.len() == 1) {
+            return Err("C153 answer must be {\"confirmed\": bool}".into());
+        }
+        let confirmed = answer["confirmed"]
+            .as_bool()
+            .ok_or("C153 answer must be {\"confirmed\": bool}")?;
+        let actor = offer["actor_seat"]
+            .as_u64()
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("C153 offer is missing the acting seat")?;
+        let from_house: crate::model::House =
+            serde_json::from_value(offer["from_house"].clone())
+                .map_err(|_| "C153 offer names an unknown previous house")?;
+        let to_house: crate::model::House = serde_json::from_value(offer["to_house"].clone())
+            .map_err(|_| "C153 offer names an unknown resulting house")?;
+        if actor == pending.player || from_house == to_house {
+            return Err("C153 requires another player's actual renovation".into());
+        }
+        if pending.context["card"].as_str() != Some(source_card.as_str())
+            || pending.context["actor_seat"].as_u64() != Some(actor as u64)
+            || pending.context["from_house"] != offer["from_house"]
+            || pending.context["to_house"] != offer["to_house"]
+        {
+            return Err("C153 payload and renovation context disagree".into());
+        }
+        // Both answers require the same committed renovation receipt. A
+        // continuation-less or forged Custom payload is not a presented C153
+        // offer, even for a decline.
+        let previous_house = match &pending.continuation {
+            crate::pending::Continuation::PostWork {
+                player, completion, ..
+            } => {
+                if *player != actor {
+                    return Err("C153 actor does not match the renovation continuation".into());
+                }
+                completion.previous_player.house
+            }
+            crate::pending::Continuation::FreeRenovation {
+                player, previous, ..
+            } => {
+                if *player != actor {
+                    return Err("C153 actor does not match the renovation continuation".into());
+                }
+                previous.house
+            }
+            _ => return Err("C153 offer is not attached to a renovation".into()),
+        };
+        if previous_house != from_house {
+            return Err("C153 renovation receipt does not match its continuation".into());
+        }
+        let owner = self
+            .public
+            .players
+            .get(pending.player)
+            .ok_or_else(|| format!("C153 owner {} is not a valid player", pending.player))?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return Err("C153 owner no longer holds the card".into());
+        }
+        let source_definition = self
+            .card_set
+            .definition(source_card)
+            .ok_or("C153 source card is not in the active card set")?;
+        if !source_definition.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::OtherPlayerInterruptCard {
+                    kind:
+                        crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C153PatternMaker,
+                }
+            )
+        }) {
+            return Err("C153 source card does not declare the exchange".into());
+        }
+        let actor_player = self
+            .public
+            .players
+            .get(actor)
+            .ok_or_else(|| format!("C153 acting player {actor} is not a valid player"))?;
+        if actor_player.house != to_house {
+            return Err("C153 renovation receipt does not match the live house".into());
+        }
+        if !confirmed {
+            return Ok(());
+        }
+        if owner.supply.get(Good::Wood) < 2 {
+            return Err("C153 exchange requires 2 wood".into());
+        }
+        let mut next_owner = owner.clone();
+        crate::other_player_interrupt_t3_ops::c153_exchange_on_other_renovation(
+            &mut next_owner,
+            actor,
+            pending.player,
+        )?;
+        self.public.players[pending.player] = next_owner;
+        crate::card_events::settle_game_grain_receipt(
+            self,
+            pending.player,
+            1,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+        Ok(())
+    }
+
+    /// A154 主計官 (Paymaster): resolve the owner's accept/decline answer for
+    /// another player's food accumulation space use. Accepting gives the actor
+    /// 1 grain from the owner's supply and awards the owner 1 bonus point;
+    /// declining changes nothing. Every accepted step is re-validated against
+    /// the live state (played A154, trigger space, distinct seats, grain).
+    fn apply_a154_paymaster_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let accept = answer
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("A154 answer must be {\"accept\": bool}")?;
+        if !accept {
+            return Ok(());
+        }
+        let Some((source_card, offer)) = pending.a154_paymaster_offer() else {
+            return Err("A154 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A154 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            offer
+                .get("space")
+                .cloned()
+                .ok_or("A154 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "A154 offer names an unknown trigger space".to_string())?;
+        if !matches!(space, Space::Fishing | Space::TravelingPlayers) {
+            return Err("A154 triggers only on Fishing or Traveling Players".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A154 triggers only when another player uses the space".into());
+        }
+        if !self
+            .public
+            .players
+            .get(owner_seat)
+            .is_some_and(|owner| owner.played_cards.iter().any(|id| id == source_card))
+        {
+            return Err("A154 owner no longer holds the card".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A154 acting player {actor} is not a valid player"));
+        }
+        let (owner_slot, actor_slot) = if owner_seat < actor {
+            let (left, right) = self.public.players.split_at_mut(actor);
+            (&mut left[owner_seat], &mut right[0])
+        } else {
+            let (left, right) = self.public.players.split_at_mut(owner_seat);
+            (&mut right[0], &mut left[actor])
+        };
+        crate::other_player_interrupt_t3_ops::a154_on_other_food_accumulation(
+            owner_slot, actor_slot, actor, owner_seat, space,
+        )?;
+        Ok(())
+    }
+
     /// C167 家畜買い取り人: resolve the owner's optional purchase after
     /// another player's Fencing action. The answer is `{ "accept": false }`
     /// to decline, or `{ "accept": true, "animal": "sheep" | "boar" |
@@ -3345,91 +3630,11 @@ impl Game {
         if owner_seat == actor {
             return Err("C167 triggers only when another player uses Fencing".into());
         }
-        let crate::pending::Continuation::PostWork {
-            player: continuing_actor,
-            resume,
-            completion,
-        } = &pending.continuation
-        else {
-            return Err("C167 offer requires a post-work continuation".into());
-        };
-        if *continuing_actor != actor || completion.action.space != space {
-            return Err("C167 offer does not match its triggering worker".into());
-        }
-        if !matches!(resume.phase, crate::card_events::TriggerPhase::Interrupt)
-            || !matches!(
-                resume.step,
-                crate::pending::ChainStep::AfterWorker | crate::pending::ChainStep::FinishPlacement
-            )
-            || resume.after.effect_index != crate::pending::C167_RESUME_EFFECT_INDEX
-        {
-            return Err("C167 offer has an invalid resume position".into());
-        }
-
-        let context_number =
-            |key: &str| pending.context.get(key).and_then(serde_json::Value::as_u64);
-        let round = context_number("round")
-            .and_then(|value| u8::try_from(value).ok())
-            .ok_or("C167 offer is missing its round")?;
-        let worker_ordinal = context_number("worker_ordinal")
-            .and_then(|value| u8::try_from(value).ok())
-            .ok_or("C167 offer is missing its worker ordinal")?;
-        let card_index = context_number("card_index")
-            .and_then(|value| usize::try_from(value).ok())
-            .ok_or("C167 offer is missing its card cursor")?;
-        let context_owner = context_number("owner")
-            .and_then(|value| usize::try_from(value).ok())
-            .ok_or("C167 offer is missing its owner")?;
         let actor_player = self
             .public
             .players
             .get(actor)
             .ok_or_else(|| format!("C167 acting player {actor} is not a valid player"))?;
-        if worker_ordinal == 0 {
-            return Err("C167 offer has an invalid worker ordinal".into());
-        }
-        let placement = completion
-            .placement
-            .as_ref()
-            .ok_or("C167 offer is missing its placement snapshot")?;
-        let expected_ordinal = placement.ordinal;
-        // The ordinal is frozen by the work-completion constructor.  It is a
-        // continuation identity, not proof of the worker's current location:
-        // card-hosted placements have no RoundPlacementHistory row, and a
-        // committed worker may subsequently have been retrieved or relocated.
-        // In particular, Fencing occupancy cannot identify one of several
-        // occupants.  Keep the snapshot/context checks, but do not infer
-        // placement state from history, `used`, or current occupancy here.
-        if expected_ordinal == 0
-            || context_owner != owner_seat
-            || self.public.round != round
-            || context_number("effect_index")
-                != Some(crate::pending::C167_RESUME_EFFECT_INDEX as u64)
-            || resume.after.card_index != card_index
-            || card_index != actor_player.played_cards.len()
-            || worker_ordinal != expected_ordinal
-            || pending
-                .context
-                .get("phase")
-                .and_then(serde_json::Value::as_str)
-                != Some("Interrupt")
-            || pending
-                .context
-                .get("card")
-                .and_then(serde_json::Value::as_str)
-                != Some(source_card.as_str())
-        {
-            return Err("C167 offer context is inconsistent".into());
-        }
-        let expected_marker =
-            crate::card_events::c167_offer_marker(round, actor, owner_seat, worker_ordinal);
-        if offer.get("offer_key").and_then(serde_json::Value::as_str)
-            != Some(expected_marker.as_str())
-            || self.public.card_uses.get(&expected_marker) != Some(&1)
-        {
-            return Err("C167 offer marker is invalid".into());
-        }
-
         let owner = self
             .public
             .players
@@ -3450,6 +3655,69 @@ impl Game {
         });
         if !has_c167_effect {
             return Err("C167 owner does not have the Cattle Buyer effect".into());
+        }
+        if owner.supply.get(Good::Food) < 1 {
+            return Err("C167 offer is no longer affordable".into());
+        }
+
+        let crate::pending::Continuation::PostWork {
+            player: continuing_actor,
+            resume,
+            completion,
+        } = &pending.continuation
+        else {
+            return Err("C167 offer requires a post-work continuation".into());
+        };
+        if *continuing_actor != actor || completion.action.space != space {
+            return Err("C167 offer does not match its triggering worker".into());
+        }
+        let placement = completion
+            .placement
+            .as_ref()
+            .ok_or("C167 offer is missing its placement snapshot")?;
+        if placement.ordinal == 0 {
+            return Err("C167 offer has an invalid worker ordinal".into());
+        }
+        if !matches!(resume.step, crate::pending::ChainStep::AfterWorker)
+            || !matches!(resume.phase, crate::card_events::TriggerPhase::Interrupt)
+            || resume.after.effect_index != 0
+            || resume.after.card_index != actor_player.played_cards.len()
+            || resume.optional_tail_next != crate::pending::OPTIONAL_TAIL_DONE
+            || (resume.space_applied && !self.public.used.contains(&space))
+        {
+            return Err("C167 offer has an invalid resume position".into());
+        }
+        let eligible = resume
+            .optional_tail_eligible
+            .as_ref()
+            .ok_or("C167 offer is missing its optional-tail eligibility")?;
+        if !eligible
+            .iter()
+            .any(|(seat, card_id)| *seat == owner_seat && card_id == source_card)
+        {
+            return Err("C167 owner was not eligible for this trigger".into());
+        }
+        let eligible_json =
+            serde_json::to_value(eligible).map_err(|error| error.to_string())?;
+        let context_number = |key: &str| {
+            pending
+                .context
+                .get(key)
+                .and_then(serde_json::Value::as_u64)
+        };
+        if context_number("card_index")
+            != Some(actor_player.played_cards.len() as u64)
+            || context_number("effect_index") != Some(0)
+            || context_number("optional_tail_next")
+                != Some(u64::from(crate::pending::OPTIONAL_TAIL_DONE))
+            || context_number("actor") != Some(actor as u64)
+            || pending.context.get("card").and_then(serde_json::Value::as_str)
+                != Some(source_card.as_str())
+            || pending.context.get("phase").and_then(serde_json::Value::as_str)
+                != Some("Interrupt")
+            || pending.context.get("optional_tail_eligible") != Some(&eligible_json)
+        {
+            return Err("C167 offer context is inconsistent".into());
         }
 
         if !accept {
@@ -3542,6 +3810,151 @@ impl Game {
             true,
         )?;
         Ok(())
+    }
+
+    /// A132 居酒屋の店主 (Publican): resolve the owner's accept/decline answer
+    /// for another player's unconditional Sow. Accepting hands the acting
+    /// player 1 of the owner's grain and awards the owner 1 bonus point;
+    /// declining changes nothing. Every accepted step is re-validated against
+    /// the live state (played card, distinct seats, owner's grain).
+    fn apply_a132_publican_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let accept = answer
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("A132 answer must be {\"accept\": bool}")?;
+        if !accept {
+            return Ok(());
+        }
+        let Some((source_card, offer)) = pending.a132_publican_offer() else {
+            return Err("A132 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A132 offer is missing the acting seat")?;
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A132 triggers only before another player's Sow".into());
+        }
+        if owner_seat >= self.public.players.len() || actor >= self.public.players.len() {
+            return Err("A132 offer names an invalid seat".into());
+        }
+        if !self.public.players[owner_seat]
+            .played_cards
+            .iter()
+            .any(|id| id == source_card)
+        {
+            return Err("A132 owner no longer holds the card".into());
+        }
+        if self.public.players[owner_seat].supply.get(Good::Grain) < 1 {
+            return Err("A132 owner no longer has the grain to hand over".into());
+        }
+        {
+            let (owner_slot, actor_slot) = if owner_seat < actor {
+                let (left, right) = self.public.players.split_at_mut(actor);
+                (&mut left[owner_seat], &mut right[0])
+            } else {
+                let (left, right) = self.public.players.split_at_mut(owner_seat);
+                (&mut right[0], &mut left[actor])
+            };
+            crate::other_player_interrupt_t3_ops::a132_give_grain_before_other_sow(
+                owner_slot, actor_slot, actor, owner_seat,
+            )?;
+        }
+        crate::card_events::settle_game_grain_receipt(
+            self,
+            actor,
+            1,
+            crate::trigger_phase::GainSource::CardEffect,
+        )
+    }
+
+    /// A158 台所の芸術家 (Culinary Artist): settle the owner's optional
+    /// 1 wheat / sheep / vegetable -> 4 / 5 / 7 food exchange on another
+    /// player's Traveling Players use. `{"choice": null}` declines; any key
+    /// outside the recorded affordable options or any invalid value is
+    /// refused atomically by the engine helper.
+    fn apply_a158_culinary_artist_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let choice = answer
+            .get("choice")
+            .ok_or("A158 answer must be {\"choice\": string | null}")?;
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &pending.kind
+        else {
+            return Err("A158 offer is not a custom decision".into());
+        };
+        if source_card != "A158"
+            || payload.get("type").and_then(|v| v.as_str()) != Some("a158_culinary_artist")
+        {
+            return Err("A158 offer is not a culinary artist decision".into());
+        }
+        let actor = payload
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A158 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            payload
+                .get("space")
+                .cloned()
+                .ok_or("A158 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "A158 offer names an unknown trigger space".to_string())?;
+        if space != Space::TravelingPlayers {
+            return Err("A158 triggers only on Traveling Players".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A158 triggers only when another player uses the space".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A158 acting player {actor} is not a valid player"));
+        }
+        let owner = self
+            .public
+            .players
+            .get(owner_seat)
+            .ok_or("A158 owner is not a valid player")?;
+        if !owner.played_cards.iter().any(|id| id == "A158") {
+            return Err("A158 owner no longer holds the card".into());
+        }
+        let Some(choice_key) = choice.as_str() else {
+            if choice.is_null() {
+                return Ok(());
+            }
+            return Err("A158 choice must be an option key or null".into());
+        };
+        let offered = payload
+            .get("options")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("A158 offer is missing its affordable options")?;
+        if !offered
+            .iter()
+            .any(|option| option.as_str() == Some(choice_key))
+        {
+            return Err("A158 choice was not offered".into());
+        }
+        let exchange =
+            crate::other_player_interrupt_t3_ops::A158ExchangeChoice::from_key(choice_key)
+                .ok_or("A158 choice was not offered")?;
+        crate::other_player_interrupt_t3_ops::a158_exchange_on_other_traveling_players(
+            &mut self.public.players[owner_seat],
+            actor,
+            owner_seat,
+            space,
+            exchange,
+        )
     }
 
     fn apply_a156_buyer_offer(
@@ -3681,6 +4094,8 @@ impl Game {
                     phase,
                     after: after_pos,
                     space_applied: parent_resume.space_applied,
+                    optional_tail_next: parent_resume.optional_tail_next,
+                    optional_tail_eligible: parent_resume.optional_tail_eligible.clone(),
                 },
                 completion: completion.clone(),
             };
@@ -4363,6 +4778,14 @@ impl Game {
             {
                 self.apply_e097_beneficiary_play(pending, payload)
             }
+            // C153 原型製作者: the owner's explicit answer to another seat's
+            // completed renovation. The resolver revalidates the frozen
+            // receipt and the current played card before applying anything.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.c153_pattern_maker_offer().is_some() =>
+            {
+                self.apply_c153_pattern_maker_offer(pending, payload)
+            }
             // C167 家畜買い取り人: the owner chooses whether to buy one animal
             // after another player's Fencing action.
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
@@ -4377,6 +4800,21 @@ impl Game {
                 if pending.a159_joiner_offer().is_some() =>
             {
                 self.apply_a159_joiner_offer(pending, payload)
+            }
+            // A132 居酒屋の店主: the owner's accept/decline answer to another
+            // player's unconditional Sow. `{"accept": false}` declines.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.a132_publican_offer().is_some() =>
+            {
+                self.apply_a132_publican_offer(pending, payload)
+            }
+            // A154 主計官: the owner's accept/decline answer to another
+            // player's Fishing / Traveling Players use. `{"accept": false}` is
+            // the printed "may" declined and changes nothing.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.a154_paymaster_offer().is_some() =>
+            {
+                self.apply_a154_paymaster_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
                 if crate::cards::per_card_generated::e087::is_order_offer(pending) =>
@@ -4540,6 +4978,15 @@ impl Game {
                 Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "A158"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("a158_culinary_artist")
+                ) {
+                    return self.apply_a158_culinary_artist_offer(pending, payload);
+                }
                 if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { source_card, payload: p }

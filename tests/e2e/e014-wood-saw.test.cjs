@@ -13,7 +13,6 @@ const owner = view => view.public.players[0];
 // person.
 test("E014: the free-action menu offers the anytime Build Rooms when all others have more family", {
   timeout: 300000,
-  todo: "他全員の家族が自分より多い条件が成立しても、Web の anytime 操作に E014 の部屋建設が現れない",
 }, async t => {
   const ctx = await start(t, {
     players: 4,

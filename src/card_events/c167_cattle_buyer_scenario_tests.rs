@@ -231,40 +231,16 @@ fn c167_live_fencing_offer_accepts_one_animal_and_survives_save_reload() {
 }
 
 #[test]
-fn c167_zero_worker_ordinal_cannot_create_a_legacy_offer() {
-    let cards = CardSet::new(vec![c167()]);
-    let mut players = vec![Player::new(0, 1), Player::new(1, 0)];
-    players[0].played_cards.push("C167".to_owned());
-    let mut budget = 8;
-    let mut uses = std::collections::BTreeMap::new();
-    let limits = std::collections::BTreeMap::new();
-
-    let offer = crate::card_events::dispatch_c167_cattle_buyer_offer(
-        &cards,
-        1,
-        Space::Fencing,
-        &mut players,
-        &mut budget,
-        &mut uses,
-        &limits,
-        4,
-        0,
-    )
-    .expect("zero ordinal is ignored without an error");
-
-    assert!(offer.is_none());
-    assert!(uses.is_empty(), "no legacy marker may be written");
-    assert_eq!(budget, 8, "an unperformable legacy offer spends no budget");
-}
-
-#[test]
 fn c167_forged_offer_cannot_be_declined() {
     let (mut game, _actor) = crate::c167_test_fixture::game_before_fencing(0, false);
     game.apply_with_decisions(crate::c167_test_fixture::fencing_action(&game))
         .expect("open C167");
     let mut forged = game;
-    let round = forged.public.round;
-    forged.pending.as_mut().expect("C167 pause").context["round"] = serde_json::json!(round + 1);
+    forged
+        .pending
+        .as_mut()
+        .expect("C167 pause")
+        .context["optional_tail_next"] = serde_json::json!(0);
     let before = forged.clone();
 
     assert!(forged
@@ -402,6 +378,28 @@ fn c167_earlier_card_pause_still_reaches_b094_after_c167() {
 }
 
 #[test]
+fn c167_primitive_placement_failure_is_atomic() {
+    let mut owner = Player::new(0, 1);
+    owner.supply.set(Good::Food, 1);
+    owner.pet = Some(Animal::Boar);
+    let cells = vec![0, 1, 2, 3];
+    for cell in &cells {
+        owner.farm[*cell].tile = Tile::Pasture { id: 0 };
+    }
+    owner.pastures.push(Pasture {
+        id: 0,
+        cells,
+        animal: Some(Animal::Sheep),
+        // Deliberately invalid pre-existing overflow: the automatic plan can
+        // only discard the new animal, and placement must reject the farm.
+        quantity: 9,
+    });
+    let before = owner.clone();
+    assert!(c167_buy_animal(&mut owner, 1, 0, Space::Fencing, Animal::Sheep,).is_err());
+    assert_eq!(owner, before, "failed placement must roll back payment");
+}
+
+#[test]
 fn c167_live_purchase_uses_pasture_stable_pet_and_overflow_accommodation() {
     let cards = CardSet::default();
 
@@ -479,29 +477,7 @@ fn c167_live_purchase_uses_pasture_stable_pet_and_overflow_accommodation() {
         card_owner.card_animal_holdings[0].animals,
         vec![Animal::Boar]
     );
-    assert_eq!(card_owner.supply.get(Good::Food), 1);
-}
-
-#[test]
-fn c167_primitive_placement_failure_is_atomic() {
-    let mut owner = Player::new(0, 1);
-    owner.supply.set(Good::Food, 1);
-    owner.pet = Some(Animal::Boar);
-    let cells = vec![0, 1, 2, 3];
-    for cell in &cells {
-        owner.farm[*cell].tile = Tile::Pasture { id: 0 };
-    }
-    owner.pastures.push(Pasture {
-        id: 0,
-        cells,
-        animal: Some(Animal::Sheep),
-        // Deliberately invalid pre-existing overflow: the automatic plan can
-        // only discard the new animal, and placement must reject the farm.
-        quantity: 9,
-    });
-    let before = owner.clone();
-    assert!(c167_buy_animal(&mut owner, 1, 0, Space::Fencing, Animal::Sheep,).is_err());
-    assert_eq!(owner, before, "failed placement must roll back payment");
+    assert_eq!(card_owner.supply.get(Good::Food), 0);
 }
 
 #[test]

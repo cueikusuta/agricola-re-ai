@@ -408,10 +408,8 @@ fn a154_grant_offer_pays_one_grain_or_refuses_atomically() {
     assert_eq!(players[0].bonus_points, 1, "score unchanged");
 }
 
-/// A154 stays a helper-only definition: registered, but never dealt into a
-/// game at any player count (live dispatch does not call it — pinned by
-/// `tests/unified_deal_pool.rs`), which is why the contract scopes every
-/// case `effect_only`.
+/// The normal deal pool still holds A154 out, while a supplemental test deal
+/// can legally carry the registered definition into a four-player game.
 #[test]
 fn a154_definition_stays_out_of_dealt_pools() {
     assert!(
@@ -426,4 +424,126 @@ fn a154_definition_stays_out_of_dealt_pools() {
             "A154 must not be dealt at {players} players"
         );
     }
+    let mut set = card_set_for_game(4, true);
+    set.definitions.push(a154());
+    assert_eq!(
+        set.definition("A154"),
+        Some(&a154()),
+        "a supplemental test deal carries the canonical A154 definition"
+    );
+}
+
+/// Live engine dispatch on an actual four-player game with a controlled test
+/// deal: another player's Fishing use pauses on the owner's A154 decision and
+/// the accepted answer transfers 1 grain for 1 bonus point; the one-shot
+/// headless `apply` path declines the printed "may" instead.
+#[test]
+fn a154_live_dispatch_offers_and_settles_another_players_fishing() {
+    use crate::cards::CardKind;
+    use crate::engine::{Action, Detail};
+    use crate::model::Config;
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut set = card_set_for_game(4, true);
+    set.definitions.push(a154());
+    let mut hands = vec![vec!["A154".to_owned()], Vec::new(), Vec::new(), Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "A154");
+        for hand in hands.iter_mut() {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|def| def.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let make_game = || {
+        crate::model::Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 154,
+                additional_action_space_enabled: false,
+            },
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap()
+    };
+    let play = |game: &mut crate::model::Game, seat: usize, space: Space, detail: Detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let mut game = make_game();
+    play(&mut game, 0, Space::GrainSeeds, Detail::None);
+    play(&mut game, 1, Space::DayLaborer, Detail::None);
+    play(&mut game, 2, Space::Forest, Detail::None);
+    play(&mut game, 3, Space::ClayPit, Detail::None);
+    play(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A154".into(),
+        },
+    );
+    assert_eq!(game.public.active_player, 1);
+    let owner_grain = game.public.players[0].supply.get(Good::Grain);
+    assert!(owner_grain >= 1);
+
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("seat 1 uses Fishing");
+    let Transition::Paused(decision) = transition else {
+        panic!("expected the live A154 owner offer, got {transition:?}");
+    };
+    assert_eq!(decision.player, 0);
+    assert!(matches!(
+        &decision.kind,
+        PendingKind::Custom { source_card, payload }
+            if source_card == "A154"
+                && payload["type"] == "a154_paymaster"
+                && payload["actor"] == 1
+                && payload["space"] == serde_json::json!(Space::Fishing)
+    ));
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"accept": true}),
+    })
+    .expect("the owner accepts the A154 offer");
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Grain),
+        owner_grain - 1
+    );
+    assert_eq!(game.public.players[1].supply.get(Good::Grain), 1);
+    assert_eq!(game.public.players[0].bonus_points, 1);
+
+    // The one-shot headless path declines the optional gift, so simulations
+    // never spend the owner's grain without a decision.
+    let mut headless = make_game();
+    play(&mut headless, 0, Space::GrainSeeds, Detail::None);
+    play(&mut headless, 1, Space::DayLaborer, Detail::None);
+    play(&mut headless, 2, Space::Forest, Detail::None);
+    play(&mut headless, 3, Space::ClayPit, Detail::None);
+    play(
+        &mut headless,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A154".into(),
+        },
+    );
+    let owner_grain = headless.public.players[0].supply.get(Good::Grain);
+    play(&mut headless, 1, Space::Fishing, Detail::None);
+    assert_eq!(
+        headless.public.players[0].supply.get(Good::Grain),
+        owner_grain
+    );
+    assert_eq!(headless.public.players[1].supply.get(Good::Grain), 0);
+    assert_eq!(headless.public.players[0].bonus_points, 0);
 }

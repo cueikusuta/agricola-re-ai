@@ -132,7 +132,7 @@ class MainTests(unittest.TestCase):
             self.assertIn("due=true", result.stdout)
             text = out.read_text(encoding="utf-8")
             self.assertIn("due=true", text)
-            self.assertIn("ref=refs/tags/ci-main-batch/2026-12-31T12", text)
+            self.assertIn("bucket_ref=refs/tags/ci-main-batch/2026-12-31T12", text)
 
     def test_record_mode_without_ref_exits_cleanly(self):
         result = subprocess.run(
@@ -165,23 +165,24 @@ class WorkflowContractTests(unittest.TestCase):
             changes,
         )
         self.assertIn("main_verify_due: ${{ steps.main_batch.outputs.due || 'true' }}", changes)
-        self.assertIn("main_batch_ref: ${{ steps.main_batch.outputs.ref }}", changes)
+        self.assertIn("main_batch_ref: ${{ steps.main_batch.outputs.bucket_ref }}", changes)
         self.assertNotIn("contents: write", changes)
 
     def test_heavy_main_jobs_wait_for_batch_gate(self):
-        for job in ("format-check", "lint", "test-unit"):
+        for job in ("lint", "test-unit"):
             self.assertIn("main_verify_due == 'true'", self.job_block(job))
+        self.assertIn("steps.main_batch.outputs.due", self.job_block("changes"))
         gate_block = self.job_block("gate")
         self.assertIn("MAIN_VERIFY_DUE: ${{ needs.changes.outputs.main_verify_due }}", gate_block)
 
-    def test_bucket_tag_is_recorded_only_after_success(self):
-        record = self.job_block("record-main-batch")
-        self.assertIn("needs: [changes, gate]", record)
-        self.assertIn("needs.gate.result == 'success'", record)
-        self.assertIn("needs.changes.outputs.main_batch_ref != ''", record)
-        self.assertIn("contents: write", record)
-        self.assertIn("python3 scripts/ci_main_batch_gate.py --record", record)
-        self.assertIn("MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}", record)
+    def test_gate_records_bucket_tag_only_on_successful_main_verification(self):
+        self.assertNotIn("\n  record-main-batch:\n", self.workflow)
+        gate = self.job_block("gate")
+        self.assertIn("permissions:\n      contents: write", gate)
+        self.assertIn("name: Record main batch verification", gate)
+        self.assertIn('if [[ "${MAIN_PUSH:-}" != true || "${RUST:-}" != true || "${MAIN_VERIFY_DUE:-}" != true ]]; then', gate)
+        self.assertIn("gh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\"", gate)
+        self.assertIn("MAIN_BATCH_REF: ${{ needs.changes.outputs.main_batch_ref }}", gate)
 
 
 if __name__ == "__main__":

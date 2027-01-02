@@ -383,6 +383,8 @@ impl Game {
                     previous: previous.clone(),
                     resume_interrupt,
                 };
+                let owner_choice_suppressed =
+                    crate::card_events::RenovationOwnerChoiceSuppression::from_decision(&pending);
                 let next = if !queued.is_empty() {
                     queued_handed_off = true;
                     if self.pending.is_some() {
@@ -392,19 +394,15 @@ impl Game {
                     }
                 } else if let Some(child) = self.pending() {
                     Ok(Transition::Paused(Box::new(child.clone())))
-                } else if resume_interrupt {
-                    // C146: when the just-resolved decision was the pair
-                    // claim itself, the Interrupt pass must not offer it a
-                    // second time for the same renovation.
-                    let pair_claim_suppressed = matches!(
-                        &pending.kind,
-                        crate::pending::PendingKind::ClaimPlacedResourcePair { .. }
-                    );
+                } else if owner_choice_suppressed.owner_choice_only || resume_interrupt {
+                    // Continue after the answered owner choice. An
+                    // Interrupt-pass choice uses owner-choice-only mode so
+                    // the actor's scan is not run a second time.
                     self.advance_free_renovation(
                         player,
                         &previous,
                         crate::card_effect_meta::TriggerPhase::Interrupt,
-                        pair_claim_suppressed,
+                        owner_choice_suppressed,
                     )
                 } else {
                     Ok(Transition::Completed)
@@ -591,12 +589,29 @@ impl Game {
                         PendingKind::DiscountedImprovementAction { source_card, .. }
                             if source_card == "E130"
                     );
+                    // A132 Publican's before-sow offer precedes the Web
+                    // final-worker harvest the same way (BeforeWork continuation).
+                    let a132_preview = pending.a132_publican_offer().is_some();
+                    // C112 purchases a seed before the final worker's action.
+                    // Its disposable Web projection must stop before feeding,
+                    // just like the other typed BeforeWork exchange paths.
+                    let c112_preview = matches!(
+                        &pending.kind,
+                        PendingKind::BeforeWorkerExchange {
+                            source_card,
+                            pay_good: Good::Food,
+                            pay_amount: 1,
+                            gain_good: Good::Grain,
+                            gain_amount: 1,
+                            ..
+                        } if source_card == "C112"
+                    );
                     match self.resume_before_work(
                         player, stage, next_owner, next_card_index, completion,
                         match room_source {
                             RoomEventSource::PostWorkBeforeHarvest(space)
                                 if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
-                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview || e130_preview =>
+                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview || e130_preview || a132_preview || c112_preview =>
                             { Some(space) }
                             _ => None,
                         },
@@ -826,6 +841,14 @@ impl Game {
                                     effect_index: index("effect_index"),
                                 },
                                 space_applied: true,
+                                optional_tail_next: child
+                                    .context
+                                    .get("optional_tail_next")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0) as u8,
+                                optional_tail_eligible: crate::pending::optional_tail_eligibility_from_context(
+                                    &child.context,
+                                ),
                             },
                             completion: Box::new(completion),
                         };
@@ -852,6 +875,9 @@ impl Game {
                                 && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                             c025_parent,
                             parent.is_some(),
+                            crate::card_events::RenovationOwnerChoiceSuppression::from_decision(
+                                &pending,
+                            ),
                         )
                     };
                     match resumed.and_then(|transition| {
@@ -941,7 +967,7 @@ impl Game {
                         pending.player,
                         &state_snapshot.public.players[pending.player],
                         crate::card_effect_meta::TriggerPhase::After,
-                        false,
+                        crate::card_events::RenovationOwnerChoiceSuppression::default(),
                     ) {
                         Ok(Transition::Paused(_)) => true,
                         Ok(Transition::Completed) => false,
