@@ -1702,8 +1702,7 @@ impl PendingDecision {
             return None;
         };
         if source_card == "D161"
-            && payload.get("type").and_then(serde_json::Value::as_str)
-                == Some("d161_cabbage_buyer")
+            && payload.get("type").and_then(serde_json::Value::as_str) == Some("d161_cabbage_buyer")
         {
             return Some((source_card, payload));
         }

@@ -244,9 +244,18 @@ fn d161_compound_final_worker_ready() -> Game {
     assert_eq!(game.public.round, 7);
     assert_eq!(game.public.active_player, 1);
     assert!(game.will_harvest_after_work());
-    assert!(game.public.players[0].played_cards.iter().any(|id| id == "D161"));
-    assert!(game.public.players[2].played_cards.iter().any(|id| id == "C146"));
-    assert!(game.public.players[3].played_cards.iter().any(|id| id == "C153"));
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "D161"));
+    assert!(game.public.players[2]
+        .played_cards
+        .iter()
+        .any(|id| id == "C146"));
+    assert!(game.public.players[3]
+        .played_cards
+        .iter()
+        .any(|id| id == "C153"));
     assert!(game.public.players[0].supply.food >= 3);
     assert!(game.public.players[1].supply.clay >= 2);
     assert!(game.public.players[1].supply.reed >= 1);
@@ -393,10 +402,9 @@ fn d161_free_renovation_ready() -> (Game, crate::engine::FreeAction) {
         vec![],
     ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = cards
-            .definitions
-            .iter()
-            .filter(|card| card.kind == kind && !ids.contains(&card.id.as_str()) && card.id != "D161");
+        let mut pool = cards.definitions.iter().filter(|card| {
+            card.kind == kind && !ids.contains(&card.id.as_str()) && card.id != "D161"
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = match (seat, kind) {
                 (0, CardKind::MinorImprovement) => 3,
@@ -584,7 +592,9 @@ fn d161_free_renovation_after_a037_and_stable_decline_replays() {
             &stable.kind,
             PendingKind::AfterRenovationBuildStable { .. }
         ));
-        let decline = stable.headless_default_resolution().expect("stable decline");
+        let decline = stable
+            .headless_default_resolution()
+            .expect("stable decline");
         assert!(matches!(
             trial.resolve_pending_and_resume(decline).unwrap(),
             Transition::Paused(_)
