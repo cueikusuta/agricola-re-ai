@@ -1329,13 +1329,14 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - 変更（`tests/e2e` のみ、PR #4841）:
   - `tests/e2e/a017-reclamation-plow.test.cjs`: `sheep`（`#actionNav` のページ送り → 羊市場タイル → `#pet` チェック / `#discard` 入力 → `#confirm`）を 1 回の `waitForFunction` に集約し、`submit` / `settle` で `#confirm` in-page クリックと `#editor.open` 待ちを統合。`answer` は `#paidPlowDecision` の in-page クリック + `#paidPlowCell` の選択を 1 回の `waitForFunction` にまとめ、`#cancelPaidPlow`、収穫ボタン（`#actions button`）、`#saveGame` / `#quickSave` の disabled 確認も in-page に変更。
   - `tests/e2e/draft-verified.test.cjs`: `startDraft` の 8 入力（`#draftMode` / `#draftPlayers` / `#draftSeed` / `#draftDirOcc` / `#draftDirMinor` / `#draftOccFirst` / `#draftPool` / `#draftAi`）と `#draftNew` クリックを 1 回の `waitForFunction` にまとめ、`takeOneRound` は `state.draft` の読み取り・候補ボタンのクリック・`#draftConfirm` クリックを 1 回の `evaluate` に集約（`finishDraft` の完了確認も同じ呼び出しに統合）。履歴の展開と読み取り、`#draftStartGame`、タブ切替、`#draftStatus` / `#turn` / `#hand` の読み取り、盤面アクション（`takeSimpleAction`）も in-page に変更。
-- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success）:
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
 
-| ファイル | before（[53251380195](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53251380195)、一時コメント追加のみの HEAD） | after（[53253892032](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53253892032)） | 削減 | 表の中央値（before） |
+| ファイル | before（[53251380195](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53251380195)） | after 1（[53253892032](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53253892032)） | after 2（[53254872720](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53254872720)） | 表の中央値（before） |
 | --- | ---: | ---: | ---: | ---: |
-| a017-reclamation-plow.test.cjs | 5.1s | **4.1s** | −19% | 11.1s |
-| draft-verified.test.cjs | 6.3s | **3.9s** | −39% | 10.8s |
+| a017-reclamation-plow.test.cjs | 5.1s | **4.1s** | 5.8s | 11.1s |
+| draft-verified.test.cjs | 6.3s | **3.9s** | 5.3s | 10.8s |
 
-- after は main が進んで選択が 4 ファイルに増えた run（[53252617611](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53252617611)、同時実行の負荷で初回 subtest が膨らむ）を避け、main を取り込んで 2 ファイル構成に戻してから測り直した。
-- `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（4,116 / 3,878ms）に更新した。
-- 判定: 採用。全件実行換算では表の中央値比で約 −13.9s（21.9 → 8.0）。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地があるが、上位は d099-final-harvest（10.4s）と c020-mole-plow（10.1s）。
+- ファイル合計はブラウザ起動を含む最初の subtest のばらつきが大きく、2 回の平均では a017 −2%（5.06 → 4.97s）、draft-verified −27%（6.32 → 4.58s）。最初の subtest を除いた残り subtest の合計は a017 2.95s → 1.52s / 2.15s、draft-verified 3.16s → 1.22s / 1.88s と、いずれも明確に短縮された（a017 の最初の subtest は 2.05s → 2.54s / 3.59s と増えており、冷機のブラウザ起動とサーバー準備の揺れと判断した）。
+- after 1 は main が進んで選択が 4 ファイルに増えた run（[53252617611](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53252617611)）を避け、main を取り込んで 2 ファイル構成に戻してから測った。
+- `scripts/e2e-durations.json` の同 2 ファイルは after 2 回の平均（4,968 / 4,580ms）に更新した。
+- 判定: 採用。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地があり、表の上位は d099-final-harvest（10.4s）、c020-mole-plow（10.1s）、c112-thresher-web-verification（10.1s）。
