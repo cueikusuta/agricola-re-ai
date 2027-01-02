@@ -6940,10 +6940,7 @@ impl Game {
                 }
                 Ok(())
             }
-            (
-                PendingKind::NightLoot { .. },
-                PendingResolution::NightLoot { goods },
-            ) => {
+            (PendingKind::NightLoot { .. }, PendingResolution::NightLoot { goods }) => {
                 if !crate::on_play_real_actions::is_e005_pending(self, pending, pending.player) {
                     return Err(
                         "E005 building-resource choice requires its real on-play offer".into(),

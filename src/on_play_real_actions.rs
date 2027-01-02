@@ -1071,15 +1071,12 @@ pub(crate) fn finish_e004(game: &mut Game, player: usize, site: usize) -> Result
 
 pub(crate) fn is_e005(card: &CardDefinition) -> bool {
     card.id == "E005"
-        && card
-            .effects
-            .iter()
-            .any(|effect| {
-                matches!(
-                    effect,
-                    CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
-                )
-            })
+        && card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
+            )
+        })
         && (card.post_play == PostPlayDestination::LeftNeighborHand
             || card
                 .effects
@@ -1131,9 +1128,8 @@ pub(crate) fn can_defer_e005(
 ) -> bool {
     is_e005(card)
         && e005_work_space(space)
-        && e005_count(card).is_some_and(|count| {
-            e005_available_goods(accumulations, players).len() > count
-        })
+        && e005_count(card)
+            .is_some_and(|count| e005_available_goods(accumulations, players).len() > count)
 }
 
 pub(crate) fn is_e005_pending(
@@ -1183,11 +1179,7 @@ pub(crate) fn is_e005_pending(
 }
 
 /// Take the E005 owner's chosen distinct building resources, then pass left.
-pub(crate) fn finish_e005(
-    game: &mut Game,
-    player: usize,
-    goods: &[Good],
-) -> Result<(), String> {
+pub(crate) fn finish_e005(game: &mut Game, player: usize, goods: &[Good]) -> Result<(), String> {
     let count = game
         .card_set
         .definition("E005")
@@ -1198,10 +1190,7 @@ pub(crate) fn finish_e005(
             "E005 requires exactly {count} distinct building resources"
         ));
     }
-    let offered = e005_available_goods(
-        &game.public.accumulations,
-        game.public.players.len(),
-    );
+    let offered = e005_available_goods(&game.public.accumulations, game.public.players.len());
     if goods.iter().any(|good| !offered.contains(good)) {
         return Err("E005 selection is not offered".into());
     }

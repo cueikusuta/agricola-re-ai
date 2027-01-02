@@ -18570,7 +18570,8 @@ impl Session {
         if pending.player != 0 || self.game.public.active_player != 0 {
             return Err("the pending decision does not belong to the human player".into());
         }
-        if matches!(&pending.kind, PendingKind::NightLoot { source_card, .. } if source_card == "E005") {
+        if matches!(&pending.kind, PendingKind::NightLoot { source_card, .. } if source_card == "E005")
+        {
             check_construction_id(input, pending.id)?;
             if input.get("cancel").and_then(Value::as_bool) == Some(true) {
                 return Err("この手の取消はできません。".into());
