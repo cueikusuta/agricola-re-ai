@@ -21,6 +21,7 @@ mod d149;
 mod e075;
 mod e103;
 mod e106;
+mod e166;
 mod replay;
 
 #[test]
