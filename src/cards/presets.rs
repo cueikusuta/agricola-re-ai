@@ -2743,6 +2743,15 @@ mod passive_cards_tests {
                     p.farm[cell].stable = true;
                     p.farm[cell].stable_animal = Some(animal);
                 }
+            } else if card == "E033" {
+                // E033 ビーバーの巣 carries the printed prerequisite 「柵に囲まれた厩1」.
+                p.farm[2].stable = true;
+                p.pastures.push(crate::model::Pasture {
+                    id: 0,
+                    cells: vec![2],
+                    animal: None,
+                    quantity: 0,
+                });
             }
             activate(card, &mut p);
             let set = match field {

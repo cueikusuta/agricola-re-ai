@@ -307,6 +307,9 @@ pub(super) fn handle_prerequisite(
         ]
         .iter()
         .all(|animal| p.animal_count(*animal) > 0),
+        crate::cards::CardRequirement::MinimumFencedStables(min) => {
+            crate::cards::fenced_stable_count(p) >= usize::from(*min)
+        }
     };
 
     if !ok {
