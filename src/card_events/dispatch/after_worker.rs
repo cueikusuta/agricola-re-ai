@@ -149,6 +149,7 @@ const TAIL_A154: u8 = 7;
 const TAIL_A158: u8 = 8;
 /// D149 follows C167; earlier optional-tail slots stay unchanged.
 const TAIL_D149: u8 = 10;
+const TAIL_A128: u8 = 11;
 
 /// Snapshot the `(seat, card_id)` pairs currently in every played area.
 fn capture_optional_tail_eligibility(
@@ -2000,8 +2001,8 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
     }
 
     // D149 臨時労働者: another player's Quarry use lets the owner take 1 food
-    // or build 1 free stable (exclusive choice). The scan runs last in the
-    // canonical optional-tail order, after every earlier cross-player offer.
+    // or build 1 free stable (exclusive choice). The scan follows C167 in the
+    // canonical optional-tail order, before A128.
     if matches!(interrupt_result, Transition::Completed) {
         if let Some(mut decision) = dispatch_d149_casual_worker_offer(
             card_set,
@@ -2023,7 +2024,118 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         }
     }
 
+    // A128 岸辺の建築士 (Riparian Builder): another player's Reed Bank use lets
+    // the owner build one room at the discounted cost (optionally). The offer
+    // opens after the actor's own chain completed, at the tail end so every
+    // previously wired scan keeps its index, and only when the build is
+    // actually performable (legal cell + full discounted cost in supply).
+    if matches!(interrupt_result, Transition::Completed) && space == Space::ReedBank {
+        if let Some(decision) = dispatch_a128_riparian_builder_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            let mut decision = decision;
+            stamp_optional_tail(
+                &mut decision,
+                players[player].played_cards.len(),
+                TAIL_A128 + 1,
+                &tail_eligible,
+            );
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+
     Ok(interrupt_result)
+}
+
+/// A128 岸辺の建築士 (Riparian Builder): whenever another player uses the
+/// Reed Bank accumulation space, the owner may build one room, paying 1 less
+/// clay for a clay room or 2 less stone for a stone room (wood rooms keep the
+/// full price). The printed 「建設できる」 is optional, so the offer opens only
+/// when the build is performable right now — another seat acted, at least one
+/// legal room cell exists, and the discounted cost is in the owner's supply —
+/// and it carries every legal cell plus the discounted cost so the owner
+/// chooses the placement (or declines) instead of the engine auto-selecting.
+/// Owners are scanned clockwise from the acting seat, mirroring A159.
+fn dispatch_a128_riparian_builder_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    if space != Space::ReedBank {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_riparian_builder = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::A128ShoreArchitect
+                )
+            });
+            if !is_riparian_builder {
+                continue;
+            }
+            // The printed "may" is only performable with a legal cell and the
+            // full discounted cost; without either, no decision is opened and
+            // no trigger budget is spent.
+            if !crate::other_player_interrupt_t3_ops::a128_can_build_discounted_room(
+                &players[owner],
+                actor,
+                owner,
+                space,
+            ) {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let owner_player = &players[owner];
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "a128_riparian_builder",
+                        "actor": actor,
+                        "space": space,
+                        "valid_cells": crate::other_player_interrupt_t3_ops::a128_valid_room_cells(owner_player),
+                        "house": owner_player.house,
+                        "cost": crate::other_player_interrupt_t3_ops::a128_room_cost(owner_player),
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    // The actor's own After/Interrupt phases already ran, so
+                    // the resume position sits past every actor card (the E148
+                    // sentinel: card_index = the actor's played-card count).
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
 }
 
 /// A154 主計官 (Paymaster): when another player uses a food accumulation space
@@ -2415,6 +2527,15 @@ fn scan_optional_tail_at(
             card_use_limits,
         )?,
         TAIL_D149 => dispatch_d149_casual_worker_offer(
+            card_set,
+            actor,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?,
+        TAIL_A128 => dispatch_a128_riparian_builder_offer(
             card_set,
             actor,
             space,
