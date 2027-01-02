@@ -2791,7 +2791,7 @@ CARDS = {
                                        distinct_types=True)],
                    decision="owner"),
         ],
-        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. Web verification pending on the owner-choice implementation (PR #4887).",
+        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. With 3+ stocked building resource types, E005 pauses on the owner e005_night_loot decision and the Web UI lets the owner choose 2 types; with exactly 2 types the single legal pair resolves without a choice (can_defer_e005 requires available.len() > count). Invalid choices (same type, missing stock/offer, non-building, wrong count) are rejected atomically. Web test status passed (2027-01-02, PR #4887): owner choice, rejection, pass-left, save/reload and replay are covered by tests/e005_night_loot.rs (e005_owner_chooses_two_types_when_three_or_more_are_available, e005_exactly_two_types_resolves_without_pause, e005_headless_apply_uses_deterministic_default_and_passes_left, e005_explicit_selection_rejects_same_type_missing_stock_and_non_building) and tests/e2e/e005-night-loot.test.cjs.",
         "tests": [
             case("E005-normal", {"forest_wood": 2, "clay_pit_clay": 1},
                  {"play": "E005", "take": ["wood", "clay"]},
