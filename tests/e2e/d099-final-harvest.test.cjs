@@ -32,9 +32,53 @@ async function load(page, save) {
   await page.waitForFunction(() => !busy);
   return state;
 }
-async function click(page, element, endpoint) {
+async function click(page, selector, endpoint) {
   const sent = responseFor(page, endpoint);
-  await element.click();
+  await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) return false;
+    element.click();
+    return true;
+  }, selector);
+  const state = await checked(await sent);
+  await page.waitForFunction(() => !busy);
+  return state;
+}
+async function playTile(page, space) {
+  const sent = responseFor(page, "/api/play");
+  await page.waitForFunction(space => {
+    const editor = document.querySelector("#editor");
+    if (!editor.open) {
+      const tile = document.querySelector(`#actions button[data-space="${space}"]`);
+      if (!tile || tile.disabled) return false;
+      tile.click();
+      return false;
+    }
+    const confirm = document.querySelector("#confirm");
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return true;
+  }, space);
+  const state = await checked(await sent);
+  await page.waitForFunction(() => !busy);
+  return state;
+}
+async function harvestStep(page) {
+  const sent = responseFor(page, "/api/harvest");
+  await page.waitForFunction(() => {
+    const editor = document.querySelector("#editor");
+    if (!editor.open) {
+      const button = [...document.querySelectorAll("#actions button")]
+        .find(button => button.textContent.trim() === "収穫の詳細を指定");
+      if (!button || button.disabled) return false;
+      button.click();
+      return false;
+    }
+    const confirm = document.querySelector("#confirm");
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return true;
+  });
   const state = await checked(await sent);
   await page.waitForFunction(() => !busy);
   return state;
@@ -44,10 +88,7 @@ async function save(page) {
 }
 
 
-async function cpuLastSave(browser) {
-  const page = await browser.newPage();
-  try {
-    await page.goto(origin);
+async function cpuLastSave(page) {
     await page.waitForFunction(() => !!state && !busy);
     const standard = await checked(await post(page, "/api/new", {
       players: 2, seed: 42, budget: 1, preset: "implemented",
@@ -92,8 +133,7 @@ async function cpuLastSave(browser) {
           await page.reload();
           await page.waitForFunction(phase => state?.harvest?.phase === phase && !busy, view.harvest.phase);
           while (view.harvest) {
-            await page.getByRole("button", { name: "収穫の詳細を指定", exact: true }).click();
-            view = await click(page, page.locator("#confirm"), "/api/harvest");
+            view = await harvestStep(page);
           }
           continue;
         }
@@ -105,33 +145,32 @@ async function cpuLastSave(browser) {
       }
     }
     assert.fail(`Could not generate a real D099 pending save after a CPU final placement (${attempted} deals)`);
-  } finally { await page.close(); }
 }
 
 test("D099 offers the owner a final harvest clay payment", async t => {
   const browser = await connectBrowser();
   t.after(() => browser.close());
+  let sharedPage = null;
+  async function openPage() {
+    if (!sharedPage) {
+      sharedPage = await browser.newPage();
+      await sharedPage.goto(origin);
+    }
+    return sharedPage;
+  }
+  t.after(() => sharedPage?.close());
   let currentCpuLast;
   for (const [tag, count] of [["human_last", 2], ["cpu_last_pending", 0], ["cpu_last_pending", 1]]) {
-    if (tag === "cpu_last_pending" && !currentCpuLast) currentCpuLast = await cpuLastSave(browser);
+    if (tag === "cpu_last_pending" && !currentCpuLast) currentCpuLast = await cpuLastSave(await openPage());
     await t.test(`${tag}, choose ${count}`, async () => {
-      const page = await browser.newPage();
-      try {
-        await page.goto(origin);
-        let view = await load(page, tag === "human_last" ? fixtures.human_last.save : currentCpuLast);
+      const page = await openPage();
+      let view = await load(page, tag === "human_last" ? fixtures.human_last.save : currentCpuLast);
         if (tag === "human_last") {
-          const space = fixtures.human_last.space;
-          const tile = page.locator(`#actions button[data-space="${space}"]`);
-          for (let p=0; p<8 && !await tile.isVisible(); p++) {
-            await page.locator("#actionNav").getByRole("button",{name:"次へ",exact:true}).click();
-          }
-          await tile.click();
-          view = await click(page,page.locator("#confirm"),"/api/play");
+          view = await playTile(page, fixtures.human_last.space);
           assert.equal(view.harvest.phase,"feeding");
           assert.equal(view.decision,null);
           for (const phase of ["breeding",null]) {
-            await page.getByRole("button",{name:"収穫の詳細を指定",exact:true}).click();
-            view = await click(page,page.locator("#confirm"),"/api/harvest");
+            view = await harvestStep(page);
             assert.equal(view.harvest?.phase ?? null,phase);
           }
         } else {
@@ -153,7 +192,7 @@ test("D099 offers the owner a final harvest clay payment", async t => {
         }
         const restored = await load(page,before);
         assert.deepEqual(restored.decision,view.decision);
-        const done = await click(page,page.locator(`#finalHarvestBonus${count}`),"/api/decision");
+        const done = await click(page, `#finalHarvestBonus${count}`, "/api/decision");
         assert.equal(done.public.finished,true);
         assert.equal(done.public.players[0].supply.clay,view.public.players[0].supply.clay-count);
         assert.equal(done.public.players[0].bonus_points ?? 0,count);
@@ -162,9 +201,6 @@ test("D099 offers the owner a final harvest clay payment", async t => {
         const saved = await save(page);
         assert.equal((await load(page,saved)).public.finished,true);
         assert.equal(await save(page),saved);
-      } finally {
-        await page.close();
-      }
     });
   }
 });

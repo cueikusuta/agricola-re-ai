@@ -1119,7 +1119,7 @@ impl Game {
                 player,
                 &self.public.players[player],
                 crate::card_effect_meta::TriggerPhase::After,
-                false,
+                crate::card_events::RenovationOwnerChoiceSuppression::default(),
             )?;
         }
         if is_card_anytime {
@@ -1154,41 +1154,58 @@ impl Game {
         player: usize,
         previous: &Player,
         phase: crate::card_effect_meta::TriggerPhase,
-        pair_claim_suppressed: bool,
+        owner_choice_suppressed: crate::card_events::RenovationOwnerChoiceSuppression,
     ) -> Result<crate::pending::Transition> {
         use crate::pending::{Continuation, PendingKind, Transition};
-        let transition = crate::card_events::dispatch_clay_construction_phases(
-            &self.card_set,
-            player,
-            previous,
-            None,
-            &mut self.cards,
-            &mut self.public.players,
-            &mut self.public.card_accumulations,
-            &mut self.public.card_storage,
-            &mut self.public.improvement_market,
-            &mut self.delayed_well,
-            self.public.round,
-            &self.public.used,
-            &mut self.event_budget,
-            &mut self.public.card_uses,
-            &mut self.public.card_uses_game,
-            &self.card_use_limits,
-            &mut self.pending,
-            true,
-            Some(phase),
-            pair_claim_suppressed,
-        )?;
+        let transition = if owner_choice_suppressed.owner_choice_only {
+            // The actor's Interrupt scan already completed when this mode was
+            // stamped. Resume only the remaining independent owner choices;
+            // never replay renovation costs or mandatory card rewards.
+            crate::card_events::dispatch_other_player_renovation_owner_choice(
+                &self.card_set,
+                player,
+                previous,
+                &mut self.public.players,
+                &mut self.public.card_storage,
+                &mut self.event_budget,
+                true,
+                &owner_choice_suppressed,
+            )?
+        } else {
+            crate::card_events::dispatch_clay_construction_phases(
+                &self.card_set,
+                player,
+                previous,
+                None,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.card_storage,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                true,
+                Some(phase),
+                owner_choice_suppressed.clone(),
+            )?
+        };
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);
         };
+        let is_owner_choice =
+            child.is_c146_claim_offer() || child.c153_pattern_maker_offer().is_some();
         let can_resume = match &child.kind {
             PendingKind::RenovationExchange { .. }
-            | PendingKind::AfterRenovationBuildStable { .. }
-            // C146 工房の助手: another seat's pair claim is decided by that
-            // seat (its owner), then the free renovation resumes with its
-            // Interrupt phase under the acting player's continuation.
-            | PendingKind::ClaimPlacedResourcePair { .. } => true,
+            | PendingKind::AfterRenovationBuildStable { .. } => true,
+            // C146 and C153 belong to another seat's owner, then the free
+            // renovation resumes under the acting player's continuation.
+            _ if child.is_c146_claim_offer() || child.c153_pattern_maker_offer().is_some() => true,
             // The canonical ordered resolver handles ordinary non-pausing
             // renovation effects and rejects an unsupported actual child
             // without committing the order. Do not restrict the effect list
@@ -1201,15 +1218,19 @@ impl Game {
             } => !triggers.is_empty(),
             _ => false,
         };
-        // The C146 claim is the one resumable renovation decision whose
-        // decider is not the renovating player (it belongs to the card's
-        // owner, another seat); every other resumable kind is the actor's.
-        let wrong_player = child.player != player
-            && !matches!(&child.kind, PendingKind::ClaimPlacedResourcePair { .. });
+        let wrong_player = child.player != player && !is_owner_choice;
         if wrong_player || self.pending.is_some() || !can_resume {
             return Err("unsupported non-worker renovation decision".into());
         }
-        let resume_interrupt = child.context["free_renovation_next_phase"] == true;
+        // Owner choices are dispatched only after both actor scans have
+        // completed. Whether the original pass was After or Interrupt, the
+        // answer must continue only with the remaining owner choices; running
+        // the ordinary phase dispatcher again would replay renovation effects.
+        if is_owner_choice {
+            child.context["free_renovation_owner_choice_only"] = serde_json::json!(true);
+        }
+        let resume_interrupt =
+            !is_owner_choice && child.context["free_renovation_next_phase"] == true;
         child.id = self.next_decision_id;
         self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
         child.state_hash_before = self.state_hash();
@@ -1537,8 +1558,17 @@ impl Game {
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
         }
-        if card_id == "E062" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
-            return self.declare_e062(id);
+        if card_id == "E062" && effect_index == 0 {
+            match payload {
+                AnytimePayload::Simple => return self.declare_e062(id),
+                AnytimePayload::ActionDetail(detail) => {
+                    if let Detail::BakeWithSources { baking } = detail.as_ref() {
+                        return self.declare_e062_with_baking(id, baking);
+                    }
+                }
+                _ => {}
+            }
+            return Err("E062 requires a registered baking source allocation".into());
         }
         let window = self.anytime_window_for(id, card_id);
         if window == ActionWindow::Closed {

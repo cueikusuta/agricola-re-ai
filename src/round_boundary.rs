@@ -68,6 +68,9 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
                 RoundSpaceAction::BuyPayload { food_cost: 1 },
             ) => true,
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            // A090 鋤職人: the stone-house round-start paid plow shares the
+            // D091 owner-choice shape, so the Web keeps its pending live.
+            ("A090", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
             (
                 "B014",
                 RoundSpacePayload::Room,
@@ -76,9 +79,11 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
                 },
             ) => true,
             ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
-            ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
-                options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
-            }
+            (
+                "E028" | "E096",
+                RoundSpacePayload::Marker,
+                RoundSpaceAction::ChooseAction { options },
+            ) => options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation],
             ("B097", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
                 !options.is_empty()
                     && options.iter().all(|o| {
@@ -144,6 +149,7 @@ pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
     opening_offer(pending).is_some()
         || live_web_round_space_entry(pending).is_some()
         || is_c125_night_placement(pending)
+        || (pending.player == 0 && pending.c167_cattle_buyer_offer().is_some())
         || matches!(
             &pending.kind,
             PendingKind::Custom { payload, .. }

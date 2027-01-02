@@ -1,9 +1,10 @@
 """Main push Rust CI batching gate.
 
-Main pushes verify once per UTC 4-hour bucket. The first push of a bucket
-creates a claim tag and runs the main path; later pushes in the same bucket
-skip the Rust jobs. A push that is no longer the current main head is skipped
-before claiming the bucket, so it does not consume the bucket slot.
+Main pushes verify once per UTC 4-hour bucket. The gate skips pushes that are
+no longer the current main head and pushes whose bucket already has a
+successful verification tag (recorded by the gate job after lint and unit
+tests pass). Verification runs otherwise; if it is cancelled or fails, the
+next push in the bucket retries.
 
 The gate fails open: if GitHub API calls fail, verification still runs.
 """
@@ -37,7 +38,7 @@ class GitHubApi:
         self.token = token
         self.base = f"https://api.github.com/repos/{repo}"
 
-    def _request(self, method: str, url: str, payload: dict | None = None) -> dict:
+    def _request(self, method: str, url: str, payload: dict | None = None):
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
         request = urllib.request.Request(
             url,
@@ -57,17 +58,22 @@ class GitHubApi:
     def main_sha(self) -> str:
         return self._request("GET", f"{self.base}/git/ref/heads/main")["object"]["sha"]
 
-    def claim_tag(self, ref: str, sha: str) -> str:
+    def tag_exists(self, ref: str) -> bool:
+        name = ref.removeprefix("refs/tags/")
+        refs = self._request("GET", f"{self.base}/git/matching-refs/tags/{name}")
+        return bool(refs)
+
+    def create_tag(self, ref: str, sha: str) -> str:
         try:
             self._request("POST", f"{self.base}/git/refs", {"ref": ref, "sha": sha})
-            return "claimed"
+            return "created"
         except urllib.error.HTTPError as exc:
             if exc.code == 422:
                 return "exists"
             raise
 
 
-def evaluate(head_sha: str, now: dt.datetime, main_sha_fn, claim_fn) -> tuple[bool, str]:
+def evaluate(head_sha: str, now: dt.datetime, main_sha_fn, tag_exists_fn) -> tuple[bool, str]:
     try:
         current = main_sha_fn()
     except Exception as exc:
@@ -76,43 +82,68 @@ def evaluate(head_sha: str, now: dt.datetime, main_sha_fn, claim_fn) -> tuple[bo
         return False, f"superseded by {current[:12]}"
     ref = tag_ref(now)
     try:
-        result = claim_fn(ref)
+        exists = tag_exists_fn(ref)
     except Exception as exc:
-        return True, f"bucket claim failed ({exc}); verifying anyway"
-    if result == "exists":
-        return False, f"bucket already claimed ({ref})"
-    return True, f"bucket claimed ({ref})"
+        return True, f"bucket lookup failed ({exc}); verifying anyway"
+    if exists:
+        return False, f"bucket already verified ({ref})"
+    return True, f"bucket pending verification ({ref})"
 
 
-def write_output(due: bool) -> str:
+def write_outputs(due: bool, ref: str) -> str:
     value = "true" if due else "false"
     path = os.environ.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(f"due={value}\n")
+            handle.write(f"bucket_ref={ref if due else ''}\n")
     return value
+
+
+def record(ref: str, sha: str, create_fn) -> str:
+    if not ref or not sha:
+        print("main batch record: missing ref or sha; nothing to record")
+        return "skipped"
+    try:
+        result = create_fn(ref, sha)
+    except Exception as exc:
+        print(f"main batch record: failed ({exc}); continuing")
+        return "error"
+    print(f"main batch record: {result} ({ref})")
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--now", help="ISO-8601 time used for the bucket (testing only)")
+    parser.add_argument("--record", action="store_true", help="Create the bucket tag after verification passes")
     args = parser.parse_args(argv)
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    sha = os.environ.get("GITHUB_SHA", "")
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+    if args.record:
+        ref = os.environ.get("MAIN_BATCH_REF", "")
+        if not repo or not token:
+            print("main batch record: missing environment; skipping")
+            return 0
+        api = GitHubApi(repo, token)
+        record(ref, sha, api.create_tag)
+        return 0
     if args.now:
         now = dt.datetime.fromisoformat(args.now)
         if now.tzinfo is None:
             now = now.replace(tzinfo=dt.timezone.utc)
     else:
         now = dt.datetime.now(dt.timezone.utc)
-    sha = os.environ.get("GITHUB_SHA", "")
-    repo = os.environ.get("GITHUB_REPOSITORY", "")
-    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
     if not sha or not repo or not token:
         due, reason = True, "missing environment; verifying anyway"
+        ref = tag_ref(now)
     else:
         api = GitHubApi(repo, token)
-        due, reason = evaluate(sha, now, api.main_sha, lambda ref: api.claim_tag(ref, sha))
+        due, reason = evaluate(sha, now, api.main_sha, api.tag_exists)
+        ref = tag_ref(now)
     print(f"main batch gate: due={'true' if due else 'false'} ({reason})")
-    write_output(due)
+    write_outputs(due, ref)
     return 0
 
 

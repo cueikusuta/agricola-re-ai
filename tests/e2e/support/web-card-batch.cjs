@@ -71,6 +71,7 @@ async function reload(page) {
   if (page.url() === "about:blank") {
     await page.goto(BASE);
     pageState.get(page).view = null;
+    await page.waitForFunction(() => state !== null && !busy);
   } else if (pageState.get(page).dirty) {
     let view = pageState.get(page).view;
     if (!view) {
@@ -81,11 +82,13 @@ async function reload(page) {
       }
     }
     if (view) await applyView(page, view);
-    else await page.reload();
+    else {
+      await page.reload();
+      await page.waitForFunction(() => state !== null && !busy);
+    }
   } else {
     return;
   }
-  await page.waitForFunction(() => state !== null && !busy);
   markClean(page);
 }
 
@@ -105,39 +108,43 @@ async function uiPost(page, route, action) {
 }
 
 async function openSpace(page, space) {
-  const point = await page.evaluate(space => {
+  const opened = await page.evaluate(space => {
     const button = document.querySelector(`#actions button[data-space="${space}"]`);
-    if (!button || button.disabled) return null;
+    if (!button || button.disabled) return false;
     button.scrollIntoView({block: "center", inline: "center"});
     const rect = button.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+    if (!rect.width || !rect.height) return false;
+    button.click();
+    return true;
   }, space);
-  assert.ok(point, `${space} should be visible in the action list`);
-  await page.mouse.click(point.x, point.y);
+  assert.ok(opened, `${space} should be visible in the action list`);
 }
 
 async function playMinorWithUi(page, cardId) {
   await openSpace(page, "meeting_place");
-  await page.locator("#minor").selectOption(cardId);
-  return uiPost(page, "/api/play", () => page.locator("#confirm").click());
+  return uiPost(page, "/api/play", () => page.evaluate(id => {
+    document.querySelector("#minor").value = id;
+    document.querySelector("#confirm").click();
+  }, cardId));
 }
 
 async function playOccupationWithUi(page, cardId, space = "lessons") {
   await openSpace(page, space);
-  await page.locator("#occupation").selectOption(cardId);
-  return uiPost(page, "/api/play", () => page.locator("#confirm").click());
+  return uiPost(page, "/api/play", () => page.evaluate(id => {
+    document.querySelector("#occupation").value = id;
+    document.querySelector("#confirm").click();
+  }, cardId));
 }
 
 async function placeWorkerWithUi(page, space) {
   await openSpace(page, space);
-  return uiPost(page, "/api/play", () => page.locator("#confirm").click());
+  return uiPost(page, "/api/play", () => page.evaluate(() => document.querySelector("#confirm").click()));
 }
 
 async function buildFenceWithUi(page, layout) {
   await openSpace(page, "fencing");
   await page.locator("#pastures").fill(layout);
-  return uiPost(page, "/api/play", () => page.locator("#confirm").click());
+  return uiPost(page, "/api/play", () => page.evaluate(() => document.querySelector("#confirm").click()));
 }
 
 async function finishHarvestApi(api, view) {

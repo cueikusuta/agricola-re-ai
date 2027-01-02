@@ -331,4 +331,40 @@ mod tests {
         award_breeding_phase_bonus(&mut game.public.players[0], &plan(vec![]));
         assert_eq!(game.public.players[0].bonus_points, 1);
     }
+
+    #[test]
+    fn e133_two_harvests_award_independently() {
+        // The frequency is once_per_breeding_phase, so every harvest judges
+        // its own plan again: two consecutive harvests with two kept newborns
+        // each pay 1 + 1 = 2, not a single one-time payment.
+        let mut game = game_with_e133();
+        owner_with_two_bred_species(&mut game.public.players[0]);
+        run_harvest(&mut game);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 3);
+        assert_eq!(game.public.players[0].bonus_points, 1);
+        // The 2-cell pastures (capacity 4) still hold room after the first
+        // births, so the second harvest breeds again and pays again.
+        run_harvest(&mut game);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 4);
+        assert_eq!(game.public.players[0].animal_count(Animal::Boar), 4);
+        assert_eq!(game.public.players[0].bonus_points, 2);
+    }
+
+    #[test]
+    fn e133_other_seat_breeding_does_not_score() {
+        // Seat 0 holds the card but has no animals, so its own plan has no
+        // births; seat 1 breeds two newborns but does not hold the card.
+        // The award is per seat and per its own plan, so neither seat scores.
+        let mut game = game_with_e133();
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        owner_with_two_bred_species(&mut game.public.players[1]);
+        game.public.players[1].played_cards.clear();
+        run_harvest(&mut game);
+        // Seat 1's births really happened (the plan was applied).
+        assert_eq!(game.public.players[1].animal_count(Animal::Sheep), 3);
+        assert_eq!(game.public.players[1].animal_count(Animal::Boar), 3);
+        // ... but no seat collects E133's bonus from it.
+        assert_eq!(game.public.players[0].bonus_points, 0);
+        assert_eq!(game.public.players[1].bonus_points, 0);
+    }
 }

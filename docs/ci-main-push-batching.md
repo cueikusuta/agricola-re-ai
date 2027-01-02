@@ -45,9 +45,9 @@
 1. `ci.yml` の `pull_request` / `merge_group` / `workflow_dispatch` 経路は変更しない。
 2. main push の `changes` ジョブに軽量ゲート（gh api 2 回、数秒）を追加する。
    - **現在 HEAD ガード**: `repos/{repo}/git/ref/heads/main` の SHA が `github.sha` と違えば skip（追い越された push を起動しない）。
-   - **バケット claim**: UTC 4 時間バケット `ci-main-batch/<YYYY-MM-DD>T<00|04|08|12|16|20>` の Git tag を `POST /git/refs` で作成する。既に存在（422）なら skip。claim できた push だけ `main_verify_due=true` にする。
+   - **バケット確認**: UTC 4 時間バケット `refs/tags/ci-main-batch/<YYYY-MM-DD>T<00|04|08|12|16|20>` が既に存在すれば skip。無ければ `main_verify_due=true` にする。
    - `changes` の既存 outputs（`rust` / `runtime`）に `main_verify_due` を AND で足し、`lint`・`cargo test (unit)`・`CI required` が従来どおり実行される。
-3. 必要な権限は `contents: write`（tag claim 用）。`nightly-gates-fallback.yml` が既に同じ方式（UTC 日付 tag claim）を採用しており、方式を揃える。
+3. バケットタグの記録は `CI required`（`gate`）ジョブの最後のステップが、検証成功後に `contents: write` で行う。キャンセル・失敗した run はタグを記録しないため、同じバケットの次の push が再試行する。
 4. 手動の即時検証は従来どおり `gh workflow run ci.yml --ref main`（`workflow_dispatch`）。
 
 ### 代替案との比較
@@ -58,7 +58,7 @@
 | `workflow_run` で別ワークフローから dispatch | 不要 | 心拍は push イベントであり、`changes` 内ゲートなら追加ワークフロー・追加 dispatch 権限なしで同等 |
 | push 後 3〜5 分の debounce sleep でバーストをまとめる | 不採用 | 打ち切り待ちの runner 時間が 110 push/日 × 3 分 ≒ 330 分/日 で、現状 435 分/日にほぼ収束しない |
 | main push の Rust CI を全面撤去し PR 検証のみ | 不採用 | 最大の削減だが main 上の検証が 0 になり、`nightly-gates-fallback` の起動契機も失う |
-| **4 時間バケット claim + 現在 HEAD ガード** | **推奨** | 追加基盤なしで 88% 削減、PR 検証は不変、手動検証も維持 |
+| **4 時間バケット + 現在 HEAD ガード（成功後にタグ記録）** | **推奨** | 追加基盤なしで 88% 削減、PR 検証は不変、手動検証も維持 |
 
 ### 既知の制約（tail 問題）
 
@@ -93,16 +93,17 @@
 | リスク | 緩和 |
 | --- | --- |
 | 最終 push の main 状態が未検証のまま残る | PR 必須チェックで同一ツリーが検証済み。必要なら Phase 2 の 24 時間 catch-up、または `gh workflow run ci.yml --ref main` |
-| tag claim の競合・権限不足 | 既存の `nightly-gates-fallback` と同じ tag claim 方式。422 は skip、その他の失敗は fail-open（検証を実行）にする |
+| タグ確認・記録の失敗 | 確認 API 失敗は fail-open（検証を実行）。記録失敗は警告のみで終了し、次の push が再試行する |
 | ゲート実装ミスで main 検証が永久に skip される | ゲート処理を Python スクリプト化して単体テスト、`tests/test_ci_lightweight_main.py` に契約テストを追加。`workflow_dispatch` 経路はゲートを通さない |
 | skip run が `nightly-gates-fallback` を起動する | 起動契機・24 時間ガードは現状維持で heavy gate が自前で検査する。誤解を避けるため運用ドキュメントに明記 |
 | 4 時間以内に複数マージした変更の main 検証がまとめて 1 回になる | 1 回の検証で最新 HEAD 全体を lint + unit テストする。PR 側の検証は各 PR で従来どおり |
 
 ## 5. 実装内容（2026-12-31）
 
-- `.github/workflows/ci.yml`: main push の `changes` に `Main push batch gate`（HEAD ガード + UTC 4 時間バケットの claim tag）を追加した。`changes` ジョブに `contents: write` を付与し、それ以外のジョブの権限は変更しない。`format-check` / `lint` / `test-unit` の実行条件に `main_verify_due` を AND で追加。`workflow_dispatch` と PR / `merge_group` 経路は対象外。`CI required` はバッチ skip を `validation_scope=main-batch-skipped` として受け入れる（全ジョブ skipped のときだけ成功）。
-- `scripts/ci_main_batch_gate.py`: ゲート処理。追い越された push は claim せず skip、claim 済み（HTTP 422）は skip、API 失敗時は fail-open で検証を実行する。
-- `tests/test_ci_main_batch_gate.py` / `tests/test_ci_lightweight_main.py`: バケット境界・追い越し・claim 済み・fail-open・workflow の契約と、`main-batch-skipped` の gate 判定をテストする。
+- `.github/workflows/ci.yml`: main push の `changes` に `Main push batch gate`（HEAD ガード + UTC 4 時間バケットタグの確認）を追加した。`format-check` / `lint` / `test-unit` の実行条件に `main_verify_due` を AND で追加。`workflow_dispatch` と PR / `merge_group` 経路は対象外。`CI required` はバッチ skip を `validation_scope=main-batch-skipped` として受け入れる（全ジョブ skipped のときだけ成功）。
+- タグは `gate`（`CI required`）ジョブの最後のステップが検証成功後に `contents: write` で記録する（`gate` ジョブだけに `contents: write` を付与）。初回実装ではゲート時点で claim していたが、検証中に次の push でキャンセルされた run がバケットを消費して検証が失われる挙動を main push で確認したため、成功後に記録する方式へ変更した。別ジョブ `record-main-batch` では job-level `if` が常に skip されたため、`gate` 内のステップに移した。キャンセル・失敗した run は同じバケットの次の push が再試行する。
+- `scripts/ci_main_batch_gate.py`: ゲート処理（`--record` でタグ記録）。追い越された push は lookup せず skip、検証済みバケットは skip、API 失敗時は fail-open で検証を実行する。
+- `tests/test_ci_main_batch_gate.py` / `tests/test_ci_lightweight_main.py`: バケット境界・追い越し・検証済みバケット・成功後のタグ記録・fail-open・workflow の契約と、`main-batch-skipped` の gate 判定をテストする。
 - `docs/ci-performance.md`: 仕様表と main push のセクションを更新。
 
 Phase 2（未検証の最終 HEAD を 24 時間ガード内で catch-up dispatch する仕組み）は今回の範囲に含めない。必要なら手動 `gh workflow run ci.yml --ref main` で即時検証できる。

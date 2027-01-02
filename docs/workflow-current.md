@@ -38,6 +38,8 @@ flowchart LR
 | マージ | 最新 HEAD の `CI required` と適用対象チェックの成功、独立レビュー（必要な場合）と重大指摘への対応が揃ったらマージ。未実行・待機・中断・旧 SHA の結果では代替しない。crew 運用ではマージは Captain/人の都度確認。2026-12-25 時点で `main` にブランチ保護ルールは未設定で、`CI required` の成功は運用上のゲート。 | `AGENTS.md` 第18項、[reviewer.md](agents/reviewer.md) 第16項 |
 | 事後整合 | カード実装 PR は `python3 scripts/card_impl_diff.py --check` 等で台帳・仕様 JSON・コードの整合を確認。`main` への push で `Card implementation report` が差分レポートを生成。台帳は `data/bga-card-base-ledger.csv` と `data/bga-card-specs/*.json`。 | [ci-performance.md](ci-performance.md)、[operations-policy.md](agents/operations-policy.md) |
 
+一時的な計測・プローブ用ワークフロー（ファイル名や `name` に `temp` / `probe` / `diag` / `scratch` / `measure` などを含むもの）は main にコミットしない。使い捨てブランチ上で実行し、計測が終わったらブランチごと削除する。main への混入は `tests/test_workflow_hygiene_contract.py` が検出する（`Script test suites` が実行）。
+
 その他の常設ワークフロー（`.github/workflows/`）: `pipeline-gates.yml`（仕様・カタログ・ブロッカー）、`script-tests.yml`（Python unittest）、`card-audits.yml`（Player fields and card reachability audits、report-only の台帳 drift を含む）、`bga-card-contract.yml`、`card-ui-serde.yml`（Card Japanese Effect Labels）、`rustfmt-autofix.yml`（Rust CI 失敗後の整形）、`ledger-daily-check.yml`（旧 `ledger-sync.yml` の自動同期は停止）、`card-implementation-report.yml`、`perf-baseline.yml`、`web-e2e.yml`（Browser UI E2E + Full Game）、`g0-gate.yml`、`mode-verification.yml`、`paired-eval.yml`、`m8-evidence.yml`、`episode-data.yml`、`mass-batch-smoke.yml`、`m13-direct-puct-mcts.yml`。
 
 ## 3. 現行運用で既知の未解決課題
