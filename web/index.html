@@ -1111,7 +1111,7 @@ if(decision.type==="sow_one_field"){
  $("actions").append(decline);
 }else if(decision.type==="d091_plow"||decision.type==="d091_stable"){
  if(decision.type==="d091_plow"){
- $("notice").textContent=`鋤手：食料${decision.cost}で畑1つを耕せます。`;
+ $("notice").textContent=`${decision.card_name||"鋤手"}：食料${decision.cost}で畑1つを耕せます。`;
  for(const cell of [...decision.cells,null]){
   const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d091_cell:cell});

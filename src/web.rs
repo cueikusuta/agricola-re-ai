@@ -1463,6 +1463,79 @@ fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
     Some((pending.id, index, food_cost, cells))
 }
 
+// A090 鋤職人 (Plow Driver): the stone-house round-start paid plow uses the
+// same owner-choice reservation shape as D091. The human owner picks a legal
+// cell or declines; the printed 1 food is paid only on acceptance.
+fn a090_entry(pending: &crate::pending::PendingDecision, current: u8) -> Option<(usize, u32)> {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    if *round != current {
+        return None;
+    }
+    entries
+        .iter()
+        .enumerate()
+        .find_map(|(index, entry)| match entry.action {
+            Some(RoundSpaceAction::Plow { food_cost })
+                if entry.card_id == "A090"
+                    && matches!(entry.payload, RoundSpacePayload::FieldTile) =>
+            {
+                Some((index, food_cost))
+            }
+            _ => None,
+        })
+}
+
+fn a090_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let (index, food_cost) = a090_entry(pending, game.public.round)?;
+    let player = &game.public.players[0];
+    let cells = if player.supply.food < food_cost {
+        Vec::new()
+    } else {
+        (0..crate::model::FARM_CELLS)
+            .filter(|&cell| {
+                let mut preview = player.clone();
+                preview.supply.pay(Good::Food, food_cost).is_ok()
+                    && crate::engine::plow_at(&mut preview, cell, true).is_ok()
+            })
+            .collect()
+    };
+    Some((pending.id, index, food_cost, cells))
+}
+
+/// The exact same paid-plow reservation must drive both presentation and
+/// answer routing. Keep the existing D091-first UI precedence when A090
+/// and D091 are grouped in one RoundSpace pending decision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PaidRoundPlowSource {
+    D091,
+    A090,
+}
+
+struct PaidRoundPlowOffer {
+    source: PaidRoundPlowSource,
+    id: u64,
+    entry: usize,
+    cost: u32,
+    cells: Vec<usize>,
+}
+
+fn paid_round_plow_offer(game: &Game) -> Option<PaidRoundPlowOffer> {
+    let (source, (id, entry, cost, cells)) = d091_offer(game)
+        .map(|offer| (PaidRoundPlowSource::D091, offer))
+        .or_else(|| a090_offer(game).map(|offer| (PaidRoundPlowSource::A090, offer)))?;
+    Some(PaidRoundPlowOffer {
+        source,
+        id,
+        entry,
+        cost,
+        cells,
+    })
+}
+
 // A096 受注生産職人 (Task Artisan): the granted Minor Improvement action
 // from the printed on-play and quarry-reveal effects. The engine queues a
 // round-space reservation; the owner picks a playable Minor Improvement from
@@ -10617,9 +10690,12 @@ impl Session {
                     if pending.player == 0 && pending.wares_salesman_options().is_some() =>
                     json!({"type":"wares_salesman","source_card":"E144","decision_id":pending.id,
                         "converter":pending.context["converter"],"options":options}),
-                PendingKind::RoundSpace { .. } if d091_offer(&self.game).is_some() => {
-                    let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
-                    json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells,"stables":d091_stable_offers(&self.game)})
+                PendingKind::RoundSpace { .. } if paid_round_plow_offer(&self.game).is_some() => {
+                    let offer = paid_round_plow_offer(&self.game).unwrap();
+                    match offer.source {
+                        PaidRoundPlowSource::D091 => json!({"type":"d091_plow","decision_id":offer.id,"cost":offer.cost,"cells":offer.cells,"stables":d091_stable_offers(&self.game)}),
+                        PaidRoundPlowSource::A090 => json!({"type":"d091_plow","decision_id":offer.id,"source_card":"A090","card_name":"鋤職人","cost":offer.cost,"cells":offer.cells,"stables":[]}),
+                    }
                 },
                 PendingKind::RoundSpace { .. } if !d091_stable_offers(&self.game).is_empty() => {
                     json!({"type":"d091_stable","decision_id":pending.id,"stables":d091_stable_offers(&self.game)})
@@ -15731,9 +15807,13 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if let Some((id, entry, _, cells)) = d091_offer(&self.game) {
-            if input["decision_id"].as_u64() != Some(id) {
-                return Err("現在の鋤手の選択ではありません。".into());
+        if let Some(offer) = paid_round_plow_offer(&self.game) {
+            let name = match offer.source {
+                PaidRoundPlowSource::D091 => "鋤手",
+                PaidRoundPlowSource::A090 => "鋤職人",
+            };
+            if input["decision_id"].as_u64() != Some(offer.id) {
+                return Err(format!("現在の{name}の選択ではありません。"));
             }
             let detail = match input.get("d091_cell") {
                 Some(Value::Null) => None,
@@ -15741,15 +15821,18 @@ impl Session {
                     let cell = value
                         .as_u64()
                         .and_then(|v| usize::try_from(v).ok())
-                        .filter(|cell| cells.contains(cell))
-                        .ok_or("鋤手で選べる空きマスを指定してください。")?;
+                        .filter(|cell| offer.cells.contains(cell))
+                        .ok_or_else(|| format!("{name}で選べる空きマスを指定してください。"))?;
                     Some(Detail::Plow { cell })
                 }
-                None => return Err("鋤手の耕作か辞退を指定してください。".into()),
+                None => return Err(format!("{name}の耕作か辞退を指定してください。")),
             };
             let mut next = self.clone();
             next.game
-                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry: offer.entry,
+                    detail,
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
