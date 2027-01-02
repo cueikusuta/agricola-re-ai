@@ -211,7 +211,16 @@ fn a128_web_four_player_owner_cell_choice_decline_rejections_and_replay() {
         .resolve_decision(&json!({"decision_id": id, "cell": null}))
         .unwrap();
     assert_eq!(declined.game.public.players[0].rooms(), rooms_before);
-    assert_eq!(declined.game.public.players[0].supply, owner_before);
+    // The decline's contract is on the build: no room and no building
+    // resources paid. (Resuming and the CPU advance may legitimately close
+    // the round, where food/crops can move at the boundary.)
+    for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+        assert_eq!(
+            declined.game.public.players[0].supply.get(good),
+            owner_before.get(good),
+            "a decline pays no {good:?}"
+        );
+    }
     assert_eq!(
         declined.game.public.players[1].supply.get(Good::Reed),
         actor_reed_before + pile

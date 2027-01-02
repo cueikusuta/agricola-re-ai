@@ -33,7 +33,9 @@
 use crate::cards::{card_set_for_game, CardKind};
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, House, Space, Tile};
-use crate::other_player_interrupt_t3_ops::a128_valid_room_cells;
+use crate::other_player_interrupt_t3_ops::{
+    a128_can_build_discounted_room, a128_valid_room_cells,
+};
 use crate::pending::{PendingDecision, PendingResolution, Transition};
 
 /// Build a `players`-player game whose card set is the implemented deal set
@@ -120,12 +122,31 @@ fn apply_log(game: &mut Game, space: Space, detail: Detail, context: &str) {
     );
 }
 
-/// One harmless filler placement for whoever is active: a food/grain take or
-/// a plow. Reed Bank is deliberately excluded so a filler can never fire the
-/// A128 trigger (or drain the pile the scenario is saving for the actor).
+/// One harmless filler placement for whoever is active: an accumulation take
+/// (food/grain first, then building resources) or a plow. Reed Bank is a
+/// filler only when it cannot fire A128 — the active seat is the owner
+/// (self-use never triggers), A128 is not in play yet, or the owner could not
+/// build anyway — so a filler never pauses with the very offer the scenario
+/// is driving toward, nor drains the pile the scenario saves for the actor.
 fn filler_turn(game: &mut Game) {
+    let active = game.public.active_player;
     let legal = game.legal_spaces();
-    for space in [Space::Fishing, Space::DayLaborer, Space::GrainSeeds] {
+    let reed_bank_safe = active == 0
+        || !game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A128")
+        || !a128_can_build_discounted_room(&game.public.players[0], active, 0, Space::ReedBank);
+    for space in [
+        Space::Fishing,
+        Space::DayLaborer,
+        Space::GrainSeeds,
+        Space::TravelingPlayers,
+        Space::Copse,
+        Space::Grove,
+        Space::Forest,
+        Space::ClayPit,
+    ] {
         if legal.contains(&space) {
             apply_log(game, space, Detail::None, "filler");
             return;
@@ -141,9 +162,13 @@ fn filler_turn(game: &mut Game) {
         apply_log(game, Space::Farmland, Detail::Plow { cell }, "filler plow");
         return;
     }
+    if reed_bank_safe && legal.contains(&Space::ReedBank) {
+        apply_log(game, Space::ReedBank, Detail::None, "filler");
+        return;
+    }
     panic!(
-        "no filler space is legal for seat {}",
-        game.public.active_player
+        "no filler space is legal for seat {active} in round {}: {legal:?}",
+        game.public.round
     );
 }
 
@@ -390,9 +415,12 @@ fn a128_engine_wood_house_owner_chooses_cell_and_replays() {
     let mut game = game_with_a128_in_seat0(3, 42);
     wood_house_ready(&mut game);
 
+    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 1);
+    // Snapshot at the open offer: the trigger drive itself may have moved
+    // building resources (filler takes), which are not part of the payment.
     let owner_before = game.public.players[0].supply.clone();
     let rooms_before = room_count(&game, 0);
-    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 1);
+    let round_at_offer = game.public.round;
 
     let cells = offered_cells(&decision);
     assert_eq!(
@@ -427,8 +455,8 @@ fn a128_engine_wood_house_owner_chooses_cell_and_replays() {
     resolve_cell(&mut game, Some(chosen));
 
     assert!(!game.has_pending(), "resolving the offer returns the turn");
-    assert_ne!(
-        game.public.active_player, 1,
+    assert!(
+        game.public.round > round_at_offer || game.public.active_player != 1,
         "play continues with another seat after the interrupt"
     );
     let owner = &game.public.players[0];
@@ -463,9 +491,9 @@ fn a128_engine_clay_house_discounted_room_and_replays() {
     let mut game = game_with_a128_in_seat0(3, 7);
     clay_house_ready(&mut game);
 
+    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 2);
     let owner_before = game.public.players[0].supply.clone();
     let rooms_before = room_count(&game, 0);
-    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 2);
     let (_, offer) = decision.a128_riparian_builder_offer().expect("A128 offer");
     assert_eq!(
         offer["cost"],
@@ -506,9 +534,9 @@ fn a128_engine_stone_house_discounted_room_and_replays() {
     let mut game = game_with_a128_in_seat0(3, 11);
     stone_house_ready(&mut game);
 
+    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 1);
     let owner_before = game.public.players[0].supply.clone();
     let rooms_before = room_count(&game, 0);
-    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 1);
     let (_, offer) = decision.a128_riparian_builder_offer().expect("A128 offer");
     assert_eq!(
         offer["cost"],
@@ -549,9 +577,11 @@ fn a128_engine_decline_leaves_everything_and_replays() {
     let mut game = game_with_a128_in_seat0(3, 42);
     wood_house_ready(&mut game);
 
+    let (decision, pile, actor_before) = trigger_reed_bank(&mut game, 1);
+    // Snapshot at the open offer (the trigger drive may itself move goods).
     let owner_before = game.public.players[0].supply.clone();
     let rooms_before = room_count(&game, 0);
-    let (decision, pile, actor_before) = trigger_reed_bank(&mut game, 1);
+    let round_at_offer = game.public.round;
     assert_eq!(
         decision.headless_default_resolution(),
         Some(PendingResolution::Custom {
@@ -563,8 +593,8 @@ fn a128_engine_decline_leaves_everything_and_replays() {
     resolve_cell(&mut game, None);
 
     assert!(!game.has_pending(), "declining returns the turn");
-    assert_ne!(
-        game.public.active_player, 1,
+    assert!(
+        game.public.round > round_at_offer || game.public.active_player != 1,
         "play continues with another seat"
     );
     assert_eq!(
@@ -572,10 +602,16 @@ fn a128_engine_decline_leaves_everything_and_replays() {
         rooms_before,
         "a decline builds no room"
     );
-    assert_eq!(
-        game.public.players[0].supply, owner_before,
-        "a decline pays nothing"
-    );
+    // The decline's contract is on the build itself: no room and no building
+    // resources paid. (Resuming may legitimately close the round, where
+    // food/crops can move at the boundary for unrelated reasons.)
+    for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+        assert_eq!(
+            game.public.players[0].supply.get(good),
+            owner_before.get(good),
+            "a decline pays no {good:?}"
+        );
+    }
     assert_eq!(
         game.public.players[1].supply.get(Good::Reed),
         actor_before + pile,
@@ -592,10 +628,12 @@ fn a128_engine_decline_leaves_everything_and_replays() {
 fn a128_engine_insufficient_resources_never_opens_offer() {
     let mut game = game_with_a128_in_seat0(3, 42);
     play_a128(&mut game);
-    let owner_before = game.public.players[0].supply.clone();
-    let rooms_before = room_count(&game, 0);
 
     until_seat_can(&mut game, 1, Space::ReedBank);
+    // Snapshot after the drive: filler takes along the way are not the
+    // trigger's doing.
+    let owner_before = game.public.players[0].supply.clone();
+    let rooms_before = room_count(&game, 0);
     let pile = game
         .public
         .accumulations
@@ -620,7 +658,15 @@ fn a128_engine_insufficient_resources_never_opens_offer() {
         "the acting seat still receives its reed"
     );
     assert_eq!(room_count(&game, 0), rooms_before);
-    assert_eq!(game.public.players[0].supply, owner_before);
+    // No offer, no build, no building resources spent by the owner. (Food /
+    // crops may still move if this placement closes the round.)
+    for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+        assert_eq!(
+            game.public.players[0].supply.get(good),
+            owner_before.get(good),
+            "an unopened offer spends no {good:?}"
+        );
+    }
 
     assert_save_load_and_replay(&game);
 }
@@ -649,9 +695,11 @@ fn a128_engine_no_legal_site_never_opens_offer() {
         "no legal room cell may remain"
     );
 
+    until_seat_can(&mut game, 1, Space::ReedBank);
+    // Snapshot after the drive: filler takes along the way are not the
+    // trigger's doing.
     let owner_before = game.public.players[0].supply.clone();
     let rooms_before = room_count(&game, 0);
-    until_seat_can(&mut game, 1, Space::ReedBank);
     let pile = game
         .public
         .accumulations
@@ -676,7 +724,15 @@ fn a128_engine_no_legal_site_never_opens_offer() {
         "the acting seat still receives its reed"
     );
     assert_eq!(room_count(&game, 0), rooms_before);
-    assert_eq!(game.public.players[0].supply, owner_before);
+    // No offer, no build, no building resources spent by the owner. (Food /
+    // crops may still move if this placement closes the round.)
+    for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+        assert_eq!(
+            game.public.players[0].supply.get(good),
+            owner_before.get(good),
+            "an unopened offer spends no {good:?}"
+        );
+    }
 
     assert_save_load_and_replay(&game);
 }
@@ -688,9 +744,9 @@ fn a128_engine_four_player_wood_house_choice_and_replays() {
     let mut game = game_with_a128_in_seat0(4, 42);
     wood_house_ready(&mut game);
 
+    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 3);
     let owner_before = game.public.players[0].supply.clone();
     let rooms_before = room_count(&game, 0);
-    let (decision, _pile, _actor_before) = trigger_reed_bank(&mut game, 3);
     let cells = offered_cells(&decision);
     let chosen = *cells.first().expect("a legal cell is offered");
     resolve_cell(&mut game, Some(chosen));
