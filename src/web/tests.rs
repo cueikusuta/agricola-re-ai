@@ -25708,7 +25708,10 @@ fn e134_before_r4_web_harvest(sow_grain: bool) -> Session {
                     bake: 0,
                 },
             ),
-            _ => (Space::GrainSeeds, Detail::None),
+            // The no-sow variant still has to spend the second worker, and the
+            // grain seed space is already taken this round, so clay is the
+            // free resource space that keeps the round legal.
+            _ => (Space::ClayPit, Detail::None),
         };
         work(&mut game, 0, second, detail);
         work(&mut game, 1, Space::Forest, Detail::None);
@@ -25918,6 +25921,33 @@ fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
         loaded.import_save(&saved).unwrap();
         assert_eq!(loaded.game.public, session.game.public);
     }
+
+    // Duplicates are kept on the card: a stack of two grain and one vegetable
+    // is two distinct types (3 points) and leaves the duplicate grain behind.
+    let mut session = e134_exchange_session(&[
+        CardStorageItem::Good(Good::Grain),
+        CardStorageItem::Good(Good::Grain),
+        CardStorageItem::Good(Good::Vegetable),
+    ]);
+    let view = session.view();
+    assert_eq!(
+        view["free_action_hints"]["e134_exchange"]["points"],
+        3,
+        "the duplicate grain does not raise the tier"
+    );
+    let action = view["free_action_hints"]["e134_exchange"]["action"].clone();
+    session.free(&json!({"action": action})).unwrap();
+    assert_eq!(session.game.public.players[0].bonus_points, 3);
+    assert_eq!(
+        session
+            .game
+            .public
+            .card_storage(0, "E134")
+            .map(|s| s.stack.clone())
+            .unwrap_or_default(),
+        vec![CardStorageItem::Good(Good::Grain)],
+        "one item of each distinct type was removed"
+    );
 
     // Below two distinct types: no hint, and a forged exchange fails.
     let session = e134_exchange_session(&[

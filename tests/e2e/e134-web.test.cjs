@@ -13,7 +13,10 @@ const {FEED} = require("./support/verify-batch7.cjs");
 // was actually harvested this field phase (or 1 newborn) on the card, and once
 // per game exchange 2/3/4/5 distinct stored items for 3/5/7/9 bonus points.
 // The engine already validated both (PR #3769, #4128); these tests cover the
-// real-browser owner choices. Storing a newborn needs the breeding-phase option
+// real-browser owner choices. Both games use the shared E2E setup occupation
+// (food 25, grain 3, vegetable 2, ...) only to reach a round-4 harvest with
+// resources in hand; the stored crop itself always comes from a real sown and
+// harvested field, never from that starting stock. Storing a newborn needs the breeding-phase option
 // set that is still held in draft #3784, so it is not exercised here (see #4820).
 
 async function playE134(t, id) {
@@ -91,8 +94,8 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
     "the harvested grain sits on E134 instead of in the supply");
   assert.equal(player.farm[cell].tile === "Empty" || player.farm[cell].tile?.Field?.crop == null, true,
     "the sown field was harvested during this field phase");
-  assert.ok(player.supply.grain >= grainBefore,
-    "the field phase pays out the harvest before the stored crop leaves supply");
+  assert.equal(player.supply.grain, grainBefore,
+    "the harvest paid in one grain and the stored crop paid it straight back out");
   await saveReload(ctx, loaded => {
     assert.deepEqual(loaded.public.card_storage?.["0"]?.E134?.stack, [{good: "grain"}],
       "the stored crop survives save and reload");
@@ -104,9 +107,9 @@ test("E134: the harvest form stores an actually harvested crop and survives repl
 test("E134: decline stores nothing and a non-harvested crop is rejected", {
   timeout: 300000,
 }, async t => {
-  const {ctx} = await playE134(t, "E2E_SETUP_E134B");
+  const {ctx, view: played} = await playE134(t, "E2E_SETUP_E134B");
   const {api, page, errors, reload} = ctx;
-  const view = await reachFeeding(api, ctx.view, idleAction);
+  const view = await reachFeeding(api, played, idleAction);
   assert.equal(view.public.round, 4, "the round-4 harvest was reached");
   assert.equal(view.harvest.phase, "feeding");
   const owner = view.public.players[0];
