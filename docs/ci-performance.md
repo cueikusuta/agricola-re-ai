@@ -1483,3 +1483,23 @@ AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h�
   - APT フォールバックの `apt-get download` と `apt-get update` に `timeout`（90s / 60s）、`dpkg-deb -x` に 30s、絵文字フォント導入に 120s を付け、失敗時は明示的に exit 1 する。以前は上限がなく 1 shard で 840s かかった。
   - ステップに `timeout-minutes: 3` を設定。job 構成・トリガー・matrix・インストールするフォント・検証内容は不変。
 - after 実測（PR #4858、4 shard の run [53273879617](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273879617)、head `eb0a4aeee`）: 3 / 3 / 2 / 2s（平均 2.5s）。並列化単体の差は runner 上では before（2〜4s）とのノイズ内で、主な改善は apt フォールバックの上限とステップ timeout による尾部の制限（840s 級を最大 3 分に抑える）。現在 main の 302 実行換算では 32.85 分 → 約 13 分（旧ステップ分 20.8 分の解消、本 PR の直前コミット #4681 で大半が完了）＋ 尾部リスクの除去。
+
+
+### 2027-01-02: 走査上限の大きい seed 探索ループの計測と seed ヒント（b161 / a158 / a132、バッチ 19）
+
+バッチ 18 の引き継ぎ候補だった走査上限の大きい 3 ファイルに一時的な `t.diagnostic` を入れ、PR #4879 の選択 E2E で seed 走査を実測した。a158 と a132 に既知 good seed の先頭試行を実装し、b161 は適用なしと判断した。
+
+- before 計測（[53280750065](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53280750065)、head `8a9b898d0`、mode=selected tests=3）:
+  - `a158-culinary-artist-effect.test.cjs`: `A158 effect scan: dealSeed=1 hitSeed=236 scannedSeeds=236 games=62 elapsedMs=31607`、テスト 36,034ms。236 seed の走査で 62 ゲームを再生していた。
+  - `a132-publican.test.cjs`: `A132 scan: hitSeed=37 scannedSeeds=37 dealt=3 played=2 offers=6 elapsedMs=1847`、テスト 5,106ms。
+  - `b161-weakling.test.cjs`: `B161 scan: lastSeed=14 scannedSeeds=14 attempts=2 elapsedMs=1710`、テスト 4,337ms。2 回のゲームで 6 境界を分け合って観測しており、seed 14 単独では全境界が揃わないため先頭試行ヒントは適用しない。
+- 変更:
+  - `tests/e2e/a158-culinary-artist-effect.test.cjs`: seed 順の先頭に既知の good seed 236 を置き、従来の `deal.seed..+600`・`games < 120` の全走査はフォールバックとして残した。resetMode / drainOrder の選択を `games` の走査位置ではなく `seed` から導くように変え、seed 236 は従来と同じ方針（resetMode=2、day_laborer 先行の drainOrder）になるため、探索順が結果を変えない。
+  - `tests/e2e/a132-publican.test.cjs`: seed 順の先頭に既知の good seed 37 を置き、1..160 の全走査はフォールバックとして残した。
+  - 検証内容・アサーション・`/api/*` 呼び出し回数は不変（seed の試行順と、a158 のモード導出のみ）。
+- after 計測（[53282226655](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53282226655)、head `b93d457f8`、mode=selected tests=3、success）:
+  - `a158-culinary-artist-effect.test.cjs`: `A158 effect scan: dealSeed=1 hitSeed=236 scannedSeeds=1 games=1 elapsedMs=569`、テスト 5,102ms（−30.9s、−86%）。同一 seed 236・round 13・actor 1・owed 4・a158Offers=3 で従来と同じ fixture。
+  - `a132-publican.test.cjs`: `A132 scan: hitSeed=37 scannedSeeds=1 dealt=1 played=1 offers=1 elapsedMs=276`、テスト 3,566ms（−1.5s、−30%）。同一 seed 37・R4・actor 1。
+  - `b161-weakling.test.cjs` は不変更（4,399ms）。
+- `scripts/e2e-durations.json` の 2 ファイルを計測値（5,102 / 3,566ms）に更新した（旧値 786 / 465ms は古い値で、今回の before 計測より大幅に小さかった）。
+- 判定: 採用。seed 探索ループを持つファイルのうち走査が実コストになっているのは、走査上限が大きいファイルよりも「1 回の試行が重いファイル」（a158 のような数百・千ゲームを再生するもの）だった。b161 は複数 attempt の観測を積み上げるタイプなので、先頭ヒントではなく「観測済み flags で必要な attempt を絞る」余地として別タスク候補に残す。
