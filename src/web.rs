@@ -1075,7 +1075,9 @@ impl HarvestWork {
                             || e130_discounted_pending(p, 0)
                             || p.a159_joiner_offer().is_some()
                             || p.a132_publican_offer().is_some()
+                            || p.a156_buyer_offer().is_some()
                             || p.a154_paymaster_offer().is_some()
+                            || is_a158_web_offer(p)
                             || nail_basket_fences(p, 0)
                             || cpu_nail_basket_default(p).is_some()
                             || b015_pasture_pending(p, 0)
@@ -2331,6 +2333,12 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
+        .is_some_and(|p| p.a156_buyer_offer().is_some())
+    {
+        return game.preview_resume_a156_buyer(choice, space);
+    }
+    if game
+        .pending()
         .is_some_and(|p| p.a132_publican_offer().is_some())
     {
         return game.preview_resume_a132_publican(choice, space);
@@ -2678,6 +2686,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_bake_sequence_default(pending).as_ref() == Some(answer)
                 || cpu_a048_exchange_default(pending).as_ref() == Some(answer)
                 || cpu_nail_basket_default(pending).as_ref() == Some(answer)
+                || optional_tail_cpu_default(pending).as_ref() == Some(answer)
                 || a159_cpu_default(pending).as_ref() == Some(answer)
                 || a132_cpu_default(pending).as_ref() == Some(answer)
                 || a154_cpu_default(pending).as_ref() == Some(answer)
@@ -3852,6 +3861,53 @@ fn a154_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     } else {
         None
     }
+}
+
+fn a156_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    a156_buyer_offer(pending, id).ok_or("現在の買い付け人の選択ではありません。")?;
+    if !input.as_object().is_some_and(|value| value.len() == 2) {
+        return Err("受諾または辞退を選んでください。".into());
+    }
+    let accept = input
+        .get("a156_accept")
+        .or_else(|| input.get("accept"))
+        .and_then(Value::as_bool)
+        .ok_or("受諾または辞退を選んでください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"accept": accept}),
+    })
+}
+
+fn a156_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && pending.a156_buyer_offer().is_some() {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+/// Deterministic CPU answer for one cross-player optional-tail offer, used
+/// to record CPU-owned prefix offers before the first human tail decision.
+fn optional_tail_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player == 0 || !pending.is_optional_tail_offer() {
+        return None;
+    }
+    a159_cpu_default(pending)
+        .or_else(|| a156_cpu_default(pending))
+        .or_else(|| a154_cpu_default(pending))
+        .or({
+            if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
+                Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
+            } else {
+                None
+            }
+        })
+        .or_else(|| pending.headless_default_resolution())
 }
 
 fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -5717,6 +5773,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = a159_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = a156_buyer_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = a132_offer(decision, id) {
         return Some(offer);
     }
@@ -6191,7 +6250,9 @@ impl Session {
                 p.a159_joiner_offer().is_some()
                     || p.c153_pattern_maker_offer().is_some()
                     || p.a132_publican_offer().is_some()
+                    || p.a156_buyer_offer().is_some()
                     || p.a154_paymaster_offer().is_some()
+                    || is_a158_web_offer(p)
                     || matches!(&p.kind, PendingKind::ClaimPlacedResourcePair { .. })
             }) {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
@@ -6238,6 +6299,11 @@ impl Session {
             Some("a159_joiner_of_the_sea") => a159_answer(
                 input,
                 game.pending().ok_or("海の指物師の選択がありません。")?,
+                *id,
+            )?,
+            Some("a156_buyer") => a156_answer(
+                input,
+                game.pending().ok_or("買い付け人の選択がありません。")?,
                 *id,
             )?,
             Some("c153_pattern_maker_exchange") => c153_answer(
@@ -6959,11 +7025,17 @@ impl Session {
                 answers.push(answer);
             }
         }
+        let mut tail_budget = crate::model::DEFAULT_EVENT_BUDGET;
         while let Some(answer) = trial.pending().and_then(|p| {
-            b167_cpu_default(p)
+            optional_tail_cpu_default(p)
+                .or_else(|| b167_cpu_default(p))
                 .or_else(|| e106_cpu_default(p))
                 .or_else(|| e148_cpu_default(p))
         }) {
+            if tail_budget == 0 {
+                return Err("optional tail choices did not converge".into());
+            }
+            tail_budget -= 1;
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
             } else {
@@ -8948,6 +9020,53 @@ impl Session {
         Err("怠け者の厩建設選択が完了しません。".into())
     }
 
+    /// Stage a final-work action until the first HUMAN optional-tail offer,
+    /// recording deterministic answers for CPU-owned tail offers ahead of
+    /// it (e.g. a CPU A159 decline before the human's A154). Returns false
+    /// without committing anything when the sequence does not reach a
+    /// human tail offer through CPU tail defaults alone; the existing
+    /// per-card final-worker paths remain responsible for those cases.
+    fn stage_optional_tail_final_worker(&mut self, action: &Action) -> Result<bool, String> {
+        if !self.game.will_harvest_after_work() {
+            return Ok(false);
+        }
+        let (step, _) = self.game.probe_action(action)?;
+        if !matches!(step, Transition::Paused(_)) {
+            return Ok(false);
+        }
+        let mut staged = self.game.clone();
+        let mut step = staged.apply_with_decisions(action.clone())?;
+        let mut answers = Vec::new();
+        for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+            let Transition::Paused(offer) = &step else {
+                return Ok(false);
+            };
+            if offer.player == 0 {
+                if offer.is_optional_tail_offer() && post_work_sequence_offer(&staged, 0).is_some()
+                {
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action: action.clone(),
+                        answers,
+                        offer_id: None,
+                    });
+                    self.bind_stage_id();
+                    return Ok(true);
+                }
+                return Ok(false);
+            }
+            let Some(answer) = optional_tail_cpu_default(offer) else {
+                return Ok(false);
+            };
+            match preview_resume_post_work_sequence(&mut staged, action.space, answer.clone()) {
+                Ok(next) => step = next,
+                Err(_) => return Ok(false),
+            }
+            answers.push(answer);
+        }
+        Err("optional tail choices before harvest did not converge".into())
+    }
+
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
         // A159 is the affected human's choice while a rival takes a marine
         // accumulation space. Never resolve that owner's choice in CPU policy.
@@ -9582,6 +9701,9 @@ impl Session {
                     }
                 }
             }
+            if self.stage_optional_tail_final_worker(&action)? {
+                return Ok(());
+            }
             self.queue_harvest(HarvestWork::Ordinary(action))
         } else if self.game.public.active_player == 0
             && matches!(action.space, Space::Forest | Space::Copse | Space::Grove)
@@ -10131,6 +10253,10 @@ impl Session {
                     continue;
                 }
                 if let Some(answer) = a158_cpu_default(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
+                if let Some(answer) = a156_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -15564,6 +15690,9 @@ impl Session {
             return Ok(());
         }
         if input.get("a158_choice").is_some() {
+            if matches!(self.pending, Some(PendingHarvest::PostWorkSequence { .. })) {
+                return self.resolve_post_work_sequence(input);
+            }
             let pending = self
                 .game
                 .pending()
@@ -15576,22 +15705,16 @@ impl Session {
             return Ok(());
         }
         if input.get("a156_accept").is_some() {
+            if matches!(self.pending, Some(PendingHarvest::PostWorkSequence { .. })) {
+                return self.resolve_post_work_sequence(input);
+            }
             let pending = self
                 .game
                 .pending()
                 .ok_or("現在の買い付け人の選択ではありません。")?;
-            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
-                return Err("現在の買い付け人の選択ではありません。".into());
-            }
-            let accept = input
-                .get("a156_accept")
-                .and_then(Value::as_bool)
-                .ok_or("買い付け人の受諾か辞退を指定してください。")?;
+            let answer = a156_answer(input, pending, pending.id)?;
             let mut next = self.clone();
-            next.game
-                .resolve_pending_and_resume(PendingResolution::Custom {
-                    payload: json!({ "accept": accept }),
-                })?;
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -17191,6 +17314,14 @@ impl Session {
         }
         if pending.a154_paymaster_offer().is_some() {
             let answer = a154_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.a156_buyer_offer().is_some() {
+            let answer = a156_answer(input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;

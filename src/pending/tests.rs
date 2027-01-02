@@ -1364,6 +1364,8 @@ fn resume_rejects_a_space_that_is_not_available_at_resume_time() {
                     effect_index: 0,
                 },
                 space_applied: false,
+                optional_tail_next: 0,
+                optional_tail_eligible: None,
             },
             completion: Box::new(WorkCompletion {
                 action: Action {
@@ -1456,6 +1458,8 @@ fn resume_rejects_another_player_s_used_space() {
                     effect_index: 0,
                 },
                 space_applied: false,
+                optional_tail_next: 0,
+                optional_tail_eligible: None,
             },
             completion: Box::new(WorkCompletion {
                 action: Action {
