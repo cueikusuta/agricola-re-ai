@@ -6332,7 +6332,10 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     .into_iter()
     .filter(|(id, _)| card_allowed_for_player_count(id, players))
     .map(|(id, effects)| {
-        let kind = if matches!(id, "A040" | "B030" | "B038" | "C035" | "E016" | "E033" | "E036") {
+        let kind = if matches!(
+            id,
+            "A040" | "B030" | "B038" | "C035" | "E016" | "E033" | "E036"
+        ) {
             CardKind::MinorImprovement
         } else {
             CardKind::Occupation

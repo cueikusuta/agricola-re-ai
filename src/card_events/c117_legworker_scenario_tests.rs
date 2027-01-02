@@ -156,7 +156,10 @@ fn play_c117(game: &mut Game, why: &str) {
 
 fn take_one_sheep_to_pet(game: &mut Game, player: usize, why: &str) {
     let quantity = game.public.animal_accumulations[&Space::SheepMarket];
-    assert_eq!(quantity, 1, "{why}: expected 1 sheep on newly revealed market");
+    assert_eq!(
+        quantity, 1,
+        "{why}: expected 1 sheep on newly revealed market"
+    );
     place_detail(
         game,
         player,
@@ -267,7 +270,12 @@ fn c117_seam_and_base_orthogonal_edges_grant_one_wood_and_replay() {
     place(&mut game, 1, Space::Fishing, "seat 1 filler");
     let wood_before = game.public.players[0].supply.wood;
     let forest_acc = game.public.accumulations[&Space::Forest];
-    place(&mut game, 0, Space::Forest, "seat 0 Forest adjacent to DayLaborer");
+    place(
+        &mut game,
+        0,
+        Space::Forest,
+        "seat 0 Forest adjacent to DayLaborer",
+    );
     assert_eq!(
         game.public.players[0].supply.wood,
         wood_before + forest_acc + 1,
@@ -303,7 +311,12 @@ fn c117_does_not_trigger_on_self_play_diagonal_other_seat_or_same_space() {
         Detail::Plow { cell: 1 },
         "seat 1 Farmland",
     );
-    place(&mut self_play, 0, Space::DayLaborer, "seat 0 DayLaborer diagonal");
+    place(
+        &mut self_play,
+        0,
+        Space::DayLaborer,
+        "seat 0 DayLaborer diagonal",
+    );
     assert_eq!(
         self_play.public.players[0].supply.wood, 0,
         "GrainSeeds (1,2) is only diagonal to DayLaborer (2,1)"
@@ -323,7 +336,12 @@ fn c117_does_not_trigger_on_self_play_diagonal_other_seat_or_same_space() {
     let mut foreign =
         game_with_c117_and_rounds(|order| order.first() == Some(&RoundCard::SheepMarket));
     play_c117(&mut foreign, "seat 0 plays C117");
-    place(&mut foreign, 1, Space::MeetingPlace, "seat 1 takes start player");
+    place(
+        &mut foreign,
+        1,
+        Space::MeetingPlace,
+        "seat 1 takes start player",
+    );
     place(&mut foreign, 0, Space::Fishing, "seat 0 Fishing");
     place(&mut foreign, 1, Space::ReedBank, "seat 1 ReedBank");
     assert_eq!(foreign.public.round, 2);
@@ -457,7 +475,12 @@ fn c117_multiple_adjacent_own_workers_grant_only_one_wood() {
     place(&mut game, 1, Space::Fishing, "R6 s1 Fishing");
     let before_forest = game.public.players[0].supply.wood;
     let forest_acc = game.public.accumulations[&Space::Forest];
-    place(&mut game, 0, Space::Forest, "R6 s0 Forest diagonal to MeetingPlace");
+    place(
+        &mut game,
+        0,
+        Space::Forest,
+        "R6 s0 Forest diagonal to MeetingPlace",
+    );
     assert_eq!(
         game.public.players[0].supply.wood,
         before_forest + forest_acc,
