@@ -918,7 +918,9 @@ impl Game {
                         || decision.is_d096_improvement_offer()
                         || decision.is_a131_craft_offer()
                         || (decision.context.get("site_manager_oven_purchase").is_some()
-                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
+                            && crate::baking_capability::typed_bake_grant_is_genuine(
+                                self, decision,
+                            ))
                 }) {
                     let child = child.clone();
                     Transition::Paused(Box::new(child))

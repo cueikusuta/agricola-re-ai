@@ -6128,7 +6128,8 @@ impl Game {
                 completion: Box::new(updated_completion),
             };
             if let Some((outer, allow_occupied)) = nested {
-                let transition = next.install_nested_decision(*pending, inner, outer, allow_occupied)?;
+                let transition =
+                    next.install_nested_decision(*pending, inner, outer, allow_occupied)?;
                 *self = next;
                 return Ok(transition);
             }

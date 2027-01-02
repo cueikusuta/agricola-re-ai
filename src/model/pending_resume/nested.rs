@@ -159,7 +159,8 @@ impl Game {
         let typed_commit =
             next.commit_typed_card_action(player, &completion.action, &completion.previous_player)?;
         if !typed_commit {
-            if let crate::engine::Detail::UseCardActionSpace { card_id } = &completion.action.detail {
+            if let crate::engine::Detail::UseCardActionSpace { card_id } = &completion.action.detail
+            {
                 next.commit_card_action_space_placement(player, card_id);
             } else {
                 next.consume_bassinet_share(player, completion.action.space);
@@ -221,7 +222,11 @@ impl Game {
                 Some((&outer, allow_occupied)),
             )?,
             crate::pending::Continuation::AfterActionExecution { player, completion } => self
-                .resume_after_action_execution(player, *completion, Some((&outer, allow_occupied)))?,
+                .resume_after_action_execution(
+                    player,
+                    *completion,
+                    Some((&outer, allow_occupied)),
+                )?,
             crate::pending::Continuation::Nested {
                 inner: deep_inner,
                 outer: deep_outer,
@@ -247,11 +252,11 @@ impl Game {
             return Ok(inner_transition);
         }
         match outer {
-            crate::pending::Continuation::None => Ok(self
-                .pending()
-                .map_or(Transition::Completed, |next| {
+            crate::pending::Continuation::None => {
+                Ok(self.pending().map_or(Transition::Completed, |next| {
                     Transition::Paused(Box::new(next.clone()))
-                })),
+                }))
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -320,8 +325,8 @@ impl Game {
                 if space_applied {
                     if !self.public.used.contains(&space) {
                         return Err(format!(
-                            "resume claims space {space:?} already applied, but it is not marked used"
-                        ));
+                        "resume claims space {space:?} already applied, but it is not marked used"
+                    ));
                     }
                 } else if !space_available
                     && !occupied_reentry_allowed

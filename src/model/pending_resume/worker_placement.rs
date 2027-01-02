@@ -417,8 +417,7 @@ impl Game {
         let (transition, pause_step) =
             self.defer_last_work_occupation_offer(owner, transition, pause_step);
         if let crate::pending::Transition::Paused(inner_pending) = transition {
-            let resume =
-                Game::post_work_resume_from_pending(&inner_pending, pause_step, false);
+            let resume = Game::post_work_resume_from_pending(&inner_pending, pause_step, false);
             let inner = crate::pending::Continuation::PostWork {
                 player: owner,
                 resume,
