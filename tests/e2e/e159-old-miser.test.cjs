@@ -65,6 +65,10 @@ const scoringSetup = id => ({
   points: 0,
   effects: [
     {OnPlayPlowField: {fields: 2, adjacent: false, vegetable_only: false}},
+    // Sowing takes the crop token from the supply, so grant both crops
+    // before the sow effects.
+    {OnPlayGain: {good: "grain", amount: 1}},
+    {OnPlayGain: {good: "vegetable", amount: 1}},
     {OnPlaySowCrop: {crop: "grain", max_fields: 1}},
     {OnPlaySowCrop: {crop: "vegetable", max_fields: 1}},
     {OnPlayGainAnimal: {animal: "sheep", amount: 1}},
