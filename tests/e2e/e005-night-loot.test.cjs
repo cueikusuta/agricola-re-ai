@@ -19,7 +19,8 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  BASE, finishHarvest, playMinor, playOccupation, readSave, saveReload, setupOccupation, start,
+  BASE, driveUntil, finishHarvest, playMinor, playOccupation, readSave, saveReload,
+  setupOccupation, start,
 } = require("./support/verify-batch7.cjs");
 
 const BUILDING_PRIORITY = ["stone", "reed", "clay", "wood"];
@@ -278,6 +279,116 @@ test("E005: rejects play with insufficient food (<2)", {
     view = await stepSpace(ctx, view, space);
   }
   assert.equal(checked, true, "verified insufficient-food rejection");
+  assert.deepEqual(errors, []);
+});
+
+test("E005: B131 granted play offers the owner choice, passes left, and survives save/reload", {
+  timeout: 240000,
+}, async t => {
+  const ctx = await start(t, {players: 3, cardIds: ["B131", "E005"]});
+  const {api, errors, page} = ctx;
+  const quiet = v => {
+    const id = ["fishing", "day_laborer", "grain_seeds", "meeting_place", "clay_pit", "reed_bank"]
+      .find(candidate => v.legal.includes(candidate));
+    return id ? [id, "None"] : null;
+  };
+  const remainingTypesAfter = (view, taken) => {
+    const types = new Set();
+    for (const [space, stock] of Object.entries(view.public.accumulations ?? {})) {
+      if (space === taken) continue;
+      if (stock >= 1 && SPACE_GOOD[space]) types.add(SPACE_GOOD[space]);
+    }
+    return types.size;
+  };
+  const readyWoodSpace = view => ["forest", "copse", "grove"]
+    .find(space => view.legal.includes(space) && remainingTypesAfter(view, space) >= 3);
+
+  let view = ctx.view;
+  view = await playOccupation(ctx, "B131");
+  assert.ok(view.public.players[0].played_cards.includes("B131"));
+  view = await driveUntil(api, view,
+    v => !v.decision && !v.harvest && v.public.active_player === 0 &&
+      readyWoodSpace(v) !== undefined,
+    quiet, 400);
+  const woodSpace = readyWoodSpace(view);
+  assert.ok(woodSpace, "a wood accumulation space with 3+ remaining building types must be legal");
+  view = await api("/api/play", {space: woodSpace, detail: "None"});
+  const b131 = view.decision;
+  assert.equal(b131?.type, "b131_minor_improvement",
+    "B131 must offer its granted minor play after a wood accumulation space");
+  const e005Index = b131.options.findIndex(option => option.card_id === "E005");
+  assert.ok(e005Index >= 0, "E005 must be offered through B131 when 3+ types remain");
+  const beforeSupply = {...view.public.players[0].supply};
+  const beforeAcc = {...view.public.accumulations};
+
+  await page.reload();
+  await page.waitForFunction(() => state?.decision && !busy);
+  const selected = await ctx.uiPost("/api/decision",
+    () => page.locator("#b131Minor_" + e005Index).click());
+  assert.equal(selected.ok, true, selected.text);
+  view = selected.view;
+  const decision = view.decision;
+  assert.equal(decision?.type, "e005_night_loot",
+    "E005 chosen through B131 must pause for the owner's resource choice");
+  assert.equal(decision.count, 2);
+  const offered = decision.available_goods;
+  assert.ok(offered.length >= 3, "3+ building resource types must be offered");
+  assert.equal(view.public.players[0].supply.food, beforeSupply.food - 2,
+    "E005's 2 food is paid before the resource choice");
+  assert.deepEqual(view.public.accumulations, beforeAcc);
+  const chosenGoods = offered.slice(-2);
+  const takenGoods = new Set(chosenGoods);
+  assert.notDeepEqual([...chosenGoods].sort(), offered.slice(0, 2).sort(),
+    "the owner must be able to override the fixed-priority pair");
+
+  assert.equal(await page.locator("#actions input[type=checkbox]").count(), offered.length);
+  for (const good of chosenGoods) {
+    await page.locator("#actions label")
+      .filter({hasText: GOOD_LABELS[good]})
+      .locator("input[type=checkbox]")
+      .check();
+  }
+  const submit = page.locator("#actions")
+    .getByRole("button", {name: "選んだ資材2つを取る", exact: true});
+  assert.equal(await submit.isDisabled(), false, "submit enables after two choices");
+  const played = await ctx.uiPost("/api/decision", () => submit.click());
+  assert.equal(played.ok, true, played.text);
+  view = played.view;
+  assert.equal(view.decision, null, "the B131 E005 choice is resolved");
+  const afterSupply = view.public.players[0].supply;
+  assert.equal(afterSupply.food, beforeSupply.food - 2, "E005 costs 2 food");
+  for (const good of BUILDING_GOODS) {
+    assert.equal(afterSupply[good] - beforeSupply[good], takenGoods.has(good) ? 1 : 0,
+      `${good} delta must follow the owner's B131 E005 choice`);
+  }
+  assert.equal(view.public.players[0].played_cards.includes("B131"), true,
+    "B131 stays in front of the owner");
+  assert.equal(view.public.players[0].played_cards.includes("E005"), false,
+    "E005 does not stay in front of the owner");
+  assert.equal(view.hand.includes("E005"), false, "E005 leaves P0's hand");
+  // P0's second worker ends Round 1 in this 3-player game; settle the
+  // harvest before saving because harvest choices block /api/save.
+  if (view.harvest) view = await finishHarvest(api, view);
+  assert.equal(view.decision, null);
+  const settledSupply = {...view.public.players[0].supply};
+  const save = await readSave(ctx);
+  assert.equal(save.game.cards.hands[1].includes("E005"), true,
+    "E005 passes to the left neighbor's hand (seat 1)");
+  assert.equal(save.game.public.players[0].played_cards.includes("E005"), false);
+  const savedPublic = JSON.stringify(save.game.public);
+
+  await saveReload(ctx, loaded => {
+    for (const good of ["food", ...BUILDING_GOODS]) {
+      assert.equal(loaded.public.players[0].supply[good], settledSupply[good]);
+    }
+    assert.equal(loaded.public.players[0].played_cards.includes("E005"), false);
+    assert.equal(loaded.hand.includes("E005"), false);
+  });
+  const reloadedSave = await readSave(ctx);
+  assert.equal(reloadedSave.game.cards.hands[1].includes("E005"), true,
+    "left neighbor retains E005 after save/reload");
+  assert.equal(JSON.stringify(reloadedSave.game.public), savedPublic,
+    "save/reload reproduces the same public state");
   assert.deepEqual(errors, []);
 });
 

@@ -1117,6 +1117,20 @@ pub fn e005_available_goods(
         .collect()
 }
 
+/// True when E005 has more available building-resource types than its printed
+/// count, so the owner must choose which `count` types to take. Independent
+/// of the play route, so both ordinary worker plays and B131's granted play
+/// share the same offer condition.
+pub(crate) fn can_defer_e005_owner_choice(
+    card: &CardDefinition,
+    accumulations: &std::collections::BTreeMap<crate::model::Space, u32>,
+    players: usize,
+) -> bool {
+    is_e005(card)
+        && e005_count(card)
+            .is_some_and(|count| e005_available_goods(accumulations, players).len() > count)
+}
+
 /// Pause only for an ordinary worker minor-improvement play when more types
 /// are available than the printed count, so the owner chooses the pair.
 /// With exactly `count` types the only legal combination resolves immediately.
@@ -1126,10 +1140,7 @@ pub(crate) fn can_defer_e005(
     players: usize,
     space: Option<crate::model::Space>,
 ) -> bool {
-    is_e005(card)
-        && e005_work_space(space)
-        && e005_count(card)
-            .is_some_and(|count| e005_available_goods(accumulations, players).len() > count)
+    e005_work_space(space) && can_defer_e005_owner_choice(card, accumulations, players)
 }
 
 pub(crate) fn is_e005_pending(
@@ -1149,6 +1160,9 @@ pub(crate) fn is_e005_pending(
     let Some(count) = e005_count(card) else {
         return false;
     };
+    let b131_child = pending.context.get("e005_b131_grant")
+        == Some(&serde_json::Value::Bool(true))
+        && owner.played_cards.iter().any(|id| id == "B131");
     pending.player == player
         && game.public.active_player == player
         && matches!(
@@ -1160,21 +1174,34 @@ pub(crate) fn is_e005_pending(
                 trigger_space,
             } if source_card == "E005"
                 && *pending_count as usize == count
-                && e005_work_space(Some(*trigger_space))
+                && (e005_work_space(Some(*trigger_space))
+                    || (b131_child
+                        && matches!(
+                            *trigger_space,
+                            crate::model::Space::Forest
+                                | crate::model::Space::Copse
+                                | crate::model::Space::Grove
+                        )))
                 && *available_goods
                     == e005_available_goods(
                         &game.public.accumulations,
                         game.public.players.len(),
                     )
         )
-        && matches!(
-            &pending.continuation,
+        && match &pending.continuation {
             Continuation::PostWork {
                 player: pause_player,
                 resume,
                 ..
-            } if *pause_player == player && resume.step == ChainStep::AfterCardPlay
-        )
+            } if *pause_player == player => {
+                if b131_child {
+                    resume.step == ChainStep::AfterWorker
+                } else {
+                    resume.step == ChainStep::AfterCardPlay
+                }
+            }
+            _ => false,
+        }
         && owner.played_cards.iter().any(|id| id == "E005")
 }
 

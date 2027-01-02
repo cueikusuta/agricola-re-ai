@@ -12273,10 +12273,17 @@ impl Session {
                     web_furrows_decision(pending.id, options)
                 }
                 PendingKind::NightLoot { .. }
-                    if e005_night_loot_view(pending, pending.id).is_some() =>
+                    if pending.player == 0
+                        && e005_night_loot_view(pending, pending.id).is_some() =>
                 {
                     e005_night_loot_view(pending, pending.id)
                         .unwrap_or_else(|| json!({"type": "unsupported"}))
+                }
+                PendingKind::NightLoot { source_card, .. }
+                    if source_card == "E005" && pending.player != 0 =>
+                {
+                    // Another seat's E005 choice is never shown to the human.
+                    Value::Null
                 }
                 PendingKind::PlowFields {source_card,valid_sites,amount,cost,..}
                     if pending.player==0 && crate::returning_home::is_archway_b091_child(pending) =>

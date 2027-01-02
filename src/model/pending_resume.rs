@@ -7953,7 +7953,11 @@ impl Game {
                 )
             }
             (
-                PendingKind::GrantedAction { action, .. },
+                PendingKind::GrantedAction {
+                    action,
+                    trigger_space,
+                    ..
+                },
                 PendingResolution::GrantedAction { detail },
             ) => {
                 if matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
@@ -7971,7 +7975,13 @@ impl Game {
                 {
                     return Err("oven on-play baking requires typed allocation".into());
                 }
-                self.execute_granted_action(pending.player, *action, detail.as_ref())
+                self.execute_granted_action(
+                    pending.player,
+                    *action,
+                    detail.as_ref(),
+                    Some(*trigger_space),
+                    Some(&pending.continuation),
+                )
             }
             (
                 PendingKind::BuildRooms {

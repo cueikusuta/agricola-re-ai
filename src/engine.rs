@@ -3490,6 +3490,8 @@ impl Game {
         player: usize,
         action: crate::turn_flow_ops::GrantedActionKind,
         detail: Option<&Detail>,
+        trigger_space: Option<Space>,
+        parent_continuation: Option<&crate::pending::Continuation>,
     ) -> Result<()> {
         use crate::turn_flow_ops::GrantedActionKind;
         let Some(detail) = detail else {
@@ -3617,6 +3619,20 @@ impl Game {
                 if card.kind != crate::cards::CardKind::MinorImprovement {
                     return Err("granted play requires a minor improvement".into());
                 }
+                // E005 played through B131's granted play: the normal worker
+                // route reaches E005 through the post-work scan, but this
+                // granted route has no such scan. Treat it like an ordinary
+                // play on the triggering wood accumulation space so 3+ types
+                // pause for the owner's choice and 2 or fewer are strict.
+                let e005_space = trigger_space.filter(|&space| {
+                    crate::on_play_real_actions::is_e005(&card)
+                        && matches!(space, Space::Forest | Space::Copse | Space::Grove)
+                });
+                let e005_owner_choice = crate::on_play_real_actions::can_defer_e005_owner_choice(
+                    &card,
+                    &self.public.accumulations,
+                    self.public.players.len(),
+                );
                 let is_order_choice = matches!(detail, Detail::PlayMinorRoundSpaceOrder { .. });
                 if !is_order_choice
                     && matches!(
@@ -3679,6 +3695,7 @@ impl Game {
                 if !self.cards.hands[player].iter().any(|id| id == card_id) {
                     return Err("minor improvement is not in hand".into());
                 }
+                self.check_night_loot_prereqs(card_id)?;
                 crate::cards::play_validate_pay(
                     &active_set,
                     &mut self.cards.hands[player],
@@ -3719,11 +3736,61 @@ impl Game {
                     &self.card_use_limits,
                     &mut self.pending,
                     false, // not a Minor Improvement action (BGA #73640)
-                    None,
+                    e005_space,
                     &self.public.accumulations,
                     &mut self.public.card_stacks,
                     &mut self.public.card_uses_game,
                 )?;
+                if e005_space.is_some() {
+                    if e005_owner_choice {
+                        let space = e005_space.expect("checked above");
+                        let parent = parent_continuation.cloned().ok_or_else(|| {
+                            "B131 E005 owner choice requires its parent continuation".to_owned()
+                        })?;
+                        let count = card
+                            .effects
+                            .iter()
+                            .find_map(|effect| match effect {
+                                crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => Some(u32::from(*count)),
+                                _ => None,
+                            })
+                            .unwrap_or(2);
+                        let offered = crate::on_play_real_actions::e005_available_goods(
+                            &self.public.accumulations,
+                            self.public.players.len(),
+                        );
+                        let decision_id = self.next_decision_id;
+                        self.next_decision_id = decision_id
+                            .checked_add(1)
+                            .ok_or_else(|| "decision ID overflow".to_owned())?;
+                        let card_index = self.public.players[player]
+                            .played_cards
+                            .iter()
+                            .rposition(|id| id == card_id)
+                            .unwrap_or(0);
+                        let mut child = crate::pending::PendingDecision::new(
+                            decision_id,
+                            player,
+                            crate::pending::PendingKind::NightLoot {
+                                source_card: card_id.to_string(),
+                                available_goods: offered,
+                                count,
+                                trigger_space: space,
+                            },
+                            self.state_hash(),
+                            serde_json::json!({
+                                "e005_b131_grant": true,
+                                "card_index": card_index,
+                                "effect_index": 0,
+                                "phase": "After",
+                            }),
+                        );
+                        child.continuation = parent;
+                        self.pending = Some(child);
+                        return Ok(());
+                    }
+                    self.apply_night_loot_effects(player, card_id, e005_space)?;
+                }
                 if let Some(option) = chosen_option {
                     if let Some((max_stables, good, amount_per_stable)) = return_stables_spec {
                         crate::cards::apply_return_stables_for_good(
