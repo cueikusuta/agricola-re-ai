@@ -34,7 +34,7 @@ fn c035_definition(players: usize) -> CardDefinition {
 }
 
 /// Two-player fixture whose seat 0 hand carries the real C035 definition.
-fn game_with_c035(seed: u64) -> Game {
+fn game_with_c035(seed: u64) -> (Game, Vec<Vec<String>>) {
     let mut set = verified_basic_card_set(2).expect("verified card set");
     set.definitions.push(c035_definition(2));
     let mut hands = vec![Vec::new(); 2];
@@ -52,17 +52,25 @@ fn game_with_c035(seed: u64) -> Game {
             hand.extend(source.by_ref().take(7 - reserved));
         }
     }
-    Game::with_cards_and_hands_with_start_player(
+    let game = Game::with_cards_and_hands_with_start_player(
         Config {
             players: 2,
             seed,
             additional_action_space_enabled: false,
         },
         set,
-        hands,
+        hands.clone(),
         0,
     )
-    .expect("controlled C035 fixture")
+    .expect("controlled C035 fixture");
+    (game, hands)
+}
+
+fn plain(space: Space) -> Action {
+    Action {
+        space,
+        detail: Detail::None,
+    }
 }
 
 fn play_c035() -> Action {
@@ -72,6 +80,27 @@ fn play_c035() -> Action {
             card_id: CARD.to_owned(),
         },
     }
+}
+
+/// Legal organic opening: seat 0 takes Forest (3 wood), seat 1 takes Reed Bank,
+/// then seat 0 plays C035 with Meeting Place. No setup edits, so the event log
+/// replays from the initial deal.
+fn play_forest_and_c035(game: &mut Game) {
+    game.apply(plain(Space::Forest)).expect("seat 0 Forest");
+    game.apply(plain(Space::ReedBank)).expect("seat 1 Reed Bank");
+    assert_eq!(game.public.active_player, 0);
+    game.apply(play_c035()).expect("legal C035 play");
+}
+
+fn replay_controlled(game: &Game, hands: &[Vec<String>]) -> Game {
+    Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        Some(hands.to_vec()),
+        Some(0),
+        &game.log.events,
+    )
+    .expect("organic replay of controlled deal")
 }
 
 #[test]
@@ -98,17 +127,17 @@ fn c035_is_defined_with_all_printed_rules_for_every_player_count() {
 
 #[test]
 fn c035_enforces_wood_cost_no_occupations_and_no_prior_discard() {
-    // No wood: refused, state unchanged.
-    let mut game = game_with_c035(35);
+    // No wood: refused by cost, state unchanged.
+    let (mut game, _) = game_with_c035(35);
     let before = game.save_json().unwrap();
     let err = game.apply(play_c035()).unwrap_err();
-    assert!(err.contains("prerequisites are unmet"), "{err}");
+    assert!(err.contains("insufficient goods"), "{err}");
     assert_eq!(game.save_json().unwrap(), before);
 
-    // One wood, no occupations, no discard: plays and pays 1 wood.
-    game.public.players[0].supply.wood = 1;
-    game.apply(play_c035()).expect("legal C035 play");
-    assert_eq!(game.public.players[0].supply.wood, 0, "1 wood printed cost");
+    // Legal organic play: Forest gives 3 wood; C035 pays exactly 1 wood.
+    let (mut game, _) = game_with_c035(35);
+    play_forest_and_c035(&mut game);
+    assert_eq!(game.public.players[0].supply.wood, 2, "3 - 1 wood printed cost");
     assert!(game.public.players[0]
         .played_cards
         .iter()
@@ -119,7 +148,7 @@ fn c035_enforces_wood_cost_no_occupations_and_no_prior_discard() {
     game.validate().unwrap();
 
     // Any occupation in play refuses C035 even with wood available.
-    let mut occupied = game_with_c035(35);
+    let (mut occupied, _) = game_with_c035(35);
     let occupation = occupied
         .card_set
         .definitions
@@ -144,7 +173,7 @@ fn c035_enforces_wood_cost_no_occupations_and_no_prior_discard() {
     assert!(err.contains("prerequisites are unmet"), "{err}");
 
     // A prior hand discard refuses C035 even with wood available.
-    let mut discarded = game_with_c035(35);
+    let (mut discarded, _) = game_with_c035(35);
     discarded.public.players[0].supply.wood = 1;
     discarded.public.players[0].has_discarded_from_hand = true;
     assert!(!can_play(
@@ -162,9 +191,8 @@ fn c035_enforces_wood_cost_no_occupations_and_no_prior_discard() {
 
 #[test]
 fn c035_blocks_hand_discard_and_scores_minus_one_per_remaining_hand_card() {
-    let mut game = game_with_c035(35);
-    game.public.players[0].supply.wood = 1;
-    game.apply(play_c035()).expect("play C035");
+    let (mut game, hands) = game_with_c035(35);
+    play_forest_and_c035(&mut game);
 
     // Passive installed through the canonical play path.
     assert!(game.public.players[0].prohibit_hand_discard);
@@ -194,13 +222,9 @@ fn c035_blocks_hand_discard_and_scores_minus_one_per_remaining_hand_card() {
     let restored = Game::load_json(&saved).unwrap();
     assert_eq!(restored.state_hash(), game.state_hash());
     assert_eq!(standings_for_game(&restored).unwrap(), standings);
-    let replay = Game::replay_with_cards(
-        game.config.clone(),
-        (*game.card_set).clone(),
-        &game.log.events,
-    )
-    .unwrap();
+    let replay = replay_controlled(&game, &hands);
     assert_eq!(replay.state_hash(), game.state_hash());
+    assert_eq!(replay.log.events, game.log.events);
     assert_eq!(standings_for_game(&replay).unwrap(), standings);
 
     // Finish the game; final standings survive save/load and replay.
@@ -213,12 +237,8 @@ fn c035_blocks_hand_discard_and_scores_minus_one_per_remaining_hand_card() {
         standings_for_game(&final_restored).unwrap(),
         final_standings
     );
-    let final_replay = Game::replay_with_cards(
-        game.config.clone(),
-        (*game.card_set).clone(),
-        &game.log.events,
-    )
-    .unwrap();
+    let final_replay = replay_controlled(&game, &hands);
     assert_eq!(final_replay.state_hash(), game.state_hash());
+    assert_eq!(final_replay.log.events, game.log.events);
     assert_eq!(standings_for_game(&final_replay).unwrap(), final_standings);
 }
