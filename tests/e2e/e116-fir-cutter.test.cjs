@@ -88,7 +88,7 @@ function assertRealE116Definition(def) {
     {OnPlayGain: {good: "food", amount: 1}},
     {
       AfterWorkerOrdinalAccumulationGain: {
-        matcher: "Livestock",
+        matcher: "livestock",
         tiers: [
           [null, [["wood", 1]]],
           [null, [["wood", 1]]],
