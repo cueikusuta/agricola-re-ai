@@ -1,3 +1,4 @@
+// baseline round-trip measurement marker
 "use strict";
 
 // M11 / Issue #104 (with #155): the draft foundation exercised through the
