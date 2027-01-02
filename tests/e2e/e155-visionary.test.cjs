@@ -22,7 +22,7 @@ const rival = view => view.public.players[1];
 const openGrowth = view => view.public.revealed.includes(GROWTH)
   && !view.public.used.includes(GROWTH);
 const housed = view => roomCount(owner(view)) > owner(view).family;
-const gain = setupOccupation(SETUP, {wood: 5, reed: 2, food: 30});
+const gain = setupOccupation(SETUP, {wood: 11, reed: 2, food: 30});
 
 async function start(api, seed, definitions) {
   return api("/api/new", {
@@ -59,10 +59,10 @@ async function prepareDeal(api, e155, seed, fundedRival) {
 function assertGains(before, after) {
   assert.equal(after.supply.stone, before.supply.stone + 1);
   assert.equal(after.supply.vegetable, before.supply.vegetable + 1);
-  assert.equal(after.pet, "boar");
-  const holding = after.card_animal_holdings.find(h => h.card_id === CARD);
-  assert.ok(holding, "second boar is in E155's holding");
-  assert.equal(holding.animals[0], "boar");
+  const boars = p => (p.pet === "boar" ? 1 : 0)
+    + p.pastures.filter(v => v.animal === "boar").reduce((sum, v) => sum + v.quantity, 0);
+  assert.equal(boars(before), 0);
+  assert.equal(boars(after), 2, "both boars retained in actual housing");
   assert.ok(after.played_cards.includes(CARD));
 }
 
@@ -74,6 +74,7 @@ async function seek(ctx, view, mode, actual) {
   const {api, page} = ctx;
   let blockedSeen = false;
   let built = false;
+  let fenced = false;
   let e155Played = false;
   let setupPlayed = false;
   for (let step = 0; step < 180; step++) {
@@ -84,7 +85,9 @@ async function seek(ctx, view, mode, actual) {
     if (view.decision || view.public.finished || view.public.round > 11) return null;
     const round = view.public.round;
     const p = owner(view);
-    if (!e155Played && view.legal.includes("lessons") && round <= 4) {
+    if (!e155Played && fenced && view.legal.includes("lessons") && round <= 4
+        && !(round === 4 && view.public.workers_placed.every((n, seat) =>
+          n + (seat === 0 ? 1 : 0) === view.public.work_quota[seat]))) {
       const before = p;
       view = actual ? await playOccupation(ctx, CARD)
         : await play(api, "lessons", {PlayOccupation: {card_id: CARD}});
@@ -92,14 +95,15 @@ async function seek(ctx, view, mode, actual) {
       e155Played = true;
       continue;
     }
-    if (!setupPlayed && e155Played && view.legal.includes("lessons")) {
+    if (!e155Played && round > 4) return null;
+    if (!setupPlayed && view.legal.includes("lessons")) {
       view = actual ? await playOccupation(ctx, SETUP)
         : await play(api, "lessons", {PlayOccupation: {card_id: SETUP}});
       assert.ok(owner(view).played_cards.includes(SETUP));
       setupPlayed = true;
       continue;
     }
-    if (e155Played && setupPlayed && !built && roomCount(p) === 2
+    if (setupPlayed && !built && roomCount(p) === 2
         && p.supply.wood >= 5 && p.supply.reed >= 2
         && view.legal.includes("farm_expansion")) {
       const cell = view.detail_hints.farm_expansion?.room_cells?.[0];
@@ -110,6 +114,19 @@ async function seek(ctx, view, mode, actual) {
         assert.equal(owner(view).supply.wood, p.supply.wood - 5);
         assert.equal(owner(view).supply.reed, p.supply.reed - 2);
         built = true;
+        continue;
+      }
+    }
+    if (setupPlayed && built && !fenced && view.legal.includes("fencing") && round <= 4) {
+      const proposal = view.fence_hints?.proposals?.find(item =>
+        item.occupancy == null && item.pastures.length === 1 && item.pastures[0].length === 2);
+      if (proposal) {
+        view = await play(api, "fencing", {Fence: {pastures: proposal.pastures}});
+        if (view.harvest) view = await finishHarvestApi(api, view);
+        assert.equal(owner(view).pastures.length, 1);
+        assert.equal(owner(view).pastures[0].cells.length, 2);
+        assert.equal(owner(view).supply.wood, p.supply.wood - 6);
+        fenced = true;
         continue;
       }
     }
