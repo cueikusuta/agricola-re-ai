@@ -295,7 +295,7 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
     assert_session_replay(&mut declined);
 
     // With 0 stone, Forest completes immediately with no offer and normal wood.
-    let mut no_stone = e075_web_session(2, false, 0, 0, 0xE075_0);
+    let mut no_stone = e075_web_session(2, false, 0, 0, 0xE0750);
     setup_owner_0_in_two_player(&mut no_stone);
     let no_stone_pile = acc(&no_stone.game, Space::Forest);
     let no_stone_wood = no_stone.game.public.players[0].supply.wood;
@@ -312,7 +312,7 @@ fn e075_web_owner_accept_decline_save_reload_and_no_stone_with_replay() {
 
 #[test]
 fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
-    let mut session = e075_web_session(3, true, 0, 3, 0xE075_3);
+    let mut session = e075_web_session(3, true, 0, 3, 0xE0753);
 
     // Round 1: seat 0 plays occ A; seat 1 gains 1 stone from ResourceMarket.
     session
@@ -436,7 +436,7 @@ fn e075_web_same_round_copse_and_grove_and_owner_only_with_replay() {
 
 #[test]
 fn e075_web_final_harvest_placement_preserves_choice_and_replays() {
-    let mut session = e075_web_session(2, false, 0, 2, 0xE075_4);
+    let mut session = e075_web_session(2, false, 0, 2, 0xE0754);
     setup_owner_0_in_two_player(&mut session);
 
     // Round 3: seat 1 takes Meeting Place so seat 0 finishes round 4.
@@ -504,7 +504,7 @@ fn e075_web_final_harvest_placement_preserves_choice_and_replays() {
 
 #[test]
 fn e075_web_cpu_owner_offer_is_hidden_and_declines_by_default() {
-    let mut session = e075_web_session(2, false, 1, 1, 0xE075_5);
+    let mut session = e075_web_session(2, false, 1, 1, 0xE0755);
     apply_action(&mut session.game, 0, Space::DayLaborer, Detail::None);
     apply_action(
         &mut session.game,
