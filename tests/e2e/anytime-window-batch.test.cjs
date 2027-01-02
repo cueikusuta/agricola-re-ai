@@ -43,10 +43,16 @@ function cardSet(definitions) {
   ]};
 }
 
+let lastDeal = null;
+
 async function deal(page, definitions, needed) {
+  const startedAt = Date.now();
   for (let seed = 1; seed <= 20; seed++) {
     const view = await api(page, "/api/new", {players: 2, seed, budget: 1, card_set: cardSet(definitions)});
-    if (needed.every(id => view.hand.includes(id))) return {view, seed};
+    if (needed.every(id => view.hand.includes(id))) {
+      lastDeal = `${needed.join("+")}: seed=${seed} tried=${seed} elapsedMs=${Date.now() - startedAt}`;
+      return {view, seed};
+    }
   }
   throw new Error("no seed dealt " + needed.join(", "));
 }
@@ -165,6 +171,7 @@ async function assertAnytimeOffered(label, todo, pattern, setup) {
   test(label, {timeout: 120000, todo}, async t => {
     const page = await withPage(t);
     const view = await setup(page);
+    t.diagnostic(`deal ${lastDeal}`);
     assert.ok(view.public.players[0].played_cards.length > 0);
     const options = await freeOptions(page);
     assert.ok(options.some(option => pattern.test(option)),
@@ -199,6 +206,7 @@ test("C139: anytime 1 reed for 2 food exchange is offered in the Web", {
     ],
   };
   let {view} = await deal(page, [c139], ["C139"]);
+  t.diagnostic(`deal ${lastDeal}`);
   view = await api(page, "/api/play", {space: "lessons", detail: {PlayOccupation: {card_id: "C139"}}});
   assert.ok(view.public.players[0].played_cards.includes("C139"));
   const options = await freeOptions(page);
@@ -233,6 +241,7 @@ test("B024: lasso anytime declaration is offered in the Web on a round start", {
 }, async t => {
   const page = await withPage(t);
   const view = await playUntilCardPlayed(page, "B024", "minor_improvement", []);
+  t.diagnostic(`deal ${lastDeal}`);
   assert.ok(view.public.players[0].played_cards.includes("B024"));
   assert.equal(view.public.round, 2);
   const options = await freeOptions(page);
