@@ -42,7 +42,11 @@ async function show(page, view) {
   }, view);
 }
 
+let uiMs = 0;
+const timed = async fn => { const t0 = Date.now(); try { return await fn(); } finally { uiMs += Date.now() - t0; } };
+
 async function playWith(ctx, space, fields) {
+  return timed(async () => {
   await ctx.reload();
   return ctx.uiPost("/api/play", () => ctx.page.waitForFunction(([space, fields]) => {
     const editor = document.querySelector("#editor");
@@ -71,6 +75,7 @@ async function playWith(ctx, space, fields) {
     confirm.click();
     return true;
   }, [space, fields]));
+  });
 }
 
 async function playOk(ctx, space, fields) {
@@ -80,6 +85,7 @@ async function playOk(ctx, space, fields) {
 }
 
 async function reloadSave(ctx, saveText) {
+  return timed(async () => {
   const response = await ctx.page.request.post(new URL("/api/load", BASE).href, {
     headers: {"content-type": "application/json"},
     data: saveText,
@@ -89,6 +95,7 @@ async function reloadSave(ctx, saveText) {
   const view = JSON.parse(body);
   await show(ctx.page, view);
   return view;
+  });
 }
 
 async function replay(ctx, view, card, expected) {
@@ -209,6 +216,7 @@ async function prepare(t, card, late) {
     markers(view, card, []);
   }
   await replay(ctx, view, card, []);
+  console.log("BATCH23_UI_MS d044 " + uiMs);
   assert.deepEqual(ctx.errors, []);
 }
 

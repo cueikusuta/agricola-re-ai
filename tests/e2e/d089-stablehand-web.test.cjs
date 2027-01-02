@@ -10,6 +10,8 @@ const sum = xs => xs.reduce((a,b) => a+b, 0);
 const lastHarvestWorker = v => harvestRounds.has(v.public.round) &&
   sum(v.public.workers_placed) + 1 === sum(v.public.work_quota);
 const stableCells = p => p.farm.flatMap((c,i) => c.stable ? [i] : []);
+let uiMs = 0;
+const timed = async fn => { const t0 = Date.now(); try { return await fn(); } finally { uiMs += Date.now() - t0; } };
 
 async function show(page, view) {
   await page.evaluate(next => {
@@ -133,8 +135,8 @@ for (const last of [false,true]) {
     }
     assert.ok(seed !== null,"find a legal seeded fence turn with the requested harvest boundary");
     let view = await h.startGame(send,2,cardSet,seed,true);
-    await show(page,view);
-    view = (await play(page,"lessons","#occupation",CARD)).view;
+    await timed(() => show(page,view));
+    view = (await timed(() => play(page,"lessons","#occupation",CARD))).view;
     assert.ok(h.player(view).played_cards.includes(CARD));
     assert.ok(!h.player(view,1).played_cards.includes(CARD));
     assert.equal(view.decision,null);
@@ -148,8 +150,8 @@ for (const last of [false,true]) {
     for(const accept of [false,true]) {
       const start = await load(page,saved);
       assert.deepEqual(start.public,view.public);
-      await show(page,start);
-      const fence = await play(page,"fencing","#pastures","6");
+      await timed(() => show(page,start));
+      const fence = await timed(() => play(page,"fencing","#pastures","6"));
       assert.equal(fence.payload.space,"fencing");
       const offered = fence.view;
       const offer = offered.decision;
@@ -169,7 +171,7 @@ for (const last of [false,true]) {
         assert.equal(response.ok(),false);
         assert.deepEqual(await read(page),unchanged,"bad answer is atomic");
       }
-      const exit=await decide(page,accept?"#buildStable_"+cell:"#buildStableDecline");
+      const exit=await timed(() => decide(page,accept?"#buildStable_"+cell:"#buildStableDecline"));
       assert.deepEqual(exit.payload,{decision_id:offer.decision_id,build_stable_site:accept?index:null});
       let end=exit.view;
       const expected=accept?[...stableBefore,cell].sort((a,b)=>a-b):stableBefore;
@@ -191,6 +193,7 @@ for (const last of [false,true]) {
       assert.deepEqual(loaded.public,end.public);
       assert.equal((await send("/api/save",{})).save_text,raw,"canonical replay and re-save");
     }
+    console.log("BATCH23_UI_MS d089 " + uiMs);
     assert.deepEqual(errors,[]);
   });
 }
