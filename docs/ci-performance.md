@@ -175,6 +175,16 @@ PR で走る Python ゲートのうち、`ledger-premerge-gate.yml`・`card-audi
 - 合計の見込み after: 12h で約 −41 分（約 −82 分/日、対象 3 本の before 186 分/12h → 約 145 分/12h）。E2E・Rust CI には波及しない。
 - 失う検証範囲: (1) 台帳関連パスを触らない PR では Ledger gate の評価を skip する。カード所有テストが `src/cards/**` 以外の Rust ファイルに置かれ台帳状態を変えるケースはこの判定に含まれず、日次の `Ledger Daily Check` と次に台帳関連パスを触る PR まで検出が遅れる。(2) Pipeline Gates は paths 非該当 PR では走らないため、docs リンクの report-only 検査も docs のみの PR では走らない。
 
+## Rust CI オーケストレーションの実測（2027-01-02、P6: 削減余地なし）
+
+Rust CI の `changes`・計画・build 系ジョブを対象に計測した（`2027-01-02T06:43Z〜11:37Z` に完了した Rust CI 150 run: PR 114 / push 26 / workflow_dispatch 10、`actions/runs/{id}/jobs` の job・step 開始/終了時刻、読み取りのみ）。**待ち時間と計画ジョブの固定費は既に小さく、AGRI-241 P6 の見込み（オーケストレーション −10〜15 分/12h）は出ない**。
+
+- ジョブ間の待ち時間（中央値 / p90）: run 作成 → `changes` 開始 4 s / 27 s（PR）、`changes` 完了 → 最初の重いジョブ開始 3 s / 9 s、`build-*` 完了 → `test-shards` 開始 2 s / 3 s、`test-shards` 完了 → `CI required` 開始 3 s / 4 s。20 s を超える待ちは 50 run 中 8 run（98〜126 s）で、すべて `arena/*` PR が `lint` の順序ゲートを待つ意図的な待ち。
+- 計画ジョブ `changes` は平均 15.0 s。内訳は `Check Rust formatting` 5.3 s、checkout 0.8 s（PR の Rust 変更時は 2〜5 s）、paths-filter 3 回で 1.8 s、`Plan adaptive test build topology` 1.3 s、`Set up job` 1.1 s、残りはジョブ起動・終了。paths-filter を `git diff` に置き換えても最大 1.8 s/run の短縮で、docs-only PR に checkout が増えるため置き換えない。
+- 重複ステップ: 非 `changes` ジョブ 499 実行の固定費は checkout 3.0 s + rust-cache 2.9 s + `Set up job` 1.6 s + registry index 0.7 s + offline probe 0.6 s + nextest install 0.6 s ≒ 9.4 s/job。各ジョブが新しい runner で走る以上、ジョブを統合しない限り削れず、統合は critical path（build 77〜132 s + shard 83〜104 s）を伸ばすため行わない。
+- オーケストレーションジョブ（sample 150 run）: `Detect changed files` 150 件 / 2,222 s（15.0 s 平均）、`CI required` 148 件 / 531 s（3.6 s 平均）、`Delete the shared unit test archive cache` 56 件 / 256 s（4.6 s 平均）。前 2 つは必須チェック報告と変更判定の最小構成（1 ジョブ/run）で統合できない。
+- 検討して見送った変更: `cleanup-unit-archive` ジョブを `gate` の最終ステップに統合すると split3 1 run のジョブ数は 10 → 9 になるが、実測では runner 実時間がほぼ横ばい（cleanup −256 s / gate +約 250 s）で、ジョブ削除と gate への `actions: write` 追加に見合わないため採用しなかった（#4893 はクローズ）。
+
 ## Browser UI E2E の選択実行（2026-12-31）
 
 `web-e2e.yml` は `select` ジョブで `scripts/select-e2e-tests.cjs` を実行し、PR の差分から実行する `tests/e2e/*.test.cjs` を決める。選択結果は `E2E_TEST_FILES` として `scripts/run-web-e2e-workers.cjs` に渡し、選択時は 1 shard だけ起動して Full Game は省略する。全件時は従来どおり 4 shard で、Full Game は shard 4 で実行する（#4587 以降）。
