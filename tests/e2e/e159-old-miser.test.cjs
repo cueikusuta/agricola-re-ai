@@ -65,23 +65,6 @@ async function playE159AndSetup(ctx, view) {
   return cur;
 }
 
-// 席0だけを操作：部屋を1部屋増築したら家族増加で新生児を迎える。他席は
-// 常に待機する。E159 はすでにプレイ済みなので割引は有効中。
-function steerToNewborn(view) {
-  if (view.public.active_player !== 0) return idle(view);
-  const me = owner(view);
-  if (view.legal.includes("family_growth_with_room")) {
-    return ["family_growth_with_room", "None"];
-  }
-  if (view.legal.includes("farm_expansion") && me.supply.wood >= 5 && me.supply.reed >= 2) {
-    const cells = view.detail_hints?.farm_expansion?.room_cells ?? [];
-    if (cells.length > 0) {
-      return ["farm_expansion", {Build: {rooms: [cells[0]], stables: []}}];
-    }
-  }
-  return idle(view);
-}
-
 test("E159: 4-player game — first harvest feeding costs 1 food per adult (2 -> 1)", {
   timeout: 300000,
 }, async t => {
@@ -131,10 +114,32 @@ test("E159: 4-player game — a newborn costs 0 food at harvest feeding (1 -> 0)
   let view = await playE159AndSetup(ctx, ctx.view);
   assert.ok(owner(view).played_cards.includes("E159"));
 
-  // 席0が部屋を増築してから家族増加を行い、新生児がいる収穫に到達する。
+  // 席0だけを操作：部屋を増築したら家族増加で新生児を迎える。
+  // family_growth_with_room はラウンド5〜7（ステージ2）に公開され、
+  // 建てた部屋に空きがあるときだけ合法になる。
+  const steer = view => {
+    if (view.public.active_player !== 0) return idle(view);
+    const me = owner(view);
+    const hints = view.detail_hints?.farm_expansion;
+    const roomCells = hints?.room_cells ?? [];
+    t.diagnostic(
+      `E159-newborn steer: round=${view.public.round} active=0 family=${me.family} newborns=${me.newborns} ` +
+      `wood=${me.supply.wood} reed=${me.supply.reed} fgwr=${view.legal.includes("family_growth_with_room")} ` +
+      `farmExpansion=${view.legal.includes("farm_expansion")} roomCells=${roomCells.length}`,
+    );
+    if (view.legal.includes("family_growth_with_room")) {
+      return ["family_growth_with_room", "None"];
+    }
+    if (view.legal.includes("farm_expansion") && me.supply.wood >= 5 && me.supply.reed >= 2 &&
+        roomCells.length > 0) {
+      return ["farm_expansion", {Build: {rooms: [roomCells[0]], stables: []}}];
+    }
+    return idle(view);
+  };
+
   view = await driveToFirstFeeding(api, view,
     v => v.harvest && v.harvest.phase === "feeding" && owner(v).newborns > 0,
-    steerToNewborn);
+    steer);
   assert.ok(view.harvest && owner(view).newborns > 0,
     "a newborn joins the family before a harvest feeding in ordinary play");
   const me = owner(view);
@@ -161,9 +166,32 @@ test("E159: control — without the card a newborn still costs 1 food", {
   const {api, errors} = ctx;
 
   let view = await playOpeningOccupation(ctx, ctx.view, SETUP);
+
+  // コントロール：E159 なし。部屋増築→家族増加で新生児を迎え、
+  // 割引なしの給餌額（成人2＋新生児1）を確認する。
+  const steerCtrl = view => {
+    if (view.public.active_player !== 0) return idle(view);
+    const me = owner(view);
+    const hints = view.detail_hints?.farm_expansion;
+    const roomCells = hints?.room_cells ?? [];
+    t.diagnostic(
+      `E159-control steer: round=${view.public.round} active=0 family=${me.family} newborns=${me.newborns} ` +
+      `wood=${me.supply.wood} reed=${me.supply.reed} fgwr=${view.legal.includes("family_growth_with_room")} ` +
+      `farmExpansion=${view.legal.includes("farm_expansion")} roomCells=${roomCells.length}`,
+    );
+    if (view.legal.includes("family_growth_with_room")) {
+      return ["family_growth_with_room", "None"];
+    }
+    if (view.legal.includes("farm_expansion") && me.supply.wood >= 5 && me.supply.reed >= 2 &&
+        roomCells.length > 0) {
+      return ["farm_expansion", {Build: {rooms: [roomCells[0]], stables: []}}];
+    }
+    return idle(view);
+  };
+
   view = await driveToFirstFeeding(api, view,
     v => v.harvest && v.harvest.phase === "feeding" && owner(v).newborns > 0,
-    steerToNewborn);
+    steerCtrl);
   assert.ok(view.harvest && owner(view).newborns > 0,
     "control: a newborn joins before a harvest feeding");
   const me = owner(view);
