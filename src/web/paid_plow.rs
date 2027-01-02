@@ -52,6 +52,9 @@ impl PaidPlowOffer {
                 OwnerPlowSource::MolePlow => ("additional_plow", "C020", 0),
                 OwnerPlowSource::MoldboardPlow => ("additional_plow", "B019", 0),
                 OwnerPlowSource::ReclamationPlow => ("additional_plow", "A017", 0),
+                OwnerPlowSource::FieldWatchman => ("additional_plow", "C090", 0),
+                OwnerPlowSource::PlowHero => ("paid_plow", "C091", 1),
+                OwnerPlowSource::DrillHarrow => ("paid_plow", "D017", 3),
             };
             json!({
                 "type":kind, "decision_id": id, "player":0, "source_card":card,
@@ -85,6 +88,7 @@ impl HarvestWork {
     ) -> Result<Transition, String> {
         match self {
             Self::Ordinary(_) => Ok(step),
+            Self::B165GrainFields { work, .. } => work.answer_cards(game, step),
             Self::NightSchool(_) => Err("夜学生の収穫では労働を再実行できません。".into()),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
             Self::WaresSalesman {
@@ -105,11 +109,11 @@ impl HarvestWork {
                 }
                 game.resolve_pending_and_resume(answer.clone())
             }
-            Self::PostWorkSequence { answers, .. } => {
+            Self::PostWorkSequence { action, answers } => {
                 let mut step = step;
                 for answer in answers {
                     if !matches!(step, Transition::Paused(_))
-                        || !super::post_work_sequence_accepts_answer(game, answer)
+                        || !super::post_work_sequence_accepts_answer(game, action.space, answer)
                     {
                         return Err("労働後のカード選択を再現できません。".into());
                     }
@@ -205,6 +209,9 @@ impl Session {
             Some(OwnerPlowSource::MolePlow) => "現在のもぐら鋤の選択を指定してください。",
             Some(OwnerPlowSource::MoldboardPlow) => "現在の突き鋤の選択を指定してください。",
             Some(OwnerPlowSource::ReclamationPlow) => "現在の開墾鋤の選択を指定してください。",
+            Some(OwnerPlowSource::FieldWatchman) => "現在の畑番の選択を指定してください。",
+            Some(OwnerPlowSource::PlowHero) => "現在の耕作の英雄の選択を指定してください。",
+            Some(OwnerPlowSource::DrillHarrow) => "現在のドリル鍬の選択を指定してください。",
             _ => "現在の種子図鑑の選択を指定してください。",
         };
         let id = input

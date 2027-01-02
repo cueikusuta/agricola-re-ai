@@ -182,6 +182,86 @@ mod tests {
     }
 
     #[test]
+    fn b019_real_saved_field_tiles_must_match_logged_replay() {
+        use crate::engine::{Action, Detail};
+
+        let set = card_set_for_game(2, true);
+        let featured = [CARD, "A111"];
+        assert!(featured.iter().all(|id| set.definition(id).is_some()));
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    deck.by_ref()
+                        .take(if seat == 0 { 6 } else { 7 })
+                        .map(|card| card.id.clone()),
+                );
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 2760,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A111".into(),
+            },
+        );
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        assert_eq!(game.public.round, 2);
+        let wood_before = game.public.players[0].supply.wood;
+        work(
+            &mut game,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: CARD.into(),
+            },
+        );
+        assert_eq!(game.public.players[0].supply.wood, wood_before - 2);
+        assert_eq!(game.public.card_accumulations[&0][CARD][&Good::Food], 2);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+
+        let mut forged = game.clone();
+        *forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut(CARD)
+            .unwrap()
+            .get_mut(&Good::Food)
+            .unwrap() = 3;
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved B019 field tiles"), "{error}");
+    }
+
+    #[test]
     fn b019_extra_plow_consumes_one_tile_only_on_legal_acceptance() {
         let set = card_set_for_game(2, true);
         let mut game = Game::with_cards(

@@ -24,7 +24,7 @@ use crate::engine::{
     affordable, buy_major_for_on_play, can_buy_major_item, can_renovate_player_with_cost,
     renovate_player_with_cost, sow, Plant, PurchaseMode,
 };
-use crate::model::{Crop, Game, House, Improvement, Player, Tile, FARM_CELLS};
+use crate::model::{Crop, Game, Good, House, Improvement, Player, Tile, FARM_CELLS};
 use crate::pending::{ChainStep, Continuation, PendingKind, PendingResolution};
 
 /// Filter restricting which Major Improvements may be built by an `on_play`
@@ -127,9 +127,10 @@ pub(crate) fn can_defer_dwelling_plan(
 
 /// Finish the optional effect, then use the shared zone move for traveling cards.
 /// Callers run this on a transactional game or a discarded preview clone.
-pub(crate) fn finish_dwelling_plan(
+fn finish_optional_renovation_travel(
     game: &mut Game,
     player: usize,
+    source_card: &str,
     choice: &PendingResolution,
 ) -> Result<(), String> {
     crate::engine::settle_renovation_decision_with_e123_stack(
@@ -149,12 +150,28 @@ pub(crate) fn finish_dwelling_plan(
         &mut ctx,
         &game.card_set,
         player,
-        "D002",
+        source_card,
         game.public.round,
         None,
     )
     .map(|_| ())
     .map_err(|err| err.to_string())
+}
+
+pub(crate) fn finish_dwelling_plan(
+    game: &mut Game,
+    player: usize,
+    choice: &PendingResolution,
+) -> Result<(), String> {
+    finish_optional_renovation_travel(game, player, "D002", choice)
+}
+
+pub(crate) fn finish_b001_upscale_lifestyle(
+    game: &mut Game,
+    player: usize,
+    choice: &PendingResolution,
+) -> Result<(), String> {
+    finish_optional_renovation_travel(game, player, "B001", choice)
 }
 
 pub(crate) fn is_dwelling_plan_pending(
@@ -301,6 +318,74 @@ pub(crate) fn shelter_work_offer(card: &CardDefinition, player: &Player) -> Opti
     (!sites.is_empty()).then_some(sites)
 }
 
+/// C089 厩の親方 (Stable Master): the printed "when you play this card, you may
+/// immediately build exactly 1 stable for 1 wood" is the owner's choice — the
+/// card says 「〜できる」 and the printed card text is the primary source. The
+/// play executor cannot pause (Issue #268 R2-P0-2), so the play dispatch
+/// leaves the paid build unresolved and the post-work `AfterCardPlay` scan
+/// offers it as a `PendingKind::BuildStable` decision the owner accepts
+/// (choosing the site) or declines. Returns the printed wood cost of a
+/// single paid on-play stable build, or `None` for the free on-play builds
+/// (A001/C002/E001, wood_cost 0) that resolve deterministically inside the
+/// play dispatch.
+pub(crate) fn paid_on_play_stable_build_cost(card: &CardDefinition) -> Option<u32> {
+    card.effects.iter().find_map(|effect| match effect {
+        CardEffect::OnPlayBuildStable {
+            amount: 1,
+            wood_cost,
+            ..
+        } if *wood_cost > 0 => Some(*wood_cost),
+        _ => None,
+    })
+}
+
+/// The optional paid on-play stable offer (C089). Only raised when the owner
+/// can pay the printed cost and at least one legal stable site remains, so a
+/// declined-by-impossibility build never pauses the play.
+pub(crate) fn paid_on_play_stable_offer(
+    card: &CardDefinition,
+    owner: &Player,
+    space: crate::model::Space,
+    card_index: usize,
+    effect_index: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let wood_cost = paid_on_play_stable_build_cost(card)?;
+    if !matches!(
+        card.effects.get(effect_index)?,
+        CardEffect::OnPlayBuildStable { amount: 1, wood_cost: cost, .. } if *cost == wood_cost
+    ) {
+        return None;
+    }
+    if owner.supply.get(crate::model::Good::Wood) < wood_cost {
+        return None;
+    }
+    // `stable_site_available` carries the ordinary placement rules: the farm
+    // holds at most 4 stables, the cell is an empty farmyard or pasture cell,
+    // and no stable stands there yet.
+    let valid_sites: Vec<usize> = (0..crate::model::FARM_CELLS)
+        .filter(|&cell| crate::engine::stable_site_available(owner, cell))
+        .collect();
+    if valid_sites.is_empty() {
+        return None;
+    }
+    Some(crate::pending::PendingDecision::new(
+        0,
+        owner.id,
+        PendingKind::BuildStable {
+            source_card: card.id.clone(),
+            valid_sites,
+            wood_cost,
+            trigger_space: space,
+        },
+        String::new(),
+        serde_json::json!({
+            "card_index": card_index,
+            "effect_index": effect_index,
+            "phase": "After",
+        }),
+    ))
+}
+
 pub(crate) fn post_play_offer(
     card: &CardDefinition,
     owner: &mut Player,
@@ -317,6 +402,78 @@ pub(crate) fn post_play_offer(
             effect_index,
         );
     }
+    if card.id == "E078"
+        && matches!(
+            card.effects.get(effect_index)?,
+            CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E078SleightOfHand,
+            }
+        )
+    {
+        let goods = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+        if goods.iter().all(|&good| owner.supply.get(good) == 0) {
+            return None;
+        }
+        return Some(crate::pending::PendingDecision::new(
+            0,
+            owner.id,
+            PendingKind::Custom {
+                source_card: card.id.clone(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "E078",
+                    "action": "building_resource_exchange",
+                    "supply": owner.supply,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "card_index": card_index,
+                "effect_index": effect_index,
+                "phase": "After",
+            }),
+        ));
+    }
+    if card.id == "E127"
+        && matches!(
+            card.effects.get(effect_index)?,
+            CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E127DiligentFarmerFreeRoom,
+            }
+        )
+    {
+        let sites = crate::on_play_immediate_batch_ops::e127_room_sites(owner);
+        if sites.is_empty() {
+            return None;
+        }
+        return Some(crate::pending::PendingDecision::new(
+            0,
+            owner.id,
+            PendingKind::Custom {
+                source_card: card.id.clone(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "E127",
+                    "action": "optional_free_room",
+                    "room_sites": sites,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "card_index": card_index,
+                "effect_index": effect_index,
+                "phase": "After",
+            }),
+        ));
+    }
+    // C089 厩の親方: the printed optional paid stable build is offered here
+    // (accept with a chosen site, or decline). The play dispatcher leaves it
+    // unresolved for exactly this card family, so the first post-play scan and
+    // the continuation after another decision both re-derive the same offer.
+    if let Some(decision) = paid_on_play_stable_offer(card, owner, space, card_index, effect_index)
+    {
+        return Some(decision);
+    }
     // C057 Crudite: the printed on-play purchase (3 food -> 1 vegetable) is
     // optional, so the play dispatcher leaves it unresolved and this scan
     // offers it exactly once as a spend-resource decision the owner may
@@ -324,7 +481,7 @@ pub(crate) fn post_play_offer(
     // another decision must offer the same purchase. Other
     // `OnPlayExchangeGain` cards keep their unconditional-if-affordable
     // resolution and fall through to the shelter check below.
-    if card.id == "C057" {
+    if matches!(card.id.as_str(), "C057" | "C143") {
         if let CardEffect::OnPlayExchangeGain {
             give,
             give_amount,
@@ -373,6 +530,159 @@ pub(crate) fn post_play_offer(
         String::new(),
         serde_json::json!({"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
     ))
+}
+
+/// B003 密造酒 / B009 むち: interactive on-play choices. The play executor
+/// cannot pause its Before phase, so the AfterCardPlay scan offers these
+/// once the card's other play triggers have settled, and resumes after this
+/// effect index when the owner answers.
+pub fn b_deck_post_play_offer(
+    card: &CardDefinition,
+    card_set: &crate::cards::CardSet,
+    hand: &[String],
+    owner: &Player,
+    round: u8,
+    card_index: usize,
+    effect_index: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let context = serde_json::json!({
+        "card_index": card_index,
+        "effect_index": effect_index,
+        "phase": "After",
+    });
+    match card.effects.get(effect_index)? {
+        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } if card.id == "B003" => {
+            let mut occupations: Vec<String> = hand
+                .iter()
+                .filter(|id| {
+                    card_set
+                        .definition(id)
+                        .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+                })
+                .cloned()
+                .collect();
+            occupations.sort();
+            let chosen = occupations.first()?;
+            let can_pay = card_set.definition(chosen).is_some_and(|occupation| {
+                crate::cards::payer_before_card_cost(&card_set.definitions, occupation, owner, None)
+                    .map(|payer| {
+                        payer.supply.food >= *food_cost
+                            && crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+                                occupation,
+                                payer.family,
+                                payer.supply.food - *food_cost,
+                                round,
+                            )
+                    })
+                    .unwrap_or(false)
+            });
+            let payload = serde_json::json!({
+                "type": "b003_moonshine",
+                "occupation": chosen,
+                "food_cost": food_cost,
+                "can_pay": can_pay,
+                "default": if can_pay { "pay" } else { "pass" },
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B003".to_owned(),
+                    payload: payload.clone(),
+                },
+                String::new(),
+                context,
+            ))
+        }
+        CardEffect::OnPlayGainOrExchangeAnimal {
+            gain_good,
+            gain_amount,
+            pay_good,
+            pay_amount,
+            animal,
+        } if card.id == "B009" => {
+            let can_exchange = owner.supply.get(*pay_good) >= *pay_amount;
+            let payload = serde_json::json!({
+                "type": "b009_choice",
+                "gain_good": gain_good,
+                "gain_amount": gain_amount,
+                "pay_good": pay_good,
+                "pay_amount": pay_amount,
+                "animal": animal,
+                "can_exchange": can_exchange,
+                "default": if can_exchange { "exchange" } else { "gain" },
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B009".to_owned(),
+                    payload: payload.clone(),
+                },
+                String::new(),
+                context,
+            ))
+        }
+        CardEffect::OnPlayImmediateAction {
+            kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
+        } if card.id == "B123" => {
+            let rooms = owner.rooms() as u32;
+            if rooms == 0 || owner.supply.get(Good::Food) < 1 {
+                return None;
+            }
+            let payload = serde_json::json!({
+                "type": "after_worker_optional",
+                "card": "B123",
+                "action": "optional_stone_per_room",
+                "cost_good": "food",
+                "cost_amount": 1,
+                "receive_good": "stone",
+                "receive_amount": rooms,
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B123".to_owned(),
+                    payload,
+                },
+                String::new(),
+                context,
+            ))
+        }
+        CardEffect::OnPlayImmediateAction {
+            kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
+        } if card.id == "B127" => {
+            if round < 5
+                || owner.family >= 5
+                || owner.supply.get(Good::Stone) < 1
+                || owner.supply.get(Good::Grain) < 1
+                || owner.supply.get(Good::Vegetable) < 1
+                || owner.animal_count(crate::model::Animal::Sheep) == 0
+            {
+                return None;
+            }
+            let payload = serde_json::json!({
+                "type": "after_worker_optional",
+                "card": "B127",
+                "action": "optional_family_growth",
+                "cost_good": "stone",
+                "cost_amount": 1,
+                "round": round,
+            });
+            Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::Custom {
+                    source_card: "B127".to_owned(),
+                    payload,
+                },
+                String::new(),
+                context,
+            ))
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn shelter_preceding_cottar(
@@ -534,6 +844,112 @@ pub(crate) fn finish_furrows(
         &game.card_set,
         player,
         "D003",
+        game.public.round,
+        None,
+    )
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
+pub(crate) fn is_d001(card: &CardDefinition) -> bool {
+    card.id == "D001"
+        && card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayPlowZigzagField))
+        && (card.post_play == PostPlayDestination::LeftNeighborHand
+            || card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)))
+}
+
+/// The worker spaces whose ordinary minor-improvement play can pause to ask
+/// the D001 owner which zigzag completion (if any) to plow. Granted plays on
+/// other spaces keep the historical deterministic auto-plow in the resolver.
+pub(crate) fn d001_work_space(space: Option<crate::model::Space>) -> bool {
+    matches!(
+        space,
+        Some(
+            crate::model::Space::MeetingPlace
+                | crate::model::Space::MajorImprovement
+                | crate::model::Space::FamilyGrowthWithRoom
+                | crate::model::Space::ModestFamilyGrowth
+        )
+    )
+}
+
+/// D001 can defer pass-left only when a payable zigzag completion exists.
+/// The payable check mirrors the previous immediate resolver: with C037 in
+/// play an unaffordable completion was skipped and the card passed left, so
+/// no (unpayable) choice is offered in that case.
+pub(crate) fn can_defer_d001(card: &CardDefinition, player: &Player) -> bool {
+    is_d001(card)
+        && !crate::pass_left_special_ops::zigzag_plow_candidates(player).is_empty()
+        && player.supply.food >= player.field_tile_food_cost_per_tile
+}
+
+pub(crate) fn is_d001_pending(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+    player: usize,
+) -> bool {
+    let Some(owner) = game.public.players.get(player) else {
+        return false;
+    };
+    pending.player == player
+        && game.public.active_player == player
+        && matches!(
+            &pending.kind,
+            PendingKind::PlowFields {
+                source_card,
+                valid_sites,
+                amount,
+                trigger_space,
+                once_per_game,
+                cost,
+            } if source_card == "D001"
+                && *amount == 1
+                && !*once_per_game
+                && cost.is_none()
+                && d001_work_space(Some(*trigger_space))
+                && *valid_sites
+                    == crate::pass_left_special_ops::zigzag_plow_candidates(owner)
+        )
+        && matches!(
+            &pending.continuation,
+            Continuation::PostWork {
+                player: pause_player,
+                resume,
+                ..
+            } if *pause_player == player && resume.step == ChainStep::AfterCardPlay
+        )
+        && owner.played_cards.iter().any(|id| id == "D001")
+        && game.card_set.definition("D001").is_some_and(is_d001)
+}
+
+/// Plow the owner's chosen D001 completion (if any), then pass the card left.
+pub(crate) fn finish_d001(
+    game: &mut Game,
+    player: usize,
+    site: Option<usize>,
+) -> Result<(), String> {
+    if let Some(site) = site {
+        crate::pass_left_special_ops::apply_d001_zigzag_plow_at(
+            &mut game.public.players[player],
+            site,
+        )?;
+    }
+    let mut ctx = CardMoveCtx {
+        cards: &mut game.cards,
+        players: &mut game.public.players,
+        improvement_market: &mut game.public.improvement_market,
+    };
+    crate::post_play_destination::resolve_post_play_destination(
+        &mut ctx,
+        &game.card_set,
+        player,
+        "D001",
         game.public.round,
         None,
     )

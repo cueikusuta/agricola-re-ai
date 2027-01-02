@@ -361,7 +361,9 @@
       "required": [
         "status",
         "unresolved_fields",
-        "test_case_ids"
+        "test_case_ids",
+        "web_test_status",
+        "simulator_test_status"
       ],
       "properties": {
         "status": {
@@ -408,6 +410,22 @@
             "in_progress",
             "implemented",
             "tested"
+          ]
+        },
+        "web_test_status": {
+          "enum": [
+            "not_run",
+            "passed",
+            "failed",
+            "not_applicable"
+          ]
+        },
+        "simulator_test_status": {
+          "enum": [
+            "not_run",
+            "passed",
+            "failed",
+            "not_applicable"
           ]
         },
         "notes": {

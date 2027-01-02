@@ -84,6 +84,8 @@
     "checked_by": "AI source comparison + 2026-12-27 ruling review",
     "checked_on": "2026-12-28",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. Prereq: none. Points: 0. Printed effect: once per work phase, after completing a person's action, pay 1 sheep and 2 food to return another already placed person home. The 2026-12-27 ruling confirms the target is any eligible placed person, the returned person may be reused in the same work phase, and an unaffordable cost gives no effect. Trigger is after_worker_space (after the owner's person action); the printed once-per-work-phase cap is recorded on acceptance, which is equivalent to once_per_round because a round has one work phase. The Meeting Place is excluded because the official Lookout appendix forbids card effects from reopening it. Implemented in src/cards/per_card/d093.rs with engine offer hooks and tests."
   }
 }

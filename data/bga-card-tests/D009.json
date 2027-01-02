@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "card_id": "D009",
+  "cases": [
+    {
+      "id": "D009-normal",
+      "scope": "legal_play",
+      "setup": {
+        "sheep": 2,
+        "boar": 0,
+        "cattle": 0
+      },
+      "action": {
+        "play": "D009"
+      },
+      "expected": {
+        "play_legal": true,
+        "sheep_delta": -2,
+        "boar_delta": 1,
+        "cattle_delta": 1,
+        "post_play": "left_neighbor_hand"
+      }
+    },
+    {
+      "id": "D009-no-sheep",
+      "scope": "legal_play",
+      "setup": {
+        "sheep": 1,
+        "boar": 0,
+        "cattle": 0
+      },
+      "action": {
+        "play": "D009"
+      },
+      "expected": {
+        "play_legal": false,
+        "boar_delta": 0,
+        "cattle_delta": 0
+      },
+      "notes": "Cannot play without 2 sheep to pay."
+    }
+  ]
+}

@@ -130,6 +130,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "出典照合済み（Compendium v4.1 / BGA wiki ?p=2599）: 石の家に住み次第（非遡及）、各改築で食料2、および得点計算時に木の家・レンガの家のプレイヤー1人につきボーナス1点（得点ボーナスも石の家条件が必要のため effects.1.conditions に house_is: stone を追加、frequency を every_use に統一）。残課題は V01/V02 基盤不足と、所有者自身の石の家への改築自体の食料2発火タイミング確認。 2026-12-28 (Issue #3984): 2026-12-28 裁定（docs/rule-decisions.md）で、所有者自身の石の家への改築そのものでも after_event として食料2を得ると確定。改築トリガーは CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse（src/card_events/dispatch/construction.rs と src/renovation_reaction_ops.rs）、得点は ScoreBonusRule::StoneHouseWoodClayOpponents（src/cards/scoring.rs）で実装済みで、src/cards/per_card/e154.rs に実行テスト9件。unresolved_fields を空にし review.status を bga_checked、implementation_status を tested に更新。"
   }
 }

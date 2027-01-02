@@ -9,7 +9,7 @@
 //! - §6 P0: F4 (`D158` multi-cycle flush) and F9 (`E056` 3p/4p `LastInTurnOrder`) regressions
 
 use agricola_re_ai::card_events::{
-    dispatch_after_worker_with_accumulations, dispatch_start_round_with_accumulations,
+    dispatch_after_worker_with_accumulations, dispatch_work_phase_start_with_accumulations,
 };
 use agricola_re_ai::card_storage::{CardStorageItem, CardStorageState, CardTokenKind, FlushMode};
 use agricola_re_ai::cards::{card_set_for_game, CardState};
@@ -339,13 +339,17 @@ fn regression_f9_e056_last_in_turn_order_works_for_four_players() {
     let mut delayed_well = BTreeMap::new();
     let used = BTreeSet::new();
     let mut accumulations = BTreeMap::new();
+    let mut space_extra_goods = BTreeMap::new();
     let mut budget = 100;
     let mut card_uses = BTreeMap::new();
     let mut card_uses_game = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
 
-    dispatch_start_round_with_accumulations(
+    // E056's printed timing is the start of each work phase (spec trigger
+    // `work_phase_start`), so the regression drives the WorkPhaseStart site
+    // with the round's real start player.
+    dispatch_work_phase_start_with_accumulations(
         &card_set,
         &mut players,
         &mut card_accumulations,
@@ -353,8 +357,10 @@ fn regression_f9_e056_last_in_turn_order_works_for_four_players() {
         &mut market,
         &mut delayed_well,
         2,
+        0,
         &used,
         &mut accumulations,
+        &mut space_extra_goods,
         &mut budget,
         &mut card_uses,
         &mut card_uses_game,

@@ -5,10 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const {gunzipSync} = require("node:zlib");
-const {chromium} = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
-const chromeBin = process.env.AGRICOLA_CHROME_BIN;
 function posted(page, endpoint) {
   return page.waitForResponse(r =>
     new URL(r.url()).pathname === endpoint && r.request().method() === "POST");
@@ -16,11 +15,72 @@ function posted(page, endpoint) {
 
 async function confirm(page, endpoint) {
   const sent = posted(page, endpoint);
-  await page.locator("#confirm").click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector("#confirm");
+    if (!document.querySelector("#editor").open || !button || button.disabled) return false;
+    button.click();
+    return true;
+  });
   const response = await sent;
   assert.equal(response.ok(), true, await response.text());
-  await page.locator("#editor").waitFor({state: "hidden"});
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
   return response.json();
+}
+
+async function clickInPage(page, selector) {
+  await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) return false;
+    element.click();
+    return true;
+  }, selector);
+}
+
+async function clickButton(page, label) {
+  await page.waitForFunction(label => {
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(button => button.textContent.trim() === label);
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  }, label);
+}
+
+async function inputValue(page, selector) {
+  const handle = await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    return element ? [element.value] : null;
+  }, selector);
+  return (await handle.jsonValue())[0];
+}
+
+async function disabled(page, selector) {
+  const handle = await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    return element ? [element.disabled] : null;
+  }, selector);
+  return (await handle.jsonValue())[0];
+}
+
+function checkPrice(options, material, reed, ordinary) {
+  assert.ok(options.includes("木で代用：" + material + "＋木1"));
+  assert.equal(options.includes("通常：" + material + "＋葦" + reed), ordinary);
+}
+
+async function chooseTender(page, selector, mode) {
+  const handle = await page.waitForFunction(({selector, mode}) => {
+    const select = document.querySelector(selector);
+    if (!select || !select.options.length) return null;
+    if (mode !== null && ![...select.options].some(option => option.value === mode)) return null;
+    const options = [...select.options].map(option => option.textContent);
+    const values = [...select.options].map(option => option.value);
+    if (mode !== null) {
+      select.value = mode;
+      select.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    return {options, values};
+  }, {selector, mode});
+  return handle.jsonValue();
 }
 
 async function load(page, save) {
@@ -59,23 +119,34 @@ function committed(v) {
 }
 
 async function openWork(page, space) {
-  const tile = page.locator('#actions button[data-space="' + space + '"]');
-  for (let i = 0; i < 8 && !await tile.isVisible(); ++i) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    assert.equal(await next.isEnabled(), true, space + " is available");
-    await next.click();
-  }
-  await tile.click();
+  await page.waitForFunction(space => {
+    const tile = document.querySelector('#actions button[data-space="' + space + '"]');
+    if (tile) {
+      tile.click();
+      return true;
+    }
+    const next = [...document.querySelectorAll("#actionNav button")]
+      .find(button => button.textContent.trim() === "次へ");
+    if (!next || next.disabled) throw new Error(space + " is available");
+    next.click();
+    return false;
+  }, space);
 }
 
 async function openDwellingPlanPlay(page) {
   await openWork(page, "meeting_place");
-  await page.locator("#minor").selectOption(CARD);
+  await page.waitForFunction(card => {
+    const select = document.querySelector("#minor");
+    if (!select || ![...select.options].some(option => option.value === card)) return false;
+    select.value = card;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, CARD);
 }
 
 async function preview(page, before) {
   const sent = posted(page, "/api/preview");
-  await page.locator("#actionPreview").click();
+  await clickInPage(page, "#actionPreview");
   assert.deepEqual(await (await sent).json(), {legal: true});
   assert.deepEqual(await view(page), before);
 }
@@ -104,36 +175,29 @@ async function reloadGame(page, expected) {
 }
 
 async function harvestStep(page) {
-  await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+  await clickButton(page, "収穫の詳細を指定");
   return resolve(page, "/api/harvest");
 }
 
-async function checkPrice(select, material, reed, ordinary) {
-  const options = await select.locator("option").allTextContents();
-  assert.ok(options.includes("木で代用：" + material + "＋木1"));
-  assert.equal(options.includes("通常：" + material + "＋葦" + reed), ordinary);
-}
-
 test("B145: choose how to pay for each room or renovation", async t => {
-  const browser = await chromium.launch({
-    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
-    headless: true,
-  });
+  const browser = await connectBrowser();
   t.after(() => browser.close());
+  const page = await browser.newPage({locale: "ja-JP", viewport: {width: 440, height: 780}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(String(e)));
+  let booted = false;
   const run = async (name, id, fn) => t.test(name, async () => {
-    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 440, height: 780}});
-    page.setDefaultTimeout(8000);
-    const errors = [];
-    page.on("pageerror", e => errors.push(String(e)));
-    try {
+    errors.length = 0;
+    if (!booted) {
       await page.goto(baseUrl);
-      const state = await load(page, fixture(id));
-      assert.ok(state.public.players[0].played_cards.includes("B145"));
-      await fn(page, state, await save(page));
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
+      booted = true;
     }
+    const state = await load(page, fixture(id));
+    assert.ok(state.public.players[0].played_cards.includes("B145"));
+    await fn(page, state, await save(page));
+    assert.deepEqual(errors, []);
   });
 
   for (const [saveId, sites, mode, expected] of [
@@ -148,19 +212,25 @@ test("B145: choose how to pay for each room or renovation", async t => {
       assert.equal(quote.reed, 2);
       await openWork(page, "farm_expansion");
       if (saveId === "one") {
-        await page.locator('#farmPicker [data-cell="1"]').click();
-        assert.equal(await page.locator("#roomTender1").inputValue(), "");
+        await clickInPage(page, '#farmPicker [data-cell="1"]');
+        assert.equal(await inputValue(page, "#roomTender1"), "");
         // Six wood and one reed are enough only with explicit substitution.
         const detail = {Build: {rooms: sites, stables: []}};
         assert.equal((await post(page, "/api/play", {space: "farm_expansion", detail})).ok(), false);
         assert.equal(await save(page), save0);
       } else {
-        await page.locator("#rooms").fill(sites.join(","));
+        await page.waitForFunction(rooms => {
+          const input = document.querySelector("#rooms");
+          if (!input) return false;
+          input.value = rooms;
+          input.dispatchEvent(new Event("input", {bubbles: true}));
+          input.dispatchEvent(new Event("change", {bubbles: true}));
+          return true;
+        }, sites.join(","));
       }
       for (const [k, id] of sites.entries()) {
-        const field = page.locator("#roomTender" + id);
-        await checkPrice(field, "木5", 2, quote.ordinary);
-        await field.selectOption(mode[k]);
+        const choice = await chooseTender(page, "#roomTender" + id, mode[k]);
+        checkPrice(choice.options, "木5", 2, quote.ordinary);
       }
       await preview(page, v);
       const next = await resolve(page);
@@ -178,10 +248,9 @@ test("B145: choose how to pay for each room or renovation", async t => {
         const quote = v.detail_hints[space].payment;
         assert.deepEqual([quote.material, quote.amount, quote.reed, quote.wood], ["clay", 2, 1, 1]);
         await openWork(page, space);
-        const field = page.locator("#renovationTender");
-        assert.equal(await field.inputValue(), "reed");
-        await checkPrice(field, "粘土2", 1, true);
-        await field.selectOption(mode);
+        assert.equal(await inputValue(page, "#renovationTender"), "reed");
+        const choice = await chooseTender(page, "#renovationTender", mode);
+        checkPrice(choice.options, "粘土2", 1, true);
         await preview(page, v);
         let next = await resolve(page);
         if (next.harvest) {
@@ -221,14 +290,14 @@ test("B145: choose how to pay for each room or renovation", async t => {
         assert.ok(paused.decision.decision_id > 0);
         assert.equal(paused.decision.payment.wood, 1);
         assert.equal(paused.decision.payment.reed, 1);
-        assert.equal(await page.locator("#saveGame").isDisabled(), true);
+        assert.equal(await disabled(page, "#saveGame"), true);
         assert.equal((await post(page, "/api/save", {})).ok(), false);
         return paused;
       }
 
       async function cancel() {
         const req = posted(page, "/api/decision");
-        await page.locator("#cancelDwellingPlan").click();
+        await clickInPage(page, "#cancelDwellingPlan");
         assert.equal((await req).ok(), true);
         await page.waitForFunction(() => state?.decision === null && !busy);
         assert.deepEqual(await view(page), v);
@@ -254,23 +323,21 @@ test("B145: choose how to pay for each room or renovation", async t => {
 
       async function select() {
         if (artist) {
-          await page.getByRole("button", {name: "塗装美術家：部屋を建てる", exact: true}).click();
-          const field = page.locator("#artistTender");
-          await checkPrice(field, "木5", 1, ordinary);
+          await clickButton(page, "塗装美術家：部屋を建てる");
+          const choice = await chooseTender(page, "#artistTender", pick === "decline" ? null : "wood");
+          checkPrice(choice.options, "木5", 1, ordinary);
           if (pick !== "decline") {
-            await field.selectOption("wood");
-            await page.locator('[data-site="1"]').click();
+            await clickInPage(page, '[data-site="1"]');
             if (pick === "mixed") {
-              await field.selectOption("reed");
-              await page.locator('[data-site="6"]').click();
+              await chooseTender(page, "#artistTender", "reed");
+              await clickInPage(page, '[data-site="6"]');
             }
           }
         } else {
-          await page.locator("#dwellingPlanDecision").click();
-          const field = page.locator("#dwellingPlanChoice");
-          await checkPrice(field, "粘土2", 1, ordinary);
-          if (!ordinary) assert.equal(await field.locator('option[value="renovate"]').count(), 0);
-          await field.selectOption(pick);
+          await clickInPage(page, "#dwellingPlanDecision");
+          const choice = await chooseTender(page, "#dwellingPlanChoice", pick);
+          checkPrice(choice.options, "粘土2", 1, ordinary);
+          if (!ordinary) assert.equal(choice.values.includes("renovate"), false);
         }
         return resolve(page, "/api/decision");
       }

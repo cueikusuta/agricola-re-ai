@@ -474,7 +474,9 @@ fn baseline_arm_keeps_candidate_puct_scalars() {
             "--baseline",
             "puct",
             "--puct-simulations",
-            "8",
+            "2",
+            "--baseline-puct-simulations",
+            "1",
             "--smoke",
         ])
         .status()
@@ -498,14 +500,51 @@ fn baseline_arm_keeps_candidate_puct_scalars() {
     );
     for row in read_rows(&dir) {
         assert_eq!(
-            row["puct_simulations_config"], 8,
+            row["puct_simulations_config"], 2,
             "scalars describe the candidate"
         );
+        assert_eq!(
+            row["baseline_puct_simulations"], 1,
+            "baseline scalars describe the baseline"
+        );
+        assert_eq!(row["baseline_puct_config_id"], baseline_id);
         assert_eq!(row["puct_config_id"], candidate_id);
         if row["arm_id"] == "baseline" {
             assert_eq!(row["focus_puct_config_id"], baseline_id);
         }
     }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn baseline_puct_override_is_rejected_outside_smoke_mode() {
+    let dir = unique_dir("baseline-override");
+    let code_sha = "d".repeat(40);
+    let status = harness()
+        .args([
+            "--output",
+            dir.to_str().unwrap(),
+            "--players",
+            "2",
+            "--seed-start",
+            "700171",
+            "--blocks",
+            "1",
+            "--candidate",
+            "puct",
+            "--baseline",
+            "puct",
+            "--puct-simulations",
+            "2",
+            "--baseline-puct-simulations",
+            "1",
+            "--code-sha",
+            &code_sha,
+        ])
+        .status()
+        .unwrap();
+    assert!(!status.success());
+    assert!(!dir.join("run-manifest.json").exists());
     let _ = fs::remove_dir_all(&dir);
 }
 

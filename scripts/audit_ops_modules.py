@@ -269,13 +269,13 @@ def check_ledger(path, rows):
     return errors, Counter(seen.values())
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="emit all module records")
     output.add_argument("--summary", action="store_true", help="print aggregate counts")
     parser.add_argument("--check-ledger", type=Path, metavar="PATH")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     rows = audit()
     if args.check_ledger:
         errors, counts = check_ledger(args.check_ledger, rows)
