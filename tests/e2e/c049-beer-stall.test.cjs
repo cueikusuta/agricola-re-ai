@@ -26,8 +26,8 @@ function emptyStables(player) {
 
 // Never answer the feeding pause in a generic drive loop: that would skip
 // the precise user entry point under test.
-async function prepareFeeding(t, stableCount) {
-  const ctx = await start(t, {cardIds: [CARD, SETUP], definitions: {[SETUP]: setup}});
+async function prepareFeeding(t, stableCount, extraCards = []) {
+  const ctx = await start(t, {cardIds: [CARD, SETUP, ...extraCards], definitions: {[SETUP]: setup}});
   let view = ctx.view;
   for (let step = 0; step < 40; step++) {
     if (view.harvest) {
@@ -44,6 +44,13 @@ async function prepareFeeding(t, stableCount) {
     if (player.played_cards.includes(SETUP) && !player.played_cards.includes(CARD) &&
         player.supply.wood >= 1 && legal.includes("meeting_place")) {
       view = await ctx.api("/api/play", {space: "meeting_place", detail: {PlayMinor: {card_id: CARD}}});
+      assert.equal(view.public.players[0].supply.wood, player.supply.wood - 1);
+      continue;
+    }
+    const extra = extraCards.find(id => !player.played_cards.includes(id));
+    if (player.played_cards.includes(SETUP) && extra &&
+        player.supply.wood >= 1 && legal.includes("meeting_place")) {
+      view = await ctx.api("/api/play", {space: "meeting_place", detail: {PlayMinor: {card_id: extra}}});
       assert.equal(view.public.players[0].supply.wood, player.supply.wood - 1);
       continue;
     }
@@ -66,6 +73,7 @@ async function prepareFeeding(t, stableCount) {
   const owner = view.harvest.preview.players[0];
   assert.ok(owner.played_cards.includes(SETUP));
   assert.ok(owner.played_cards.includes(CARD));
+  for (const id of extraCards) assert.ok(owner.played_cards.includes(id), id + " is played");
   assert.equal(emptyStables(owner), stableCount, "actual stable construction, not a fallback");
   assert.ok(owner.supply.grain >= 2, "grain is available for both possible units");
   assert.ok(owner.supply.food >= 4, "stored food is enough to feed without grain/crafting");
@@ -107,3 +115,51 @@ for (const entry of [{stables: 2, units: 2}, {stables: 2, units: 0}, {stables: 0
     assert.deepEqual(errors, []);
   });
 }
+
+// P2 budget linkage: the engine settles A062's grain exchange before the
+// Beer Stall conversion, so selecting grain for A062 must narrow the
+// Beer Stall options to the grain that remains, and the settled supplies
+// must match exactly the two submitted choices.
+test("C049: A062 grain selection caps the Beer Stall options", {
+  timeout: 240000,
+}, async t => {
+  const {ctx, owner} = await prepareFeeding(t, 2, ["A062"]);
+  const {page, errors, api} = ctx;
+  await ctx.reload();
+  await page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+  const grain = owner.supply.grain;
+  const keg = page.locator("#a062Grain");
+  const stall = page.locator("#c049Buys");
+  assert.equal(await keg.count(), 1, "the A062 exchange is offered");
+  assert.equal(await stall.count(), 1, "the Beer Stall exchange is offered");
+  const stallOptions = () => stall.locator("option").evaluateAll(
+    options => options.map(o => ({value: o.value, disabled: o.disabled})),
+  );
+  const assertStallBudget = async remaining => {
+    for (const option of await stallOptions()) {
+      assert.equal(option.disabled, Number(option.value) > remaining,
+        `option ${option.value} disabled iff above remaining grain ${remaining}`);
+    }
+  };
+  await keg.selectOption(String(Math.min(3, grain)));
+  await assertStallBudget(grain - Math.min(3, grain));
+  await keg.selectOption("1");
+  await assertStallBudget(grain - 1);
+  const units = Math.min(2, grain - 1);
+  assert.ok(units >= 1, "one Beer Stall unit remains affordable");
+  await stall.selectOption(String(units));
+  const [sent, answer] = await Promise.all([
+    page.waitForRequest(r => new URL(r.url()).pathname === "/api/harvest" && r.method() === "POST"),
+    ctx.uiPost("/api/harvest", () => page.locator("#confirm").click()),
+  ]);
+  assert.equal(answer.ok, true, answer.text);
+  assert.equal(sent.postDataJSON().feeding.a062_grain, 1);
+  assert.equal(sent.postDataJSON().feeding.c049_buys, units);
+  const finished = await finishHarvestApi(api, answer.view);
+  const after = finished.public.players[0].supply;
+  assert.equal(finished.harvest ?? null, null);
+  assert.equal(finished.public.round, 5);
+  assert.equal(after.grain, grain - 1 - units);
+  assert.equal(after.food, owner.supply.food + 3 + 5 * units - 4);
+  assert.deepEqual(errors, []);
+});

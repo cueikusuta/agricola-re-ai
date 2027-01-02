@@ -4411,6 +4411,29 @@ if($("d062Grain")&&$("e132Exchange")){
  };
  beer.addEventListener("change",refresh);lover.addEventListener("change",refresh);refresh();
 }
+if($("c049Buys")){
+ // The engine settles A061/A062/C063/D062 grain exchanges before C049, so
+ // the Beer Stall options left open must fit the grain those earlier
+ // choices leave behind. The server hint quotes the pre-exchange ceiling;
+ // this only narrows the form to that shared budget (the engine still
+ // clamps the submitted count at settlement).
+ const beerStall=$("c049Buys");
+ const earlierGrain=()=>{
+  let spent=num("a062Grain")+num("d062Grain");
+  if(!$("e058Skip")?.checked){
+   if($("a061Bake")?.checked)spent+=1;
+   if($("c063Brew")?.checked)spent+=1;
+  }
+  return spent;
+ };
+ const refresh=()=>{
+  const remaining=Math.max(0,owner.supply.grain-earlierGrain());
+  for(const option of beerStall.options)option.disabled=Number(option.value)>remaining;
+  if(Number(beerStall.value)>remaining)beerStall.value=String(remaining);
+ };
+ for(const control of [$("a061Bake"),$("a062Grain"),$("c063Brew"),$("d062Grain"),$("e058Skip")].filter(Boolean))control.addEventListener("change",refresh);
+ refresh();
+}
 const vegChoices=["c059Cook","c109Cook","e132Exchange"].map($).filter(Boolean);
 if(vegChoices.length>1){
  const refresh=()=>{const selected=vegChoices.filter(control=>control.checked).length;
