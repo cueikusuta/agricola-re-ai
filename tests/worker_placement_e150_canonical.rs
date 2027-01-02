@@ -99,10 +99,18 @@ fn seat_takes(g: &mut Game, seat: usize, space: Space, detail: Detail) {
         place_filler(g);
     }
     let action = Action { space, detail };
-    assert!(
-        g.validate_action(&action).is_ok(),
-        "seat {seat} cannot take {space:?}"
-    );
+    if let Err(reason) = g.validate_action(&action) {
+        let p = &g.public.players[seat];
+        panic!(
+            "seat {seat} cannot take {space:?}: {reason} (round {}, active {}, \
+             placed {:?}, quota {:?}, supply {:?})",
+            g.public.round,
+            g.public.active_player,
+            g.public.workers_placed,
+            g.public.work_quota,
+            p.supply,
+        );
+    }
     g.apply(action).unwrap();
 }
 
