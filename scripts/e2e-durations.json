@@ -1,6 +1,6 @@
 {
   "source_runs": [
-    "53291368248"
+    "53294632010"
   ],
   "files": {
     "tests/e2e/a002-shifting-cultivation.test.cjs": 1752,
@@ -490,7 +490,7 @@
     "tests/e2e/contextual-ui.test.cjs": 2796,
     "tests/e2e/d001-external-verification.test.cjs": 9628,
     "tests/e2e/d002-dwelling-plan.test.cjs": 6759,
-    "tests/e2e/d003-furrows.test.cjs": 8175,
+    "tests/e2e/d003-furrows.test.cjs": 6724,
     "tests/e2e/d004-cross-cut-wood.test.cjs": 614,
     "tests/e2e/d005-field-clay.test.cjs": 843,
     "tests/e2e/d006-external-verification.test.cjs": 5634,
@@ -590,7 +590,7 @@
     "tests/e2e/d110-fish-farmer.test.cjs": 2180,
     "tests/e2e/d111-interior-decorator.test.cjs": 4022,
     "tests/e2e/d112-young-farmer.test.cjs": 744,
-    "tests/e2e/d113-food-merchant.test.cjs": 7525,
+    "tests/e2e/d113-food-merchant.test.cjs": 6536,
     "tests/e2e/d114-seed-trader.test.cjs": 1421,
     "tests/e2e/d116-tree-inspector.test.cjs": 349,
     "tests/e2e/d117-wood-expert.test.cjs": 2494,

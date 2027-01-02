@@ -25,12 +25,31 @@ function workResponse(page, endpoint) {
     new URL(r.url()).pathname === endpoint && r.request().method() === "POST");
 }
 
+async function clickInPage(page, selector) {
+  await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) return false;
+    element.click();
+    return true;
+  }, selector);
+}
+
+async function clickButton(page, label) {
+  await page.waitForFunction(label => {
+    const button = [...document.querySelectorAll("#actions button")]
+      .find(button => button.textContent.trim() === label);
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  }, label);
+}
+
 async function confirm(page, endpoint) {
   const sent = workResponse(page, endpoint);
-  await page.locator("#confirm").click();
+  await clickInPage(page, "#confirm");
   const response = await sent;
   assert.equal(response.ok(), true, await response.text());
-  await page.locator("#editor").waitFor({state: "hidden"});
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
   return response.json();
 }
 
@@ -82,23 +101,36 @@ function committedView(view) {
 }
 
 async function openMinor(page, id = CARD) {
-  const meeting = page.locator('#actions button[data-space="meeting_place"]');
-  for (let i = 0; i < 8 && !await meeting.isVisible(); i += 1) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    assert.equal(await next.isEnabled(), true, "Meeting Place should be available in the fixture");
-    await next.click();
-  }
-  await meeting.click();
-  await page.locator("#minor").selectOption(id);
+  await page.waitForFunction(id => {
+    if (!document.querySelector("#editor").open) {
+      const tile = document.querySelector('#actions button[data-space="meeting_place"]');
+      if (!tile) {
+        const next = [...document.querySelectorAll("#actionNav button")]
+          .find(button => button.textContent.trim() === "次へ");
+        if (!next || next.disabled) throw new Error("Meeting Place should be available in the fixture");
+        next.click();
+        return false;
+      }
+      if (tile.disabled) return false;
+      tile.click();
+      return false;
+    }
+    const select = document.querySelector("#minor");
+    if (!select || ![...select.options].some(option => option.value === id)) return false;
+    select.value = id;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    return true;
+  }, id);
 }
 
 async function previewWithoutCommit(page, before) {
   const sent = workResponse(page, "/api/preview");
-  await page.locator("#actionPreview").click();
+  await clickInPage(page, "#actionPreview");
   const result = await sent;
   assert.deepEqual(await result.json(), {legal: true});
-  assert.deepEqual(committedView(await get(page)), committedView(before));
-  assert.equal((await get(page)).decision, null);
+  const after = await get(page);
+  assert.deepEqual(committedView(after), committedView(before));
+  assert.equal(after.decision, null);
 }
 
 function assertFurrowsDecision(view, fieldAndCrop) {
@@ -112,15 +144,33 @@ function assertFurrowsDecision(view, fieldAndCrop) {
 
 async function chooseFurrows(page, crop, cell) {
   const {decision} = await get(page);
-  await page.locator("#furrowsDecision").click();
+  let value = "decline";
   if (crop) {
     const choice = decision.options.findIndex(o => o.cell === cell && o.crop === crop && !o.extra);
     assert.notEqual(choice, -1);
-    await page.locator("#furrowsPlant").selectOption(String(choice));
-  } else {
-    await page.locator("#furrowsPlant").selectOption("decline");
+    value = String(choice);
   }
-  return confirm(page, "/api/decision");
+  const sent = workResponse(page, "/api/decision");
+  await page.waitForFunction(value => {
+    if (!document.querySelector("#editor").open) {
+      const trigger = document.querySelector("#furrowsDecision");
+      if (!trigger || trigger.disabled) return false;
+      trigger.click();
+      return false;
+    }
+    const select = document.querySelector("#furrowsPlant");
+    if (!select || ![...select.options].some(option => option.value === value)) return false;
+    select.value = value;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    const confirm = document.querySelector("#confirm");
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return true;
+  }, value);
+  const response = await sent;
+  assert.equal(response.ok(), true, await response.text());
+  await page.waitForFunction(() => !document.querySelector("#editor").open);
+  return response.json();
 }
 
 function assertOncePassed(save) {
@@ -158,7 +208,7 @@ test("Issue #109: D003 Web shows only legal sow choices and passes the card once
       assert.equal(original.public.players.length, 3);
       await openMinor(page);
       await previewWithoutCommit(page, original);
-      await page.locator("#cancel").click();
+      await clickInPage(page, "#cancel");
       assert.deepEqual(committedView(await get(page)), committedView(original));
       await openMinor(page);
       const paused = await confirm(page, "/api/play");
@@ -182,9 +232,20 @@ test("Issue #109: D003 Web shows only legal sow choices and passes the card once
         ]) {
           assert.equal((await post(page, "/api/decision", data)).ok(), false);
         }
-        await page.locator("#furrowsDecision").click();
-        await page.locator("#confirm").click(); // No implicit choice or decline.
-        assert.match(await page.locator("#editorHint").textContent(), /選ぶか、辞退/);
+        await page.waitForFunction(() => {
+          if (!document.querySelector("#editor").open) {
+            const trigger = document.querySelector("#furrowsDecision");
+            if (!trigger || trigger.disabled) return false;
+            trigger.click();
+            return false;
+          }
+          return true;
+        });
+        await clickInPage(page, "#confirm"); // No implicit choice or decline.
+        await page.waitForFunction(() =>
+          document.querySelector("#editorHint").textContent.includes("選ぶか、辞退"));
+        assert.match(await page.evaluate(() =>
+          document.querySelector("#editorHint").textContent), /選ぶか、辞退/);
         await page.keyboard.press("Escape");
         assert.deepEqual(await get(page), intermediate);
       }
@@ -192,8 +253,8 @@ test("Issue #109: D003 Web shows only legal sow choices and passes the card once
       const after = await chooseFurrows(page, crop, cell);
       const other = cell === 6 ? 7 : 6;
       assert.equal(after.decision, null);
-      assert.equal(await page.locator("#saveGame").isEnabled(), true);
-      assert.equal(await page.locator("#quickSave").isEnabled(), true);
+      assert.deepEqual(await page.evaluate(() =>
+        ["#saveGame", "#quickSave"].map(selector => document.querySelector(selector).disabled)), [false, false]);
       assert.deepEqual(after.public.players[0].farm[cell].tile, crop ? field(crop, crop === "grain" ? 3 : 2) : EMPTY);
       assert.deepEqual(after.public.players[0].farm[other].tile, EMPTY);
       for (const good of ["grain", "vegetable"]) {
@@ -231,8 +292,18 @@ test("Issue #109: D003 Web shows only legal sow choices and passes the card once
       await assertSaveBlockedForFurrows(page);
       assert.equal((await post(page, "/api/harvest", {feeding: {}})).ok(), false);
       assert.equal((await post(page, "/api/decision", {decision_id: paused.decision.decision_id, planting: {cell: 0, crop: "grain"}})).ok(), false);
-      await page.locator("#furrowsDecision").click();
-      await page.locator("#cancel").click();
+      await page.waitForFunction(() => {
+        if (!document.querySelector("#editor").open) {
+          const trigger = document.querySelector("#furrowsDecision");
+          if (!trigger || trigger.disabled) return false;
+          trigger.click();
+          return false;
+        }
+        const cancel = document.querySelector("#cancel");
+        if (!cancel || cancel.disabled) return false;
+        cancel.click();
+        return true;
+      });
       await page.reload();
       assert.deepEqual(await get(page), paused);
 
@@ -244,7 +315,7 @@ test("Issue #109: D003 Web shows only legal sow choices and passes the card once
       assert.equal((await post(page, "/api/decision", {decision_id: paused.decision.decision_id, planting: null})).ok(), false);
       assert.deepEqual(await get(page), feeding);
 
-      const openHarvest = () => page.getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
+      const openHarvest = () => clickButton(page, "収穫の詳細を指定");
       await openHarvest();
       const bred = await confirm(page, "/api/harvest");
       assert.deepEqual(committedView(bred), committedView(original));
@@ -257,8 +328,8 @@ test("Issue #109: D003 Web shows only legal sow choices and passes the card once
       const finished = await confirm(page, "/api/harvest");
       assert.equal(finished.public.round, 5);
       assert.equal(finished.harvest, null);
-      assert.equal(await page.locator("#saveGame").isEnabled(), true);
-      assert.equal(await page.locator("#quickSave").isEnabled(), true);
+      assert.deepEqual(await page.evaluate(() =>
+        ["#saveGame", "#quickSave"].map(selector => document.querySelector(selector).disabled)), [false, false]);
       assert.deepEqual(finished.public.players[0].farm[6].tile, expectedTile);
       const save = await localSave(page);
       assertOncePassed(save);
@@ -277,7 +348,7 @@ test("Issue #109: D003 Web shows only legal sow choices and passes the card once
     assert.equal(after.decision, null);
     assert.ok(after.public.players[0].played_cards.includes("B038"));
     assert.ok(after.hand.includes(CARD));
-    assert.equal(await page.locator("#saveGame").isEnabled(), true);
+    assert.equal(await page.evaluate(() => document.querySelector("#saveGame").disabled), false);
     const save = await localSave(page);
     assert.deepEqual(committedView(await load(page, save)), committedView(after));
   });

@@ -1571,3 +1571,21 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
   - `e114-web.test.cjs`: 6,366ms（before 7,276ms、−0.9s）。走査は 2 サブテストとも 1 seed のみ。
   - `a094-lazy-sowman-verification.test.cjs`: 3,847ms（before 3,501ms）。ファイル合計は runner 変動で上回ったが、走査は minorMode=false が seed 5、minorMode=true が seed 1 で各 1 seed。
   - 判定: 採用。残りの未計測候補では走査上限の大小より、1 回の試行の重さを見る方針を維持する。
+
+### 2027-01-02: d003 / d113 の DOM 往復を in-page 操作に集約（バッチ 22）
+
+`scripts/e2e-durations.json` の上位から独立ファイルの d003-furrows（8,175ms）と d113-food-merchant（7,525ms）を対象に、バッチ 11〜15・21 と同じ in-page 集約を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 対象選定: 上位のうち c139-harvest-feeding-choice / a081-interim-storage は共有ヘルパー（card-batch1 / verify-batch7）の /api 駆動ループが主体で、テスト側の DOM 往復が少ない。d003 と d113 はロケータ往復と page.reload が多い独立ファイル。
+- 変更（`tests/e2e` のみ、PR #4895）:
+  - `tests/e2e/d003-furrows.test.cjs`: `openMinor`（`#actionNav` のページ送り → `meeting_place` タイル → `#minor` 選択）、`chooseFurrows`（`#furrowsDecision` → `#furrowsPlant` 選択 → `#confirm`）、収穫詳細の展開と確定をそれぞれ 1 回の `waitForFunction` に集約。`#cancel`・無選択での `#confirm`（ヒント待ち）・`#saveGame`/`#quickSave` の disabled 確認・`#editorHint` 読み取り・`#actionPreview` も in-page に変更し、`previewWithoutCommit` の `/api/state` 再取得を 1 回にまとめた。
+  - `tests/e2e/d113-food-merchant.test.cjs`: farmland / grain_utilization のタイル選択 → 入力 → 確定を `beginWork` の 1 本に集約。収穫詳細の展開は共有 `openHarvestEditor`（毎回 `page.reload()`）の代わりに applyView ベースの `openHarvest` を使い、選択肢のラベル確認と選択は in-page の `evaluate` に変更した（`page.reload()` の往復を 6 回削減）。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメント追加のみの HEAD）:
+
+| ファイル | before（[53294393054](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53294393054)、head `ac2acb466`） | after（[53294632010](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53294632010)、head `49195d140`） | 削減 |
+| --- | ---: | ---: | ---: |
+| d003-furrows.test.cjs | 9,759ms | **6,724ms** | −31% |
+| d113-food-merchant.test.cjs | 9,045ms | **6,536ms** | −28% |
+
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（6,724 / 6,536ms）に更新した。
+- 判定: 採用。全件実行換算では約 −5.5s。次点の独立ファイルは c139-harvest-feeding-choice（7.8s）、a081-interim-storage（7.7s）、d044-d045-well-deliveries（7.5s）。
