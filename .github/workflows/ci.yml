@@ -34,7 +34,11 @@ jobs:
     outputs:
       rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ (steps.special.outputs.data_specs == 'true' || steps.verified_data_specs.outputs.verified == 'true') && 'true' || 'false' }}
-      benchmark: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.perf.outputs.benchmark == 'true' || contains(github.event.pull_request.labels.*.name, 'perf')) && 'true' || 'false' }}
+      # Seeded benchmarks are no longer a per-PR check: a PR runs them only with
+      # the `perf` label, while main pushes run them once per 4-hour verify
+      # bucket (and only when runtime-relevant paths changed). Manual dispatch
+      # and merge_group still always run them.
+      benchmark: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.perf.outputs.benchmark == 'true') || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf'))) && 'true' || 'false' }}
       build_mode: ${{ steps.build_plan.outputs.build_mode || steps.main_unit_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
@@ -765,7 +769,7 @@ jobs:
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: [changes, lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.benchmark == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.benchmark == 'true' && needs.changes.outputs.main_verify_due == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -913,9 +917,14 @@ jobs:
               fi
               if [[ "$MAIN_PUSH" == true ]]; then
                 if [[ "$BUILD_MODE" == split3 ]]; then
-                  [[ "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_UNIT_ARCHIVE" == success && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+                  [[ "$TEST" == skipped && "$TEST_UNIT" == skipped && "$TEST_UNIT_ARCHIVE" == success && "$TEST_INTEGRATION" == skipped ]] || exit 1
                 else
-                  [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+                  [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_UNIT_ARCHIVE" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1
+                fi
+                if [[ "$BENCHMARK" == true ]]; then
+                  [[ "$PERFORMANCE" == success ]] || exit 1
+                else
+                  [[ "$PERFORMANCE" == skipped ]] || exit 1
                 fi
               elif [[ "$BUILD_MODE" == split ]]; then
                 [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success && "$TEST_UNIT_ARCHIVE" == skipped ]] || exit 1

@@ -45,12 +45,12 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 ## main push の Rust CI 軽量経路（2026-12-28）
 
 - 2026-12-28 の #4175 は main への merge ごとの Rust CI を 30 分間隔の `schedule` に移したが、GitHub Actions の scheduled workflow は実際には発火せず（`event=schedule` の run が 0 件）、#4202 で main push トリガーを復旧した。
-- 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` と `benchmark` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。
+- 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。`benchmark` は 2027-01-02 以降、PR では `perf` ラベル付与時のみ、main push では UTC 4 時間バケットの検証時（かつ性能対象パスの変更時）のみ実行する。
 - 2026-12-31 に main push の検証を **UTC 4 時間バケットで 1 回**にバッチ化した（[ci-main-push-batching.md](ci-main-push-batching.md)）。`changes` の `Main push batch gate`（`scripts/ci_main_batch_gate.py`）が現在 main HEAD か確認し、バケットタグ（`refs/tags/ci-main-batch/<YYYY-MM-DDTHH>`）が未記録の push だけ `changes` 内の整形チェック・`lint-parallel`・`test-unit`（と `warm-ci-test-deps`）を実行する。タグは `CI required` 成功後にそのジョブ内のステップが記録するため、キャンセル・失敗した検証は次の push が再試行する。タグ記録済みの push は `validation_scope=main-batch-skipped` として `CI required` が成功する。`schedule` は使わず push を心拍にし、API 失敗時は fail-open で検証を実行する。PR / `merge_group` / `workflow_dispatch` 経路は不変。
 - main push の unit は既存の `test-unit` ジョブを使い、`--lib` を `ci-test-unit` プロファイルで実行する。main push では `test`（single の全テスト）と `test-integration` をスキップし、`CI required` は `changes` success、`lint-parallel` success、`test-unit` success、残り skipped を正常とする（`lint` ジョブは `pull_request` かつ `arena/*` のときだけなので main push では常に skipped）。`data/bga-card-specs/**` のみの main 変更は従来どおり `test` の data-specs 経路を実行する。
 - `workflow_dispatch` は concurrency group を `rust-ci-dispatch-<ref>` に分離する。main push（`rust-ci-refs/heads/main`）の `cancel-in-progress` が手動の全検証をキャンセルしないようにする。
 - `CI required` の gate は `validation_scope=main-unit-only|main-batch-skipped|full|data-specs-only|docs-only` をログと step summary に記録し、軽量 main と全検証の成功を区別できるようにする。
-- **失う検証範囲**: main マージ後の integration テストと性能ベンチマークを CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。
+- **失う検証範囲**: main マージ後の integration テストは CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。性能ベンチマークは main push の 4 時間バケット検証で 1 回実行し、PR では `perf` ラベルを付けたときだけ実行する。
 - 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が concurrency によるキャンセルだった。main push の作業を lint + unit に絞ると、integration と benchmark の分だけ削減できる。1,020 分は run 時間ベースの観測値、削減率は個別 run の job 時間からの推計であり、ランナー消費額の実測値ではない。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
 
 ## 開発支援スクリプトの検証
@@ -64,20 +64,27 @@ PR の必須チェックは `ci.yml` の集約チェック `CI required`（lint 
 | Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
 | `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 | `tests/**`、`src/**/tests.rs`、`src/**/*_tests.rs`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
-| その他のRustソース、`Cargo.toml`、`Cargo.lock`、`build.rs`、`.cargo/**` | 実行 | 実行 | 通常 | 実行 |
+| その他のRustソース、`Cargo.toml`、`Cargo.lock`、`build.rs`、`.cargo/**` | 実行 | 実行 | 通常 | main push の 4 時間バケット検証時のみ（PR は `perf` ラベルで実行） |
 | `web/**`、`src/web.rs`、`src/web/**` | 実行 | 実行 | 通常 | スキップ |
 | `.github/workflows/**`、ツールチェーン設定、その他の未登録パス | 実行 | 実行 | 通常 | スキップ |
 | PR に `perf` ラベル（変更パスに関わらずベンチマークをオプトイン） | 変更パスによる | 変更パスによる | 変更パスによる | 実行 |
+| PR（`perf` ラベルなし） | 変更パスによる | 変更パスによる | 変更パスによる | スキップ（main push で事後実行） |
 | `workflow_dispatch`（既定）、`merge_group` | 実行 | 実行 | 通常 | 実行 |
 | `workflow_dispatch` で `data_specs_only=true`（台帳同期PR用） | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 
 PR時はPRのベースブランチとの差分、main/developへのpush時は直前コミットとの差分を判定する。PRとpushの重複実行を避けるため、`issue/**` へのpushではなくPRでCIを走らせる。未公開PRブランチの検査が必要なら手動実行する。
 
-ベンチマーク（M1/M2/M7 と `card_pool_report`）は `changes` の `perf` フィルタで判定する。対象は `src/**`（テスト専用モジュール `src/**/tests.rs`・`src/**/*_tests.rs`、`src/cards/band_*.rs`、ブラウザ UI/HTTP 層の `src/web.rs`・`src/web/**` を除く）と `Cargo.toml`・`Cargo.lock`・`build.rs`・`.cargo/**` のみ。ワークフロー YAML・`web/**`・ドキュメント・データ・スクリプトだけの PR では実行しない。ベンチマークが必要な非該当 PR（例: UI 経由の性能受入）は PR ラベル `perf` を付けると変更パスに関係なく実行され、`CI required` もその成功を要求する。`workflow_dispatch` と `merge_group` は従来どおり常に実行する。
+ベンチマーク（M1/M2/M7 と `card_pool_report`）は 2027-01-02 以降、PR では **`perf` ラベルを付けたときだけ**実行する（変更パスに関係なくオプトイン）。main push では `changes` の `perf` フィルタで判定し、UTC 4 時間バケットの検証（`main_verify_due=true`）かつ性能対象パスの変更時にだけ実行する。対象は `src/**`（テスト専用モジュール `src/**/tests.rs`・`src/**/*_tests.rs`、`src/cards/band_*.rs`、ブラウザ UI/HTTP 層の `src/web.rs`・`src/web/**` を除く）と `Cargo.toml`・`Cargo.lock`・`build.rs`・`.cargo/**` のみ。`workflow_dispatch` と `merge_group` は従来どおり常に実行する。`CI required` はベンチマークが実行対象のときだけ成功を要求し、スキップ時は成功する。ラベル追加だけでは CI は再起動しないため、追加後に push するか `gh workflow run ci.yml --ref <branch>` で再実行する。
 
 - 計測（2026-12-30T17:00Z〜2026-12-31T17:00Z、Rust CI 459 run）: ベンチマーク job は 453 件作られ、実行 243 件（success 205・cancelled 32・failure 6）、skip 210 件（main push・整形ゲート前のスキップ等）。実行分は 617.7 runner 分（PR 506.9 分・`workflow_dispatch` 110.8 分・median 2.85 分・p90 3.4 分）。
 - PR 実行 188 件のうち 168 件（454.4 分）を GitHub API のコミット→PR→変更ファイル対応で分類すると、新フィルタでスキップされるのは 55 件 / 144.1 分（31.7%）: `src/web.rs` のみ 19 件 55.2 分、`.github/workflows/**` のみ 16 件 73.4 分、`web/index.html` のみ 2 件 6.2 分、`src/web/tests/**` のみ 2 件 6.4 分。未対応 20 件（52.5 分）を同じ比率で按分すると PR 分の削減は約 160 分/日、ベンチマーク全体の約 26% と見積もる。Rust CI 全体（直近 6h 換算 約 5,400 分/日）の約 3% に相当する。
-- 検出を弱めない範囲に限定した: ゲームエンジン・カード実装の Rust ソース（`src/cards/**` を含む）は従来どおりベンチマーク対象で、除外は実行されない Web/HTTP 層と実行時挙動に影響しないメタファイルだけ。`Cargo.toml`/`Cargo.lock`/`build.rs`/`.cargo/**` はコンパイル設定や依存の性能影響を拾うため対象に残す。必要時は `perf` ラベルで全 PR をオプトインできる（ラベル追加だけでは CI は再起動しないため、追加後に push するか `gh workflow run ci.yml --ref <branch>` で再実行する）。
+- 検出を弱めない範囲に限定した: 性能対象パス（ゲームエンジン・カード実装の Rust ソース、`Cargo.toml`/`Cargo.lock`/`build.rs`/`.cargo/**`）の変更は main に取り込まれると 4 時間以内に必ず 1 回ベンチマークが走る。PR 単位の実行は `perf` ラベルで明示的にオプトインできる。
+
+### `perf` ラベル起動への変更（2027-01-02）
+
+- 計測（2027-01-01T21:13Z〜2027-01-02T03:13Z、6 時間、Rust CI 197 run）: ベンチマーク job の実行は 73 件 / 188.5 runner 分。内訳は PR 36 件 / 99.1 分（`perf` ラベル付き PR は 0 件）、`workflow_dispatch` 33 件 / 89.5 分、main push 4 件（キュー中キャンセルのみで実時間 0 分）。
+- 新しい条件では PR 分 36 件 / 99.1 分（6 時間あたり全体の約 50%）が消え、main push の 4 時間バケット実行が最大 2 件 / 約 5 分増える見込み。ネット −95 分 / 6 時間程度。
+- `workflow_dispatch` 分は計測 run 側の運用課題なのでこの変更の対象外。`merge_group` は常時実行のまま。
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
@@ -309,11 +316,11 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。
 
 ## 確認項目
-1. 通常の実行コード変更PRでrustfmt・clippy・通常テストとM1/M2/M7統合性能計測が実行され、CI requiredが成功する。
-2. testsのみの変更PRで統合ベンチマークだけがスキップされる。
+1. 通常の実行コード変更PRでrustfmt・clippy・通常テストが実行され、M1/M2/M7統合性能計測は `perf` ラベルなしではスキップされる。`perf` ラベル付き PR ではベンチマークが実行され、`CI required` がその成功を要求する。
+2. main push の 4 時間バケット検証で性能対象パスが変わっていればベンチマークが実行され、`CI required` がその成功を要求する。
 3. 通常の文書のみの変更PRでRustジョブがスキップされ、CI requiredが成功する。
 4. 手動実行で全ジョブが選択される。
-5. 新規の未登録パス（例 `examples/new.rs`）を変更したPRでも、Rustチェックとベンチマークの両方が実行される。
+5. 新規の未登録パス（例 `examples/new.rs`）を変更したPRでもRustチェックが実行され、main push では性能対象パスとしてベンチマークも実行される。
 6. 冷・温キャッシュそれぞれの最遅ジョブとCI全体の時間を確認する。
 
 公式の参考: [GitHub 必須チェックのスキップ仕様](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)、[dorny/paths-filter](https://github.com/dorny/paths-filter)、[Rust cache](https://github.com/Swatinem/rust-cache)、[Cargo test --release](https://doc.rust-lang.org/cargo/commands/cargo-test.html)。
@@ -1132,7 +1139,7 @@ main push の検証（UTC 4 時間バケットに 1 回）は `cargo test (unit 
 
 - 実装: `changes` に `Plan main push unit shards` ステップを追加し、main push がバケット検証の対象（`rust == true` かつ due）のときだけ `build_mode=split3`・`unit_shards=[1,2]`・`unit_shard_total=2` を出力する。`build-unit-archive`／`cleanup-unit-archive` の main push 除外を外し（`build-unit-archive` には `main_verify_due == 'true'` を追加）、`test-unit` は main push では `build_mode == 'single'`（計画ステップが走らなかったフォールバック）のときだけ実行する。`gate` は main push でも `BUILD_MODE == split3` なら `test-unit-archive` の成功を要求する。
 - 見込み: 検証 1 回あたり critical path −約 90 秒（−33%）、runner 時間 +6 秒（+2%、ほぼ中立）。バケットゲートで検証は最大 6 回/日なので日次では wall −5〜9 分・runner 分 +0.5 分程度と小さいが、main push の `CI required` が緑になるまでの待ちと、検証中に届いた push が二重検証される時間窓が約 3 割減る。
-- 未検証: main push 経路そのもの（`Plan main push unit shards` が走る分岐）は merge 後にしか動かせない。archive/shard の受け渡しと gate の判定は split3 の PR run と `tests/test_ci_lightweight_main.py` で確認した。
+- 実動作の確認（merge commit `156ec9138`、最初の due=true な main push run [53245644118](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53245644118)、2027-01-02 04:03Z）: changes 17 秒 → `build shared unit test archive` 76 秒 → `cargo test (unit 1/2)` 92 秒・`(unit 2/2)` 80 秒（並列）→ `CI required` 4 秒、cleanup 6 秒。gate ログは `build_mode=split3`・`test_unit=skipped`・`test_unit_archive=success`・`validation_scope=main-unit-only`。run 作成から gate 完了まで **200 秒**（同じ時刻帯の単一ジョブ run [53111611478](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53111611478) は 281 秒、**−81 秒 / −29%**）。unit 経路の runner 時間は 249 秒 → build 76 + 2 シャード 172 + cleanup 6 = 254 秒（+5 秒、+2%）で見込みどおり。
 
 ## 2027-01-01: 補助 E2E ヘルパーの往復削減（バッチ 10）
 
@@ -1277,3 +1284,40 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 
 - `scripts/e2e-durations.json` の同 2 ファイルは after 2 run の平均（6,759 / 6,695ms）に更新した。
 - 判定: 採用。全件実行換算では約 −14s。d032-external-verification（11.3s、上位 8 位）は 4 ケースで計約 150 回の `/api/play`・`/api/harvest` を送る API 駆動が本体で、テスト側の DOM 往復は load/save と数回の UI 操作に限られるため今回は対象外とした。
+
+### 2027-01-02: b145 / e018 の DOM 往復を in-page 操作に集約（バッチ 12）
+
+`scripts/e2e-durations.json` 上位 2 ファイル（`b145-brushwood-collector` 45.8s、`e018-seed-almanac` 35.8s）のテスト側の余剰を削減した。内訳推定（バッチ 11 の記録）では b145 は load 34 回 + save 66 回で約 27s / ブラウザ操作 約 18s、e018 は load 32 回 + save 54 回で約 20s / ブラウザ操作 約 16s で、後者を対象にした。検証内容・アサーション・`/api/*` の呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4835）:
+  - `tests/e2e/b145-brushwood-collector.test.cjs`: `confirm`（`#confirm` in-page クリック + `#editor.open` 待ち）、`openWork`（ページ送りを含む 1 回の `waitForFunction`）、`openDwellingPlanPlay`、`#rooms` 入力、部屋・改築・美術家・住居計画の支払い選択と価格確認（オプション確認と選択を 1 回の `waitForFunction` に集約）、`#cancelDwellingPlan` / `#dwellingPlanDecision` / `#actionPreview` / `[data-site]` / 収穫ボタン / `#saveGame` の disabled 確認を in-page 操作に変更。
+  - `tests/e2e/e018-seed-almanac.test.cjs`: `confirm`、`openMinor`（タイル選択 + `#minor` 選択を 1 回の `waitForFunction` に集約）、`previewWithoutCommit`、`answerCube`、`choose`（`#paidPlowDecision` + `#paidPlowCell`）、`openAndConfirmHarvest`、`cancel`、D002/D003 の選択、`#saveGame`/`#quickSave` の disabled 確認を同様に変更。不正な確定でエディタが閉じない確認は `#confirm` の in-page クリック後の `#editor.open` を返す形にし、Escape の代わりに `#editor.close()` を使う（アプリに dialog の cancel ハンドラがないことを確認済み）。
+  - `selectOption` 相当は `select.value` 設定と `change` イベント送出で再現し、`#minor`・`#rooms`・支払い選択の UI 再描画リスナーを従来どおり動かす。`waitForFunction` には複数引数を渡さず 1 つのオブジェクト引数にまとめる。
+- 計測（before: `scripts/e2e-durations.json` の中央値、after: PR #4835 の選択 E2E [53242910082](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53242910082)。1/1 shard・この 2 ファイルのみ、すべて success）:
+
+| ファイル | before（表の中央値） | after | 削減（中央値比） |
+| --- | ---: | ---: | ---: |
+| b145-brushwood-collector.test.cjs | 45.8s | **17.0s** | −63% |
+| e018-seed-almanac.test.cjs | 35.8s | **17.3s** | −52% |
+
+- e018 は前 attempt ([53241930561](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53241930561)) でも成功しており 21.0s（b145 側のテストコードの不具合で run 全体は失敗）。
+- `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（16,983 / 17,309ms）に更新した。
+- 判定: 採用。全件実行換算では約 −47s（45.8+35.8 → 17.0+17.3）。上位 3 位の c098-cube-cutter（20.0s）も 11s がブラウザ操作で、同じ手法の余地がある。
+
+### 2027-01-02: c098 / a016 の DOM 往復を in-page 操作に集約（バッチ 13）
+
+`scripts/e2e-durations.json` 上位のうち、ブラウザ操作の割合が大きい c098-cube-cutter（20.0s、うちブラウザ操作 約 11s）と a016-fence-payment（18.4s、うち約 5s）のテスト側 DOM 往復を、バッチ 11/12 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` の呼び出し回数は不変。
+
+- 変更（`tests/e2e` のみ、PR #4840）:
+  - `tests/e2e/c098-cube-cutter.test.cjs`: `click` / `submit` を in-page の `click()` + `#editor.open` 待ちに変更し、`#editor` の表示待ちと Response 後の待機を統合。`openWork`（`#actionNav` 送り・タイル選択・`#minor` 選択）と `step`（収穫ボタン・`#birth_sheep` 選択・`#confirm`）をそれぞれ 1 回の `waitForFunction` に集約。A149 の「塗装美術家：部屋を建てる」ボタン、`#artistTender`、`[data-site="1"]`、D002/D003 の `#dwellingPlanDecision` / `#dwellingPlanChoice` / `#furrowsDecision` / `#furrowsPlant`、`#quickSave` の disabled 確認も in-page 操作に変更。
+  - `tests/e2e/a016-fence-payment.test.cjs`: `open`（アクションタイル + `#pastures` 入力）、`preview`（`#actionPreview`）、`commit`（`#confirm` + `#editor.open` 待ち）、`#cancel`、`#fenceTender` / `#renovationTender` の選択、`#fenceAnimals` / `#pastures` の入力、`#fenceTender` の有無・`#actionPreviewStatus`・`#editorHint` の確認を in-page に変更。各 subtest 冒頭の `#editor` の Escape は `editor.close()`（アプリに dialog の cancel ハンドラなし）に置き換え。`#editorHint` の失敗メッセージは文字列一致を in-page でポーリングする。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success）:
+
+| ファイル | before（[53247606091](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53247606091)、一時コメント追加のみの HEAD） | after（[53248679541](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53248679541)） | 削減 | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: |
+| c098-cube-cutter.test.cjs | 14.5s | **9.2s** | −36% | 20.0s |
+| a016-fence-payment.test.cjs | 12.5s | **8.6s** | −31% | 18.4s |
+
+- before は同じ 2 ファイル構成の選択 E2E で測り直した（フル dispatch の中央値は runner 差を含むため）。全件実行換算では表の中央値比で約 −20.6s（20.0+18.4 → 9.2+8.6）。
+- `scripts/e2e-durations.json` の同 2 ファイルは after の実測値（9,218 / 8,636ms）に更新した。
+- 判定: 採用。上位 4 ファイルのうち残るのは e018 / b145（バッチ 12 済み）と d032（API 駆動）で、次点は a017-reclamation-plow（11.1s）と draft 系。
