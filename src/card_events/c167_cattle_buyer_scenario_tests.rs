@@ -264,11 +264,7 @@ fn c167_forged_offer_cannot_be_declined() {
         .expect("open C167");
     let mut forged = game;
     let round = forged.public.round;
-    forged
-        .pending
-        .as_mut()
-        .expect("C167 pause")
-        .context["round"] = serde_json::json!(round + 1);
+    forged.pending.as_mut().expect("C167 pause").context["round"] = serde_json::json!(round + 1);
     let before = forged.clone();
 
     assert!(forged
@@ -504,14 +500,7 @@ fn c167_primitive_placement_failure_is_atomic() {
         quantity: 9,
     });
     let before = owner.clone();
-    assert!(c167_buy_animal(
-        &mut owner,
-        1,
-        0,
-        Space::Fencing,
-        Animal::Sheep,
-    )
-    .is_err());
+    assert!(c167_buy_animal(&mut owner, 1, 0, Space::Fencing, Animal::Sheep,).is_err());
     assert_eq!(owner, before, "failed placement must roll back payment");
 }
 

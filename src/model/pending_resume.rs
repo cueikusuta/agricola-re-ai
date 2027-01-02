@@ -3359,20 +3359,15 @@ impl Game {
         if !matches!(resume.phase, crate::card_events::TriggerPhase::Interrupt)
             || !matches!(
                 resume.step,
-                crate::pending::ChainStep::AfterWorker
-                    | crate::pending::ChainStep::FinishPlacement
+                crate::pending::ChainStep::AfterWorker | crate::pending::ChainStep::FinishPlacement
             )
             || resume.after.effect_index != crate::pending::C167_RESUME_EFFECT_INDEX
         {
             return Err("C167 offer has an invalid resume position".into());
         }
 
-        let context_number = |key: &str| {
-            pending
-                .context
-                .get(key)
-                .and_then(serde_json::Value::as_u64)
-        };
+        let context_number =
+            |key: &str| pending.context.get(key).and_then(serde_json::Value::as_u64);
         let round = context_number("round")
             .and_then(|value| u8::try_from(value).ok())
             .ok_or("C167 offer is missing its round")?;
@@ -3385,9 +3380,11 @@ impl Game {
         let context_owner = context_number("owner")
             .and_then(|value| usize::try_from(value).ok())
             .ok_or("C167 offer is missing its owner")?;
-        let actor_player = self.public.players.get(actor).ok_or_else(|| {
-            format!("C167 acting player {actor} is not a valid player")
-        })?;
+        let actor_player = self
+            .public
+            .players
+            .get(actor)
+            .ok_or_else(|| format!("C167 acting player {actor} is not a valid player"))?;
         if worker_ordinal == 0 {
             return Err("C167 offer has an invalid worker ordinal".into());
         }
@@ -3411,9 +3408,15 @@ impl Game {
             || resume.after.card_index != card_index
             || card_index != actor_player.played_cards.len()
             || worker_ordinal != expected_ordinal
-            || pending.context.get("phase").and_then(serde_json::Value::as_str)
+            || pending
+                .context
+                .get("phase")
+                .and_then(serde_json::Value::as_str)
                 != Some("Interrupt")
-            || pending.context.get("card").and_then(serde_json::Value::as_str)
+            || pending
+                .context
+                .get("card")
+                .and_then(serde_json::Value::as_str)
                 != Some(source_card.as_str())
         {
             return Err("C167 offer context is inconsistent".into());
