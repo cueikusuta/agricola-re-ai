@@ -168,7 +168,7 @@ async function clickPreview(ctx) {
 async function submitOccUi(ctx, space, cardId) {
   const [request, result] = await Promise.all([
     ctx.page.waitForRequest(r =>
-      r.request().method() === "POST" && new URL(r.url()).pathname === "/api/play"),
+      r.method() === "POST" && new URL(r.url()).pathname === "/api/play"),
     ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click()),
   ]);
   assert.deepEqual(request.postDataJSON(), {
