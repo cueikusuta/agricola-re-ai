@@ -301,6 +301,7 @@
     "tests/e2e/b143-clay-warden.test.cjs": 506,
     "tests/e2e/b144-collier.test.cjs": 633,
     "tests/e2e/b145-brushwood-collector.test.cjs": 16983,
+    "tests/e2e/b145-renovation-payment.test.cjs": 786,
     "tests/e2e/b146-illusionist.test.cjs": 424,
     "tests/e2e/b147-huntsman.test.cjs": 290,
     "tests/e2e/b148-pet-broker.test.cjs": 771,

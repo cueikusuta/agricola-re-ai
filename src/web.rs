@@ -4166,55 +4166,126 @@ fn build_stable_answer(
     Ok(PendingResolution::BuildStable { site_index })
 }
 
-/// Card-triggered optional renovation (`PendingKind::Renovate`): the owner
-/// confirms or declines a renovation whose payment needs no further choice.
-/// B128 配管工, A013 改築事業所 and the other `OnPlayRenovate` /
+/// Card-triggered optional renovation: `PendingKind::Renovate` (the printed
+/// payment needs no further choice) and `PendingKind::RenovationPayment` (the
+/// owner must choose which payment to spend). B128 配管工, A013 改築事業所,
+/// B001 裕福な生活 and the other `OnPlayRenovate` /
 /// `AfterWorkerSpaceGrantRenovation` cards hand out this pending; before this
 /// view the Web game stopped with `{"type":"unsupported"}` and the turn could
-/// not continue. The interactive payment variant (`RenovationPayment`, the
-/// reed-for-wood substitution) keeps its own route, and D002 住居計画 keeps its
-/// staged `dwelling_plan_renovation` construction offer, which also moves the
-/// traveling card — this view never shadows either of them.
+/// not continue.
+///
+/// `RenovationPayment` is the canonical three-way payment choice
+/// (Issue #3921): the printed charge, the B145 薪木集め wood-for-reed
+/// substitution (`PendingResolution::RenovateWithWood`), or declining. The
+/// engine only builds it when a substitution payment is legal, so
+/// `ordinary: false` means "the printed charge is unaffordable, but the wood
+/// replacement is" — dropping that offer silently loses a legal renovation,
+/// which is why both variants quote their own payment here instead of
+/// leaving the choice to a headless default.
+///
+/// D002 住居計画 keeps its staged `dwelling_plan_renovation` construction
+/// offer, which also moves the traveling card, so this view never shadows it.
 fn renovate_offer_view(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
     }
-    let (source_card, cost, target_house) = match &pending.kind {
+    let (source_card, cost, target_house, ordinary) = match &pending.kind {
         PendingKind::Renovate {
             source_card,
             cost,
             target_house,
-        } => (source_card, cost, target_house),
+        } => (source_card, *cost, *target_house, true),
         PendingKind::RenovationPayment {
             source_card,
             cost,
             target_house,
-            ordinary: true,
-        } => (source_card, cost, target_house),
+            ordinary,
+        } => (source_card, *cost, *target_house, *ordinary),
         _ => return None,
     };
     if crate::on_play_real_actions::is_dwelling_plan_pending(game, pending, 0) {
         return None;
     }
-    // Quote the same charge as confirmation, before any post-renovation effects.
-    let player = &game.public.players[0];
+    // Only the interactive payment variant owns a real choice; `Renovate`
+    // promises the printed charge is the only payment.
+    let payment_choice = matches!(&pending.kind, PendingKind::RenovationPayment { .. });
+    let ordinary_quote = if ordinary {
+        renovation_payment_quote(game, pending.player, cost, target_house, None)
+    } else {
+        None
+    };
+    // B145's substitution charge, quoted exactly as the answer settles it.
+    // A wood quote that spends the same goods as the printed charge is not a
+    // choice, so it is never offered twice.
+    let wood_quote = if payment_choice {
+        renovation_payment_quote(
+            game,
+            pending.player,
+            cost,
+            target_house,
+            Some(game.card_set.card_set()),
+        )
+        .filter(|(_, wood)| Some(wood) != ordinary_quote.as_ref().map(|(_, quote)| quote))
+    } else {
+        None
+    };
+    let target = ordinary_quote
+        .as_ref()
+        .map(|(target, _)| *target)
+        .or_else(|| wood_quote.as_ref().map(|(target, _)| *target))?;
+    let ordinary = ordinary && ordinary_quote.is_some();
+    let mut view = json!({
+        "type": "renovate_offer",
+        "player": 0,
+        "decision_id": id,
+        "source_card": source_card,
+        "cost": cost,
+        "target_house": target,
+        "ordinary": ordinary,
+        "payment": ordinary_quote
+            .as_ref()
+            .map_or_else(|| json!([]), |(_, quote)| quote["payment"].clone()),
+        "pile_payment": ordinary_quote
+            .as_ref()
+            .map_or_else(|| json!([]), |(_, quote)| quote["pile_payment"].clone()),
+    });
+    if payment_choice {
+        view["payment_choice"] = json!(true);
+        view["wood"] = wood_quote.map_or(Value::Null, |(_, quote)| quote);
+    }
+    Some(view)
+}
+
+/// Quote one renovation payment the way the answer settles it: the printed
+/// charge (`selected: None`) or B145's wood-for-reed charge (`selected:
+/// Some(card_set)`), including the E123 pile goods the charge spends first.
+/// Returns the resulting house and the goods actually spent.
+fn renovation_payment_quote(
+    game: &Game,
+    player: usize,
+    cost: crate::cards::RenovateCost,
+    target_house: Option<crate::model::House>,
+    selected: Option<&crate::cards::CardSet>,
+) -> Option<(crate::model::House, Value)> {
+    let owner = game.public.players.get(player)?;
     let mut stacks = game.public.card_stacks.clone();
     let (target, after) = crate::engine::renovation_payment_with_e123_stack(
-        player,
-        *cost,
-        *target_house,
-        None,
+        owner,
+        cost,
+        target_house,
+        selected,
         Some(&mut stacks),
     )?;
     let payment: Vec<_> = crate::returning_home::ALL_GOODS
         .into_iter()
         .filter_map(|good| {
-            let amount = player.supply.get(good) - after.get(good);
+            let amount = owner.supply.get(good).saturating_sub(after.get(good));
             (amount > 0).then(|| json!({"good": good, "amount": amount}))
         })
         .collect();
-    let remaining = crate::card_stack::get_stack(&stacks, 0, "E123").map_or(0, |s| s.items.len());
-    let pile: Vec<_> = crate::card_stack::get_stack(&game.public.card_stacks, 0, "E123")
+    let remaining =
+        crate::card_stack::get_stack(&stacks, player, "E123").map_or(0, |s| s.items.len());
+    let pile: Vec<_> = crate::card_stack::get_stack(&game.public.card_stacks, player, "E123")
         .into_iter()
         .flat_map(|s| s.items.iter().skip(remaining))
         .filter_map(|token| match token {
@@ -4222,25 +4293,77 @@ fn renovate_offer_view(game: &Game, pending: &PendingDecision, id: u64) -> Optio
             _ => None,
         })
         .collect();
-    Some(json!({
-        "type": "renovate_offer",
-        "player": 0,
-        "decision_id": id,
-        "source_card": source_card,
-        "cost": cost,
-        "target_house": target,
-        "payment": payment,
-        "pile_payment": pile,
-    }))
+    Some((target, json!({ "payment": payment, "pile_payment": pile })))
 }
 
-fn renovate_answer(input: &Value) -> Result<PendingResolution, String> {
+/// Whether B145 薪木集め's printed substitution ("pay 1 wood instead of 1
+/// reed") can pay this renovation right now. Only that rule makes
+/// `PendingResolution::RenovateWithWood` legal for a `RenovationPayment`.
+fn renovation_wood_payment_available(
+    game: &Game,
+    player: usize,
+    cost: crate::cards::RenovateCost,
+    target_house: Option<crate::model::House>,
+) -> bool {
+    renovation_payment_quote(
+        game,
+        player,
+        cost,
+        target_house,
+        Some(game.card_set.card_set()),
+    )
+    .is_some()
+}
+
+/// Answer for the renovate offer. `RenovationPayment` accepts the canonical
+/// payment choice (`renovation_payment`: `ordinary` / `wood` / `decline`) and
+/// keeps the legacy `renovate_confirmed` boolean, which can no longer confirm
+/// a renovation whose printed charge is unaffordable. `Renovate` accepts only
+/// the boolean because the printed payment is its only payment.
+fn renovate_answer(
+    game: &Game,
+    input: &Value,
+    pending: &PendingDecision,
+) -> Result<PendingResolution, String> {
     if !input.as_object().is_some_and(|fields| fields.len() == 2) {
         return Err("改築の回答に余分な項目があります。".into());
+    }
+    if let Some(choice) = input.get("renovation_payment") {
+        let choice = choice
+            .as_str()
+            .ok_or("改築の支払い方法を選んでください。")?;
+        let PendingKind::RenovationPayment {
+            cost,
+            target_house,
+            ordinary,
+            ..
+        } = &pending.kind
+        else {
+            return Err("この改築は支払い方法を選べません。".into());
+        };
+        let wood_available =
+            renovation_wood_payment_available(game, pending.player, *cost, *target_house);
+        return match choice {
+            "ordinary" if *ordinary => Ok(PendingResolution::Renovate { confirmed: true }),
+            "wood" if wood_available => Ok(PendingResolution::RenovateWithWood),
+            "decline" => Ok(PendingResolution::Renovate { confirmed: false }),
+            _ => Err("提示された改築の支払い方法を選んでください。".into()),
+        };
     }
     let confirmed = input["renovate_confirmed"]
         .as_bool()
         .ok_or("改築するか辞退するかを指定してください。")?;
+    if confirmed
+        && matches!(
+            &pending.kind,
+            PendingKind::RenovationPayment {
+                ordinary: false,
+                ..
+            }
+        )
+    {
+        return Err("通常の支払いでは改築できません。木材での代用か辞退を選んでください。".into());
+    }
     Ok(PendingResolution::Renovate { confirmed })
 }
 
@@ -7000,7 +7123,10 @@ impl Session {
                 game.pending().ok_or("転売人の選択がありません。")?,
                 *id,
             )?,
-            Some("renovate_offer") => renovate_answer(input)?,
+            Some("renovate_offer") => {
+                let pending = game.pending().ok_or("現在の改築の選択ではありません。")?;
+                renovate_answer(game, input, pending)?
+            }
             Some("e148_place_triggered_reserved_stable") => {
                 let pending = game.pending().ok_or("怠け者の厩建設選択がありません。")?;
                 let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } = &pending.kind
@@ -16482,8 +16608,7 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if input.get("renovate_confirmed").is_some() {
-            let answer = renovate_answer(input)?;
+        if input.get("renovate_confirmed").is_some() || input.get("renovation_payment").is_some() {
             if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
                 if game
                     .pending()
@@ -16510,6 +16635,7 @@ impl Session {
             {
                 return Err("現在の改築の選択ではありません。".into());
             }
+            let answer = renovate_answer(&self.game, input, pending)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
