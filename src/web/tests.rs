@@ -25810,7 +25810,10 @@ fn e134_exchange_session(items: &[crate::card_storage::CardStorageItem]) -> Sess
     // card is covered by the round-4 tests above), and this test therefore
     // checks save/reload rather than a full log replay.
     let cards = card_set_for_game(2, true);
-    assert!(cards.definition("E134").is_some(), "E134 deals at 2 players");
+    assert!(
+        cards.definition("E134").is_some(),
+        "E134 deals at 2 players"
+    );
     let mut hands = vec![vec!["E134".to_owned()], Vec::new()];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = cards
