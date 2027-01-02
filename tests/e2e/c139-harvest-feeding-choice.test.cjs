@@ -77,7 +77,9 @@ async function setup(t, players, cards) {
     await reload(page);
     probe.reload += Date.now() - reloadStart;
     const before = {...owner(v).supply};
+    const playStart = Date.now();
     v = (await playOccupationWithUi(page, id)).view;
+    probe.ui += Date.now() - playStart;
     if (id === CARD) {
       // C139 is the first occupation in every feeding scenario (free Lessons).
       assert.equal(owner(v).supply.reed, before.reed + 1);
@@ -158,7 +160,10 @@ for (const scenario of ["3p repeat", "4p decline", "C105 and E109", "C098 replan
     const unchanged = await serverView(ctx.page);
     assert.deepEqual(unchanged.public,unmodified.public);
     assert.deepEqual(unchanged.harvest,unmodified.harvest);
+    const reloadStart = Date.now();
     await reload(ctx.page);
+    probe.reload += Date.now() - reloadStart;
+    const uiStart = Date.now();
     await ctx.page.getByRole("button", {name:"収穫の詳細を指定",exact:true}).click();
     const selector = ctx.page.locator("#c139ReedUnits");
     assert.equal(await selector.inputValue(),"0");
