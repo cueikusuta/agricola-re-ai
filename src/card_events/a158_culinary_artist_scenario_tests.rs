@@ -8,11 +8,14 @@
 //! あなたは小麦/羊/野菜1つを食料4/5/7に交換できる。」(ledger card_text;
 //! BGA wiki `?p=3267`).
 //!
-//! A158 is a helper-only definition: `OtherPlayerInterruptCard` is not called
-//! from live event dispatch and the card stays out of every dealt pool
-//! (`tests/unified_deal_pool.rs`). The contract `data/bga-card-tests/A158.json`
-//! therefore scopes every case `effect_only`, and these scenarios drive the
-//! helper directly:
+//! A158's live dispatch is wired from `after_worker` for another player's
+//! Traveling Players use (`dispatch_a158_culinary_artist_offer`), and its
+//! owner decision settles through `PendingKind::Custom` / the canonical Web
+//! view (`src/web/tests/a158.rs`). The card nevertheless remains intentionally
+//! pool-held (`src/registry.rs::has_unwired_gameplay_effect` and
+//! `tests/unified_deal_pool.rs` are unchanged), so the contract
+//! `data/bga-card-tests/A158.json` keeps its `effect_only` scope; these
+//! scenarios drive the helper directly:
 //!
 //! - trigger met / not met (Traveling Players vs. the owner's own use and
 //!   every other action space)
@@ -319,10 +322,9 @@ fn a158_repeats_once_per_use_after_the_reward_is_collected() {
     assert_eq!(owner.supply.get(Good::Food), 8, "second use pays 4 more");
 }
 
-/// A158 stays a helper-only definition: registered, but never dealt into a
-/// game at any player count (live dispatch does not call it — pinned by
-/// `tests/unified_deal_pool.rs`), which is why the contract scopes every
-/// case `effect_only`.
+/// A158 stays pool-held: registered and live-wired, but never dealt into a
+/// normal game at any player count (pinned by `tests/unified_deal_pool.rs`),
+/// which is why the contract scopes every case `effect_only`.
 #[test]
 fn a158_definition_stays_out_of_dealt_pools() {
     assert!(

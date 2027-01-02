@@ -1364,6 +1364,8 @@ fn resume_rejects_a_space_that_is_not_available_at_resume_time() {
                     effect_index: 0,
                 },
                 space_applied: false,
+                optional_tail_next: 0,
+                optional_tail_eligible: None,
             },
             completion: Box::new(WorkCompletion {
                 action: Action {
@@ -1375,6 +1377,7 @@ fn resume_rejects_a_space_that_is_not_available_at_resume_time() {
                 harvest_plans: None,
                 breeding_plans: None,
                 site_manager_baked: false,
+                a097_bake_cancelled: false,
                 logged_before: String::new(),
             }),
         },
@@ -1455,6 +1458,8 @@ fn resume_rejects_another_player_s_used_space() {
                     effect_index: 0,
                 },
                 space_applied: false,
+                optional_tail_next: 0,
+                optional_tail_eligible: None,
             },
             completion: Box::new(WorkCompletion {
                 action: Action {
@@ -1466,6 +1471,7 @@ fn resume_rejects_another_player_s_used_space() {
                 harvest_plans: None,
                 breeding_plans: None,
                 site_manager_baked: false,
+                a097_bake_cancelled: false,
                 logged_before: String::new(),
             }),
         },
@@ -1803,6 +1809,71 @@ fn work_phase_end_optional_action_roundtrip() {
 }
 
 #[test]
+fn play_one_hand_card_roundtrip_and_validation() {
+    let decision = PendingDecision::new(
+        42,
+        1,
+        PendingKind::PlayOneHandCard {
+            source_card: "B097".into(),
+            options: vec![
+                HandPlayOption::Occupation {
+                    card_id: "OCC".into(),
+                    extra_food_cost: 1,
+                },
+                HandPlayOption::Minor {
+                    card_id: "MIN".into(),
+                },
+            ],
+            declinable: true,
+        },
+        "hash".into(),
+        serde_json::json!({}),
+    );
+    let json = serde_json::to_string(&decision).unwrap();
+    let restored: PendingDecision = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored, decision);
+    restored
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: Some(1) })
+        .unwrap();
+    restored
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: None })
+        .unwrap();
+    // An out-of-range position and a wrong-kind resolution must be refused.
+    assert!(restored
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: Some(2) })
+        .is_err());
+    assert!(restored
+        .validate_resolution(&PendingResolution::BakeBread { confirmed: true })
+        .is_err());
+    // Headless default declines the printed optional; a mandatory sibling
+    // takes the first legal offer.
+    assert_eq!(
+        restored.kind.default_resolution().unwrap(),
+        PendingResolution::PlayOneHandCard { option: None }
+    );
+    let mandatory = PendingDecision::new(
+        43,
+        1,
+        PendingKind::PlayOneHandCard {
+            source_card: "TEST".into(),
+            options: vec![HandPlayOption::Minor {
+                card_id: "MIN".into(),
+            }],
+            declinable: false,
+        },
+        "hash".into(),
+        serde_json::json!({}),
+    );
+    assert_eq!(
+        mandatory.kind.default_resolution().unwrap(),
+        PendingResolution::PlayOneHandCard { option: Some(0) }
+    );
+    assert!(mandatory
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: None })
+        .is_err());
+}
+
+#[test]
 fn optional_protocol_defaults_and_c126_opt_out() {
     use serde_json::json;
     for (card, protocol) in [
@@ -1879,6 +1950,47 @@ fn bundle_gain_decline_uses_context_for_any_card() {
         })
     );
 }
+#[test]
+fn c153_headless_decline_is_separate_from_the_web_human_guard() {
+    let decision = |player| {
+        PendingDecision::new(
+            1,
+            player,
+            PendingKind::Custom {
+                source_card: "C153".into(),
+                payload: serde_json::json!({
+                    "type": "c153_pattern_maker_exchange",
+                    "actor_seat": 2,
+                    "from_house": "wood",
+                    "to_house": "clay"
+                }),
+            },
+            "hash".into(),
+            serde_json::json!({}),
+        )
+    };
+    let decline = PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": false}),
+    };
+
+    // A native game has no Web human-seat marker. Its one-shot policy must
+    // still converge even when seat 0 is a CPU; the Web layer explicitly
+    // preserves seat 0's interactive offer before using this policy.
+    for player in 0..=1 {
+        let decision = decision(player);
+        assert_eq!(
+            decision.headless_default_resolution(),
+            Some(decline.clone())
+        );
+        decision.validate_resolution(&decline).unwrap();
+    }
+    assert!(decision(0).cpu_renovation_owner_choice_default().is_none());
+    assert_eq!(
+        decision(1).cpu_renovation_owner_choice_default(),
+        Some(decline)
+    );
+}
+
 mod chained_interrupt {
     use super::*;
     use crate::cards::{CardEffect, CardKind};

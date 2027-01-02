@@ -1156,6 +1156,12 @@ impl Player {
             .sum::<usize>();
         farm + card
     }
+    /// D012 搾乳所 (Milking Place): the owner may no longer keep an animal in
+    /// the house (the pet slot), even through another card's effect.
+    pub fn forbids_house_animals(&self) -> bool {
+        self.played_cards.iter().any(|id| id == "D012")
+    }
+
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
             .pastures
@@ -1297,36 +1303,66 @@ impl Player {
     pub fn unfenced_stable_capacity(&self) -> u32 {
         1 + self.unfenced_stable_bonus
     }
-    /// The farm cell of the single unfenced stable enhanced by C089, if the
-    /// card is latched: the first unfenced stable (farm order) that already
-    /// holds animals of one type, else the first empty unfenced stable.
-    /// `None` when C089 is not in play or no unfenced stable exists. The
-    /// choice is derived live from board state, so fencing the enhanced
-    /// stable into a pasture ends its enhancement.
+    /// The farm cell of the single unfenced stable enhanced by C089, before
+    /// the owner has used the enhancement: the first unfenced stable (farm
+    /// order) that already holds animals of one type, else the first empty
+    /// unfenced stable. `None` when C089 is not in play or no unfenced
+    /// stable exists. The choice is derived live from board state, so
+    /// fencing the enhanced stable into a pasture ends its enhancement.
     pub fn c089_chosen_stable_cell(&self) -> Option<usize> {
         if !self.c089_stable_master {
             return None;
         }
         let unfenced = |c: &Cell| c.stable && matches!(c.tile, Tile::Empty);
-        self.farm
-            .iter()
-            .position(|c| unfenced(c) && c.stable_animal.is_some())
+        self.c089_enhanced_stable_cell()
+            .or_else(|| {
+                self.farm
+                    .iter()
+                    .position(|c| unfenced(c) && c.stable_animal.is_some())
+            })
             .or_else(|| {
                 self.farm
                     .iter()
                     .position(|c| unfenced(c) && c.stable_animal.is_none())
             })
     }
-    /// Capacity of one unfenced stable cell: the C089-chosen stable holds up
-    /// to 3 animals of one type (plus any E012 bonus); every other unfenced
-    /// stable keeps the normal capacity. Fenced (pasture) cells are not
+    /// The unfenced stable that currently uses the C089 capacity: the owner
+    /// picks it by placing animals, so it is the single stable holding more
+    /// than the base (E012-inclusive) capacity. `None` while no stable
+    /// exceeds the base capacity; the next animal placed in any unfenced
+    /// stable then decides which one is enhanced. At most one cell may
+    /// exceed the base capacity (`validate` and the placement paths enforce
+    /// it).
+    pub fn c089_enhanced_stable_cell(&self) -> Option<usize> {
+        if !self.c089_stable_master {
+            return None;
+        }
+        let base = self.unfenced_stable_capacity();
+        self.farm
+            .iter()
+            .position(|c| c.stable && matches!(c.tile, Tile::Empty) && 1 + c.stable_extra > base)
+    }
+    /// Capacity of one unfenced stable cell: C089 lets exactly one unfenced
+    /// stable hold up to 3 animals of one type (plus any E012 bonus). The
+    /// owner chooses it by placing the extra animal there; every other
+    /// unfenced stable keeps the normal capacity, and once one stable is
+    /// enhanced the others cannot follow. Fenced (pasture) cells are not
     /// unfenced stables and return the normal capacity.
     pub fn unfenced_stable_cell_capacity(&self, cell: usize) -> u32 {
         let base = self.unfenced_stable_capacity();
-        if self.c089_chosen_stable_cell() == Some(cell) {
-            base.max(3)
-        } else {
-            base
+        if !self.c089_stable_master {
+            return base;
+        }
+        if !self
+            .farm
+            .get(cell)
+            .is_some_and(|c| c.stable && matches!(c.tile, Tile::Empty))
+        {
+            return base;
+        }
+        match self.c089_enhanced_stable_cell() {
+            Some(enhanced) if enhanced != cell => base,
+            _ => base.max(3),
         }
     }
     /// Sheep required for one sheep birth in the breeding phase: 2 by the

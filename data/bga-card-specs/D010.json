@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 5
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -89,6 +96,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Returning-home phase: with more rooms than people, pay 1 food for a Family Growth action."
   }
 }

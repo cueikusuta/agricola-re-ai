@@ -82,10 +82,10 @@ jobs:
       # head and exits without writing when it is stale.
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Check out the failed PR head
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ inputs.head_sha }}
           token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
@@ -102,47 +102,90 @@ jobs:
             echo "The branch moved past the failed run; a later run will handle it."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Format Rust sources
+      # `cargo fmt --check` needs no dependency cache, so decide the failure
+      # kind before restoring anything heavy.
+      - name: Detect lint failure kind
+        if: steps.stale.outputs.stale != 'true'
+        id: failure_kind
+        shell: bash
+        run: |
+          set -uo pipefail
+          if cargo fmt --all -- --check >/dev/null 2>&1; then
+            echo "kind=clippy" >> "$GITHUB_OUTPUT"
+          else
+            echo "kind=fmt" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore Cargo cache for clippy fixes
+        if: steps.stale.outputs.stale != 'true' && steps.failure_kind.outputs.kind == 'clippy'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: clippy
+      - name: Apply rustfmt or clippy fixes
         if: steps.stale.outputs.stale != 'true'
         id: fmt
         shell: bash
+        env:
+          FIX_KIND: ${{ steps.failure_kind.outputs.kind }}
         run: |
-          cargo fmt --all
+          set -uo pipefail
+          echo "kind=$FIX_KIND" >> "$GITHUB_OUTPUT"
+          # The lint job stops at the formatting check before clippy runs, so
+          # a fmt-only failure only needs `cargo fmt` (~20 s). Running the
+          # clippy autofix on every formatting failure cost ~1.8 min per
+          # autofix; clippy is verified by the CI run this push triggers and a
+          # clippy failure then re-enters this workflow with kind=clippy.
+          if [ "$FIX_KIND" = "fmt" ]; then
+            cargo fmt --all
+          else
+            cargo fmt --all
+            cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features || true
+            cargo fmt --all
+          fi
           if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No formatting changes; skipping push."
+            echo "No lint changes; skipping push."
             exit 0
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           git diff --stat
-      - name: Commit and push formatting changes
+      - name: Commit and push lint fixes
         if: steps.stale.outputs.stale != 'true' && steps.fmt.outputs.changed == 'true'
         shell: bash
         env:
           HEAD_REF: ${{ inputs.head_ref }}
           GH_TOKEN: ${{ github.token }}
           AUTOFIX_TOKEN: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN }}
+          FIX_KIND: ${{ steps.fmt.outputs.kind }}
         run: |
           set -euo pipefail
-          # Avoid an endless loop when the bot commit is already at HEAD.
-          if git log -1 --format=%s | grep -q '^chore(fmt): apply rustfmt'; then
+          # Avoid an endless loop when the bot commit for this fix kind is
+          # already at HEAD. A fmt commit does not block a later clippy fix.
+          if [ "$FIX_KIND" = "fmt" ] && git log -1 --format=%s | grep -q '^chore(fmt): apply rustfmt'; then
             echo "HEAD is already a formatting commit; nothing to do."
             exit 0
           fi
-          if git log -1 --format=%s | grep -q '^chore(clippy): apply clippy fixes'; then
+          if [ "$FIX_KIND" = "clippy" ] && git log -1 --format=%s | grep -q '^chore(clippy): apply clippy fixes'; then
             echo "HEAD is already a clippy fix commit; nothing to do."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -u
-          if [ -n "$AUTOFIX_TOKEN" ]; then
-            # A PAT push triggers the normal pull_request workflows.
-            git commit -m 'chore(fmt): apply rustfmt'
+          if [ "$FIX_KIND" = "fmt" ]; then
+            if [ -n "$AUTOFIX_TOKEN" ]; then
+              # A PAT push triggers the normal pull_request workflows.
+              git commit -m 'chore(fmt): apply rustfmt'
+            else
+              # GITHUB_TOKEN pushes would create approval-gated pull_request runs
+              # (action_required) that duplicate the explicit dispatch below.
+              git commit -m 'chore(fmt): apply rustfmt [skip ci]'
+            fi
           else
-            # GITHUB_TOKEN pushes would create approval-gated pull_request runs
-            # (action_required) that duplicate the explicit dispatch below.
-            git commit -m 'chore(fmt): apply rustfmt [skip ci]'
+            if [ -n "$AUTOFIX_TOKEN" ]; then
+              git commit -m 'chore(clippy): apply clippy fixes'
+            else
+              git commit -m 'chore(clippy): apply clippy fixes [skip ci]'
+            fi
           fi
           NEW_SHA=$(git rev-parse HEAD)
           git push origin "HEAD:${HEAD_REF}"
@@ -165,7 +208,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out selected branch
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.ref_name }}
           token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}

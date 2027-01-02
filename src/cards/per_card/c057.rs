@@ -46,6 +46,9 @@ pub fn card_definition() -> CardDefinition {
                 allowed_windows: vec![
                     AnytimeWindowKind::OwnTurnBeforeWork,
                     AnytimeWindowKind::OwnTurnAfterWork,
+                    AnytimeWindowKind::HarvestFeeding,
+                    AnytimeWindowKind::HarvestBeforeBreeding,
+                    AnytimeWindowKind::OtherPlayerTurn,
                 ],
                 frequency: AnytimeFrequency::Unlimited,
                 commit_boundary: CommitBoundary::ReversibleUntilBarrier,
@@ -158,6 +161,9 @@ mod tests {
                     vec![
                         AnytimeWindowKind::OwnTurnBeforeWork,
                         AnytimeWindowKind::OwnTurnAfterWork,
+                        AnytimeWindowKind::HarvestFeeding,
+                        AnytimeWindowKind::HarvestBeforeBreeding,
+                        AnytimeWindowKind::OtherPlayerTurn,
                     ]
                 );
                 assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
@@ -450,17 +456,37 @@ mod tests {
     }
 
     #[test]
-    fn c057_anytime_is_rejected_on_another_players_turn() {
+    fn c057_anytime_is_accepted_on_another_players_turn() {
         let mut game = game_with_c057(0);
         vegetable_field(&mut game, 2, 2);
         game.public.active_player = 1;
+        assert!(game.legal_anytime_actions(0).contains(&discard(2)));
+        game.apply_free(0, discard(2))
+            .expect("C057 is printed at any time, including another player's turn");
+        assert_eq!(game.public.players[0].supply.food, 4);
+    }
+
+    #[test]
+    fn c057_anytime_is_rejected_while_a_non_harvest_decision_is_pending() {
+        let mut game = game_with_c057(0);
+        vegetable_field(&mut game, 2, 2);
+        game.pending = Some(PendingDecision::new(
+            1,
+            0,
+            PendingKind::ChooseGain {
+                source_card: "TEST".into(),
+                options: vec![],
+            },
+            game.state_hash(),
+            serde_json::Value::Null,
+        ));
         assert!(!game.legal_anytime_actions(0).contains(&discard(2)));
         assert!(game.apply_free(0, discard(2)).is_err());
         assert_eq!(game.public.players[0].supply.food, 0);
     }
 
     #[test]
-    fn c057_anytime_is_rejected_while_a_decision_is_pending() {
+    fn c057_anytime_is_accepted_during_the_feeding_phase() {
         let mut game = game_with_c057(0);
         vegetable_field(&mut game, 2, 2);
         game.pending = Some(PendingDecision::new(
@@ -470,8 +496,9 @@ mod tests {
             game.state_hash(),
             serde_json::Value::Null,
         ));
-        assert!(game.legal_anytime_actions(0).is_empty());
-        assert!(game.apply_free(0, discard(2)).is_err());
-        assert_eq!(game.public.players[0].supply.food, 0);
+        assert!(game.legal_anytime_actions(0).contains(&discard(2)));
+        game.apply_free(0, discard(2))
+            .expect("C057 is printed at any time, including the feeding phase");
+        assert_eq!(game.public.players[0].supply.food, 4);
     }
 }

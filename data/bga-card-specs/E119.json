@@ -165,6 +165,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on the round-9 space; at the start of round 9, gain them. If played in round 5+, no effect. 実装は src/cards/per_card/e119.rs の OnPlayPlaceOnRoundSpaces（RoundSpaceTargets::AbsoluteIfPlayedBy）2件と StartRoundCollectOwnRoundSpace。3件の契約ケースを per-card テストで担保。"
   }
 }

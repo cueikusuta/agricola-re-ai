@@ -98,6 +98,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "notes": "実装済み: `CardEffect::Anytime` + `AnytimeActionKind::BuildRoomWithoutPerson { minimum_rooms: 5, stone_only: false }` （`AnytimeFrequency::OncePerGame`、own-turn before/after work window）。5部屋以上・隣接空きマス・無料・Build Rooms アクション非該当を共通 anytime 経路で処理する。ルール解釈は BGA wiki (?p=2834)、Unofficial Compendium v4.1、BGA bug #77890 による。"
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "実装済み: `CardEffect::Anytime` + `AnytimeActionKind::BuildRoomWithoutPerson { minimum_rooms: 5, stone_only: false }` （`AnytimeFrequency::OncePerGame`、own-turn before/after work window）。5部屋以上・隣接空きマス・無料・Build Rooms アクション非該当を共通 anytime 経路で処理する。ルール解釈は BGA wiki (?p=2834)、Unofficial Compendium v4.1、BGA bug #77890 による。 2026-12-31 Web 実機検証: passed (tests/e2e/d087*.test.cjs)."
   }
 }

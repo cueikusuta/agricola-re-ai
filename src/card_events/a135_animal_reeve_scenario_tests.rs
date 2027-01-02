@@ -5,7 +5,7 @@
 //! remaining resource-payment and timing/boundary gaps without changing it.
 
 use crate::card_events::dispatch_play;
-use crate::cards::{end_game_bonus, verified_band_a_cards, CardSet};
+use crate::cards::{all_player_end_game_bonuses, verified_band_a_cards, CardSet};
 use crate::model::{Animal, Good, Pasture, Player};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -134,7 +134,7 @@ fn a135_free_play_keeps_other_goods_and_scores_only_at_end_game() {
     }
     assert_eq!(player.card_points, 0, "on-play timing must not award score");
     assert_eq!(
-        end_game_bonus(&a135_set(), crate::score::ScoringInput::new(&player, 0)),
+        all_player_end_game_bonuses(&a135_set(), std::slice::from_ref(&player))[0],
         0
     );
 
@@ -143,7 +143,7 @@ fn a135_free_play_keeps_other_goods_and_scores_only_at_end_game() {
     player.pastures[1].quantity = 3;
     player.pastures[2].quantity = 3;
     assert_eq!(
-        end_game_bonus(&a135_set(), crate::score::ScoringInput::new(&player, 0)),
+        all_player_end_game_bonuses(&a135_set(), std::slice::from_ref(&player))[0],
         3
     );
     assert_eq!(

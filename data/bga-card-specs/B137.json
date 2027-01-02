@@ -223,6 +223,8 @@
     "checked_by": "Lane-C C1-2 primary-source cross-check (Compendium v4.1, BGA #72146, BGA wiki)",
     "checked_on": "2026-12-13",
     "implementation_status": "not_started",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Rule semantics fully resolved (Compendium v4.1 & BGA #72146): goods map to the 4 action space cards revealed on round spaces 8-11 (Vegetable Seeds, Pig Market, Western Quarry, Cattle Market) and can be claimed once each in any round once revealed. Kept needs_resolution strictly due to V07 vocabulary/engine blocker for unordered named-good card storage."
   }
 }

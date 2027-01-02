@@ -1,7 +1,7 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
+const {connectBrowser} = require("./support/browser.cjs");
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
 async function setup(browser, extra = false) {
@@ -49,7 +49,7 @@ async function open(page, space) {
 }
 
 test("Issue #240: farm cells feed existing detail inputs without bypassing /api/play", async t => {
-  const browser=await chromium.launch({channel:"chrome",headless:true});
+  const browser=await connectBrowser({channel:"chrome",headless:true});
   t.after(()=>browser.close());
 
   await t.test("plough an actual farm cell and commit a legal action",async()=>{

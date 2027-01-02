@@ -103,6 +103,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
     "implementation_status": "tested",
-    "notes": "主要解釈確定（Compendium v4.1 / BGA wiki ?p=2623 / BGA開発者裁定 #188362）: 「基本の子供がほしい」「急ぎの子供がほしい」使用時、人物配置直後・家族増員およびスペース自身の小進歩アクションより前に発動し、追加で大小進歩1つを選んだ資源1軽減で建設/プレイできる。公式 Appendix §5 の resources（建築資材・小麦・野菜）のみを軽減対象とし、食料・家畜は対象外。残る資源が無いコストは割引なしの通常コストで提示する。実装は ActionTimingEffect::GrantDiscountedImprovement と improvement_discount_ops。Web UI の専用提示は未配線（Web/ヘッドレス既定は辞退）。"
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "主要解釈確定（Compendium v4.1 / BGA wiki ?p=2623 / BGA開発者裁定 #188362）: 「基本の子供がほしい」「急ぎの子供がほしい」使用時、人物配置直後・家族増員およびスペース自身の小進歩アクションより前に発動し、追加で大小進歩1つを選んだ資源1軽減で建設/プレイできる。公式 Appendix §5 の resources（建築資材・小麦・野菜）のみを軽減対象とし、食料・家畜は対象外。残る資源が無いコストは割引なしの通常コストで提示する。実装は ActionTimingEffect::GrantDiscountedImprovement と improvement_discount_ops。Web UI の専用提示は配線済み（PR #4131: 提示・回答・最終作業者の収穫前ステージング・辞退。ヘッドレス既定は辞退のまま）。"
   }
 }

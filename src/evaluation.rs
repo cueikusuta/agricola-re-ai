@@ -412,7 +412,9 @@ fn fence(
             for &cell in group {
                 if let Some(species) = p.farm[cell].stable_animal {
                     animal = Some(species);
-                    quantity += 1;
+                    quantity = quantity
+                        .checked_add(1)?
+                        .checked_add(p.farm[cell].stable_extra)?;
                 }
             }
             (animal, quantity)
@@ -426,6 +428,7 @@ fn fence(
         for &cell in group {
             p.farm[cell].tile = Tile::Pasture { id };
             p.farm[cell].stable_animal = None;
+            p.farm[cell].stable_extra = 0;
         }
     }
     p.pastures.retain(|old| !affected.contains(&old.id));
@@ -484,12 +487,30 @@ fn project_action_with_card_set(
 ) -> Option<ActionProjection> {
     let input = crate::score::scoring_input_for_observer(obs).ok()?;
     let mut hand_len = input.hand_len();
-    let mut p = crate::engine::placement_payer(
+    let candidates = crate::engine::candidate_placement_payers(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
-        Some(action.space),
-    )
+        action.space,
+    );
+    let mut p = match action.space {
+        Space::Fencing => candidates
+            .iter()
+            .max_by_key(|candidate| candidate.fence_material_budget())
+            .cloned()?,
+        Space::HouseRedevelopment | Space::FarmRedevelopment => candidates
+            .iter()
+            .find(|candidate| {
+                crate::engine::can_renovate_with_cost(
+                    candidate.as_ref(),
+                    crate::cards::RenovateCost::Normal,
+                    None,
+                )
+            })
+            .or_else(|| candidates.first())
+            .cloned()?,
+        _ => candidates.into_iter().next()?,
+    }
     .into_owned();
     match (&action.space, &action.detail) {
         (
@@ -613,7 +634,11 @@ fn project_action_with_card_set(
             let normal = p.room_material_cost.unwrap_or(5);
             let room_cost = match p.house {
                 House::Wood => normal.min(p.wooden_room_cost.unwrap_or(5)),
-                House::Stone => normal.saturating_sub(p.stone_cost_discount),
+                // E150 石打ち: the owner's per-stone-room discount must price
+                // the projection exactly like the engine settlement.
+                House::Stone => normal
+                    .saturating_sub(p.stone_cost_discount)
+                    .saturating_sub(p.stone_room_cost_discount),
                 House::Clay => normal,
             };
             for &cell in rooms {
@@ -1518,6 +1543,100 @@ mod projection_tests {
     }
 
     #[test]
+    fn c089_real_market_fence_projection_conserves_three_stable_animals() {
+        use crate::cards::card_set_for_game;
+
+        let set = card_set_for_game(2, true);
+        let mut game = (1..=2000)
+            .find_map(|seed| {
+                let game = Game::with_cards(
+                    Config {
+                        players: 2,
+                        seed,
+                        additional_action_space_enabled: true,
+                    },
+                    set.clone(),
+                )
+                .unwrap();
+                (game.public.start_player == 0 && game.cards.hands[0].iter().any(|id| id == "C089"))
+                    .then_some(game)
+            })
+            .expect("ordinary seeded deal with C089 at the starting seat");
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C089".into(),
+            },
+        );
+        let cell = game.public.players[0]
+            .farm
+            .iter()
+            .position(|cell| cell.stable)
+            .expect("C089's on-play paid stable");
+        assert!(game.public.players[0].c089_stable_master);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        // Let the ordinary sheep pile grow, without altering the round deck,
+        // player resources, card zones, or farm layout.
+        for round in 2..=5 {
+            assert_eq!(game.public.round, round);
+            work(&mut game, 0, Space::Forest, Detail::None);
+            work(&mut game, 1, Space::Fishing, Detail::None);
+            work(&mut game, 0, Space::DayLaborer, Detail::None);
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+        }
+        assert_eq!(game.public.round, 6);
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(sheep >= 3);
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
+        plan.to_stables = vec![cell, cell, cell];
+        work(&mut game, 0, Space::SheepMarket, Detail::Animals(plan));
+        let before = &game.public.players[0];
+        assert_eq!(before.farm[cell].stable_animal, Some(Animal::Sheep));
+        assert_eq!(before.farm[cell].stable_extra, 2);
+        assert_eq!(before.animal_count(Animal::Sheep), 3);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        let obs = game.observation(0).unwrap();
+        for detail in [
+            Detail::Fence {
+                pastures: vec![vec![cell]],
+            },
+            Detail::FenceDetailed {
+                pastures: vec![vec![cell]],
+                occupancy: vec![PastureOccupancy {
+                    animal: Some(Animal::Sheep),
+                    quantity: 3,
+                }],
+            },
+        ] {
+            let action = Action {
+                space: Space::Fencing,
+                detail,
+            };
+            let projected = project_action(&obs, &action).unwrap().player;
+            let mut actual = game.clone();
+            actual.apply(action).unwrap();
+            let owner = &actual.public.players[0];
+            assert_eq!(owner.animal_count(Animal::Sheep), 3);
+            assert_eq!(projected.animal_count(Animal::Sheep), 3);
+            assert_eq!(projected.pastures, owner.pastures);
+            assert_eq!(projected.farm[cell], owner.farm[cell]);
+            assert_eq!(projected.supply.wood, owner.supply.wood);
+            assert_eq!(owner.farm[cell].stable_animal, None);
+            assert_eq!(owner.farm[cell].stable_extra, 0);
+            let replay = Game::load_json(&actual.save_json().unwrap()).unwrap();
+            assert_eq!(replay.state_hash(), actual.state_hash());
+        }
+    }
+
+    #[test]
     fn cooking_animals_uses_species_specific_rates() {
         for (improvement, animal, rate) in [
             (Improvement::Fireplace2, Animal::Sheep, 2),
@@ -1853,5 +1972,79 @@ mod minor_oven_projection_tests {
         game.apply(action).unwrap();
         assert_eq!(game.public.players[0].supply.food, food);
         assert_eq!(game.public.players[0].supply.grain, grain);
+    }
+}
+
+#[cfg(test)]
+mod e150_stone_room_projection_tests {
+    use super::*;
+
+    /// E150 石打ち (Rock Beater): the AI projection must price a stone room
+    /// with the owner's `stone_room_cost_discount`, so the projected supply
+    /// after one stone-room build matches the engine settlement exactly
+    /// (5 stone + 2 reed -> 3 stone + 0 reed, reed per room unchanged).
+    #[test]
+    fn e150_stone_room_projection_matches_engine_settlement() {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 1500,
+            additional_action_space_enabled: false,
+        });
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // Give seat 0 the E150-discounted stone house through the same direct
+        // state setup the existing E150 engine tests use; the observation is
+        // taken AFTER the mutation so the projection and the settlement below
+        // see the identical state.
+        {
+            let owner = &mut game.public.players[0];
+            owner.house = House::Stone;
+            owner.stone_room_cost_discount = 2;
+            owner.supply.stone = 5;
+            owner.supply.reed = 2;
+        }
+        let obs = game.observation(0).unwrap();
+        {
+            let owner = &obs.public.players[0];
+            assert_eq!(owner.stone_room_cost_discount, 2);
+        }
+        let site = (0..15)
+            .find(|&i| {
+                let cell = &obs.public.players[0].farm[i];
+                if !matches!(cell.tile, Tile::Empty) || cell.stable {
+                    return false;
+                }
+                let (row, col) = (i / 5, i % 5);
+                [
+                    (row < 2).then_some(i + 5),
+                    (row > 0).then_some(i - 5),
+                    (col < 4).then_some(i + 1),
+                    (col > 0).then_some(i - 1),
+                ]
+                .into_iter()
+                .flatten()
+                .any(|j| matches!(obs.public.players[0].farm[j].tile, Tile::Room))
+            })
+            .expect("the starting house always has an adjacent empty build site");
+        let action = Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![site],
+                stables: vec![],
+            },
+        };
+        let projected = project_action(&obs, &action).unwrap();
+        assert_eq!(
+            projected.player.supply.stone, 2,
+            "the projection charges the E150-discounted 3 stone (5 - 3 = 2)"
+        );
+        assert_eq!(projected.player.supply.reed, 0, "reed stays at 2 per room");
+
+        game.apply(action).unwrap();
+        assert_eq!(
+            game.public.players[0].supply.stone, 2,
+            "the engine settles the same discounted stone cost (5 - 3 = 2)"
+        );
+        assert_eq!(game.public.players[0].supply.reed, 0);
     }
 }

@@ -17,8 +17,14 @@ pub const FARMYARD_ROWS: u8 = 3;
 pub const FARMYARD_COLS: u8 = 5;
 
 /// Resolves the seat index of the left-hand neighbor (clockwise next player) for pass-left cards.
+///
+/// Kept `const` for callers in const contexts, so the seat arithmetic is
+/// spelled out here instead of delegating to the canonical
+/// `crate::post_play_destination::left_neighbor_seat`; the unit test below
+/// pins both helpers to the same result for every seat/count pair,
+/// including the solo and out-of-range cases where there is no neighbour.
 pub const fn left_neighbor_player(player_id: usize, player_count: usize) -> Option<usize> {
-    if player_count == 0 {
+    if player_count < 2 || player_id >= player_count {
         None
     } else {
         Some((player_id + 1) % player_count)
@@ -218,6 +224,24 @@ mod tests {
         assert_eq!(left_neighbor_player(0, 4), Some(1));
         assert_eq!(left_neighbor_player(3, 4), Some(0));
         assert_eq!(left_neighbor_player(0, 0), None);
+        // No neighbour exists in a solo game or for an out-of-range seat;
+        // the card stays with its owner instead of passing to oneself.
+        assert_eq!(left_neighbor_player(0, 1), None);
+        assert_eq!(left_neighbor_player(2, 2), None);
+        assert_eq!(left_neighbor_player(4, 4), None);
+    }
+
+    #[test]
+    fn left_neighbor_agrees_with_canonical_seat() {
+        for player_count in 0..=5 {
+            for seat in 0..=5 {
+                assert_eq!(
+                    left_neighbor_player(seat, player_count),
+                    crate::post_play_destination::left_neighbor_seat(seat, player_count),
+                    "seat {seat} of {player_count}"
+                );
+            }
+        }
     }
 
     #[test]

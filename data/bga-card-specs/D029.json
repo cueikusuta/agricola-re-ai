@@ -98,6 +98,8 @@
     "checked_by": "Printed card and third-party BGA wiki cross-check",
     "checked_on": "2026-12-17",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Cost: 1 wood. Each species scores at most once. Count only its unfenced stables containing exactly one animal; award one point if exactly one such stable exists. BGA interaction cases have not been directly observed."
   }
 }

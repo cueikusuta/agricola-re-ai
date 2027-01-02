@@ -81,6 +81,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Once per game, if living in exactly 2-room house surrounded by 4 fields, may use family growth action without a room. Stays in played area."
   }
 }
