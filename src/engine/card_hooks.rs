@@ -1228,6 +1228,52 @@ impl Game {
         )
     }
 
+    /// B092: settle the mandatory Sheep Market growth once for the logical
+    /// placement. The normal path supplies the next chronological record
+    /// index; a resumed path supplies the already committed record's index.
+    pub(crate) fn apply_b092_sheep_market_growth(
+        &mut self,
+        player: usize,
+        space: Space,
+        worker_ordinal: u8,
+        placement_sequence: usize,
+    ) -> Result<()> {
+        if space != Space::SheepMarket
+            || self.public.round < 5
+            || !self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "B092")
+        {
+            return Ok(());
+        }
+        let carries_rule = self.card_set.definition("B092").is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::Passive {
+                        rule: crate::cards::PassiveRule::ActionTiming(rule),
+                    } if *rule
+                        == crate::action_timing_ops::ActionTimingRule::b092_little_stick_knitter()
+                )
+            })
+        });
+        let marker = format!("B092:family_growth:{player}:{worker_ordinal}:{placement_sequence}");
+        if !carries_rule || self.public.card_uses.contains_key(&marker) {
+            return Ok(());
+        }
+        // Mark the actual timing even when no room is available. A later
+        // FinishPlacement answer must not re-evaluate the same Sheep Market.
+        self.public.card_uses.insert(marker, 1);
+        if self.can_grow_family_with_room(&self.public.players[player]) {
+            let before = self.public.players[player].family;
+            self.public.players[player].family += 1;
+            self.public.players[player].newborns += 1;
+            crate::card_events::settle_family_growth(self, player, before)?;
+        }
+        Ok(())
+    }
+
     /// Finish the same native AfterWorker dispatcher and its entire tail,
     /// without replaying construction/card-play/bake hooks or worker placement.
     #[allow(clippy::too_many_arguments)]
@@ -1325,6 +1371,12 @@ impl Game {
             };
             return Ok((Transition::Paused(offer), Some(step)));
         }
+        self.apply_b092_sheep_market_growth(
+            player,
+            action.space,
+            worker_ordinal,
+            self.public.round_placement_history.records.len(),
+        )?;
         if allow_pause
             && self.pending.is_none()
             && self.public.players[player]
