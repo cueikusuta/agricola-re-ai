@@ -39,33 +39,64 @@ function isFinalWorkerTurn(view) {
     JSON.stringify(placed) === JSON.stringify(view.public.work_quota);
 }
 
-async function uiPlayChecked(page, space, prepare) {
-  const button = await h.visibleActionButton(page, space);
-  await button.click();
-  await page.locator("#editor").waitFor({state: "visible"});
-  if (prepare) await prepare(page);
+// The board click, field entry and the preview / confirm clicks each run as
+// one in-page wait (batch 16), so the same assertions need fewer DOM round
+// trips than locator-by-locator interaction.
+let commitToken = 0;
+async function uiPlayChecked(page, space, fields = []) {
   const previewWaiting = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/preview"
     && response.request().method() === "POST");
-  await page.locator("#actionPreview").click();
+  await page.waitForFunction(({space, fields}) => {
+    const editor = document.querySelector("#editor");
+    if (!editor.open) {
+      const button = document.querySelector(`#actions button[data-space="${space}"]`);
+      if (!button || button.disabled || button.offsetParent === null) return false;
+      button.click();
+      return false;
+    }
+    const preview = document.querySelector("#actionPreview");
+    if (!preview || preview.disabled) return false;
+    for (const [selector, value] of fields) {
+      const element = document.querySelector(selector);
+      if (!element) return false;
+      if (element.value !== value) {
+        element.value = value;
+        element.dispatchEvent(new Event("input", {bubbles: true}));
+        element.dispatchEvent(new Event("change", {bubbles: true}));
+      }
+    }
+    preview.click();
+    return true;
+  }, {space, fields});
   const previewResponse = await previewWaiting;
   const previewText = await previewResponse.text();
   assert.ok(previewResponse.ok(), `preview ${space}: ${previewText}`);
   assert.deepEqual(JSON.parse(previewText), {legal: true}, `preview ${space} legal`);
-  assert.match(await page.locator("#actionPreviewStatus").textContent(), /実行できます/);
-  const committedPayload = await page.evaluate(() => editorPayload());
+  const [status, committedPayload] = await page.evaluate(() => [
+    document.querySelector("#actionPreviewStatus").textContent,
+    editorPayload(),
+  ]);
+  assert.match(status, /実行できます/);
   const waiting = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/play"
     && response.request().method() === "POST");
-  await page.locator("#confirm").click();
+  const token = ++commitToken;
+  await page.waitForFunction(token => {
+    if (window.__batch16Commit === token) return !busy;
+    if (busy) return false;
+    const confirm = document.querySelector("#confirm");
+    if (!confirm || confirm.disabled) return false;
+    window.__batch16Commit = token;
+    confirm.click();
+    return false;
+  }, token);
   const response = await waiting;
   const text = await response.text();
   assert.ok(response.ok(), `play ${space}: ${text}`);
   assert.deepEqual(response.request().postDataJSON(), committedPayload,
     `commit payload for ${space} must match the previewed editor payload`);
-  const view = JSON.parse(text);
-  await page.waitForFunction(() => !busy);
-  return {view, payload: committedPayload};
+  return {view: JSON.parse(text), payload: committedPayload};
 }
 
 function expectOffer(view, {cancellable}) {
@@ -113,7 +144,13 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   // Grain Utilization free at the right turns.
   let found = null;
   const samples = [];
-  for (let seed = 1; seed <= 200 && !found; seed++) {
+  // Try the seed that produced the canonical path first; the full scan below
+  // stays as the fallback when a rules or policy change moves the deal.
+  const seedOrder = [18];
+  for (let candidate = 1; candidate <= 200; candidate++) {
+    if (candidate !== 18) seedOrder.push(candidate);
+  }
+  for (const seed of seedOrder) {
     let probe = await startMcts(seed);
     // Seat 0 must be the start player so the owner begins with 2 food (the
     // non-starting seat gets 3), which the zero-food negative below relies on.
@@ -143,6 +180,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
       {decision_id: probe.decision.decision_id, confirmed: true});
     if (!probe.legal.includes("farmland")) continue;
     found = seed;
+    break;
   }
   assert.ok(found !== null,
     `a legal deal yields the C112 plow-then-sow path: ${JSON.stringify(samples)}`);
@@ -153,7 +191,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   let view = await startMcts(seed);
   await h.syncPage(page);
   view = (await uiPlayChecked(page, "lessons",
-    p => p.locator("#occupation").selectOption(CARD))).view;
+    [["#occupation", CARD]])).view;
   assert.ok(h.player(view).played_cards.includes(CARD), "C112 played through Lessons");
   assert.equal(h.player(view).supply.food, 2);
   assert.equal(h.player(view).supply.grain, 0);
@@ -161,7 +199,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   assert.ok(view.legal.includes("farmland"), "Farmland stays free for the plow");
 
   view = (await uiPlayChecked(page, "farmland",
-    p => p.locator("#cell").fill("1"))).view;
+    [["#cell", "1"]])).view;
   const id = expectOffer(view, {cancellable: false});
   assert.equal(view.public.workers_placed[0], 1,
     "only Lessons counts; the plow's worker is placed after the offer resolves");
@@ -202,7 +240,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   // Grain Utilization: with 0 grain and 1 food, buying the grain must happen
   // BEFORE the same action's sow consumes it.
   const sow = (await uiPlayChecked(page, "grain_utilization",
-    p => p.locator("#plants").fill("1:小麦"))).view;
+    [["#plants", "1:小麦"]])).view;
   const sowId = expectOffer(sow, {cancellable: false});
   assert.equal(sow.public.workers_placed[0], 0,
     "the sow offer opens before the worker is placed");
@@ -228,7 +266,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   // Second purchase spends the last food; the bought grain persists into the
   // next round because no harvest intervenes.
   view = (await uiPlayChecked(page, "farmland",
-    p => p.locator("#cell").fill("2"))).view;
+    [["#cell", "2"]])).view;
   expectOffer(view, {cancellable: false});
   view = (await h.uiDecision(page, () => page.locator("#c112ExchangeAccept").click())).view;
   assert.equal(h.player(view).supply.food, 0);
@@ -238,7 +276,7 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
   await checkSaveReplay(send, page, view);
 
   view = (await uiPlayChecked(page, "farmland",
-    p => p.locator("#cell").fill("3"))).view;
+    [["#cell", "3"]])).view;
   assert.equal(view.decision, null, "food 0 never offers the purchase");
   assert.equal(h.player(view).supply.food, 0);
   assert.equal(h.player(view).supply.grain, 1);
@@ -284,20 +322,25 @@ test("C112: canonical Web purchase-before-sow, decline, zero food, negatives, fi
     }
     return null;
   };
-  let finalSeed = null;
-  for (let candidate = seed; candidate <= seed + 80 && finalSeed === null; candidate++) {
-    if (await walkToFinalWorker(candidate) !== null) finalSeed = candidate;
+  // Prefer the seed that already reached the final-worker turn, then fall
+  // back to the whole nearby range. The successful search walk is kept: it
+  // ends in exactly the state the UI replay below continues from.
+  const finalCandidates = [seed + 2];
+  for (let candidate = seed; candidate <= seed + 80; candidate++) {
+    if (candidate !== seed + 2) finalCandidates.push(candidate);
   }
-  assert.ok(finalSeed !== null,
+  let walk = null;
+  for (const candidate of finalCandidates) {
+    walk = await walkToFinalWorker(candidate);
+    if (walk) break;
+  }
+  assert.ok(walk,
     "a nearby seed reaches a seat-0 final-worker Farmland turn in a harvest round");
-
-  let walk = await walkToFinalWorker(finalSeed);
-  assert.ok(walk, "the final-worker walk replays deterministically");
   const roundBefore = walk.public.round;
   await h.syncPage(page);
 
   view = (await uiPlayChecked(page, "farmland",
-    p => p.locator("#cell").fill("1"))).view;
+    [["#cell", "1"]])).view;
   const harvestId = expectOffer(view, {cancellable: true});
   const foodAtOffer = h.player(view).supply.food;
   const grainAtOffer = h.player(view).supply.grain;
