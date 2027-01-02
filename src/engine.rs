@@ -5214,6 +5214,7 @@ impl Game {
                         || pending.asset_value_options().is_some()
                         || (pending.player == 0 && pending.is_optional_tail_offer())
                         || pending.is_d132_exemption_offer()
+                        || pending.is_c099_garden_designer_offer()
                         || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
                         || pending.d115_sow_options().is_some()
@@ -5339,6 +5340,7 @@ impl Game {
                     // then the human's A154 opens).
                     || (pending.player == 0 && pending.is_optional_tail_offer())
                     || pending.is_d132_exemption_offer()
+                    || pending.is_c099_garden_designer_offer()
                     || pending.is_e027_after_harvest_deposit()
                     || pending.c071_sow_options().is_some()
                     || pending.d115_sow_options().is_some()

@@ -653,6 +653,20 @@ pub fn end_game_bonus_for_definitions(
                     // the same exempted state the ordinary score reports.
                     0
                 }
+                ScoreBonusRule::GardenDesignerEmptyFieldFood => {
+                    // C099 ガーデンデザイナー (Garden Designer): the
+                    // start-of-scoring food placement is committed once at
+                    // the round-14 EndOfHarvest decision
+                    // (`apply_empty_field_food_placement` spends the food and
+                    // adds the earned points to `Player::bonus_points`, which
+                    // the cardless `score::score` already totals). The placed
+                    // amounts on `Player::garden_designer_food_on_fields`
+                    // make those fields count as planted, so they drop out
+                    // of `empty_field_indices` (C033 緑化計画). Scoring 0 here
+                    // keeps re-aggregation from paying the placed fields a
+                    // second time.
+                    0
+                }
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards

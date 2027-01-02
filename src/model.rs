@@ -883,6 +883,20 @@ pub struct Player {
     /// zero-negative-points test consistent with the exempted spaces.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub unused_space_food_exemptions: u32,
+    /// C099 ガーデンデザイナー (Garden Designer): food tokens placed on the
+    /// owner's empty fields at the start of scoring, keyed by farm cell.
+    /// Committed once by the owner's round-14 EndOfHarvest decision
+    /// (`bonus_scoring_ops::apply_empty_field_food_placement`) before the
+    /// score is finalized: the food is spent and the 1/4/7 thresholds pay
+    /// into `bonus_points` at commit time, so re-reading the score never
+    /// charges again. Per the Lookout erratum the placed food is considered
+    /// planted, so `bonus_scoring_ops::empty_field_indices` excludes these
+    /// cells (e.g. C033 緑化計画 no longer counts them as empty). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for LOG_VERSION=5
+    /// compatibility; save integrity is enforced by the logged-action replay
+    /// comparison on load (the D132 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub garden_designer_food_on_fields: BTreeMap<usize, u32>,
     /// Farm cells holding a field where only vegetables may be planted
     /// (B068 マメ畑 / Beanfield: "this card becomes 1 field where only
     /// vegetables can be planted"). Tracked next to the farm instead of as a
@@ -3233,6 +3247,27 @@ impl Game {
         {
             return Err("saved D132 exemption differs from logged action replay".into());
         }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_c099_garden_designer_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_c099_garden_designer_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C099 offer differs from logged action replay".into());
+        }
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.garden_designer_food_on_fields != actual.garden_designer_food_on_fields
+            })
+        {
+            return Err("saved C099 garden food differs from logged action replay".into());
+        }
         // Virtual card fields are not in the state hash. Restore only the
         // per-seat fields, including their rules and crops, that normal play
         // reproduced from the recorded actions.
@@ -3568,6 +3603,28 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved D115 breeding sow offer differs from logged action replay".into());
+        }
+        let references_c099 = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+                matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+                    if payload.offer.card_id == "C099")
+                    || matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                        if window.remaining_offers.iter().any(|offer| offer.offer.card_id == "C099"))
+            })
+        };
+        if result
+            .queued_harvest_offers
+            .iter()
+            .any(|offer| offer.offer.card_id == "C099")
+        {
+            return Err("saved external C099 garden designer offer is not allowed".into());
+        }
+        if (references_c099(&result) || references_c099(&replayed))
+            && result.pending != replayed.pending
+        {
+            return Err(
+                "saved C099 garden designer offer differs from logged action replay".into(),
+            );
         }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {

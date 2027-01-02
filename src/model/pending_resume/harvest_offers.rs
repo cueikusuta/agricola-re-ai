@@ -390,4 +390,70 @@ impl Game {
         }
         crate::player_targeting::commit_unused_space_food_exemption(player, sites).map(|_| ())
     }
+
+    /// C099 ガーデンデザイナー (Garden Designer): commit the owner's
+    /// start-of-scoring food placement. Declining (or an empty allocation)
+    /// commits nothing; accepting spends the placed food and records the
+    /// amounts on `Player::garden_designer_food_on_fields` exactly once via
+    /// `bonus_scoring_ops::apply_empty_field_food_placement` (1/4/7 food on
+    /// a field scores 1/2/3 bonus points; any other count scores 0 but is
+    /// still spent and still counts as planted). The decision must still be
+    /// its own round-14 EndOfHarvest offer held by a C099 owner whose
+    /// printed scoring hook is in the live card set, and every named cell
+    /// must be one of the owner's empty fields with enough food held, so a
+    /// stale or tampered answer is refused instead of placing food on a
+    /// used field or spending food that is not there.
+    pub(super) fn apply_c099_garden_designer(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        placements: Option<std::collections::BTreeMap<usize, u32>>,
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        if self.public.round != 14
+            || self.public.finished
+            || !matches!(
+                &pending.continuation,
+                crate::pending::Continuation::HarvestWindow(window)
+                    if window.round == 14
+                        && window.paused_stage == HarvestSubStage::EndOfHarvest
+            )
+            || payload.offer.player != pending.player
+            || payload.offer.card_id != "C099"
+            || payload.offer.stage != HarvestSubStage::EndOfHarvest
+            || payload.offer.follow_up.as_ref()
+                != Some(&HarvestFollowUpAction::Custom(
+                    "c099_garden_designer_food_placement".to_string(),
+                ))
+        {
+            return Err("garden designer placement requires its real final harvest offer".into());
+        }
+        let holds_hook = self.card_set.definition("C099").is_some_and(|def| {
+            def.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::EndGameBonus {
+                        rule: crate::cards::ScoreBonusRule::GardenDesignerEmptyFieldFood
+                    }
+                )
+            })
+        });
+        if !holds_hook {
+            return Err("garden designer placement requires the printed C099 scoring hook".into());
+        }
+        let player = &mut self.public.players[pending.player];
+        if !player.played_cards.iter().any(|id| id == "C099") {
+            return Err("garden designer placement requires the played C099".into());
+        }
+        let Some(placements) = placements else {
+            return Ok(());
+        };
+        if placements.is_empty() {
+            return Ok(());
+        }
+        let placement = crate::bonus_scoring_ops::EmptyFieldFoodPlacement { placements };
+        let table = crate::bonus_scoring_ops::PerFieldThresholdTable::c099_garden_designer();
+        crate::bonus_scoring_ops::apply_empty_field_food_placement(player, &placement, &table)
+            .map(|_| ())
+    }
 }

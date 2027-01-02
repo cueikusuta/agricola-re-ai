@@ -53,6 +53,7 @@
     "orthogonal_adjacent_wood",
     "field_goods_before_final_harvest",
     "unused_space_food_exemptions",
+    "garden_designer_food_on_fields",
     "vegetable_only_fields",
     "round_space_deliveries",
     "feeding_discount_per_person",

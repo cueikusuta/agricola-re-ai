@@ -8569,6 +8569,10 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             pending
                 .headless_default_resolution()
                 .ok_or("missing CPU returning-home decline")?
+        } else if pending.is_c099_garden_designer_offer() {
+            pending
+                .headless_default_resolution()
+                .ok_or("missing C099 decline")?
         } else if let PendingKind::FinalHarvestBonus {
             ref card_id,
             maximum,
@@ -8631,6 +8635,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_d102_minor_child(pending)
             || crate::returning_home::is_returning_home_choice_offer(pending)
             || pending.is_d132_exemption_offer()
+            || pending.is_c099_garden_designer_offer()
             || pending.is_e027_after_harvest_deposit()
             || pending.c071_sow_options().is_some()
             || (pending.player == 0
@@ -8734,6 +8739,7 @@ fn finish_web_followups_with_breeding_choice(
             || pending.asset_value_options().is_some()
             || pending.is_human_renovation_owner_choice()
             || pending.is_d132_exemption_offer()
+            || pending.is_c099_garden_designer_offer()
             || pending.is_e027_after_harvest_deposit()
             || pending.c071_sow_options().is_some()
             || pending.d115_sow_options().is_some()
@@ -12348,6 +12354,14 @@ impl Session {
                     let maximum = sites.len().min(player.supply.food as usize);
                     json!({"type":"d132_exemption","decision_id":pending.id,
                         "sites":sites,"maximum":maximum})
+                }
+                PendingKind::HarvestDecisionWindow(_)
+                    if pending.player == 0 && pending.is_c099_garden_designer_offer() =>
+                {
+                    let player = &self.game.public.players[0];
+                    let fields = crate::bonus_scoring_ops::empty_field_indices(player);
+                    json!({"type":"c099_garden_designer","decision_id":pending.id,
+                        "fields":fields,"food":player.supply.get(crate::model::Good::Food)})
                 }
                 PendingKind::FinalHarvestBonus { card_id, maximum }
                     if pending.player == 0 && matches!(card_id.as_str(), "D099" | "E132") =>
@@ -17465,6 +17479,29 @@ impl Session {
                     choice,
                     chosen_follow_up: None,
                     sites,
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.is_c099_garden_designer_offer() {
+            if pending.player != 0
+                || input.get("decision_id").and_then(Value::as_u64) != Some(pending.id)
+                || !input
+                    .as_object()
+                    .is_some_and(|input| input.len() == 2 && input.contains_key("placements"))
+            {
+                return Err("現在のガーデンデザイナーの選択ではありません。".into());
+            }
+            let placements = input["placements"].clone();
+            if !placements.is_null() && !placements.is_object() {
+                return Err("食料の置き先を指定してください。".into());
+            }
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"placements": placements}),
                 })?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;

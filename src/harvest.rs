@@ -1724,6 +1724,17 @@ impl Game {
         {
             return Err("breeding-phase sow offer must come from actual breeding".into());
         }
+        // C099 is derived only once from the played card at the round-14
+        // EndOfHarvest window. Public queued offers cannot fabricate a
+        // placement or repeat it (decline-then-reoffer, or split
+        // acceptance onto another empty field).
+        if self
+            .queued_harvest_offers
+            .iter()
+            .any(|queued| queued.offer.card_id == "C099")
+        {
+            return Err("garden designer placement must come from the played card".into());
+        }
         let mut due = Vec::new();
         let mut rest = Vec::new();
         for queued in std::mem::take(&mut self.queued_harvest_offers) {
@@ -1855,6 +1866,52 @@ impl Game {
                             discard_down_to: vec![],
                             follow_up: Some(HarvestFollowUpAction::Custom(
                                 "d132_unused_space_exemption".to_string(),
+                            )),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
+        }
+        // C099 ガーデンデザイナー (Garden Designer): the start-of-scoring
+        // food placement opens at the same round-14 EndOfHarvest window —
+        // after feeding and breeding settled the food supply, before the
+        // score is finalized — so the owner's allocation spends real food
+        // exactly once and every re-read of the score sees the committed
+        // record instead. Derived from the played card's
+        // `ScoreBonusRule::GardenDesignerEmptyFieldFood` vocabulary like
+        // D132 above; an owner without an empty field or any food never
+        // receives an offer.
+        if stage == HarvestSubStage::EndOfHarvest && round == 14 {
+            for player in &self.public.players {
+                for card_id in &player.played_cards {
+                    let holds_garden_designer =
+                        self.card_set.definition(card_id).is_some_and(|def| {
+                            def.effects.iter().any(|effect| {
+                                matches!(
+                                    effect,
+                                    CardEffect::EndGameBonus {
+                                        rule: crate::cards::ScoreBonusRule::GardenDesignerEmptyFieldFood
+                                    }
+                                )
+                            })
+                        });
+                    if !holds_garden_designer
+                        || crate::bonus_scoring_ops::empty_field_indices(player).is_empty()
+                        || player.supply.get(Good::Food) == 0
+                    {
+                        continue;
+                    }
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("{card_id}:{round}:{}", player.id),
+                            card_id: card_id.clone(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::Custom(
+                                "c099_garden_designer_food_placement".to_string(),
                             )),
                             optional: true,
                         },
@@ -2139,6 +2196,7 @@ impl Game {
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
                 || queued.offer.card_id == "D132"
+                || queued.offer.card_id == "C099"
                 || queued.offer.card_id == "C071"
                 || queued.offer.card_id == "D115"
         }) {
@@ -3040,6 +3098,7 @@ impl Game {
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
                 || next_offer.offer.card_id == "D132"
+                || next_offer.offer.card_id == "C099"
                 || next_offer.offer.card_id == "C071"
                 || next_offer.offer.card_id == "D115"
             {
