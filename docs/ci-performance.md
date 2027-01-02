@@ -1459,3 +1459,16 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - 変更（`.github/workflows/web-e2e.yml`）: `select` と `build-server` の先頭に API 専用のゲートステップ `Gate non-web arena PRs` を置き、`workflow_run` イベントのときだけ PR の draft と変更ファイル一覧（`GET /pulls/{n}` と `GET /pulls/{n}/files`）を取得する。draft または web-e2e パス（`web/*`, `src/web.rs`, `src/web/*`, `tests/e2e/*`, `package.json`, `.github/workflows/web-e2e.yml`、`src/web/tests.rs` は除外）を触らない PR なら `mode=none` / `skip=true` を出力し、後続の checkout・node setup・キャッシュ復元・ビルドをすべてスキップする。`select` は `pick` が走らないときの `mode` / `reason` をゲートの出力から埋める。API 取得に失敗した場合・PR 番号が payload に無い場合は従来どおり実行する（fail-open）。`select` の既存の差分ベース判定（`Resolve the arena PR base commit` と `web_changed` チェック）はそのまま残し、ゲートはその手前の早期判定として動く。
 - 計測と検証: 12h の 32 run でゲートの 2 ジョブが実行するのは runner 起動 + API 2 回（計 10 秒未満/ジョブ）になる見込みで、38.1 分 → 8〜9 分（約 −30 分/12h = 約 −60 runner 分/日）。ゲートスクリプトを実際の PR 12 件（#4843〜#4854）にローカルで当てて確認し、非 web PR（#4852 #4851 #4850 #4844 #4843）は `mode=none`、web/e2e 変更 PR（#4854 #4853 #4849 #4848 #4847）は従来どおり続行になった。契約テストは `tests/test_ci_arena_ordering.py` に 2 件追加。
 - 既知のトレードオフ: web を触る arena PR の critical path に API 2 回分（1〜2 秒）が増える。`select` を `needs` にしないので build-server の並列開始は保たれる。
+
+### 2027-01-02: E2E フォント導入ステップの並列化と apt フォールバックの時間制限（P4）
+
+AGRI-241 の P4 は「E2E shard の日本語フォント導入が 32.9 分/12h（約 300 実行）」を固定費としていた。実測で切り分けた結果、大半は `web-e2e.yml` が APT で `fonts-noto-cjk`（61MB）を入れていた旧ステップの名残だった。
+
+- 計測（AGRI-241 と同じ 12h 窓の `jobs12h.json`、302 shard 実行）: 合計 32.85 分・平均 6.5s。内訳は 10s 以上が 28 実行（合計 20.8 分、うち 1 実行が 840s＝14 分）、残り 274 実行は平均 2.64s（ほぼ 2〜4s）。
+  - 840s の実行は [run 53216679434](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53216679434) の shard 4/4（job 164801122173）。ログでは `sudo apt-get install fonts-noto-cjk` が 23:47:19Z に 61.2MB の取得を始め、00:00:44Z に完了していた（13 分半）。
+  - 旧ステップが動いていたのは、base が `arena/*` ブランチの PR（head branch `dot/a090-d091-paid-plow-routing-followup` 等）で、そのブランチの workflow ファイルが 2027-01-01T01:11Z にマージ済みの #4681（`a73a0fa6a`、curl で 9MB のサブセット OTF を取得）より前の版だったため。現在の main のステップは 2〜4s で安定している。
+- 変更（`.github/workflows/web-e2e.yml` の `Install Japanese UI fonts for screenshot evidence` のみ）:
+  - Regular / Bold の curl を並行実行する（ローカル計測で 1.26s → 0.44s）。
+  - APT フォールバックの `apt-get download` と `apt-get update` に `timeout`（90s / 60s）、`dpkg-deb -x` に 30s、絵文字フォント導入に 120s を付け、失敗時は明示的に exit 1 する。以前は上限がなく 1 shard で 840s かかった。
+  - ステップに `timeout-minutes: 3` を設定。job 構成・トリガー・matrix・インストールするフォント・検証内容は不変。
+- after 実測（PR #4858、4 shard の run [53273879617](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53273879617)、head `eb0a4aeee`）: 3 / 3 / 2 / 2s（平均 2.5s）。並列化単体の差は runner 上では before（2〜4s）とのノイズ内で、主な改善は apt フォールバックの上限とステップ timeout による尾部の制限（840s 級を最大 3 分に抑える）。現在 main の 302 実行換算では 32.85 分 → 約 13 分（旧ステップ分 20.8 分の解消、本 PR の直前コミット #4681 で大半が完了）＋ 尾部リスクの除去。
