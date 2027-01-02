@@ -149,6 +149,7 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
   // the harvest previews are answered. The owner must first hold at
   // least 2 wood, so gather wood with inert spaces until then.
   let settledAtHarvest = false;
+  let pendingHarvestBuild = null;
   guard = 0;
   let current = rivalView;
   const harvestPhaseDiag = () => t.diagnostic("harvest phase round=" + current.public.round +
@@ -160,8 +161,27 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
     if (current.harvest) { current = await finishHarvest(api, current); continue; }
     if (current.decision) throw new Error("unexpected decision in harvest phase: " + current.decision.type);
     if (guard % 150 === 0) harvestPhaseDiag();
+    // If an earlier same-turn stable placement is still pending and
+    // this view already shows the turn closed (workers_placed grew),
+    // the refund must be visible now, before any harvest answer.
+    if (pendingHarvestBuild &&
+        ((current.public.workers_placed?.[0] ?? 0) > pendingHarvestBuild.workersBefore ||
+         current.public.active_player !== 0 || Boolean(current.harvest))) {
+      assert.equal(owner(current).supply.wood, pendingHarvestBuild.woodBefore - 2 + 1,
+        "stable build on harvest round: 2 paid, 1 refunded at turn close before harvest");
+      settledAtHarvest = true;
+      pendingHarvestBuild = null;
+      break;
+    }
     const fe = current.detail_hints?.farm_expansion;
     const isHarvestRound = [7, 14].includes(current.public.round);
+    if (isHarvestRound) {
+      t.diagnostic("harvest-round owner turn: round=" + current.public.round +
+        " active=" + current.public.active_player + " workers=" + JSON.stringify(current.public.workers_placed) +
+        " ownerWood=" + owner(current).supply.wood + " legalFE=" + current.legal.includes("farm_expansion") +
+        " stableCells=" + JSON.stringify(fe?.stable_cells ?? null) +
+        " pending=" + JSON.stringify(pendingHarvestBuild));
+    }
     const ownerTurn = current.public.active_player === 0;
     if (isHarvestRound && ownerTurn && current.legal.includes("farm_expansion") &&
         ((fe?.stable_cells ?? []).length >= 1) && owner(current).supply.wood >= 2) {
@@ -172,12 +192,14 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
       });
       const turned = after.public.active_player !== 0 ||
         after.public.round !== current.public.round || Boolean(after.harvest) ||
-        Boolean(after.decision);
+        Boolean(after.decision) ||
+        (after.public.workers_placed?.[0] ?? 0) > (current.public.workers_placed?.[0] ?? 0);
+      t.diagnostic("harvest-round stable build attempt: round=" + current.public.round +
+        " woodBefore=" + woodBefore + " afterWood=" + owner(after).supply.wood +
+        " afterRound=" + after.public.round + " harvest=" + Boolean(after.harvest) +
+        " active=" + after.public.active_player + " turned=" + turned +
+        " workers=" + JSON.stringify(after.public.workers_placed));
       if (turned) {
-        t.diagnostic("harvest-round stable build: round=" + current.public.round +
-          " woodBefore=" + woodBefore + " afterWood=" + owner(after).supply.wood +
-          " afterRound=" + after.public.round + " harvest=" + Boolean(after.harvest) +
-          " active=" + after.public.active_player);
         assert.equal(owner(after).supply.wood, woodBefore - 2 + 1,
           "stable build on harvest round: 2 paid, 1 refunded before harvest");
         settledAtHarvest = true;
@@ -185,10 +207,23 @@ test("D074 Royal Wood: legal Web play, turn-end refund, other-seat negative, har
         break;
       }
       // Same owner turn continues (repeat placement): the accumulator
-      // settles when the turn actually closes; keep driving inertly.
+      // settles when the turn actually closes. Close it with an inert
+      // filler and verify the refund there (workers_placed increases).
       current = after;
+      pendingHarvestBuild = {woodBefore, workersBefore: current.public.workers_placed?.[0] ?? 0};
       const again = FILLER_NO_WOOD.find(id => current.legal.includes(id));
-      if (again) current = await api("/api/play", {space: again, detail: "None"});
+      if (again) {
+        current = await api("/api/play", {space: again, detail: "None"});
+        if ((current.public.workers_placed?.[0] ?? 0) > pendingHarvestBuild.workersBefore ||
+            current.public.active_player !== 0 || current.public.round !== after.public.round ||
+            Boolean(current.harvest) || Boolean(current.decision)) {
+          assert.equal(owner(current).supply.wood, pendingHarvestBuild.woodBefore - 2 + 1,
+            "stable build on harvest round: 2 paid, 1 refunded at turn close before harvest");
+          settledAtHarvest = true;
+          pendingHarvestBuild = null;
+          break;
+        }
+      }
       continue;
     }
     // Until the owner can pay 2 wood on a harvest round, gather wood
