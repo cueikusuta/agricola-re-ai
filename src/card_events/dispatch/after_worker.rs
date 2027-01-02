@@ -147,7 +147,6 @@ const TAIL_A159: u8 = 5;
 const TAIL_A156: u8 = 6;
 const TAIL_A154: u8 = 7;
 const TAIL_A158: u8 = 8;
-const TAIL_C167: u8 = 9;
 
 /// Snapshot the `(seat, card_id)` pairs currently in every played area.
 fn capture_optional_tail_eligibility(
@@ -1926,7 +1925,7 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
             stamp_optional_tail(
                 &mut decision,
                 players[player].played_cards.len(),
-                TAIL_C167 + 1,
+                crate::pending::OPTIONAL_TAIL_C167_NEXT,
                 &tail_eligible,
             );
             *pending = Some(decision.clone());
@@ -2316,7 +2315,7 @@ fn scan_optional_tail_at(
             card_uses,
             card_use_limits,
         )?,
-        TAIL_C167 => dispatch_c167_cattle_buyer_offer(
+        crate::pending::OPTIONAL_TAIL_C167 => dispatch_c167_cattle_buyer_offer(
             card_set,
             actor,
             space,

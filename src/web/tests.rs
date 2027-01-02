@@ -25854,6 +25854,9 @@ fn c167_web_ordinary_owner_offer_validates_and_applies_accept_and_decline() {
 
 #[test]
 fn c167_web_final_worker_stages_owner_choice_before_harvest() {
+    // Allocate a historical Web stage ID before the offer is staged. The
+    // reused-ID regression below must not accidentally use a fresh ID.
+    let previously_issued_id = Session::next_stage_id();
     let (game, _actor) = crate::c167_test_fixture::game_before_fencing(0, true);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -25864,11 +25867,71 @@ fn c167_web_final_worker_stages_owner_choice_before_harvest() {
     assert_eq!(offer["type"], "c167_cattle_buyer");
     assert!(session.view()["harvest"].is_null());
     let id = offer["decision_id"].as_u64().unwrap();
+    assert_ne!(id, previously_issued_id);
     let saved = session.export_save().unwrap();
+    assert_eq!(saved["session"]["c167_staged"], json!(true));
+    assert_eq!(saved["c167"]["offer"], offer);
+    assert_eq!(saved["c167"]["offer_id"], json!(id));
+
+    // A staged C167 choice cannot be restored from an ordinary pre-work save,
+    // a partial sidecar, or a sidecar carrying another offer/decision. In
+    // particular, changing only the Web stage ID must not be accepted merely
+    // because the reconstructed pending decision is still C167.
+    let mut invalid = Vec::new();
+    let mut missing_sidecar = saved.clone();
+    missing_sidecar.as_object_mut().unwrap().remove("c167");
+    invalid.push(missing_sidecar);
+    let mut missing_offer_id = saved.clone();
+    missing_offer_id["c167"]
+        .as_object_mut()
+        .unwrap()
+        .remove("offer_id");
+    invalid.push(missing_offer_id);
+    let mut missing_offer = saved.clone();
+    missing_offer["c167"]
+        .as_object_mut()
+        .unwrap()
+        .remove("offer");
+    invalid.push(missing_offer);
+    let mut malformed = saved.clone();
+    malformed["c167"] = json!("not a C167 sidecar");
+    invalid.push(malformed);
+    let mut malformed_answers = saved.clone();
+    malformed_answers["c167"]["answers"] = json!("not an answer list");
+    invalid.push(malformed_answers);
+    let mut wrong_type = saved.clone();
+    wrong_type["c167"]["offer"]["type"] = json!("a003_select");
+    invalid.push(wrong_type);
+    let mut unrelated_decision = saved.clone();
+    unrelated_decision["c167"]["decision"]["player"] = json!(1);
+    invalid.push(unrelated_decision);
+    let mut arbitrary_stage_id = saved.clone();
+    arbitrary_stage_id["c167"]["offer_id"] = json!(id + 1);
+    invalid.push(arbitrary_stage_id);
+    let mut reused_stage_id = saved.clone();
+    reused_stage_id["c167"]["offer_id"] = json!(previously_issued_id);
+    invalid.push(reused_stage_id);
+    let mut mismatched_stage_payload = saved.clone();
+    mismatched_stage_payload["c167"]["offer"]["decision_id"] = json!(id + 1);
+    invalid.push(mismatched_stage_payload);
+    let mut coordinated_stage_id = saved.clone();
+    coordinated_stage_id["c167"]["offer_id"] = json!(id + 1);
+    coordinated_stage_id["c167"]["offer"]["decision_id"] = json!(id + 1);
+    invalid.push(coordinated_stage_id);
+    let mut conflicting_sidecars = saved.clone();
+    conflicting_sidecars["paper_knife"] = saved["c167"].clone();
+    invalid.push(conflicting_sidecars);
+    for bad in invalid {
+        let mut candidate = session.clone();
+        assert!(candidate.import_save(&bad).is_err(), "accepted {bad}");
+        assert_eq!(candidate.export_save().unwrap(), saved);
+    }
+
     for accept in [false, true] {
         let mut restored = Session::new(session.game.config.clone()).unwrap();
         restored.import_save(&saved).unwrap();
         assert_eq!(restored.view()["decision"], offer);
+        assert_eq!(restored.export_save().unwrap(), saved);
         let before = restored.game.public.players[0].clone();
         let selection = if accept { json!(0) } else { Value::Null };
         restored
@@ -25905,6 +25968,24 @@ fn c167_web_final_worker_stages_owner_choice_before_harvest() {
         assert_eq!(restored.game.public.round, 5);
         replay::assert_session_replay(&mut restored);
     }
+
+    // A valid C167 sidecar from this final-worker fixture is unrelated to an
+    // ordinary pre-work save. It must not be attached to that save merely
+    // because both games contain C167 in their catalogs.
+    let (ordinary_game, _) = crate::c167_test_fixture::game_before_fencing(0, false);
+    let mut ordinary = Session::new(ordinary_game.config.clone()).unwrap();
+    ordinary.game = ordinary_game;
+    let ordinary_saved = ordinary.export_save().unwrap();
+    assert!(ordinary_saved.get("c167").is_none());
+    let mut unrelated = ordinary_saved.clone();
+    unrelated["c167"] = saved["c167"].clone();
+    let mut candidate = ordinary.clone();
+    assert!(candidate.import_save(&unrelated).is_err());
+    assert_eq!(candidate.export_save().unwrap(), ordinary_saved);
+
+    let mut ordinary_restored = Session::new(ordinary.game.config.clone()).unwrap();
+    ordinary_restored.import_save(&ordinary_saved).unwrap();
+    assert_eq!(ordinary_restored.export_save().unwrap(), ordinary_saved);
 }
 
 #[test]
@@ -25932,10 +26013,48 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
     let answer = prefix
         .headless_default_resolution()
         .expect("D083 has a deterministic CPU placement");
-    assert!(post_work_sequence_accepts_answer(&paused, &answer));
-    let mut wrong = (*prefix).clone();
-    wrong.context["card"] = json!("C147");
-    assert!(c167_d083_prefix_default(&paused, &wrong).is_none());
+    let fencing = crate::c167_test_fixture::fencing_action(&paused).space;
+    assert!(post_work_sequence_accepts_answer(&paused, fencing, &answer));
+    assert!(
+        !post_work_sequence_accepts_answer(&paused, Space::WesternQuarry, &answer),
+        "a CPU default cannot be replayed against a different action"
+    );
+    assert!(
+        !post_work_sequence_accepts_answer(
+            &paused,
+            fencing,
+            &PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": false}),
+            },
+        ),
+        "the CPU-prefix gate requires the exact headless-default answer"
+    );
+    let mut valid_preview = paused.clone();
+    assert!(
+        preview_resume_post_work_sequence(&mut valid_preview, fencing, answer.clone()).is_ok(),
+        "the genuine D083 receipt must still replay"
+    );
+    let mut human_decision = paused.clone();
+    human_decision.pending.as_mut().expect("D083 pause").player = 0;
+    assert!(
+        !post_work_sequence_accepts_answer(&human_decision, fencing, &answer),
+        "the CPU-prefix gate cannot consume a human decision"
+    );
+    // Pending decisions are excluded from Game::state_hash, so changing only
+    // this receipt isolates the gate from state-hash validation.
+    let mut wrong_context = paused.clone();
+    wrong_context.pending.as_mut().expect("D083 pause").context["card"] = json!("C147");
+    let wrong_pending = wrong_context.pending().expect("D083 pause");
+    assert!(c167_d083_prefix_default(&wrong_context, wrong_pending).is_none());
+    assert!(
+        !post_work_sequence_accepts_answer(&wrong_context, fencing, &answer),
+        "a forged card receipt cannot authorize CPU prefix replay"
+    );
+    let mut wrong_preview = wrong_context;
+    assert!(
+        preview_resume_post_work_sequence(&mut wrong_preview, fencing, answer.clone()).is_err(),
+        "a forged card receipt cannot resume the preview"
+    );
 
     // The live Web boundary resolves that CPU prefix and stops at the human
     // owner's C167 choice rather than auto-declining it.
@@ -25948,6 +26067,96 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
         session.view()["decision"]["type"],
         json!("c167_cattle_buyer")
     );
+}
+
+#[test]
+fn c167_web_final_worker_d083_prefix_save_restore_and_tamper() {
+    let (game, _actor) = crate::c167_test_fixture::game_before_earlier_pause_c167_final(0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(crate::c167_test_fixture::fencing_action(&session.game))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c167_cattle_buyer");
+    let id = offer["decision_id"].as_u64().unwrap();
+    let offered_option = offer["options"]
+        .as_array()
+        .unwrap()
+        .first()
+        .expect("C167 must offer at least one canonical animal");
+    let offered_animal = match offered_option["animal"].as_str().unwrap() {
+        "sheep" => Animal::Sheep,
+        "boar" => Animal::Boar,
+        "cattle" => Animal::Cattle,
+        other => panic!("unexpected C167 animal option: {other}"),
+    };
+    let offered_cost = u32::try_from(offered_option["cost"].as_u64().unwrap()).unwrap();
+    let saved = session.export_save().unwrap();
+    assert_eq!(saved["session"]["c167_staged"], json!(true));
+    let recorded_answers = saved["c167"]["answers"].as_array().unwrap();
+    assert_eq!(recorded_answers.len(), 1, "only the genuine D083 prefix");
+    let recorded_answer = match &session.pending {
+        Some(PendingHarvest::PostWorkSequence { answers, .. }) => {
+            answers.first().cloned().expect("D083 answer")
+        }
+        _ => panic!("the final D083 prefix must be staged"),
+    };
+    let PendingResolution::ChooseAnimalPlacement { plan } = recorded_answer else {
+        panic!("D083 must record its animal placement");
+    };
+    assert_eq!(plan.animal, Animal::Boar);
+    let mut forged_answer = plan.clone();
+    forged_answer.animal = Animal::Sheep;
+    let mut forged = saved.clone();
+    forged["c167"]["answers"][0] = serde_json::to_value(PendingResolution::ChooseAnimalPlacement {
+        plan: forged_answer,
+    })
+    .unwrap();
+    let mut candidate = session.clone();
+    assert!(candidate.import_save(&forged).is_err());
+    assert_eq!(candidate.export_save().unwrap(), saved);
+
+    for accept in [false, true] {
+        let mut restored = Session::new(session.game.config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.view()["decision"], offer);
+        assert_eq!(restored.export_save().unwrap(), saved);
+        let before = restored.game.public.players[0].clone();
+        let selection = if accept { json!(0) } else { Value::Null };
+        restored
+            .resolve_decision(&json!({"decision_id":id,"choice_index":selection}))
+            .unwrap();
+        assert_eq!(restored.game.public.players[0].supply, before.supply);
+        let Some(PendingHarvest::Feeding(work)) = restored.pending.as_ref() else {
+            panic!("the restored C167 answer must lead to manual feeding");
+        };
+        let projection = work.final_work_projection(&restored.game).unwrap();
+        let projected = &projection.public.players[0];
+        assert_eq!(
+            projected.supply.food,
+            before.supply.food - u32::from(accept) * offered_cost
+        );
+        assert_eq!(
+            projected.animal_count(offered_animal),
+            before.animal_count(offered_animal) + u32::from(accept)
+        );
+        restored
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        if restored.view()["harvest"]["phase"] == "breeding" {
+            restored
+                .harvest(&json!({"breeding": crate::breeding::BreedingPlan {
+                    births: vec![],
+                    before_birth: None,
+                    e090_plows: 0,
+                }}))
+                .unwrap();
+        }
+        assert!(restored.view()["harvest"].is_null());
+        assert_eq!(restored.game.public.round, 5);
+        replay::assert_session_replay(&mut restored);
+    }
 }
 
 #[test]
@@ -26184,6 +26393,21 @@ fn e148_web_place_triggered_reserved_stable_before_harvest() {
     let site_index = sites.len() - 1;
     let cell = sites[site_index].as_u64().unwrap() as usize;
     let id = view["decision_id"].as_u64().unwrap();
+
+    // E148's printed reservations do not include Fencing. A recorded stable
+    // answer must not be replayed against a different triggering action, and
+    // an unresolved E148-only stage is not a supported save sidecar.
+    let mut wrong_action = match &session.pending {
+        Some(PendingHarvest::PostWorkSequence { game, .. }) => (**game).clone(),
+        _ => panic!("the E148 final-work stage must be staged"),
+    };
+    assert!(preview_resume_post_work_sequence(
+        &mut wrong_action,
+        Space::Fencing,
+        PendingResolution::PlaceTriggeredReservedStable { site_index },
+    )
+    .is_err());
+    assert!(session.export_save().is_err());
 
     session
         .resolve_decision(&json!({"decision_id": id, "site_index": site_index}))

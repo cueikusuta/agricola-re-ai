@@ -224,7 +224,7 @@ fn a132_definition_matches_printed_text_and_spec() {
         ])
     );
     assert_eq!(spec["review"]["implementation_status"], "tested");
-    assert_eq!(spec["review"]["web_test_status"], "not_run");
+    assert_eq!(spec["review"]["web_test_status"], "passed");
     assert_eq!(spec["review"]["simulator_test_status"], "passed");
 
     let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("contract parses");

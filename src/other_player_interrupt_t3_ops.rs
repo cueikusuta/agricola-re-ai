@@ -613,10 +613,18 @@ pub fn c167_buy_animal(
     if space != Space::Fencing {
         return Err("C167 triggers only on the Fencing action space".to_string());
     }
-    owner.supply.pay(Good::Food, c167_food_cost(animal))?;
-    let plan = crate::card_events::auto_animal_plan(owner, animal, 1);
-    crate::engine::place_animals(owner, &plan, 1, &[])?;
-    Ok(animal)
+    // Use the same clone-commit transaction as live resolution. The empty
+    // card set preserves this primitive's historical lack of card-holding
+    // definitions and acquisition-bonus side effects, while ensuring a
+    // placement error cannot leave the food payment committed.
+    c167_buy_animal_with_card_set(
+        owner,
+        actor,
+        owner_seat,
+        space,
+        animal,
+        &crate::cards::CardSet::default(),
+    )
 }
 
 /// Live C167 purchase through the same standard animal-accommodation path as

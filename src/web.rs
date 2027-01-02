@@ -29,6 +29,7 @@ use crate::score::standings_for_game;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 
@@ -1192,7 +1193,7 @@ impl HarvestWork {
                 }
                 for answer in answers {
                     if !matches!(step, Transition::Paused(_))
-                        || !post_work_sequence_accepts_answer(&projected, answer)
+                        || !post_work_sequence_accepts_answer(&projected, action.space, answer)
                     {
                         return Err("収穫前のカード選択を再現できません。".into());
                     }
@@ -2691,7 +2692,22 @@ fn cpu_before_bake_bread_exchange_default(pending: &PendingDecision) -> Option<P
     }
 }
 
-fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
+fn post_work_sequence_accepts_answer(
+    game: &Game,
+    space: Space,
+    answer: &PendingResolution,
+) -> bool {
+    // A recorded prefix belongs to the action that opened its pause. Do not
+    // let a deterministic answer from another action satisfy this sequence.
+    if game.pending().is_some_and(|pending| {
+        matches!(
+            &pending.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if completion.action.space != space
+        )
+    }) {
+        return false;
+    }
     game.pending().is_some_and(
         |p| matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108"),
     ) || post_work_sequence_offer(game, 0).is_some()
@@ -5785,6 +5801,19 @@ fn c167_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     } else {
         None
     }
+}
+
+/// Bind the Web-only stage ID and its rendered offer to the reconstructed
+/// engine state. This is deliberately separate from `Game::integrity_hash`:
+/// the latter proves the engine state, while this value also covers the Web
+/// stage identifier and payload persisted in the C167 sidecar.
+fn c167_offer_integrity(game: &Game, offer_id: u64, offer: &Value) -> Result<String, String> {
+    let mut hasher = Sha256::new();
+    hasher.update(game.integrity_hash().as_bytes());
+    hasher.update(offer_id.to_le_bytes());
+    let offer_bytes = serde_json::to_vec(offer).map_err(|error| error.to_string())?;
+    hasher.update(&offer_bytes);
+    Ok(format!("{:x}", hasher.finalize()))
 }
 
 fn a159_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -9439,6 +9468,21 @@ impl Session {
                     });
                     self.bind_stage_id();
                     return Ok(true);
+                }
+                if action.space == Space::Fencing
+                    && self.game.public.players[0]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "C167")
+                {
+                    // Harvest preview may choose a deterministic default for a
+                    // human-owned optional effect. Never fall through to that
+                    // path with an earlier human prefix: this branch has no
+                    // generic Web stage for an unsupported choice, so reject
+                    // explicitly instead of silently skipping the choice.
+                    // A direct C167 offer was handled above, and CPU prefixes
+                    // continue through the recorded-default path below.
+                    return Err("C167 final-work chain has an unsupported human decision".into());
                 }
                 return Ok(false);
             }
@@ -13218,9 +13262,15 @@ impl Session {
         else {
             return Ok(None);
         };
+        let offer_id = (*offer_id).ok_or("C167 staged offer has no Web id")?;
+        let offer = post_work_sequence_offer(game, offer_id)
+            .filter(|offer| offer["type"] == "c167_cattle_buyer")
+            .ok_or("C167 staged offer cannot be rendered")?;
+        let offer_integrity = c167_offer_integrity(game, offer_id, &offer)?;
         Ok(Some(json!({
             "action":action, "answers":answers, "decision":decision,
-            "offer_id":offer_id, "staged_integrity":game.integrity_hash(),
+            "offer":offer, "offer_id":offer_id, "offer_integrity":offer_integrity,
+            "staged_integrity":game.integrity_hash(),
         })))
     }
 
@@ -13233,6 +13283,9 @@ impl Session {
         if action.space != Space::Fencing {
             return Err("C167 save has the wrong triggering action".into());
         }
+        let offer_id = value["offer_id"]
+            .as_u64()
+            .ok_or("C167 save has no valid offer id")?;
         let answers: Vec<PendingResolution> =
             serde_json::from_value(value["answers"].clone()).map_err(|error| error.to_string())?;
         if answers.len() > crate::model::DEFAULT_EVENT_BUDGET as usize {
@@ -13242,21 +13295,18 @@ impl Session {
         staged.apply_with_decisions(action.clone())?;
         for answer in &answers {
             // Replay only the recorded prefix. Each answer must belong to the
-            // same post-work action; the generic engine continuation performs
-            // resolution validation and stops before the final harvest. Do
-            // not resolve the live C167 offer while looking for it below.
+            // same post-work action and be an exact CPU default or a supported
+            // human choice. Do not resolve the live C167 offer while looking
+            // for it below; an unsupported human prefix must fail closed.
             let post_work_prefix = staged.pending().is_some_and(|pending| {
-                matches!(
-                    &pending.continuation,
-                    crate::pending::Continuation::PostWork { completion, .. }
-                        if completion.action.space == action.space
-                ) && (optional_tail_cpu_default(pending).as_ref() == Some(answer)
-                    || c167_d083_prefix_default(&staged, pending).as_ref() == Some(answer)
-                    // E148 can be the earlier human owner choice on Fencing.
-                    // Replay its real stable answer through the same validator.
-                    || (pending.player == 0
-                        && matches!(&pending.kind, PendingKind::PlaceTriggeredReservedStable { .. })
-                        && post_work_sequence_offer(&staged, pending.id).is_some()))
+                !(pending.player == 0 && c167_offer(&staged, pending, pending.id).is_some())
+                    && matches!(
+                        &pending.continuation,
+                        crate::pending::Continuation::PostWork { completion, .. }
+                            if completion.action.space == action.space
+                    )
+                    && (optional_tail_cpu_default(pending).as_ref() == Some(answer)
+                        || c167_d083_prefix_default(&staged, pending).as_ref() == Some(answer))
             });
             if !post_work_prefix {
                 return Err("C167 save crosses an unrelated decision".into());
@@ -13269,7 +13319,16 @@ impl Session {
                 pending.player == 0 && c167_offer(&staged, pending, pending.id).is_some()
             })
             .ok_or("C167 save has no live owner choice")?;
-        if serde_json::to_value(pending).map_err(|error| error.to_string())? != value["decision"]
+        let reconstructed_offer = post_work_sequence_offer(&staged, offer_id)
+            .filter(|offer| offer["type"] == "c167_cattle_buyer")
+            .ok_or("C167 saved offer has the wrong type")?;
+        let expected_offer_integrity =
+            c167_offer_integrity(&staged, offer_id, &reconstructed_offer)?;
+        if reconstructed_offer != value["offer"]
+            || reconstructed_offer["decision_id"].as_u64() != Some(offer_id)
+            || value["offer_integrity"].as_str() != Some(expected_offer_integrity.as_str())
+            || serde_json::to_value(pending).map_err(|error| error.to_string())?
+                != value["decision"]
             || value["staged_integrity"].as_str() != Some(staged.integrity_hash().as_str())
         {
             return Err("C167 saved decision differs from replay".into());
@@ -13278,7 +13337,7 @@ impl Session {
             game: Box::new(staged),
             action,
             answers,
-            offer_id: value["offer_id"].as_u64(),
+            offer_id: Some(offer_id),
         });
         Ok(())
     }
@@ -13738,6 +13797,10 @@ impl Session {
         }
         if let Some(sidecar) = self.c167_sidecar()? {
             save["c167"] = sidecar;
+            // The engine save is deliberately pre-work while this choice is
+            // staged. Remember that fact so removing the sidecar cannot turn
+            // a staged C167 save into an ordinary pre-work save on restore.
+            save["session"]["c167_staged"] = json!(true);
         }
         // An unlimited match has no time to preserve, so its save keeps the
         // shape it always had. A timed clock sits beside `session` and is saved
@@ -13900,6 +13963,19 @@ impl Session {
             Some(value) => Some(restore_draft_section(value, &self.game)?),
             None => None,
         };
+        let c167_staged = match save
+            .get("session")
+            .and_then(|session| session.get("c167_staged"))
+        {
+            Some(value) => value.as_bool().ok_or("invalid C167 staged marker")?,
+            None => false,
+        };
+        if c167_staged && save.get("c167").is_none() {
+            return Err("C167 staged save is missing its sidecar".into());
+        }
+        if save.get("paper_knife").is_some() && save.get("c167").is_some() {
+            return Err("save contains conflicting staged decision sidecars".into());
+        }
         self.pending = None;
         if let Some(sidecar) = save.get("paper_knife") {
             self.restore_paper_knife_sidecar(sidecar)?;

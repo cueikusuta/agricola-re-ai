@@ -3652,9 +3652,11 @@ impl Game {
         if (!accept && object.len() != 1) || (accept && object.len() != 2) {
             return Err("C167 answer must contain exactly one animal choice or decline".into());
         }
-        if !accept {
-            return Ok(());
-        }
+
+        // Validate the offer before honoring either branch. In particular a
+        // decline is not a blanket bypass for a malformed or unrelated custom
+        // decision. The continuation belongs to the acting worker, while the
+        // pending decision belongs to the C167 owner.
         let Some((source_card, offer)) = pending.c167_cattle_buyer_offer() else {
             return Err("C167 offer is not a custom decision".into());
         };
@@ -3677,6 +3679,11 @@ impl Game {
         if owner_seat == actor {
             return Err("C167 triggers only when another player uses Fencing".into());
         }
+        let actor_player = self
+            .public
+            .players
+            .get(actor)
+            .ok_or_else(|| format!("C167 acting player {actor} is not a valid player"))?;
         let owner = self
             .public
             .players
@@ -3685,8 +3692,85 @@ impl Game {
         if !owner.played_cards.iter().any(|id| id == source_card) {
             return Err("C167 owner no longer holds the card".into());
         }
-        if self.public.players.get(actor).is_none() {
-            return Err(format!("C167 acting player {actor} is not a valid player"));
+        let has_c167_effect = self.card_set.definition(source_card).is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind
+                            == crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C167CattleBuyer
+                )
+            })
+        });
+        if !has_c167_effect {
+            return Err("C167 owner does not have the Cattle Buyer effect".into());
+        }
+        if owner.supply.get(Good::Food) < 1 {
+            return Err("C167 offer is no longer affordable".into());
+        }
+
+        let crate::pending::Continuation::PostWork {
+            player: continuing_actor,
+            resume,
+            completion,
+        } = &pending.continuation
+        else {
+            return Err("C167 offer requires a post-work continuation".into());
+        };
+        if *continuing_actor != actor || completion.action.space != space {
+            return Err("C167 offer does not match its triggering worker".into());
+        }
+        let placement = completion
+            .placement
+            .as_ref()
+            .ok_or("C167 offer is missing its placement snapshot")?;
+        if placement.ordinal == 0 {
+            return Err("C167 offer has an invalid worker ordinal".into());
+        }
+        if !matches!(resume.step, crate::pending::ChainStep::AfterWorker)
+            || !matches!(resume.phase, crate::card_events::TriggerPhase::Interrupt)
+            || resume.after.effect_index != 0
+            || resume.after.card_index != actor_player.played_cards.len()
+            || resume.optional_tail_next != crate::pending::OPTIONAL_TAIL_C167_NEXT
+            || (resume.space_applied && !self.public.used.contains(&space))
+        {
+            return Err("C167 offer has an invalid resume position".into());
+        }
+        let eligible = resume
+            .optional_tail_eligible
+            .as_ref()
+            .ok_or("C167 offer is missing its optional-tail eligibility")?;
+        if !eligible
+            .iter()
+            .any(|(seat, card_id)| *seat == owner_seat && card_id == source_card)
+        {
+            return Err("C167 owner was not eligible for this trigger".into());
+        }
+        let eligible_json = serde_json::to_value(eligible).map_err(|error| error.to_string())?;
+        let context_number =
+            |key: &str| pending.context.get(key).and_then(serde_json::Value::as_u64);
+        if context_number("card_index") != Some(actor_player.played_cards.len() as u64)
+            || context_number("effect_index") != Some(0)
+            || context_number("optional_tail_next")
+                != Some(u64::from(crate::pending::OPTIONAL_TAIL_C167_NEXT))
+            || context_number("actor") != Some(actor as u64)
+            || pending
+                .context
+                .get("card")
+                .and_then(serde_json::Value::as_str)
+                != Some(source_card.as_str())
+            || pending
+                .context
+                .get("phase")
+                .and_then(serde_json::Value::as_str)
+                != Some("Interrupt")
+            || pending.context.get("optional_tail_eligible") != Some(&eligible_json)
+        {
+            return Err("C167 offer context is inconsistent".into());
+        }
+
+        if !accept {
+            return Ok(());
         }
         let animal = match answer.get("animal").and_then(serde_json::Value::as_str) {
             Some("sheep") => Animal::Sheep,
