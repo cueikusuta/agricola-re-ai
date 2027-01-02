@@ -868,7 +868,7 @@ fn optional_tail_cpu_prefix_then_a154(game: Game, space: Space, source: &str) {
         _ => unreachable!(),
     }
     let default = optional_tail_cpu_default(&first).expect("CPU prefix default");
-    assert!(post_work_sequence_accepts_answer(&probe, &default));
+    assert!(post_work_sequence_accepts_answer(&probe, space, &default));
     let Transition::Paused(second) =
         preview_resume_post_work_sequence(&mut probe, space, default).unwrap()
     else {

@@ -98,7 +98,9 @@ pub struct PostWorkResume {
     /// 2=C152 Puppeteer, 3=A150 Stagehand (slot reserved; its dispatch lands
     /// with that card's wiring), 4=E095 Miller, 5=A159 Joiner of the Sea,
     /// 6=A156 Buyer, 7=A154 Paymaster, 8=A158 Culinary Artist,
-    /// 9=tail exhausted. The cursor advances when an offer is
+    /// 9=C167 Cattle Buyer, 10=tail exhausted in the current order. Later
+    /// tail extensions may add slots after C167, so C167's own next cursor is
+    /// tracked separately below. The cursor advances when an offer is
     /// OPENED (whatever the answer), so a resolved first interrupt resumes
     /// at the next unopened scan instead of losing every later owner, and
     /// never re-offers an already-opened one. This is a per-placement
@@ -133,6 +135,13 @@ pub(crate) fn optional_tail_eligibility_from_context(
     let value = context.get("optional_tail_eligible")?;
     serde_json::from_value(value.clone()).ok()
 }
+
+/// C167's canonical position in the after-worker optional-tail scan order.
+/// Keep this slot independent of the terminator: later cards may extend the
+/// tail after C167 without changing where C167 resumes.
+pub const OPTIONAL_TAIL_C167: u8 = 9;
+/// The first scan to try after C167 opens, whether it is accepted or declined.
+pub const OPTIONAL_TAIL_C167_NEXT: u8 = OPTIONAL_TAIL_C167 + 1;
 
 /// Index one past the last scan of the canonical after-worker optional-tail
 /// order (see `PostWorkResume::optional_tail_next`).

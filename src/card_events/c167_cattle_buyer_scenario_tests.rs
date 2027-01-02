@@ -231,6 +231,25 @@ fn c167_live_fencing_offer_accepts_one_animal_and_survives_save_reload() {
 }
 
 #[test]
+fn c167_forged_offer_cannot_be_declined() {
+    let (mut game, _actor) = crate::c167_test_fixture::game_before_fencing(0, false);
+    game.apply_with_decisions(crate::c167_test_fixture::fencing_action(&game))
+        .expect("open C167");
+    let mut forged = game;
+    forged.pending.as_mut().expect("C167 pause").context["optional_tail_next"] =
+        serde_json::json!(0);
+    let before = forged.clone();
+
+    assert!(forged
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"accept":false}),
+        })
+        .is_err());
+    assert_eq!(forged.state_hash(), before.state_hash());
+    assert_eq!(forged.integrity_hash(), before.integrity_hash());
+}
+
+#[test]
 fn c167_live_decline_is_a_no_op_and_headless_cpu_declines() {
     let (mut game, _actor) = crate::c167_test_fixture::game_before_fencing(0, false);
     game.apply_with_decisions(crate::c167_test_fixture::fencing_action(&game))
@@ -353,6 +372,28 @@ fn c167_earlier_card_pause_still_reaches_b094_after_c167() {
     );
     decline_b094_followup(&mut game);
     assert_replay(&game);
+}
+
+#[test]
+fn c167_primitive_placement_failure_is_atomic() {
+    let mut owner = Player::new(0, 1);
+    owner.supply.set(Good::Food, 1);
+    owner.pet = Some(Animal::Boar);
+    let cells = vec![0, 1, 2, 3];
+    for cell in &cells {
+        owner.farm[*cell].tile = Tile::Pasture { id: 0 };
+    }
+    owner.pastures.push(Pasture {
+        id: 0,
+        cells,
+        animal: Some(Animal::Sheep),
+        // Deliberately invalid pre-existing overflow: the automatic plan can
+        // only discard the new animal, and placement must reject the farm.
+        quantity: 9,
+    });
+    let before = owner.clone();
+    assert!(c167_buy_animal(&mut owner, 1, 0, Space::Fencing, Animal::Sheep,).is_err());
+    assert_eq!(owner, before, "failed placement must roll back payment");
 }
 
 #[test]

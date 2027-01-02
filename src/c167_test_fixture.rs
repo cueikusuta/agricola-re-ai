@@ -405,7 +405,6 @@ pub(crate) fn game_before_fencing(owner: usize, final_worker: bool) -> (Game, us
 
 fn build_fencing_fixture(owner: usize, final_worker: bool, with_d083: bool) -> (Game, usize) {
     assert!(owner < 4);
-    assert!(!final_worker || !with_d083, "D083 fixture is non-final");
     let actor = (owner + 1) % 4;
     let set = fixture_card_set();
     let hands = explicit_hands(&set, owner, actor).expect("valid C167 explicit hands");
@@ -426,4 +425,10 @@ fn build_fencing_fixture(owner: usize, final_worker: bool, with_d083: bool) -> (
 /// regression resolves D083, then C167, then B094, and verifies replay.
 pub(crate) fn game_before_earlier_pause_c167(owner: usize) -> (Game, usize) {
     build_fencing_fixture(owner, false, true)
+}
+
+/// Final-worker Fencing with D083's animal-placement pause preceding C167.
+/// The recorded D083 answer must survive the Web staged-save round trip.
+pub(crate) fn game_before_earlier_pause_c167_final(owner: usize) -> (Game, usize) {
+    build_fencing_fixture(owner, true, true)
 }
