@@ -1,4 +1,5 @@
 "use strict";
+// batch 26 before measurement
 const assert=require("node:assert/strict");
 const {test}=require("node:test");
 const {connectBrowser}=require("./support/browser.cjs");

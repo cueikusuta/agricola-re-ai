@@ -1,4 +1,5 @@
 "use strict";
+// batch 26 before measurement
 
 // C089 厩の親方 (Stable Master) in the real browser.
 //
