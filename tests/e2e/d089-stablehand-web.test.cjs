@@ -1,3 +1,4 @@
+// batch23 before measurement
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -10,74 +11,6 @@ const sum = xs => xs.reduce((a,b) => a+b, 0);
 const lastHarvestWorker = v => harvestRounds.has(v.public.round) &&
   sum(v.public.workers_placed) + 1 === sum(v.public.work_quota);
 const stableCells = p => p.farm.flatMap((c,i) => c.stable ? [i] : []);
-
-async function show(page, view) {
-  await page.evaluate(next => {
-    const editor = document.querySelector("#editor");
-    if (editor && editor.open) editor.close();
-    state = next;
-    busy = false;
-    selectedSpace = null;
-    mode = null;
-    actionPage = 0;
-    render();
-  }, view);
-}
-
-async function play(page, space, selector, value) {
-  const waiting = page.waitForResponse(response =>
-    new URL(response.url()).pathname === "/api/play" && response.request().method() === "POST");
-  await page.waitForFunction(([space, selector, value]) => {
-    const editor = document.querySelector("#editor");
-    if (!editor.open) {
-      const tile = document.querySelector(`#actions button[data-space="${space}"]`);
-      if (!tile) {
-        const next = [...document.querySelectorAll("#actionNav button")]
-          .find(button => button.textContent.trim() === "次へ");
-        if (!next || next.disabled) throw new Error(`${space} is available`);
-        next.click();
-        return false;
-      }
-      if (tile.disabled) return false;
-      tile.click();
-      return false;
-    }
-    const control = document.querySelector(selector);
-    if (!control || control.disabled) return false;
-    control.value = value;
-    control.dispatchEvent(new Event("input", {bubbles: true}));
-    control.dispatchEvent(new Event("change", {bubbles: true}));
-    const confirm = document.querySelector("#confirm");
-    if (!confirm || confirm.disabled) return false;
-    confirm.click();
-    return true;
-  }, [space, selector, value]);
-  const response = await waiting;
-  const text = await response.text();
-  assert.ok(response.ok(), text);
-  const payload = response.request().postDataJSON();
-  const view = JSON.parse(text);
-  await page.waitForFunction(() => !busy);
-  return {view, payload};
-}
-
-async function decide(page, selector) {
-  const waiting = page.waitForResponse(response =>
-    new URL(response.url()).pathname === "/api/decision" && response.request().method() === "POST");
-  await page.waitForFunction(selector => {
-    const button = document.querySelector(selector);
-    if (!button || button.disabled) return false;
-    button.click();
-    return true;
-  }, selector);
-  const response = await waiting;
-  const text = await response.text();
-  assert.ok(response.ok(), text);
-  const payload = response.request().postDataJSON();
-  const view = JSON.parse(text);
-  await page.waitForFunction(() => !busy);
-  return {view, payload};
-}
 
 async function reachFence(send, view, last) {
   for (let i=0; i<32; i++) {
@@ -133,8 +66,8 @@ for (const last of [false,true]) {
     }
     assert.ok(seed !== null,"find a legal seeded fence turn with the requested harvest boundary");
     let view = await h.startGame(send,2,cardSet,seed,true);
-    await show(page,view);
-    view = (await play(page,"lessons","#occupation",CARD)).view;
+    await h.syncPage(page);
+    view = (await h.uiPlay(page,"lessons",p=>p.locator("#occupation").selectOption(CARD))).view;
     assert.ok(h.player(view).played_cards.includes(CARD));
     assert.ok(!h.player(view,1).played_cards.includes(CARD));
     assert.equal(view.decision,null);
@@ -148,8 +81,8 @@ for (const last of [false,true]) {
     for(const accept of [false,true]) {
       const start = await load(page,saved);
       assert.deepEqual(start.public,view.public);
-      await show(page,start);
-      const fence = await play(page,"fencing","#pastures","6");
+      await h.syncPage(page);
+      const fence = await h.uiPlay(page,"fencing",p=>p.locator("#pastures").fill("6"));
       assert.equal(fence.payload.space,"fencing");
       const offered = fence.view;
       const offer = offered.decision;
@@ -169,7 +102,7 @@ for (const last of [false,true]) {
         assert.equal(response.ok(),false);
         assert.deepEqual(await read(page),unchanged,"bad answer is atomic");
       }
-      const exit=await decide(page,accept?"#buildStable_"+cell:"#buildStableDecline");
+      const exit=await h.uiDecision(page,()=>page.locator(accept?"#buildStable_"+cell:"#buildStableDecline").click());
       assert.deepEqual(exit.payload,{decision_id:offer.decision_id,build_stable_site:accept?index:null});
       let end=exit.view;
       const expected=accept?[...stableBefore,cell].sort((a,b)=>a-b):stableBefore;
@@ -194,3 +127,4 @@ for (const last of [false,true]) {
     assert.deepEqual(errors,[]);
   });
 }
+// batch23 before remeasure
