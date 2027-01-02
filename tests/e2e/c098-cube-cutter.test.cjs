@@ -1,3 +1,4 @@
+// baseline round-trip measurement marker
 "use strict";
 
 const assert = require("node:assert/strict");
