@@ -1165,11 +1165,13 @@ impl Game {
                 &self.card_set,
                 player,
                 previous,
+                &self.cards,
                 &mut self.public.players,
                 &mut self.public.card_storage,
                 &mut self.event_budget,
                 true,
                 &owner_choice_suppressed,
+                None,
             )?
         } else {
             crate::card_events::dispatch_clay_construction_phases(
@@ -1193,19 +1195,26 @@ impl Game {
                 true,
                 Some(phase),
                 owner_choice_suppressed.clone(),
+                None,
             )?
         };
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);
         };
-        let is_owner_choice =
-            child.is_c146_claim_offer() || child.c153_pattern_maker_offer().is_some();
+        let is_owner_choice = child.is_c146_claim_offer()
+            || child.c153_pattern_maker_offer().is_some()
+            || child.d161_cabbage_buyer_offer().is_some();
         let can_resume = match &child.kind {
             PendingKind::RenovationExchange { .. }
             | PendingKind::AfterRenovationBuildStable { .. } => true,
-            // C146 and C153 belong to another seat's owner, then the free
+            // C146, C153 and D161 belong to the card owner, then the free
             // renovation resumes under the acting player's continuation.
-            _ if child.is_c146_claim_offer() || child.c153_pattern_maker_offer().is_some() => true,
+            _ if child.is_c146_claim_offer()
+                || child.c153_pattern_maker_offer().is_some()
+                || child.d161_cabbage_buyer_offer().is_some() =>
+            {
+                true
+            }
             // The canonical ordered resolver handles ordinary non-pausing
             // renovation effects and rejects an unsupported actual child
             // without committing the order. Do not restrict the effect list

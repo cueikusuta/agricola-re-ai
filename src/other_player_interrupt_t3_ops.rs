@@ -896,12 +896,172 @@ pub enum D161ImprovementSize {
     Major,
 }
 
-pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Result<(), String> {
-    let price = match size {
+/// Where a minor improvement played during `Detail::RenovateAndPlayMinor`
+/// actually landed after post-play handling.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum D161MinorDestination {
+    PlayedArea,
+    LeftNeighborHand { seat: usize },
+}
+
+/// Frozen receipt describing the improvement built by the renovation action
+/// itself (never inferred by diffing unrelated in-scan triggers such as E027).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum D161RenovationReceipt {
+    None,
+    Minor {
+        card_id: String,
+        destination: D161MinorDestination,
+    },
+    Major {
+        improvement: crate::model::Improvement,
+    },
+}
+
+impl D161RenovationReceipt {
+    pub fn size(&self) -> D161ImprovementSize {
+        match self {
+            Self::None => D161ImprovementSize::None,
+            Self::Minor { .. } => D161ImprovementSize::Minor,
+            Self::Major { .. } => D161ImprovementSize::Major,
+        }
+    }
+}
+
+/// The printed food price of D161's 1 vegetable for each improvement size.
+pub fn d161_price(size: D161ImprovementSize) -> u32 {
+    match size {
         D161ImprovementSize::None => 3,
         D161ImprovementSize::Minor => 2,
         D161ImprovementSize::Major => 1,
+    }
+}
+
+/// Derive D161's improvement receipt strictly from the executed renovation
+/// action and post-play zone state, avoiding snapshot-diff mispricing of
+/// pass-left minors (e.g. B007) or unrelated in-scan free builds (e.g. E027).
+///
+/// Returns `Ok(None)` when the executed action cannot be matched to one
+/// unambiguous tier — including a `RenovateAndPlayMinor` card that declares
+/// `OnPlayBuildMajorImprovement` and also added a major improvement, because
+/// the simultaneous major+minor pricing ruling is intentionally unresolved.
+pub fn d161_renovation_receipt(
+    action: Option<&crate::engine::Action>,
+    card_set: &crate::cards::CardSet,
+    actor: usize,
+    previous: &Player,
+    actor_player: &Player,
+    cards: &crate::cards::CardState,
+    player_count: usize,
+) -> Result<Option<D161RenovationReceipt>, String> {
+    use crate::cards::{CardEffect, CardKind};
+    use crate::engine::Detail;
+    use crate::post_play_destination::{
+        effective_post_play_target, left_neighbor_seat, PostPlayTarget,
     };
+    let Some(action) = action else {
+        return Ok(Some(D161RenovationReceipt::None));
+    };
+    match (action.space, &action.detail) {
+        (
+            Space::HouseRedevelopment,
+            Detail::Renovate {
+                bonus_improvement: Some(improvement),
+                ..
+            }
+            | Detail::RenovateDetailed {
+                bonus_improvement: Some(improvement),
+                ..
+            },
+        ) => {
+            if actor_player.improvements.contains(improvement)
+                && !previous.improvements.contains(improvement)
+            {
+                Ok(Some(D161RenovationReceipt::Major {
+                    improvement: *improvement,
+                }))
+            } else {
+                Ok(None)
+            }
+        }
+        (Space::HouseRedevelopment, Detail::RenovateAndPlayMinor { card_id, .. }) => {
+            let Some(def) = card_set.definition(card_id) else {
+                return Ok(None);
+            };
+            if !matches!(def.kind, CardKind::MinorImprovement) {
+                return Ok(None);
+            }
+            // Simultaneous major+minor price ruling is explicitly unresolved:
+            // do not silently pick the major tier.
+            let built_major_on_play = def
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::OnPlayBuildMajorImprovement { .. }))
+                && actor_player
+                    .improvements
+                    .iter()
+                    .any(|improvement| !previous.improvements.contains(improvement));
+            if built_major_on_play {
+                return Ok(None);
+            }
+            let still_in_actor_hand = cards
+                .hands
+                .get(actor)
+                .is_some_and(|hand| hand.iter().any(|id| id == card_id));
+            if still_in_actor_hand || previous.played_cards.iter().any(|id| id == card_id) {
+                return Ok(None);
+            }
+            let destination = match effective_post_play_target(def) {
+                PostPlayTarget::LeftNeighborHand => {
+                    if let Some(seat) = left_neighbor_seat(actor, player_count) {
+                        let in_left_hand = cards
+                            .hands
+                            .get(seat)
+                            .is_some_and(|hand| hand.iter().any(|id| id == card_id));
+                        if !in_left_hand {
+                            return Ok(None);
+                        }
+                        D161MinorDestination::LeftNeighborHand { seat }
+                    } else {
+                        if !actor_player.played_cards.iter().any(|id| id == card_id) {
+                            return Ok(None);
+                        }
+                        D161MinorDestination::PlayedArea
+                    }
+                }
+                _ => {
+                    if !actor_player.played_cards.iter().any(|id| id == card_id) {
+                        return Ok(None);
+                    }
+                    D161MinorDestination::PlayedArea
+                }
+            };
+            Ok(Some(D161RenovationReceipt::Minor {
+                card_id: card_id.clone(),
+                destination,
+            }))
+        }
+        (
+            Space::HouseRedevelopment | Space::FarmRedevelopment,
+            Detail::Renovate {
+                bonus_improvement: None,
+                ..
+            }
+            | Detail::RenovateDetailed {
+                bonus_improvement: None,
+                ..
+            }
+            | Detail::SubstituteBakeBread
+            | Detail::BakeWithSources { .. },
+        ) => Ok(Some(D161RenovationReceipt::None)),
+        _ => Ok(Some(D161RenovationReceipt::None)),
+    }
+}
+
+pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Result<(), String> {
+    let price = d161_price(size);
     owner.supply.pay(Good::Food, price)?;
     owner.supply.gain(Good::Vegetable, 1);
     Ok(())
