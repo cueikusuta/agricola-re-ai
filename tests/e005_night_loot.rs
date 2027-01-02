@@ -460,7 +460,7 @@ fn e005_b131_grant_owner_chooses_two_types_and_passes_left() {
         );
     }
     assert_eq!(
-        game.public.accumulations.iter().map(|(_, stock)| *stock).sum::<u32>(),
+        game.public.accumulations.values().map(|stock| *stock).sum::<u32>(),
         before_acc.values().sum::<u32>() - 2,
         "E005 removes one resource for each chosen type"
     );
