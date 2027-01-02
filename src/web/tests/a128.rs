@@ -140,6 +140,20 @@ fn a128_ready(game: &mut Game) {
 fn a128_web_four_player_owner_cell_choice_decline_rejections_and_replay() {
     let mut game = a128_web_game();
     a128_ready(&mut game);
+    // The owner's own Reed Bank takes may have just emptied the pile; drive
+    // fillers (never Reed Bank) until seat 1 acts with a reed waiting.
+    for _ in 0..400 {
+        let pile_now = game
+            .public
+            .accumulations
+            .get(&Space::ReedBank)
+            .copied()
+            .unwrap_or(0);
+        if game.public.active_player == 1 && pile_now >= 1 {
+            break;
+        }
+        fill_one(&mut game, FILLER_AVOID);
+    }
     let owner_before = game.public.players[0].supply.clone();
     let rooms_before = game.public.players[0].rooms();
     let actor_reed_before = game.public.players[1].supply.get(Good::Reed);
