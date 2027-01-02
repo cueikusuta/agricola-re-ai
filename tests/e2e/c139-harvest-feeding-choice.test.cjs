@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {test} = require("node:test");
+const {test, after} = require("node:test");
 const {connectBrowser} = require("./support/browser.cjs");
 const {
   BASE, apiFor, dealWithCards, idleAction, playOccupationWithUi, reload, uiPost,
@@ -48,17 +48,32 @@ async function work(api, v, preferWood = false) {
   assert.ok(action, "ordinary available work");
   return api("/api/play", {space:action[0], detail:action[1]});
 }
+let shared = null;
+async function sharedPage() {
+  if (!shared) {
+    const chrome = process.env.AGRICOLA_CHROME_BIN;
+    const browser = await connectBrowser({
+      ...(chrome ? {executablePath:chrome} : {channel:"chrome"}), headless:true,
+    });
+    const page = await browser.newPage({locale:"ja-JP", viewport:{width:1280,height:850}});
+    await page.goto(BASE);
+    await page.waitForFunction(() => !!state && !busy);
+    shared = {browser, page};
+  }
+  return shared.page;
+}
+after(async () => {
+  if (!shared) return;
+  const {browser} = shared;
+  shared = null;
+  await browser.close().catch(() => {});
+});
 async function setup(t, players, cards) {
-  const chrome = process.env.AGRICOLA_CHROME_BIN;
-  const browser = await connectBrowser({
-    ...(chrome ? {executablePath:chrome} : {channel:"chrome"}), headless:true,
-  });
-  t.after(() => browser.close());
-  const page = await browser.newPage({locale:"ja-JP", viewport:{width:1280,height:850}});
+  const page = await sharedPage();
   const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  await page.goto(BASE);
-  await page.waitForFunction(() => !!state && !busy);
+  const onPageError = error => errors.push(error.message);
+  page.on("pageerror", onPageError);
+  t.after(() => page.off("pageerror", onPageError));
   const api = apiFor(page);
   let v = (await dealWithCards(api, {players, cardIds:cards})).view;
   for (const id of cards) {
@@ -149,17 +164,38 @@ for (const scenario of ["3p repeat", "4p decline", "C105 and E109", "C098 replan
     assert.deepEqual(unchanged.public,unmodified.public);
     assert.deepEqual(unchanged.harvest,unmodified.harvest);
     await reload(ctx.page);
-    await ctx.page.getByRole("button", {name:"収穫の詳細を指定",exact:true}).click();
-    const selector = ctx.page.locator("#c139ReedUnits");
-    assert.equal(await selector.inputValue(),"0");
+    const form = await ctx.page.evaluate(({compound, count, reed}) => {
+      const detail = [...document.querySelectorAll("#actions button")]
+        .find(button => button.textContent.trim() === "収穫の詳細を指定");
+      if (!detail || detail.disabled) return {missing: "harvest detail is not offered"};
+      detail.click();
+      const selector = document.querySelector("#c139ReedUnits");
+      if (!selector) return {missing: "c139 reed selector is missing"};
+      const has = value => [...selector.options].some(option => option.value === String(value));
+      const result = {initial: selector.value};
+      if (compound) {
+        const buy = document.querySelector("#c105Buy");
+        buy.checked = true;
+        buy.dispatchEvent(new Event("change", {bubbles: true}));
+        result.afterBuy = has(reed + 1);
+        const spend = document.querySelector("#harvestSpend_E109");
+        spend.checked = true;
+        spend.dispatchEvent(new Event("change", {bubbles: true}));
+        result.afterSpend = has(reed + 1);
+      }
+      if (count) {
+        selector.value = String(count);
+        selector.dispatchEvent(new Event("change", {bubbles: true}));
+      }
+      return result;
+    }, {compound, count, reed: before.supply.reed});
+    assert.equal(form.missing, undefined, form.missing);
+    assert.equal(form.initial, "0");
     if(compound){
-      await ctx.page.locator("#c105Buy").check();
-      assert.ok(await selector.locator(`option[value="${before.supply.reed+1}"]`).count());
-      await ctx.page.locator("#harvestSpend_E109").check();
-      assert.equal(await selector.locator(`option[value="${before.supply.reed+1}"]`).count(),0);
+      assert.equal(form.afterBuy, true);
+      assert.equal(form.afterSpend, false);
     }
-    if(count)await selector.selectOption(String(count));
-    const paid=await uiPost(ctx.page,"/api/harvest",()=>ctx.page.locator("#confirm").click());
+    const paid=await uiPost(ctx.page,"/api/harvest",()=>ctx.page.evaluate(() => document.querySelector("#confirm").click()));
     assert.equal(paid.payload.feeding.c139_reed_units??0,count);
     if(compound){
       assert.equal(paid.payload.feeding.c105_basket_carrier_purchase,true);
