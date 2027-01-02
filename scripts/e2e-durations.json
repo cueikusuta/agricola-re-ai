@@ -1,6 +1,6 @@
 {
   "source_runs": [
-    "53294632010"
+    "53303023709"
   ],
   "files": {
     "tests/e2e/a002-shifting-cultivation.test.cjs": 1752,
@@ -696,7 +696,7 @@
     "tests/e2e/e053-boar-spear.test.cjs": 932,
     "tests/e2e/e054-contraband.test.cjs": 721,
     "tests/e2e/e055-stone-weir.test.cjs": 4362,
-    "tests/e2e/e056-roman-pot.test.cjs": 8462,
+    "tests/e2e/e056-roman-pot.test.cjs": 3121,
     "tests/e2e/e057-cheese-fondue.test.cjs": 983,
     "tests/e2e/e058-lunchtime-beer-choice-replay.test.cjs": 3063,
     "tests/e2e/e058-lunchtime-beer.test.cjs": 738,
@@ -784,7 +784,7 @@
     "tests/e2e/e150-rock-beater.test.cjs": 786,
     "tests/e2e/e154-margrave.test.cjs": 2239,
     "tests/e2e/e155-visionary.test.cjs": 786,
-    "tests/e2e/e157-usufructuary.test.cjs": 8187,
+    "tests/e2e/e157-usufructuary.test.cjs": 5793,
     "tests/e2e/e158-stone-custodian.test.cjs": 2694,
     "tests/e2e/e159-old-miser.test.cjs": 786,
     "tests/e2e/e160-kelp-gatherer.test.cjs": 1589,
