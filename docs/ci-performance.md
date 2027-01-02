@@ -1549,3 +1549,20 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 
 - `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（3,016 / 3,842ms）に更新した。
 - 判定: 採用。全件実行換算では約 −9.2s。次点の独立ファイルは d003-furrows（8.2s）、c139-harvest-feeding-choice（7.8s）、a081-interim-storage（7.7s）、d113-food-merchant（7.5s）など。
+
+### 2027-01-02: 走査上限の大きい seed 探索ループの計測と seed ヒント（e114 / a094 / e158、バッチ 20）
+
+バッチ 19 の引き継ぎ候補だった未計測の 3 ファイルに一時的な `t.diagnostic` を入れ、PR #4882 の選択 E2E で seed 走査を実測した。e114-web と a094-lazy-sowman-verification に既知 good seed の先頭試行を実装し、e158-stone-custodian は走査が実コストでないため不変更とした。
+
+- before 計測（[53285869040](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53285869040)、head `4c4e0faa7`、mode=selected tests=3、success）:
+  - `e114-web.test.cjs`: `E114 deal: seed=34 scannedSeeds=34 elapsedMs=1464` と `seed=34 scannedSeeds=34 elapsedMs=688`（2 サブテストがそれぞれ 34 seed を走査。テストファイル 7,276ms、走査だけで約 2.15s）。
+  - `a094-lazy-sowman-verification.test.cjs`: `minorMode=false hitSeed=5 scannedSeeds=5 elapsedMs=900`、`minorMode=true hitSeed=1 scannedSeeds=1 elapsedMs=314`。ファイル 3,501ms。major-only 側の 4 seed 分のパス探索が約 0.9s。
+  - `e158-stone-custodian.test.cjs`: `lastSeed=3 scannedSeeds=3 attempts=1 elapsedMs=1805`。ファイル 3,168ms。走査は 3 seed で、残りは 1 ゲームのプレイ（attempts=1）そのもの。seed ヒントで削れるのは通らない 2 seed の `/api/new` のみなので不変更。
+- 変更:
+  - `tests/e2e/e114-web.test.cjs`: `canonicalDealWithE114` の seed 順の先頭に 34 を置き、1..200 の全走査はフォールバックとして残した。
+  - `tests/e2e/a094-lazy-sowman-verification.test.cjs`: major-only 経路の seed 順の先頭に 5 を置き、1..300 の全走査はフォールバックとして残した。minor-only 経路は従来どおり 1 から。
+  - 検証内容・アサーション・`/api/*` 呼び出し回数は不変（seed の試行順のみ）。診断行は最終差分から除去。
+- after 計測（[53287257981](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53287257981)、head `374d336f5`、mode=selected tests=2、success）:
+  - `e114-web.test.cjs`: 6,366ms（before 7,276ms、−0.9s）。走査は 2 サブテストとも 1 seed のみ。
+  - `a094-lazy-sowman-verification.test.cjs`: 3,847ms（before 3,501ms）。ファイル合計は runner 変動で上回ったが、走査は minorMode=false が seed 5、minorMode=true が seed 1 で各 1 seed。
+  - 判定: 採用。残りの未計測候補では走査上限の大小より、1 回の試行の重さを見る方針を維持する。
