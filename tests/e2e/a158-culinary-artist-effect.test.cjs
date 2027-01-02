@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  animalCount, finishHarvest, loadSaveText, playOccupation, safe, saveReload, start,
+  animalCount, finishHarvest, loadSaveText, playOccupation, saveReload, start,
 } = require("./support/verify-batch7.cjs");
 const {BASE} = require("./support/web-card-batch.cjs");
 
@@ -22,6 +22,18 @@ const A158 = {
 
 const HARVEST_ROUNDS = new Set([4, 7, 9, 11, 13, 14]);
 const ALL_A158_CHOICES = ["wheat", "sheep", "vegetable"];
+// Every space in this list accepts Detail::None legally (unlike "farmland",
+// which requires a plow site detail).
+const DETAIL_FREE_SPACES = [
+  "forest", "clay_pit", "reed_bank", "hollow", "resource_market",
+  "copse", "grove", "vegetable_seeds", "western_quarry", "eastern_quarry",
+  "meeting_place", "grain_seeds",
+];
+const HARVEST_DRAIN_ORDER = [
+  "fishing", "day_laborer", "forest", "clay_pit", "reed_bank", "hollow",
+  "resource_market", "copse", "grove", "vegetable_seeds", "western_quarry",
+  "eastern_quarry", "meeting_place", "grain_seeds",
+];
 
 async function postRaw(page, route, data) {
   const response = await page.request.post(new URL(route, BASE).href, {data});
@@ -51,18 +63,19 @@ async function declineDecisionApi(api, decision) {
 
 async function playSafeStep(api, view, {keepGrain = 2, keepFood = 2, allowTraveling = false} = {}) {
   const me = view.public.players[0];
-  let choice = null;
+  let space = null;
   if (me.supply.grain < keepGrain && view.legal.includes("grain_seeds")) {
-    choice = ["grain_seeds", "None"];
+    space = "grain_seeds";
   } else if (me.supply.food < keepFood && view.legal.includes("day_laborer")) {
-    choice = ["day_laborer", "None"];
+    space = "day_laborer";
   } else if (allowTraveling && view.legal.includes("traveling_players")) {
-    choice = ["traveling_players", "None"];
+    space = "traveling_players";
   } else {
-    choice = safe(view);
+    space = DETAIL_FREE_SPACES.find(id => view.legal.includes(id))
+      ?? (view.legal.includes("fishing") ? "fishing" : null)
+      ?? (view.legal.includes("day_laborer") ? "day_laborer" : null);
   }
-  const space = choice?.[0] ?? view.legal.find(id => id !== "traveling_players") ?? view.legal[0];
-  assert.ok(space, `no legal action at round ${view.public.round}`);
+  assert.ok(space, `no detail-free legal action at round ${view.public.round}: ${view.legal.join(",")}`);
   return api("/api/play", {space, detail: "None"});
 }
 
@@ -321,17 +334,17 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
   // rival CPU takes Traveling Players as the final worker of a harvest round
   // while A158 is in play and the owner legally holds grain.
   // Note: A158 lands in seat 0's hand on ~1/4 of random seeds, so bound by
-  // actual dealt games (80) rather than raw seed count (48 only played ~12).
-  for (let seed = deal.seed; seed < deal.seed + 400 && games < 80 && !hit; seed++) {
+  // actual dealt games (120) rather than raw seed count.
+  for (let seed = deal.seed; seed < deal.seed + 600 && games < 120 && !hit; seed++) {
     let view = seed === deal.seed
       ? ctx.view
       : await api("/api/new", {players: 4, seed, budget: 1, card_set: deal.card_set});
     if (!view.hand.includes("A158")) continue;
     games++;
-    const resetBeforeHarvest = games % 2 === 1;
-    const drainOrder = games % 3 === 0
-      ? ["day_laborer", "fishing", "forest", "clay_pit", "reed_bank", "hollow", "farmland", "resource_market", "copse", "grove"]
-      : ["fishing", "day_laborer", "forest", "clay_pit", "reed_bank", "hollow", "farmland", "resource_market", "copse", "grove"];
+    const resetMode = games % 3; // 0: R-1 reset (1 food), 1: R-2 reset (2 food), 2: untouched
+    const drainOrder = games % 2 === 0
+      ? ["day_laborer", "fishing", ...HARVEST_DRAIN_ORDER.slice(2)]
+      : HARVEST_DRAIN_ORDER;
 
     for (let step = 0; step < 300; step++) {
       if (view.decision) {
@@ -380,18 +393,17 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
           : (me.supply.food < 5
             ? ["fishing", "day_laborer"].find(id => view.legal.includes(id))
             : null)
-            ?? drainOrder.find(id => view.legal.includes(id))
-            ?? view.legal.find(id => id !== "traveling_players")
-            ?? view.legal[0];
-        assert.ok(preferred, `no legal action at round ${view.public.round}`);
+            ?? drainOrder.find(id => view.legal.includes(id));
+        assert.ok(preferred, `no detail-free legal action at harvest round ${view.public.round}: ${view.legal.join(",")}`);
         view = await api("/api/play", {space: preferred, detail: "None"});
         continue;
       }
-      const beforeHarvest = resetBeforeHarvest && HARVEST_ROUNDS.has(view.public.round + 1);
+      const allowTraveling = (resetMode === 0 && HARVEST_ROUNDS.has(view.public.round + 1))
+        || (resetMode === 1 && HARVEST_ROUNDS.has(view.public.round + 2));
       view = await playSafeStep(api, view, {
         keepGrain: 2,
         keepFood: 3,
-        allowTraveling: beforeHarvest,
+        allowTraveling,
       });
     }
   }
