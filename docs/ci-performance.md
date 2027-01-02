@@ -1226,3 +1226,18 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 2. **draft.test のページ再利用と DOM 往復のバッチ化**: 6 シナリオが毎回 `page.goto`（合計約 3.6s）しており、`#draftReset` と 1 回の `goto` に置き換えられる。あわせて `playToCompletion` のピック操作（1 ラウンド 5〜7 往復）を 1 回の `evaluate` にまとめると（バッチ 9 と同型）、2〜4 秒の削減見込み。
 3. **save-restore の `chooseAction` バッチ化**: 14 ラウンドを DOM 経由で再生する `chooseAction` はページ送りと `allTextContents` で 1 手あたり数往復しており、1 回の `evaluate` にまとめると（バッチ 9 の `openSpace` と同型）ブラウザ操作 8 秒のうち 3 割前後の削減見込み。検証内容は不変。
 
+
+### 2027-01-02: draft / save-restore のページ再利用と DOM 往復削減
+
+- 変更（`tests/e2e` のみ、アサーション・検証内容は不変）:
+  - `tests/e2e/draft.test.cjs`: 6 シナリオが毎回行っていた `page.goto` を 1 回にまとめ、シナリオ間は `#draftReset` で解除する。`startDraft` のフォーム設定、各ラウンドのカード選択と確定、10-7 の 7 枚選択をそれぞれ 1 回の `evaluate` に集約（操作は実際のボタンの `click()`、`/api/*` の直接呼び出しは従来どおりなし）。
+  - `tests/e2e/save-restore.test.cjs`: `chooseAction` の `#actionNav` ページ送り（現行 UI では `#actionNav` にボタンが入らない）とボタンごとの `innerText` ループを 1 回の `evaluate` に集約。`submit`・`plow`・`fingerprint`・`newGame` も 1 回の `evaluate` にまとめた。
+- 計測（before: main フル dispatch 2 run [53180872780](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53180872780) / [53173962901](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53173962901) の同ファイル、after: PR #4794 の選択 E2E run [53219521171](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53219521171) の 1/1 shard。すべて success）:
+
+| ファイル | before run 53180872780 | before run 53173962901 | 表の中央値 | after | 削減（中央値比） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| draft.test.cjs | 13.5s | 10.7s | 12.1s | **2.4s** | −80% |
+| save-restore.test.cjs | 11.3s | 11.1s | 11.2s | **3.4s** | −70% |
+
+- `scripts/e2e-durations.json` の同 2 ファイルも after の値（2,363 / 3,394ms）に更新した。
+- 判定: 採用。全件実行換算では約 −17.5s（12.1+11.2 → 2.4+3.4）、選択 E2E でも同 2 ファイルが対象になった PR では同程度短くなる。
