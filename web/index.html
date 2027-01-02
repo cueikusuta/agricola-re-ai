@@ -1038,6 +1038,14 @@ if(decision.type==="sow_one_field"){
  const decline=document.createElement("button");decline.type="button";decline.id="a111Decline";decline.textContent="置かない";
  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a111_place_food:false});
  $("actions").append(accept,decline);
+}else if(decision.type==="e096_free_play"){
+ $("notice").textContent="長老：ラウンド1の労働フェイズの開始時に、人物を置かず無料でこの職業を出すことができます。";
+ for(const accept of [true,false]){
+  const button=document.createElement("button");button.type="button";button.id=accept?"e096Accept":"e096Decline";
+  button.textContent=accept?"長老を出す":"辞退する";
+  button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e096_play:accept});
+  $("actions").append(button);
+ }
 }else if(decision.type==="b097_play"){
  $("notice").textContent="学者: 石の家在住のため、食料1で職業カード1枚を出すか、コストを払って小進歩カード1枚を出せます。";
  [...decision.options,null].forEach((label,index)=>{
