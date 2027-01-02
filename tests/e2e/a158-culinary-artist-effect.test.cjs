@@ -335,7 +335,10 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
   // while A158 is in play and the owner legally holds grain.
   // Note: A158 lands in seat 0's hand on ~1/4 of random seeds, so bound by
   // actual dealt games (120) rather than raw seed count.
+  let scannedSeeds = 0;
+  const scanStart = Date.now();
   for (let seed = deal.seed; seed < deal.seed + 600 && games < 120 && !hit; seed++) {
+    scannedSeeds++;
     let view = seed === deal.seed
       ? ctx.view
       : await api("/api/new", {players: 4, seed, budget: 1, card_set: deal.card_set});
@@ -413,6 +416,7 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
     + `(games=${games}, a158Offers=${a158Offers}, harvestOffers=${harvestOffers}, saveBlocked=${saveBlocked})`,
   );
 
+  t.diagnostic(`A158 effect scan: dealSeed=${deal.seed} hitSeed=${hit.seed} scannedSeeds=${scannedSeeds} games=${games} elapsedMs=${Date.now() - scanStart}`);
   const {seed, view, saveError} = hit;
   const decision = view.decision;
   const harvestRound = view.public.round;
