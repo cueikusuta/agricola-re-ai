@@ -1671,5 +1671,6 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 | d061-bale-of-straw.test.cjs | 4,427ms | **3,235ms** | −1,192ms（−27%） | 7,610ms | **7,060ms** |
 | d121-d123-renovation.test.cjs | 3,754ms | **2,809ms** | −945ms（−25%） | 7,015ms | **6,226ms** |
 
-- `scripts/e2e-durations.json` は d061 を after 実測の 7,059ms に更新し、d121 はバッチ 26 の 4,352ms を維持した（今回の 6 ファイル同時選択 run の実測は before 7,015ms → after 6,226ms）。source_runs は 53313757628。
+- 最終 HEAD（`4311981af`）の 2 ファイル選択 run（[53315123811](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53315123811)、1/1 shard、2/2 pass）ではファイル d061 5,410ms / d121 4,918ms だった（d121 はバッチ 26 の 4,352ms より大きいが runner 変動の範囲）。
+- `scripts/e2e-durations.json` の同 2 ファイルを最終 run 実測（5,410 / 4,918ms、source_runs 53315123811）に更新した。
 - 判定: 採用。ファイル合計は runner 変動内だが、UI フェーズは d061 −1.19s、d121 −0.95s を確認できた。残る独立ファイルの上位は d035（UI 3.1s の大半が `/api` 応答待ちと saveReload）、e157（3.3s）、d136（2.25s）で、純粋な DOM 往復は 1 秒未満と見込まれる。
