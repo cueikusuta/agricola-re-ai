@@ -67,7 +67,13 @@ async function setup(t, players, cards) {
     }
     assert.ok(v.legal.includes("lessons") && v.hand.includes(id));
     await reload(page);
+    const before = {...owner(v).supply};
     v = (await playOccupationWithUi(page, id)).view;
+    if (id === CARD) {
+      // C139 is the first occupation in every feeding scenario (free Lessons).
+      assert.equal(owner(v).supply.reed, before.reed + 1);
+      assert.equal(owner(v).supply.food, before.food + 1);
+    }
     assert.ok(owner(v).played_cards.includes(id), "ordinary played " + id);
   }
   return {page, api, errors, view:v};

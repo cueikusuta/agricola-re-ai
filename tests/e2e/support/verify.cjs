@@ -41,8 +41,10 @@ async function advanceUntil(api, view, done, maxSteps = 160) {
 async function playOccupation(api, page, clientUi, cardId) {
   await clientUi.reload();
   await clientUi.openSpace("lessons");
-  await page.locator("#occupation").selectOption(cardId);
-  const played = await clientUi.uiPost("/api/play", () => page.locator("#confirm").click());
+  const played = await clientUi.uiPost("/api/play", () => page.evaluate(id => {
+    document.querySelector("#occupation").value = id;
+    document.querySelector("#confirm").click();
+  }, cardId));
   assert.equal(played.ok, true, played.text);
   return played.view;
 }
@@ -50,8 +52,10 @@ async function playOccupation(api, page, clientUi, cardId) {
 async function playMinor(api, page, clientUi, cardId, space = "meeting_place") {
   await clientUi.reload();
   await clientUi.openSpace(space);
-  await page.locator("#minor").selectOption(cardId);
-  const played = await clientUi.uiPost("/api/play", () => page.locator("#confirm").click());
+  const played = await clientUi.uiPost("/api/play", () => page.evaluate(id => {
+    document.querySelector("#minor").value = id;
+    document.querySelector("#confirm").click();
+  }, cardId));
   assert.equal(played.ok, true, played.text);
   return played.view;
 }

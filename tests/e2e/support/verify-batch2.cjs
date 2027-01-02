@@ -17,8 +17,10 @@ async function start(t, {players = 2, cardIds, definitions = {}}) {
 async function playOccupation(ctx, cardId, space = "lessons") {
   await ctx.reload();
   await ctx.openSpace(space);
-  await ctx.page.locator("#occupation").selectOption(cardId);
-  const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  const played = await ctx.uiPost("/api/play", () => ctx.page.evaluate(id => {
+    document.querySelector("#occupation").value = id;
+    document.querySelector("#confirm").click();
+  }, cardId));
   assert.equal(played.ok, true, played.text);
   return played.view;
 }
@@ -29,8 +31,10 @@ async function playMinor(ctx, cardId, space = "meeting_place") {
   if (space === "major_improvement") {
     await ctx.page.locator("#buyKind").selectOption("minor");
   }
-  await ctx.page.locator("#minor").selectOption(cardId);
-  const played = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  const played = await ctx.uiPost("/api/play", () => ctx.page.evaluate(id => {
+    document.querySelector("#minor").value = id;
+    document.querySelector("#confirm").click();
+  }, cardId));
   assert.equal(played.ok, true, played.text);
   return played.view;
 }
