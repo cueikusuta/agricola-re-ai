@@ -782,6 +782,7 @@
     "tests/e2e/e146-reseller-web.test.cjs": 786,
     "tests/e2e/e148-triggered-stable-web.test.cjs": 2107,
     "tests/e2e/e150-rock-beater.test.cjs": 786,
+    "tests/e2e/e153-stone-sculptor.test.cjs": 786,
     "tests/e2e/e154-margrave.test.cjs": 2239,
     "tests/e2e/e155-visionary.test.cjs": 786,
     "tests/e2e/e157-usufructuary.test.cjs": 5793,
