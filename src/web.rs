@@ -2539,6 +2539,22 @@ fn preview_resume_post_work_sequence(
     if matches!(space, Space::Farmland | Space::Cultivation) {
         return game.preview_resume_plows_after_space(choice, space);
     }
+    // A recorded CPU prefix can be any genuine post-work decision, not only
+    // the animal-purchase cards with specialized preview wrappers. Never use
+    // this fallback for a human decision or for an answer other than that
+    // decision's exact deterministic default: unrelated choices must remain
+    // fail-closed.
+    if game.pending().is_some_and(|pending| {
+        pending.player != 0
+            && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+            && pending.headless_default_resolution().as_ref() == Some(&choice)
+    }) {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
     preview_resume_animal_purchase(game, space, choice)
 }
 
@@ -2718,6 +2734,13 @@ fn post_work_sequence_accepts_answer(
                 || cpu_nail_basket_default(pending).as_ref() == Some(answer)
                 || optional_tail_cpu_default(pending).as_ref() == Some(answer)
                 || c167_d083_prefix_default(game, pending).as_ref() == Some(answer)
+                || (pending.player != 0
+                    && matches!(
+                        &pending.continuation,
+                        crate::pending::Continuation::PostWork { completion, .. }
+                            if completion.action.space == space
+                    )
+                    && pending.headless_default_resolution().as_ref() == Some(answer))
                 || a159_cpu_default(pending).as_ref() == Some(answer)
                 || a132_cpu_default(pending).as_ref() == Some(answer)
                 || a154_cpu_default(pending).as_ref() == Some(answer)
