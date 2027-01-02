@@ -141,9 +141,13 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
       // decision disappears or confirms, then re-sync the page before
       // reading or clicking the decision UI.
       let serverDecision = null;
+      let rawHarvestPhase = null;
+      let rawUsedFishing = false;
       for (let poll = 0; poll < 10; poll++) {
         const raw = await getState();
         serverDecision = raw.decision ?? null;
+        rawHarvestPhase = raw.harvest?.phase ?? null;
+        rawUsedFishing = (raw.public?.used || []).includes("fishing");
         if (serverDecision && serverDecision.type === "e166_roastmaster") break;
         await new Promise(resolve => setTimeout(resolve, 500));
       }
@@ -151,10 +155,14 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
         serverDecision && serverDecision.type === "e166_roastmaster",
         `the open E166 decision vanished from the session view: ${JSON.stringify({
           serverDecision,
+          serverHarvestPhase: rawHarvestPhase,
           capturedRound: view.public.round,
           capturedWorkersPlaced: view.public.workers_placed,
+          capturedStartPlayer: view.public.start_player,
+          capturedActivePlayer: view.public.active_player,
           capturedDecisionId: view.decision && view.decision.decision_id,
           capturedLegalHasFishing: (view.legal || []).includes("fishing"),
+          rawUsedFishing,
         })}`,
       );
       await syncPage();
