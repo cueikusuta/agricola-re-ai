@@ -243,7 +243,8 @@ test("E157: ordinary implemented 2p deal plays real E157 through Lessons UI with
   const {api} = ctx;
 
   let chosen = null;
-  for (let seed = 1; seed <= 400; seed++) {
+  const seeds = [66, ...Array.from({length: 400}, (_, i) => i + 1).filter(seed => seed !== 66)];
+  for (const seed of seeds) {
     const view = await api("/api/new", {players: 2, seed, budget: 1, preset: "implemented"});
     if (!view.hand.includes(CARD)) continue;
     if (!view.legal.includes("lessons") || view.decision || view.harvest) continue;

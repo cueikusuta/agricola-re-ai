@@ -476,6 +476,62 @@ impl Game {
                                         resume.optional_tail_eligible.clone(),
                                     );
                                 }
+                                if card_index >= prev_len
+                                    && matches!(
+                                        effect,
+                                        crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                                    )
+                                    && crate::on_play_real_actions::is_e004(card)
+                                    && crate::on_play_real_actions::e004_work_space(Some(
+                                        completion.action.space,
+                                    ))
+                                    && crate::on_play_real_actions::can_defer_e004(
+                                        card,
+                                        &players[player],
+                                    )
+                                {
+                                    // E004: re-derive the grain-field choice on
+                                    // resume so an earlier pause in this chain
+                                    // does not lose the owner's choice.
+                                    let valid_sites = crate::on_play_real_actions::e004_grain_cells(
+                                        &players[player],
+                                    );
+                                    let dec = crate::pending::PendingDecision::new(
+                                        0,
+                                        player,
+                                        crate::pending::PendingKind::PlowFields {
+                                            source_card: card_id.clone(),
+                                            valid_sites,
+                                            amount: 1,
+                                            trigger_space: completion.action.space,
+                                            once_per_game: false,
+                                            cost: None,
+                                        },
+                                        String::new(),
+                                        serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        }),
+                                    );
+                                    next.cards = cards;
+                                    next.public.players = players;
+                                    next.public.improvement_market = improvement_market;
+                                    next.delayed_well = delayed_well;
+                                    next.public.well_food_schedule = well_food_schedule;
+                                    next.event_budget = event_budget;
+                                    next.public.card_uses = card_uses;
+                                    next.public.card_uses_game = card_uses_game;
+                                    return self.commit_second_pause(
+                                        next,
+                                        &dec,
+                                        player,
+                                        step,
+                                        &completion,
+                                        resume.optional_tail_next,
+                                        resume.optional_tail_eligible.clone(),
+                                    );
+                                }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
                                     max_round,
                                 } = effect
@@ -725,6 +781,7 @@ impl Game {
                             worker_ordinal: 0,
                             animal_accumulations_mut: None,
                             space_extra_goods: None,
+                            card_stacks: Some(&next.public.card_stacks),
                             player_count: next.public.players.len(),
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
@@ -979,6 +1036,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         well_food_schedule: Some(&mut well_food_schedule),
@@ -1095,6 +1153,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         well_food_schedule: Some(&mut well_food_schedule),
@@ -1234,6 +1293,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         // A140 ショベル運搬人 reads the OTHER clay accumulation
@@ -1387,6 +1447,7 @@ impl Game {
                         player: &mut players[player],
                         card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
+                        card_stacks: Some(&next.public.card_stacks),
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
                         // A140 ショベル運搬人 reads the OTHER clay accumulation

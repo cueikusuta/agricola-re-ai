@@ -14,8 +14,46 @@
 // animal, and fencing the loaded stable through the Web.
 
 const assert = require("node:assert/strict");
-const {test} = require("node:test");
+const {after, test} = require("node:test");
+const {connectBrowser} = require("./support/browser.cjs");
 const h = require("./card-batch3-helpers.cjs");
+
+// The tests run sequentially in this one process, so the browser connection
+// and page are opened once and reused; only the pageerror list is cleared per
+// test. Each test resets the game through /api/new and reloads the page.
+let sharedSession = null;
+async function openPage() {
+  if (!sharedSession) {
+    const chrome = process.env.AGRICOLA_CHROME_BIN;
+    const browser = await connectBrowser({
+      ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
+      headless: true,
+    });
+    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const send = async (route, data) => {
+      const response = await page.request.post(h.endpoint(route), {data});
+      const text = await response.text();
+      assert.ok(response.ok(), `${route}: ${text}`);
+      return JSON.parse(text);
+    };
+    await page.goto(h.origin);
+    await page.waitForFunction(() => typeof state !== "undefined" && state !== null && !busy);
+    sharedSession = {browser, page, errors, send};
+  }
+  sharedSession.errors.length = 0;
+  return sharedSession;
+}
+
+after(async () => {
+  if (!sharedSession) return;
+  const {browser, page} = sharedSession;
+  sharedSession = null;
+  await page.close().catch(() => {});
+  await browser.close().catch(() => {});
+});
 
 const IDLE_SPACES = [
   "day_laborer", "fishing", "grain_seeds", "clay_pit", "reed_bank",
@@ -23,8 +61,8 @@ const IDLE_SPACES = [
   "hollow", "copse", "grove", "forest",
 ];
 
-async function openC089(t) {
-  const opened = await h.openPage(t);
+async function openC089() {
+  const opened = await openPage();
   const {send, page} = opened;
   const found = await h.findSeed(send, 2, ["C089"], view => view.hand.includes("C089"), {extra: true});
   const view = await h.startGame(send, 2, found.cardSet, found.seed, true);
@@ -70,7 +108,7 @@ async function loadSaved(page, text, name) {
 test("C089: the owner declines the paid stable — no wood, no stable, the offer clears", {
   timeout: 120000,
 }, async t => {
-  const {page, errors, send, view} = await openC089(t);
+  const {page, errors, send, view} = await openC089();
   assert.ok(view.hand.includes("C089"), "seat 0 holds C089 at the start");
 
   const played = await woodThenPlayC089(page);
@@ -106,7 +144,7 @@ test("C089: the owner declines the paid stable — no wood, no stable, the offer
 test("C089: the owner accepts — exactly 1 wood and exactly 1 stable on the chosen site", {
   timeout: 120000,
 }, async t => {
-  const {page, errors} = await openC089(t);
+  const {page, errors} = await openC089();
   const played = await woodThenPlayC089(page);
   const offer = played.view.decision;
   assert.equal(offer?.type, "build_stable");
@@ -130,7 +168,7 @@ test("C089: the owner accepts — exactly 1 wood and exactly 1 stable on the cho
 test("C089: without the 1 wood the play resolves with no offer and no stable", {
   timeout: 120000,
 }, async t => {
-  const {page, errors, view} = await openC089(t);
+  const {page, errors, view} = await openC089();
   assert.ok(view.hand.includes("C089"), "seat 0 holds C089 at the start");
   // Lessons owns seat 0's first worker, so the owner holds no wood at all.
   const played = await h.uiPlay(page, "lessons", async p => {
@@ -227,7 +265,7 @@ async function uiRearrange(page, {pastures = "", stables = "", extras = "", pet 
 test("C089: three sheep survive the Web rearrange editor and fencing", {
   timeout: 240000,
 }, async t => {
-  const {page, errors, send, view} = await openC089(t);
+  const {page, errors, send, view} = await openC089();
   assert.ok(view.hand.includes("C089"), "seat 0 holds C089 at the start");
   const played = await woodThenPlayC089(page);
   const site = played.view.decision.valid_sites[0];

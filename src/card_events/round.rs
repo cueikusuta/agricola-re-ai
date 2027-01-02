@@ -1089,7 +1089,7 @@ pub(super) fn handle_start_round_gain_if_goods_on_round_spaces(
 // B135 栄養士 (Nutrition Expert): at each round start, may exchange 1 animal
 // of any owned type, 1 grain, and 1 vegetable for 5 food and 2 points.
 // Optional.
-// ENGINE LIMITATION: dormant — needs a given-animal choice channel.
+// B135 is offered by the existing round-opening queue; dispatch is a no-op.
 #[allow(clippy::too_many_arguments)] // the exchange vocabulary is fixed: 3 give slots + 2 receive slots
 pub(super) fn handle_start_round_exchange_for_food_and_points(
     _ctx: &mut DispatchContext<'_>,
@@ -1101,10 +1101,8 @@ pub(super) fn handle_start_round_exchange_for_food_and_points(
     _receive_points: i32,
     _trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: the exchange is optional and the given-animal choice
-    // is a player decision the round-start dispatcher cannot represent (see
-    // the `effect_condition_holds` note). Resolved no-op, never an
-    // unresolvable pending decision (PR #385 finding (c)).
+    // The B135 owner choice is resolved once through the opening queue;
+    // do not also charge or grant resources in the round-start dispatcher.
     Ok(EffectResult::Resolved)
 }
 

@@ -102,8 +102,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
-    "web_test_status": "failed",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
-    "notes": "Occupation has no play prerequisite (can be played before renovating to stone). Once living in a stone house, at the start of each round choose exactly 1 of: 2 wood, 2 clay, 1 reed, or 1 stone. Verified against Compendium v4.1. Implementation: dedicated tail variant StartRoundChooseGainIfStoneHouse resolved by the round-start dispatch (stone-house gate judged at round opening); the round-start channel cannot pause for the owner's choice, so the engine deterministically grants the first printed option (2 wood, the E126-normal contract choice) following the C103/OnPlayGainChoice precedent, while all four printed options stay in the definition and are pinned via stone_house_and_alt_ops."
+    "notes": "Occupation has no play prerequisite (can be played before renovating to stone). Once living in a stone house, at the start of each round choose exactly 1 of: 2 wood, 2 clay, 1 reed, or 1 stone. Verified against Compendium v4.1. Implementation: StartRoundChooseGainIfStoneHouse is deferred to the existing mandatory round-opening ResourceChoice queue; headless/CPU defaults to 2 wood. #4903 exact b642e4de Hosted Chromium job165075498913 proves controlled legal Lessons and paid clay/stone renovation, no clay-house offer, all four owner choices, invalid response atomicity, canonical save/replay and next-round recurrence. Rust job165075262917 seven dedicated PASS; other-seat CPU dedicated Chromium not separately exercised. #712 broader boundary hold unchanged."
   }
 }

@@ -957,6 +957,118 @@ pub(crate) fn finish_d001(
     .map_err(|err| err.to_string())
 }
 
+pub(crate) fn is_e004(card: &CardDefinition) -> bool {
+    card.id == "E004"
+        && card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayDiscardGrainFieldForWood { .. }))
+        && (card.post_play == PostPlayDestination::LeftNeighborHand
+            || card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)))
+}
+
+/// The worker spaces whose ordinary minor-improvement play can pause to ask
+/// the E004 owner which sown grain field to discard.
+pub(crate) fn e004_work_space(space: Option<crate::model::Space>) -> bool {
+    d001_work_space(space)
+}
+
+/// Candidate cells: the owner's own fields that currently hold grain.
+pub(crate) fn e004_grain_cells(player: &Player) -> Vec<usize> {
+    player
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, cell)| match cell.tile {
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining,
+            } if remaining >= 1 => Some(idx),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(crate) fn can_defer_e004(card: &CardDefinition, player: &Player) -> bool {
+    is_e004(card) && !e004_grain_cells(player).is_empty()
+}
+
+pub(crate) fn is_e004_pending(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+    player: usize,
+) -> bool {
+    let Some(owner) = game.public.players.get(player) else {
+        return false;
+    };
+    pending.player == player
+        && game.public.active_player == player
+        && matches!(
+            &pending.kind,
+            PendingKind::PlowFields {
+                source_card,
+                valid_sites,
+                amount,
+                trigger_space,
+                once_per_game,
+                cost,
+            } if source_card == "E004"
+                && *amount == 1
+                && !*once_per_game
+                && cost.is_none()
+                && e004_work_space(Some(*trigger_space))
+                && *valid_sites == e004_grain_cells(owner)
+        )
+        && matches!(
+            &pending.continuation,
+            Continuation::PostWork {
+                player: pause_player,
+                resume,
+                ..
+            } if *pause_player == player && resume.step == ChainStep::AfterCardPlay
+        )
+        && owner.played_cards.iter().any(|id| id == "E004")
+        && game.card_set.definition("E004").is_some_and(is_e004)
+}
+
+/// Discard all grain from the owner's chosen E004 field, then pass the card left.
+pub(crate) fn finish_e004(game: &mut Game, player: usize, site: usize) -> Result<(), String> {
+    let wood_per_grain = game
+        .card_set
+        .definition("E004")
+        .ok_or_else(|| "E004 definition is missing".to_owned())?
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => Some(*wood_per_grain),
+            _ => None,
+        })
+        .ok_or_else(|| "E004 discard effect is missing".to_owned())?;
+    crate::pass_left_special_ops::apply_e004_lightning_strike_at(
+        &mut game.public.players[player],
+        site,
+        wood_per_grain,
+    )?;
+    let mut ctx = CardMoveCtx {
+        cards: &mut game.cards,
+        players: &mut game.public.players,
+        improvement_market: &mut game.public.improvement_market,
+    };
+    crate::post_play_destination::resolve_post_play_destination(
+        &mut ctx,
+        &game.card_set,
+        player,
+        "E004",
+        game.public.round,
+        None,
+    )
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
 fn furrows_pending_options<'a>(
     game: &'a Game,
     player: usize,

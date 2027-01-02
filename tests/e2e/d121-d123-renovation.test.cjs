@@ -1,9 +1,9 @@
 "use strict";
 const assert=require("node:assert/strict");
-const {test}=require("node:test");
+const {after,test}=require("node:test");
 const {connectBrowser}=require("./support/browser.cjs");
 const {BASE,advanceUntil,apiFor,dealWithCards,finishHarvestApi,idleAction,
-  owner,openSpace,placeWithUi,playOccupationWithUi,reload,setupOccupation,state,uiPost}=require("./support/card-batch1.cjs");
+  owner,setupOccupation,state}=require("./support/card-batch1.cjs");
 const url=route=>new URL(route,BASE).href;
 const actor=v=>(v.harvest?.preview??v.public).players[0];
 const neighbours=cell=>[cell%5>0?cell-1:null,cell%5<4?cell+1:null,cell>=5?cell-5:null,cell<10?cell+5:null]
@@ -20,13 +20,87 @@ function roomPair(cells,farm){
 }
 const IDLE=["day_laborer","fishing","traveling_players","meeting_place"];
 
-async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
-  const chrome=process.env.AGRICOLA_CHROME_BIN;
-  const browser=await connectBrowser({...(chrome?{executablePath:chrome}:{channel:"chrome"}),headless:true});
-  t.after(()=>browser.close());
-  const page=await browser.newPage({locale:"ja-JP",viewport:{width:1280,height:850}});
-  const errors=[];page.on("pageerror",error=>errors.push(error.message));
-  await page.goto(BASE);await page.waitForFunction(()=>!!state&&!busy);
+async function show(page,view){
+  await page.evaluate(next=>{
+    const editor=document.querySelector("#editor");
+    if(editor&&editor.open)editor.close();
+    state=next;
+    busy=false;
+    selectedSpace=null;
+    mode=null;
+    actionPage=0;
+    render();
+  },view);
+}
+
+async function uiPlay(page,view,space,fields={},readTenders=false){
+  await show(page,view);
+  const waiting=page.waitForResponse(response=>
+    new URL(response.url()).pathname==="/api/play"&&response.request().method()==="POST");
+  const inspected=await (await page.waitForFunction(([space,fields,readTenders])=>{
+    const editor=document.querySelector("#editor");
+    if(!editor.open){
+      const tile=document.querySelector(`#actions button[data-space="${space}"]`);
+      if(!tile){
+        const next=[...document.querySelectorAll("#actionNav button")]
+          .find(button=>button.textContent.trim()==="次へ");
+        if(!next||next.disabled)throw new Error(`${space} is not offered`);
+        next.click();
+        return false;
+      }
+      if(tile.disabled)return false;
+      tile.scrollIntoView({block:"center",inline:"center"});
+      tile.click();
+      return false;
+    }
+    for(const [selector,value] of Object.entries(fields)){
+      const control=document.querySelector(selector);
+      if(!control||control.disabled)return false;
+      control.value=value;
+      control.dispatchEvent(new Event("input",{bubbles:true}));
+      control.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+    const options=readTenders
+      ?[...document.querySelectorAll("#renovationTender option")].map(option=>option.textContent)
+      :null;
+    const confirm=document.querySelector("#confirm");
+    if(!confirm||confirm.disabled)return false;
+    confirm.click();
+    return {options};
+  },[space,fields,readTenders])).jsonValue();
+  const response=await waiting;
+  const text=await response.text();
+  assert.ok(response.ok(),`${space}: ${text.slice(0,500)}`);
+  const payload=response.request().postDataJSON();
+  const played=JSON.parse(text);
+  await page.waitForFunction(()=>!busy);
+  return {view:played,payload,options:inspected.options};
+}
+
+// Tests run sequentially in this one process: one browser connection and page
+// are shared by all three scenarios. Each scenario starts a fresh game through
+// /api/new and drives the UI through the same helpers as before.
+let shared=null;
+async function sharedPage(){
+  if(!shared){
+    const chrome=process.env.AGRICOLA_CHROME_BIN;
+    const browser=await connectBrowser({...(chrome?{executablePath:chrome}:{channel:"chrome"}),headless:true});
+    const page=await browser.newPage({locale:"ja-JP",viewport:{width:1280,height:850}});
+    const errors=[];page.on("pageerror",error=>errors.push(error.message));
+    await page.goto(BASE);await page.waitForFunction(()=>!!state&&!busy);
+    shared={browser,page,errors};
+  }
+  shared.errors.length=0;
+  return shared;
+}
+after(async()=>{
+  if(!shared)return;
+  const {browser,page}=shared;shared=null;
+  await page.close().catch(()=>{});
+  await browser.close().catch(()=>{});
+});
+async function scenario(id,gains={wood:15,clay:15,reed:10,food:30}){
+  const {page,errors}=await sharedPage();
   const api=apiFor(page),setup="E2E_SETUP_"+id;
   const support=setupOccupation(setup,gains);
   let view=(await dealWithCards(api,{players:2,cardIds:[id,setup],overrides:{[setup]:support}})).view;
@@ -35,8 +109,8 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
     view=await advanceUntil(api,view,v=>!v.harvest&&!v.decision&&v.legal.includes(space),quiet(avoid));
   }
   async function occ(card){
-    await reach("lessons");await reload(page);
-    view=(await playOccupationWithUi(page,card)).view;
+    await reach("lessons");
+    view=(await uiPlay(page,view,"lessons",{"#occupation":card})).view;
     assert.ok(actor(view).played_cards.includes(card));
     view=await finishHarvestApi(api,view);
   }
@@ -44,12 +118,15 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
     const raw=(await api("/api/save",{})).save_text;
     const saved=JSON.parse(raw);
     const response=await page.request.post(url("/api/load"),{headers:{"content-type":"application/json"},data:raw});
-    assert.ok(response.ok(),await response.text());
-    assert.deepEqual((await response.json()).public,view.public);
+    const text=await response.text();
+    assert.ok(response.ok(),text);
+    const loaded=JSON.parse(text);
+    assert.deepEqual(loaded.public,view.public);
     const again=JSON.parse((await api("/api/save",{})).save_text);
     assert.deepEqual(again.game.public,saved.game.public);
     assert.equal(again.game.log.integrity_hash,saved.game.log.integrity_hash);
-    await reload(page);assert.deepEqual((await state(page)).public,view.public);
+    await show(page,loaded);
+    assert.deepEqual((await state(page)).public,view.public);
   }
   // Renovation prices reach the owner as `detail_hints[space].renovation_payments`
   // (the tender list the editor prints); the engine's own quote must match the
@@ -75,13 +152,10 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
     const prior={...before.supply};
     assert.equal(String(before.house).toLowerCase(),from);
     if(quote)checkRenovationQuote(target,quote);
-    await reload(page);await openSpace(page,"house_redevelopment");
-    await page.locator("#buy").selectOption("");
+    const result=await uiPlay(page,view,"house_redevelopment",{"#buy":""},Boolean(label));
     if(label){
-      const options=await page.locator("#renovationTender").locator("option").allTextContents();
-      assert.ok(options.includes(label),"renovation tender shows "+label+": "+options.join("|"));
+      assert.ok(result.options.includes(label),"renovation tender shows "+label+": "+result.options.join("|"));
     }
-    const result=await uiPost(page,"/api/play",()=>page.locator("#confirm").click());
     assert.equal(result.payload.space,"house_redevelopment");
     const p=actor(result.view);
     assert.equal(String(p.house).toLowerCase(),house);
@@ -102,10 +176,10 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
       .filter(cell=>!rooms.includes(cell)).slice(0,counts.stables);
     assert.equal(rooms.length,counts.rooms,"enough legal room cells: "+roomCells.join(","));
     assert.equal(stableCells.length,counts.stables,"enough legal stable cells");
-    await reload(page);await openSpace(page,"farm_expansion");
-    if(rooms.length)await page.locator("#rooms").fill(rooms.join(","));
-    if(stableCells.length)await page.locator("#stables").fill(stableCells.join(","));
-    const result=await uiPost(page,"/api/play",()=>page.locator("#confirm").click());
+    const fields={};
+    if(rooms.length)fields["#rooms"]=rooms.join(",");
+    if(stableCells.length)fields["#stables"]=stableCells.join(",");
+    const result=await uiPlay(page,view,"farm_expansion",fields);
     assert.equal(result.payload.space,"farm_expansion");
     const p=actor(result.view);
     checkSupply(p.supply,prior,deltas,"the build");
@@ -120,7 +194,7 @@ async function scenario(t,id,gains={wood:15,clay:15,reed:10,food:30}){
 
 test("D121 Clay Plasterer: one-clay renovation and three-clay rooms with canonical replay",
   {timeout:480000},async t=>{
-  const ctx=await scenario(t,"D121",{wood:20,clay:20,reed:12,stone:10,food:30});
+  const ctx=await scenario("D121",{wood:20,clay:20,reed:12,stone:10,food:30});
   // Control: D121 is in play, yet a wooden room keeps the printed price
   // (5 wood + 2 reed) instead of the clay bundle.
   await ctx.buildBundle({rooms:1,stables:0},{wood:-5,reed:-2});
@@ -144,7 +218,7 @@ test("D121 Clay Plasterer: one-clay renovation and three-clay rooms with canonic
 test("D121 Clay Plasterer: one clay without a reed is refused, one reed from the board is enough",
   {timeout:300000},async t=>{
   // The owner starts with no clay and no reed, so the board supplies both.
-  const ctx=await scenario(t,"D121",{wood:5,clay:0,reed:0,food:30});
+  const ctx=await scenario("D121",{wood:5,clay:0,reed:0,food:30});
   const {api,page}=ctx;
   // Never take the reed bank while waiting, so the reed stays at zero.
   const noReed=v=>idleAction(v,["reed_bank"]);
@@ -165,8 +239,7 @@ test("D121 Clay Plasterer: one clay without a reed is refused, one reed from the
   // Reed Bank is an ordinary board space: take one reed, then renovate.
   view=await advanceUntil(api,view,
     v=>!v.harvest&&!v.decision&&v.public.active_player===0&&v.legal.includes("reed_bank"),noReed,400);
-  await reload(page);
-  const gained=(await placeWithUi(page,"reed_bank")).view;
+  const gained=(await uiPlay(page,view,"reed_bank")).view;
   assert.ok(gained.public.players[0].supply.reed>0,"the reed bank supplies the missing reed");
   ctx.view=gained;
   const ready=await advanceUntil(api,gained,
@@ -179,7 +252,7 @@ test("D121 Clay Plasterer: one clay without a reed is refused, one reed from the
 });
 
 test("D123 Renovation Preparer: actual wood room +2 clay, clay room +2 stone and replay",{timeout:360000},async t=>{
-  const ctx=await scenario(t,"D123");
+  const ctx=await scenario("D123");
   await ctx.buildBundle({rooms:1,stables:0},{wood:-5,reed:-2,clay:2});
   await ctx.renovateTo({from:"wood",house:"clay",target:"clay",deltas:{clay:-3,reed:-1}});
   await ctx.buildBundle({rooms:1,stables:0},{clay:-5,reed:-2,stone:2});

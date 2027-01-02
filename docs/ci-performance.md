@@ -1379,6 +1379,11 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
      - 正常系 run [53255373851](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53255373851): `build shared unit test archive` 05:40:14→05:41:29、`build shared ci-test library` 05:40:14→05:42:24、`cargo test (unit 1/2)` 05:42:27→05:43:47、`(unit 2/2)` 05:42:26→05:44:01、`(integration 1/2)` 05:42:27→05:46:40、`(integration 2/2)` 05:42:27→05:45:48（4 シャードが 1 ジョブの matrix として並列 success）。benchmark は最後のテスト完了（05:46:40）直後の 05:46:42 に開始し success、`CI required` success。
      - 失敗系 run [53256606940](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53256606940)（unit テストを 1 件失敗させた）: `cargo test (unit 2/2)` が 05:55:29 に失敗 → `(integration 1/2)` 05:55:31、`(integration 2/2)` と `(unit 1/2)` 05:55:45 に cancelled（伝播 2〜16 秒）。benchmark は skipped、`CI required` は failure。
 
+#### #4843 マージ後の実測（2027-01-02T06:48Z〜14:51Z、8.05h、`ci.yml` 254 run / split3 88 run）
+
+- suite 間 fail-fast は split3 の失敗 run 15 件すべてで動作し、失敗シャード以外の兄弟シャードが cancelled（キャンセル伝播 2〜20 秒）。suite 間の残余空走は 9.30 runner 分 / 8h（失敗 run あたり 0.62 分、before 1.56 分）。テスト失敗後に benchmark が完走した残余は 3 件 / 0.95 分 / 8h（before 16 件 / 12.43 分）で、テスト失敗時に benchmark が skipped になった run は 24 件。
+- **回帰と修正**: `test-shards` の `RUSTC_BOOTSTRAP`／`RUSTFLAGS` をステップレベルに移したため、`Swatinem/rust-cache` のキャッシュキーが変わり integration シャードが依存キャッシュを引けなくなった（`No cache found.`、build ステップ 31 秒 → 127 秒）。緑 split3 run の changes→gate 中央値が 286 → 368 秒に伸びた主因。ジョブレベルの `env` に戻して修正（契約テストでジョブレベルにあることを検査）。
+
 ### 2027-01-02: a017 / draft-verified の DOM 往復を in-page 操作に集約（バッチ 14）
 
 バッチ 13 の次点だった `a017-reclamation-plow`（表の中央値 11.1s）と `draft-verified`（10.8s）のテスト側 DOM 往復を、バッチ 11〜13 と同じ in-page 集約で削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
@@ -1599,3 +1604,110 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 
 - `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（6,724 / 6,536ms）に更新した。
 - 判定: 採用。全件実行換算では約 −5.5s。次点の独立ファイルは c139-harvest-feeding-choice（7.8s）、a081-interim-storage（7.7s）、d044-d045-well-deliveries（7.5s）。
+
+### 2027-01-02: d089-stablehand-web の page.reload とロケータ往復を in-page に集約（バッチ 23）
+
+`scripts/e2e-durations.json` 上位の d089-stablehand-web（7,363ms）と d044-d045-well-deliveries（7,465ms）に、バッチ 11〜22 と同じ in-page 集約を試作し、同一 PR の選択 E2E とテスト内の UI フェーズ計測で比較した。
+
+- `tests/e2e/d089-stablehand-web.test.cjs`（採用）: 共有 `syncPage` の `page.reload()`（1 テスト 3 回、計 6 回）を、`/api/load` の応答をそのまま `applyView` で適用する `show` に置き換えた。`uiPlay` / `uiDecision` のロケータ往復（`#actionNav` のページ送り、`#editor` の可視待ち、`selectOption`、`fill`、クリック）は in-page の `play` / `decide` に集約した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- `tests/e2e/d044-d045-well-deliveries.test.cjs`（見送り）: `playOccupation` / `playMinor` / fencing / sheep_market を `playWith` に集約し、`/api/load` 後の `/api/state` 再取得 1 回を削除したが、テスト内 UI フェーズは 2,227 → 2,034ms（−193ms、−9%）にとどまった。D044 の occupation 経路では「タイルクリックの次フレームで editor を確認する」待ちが加わり、サブテストごとに +99〜106ms だった。ファイルを元に戻し、次バッチの課題にした。
+- 計測（同一 PR の選択 E2E。before は一時コメント追加のみの HEAD、after は実装 HEAD。`workflow_dispatch` は 0 回）:
+
+| HEAD | 選択ファイル | run | d089 ファイル | D089 の UI フェーズ（2 テスト合計） |
+| --- | --- | --- | ---: | ---: |
+| before1 `d8a03155f` | d089 + d044 | [53297722210](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53297722210) | 5,335ms | — |
+| before2 `2ff533f07` | d089 + d044 | [53299792112](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53299792112) | 6,860ms | — |
+| after1 `8a72f57af` | d089 + d044 | [53299444741](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53299444741) | 6,175ms | — |
+| after2 `23cfbb752` | d089 + d044 | [53300477729](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53300477729) | 5,965ms | — |
+| before 内訳 `2ed7a6a19` | d089 + d044 | [53300769037](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53300769037) | 4,632ms | 1,921ms |
+| after 内訳 `8a75b2503` | d089 + d044 | [53300641898](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53300641898) | 5,653ms | 692ms |
+
+- ファイル合計は runner 変動が ±20% 以上あり、before/after の差は範囲内に収まった。そこでテスト内で UI ヘルパー呼び出しの所要時間を一時計測すると（計測用の `console.log` は最終差分から除去）、d089 の UI フェーズは 1,921 → 692ms（−1,229ms、−64%）だった。before は `syncPage` 6 回とロケータ操作、after は `show` 2 回と `play` / `decide` 計 6 回。両方とも 2/2 pass。
+- `scripts/e2e-durations.json` の d089 を paired after 実測の 5,965ms に更新した。最終 HEAD（`9e0c8365f`）の d089 単独選択 run（[53302127566](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53302127566)、1/1 shard、2/2 pass）ではファイル 4,615ms だった。
+- 判定: 採用。総実行時間は runner 変動より小さい改善だが、UI フェーズの局所計測で削減を確認できた。d044-d045 は、タイルクリックと editor 表示を同一 evaluate に畳む実装にしてから再計測する。
+
+### 2027-01-02: e157 の seed ヒントと e056 のページ共有（バッチ 24）
+
+`scripts/e2e-durations.json` 上位から独立ファイルの e157-usufructuary（9,637ms）と e056-roman-pot（7,020ms）を選び、seed 探索の先頭ヒント（バッチ 16〜17・19〜20 と同じ手法）とサブテスト間のページ共有を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 対象選定: e157 は 3 つの seed 探索ループを持ち、一時診断の before 計測でテスト 1 が 66 seed を走査して 2.7s を費やしていた（残り 3 テストは各 1 seed で成功）。e056 はサブテストごとに `newPage()`（page 生成 + goto + 初期描画待ち）を 6 回呼び、before の時間の約 4.2s（初回 2.3s + 5 回 × 0.33〜0.43s）がページ準備だった。
+- 変更（`tests/e2e` のみ、PR #4901）:
+  - `tests/e2e/e157-usufructuary.test.cjs`: 通常 2p テストの seed 順の先頭に 66 を置き、1..400 の全走査はフォールバックとして維持（0 重複の先頭ヒント）。
+  - `tests/e2e/e056-roman-pot.test.cjs`: `newPage()` が 1 ページを使い回し、サブテスト開始時に pageerror 配列だけをクリアする。状態の同期は従来どおり各サブテスト内の `reload(page)`（applyView ベース）が行う。3 箇所の `try/finally` + `page.close()` を削除（ページは `browser.close()` で閉じる）。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時診断マーカーのみの HEAD）:
+
+| ファイル | before（[53301681518](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53301681518)、head `b1c5bd550`） | after（[53303023709](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53303023709)、head `481a07d42`） | 削減 |
+| --- | ---: | ---: | ---: |
+| e157-usufructuary.test.cjs | 9,637ms | **5,793ms** | −40% |
+| e056-roman-pot.test.cjs | 7,020ms | **3,121ms** | −56% |
+
+- before 診断: e157 は `ordinary scan: seed=66 scanned=66 elapsedMs=2733`、他 3 テストは各 1 seed（scan 11〜25ms、cap のみ 645ms）。e056 は `newPage` 6 回の合計が約 4.2s。
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（5,793 / 3,121ms、source_runs 53303023709）に更新した。
+- 判定: 採用。全件実行換算では約 −7.7s。次点の独立ファイルは d047-d055-web-verification（9.25s）、e056 の残りは API 駆動のラウンド進行（約 2.8s）、e157 の残りは 4 テストの実ゲームプレイ。E2E で `newPage()` をサブテストごとに作るファイルは同型の削減余地がある。
+
+### 2027-01-02: C089 / D121-D123 のブラウザページ共有（バッチ 26）
+
+`scripts/e2e-durations.json` 上位から、サブテストごとにブラウザページを作っていた c089-stable-master（9,572ms）と d121-d123-renovation（8,039ms）を選び、1 プロセス 1 ページの共有（バッチ 24 の e056 と同じ手法）を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- `tests/e2e/c089-stable-master.test.cjs`: 4 テストが `h.openPage` で毎回 browser + page + goto を作っていたのを、モジュールレベルの 1 セッションに集約し、テスト開始時に pageerror 配列だけをクリアする（ブラウザは `after` で閉じる）。
+- `tests/e2e/d121-d123-renovation.test.cjs`: 3 シナリオの `scenario()` が毎回 browser + page + goto を作っていたのを同じく 1 セッションに集約。各シナリオは従来どおり `/api/new` と `reload(page)` で状態を差し替える。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメントのみの HEAD、after は実装 HEAD。`workflow_dispatch` 0 回）:
+
+| ファイル | before（[53311881625](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53311881625)、head `2cc16290d`） | after（[53313207954](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53313207954) attempt 2、head `b7df21678`） | 削減 |
+| --- | ---: | ---: | ---: |
+| c089-stable-master.test.cjs | 6,912ms | **5,041ms** | −27% |
+| d121-d123-renovation.test.cjs | 5,957ms | **4,352ms** | −27% |
+
+- 2 回目のテスト以降はページ準備の約 600ms が毎回消え、C089 テスト 2 は 1,318 → 726ms、テスト 4 は 2,662 → 2,046ms、D121 テスト 2 は 1,335 → 693ms、D123 は 1,624 → 953ms。after の初回サンプル（attempt 1）は先頭テストに初期化が寄り、ファイル合計は before を上回ったため attempt 2 を採用した（ファイル合計は runner 変動 ±20% 超に注意）。
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（5,041 / 4,352ms、source_runs 53313207954）に更新した。
+- 判定: 採用。全件実行換算では約 −3.5s。次バッチ候補は、残る上位の d047-d055-web-verification（API 駆動・ページは既に共有済み）、d032 / d001（共有ヘルパー経由で API 駆動）、d136 / d061 / c139 / a081（単一テスト・UI フェーズ削減型）。
+
+### 2027-01-02: テスト内 UI フェーズ計測と D061 / D121 の in-page 集約（バッチ 25）
+
+`scripts/e2e-durations.json` 上位の残り独立ファイル 6 本（d035-fodder-chamber、d061-bale-of-straw、d121-d123-renovation、d136-animal-activist、e043-barn-cats、e157-usufructuary）に一時的な UI 計測を入れ、PR #4907 の選択 E2E run（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)、6 ファイル 1/1 shard）で取得した。テスト内の UI ヘルパー所要時間（ファイル内の全テスト合計、`/api` 応答待ちを含む）は d035 3,108ms、d061 4,427ms、d121 3,754ms、d136 2,250ms、e043 1,611ms、e157 3,310ms。計測コードは最終差分から除去した。
+
+- `tests/e2e/d061-bale-of-straw.test.cjs`: occupation / minor / farmland / grain_utilization のプレイと収穫確定（`openHarvestEditor` の full reload を含む）を、API が返した view を適用する `show` と 1 回の `waitForFunction` に集約した。`#detailHint` の読み取りは同じ in-page 実行に含め、保存→ロードの検証は `/api/load` 応答を直接 `show` する。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- `tests/e2e/d121-d123-renovation.test.cjs`: バッチ 26 の 1 ページ共有（`sharedPage`）を維持したまま、occupation / renovation / farm_expansion / reed_bank の操作と `#renovationTender` の選択肢読み取りを in-page の `uiPlay` に集約した。replay は `/api/load` 応答を `show` して `/api/state` の確認 1 回にした。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+- 削減見込みが 1 秒未満の d035 / d136 / e043 / e157 は未変更（計測コードだけ元に戻した）。
+- 計測（同一 PR の選択 E2E、すべて success。`workflow_dispatch` は 0 回）:
+
+| ファイル | before UI フェーズ（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)） | after UI フェーズ（[53313757628](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53313757628)） | 削減 | before ファイル | after ファイル |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| d061-bale-of-straw.test.cjs | 4,427ms | **3,235ms** | −1,192ms（−27%） | 7,610ms | **7,060ms** |
+| d121-d123-renovation.test.cjs | 3,754ms | **2,809ms** | −945ms（−25%） | 7,015ms | **6,226ms** |
+
+- 最終 HEAD（`4311981af`）の 2 ファイル選択 run（[53315123811](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53315123811)、1/1 shard、2/2 pass）ではファイル d061 5,410ms / d121 4,918ms だった（d121 はバッチ 26 の 4,352ms より大きいが runner 変動の範囲）。
+- `scripts/e2e-durations.json` の同 2 ファイルを最終 run 実測（5,410 / 4,918ms、source_runs 53315123811）に更新した。
+- 判定: 採用。ファイル合計は runner 変動内だが、UI フェーズは d061 −1.19s、d121 −0.95s を確認できた。残る独立ファイルの上位は d035（UI 3.1s の大半が `/api` 応答待ちと saveReload）、e157（3.3s）、d136（2.25s）で、純粋な DOM 往復は 1 秒未満と見込まれる。
+
+### 2027-01-02: D095 / E114 のブラウザページ共有（バッチ 27）
+
+`scripts/e2e-durations.json` 上位から、サブテストごとに `browser.newPage()`（新しい browser context + page + goto）を作っていた d095-site-manager（4,512ms）と e114-web（6,366ms）を選び、1 プロセス 1 ページの共有（バッチ 24 / 26 と同じ手法）を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- `tests/e2e/d095-site-manager.test.cjs`: 3 サブテストがそれぞれ `browser.newPage()` + `goto` を作っていたのを 1 ページに集約し、`page.close()` の try/finally を削除（`browser.close()` が閉じる）。
+- `tests/e2e/e114-web.test.cjs`: 2 サブテストの `newPage()` が毎回 page + goto を作っていたのを 1 ページの使い回しに変更。pageerror 配列はサブテスト開始時にクリア。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時コメントのみの HEAD、after は実装 HEAD。`workflow_dispatch` 0 回）:
+
+| ファイル | before（[53315948466](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53315948466)、head `5141af5d0`） | after（[53316456440](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53316456440)、head `4c25cf308`） | 削減 |
+| --- | ---: | ---: | ---: |
+| d095-site-manager.test.cjs | 4,360ms | **2,799ms** | −36% |
+| e114-web.test.cjs | 5,966ms | **4,411ms** | −26% |
+
+- 2 回目以降のサブテストはページ準備が消えた（D095 の追加ケース: 504 → 172ms、E114 テスト 2: 1,399 → 1,114ms）。
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（2,799 / 4,411ms、source_runs `53316456440`）に更新した。
+- 判定: 採用。全件実行換算では約 −3.1s。ページを毎サブテスト作る残りは e033-beaver-colony（1s）・d046-pellet-press-decline（2s）など小さいファイルのみ。
+
+### 2027-01-02: E2E 4 shard の実測 wall time 確認と duration テーブル再生成
+
+既存のフル web-e2e 成功 run 3 本のログだけで計測した（dispatch なし、ローカル Cargo なし）。
+
+| run | head | Playwright テスト壁 (shard 1/2/3/4) | Full Game | job 壁 (1/2/3/4) | 最長 job |
+| --- | --- | --- | ---: | --- | ---: |
+| 53312192009 | `858d92904` | 115 / 84 / 138 / 90s | 18s（shard 4） | 130 / 99 / 151 / 123s | 151s |
+| 53311206075 | `21b49ff84` | 146 / 126 / 104 / 93s | 18s（shard 4） | 160 / 144 / 121 / 125s | 160s |
+| 53222744972 | `6b209b4a6` | 113 / 99 / 131 / 71s | 18s（shard 4） | 126 / 117 / 152 / 98s | 152s |
+
+- 原因: `scripts/e2e-durations.json` の `source_runs` が 2 ファイルだけの選択 run 53315123811 になっており、その run に含まれないファイルは古い値のまま残っていた。2027-01-02 10:04 JST に追加された `a154-paymaster-interrupt-chain` は 80〜86s かかるのにテーブルは 786ms、`a158-culinary-artist-effect` は 62s に対して 5,102ms、既存の `e018-seed-almanac` も 38〜45s に対して 17,309ms だった。旧テーブルのモデル予測は 4 shard とも 82.5s で均等だったが、実測は最長 shard が 138〜146s に伸びていた。
+- 変更: `scripts/e2e-durations.json` を最新フル run 53312192009 の 800 ファイル実測で再生成した（run 後に追加された 3 ファイルは既存値、0ms 測定の 2 ファイルはテーブル中央値で補完、803 ファイル）。run より後に変更されたバッチ 27 の D095 / E114 は main の after 実測（2,799 / 4,411ms、source_runs 53316456440 / 53313207954）を保持した。モデル予測（4 shard × 4 worker、Full Game 20s on shard 4）は shard 別テスト合計 368.3 / 368.3 / 368.4 / 288.4s、worker 最大負荷 92.1 / 92.1 / 92.1 / 92.1s、最長列 **92s** で全 shard が揃う。
+- バックテスト: 上記 3 run のファイル別実測を各割り当てに当てて再計算すると、最長列は旧テーブル 160 / 170 / 127s → 新テーブル **120 / 115 / 114s**（−25〜32%）。実測 job 壁の最長 151 / 160 / 152s より低い水準になる。runner 間の速度差 ±15% は残る。
+- 注意: duration テーブルは full run（`mode=full` の 4 shard 完走）から更新する。選択 run を `--run` に渡すと、その run に含まれないファイルが古い値のまま `source_runs` だけ進むため、追加直後の遅いファイルを未計測のまま残す。

@@ -258,6 +258,12 @@ pub enum Continuation {
         #[serde(deserialize_with = "deserialize_boxed_previous_player")]
         previous: Box<Player>,
         resume_interrupt: bool,
+        /// B087 日雇い農夫: the chain to resume once the renovation phases are
+        /// done (the Day Laborer work step that offered the renovation).
+        /// `None` keeps the original free-renovation behaviour; the field is
+        /// skipped when absent so existing saves keep their exact bytes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<Box<Continuation>>,
     },
     /// Work-phase gains have settled. Start returning home after the room decision.
     AfterWorkPhaseRooms,
@@ -1896,6 +1902,48 @@ impl PendingDecision {
                 == Some("e167_dairy_crier")
     }
 
+    /// B087 日雇い農夫 (Cottager): the owner's build-1-room-or-renovate choice
+    /// after using Day Laborer.
+    pub(crate) fn is_b087_build_or_renovate_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B087"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("b087_build_or_renovate")
+        )
+    }
+
+    /// Whether this is the nested owner choice of B087's Day Laborer
+    /// renovation. The B087 parent marker is deliberately required: this is
+    /// not a general FreeRenovation nesting rule and must not alter D151 or
+    /// other cards' continuation behavior.
+    pub(crate) fn is_b087_nested_renovation_work_choice(&self) -> bool {
+        if self.context.get("b087_parent_continuation").is_none()
+            || !matches!(
+                &self.kind,
+                PendingKind::ChooseTriggerOrder {
+                    site: EventKind::ClayConstruction,
+                    ..
+                } | PendingKind::RenovationExchange { .. }
+                    | PendingKind::AfterRenovationBuildStable { .. }
+            )
+        {
+            return false;
+        }
+        matches!(
+            &self.continuation,
+            crate::pending::Continuation::FreeRenovation {
+                parent: Some(parent),
+                ..
+            } if matches!(
+                parent.as_ref(),
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == Space::DayLaborer
+            )
+        )
+    }
+
     /// C138 家畜餌やり (Animal Feeder): the owner's one-of-four choice after
     /// using Day Laborer (sheep, grain, buy boar, buy cattle).
     pub(crate) fn is_c138_day_laborer_offer(&self) -> bool {
@@ -2299,7 +2347,7 @@ impl PendingDecision {
                         }
                     }
                 }
-                "B114" => {
+                "B114" | "E126" => {
                     return Some(PendingResolution::Custom {
                         payload: serde_json::json!({
                             "choice": "accept_resource_choice",
@@ -3116,6 +3164,63 @@ impl PendingKind {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "choice": choice }),
                 })
+            }
+            // B087 日雇い農夫 (Cottager): both options pay the normal cost, so
+            // the one-shot headless path takes the first available option in
+            // printed order (build 1 room, then renovate); interactive callers
+            // still get the owner's choice.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B087"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("b087_build_or_renovate") =>
+            {
+                let can_build = payload
+                    .get("can_build_room")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let can_renovate = payload
+                    .get("can_renovate")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                // Use the same exact site/payment tuple that the interactive
+                // offer presents. In particular, a wood-only build must not be
+                // defaulted to ordinary payment merely because it has a site.
+                let first_build = if can_build {
+                    payload
+                        .get("build_options")
+                        .and_then(serde_json::Value::as_array)
+                        .and_then(|options| options.first())
+                        .and_then(|option| {
+                            let site = option.get("site")?.as_u64()?;
+                            let payment = option.get("payment")?.as_str()?;
+                            Some((site, payment))
+                        })
+                } else {
+                    None
+                };
+                let first_renovation_payment = if can_renovate {
+                    payload
+                        .get("renovate_payments")
+                        .and_then(serde_json::Value::as_array)
+                        .and_then(|payments| payments.first())
+                        .and_then(serde_json::Value::as_str)
+                } else {
+                    None
+                };
+                let (choice, site, payment) = if let Some((site, payment)) = first_build {
+                    ("build_room", Some(site), payment)
+                } else if let Some(payment) = first_renovation_payment {
+                    ("renovate", None, payment)
+                } else {
+                    ("none", None, "ordinary")
+                };
+                let mut body = serde_json::json!({ "choice": choice, "payment": payment });
+                if let Some(site) = site {
+                    body["site"] = serde_json::json!(site);
+                }
+                Some(PendingResolution::Custom { payload: body })
             }
             // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
             // moves one standing item to the owner, so the one-shot headless

@@ -38,8 +38,8 @@ mod draft_save;
 mod mushroom;
 mod paid_plow;
 use decisions::{
-    c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_choice,
-    e082_offer, e146_answer, e146_offer,
+    b087_answer, b087_offer, c060_answer, c060_before_bake_offer, c138_answer, c138_offer,
+    e082_answer, e082_choice, e082_offer, e146_answer, e146_offer,
 };
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
@@ -1119,7 +1119,7 @@ impl HarvestWork {
                             || matches!(
                                 &p.kind,
                                 PendingKind::PlowFields { source_card, .. }
-                                    if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128")
+                                    if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004")
                             )
                             || a137_take_other_accumulation_offer(p, p.id).is_some()
                             || e166_roastmaster_offer(&projected, p.id).is_some()
@@ -1148,6 +1148,7 @@ impl HarvestWork {
                             || c153_offer(p, p.id).is_some()
                             || matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
                             || p.is_c138_day_laborer_offer()
+                            || p.is_b087_build_or_renovate_offer()
                             || e146_offer(p, p.id).is_some()
                             || p.is_e082_exchange_offer()
                             || is_e106_offer(p)
@@ -2296,10 +2297,16 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c138_choice(choice, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| p.is_b087_build_or_renovate_offer())
+    {
+        return game.preview_resume_b087_choice(choice, space);
+    }
     if game.pending().is_some_and(|p| {
         a096_entry(p).is_some()
             || p.is_a092_adopt_newborn_offer()
-            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128"))
+            || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004"))
             || matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if matches!(source_card.as_str(), "A086" | "E022"))
             || matches!(&p.kind, PendingKind::BakeBread { source_card, .. } if source_card == "B108")
     }) {
@@ -2888,6 +2895,12 @@ fn cpu_renovation_prefix_default(
 }
 
 fn is_renovation_work_choice(pending: &PendingDecision) -> bool {
+    // B087 stores its Day Laborer PostWork parent inside FreeRenovation. Keep
+    // that nested owner choice in the same Web sequence without broadening
+    // the ordinary PostWork/D151 continuation contract.
+    if pending.is_b087_nested_renovation_work_choice() {
+        return true;
+    }
     matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if matches!(completion.action.space, Space::HouseRedevelopment | Space::FarmRedevelopment))
         && match &pending.kind {
             PendingKind::ChooseTriggerOrder { triggers, .. } => {
@@ -6683,7 +6696,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     {
         if matches!(
             source_card.as_str(),
-            "A091" | "B091" | "D001" | "D090" | "E019" | "E128"
+            "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004"
         ) {
             return Some(json!({
                 "type": "farmland_plow",
@@ -6715,6 +6728,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = c138_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = b087_offer(decision, id) {
         return Some(offer);
     }
     if let Some(offer) = c146_offer(decision, id) {
@@ -6947,7 +6963,7 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     {
         if matches!(
             source_card.as_str(),
-            "A091" | "B091" | "D001" | "D090" | "E019" | "E128"
+            "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004"
         ) {
             return Some(json!({
                 "type": "farmland_plow",
@@ -7422,6 +7438,9 @@ impl Session {
                 game.pending().ok_or("日雇いの選択がありません。")?,
                 *id,
             )?,
+            Some("b087_build_or_renovate") => {
+                b087_answer(input, game.pending().ok_or("B087 choice is missing.")?, *id)?
+            }
             Some("c146_place_pairs" | "c146_claim_pair") => {
                 c146_answer(input, game.pending().ok_or("missing C146 decision")?, *id)?
             }
@@ -8878,7 +8897,7 @@ fn finish_web_followups_with_breeding_choice(
                 && matches!(
                     &pending.kind,
                     PendingKind::PlowFields { source_card, .. }
-                        if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128")
+                        if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004")
                 ))
             || (pending.player == 0 && pending.is_a092_adopt_newborn_offer())
             || (pending.player == 0
@@ -11936,6 +11955,11 @@ impl Session {
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_c138_day_laborer_offer() => {
                     c138_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && pending.is_b087_build_or_renovate_offer() =>
+                {
+                    b087_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
+                }
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_e082_exchange_offer() => {
                     e082_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
@@ -11962,7 +11986,7 @@ impl Session {
                     // archway_b091_plow view below; this arm serves the
                     // ordinary (non-Archway) optional-plow choices.
                     && !crate::returning_home::is_archway_b091_child(pending)
-                    && matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019" | "E128") =>
+                    && matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019" | "E128" | "E004") =>
                 {
                     json!({
                         "type": "farmland_plow",
@@ -12171,7 +12195,7 @@ impl Session {
                 PendingKind::Custom { source_card, .. }
                     if matches!(
                         source_card.as_str(),
-                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162"
+                        "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162" | "E126" | "B135"
                     ) && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
@@ -12210,6 +12234,10 @@ impl Session {
                             "can_discard":crate::round_boundary::entrepreneur_food(&self.game, 0) > 0,
                             "goods":crate::round_boundary::entrepreneur_missing_goods(&self.game.public.players[0]),
                         }),
+                        Some(RoundBoundaryOfferKind::NutritionExpert { animals }) => json!({
+                            "type":"b135_nutrition_expert", "player":0, "source_card":"B135",
+                            "decision_id":pending.id, "animals":animals,
+                        }),
                         Some(RoundBoundaryOfferKind::ResourceChoice { options }) => {
                             let choices: Vec<Value> = options
                                 .iter()
@@ -12234,7 +12262,8 @@ impl Session {
                                 })
                                 .collect();
                             json!({
-                                "type":"b114_resource_choice", "player":0, "source_card":"B114",
+                                "type":if source_card == "E126" { "e126_resource_choice" } else { "b114_resource_choice" },
+                                "player":0, "source_card":source_card,
                                 "decision_id":pending.id, "options":choices,
                             })
                         }
@@ -14679,7 +14708,7 @@ impl Session {
             p.player == 0
                 && (a096_entry(p).is_some()
                     || p.is_a092_adopt_newborn_offer()
-                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128")))
+                    || matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D090" | "E019" | "E128" | "E004")))
         }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -14826,6 +14855,7 @@ impl Session {
         }
         if projection.pending().is_some_and(|p| {
             c138_offer(p, p.id).is_some()
+                || b087_offer(p, p.id).is_some()
                 || c146_offer(p, p.id).is_some()
                 || c153_offer(p, p.id).is_some()
                 || renovate_offer_view(&projection, p, p.id).is_some()
@@ -15515,10 +15545,10 @@ impl Session {
                     && (matches!(pending.kind, PendingKind::BuildStable { .. })
                         || pending.is_c147_d164_cattle_order()
                         || (is_renovation_work_choice(pending)
-                            && !matches!(
+                            && (!matches!(
                                 pending.kind,
                                 PendingKind::AfterRenovationBuildStable { .. }
-                            )))
+                            ) || pending.is_b087_nested_renovation_work_choice())))
             }))
             && post_work_sequence_offer(&projection, 0).is_some_and(|value| {
                 matches!(
@@ -18351,12 +18381,23 @@ impl Session {
                 } else {
                     RoundBoundaryResolution::Decline
                 }
-            } else if offer.card_id == "B114" {
+            } else if offer.card_id == "B135" {
+                if input.get("decline").and_then(Value::as_bool) == Some(true) {
+                    RoundBoundaryResolution::Decline
+                } else {
+                    let option_index = input
+                        .get("option_index")
+                        .and_then(Value::as_u64)
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or("交換する家畜を選ぶか、辞退してください。")?;
+                    RoundBoundaryResolution::AcceptAnimalChoice { option_index }
+                }
+            } else if matches!(offer.card_id.as_str(), "B114" | "E126") {
                 let option_index = input
                     .get("option_index")
                     .and_then(Value::as_u64)
                     .and_then(|n| usize::try_from(n).ok())
-                    .ok_or("小麦か野菜を選んでください。")?;
+                    .ok_or("提示された資源を選んでください。")?;
                 RoundBoundaryResolution::AcceptResourceChoice { option_index }
             } else if offer.card_id == "B070" {
                 let buy = input
@@ -18606,7 +18647,7 @@ impl Session {
             return Err("the pending decision does not belong to the human player".into());
         }
         if matches!(&pending.kind, PendingKind::PlowFields { source_card, .. }
-            if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019" | "E128"))
+            if matches!(source_card.as_str(), "A091" | "B091" | "D001" | "D020" | "D090" | "E019" | "E128" | "E004"))
         {
             check_construction_id(input, pending.id)?;
             let PendingKind::PlowFields {
@@ -18711,6 +18752,9 @@ impl Session {
                 }
             }
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
+            _ if pending.is_b087_build_or_renovate_offer() => {
+                b087_answer(input, pending, pending.id)?
+            }
             _ if pending.is_e082_exchange_offer() => e082_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?

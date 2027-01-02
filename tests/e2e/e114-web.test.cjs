@@ -210,13 +210,17 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
     fs.rmSync(tempDir, {recursive: true, force: true});
   });
 
+  let sharedPage = null;
+  const errors = [];
   async function newPage() {
-    const page = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
-    const errors = [];
-    page.on("pageerror", error => errors.push(error.message));
-    await page.goto(base);
-    await page.waitForFunction(() => !!state && !busy);
-    return {page, errors};
+    errors.length = 0;
+    if (!sharedPage) {
+      sharedPage = await browser.newPage({locale: "ja-JP", viewport: {width: 1280, height: 850}});
+      sharedPage.on("pageerror", error => errors.push(error.message));
+      await sharedPage.goto(base);
+      await sharedPage.waitForFunction(() => !!state && !busy);
+    }
+    return {page: sharedPage, errors};
   }
 
   async function canonicalDealWithE114(api) {
@@ -342,178 +346,170 @@ test("E114 canonical Web acceptance", {timeout: 900000}, async t => {
 
   await t.test("normal deal -> E114 -> ordinal 1-2/3-4 -> mid & final canonical save/load/replay, tamper reject and negatives", async () => {
     const {page, errors} = await newPage();
-    try {
-      const api = apiFor(page);
-      const {seed, view: dealt} = await canonicalDealWithE114(api);
-      assert.ok(dealt.hand.includes("E114"), `canonical seed ${seed} dealt E114`);
-      await reload(page);
+    const api = apiFor(page);
+    const {seed, view: dealt} = await canonicalDealWithE114(api);
+    assert.ok(dealt.hand.includes("E114"), `canonical seed ${seed} dealt E114`);
+    await reload(page);
 
-      // Advance to Lessons and play E114 through the UI.
-      let view = await advanceUntil(api, dealt, v => v.legal.includes("lessons"), avoidTargetSpaces);
-      await reload(page);
-      const played = await playOccupationWithUi(page, "E114");
-      assert.ok(actionOwner(played.view).played_cards.includes("E114"));
-      assert.equal(actionOwner(played.view).supply.grain, 0, "playing E114 grants nothing");
-      assert.equal(actionOwner(played.view).supply.vegetable, 0);
+    // Advance to Lessons and play E114 through the UI.
+    let view = await advanceUntil(api, dealt, v => v.legal.includes("lessons"), avoidTargetSpaces);
+    await reload(page);
+    const played = await playOccupationWithUi(page, "E114");
+    assert.ok(actionOwner(played.view).played_cards.includes("E114"));
+    assert.equal(actionOwner(played.view).supply.grain, 0, "playing E114 grants nothing");
+    assert.equal(actionOwner(played.view).supply.vegetable, 0);
 
-      // Starting supply is empty: gather wood from the ordinary Forest accumulation space.
-      view = await advanceUntil(api, played.view, v => v.legal.includes("forest"), avoidTargetSpaces);
-      await reload(page);
-      const wooded1 = await placeWithUi(page, "forest");
-      assert.equal(actionOwner(wooded1.view).supply.wood, 3);
-      view = await advanceUntil(api, wooded1.view, v => v.legal.includes("forest"), avoidTargetSpaces);
-      await reload(page);
-      const wooded2 = await placeWithUi(page, "forest");
-      assert.equal(actionOwner(wooded2.view).supply.wood, 6);
+    // Starting supply is empty: gather wood from the ordinary Forest accumulation space.
+    view = await advanceUntil(api, played.view, v => v.legal.includes("forest"), avoidTargetSpaces);
+    await reload(page);
+    const wooded1 = await placeWithUi(page, "forest");
+    assert.equal(actionOwner(wooded1.view).supply.wood, 3);
+    view = await advanceUntil(api, wooded1.view, v => v.legal.includes("forest"), avoidTargetSpaces);
+    await reload(page);
+    const wooded2 = await placeWithUi(page, "forest");
+    assert.equal(actionOwner(wooded2.view).supply.wood, 6);
 
-      // Build 1st and 2nd stables in ONE action -> 2 grain.
-      view = await advanceUntil(api, wooded2.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
-      const cells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
-      assert.ok(cells.length >= 4, "canonical farm must offer at least 4 stable cells");
-      const before1 = actionOwner(view).supply;
-      const otherBefore1 = otherSeatSnapshot(view);
-      const built1 = await buildStablesWithUi(page, [cells[0], cells[1]]);
-      assert.equal(actionOwner(built1.view).supply.grain, before1.grain + 2, "1st/2nd -> 2 grain");
-      assert.equal(actionOwner(built1.view).supply.vegetable, before1.vegetable);
-      assert.equal(actionOwner(built1.view).supply.wood, before1.wood - 4);
-      assert.equal(actionOwner(built1.view).farm[cells[0]].stable, true);
-      assert.equal(actionOwner(built1.view).farm[cells[1]].stable, true);
-      assert.deepEqual(otherSeatSnapshot(built1.view), otherBefore1, "owner's build must not grant the other seat");
+    // Build 1st and 2nd stables in ONE action -> 2 grain.
+    view = await advanceUntil(api, wooded2.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
+    const cells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
+    assert.ok(cells.length >= 4, "canonical farm must offer at least 4 stable cells");
+    const before1 = actionOwner(view).supply;
+    const otherBefore1 = otherSeatSnapshot(view);
+    const built1 = await buildStablesWithUi(page, [cells[0], cells[1]]);
+    assert.equal(actionOwner(built1.view).supply.grain, before1.grain + 2, "1st/2nd -> 2 grain");
+    assert.equal(actionOwner(built1.view).supply.vegetable, before1.vegetable);
+    assert.equal(actionOwner(built1.view).supply.wood, before1.wood - 4);
+    assert.equal(actionOwner(built1.view).farm[cells[0]].stable, true);
+    assert.equal(actionOwner(built1.view).farm[cells[1]].stable, true);
+    assert.deepEqual(otherSeatSnapshot(built1.view), otherBefore1, "owner's build must not grant the other seat");
 
-      // Mid-game canonical save -> tamper reject -> fresh session -> UI load/replay -> true reload.
-      const midView = await settleForSave(page, api, built1.view);
-      const midPublic = midView.public;
-      const midOwner = midPublic.players[0];
-      const midSave = await saveGameViaUi(page, `e114-mid-${seed}.json`);
-      assertCanonicalSave(midSave.text, {
-        expectedGrain: midOwner.supply.grain,
-        expectedVeg: midOwner.supply.vegetable,
-        expectedStables: 2,
-      });
-      await rejectTamperedSaveViaUi(page, midSave.text, `e114-mid-tampered-${seed}.json`, midPublic);
-      await startFreshSession(page, api, seed);
-      const resumedMid = await loadGameViaUi(page, midSave.savePath, midPublic);
+    // Mid-game canonical save -> tamper reject -> fresh session -> UI load/replay -> true reload.
+    const midView = await settleForSave(page, api, built1.view);
+    const midPublic = midView.public;
+    const midOwner = midPublic.players[0];
+    const midSave = await saveGameViaUi(page, `e114-mid-${seed}.json`);
+    assertCanonicalSave(midSave.text, {
+      expectedGrain: midOwner.supply.grain,
+      expectedVeg: midOwner.supply.vegetable,
+      expectedStables: 2,
+    });
+    await rejectTamperedSaveViaUi(page, midSave.text, `e114-mid-tampered-${seed}.json`, midPublic);
+    await startFreshSession(page, api, seed);
+    const resumedMid = await loadGameViaUi(page, midSave.savePath, midPublic);
 
-      // Continue from the replayed mid-game state: 3rd & 4th stables must grant 2 vegetables, NOT reset to grain.
-      view = await advanceUntil(api, resumedMid, v => v.legal.includes("forest"), avoidTargetSpaces);
-      await reload(page);
-      const wooded3 = await placeWithUi(page, "forest");
-      view = await advanceUntil(api, wooded3.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
-      const remainingCells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
-      assert.ok(remainingCells.includes(cells[2]) && remainingCells.includes(cells[3]));
-      const before2 = actionOwner(view).supply;
-      const otherBefore2 = otherSeatSnapshot(view);
-      const built2 = await buildStablesWithUi(page, [cells[2], cells[3]]);
-      assert.equal(actionOwner(built2.view).supply.grain, before2.grain, "3rd/4th grant no grain");
-      assert.equal(actionOwner(built2.view).supply.vegetable, before2.vegetable + 2, "3rd/4th -> 2 veg");
-      assert.equal(actionOwner(built2.view).farm[cells[2]].stable, true);
-      assert.equal(actionOwner(built2.view).farm[cells[3]].stable, true);
-      assert.deepEqual(otherSeatSnapshot(built2.view), otherBefore2, "owner's build must not grant the other seat");
+    // Continue from the replayed mid-game state: 3rd & 4th stables must grant 2 vegetables, NOT reset to grain.
+    view = await advanceUntil(api, resumedMid, v => v.legal.includes("forest"), avoidTargetSpaces);
+    await reload(page);
+    const wooded3 = await placeWithUi(page, "forest");
+    view = await advanceUntil(api, wooded3.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
+    const remainingCells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
+    assert.ok(remainingCells.includes(cells[2]) && remainingCells.includes(cells[3]));
+    const before2 = actionOwner(view).supply;
+    const otherBefore2 = otherSeatSnapshot(view);
+    const built2 = await buildStablesWithUi(page, [cells[2], cells[3]]);
+    assert.equal(actionOwner(built2.view).supply.grain, before2.grain, "3rd/4th grant no grain");
+    assert.equal(actionOwner(built2.view).supply.vegetable, before2.vegetable + 2, "3rd/4th -> 2 veg");
+    assert.equal(actionOwner(built2.view).farm[cells[2]].stable, true);
+    assert.equal(actionOwner(built2.view).farm[cells[3]].stable, true);
+    assert.deepEqual(otherSeatSnapshot(built2.view), otherBefore2, "owner's build must not grant the other seat");
 
-      // Settle any harvest boundary before checking rejection and final canonical save/replay.
-      const afterBuilt2 = await settleForSave(page, api, built2.view);
+    // Settle any harvest boundary before checking rejection and final canonical save/replay.
+    const afterBuilt2 = await settleForSave(page, api, built2.view);
 
-      // Negative: rejected construction (room cell) leaves state and resources untouched.
-      const beforeFail = afterBuilt2.public.players[0].supply;
-      const rejected = await page.request.post(endpoint("/api/play"), {
-        data: {space: "farm_expansion", detail: {Build: {rooms: [], stables: [0]}}},
-      });
-      assert.equal(rejected.ok(), false, "invalid stable build must be rejected");
-      const afterFail = await state(page);
-      assert.equal(afterFail.public.players[0].supply.grain, beforeFail.grain);
-      assert.equal(afterFail.public.players[0].supply.vegetable, beforeFail.vegetable);
-      assert.deepEqual(afterFail.public, afterBuilt2.public, "rejected build must leave public state untouched");
+    // Negative: rejected construction (room cell) leaves state and resources untouched.
+    const beforeFail = afterBuilt2.public.players[0].supply;
+    const rejected = await page.request.post(endpoint("/api/play"), {
+      data: {space: "farm_expansion", detail: {Build: {rooms: [], stables: [0]}}},
+    });
+    assert.equal(rejected.ok(), false, "invalid stable build must be rejected");
+    const afterFail = await state(page);
+    assert.equal(afterFail.public.players[0].supply.grain, beforeFail.grain);
+    assert.equal(afterFail.public.players[0].supply.vegetable, beforeFail.vegetable);
+    assert.deepEqual(afterFail.public, afterBuilt2.public, "rejected build must leave public state untouched");
 
-      // Final canonical save -> tamper reject -> fresh session -> UI load/replay -> true reload -> resave match.
-      const finalPublic = afterFail.public;
-      const finalOwner = finalPublic.players[0];
-      const finalSave = await saveGameViaUi(page, `e114-final-${seed}.json`);
-      const finalParsed = assertCanonicalSave(finalSave.text, {
-        expectedGrain: finalOwner.supply.grain,
-        expectedVeg: finalOwner.supply.vegetable,
-        expectedStables: 4,
-      });
-      await rejectTamperedSaveViaUi(page, finalSave.text, `e114-final-tampered-${seed}.json`, finalPublic);
-      await startFreshSession(page, api, seed);
-      await loadGameViaUi(page, finalSave.savePath, finalPublic);
-      const resaved = await saveGameViaUi(page, `e114-final-resave-${seed}.json`);
-      const resavedParsed = JSON.parse(resaved.text);
-      assertCanonicalResaveMatches(finalSave.text, finalParsed, resaved.text, resavedParsed, "final");
+    // Final canonical save -> tamper reject -> fresh session -> UI load/replay -> true reload -> resave match.
+    const finalPublic = afterFail.public;
+    const finalOwner = finalPublic.players[0];
+    const finalSave = await saveGameViaUi(page, `e114-final-${seed}.json`);
+    const finalParsed = assertCanonicalSave(finalSave.text, {
+      expectedGrain: finalOwner.supply.grain,
+      expectedVeg: finalOwner.supply.vegetable,
+      expectedStables: 4,
+    });
+    await rejectTamperedSaveViaUi(page, finalSave.text, `e114-final-tampered-${seed}.json`, finalPublic);
+    await startFreshSession(page, api, seed);
+    await loadGameViaUi(page, finalSave.savePath, finalPublic);
+    const resaved = await saveGameViaUi(page, `e114-final-resave-${seed}.json`);
+    const resavedParsed = JSON.parse(resaved.text);
+    assertCanonicalResaveMatches(finalSave.text, finalParsed, resaved.text, resavedParsed, "final");
 
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
-    }
+    assert.deepEqual(errors, []);
   });
 
   await t.test("normal deal -> preexisting 2 stables -> E114 (non-retroactive) -> 3rd/4th veg -> canonical save/load/replay", async () => {
     const {page, errors} = await newPage();
-    try {
-      const api = apiFor(page);
-      const {seed, view: dealt} = await canonicalDealWithE114(api);
-      assert.ok(dealt.hand.includes("E114"), `canonical seed ${seed} dealt E114`);
-      await reload(page);
+    const api = apiFor(page);
+    const {seed, view: dealt} = await canonicalDealWithE114(api);
+    assert.ok(dealt.hand.includes("E114"), `canonical seed ${seed} dealt E114`);
+    await reload(page);
 
-      // Gather wood and build the first 2 stables BEFORE playing E114.
-      let view = await advanceUntil(api, dealt, v => v.legal.includes("forest"), avoidTargetSpaces);
-      await reload(page);
-      const wooded1 = await placeWithUi(page, "forest");
-      view = await advanceUntil(api, wooded1.view, v => v.legal.includes("forest"), avoidTargetSpaces);
-      await reload(page);
-      const wooded2 = await placeWithUi(page, "forest");
-      view = await advanceUntil(api, wooded2.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
-      const firstCells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
-      assert.ok(firstCells.length >= 4, "canonical farm must offer at least 4 stable cells");
-      const preBuilt = await buildStablesWithUi(page, [firstCells[0], firstCells[1]]);
-      assert.equal(actionOwner(preBuilt.view).played_cards.includes("E114"), false);
-      assert.equal(actionOwner(preBuilt.view).supply.grain, 0);
-      assert.equal(actionOwner(preBuilt.view).supply.vegetable, 0);
-      assert.equal(actionOwner(preBuilt.view).farm.filter(cell => cell.stable).length, 2);
+    // Gather wood and build the first 2 stables BEFORE playing E114.
+    let view = await advanceUntil(api, dealt, v => v.legal.includes("forest"), avoidTargetSpaces);
+    await reload(page);
+    const wooded1 = await placeWithUi(page, "forest");
+    view = await advanceUntil(api, wooded1.view, v => v.legal.includes("forest"), avoidTargetSpaces);
+    await reload(page);
+    const wooded2 = await placeWithUi(page, "forest");
+    view = await advanceUntil(api, wooded2.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
+    const firstCells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
+    assert.ok(firstCells.length >= 4, "canonical farm must offer at least 4 stable cells");
+    const preBuilt = await buildStablesWithUi(page, [firstCells[0], firstCells[1]]);
+    assert.equal(actionOwner(preBuilt.view).played_cards.includes("E114"), false);
+    assert.equal(actionOwner(preBuilt.view).supply.grain, 0);
+    assert.equal(actionOwner(preBuilt.view).supply.vegetable, 0);
+    assert.equal(actionOwner(preBuilt.view).farm.filter(cell => cell.stable).length, 2);
 
-      // Play E114 with 2 stables already built: must not trigger retroactively.
-      view = await advanceUntil(api, preBuilt.view, v => v.legal.includes("lessons"), avoidTargetSpaces);
-      await reload(page);
-      const beforePlay = actionOwner(view).supply;
-      const played = await playOccupationWithUi(page, "E114");
-      assert.ok(actionOwner(played.view).played_cards.includes("E114"));
-      assert.equal(actionOwner(played.view).supply.grain, beforePlay.grain, "no retroactive grain");
-      assert.equal(actionOwner(played.view).supply.vegetable, beforePlay.vegetable, "no retroactive vegetable");
+    // Play E114 with 2 stables already built: must not trigger retroactively.
+    view = await advanceUntil(api, preBuilt.view, v => v.legal.includes("lessons"), avoidTargetSpaces);
+    await reload(page);
+    const beforePlay = actionOwner(view).supply;
+    const played = await playOccupationWithUi(page, "E114");
+    assert.ok(actionOwner(played.view).played_cards.includes("E114"));
+    assert.equal(actionOwner(played.view).supply.grain, beforePlay.grain, "no retroactive grain");
+    assert.equal(actionOwner(played.view).supply.vegetable, beforePlay.vegetable, "no retroactive vegetable");
 
-      // Gather wood and build the 3rd & 4th stables: pre-existing stables count toward the ordinal.
-      view = await advanceUntil(api, played.view, v => v.legal.includes("forest"), avoidTargetSpaces);
-      await reload(page);
-      const wooded3 = await placeWithUi(page, "forest");
-      view = await advanceUntil(api, wooded3.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
-      const nextCells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
-      assert.ok(nextCells.length >= 2, "at least 2 stable cells must remain");
-      const beforeBuild = actionOwner(view).supply;
-      const otherBefore = otherSeatSnapshot(view);
-      const builtNext = await buildStablesWithUi(page, [nextCells[0], nextCells[1]]);
-      assert.equal(actionOwner(builtNext.view).supply.grain, beforeBuild.grain, "3rd/4th grant no grain");
-      assert.equal(actionOwner(builtNext.view).supply.vegetable, beforeBuild.vegetable + 2, "3rd/4th -> 2 veg");
-      assert.equal(actionOwner(builtNext.view).farm[nextCells[0]].stable, true);
-      assert.equal(actionOwner(builtNext.view).farm[nextCells[1]].stable, true);
-      assert.deepEqual(otherSeatSnapshot(builtNext.view), otherBefore, "owner's build must not grant the other seat");
+    // Gather wood and build the 3rd & 4th stables: pre-existing stables count toward the ordinal.
+    view = await advanceUntil(api, played.view, v => v.legal.includes("forest"), avoidTargetSpaces);
+    await reload(page);
+    const wooded3 = await placeWithUi(page, "forest");
+    view = await advanceUntil(api, wooded3.view, v => v.legal.includes("farm_expansion"), avoidTargetSpaces);
+    const nextCells = view.detail_hints?.farm_expansion?.stable_cells ?? [];
+    assert.ok(nextCells.length >= 2, "at least 2 stable cells must remain");
+    const beforeBuild = actionOwner(view).supply;
+    const otherBefore = otherSeatSnapshot(view);
+    const builtNext = await buildStablesWithUi(page, [nextCells[0], nextCells[1]]);
+    assert.equal(actionOwner(builtNext.view).supply.grain, beforeBuild.grain, "3rd/4th grant no grain");
+    assert.equal(actionOwner(builtNext.view).supply.vegetable, beforeBuild.vegetable + 2, "3rd/4th -> 2 veg");
+    assert.equal(actionOwner(builtNext.view).farm[nextCells[0]].stable, true);
+    assert.equal(actionOwner(builtNext.view).farm[nextCells[1]].stable, true);
+    assert.deepEqual(otherSeatSnapshot(builtNext.view), otherBefore, "owner's build must not grant the other seat");
 
-      // Canonical save -> fresh session -> UI load/replay -> true reload -> resave match.
-      const finalView = await settleForSave(page, api, builtNext.view);
-      const finalPublic = finalView.public;
-      const finalOwner = finalPublic.players[0];
-      const saved = await saveGameViaUi(page, `e114-preexisting-${seed}.json`);
-      const savedParsed = assertCanonicalSave(saved.text, {
-        expectedGrain: finalOwner.supply.grain,
-        expectedVeg: finalOwner.supply.vegetable,
-        expectedStables: 4,
-      });
-      await startFreshSession(page, api, seed);
-      await loadGameViaUi(page, saved.savePath, finalPublic);
-      const resaved = await saveGameViaUi(page, `e114-preexisting-resave-${seed}.json`);
-      const resavedParsed = JSON.parse(resaved.text);
-      assertCanonicalResaveMatches(saved.text, savedParsed, resaved.text, resavedParsed, "preexisting");
+    // Canonical save -> fresh session -> UI load/replay -> true reload -> resave match.
+    const finalView = await settleForSave(page, api, builtNext.view);
+    const finalPublic = finalView.public;
+    const finalOwner = finalPublic.players[0];
+    const saved = await saveGameViaUi(page, `e114-preexisting-${seed}.json`);
+    const savedParsed = assertCanonicalSave(saved.text, {
+      expectedGrain: finalOwner.supply.grain,
+      expectedVeg: finalOwner.supply.vegetable,
+      expectedStables: 4,
+    });
+    await startFreshSession(page, api, seed);
+    await loadGameViaUi(page, saved.savePath, finalPublic);
+    const resaved = await saveGameViaUi(page, `e114-preexisting-resave-${seed}.json`);
+    const resavedParsed = JSON.parse(resaved.text);
+    assertCanonicalResaveMatches(saved.text, savedParsed, resaved.text, resavedParsed, "preexisting");
 
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
-    }
+    assert.deepEqual(errors, []);
   });
 });
