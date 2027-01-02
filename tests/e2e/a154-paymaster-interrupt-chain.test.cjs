@@ -204,7 +204,7 @@ async function findChainedPause(ctx, {
 
 async function clickChoice(page, selector, expectedBody) {
   const [req, res] = await Promise.all([
-    page.waitForRequest(r => new URL(r.url()).pathname === "/api/decision" && r.request().method() === "POST"),
+    page.waitForRequest(r => new URL(r.url()).pathname === "/api/decision" && r.method() === "POST"),
     page.waitForResponse(r => new URL(r.url()).pathname === "/api/decision" && r.request().method() === "POST"),
     page.locator(selector).click(),
   ]);
