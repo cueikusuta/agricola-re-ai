@@ -1522,3 +1522,4 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - `Build local web server` に `RUSTC_BOOTSTRAP: '1'` と `RUSTFLAGS: '-Z threads=4'` を追加（ci.yml の ci-test ビルドと同じ並列フロントエンド設定）。
 - `rust-cache` の `prefix-key` を `v2-rust` → `v3-rust` に更新。RUSTFLAGS が変わると既存エントリは復元できても fingerprint 不一致で全依存を再コンパイルするため、キーを分けて1回だけ cold にする。
 - 見込み: ウォームビルド 54 秒のうちリンクと並列化で 10〜15 秒の短縮（−18〜25%）。12h 138 ビルド換算で 23〜35 分/12h（日 45〜70 分）だが、実測はマージ後の build-server ログで確認する。
+- after 実測（1 回目 = v3-rust の cold、PR #4883 の run [53286256131](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53286256131)）: build-server 76 秒、`cargo build` は依存をすべて再コンパイルして 60 秒（旧キャッシュキーでの cold は 67〜82 秒）。ウォーム値は次回の PR push で確認する。
