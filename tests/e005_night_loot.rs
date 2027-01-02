@@ -31,18 +31,15 @@ fn game_with_e005() -> Game {
                 ..Config::default()
             };
             let dealt = Game::with_cards(config.clone(), set.clone()).unwrap();
-            dealt.cards.hands[0]
-                .iter()
-                .any(|id| id == CARD)
-                .then(|| {
-                    Game::with_cards_and_hands_with_start_player(
-                        config,
-                        set.clone(),
-                        dealt.cards.hands,
-                        0,
-                    )
-                    .unwrap()
-                })
+            dealt.cards.hands[0].iter().any(|id| id == CARD).then(|| {
+                Game::with_cards_and_hands_with_start_player(
+                    config,
+                    set.clone(),
+                    dealt.cards.hands,
+                    0,
+                )
+                .unwrap()
+            })
         })
         .expect("E005 must appear in an ordinary dealt hand for seat 0")
 }
@@ -85,10 +82,7 @@ fn distinct_types(accumulations: &BTreeMap<Space, u32>) -> usize {
     for (&space, &stock) in accumulations {
         if stock >= 1 {
             if let Some((good, _)) = space.accumulation_for(2) {
-                if matches!(
-                    good,
-                    Good::Wood | Good::Clay | Good::Reed | Good::Stone
-                ) {
+                if matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone) {
                     seen.insert(good);
                 }
             }
@@ -140,28 +134,23 @@ fn e005_real_play_takes_two_distinct_resources_and_passes_left() {
     assert_eq!(after.grain, before.grain);
     assert_eq!(after.vegetable, before.vegetable);
     for (space, stock) in &before_acc {
-        let after_stock = game
-            .public
-            .accumulations
-            .get(space)
-            .copied()
-            .unwrap_or(0);
+        let after_stock = game.public.accumulations.get(space).copied().unwrap_or(0);
         let touched = expected.iter().any(|&good| {
             space
                 .accumulation_for(2)
                 .is_some_and(|(space_good, _)| space_good == good)
         });
         if touched {
-            assert_eq!(after_stock, stock.saturating_sub(1), "{space:?} decremented");
+            assert_eq!(
+                after_stock,
+                stock.saturating_sub(1),
+                "{space:?} decremented"
+            );
         } else {
             assert_eq!(after_stock, *stock, "{space:?} untouched");
         }
     }
-    assert!(game
-        .public
-        .accumulations
-        .values()
-        .all(|&stock| stock >= 1));
+    assert!(game.public.accumulations.values().all(|&stock| stock >= 1));
     assert_passed_left(&game, 0);
     assert_replays(&game);
 }
@@ -209,9 +198,7 @@ fn e005_explicit_selection_rejects_same_type_missing_stock_and_non_building() {
             .is_err()
     );
     // Wrong count.
-    assert!(
-        apply_e005_night_loot_selected(&mut player, &mut acc, 2, &[Good::Wood], 2).is_err()
-    );
+    assert!(apply_e005_night_loot_selected(&mut player, &mut acc, 2, &[Good::Wood], 2).is_err());
     assert!(apply_e005_night_loot_selected(
         &mut player,
         &mut acc,
