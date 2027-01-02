@@ -56,6 +56,11 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
     assert.equal(response.ok(), true, await response.text());
     return response.json();
   }
+  const getState = async () => {
+    const response = await page.request.get(new URL("/api/state", base).href);
+    assert.equal(response.ok(), true, await response.text());
+    return response.json();
+  };
   async function uiPost(path, act) {
     const [response] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === "POST"),
@@ -132,8 +137,20 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
       continue;
     }
     if (view.decision) {
-      // Re-sync the page with the session before reading or clicking the
-      // decision UI: raw api() placements leave the page stale.
+      // The raw session view is authoritative: poll it until the open E166
+      // decision disappears or confirms, then re-sync the page before
+      // reading or clicking the decision UI.
+      let serverDecision = null;
+      for (let poll = 0; poll < 10; poll++) {
+        const raw = await getState();
+        serverDecision = raw.decision ?? null;
+        if (serverDecision && serverDecision.type === "e166_roastmaster") break;
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      assert.ok(
+        serverDecision && serverDecision.type === "e166_roastmaster",
+        `the open E166 decision vanished from the session view: ${JSON.stringify(serverDecision)}`,
+      );
       await syncPage();
       assert.equal(view.decision.type, "e166_roastmaster");
       assert.equal(view.decision.source_card, "E166");
@@ -169,11 +186,10 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
           })).catch(() => ({}));
           // Split server vs page: the authoritative session view decides
           // whether the pending was lost server-side or only in the page.
-          const serverView = await page.request
-            .get(new URL("/api/state", base).href, {failOnStatusCode: false})
-            .then(r => r.json())
-            .catch(() => null);
-          const serverDecision = serverView?.decision ?? "fetch-failed";
+          const serverView = await getState().catch(() => null);
+          const serverDecision = serverView === null
+            ? "fetch-failed"
+            : serverView.decision?.type ?? null;
           throw new Error(
             `the e166 decision UI never rendered: ${error.message} page=${JSON.stringify(pageState)} serverDecision=${JSON.stringify(serverDecision)} pageErrors=${JSON.stringify(errors)}`,
           );

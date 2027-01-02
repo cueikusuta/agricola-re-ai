@@ -5419,6 +5419,10 @@ mod e166_roastmaster_tests {
             Some(&2),
             "the transferred food lands on the paired accumulation"
         );
-        assert_eq!(game.public.accumulations.get(&Space::Fishing), Some(&1));
+        assert_eq!(
+            game.public.accumulations.get(&Space::Fishing),
+            None,
+            "the used space stays empty after its collection"
+        );
     }
 }
