@@ -3622,7 +3622,9 @@ impl Game {
         if (references_c099(&result) || references_c099(&replayed))
             && result.pending != replayed.pending
         {
-            return Err("saved C099 garden designer offer differs from logged action replay".into());
+            return Err(
+                "saved C099 garden designer offer differs from logged action replay".into(),
+            );
         }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
