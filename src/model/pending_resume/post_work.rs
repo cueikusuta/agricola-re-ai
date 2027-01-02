@@ -1709,6 +1709,28 @@ impl Game {
             }
         }
 
+        // Other-player action-space reactions (e.g. E160 Kelp Gatherer) run
+        // once all post-work pauses finish, matching apply_post_work_card_effects.
+        // Non-relocated resumes already committed workers_placed[player] above, so
+        // subtract 1 to preserve the placement's 0-based turn index and action_uid.
+        let deferred_to_stock_protector = !relocated
+            && resume.step != crate::pending::ChainStep::FinishPlacement
+            && !will_harvest
+            && next.stock_protector_offer(player, space, true).is_some();
+        if next.pending.is_none() && !deferred_to_stock_protector {
+            let reaction_turn_index = if relocated {
+                next.public.workers_placed[player]
+            } else {
+                next.public.workers_placed[player].saturating_sub(1)
+            };
+            next.apply_post_worker_space_reactions_at(
+                player,
+                &completion.action,
+                &completion.previous_player,
+                reaction_turn_index,
+            );
+        }
+
         // A moved worker belongs to the suspended home queue. Only that
         // queue may advance the round once the work chain is exhausted.
         if relocated {
