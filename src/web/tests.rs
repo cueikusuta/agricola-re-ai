@@ -27212,8 +27212,7 @@ fn e134_assert_frozen_c098_feeding_window(confirmed: bool) {
     assert_eq!(session.game.public.round, 5);
     let expected_bonus = if confirmed { 1 } else { 0 };
     assert_eq!(
-        session.game.public.players[0].bonus_points,
-        expected_bonus,
+        session.game.public.players[0].bonus_points, expected_bonus,
         "C098 pays its bonus only when confirmed"
     );
     assert!(session
