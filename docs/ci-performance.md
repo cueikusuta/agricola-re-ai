@@ -1387,3 +1387,21 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - after 3 回の平均では c020 10.01 → 6.15s（−39%）、d099 9.54 → 6.61s（−31%）。after の振れ（4.8 / 7.7 / 5.9s）は before 間の差より大きく、runner の混雑差と判断した。
 - `scripts/e2e-durations.json` の同 2 ファイルは after 3 回の平均（6,146 / 6,606ms）に更新した。
 - 判定: 採用。表の上位で残るのは c112-thresher-web-verification（10.1s、共有 helper 経由のため変更すると選択が広がる）。draft 系の残り（draft.test 2.9s / draft-resume 6.3s）は同じ手法の余地がある。
+
+### 2027-01-02: c112 / draft-resume の in-page 集約とシード探索・サブテスト並列化（バッチ 16）
+
+バッチ 15 の次レバーだった `c112-thresher-web-verification`（表の中央値 10.1s）と、draft 系の残り `draft-resume`（6.3s）を削減した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- before 計測で in-file の timing diagnostic を取り、c112（12.85s）の内訳は openPage 3.0s / phase1 シード探索 4.8s / phase1 UI 2.6s / phase2 シード探索 1.0s / final-worker の walk 再実行 1.0s / phase2 UI 0.4s だった。draft-resume（8.78s）は server 起動と 4 サブテストの直列実行が中心だった。
+- 変更（`tests/e2e` と docs / scripts のみ、PR #4853）:
+  - `tests/e2e/c112-thresher-web-verification.test.cjs`: `uiPlayChecked` を盤面クリック・入力・事前確認・確定まで in-page の 1 待ちずつに集約（共有 helper は不変更）。既知の good seed（18）と final-worker seed（seed+2）を先頭に試し、全走査はフォールバックとして残した。phase 2 は探索で得た walk をそのまま UI 再開に使い、同じ walk の再実行を削除。
+  - `tests/e2e/draft-resume.test.cjs`: `seedDraft` / `takePick` / `clickRequest` を in-page 化し、`disabled by default` の 2 ディレクトリと 2 プールのサブテストを `concurrency: 2` + `Promise.all` で並列化（それぞれ専用サーバー・専用ディレクトリ・専用ページ）。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は timing diagnostic 追加のみの HEAD）:
+
+| ファイル | before（[53264806655](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53264806655)） | after 1（[53267202654](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53267202654)） | after 2（[53268587948](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53268587948)） | 表の中央値（before） |
+| --- | ---: | ---: | ---: | ---: |
+| c112-thresher-web-verification.test.cjs | 12.9s | **7.0s** | **4.6s** | 10.1s |
+| draft-resume.test.cjs | 8.8s | **5.3s** | **2.7s** | 6.3s |
+
+- 表の before 中央値と after 2 回平均では c112 10.09 → 5.80s（−42%）、draft-resume 6.27 → 4.01s（−36%）。`scripts/e2e-durations.json` の同 2 ファイルは after 2 回の平均（5,802 / 4,008ms）に更新した。
+- 判定: 採用。next レバーは残る上位ファイルと、c112 の共有 helper（`card-batch3-helpers.cjs`）側の in-page 化（別途、依存ファイル込みの選択になるため単独 PR で）。
