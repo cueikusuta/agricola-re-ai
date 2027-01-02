@@ -327,7 +327,7 @@ fn trigger_reed_bank(game: &mut Game, actor: usize) -> (PendingDecision, u32, u3
         actor_reed_before + pile,
         "the acting seat receives the whole Reed Bank pile before the interrupt"
     );
-    (decision, pile, actor_reed_before)
+    (*decision, pile, actor_reed_before)
 }
 
 fn offered_cells(decision: &PendingDecision) -> Vec<usize> {
