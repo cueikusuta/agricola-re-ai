@@ -27223,7 +27223,6 @@ fn e134_assert_frozen_c098_feeding_window(confirmed: bool) {
 }
 
 #[test]
-#[ignore = "temp: CI bisect round 1"]
 fn e134_web_frozen_c098_feeding_window_rejects_the_storage_choice() {
     // The guard input (`harvest.decision_id`) and the rejection must hold both
     // when the owner confirms C098 and when the owner declines it: either way
