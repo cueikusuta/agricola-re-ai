@@ -442,20 +442,25 @@ fn owner_short_of_the_price_is_never_offered_the_purchase() {
 }
 
 #[test]
-#[ignore = "bisect"]
-fn forged_price_and_malformed_answers_are_refused_atomically() {
+fn forged_price_is_refused_atomically() {
     let mut g = ready_other_seat_renovation();
     advance_to_d161(&mut g, renovation_action(None)).expect("D161 offer");
     let paused = g.clone();
-
-    let mut cheap = paused.clone();
+    let mut cheap = paused;
     tamper_pending(&mut cheap, |pending| {
         if let PendingKind::Custom { payload, .. } = &mut pending.kind {
             payload["price"] = serde_json::json!(1);
         }
     });
     assert_rejected_without_change(cheap, serde_json::json!({"accept": true}));
+}
 
+#[test]
+#[ignore = "bisect"]
+fn malformed_answers_are_refused_atomically() {
+    let mut g = ready_other_seat_renovation();
+    advance_to_d161(&mut g, renovation_action(None)).expect("D161 offer");
+    let paused = g.clone();
     assert_rejected_without_change(
         paused.clone(),
         serde_json::json!({"accept": true, "extra": 1}),
