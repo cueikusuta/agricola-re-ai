@@ -3731,7 +3731,7 @@ impl Game {
             || !matches!(resume.phase, crate::card_events::TriggerPhase::Interrupt)
             || resume.after.effect_index != 0
             || resume.after.card_index != actor_player.played_cards.len()
-            || resume.optional_tail_next != crate::pending::OPTIONAL_TAIL_DONE
+            || resume.optional_tail_next != crate::pending::OPTIONAL_TAIL_C167_NEXT
             || (resume.space_applied && !self.public.used.contains(&space))
         {
             return Err("C167 offer has an invalid resume position".into());
@@ -3752,7 +3752,7 @@ impl Game {
         if context_number("card_index") != Some(actor_player.played_cards.len() as u64)
             || context_number("effect_index") != Some(0)
             || context_number("optional_tail_next")
-                != Some(u64::from(crate::pending::OPTIONAL_TAIL_DONE))
+                != Some(u64::from(crate::pending::OPTIONAL_TAIL_C167_NEXT))
             || context_number("actor") != Some(actor as u64)
             || pending
                 .context

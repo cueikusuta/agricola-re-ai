@@ -26080,6 +26080,18 @@ fn c167_web_final_worker_d083_prefix_save_restore_and_tamper() {
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "c167_cattle_buyer");
     let id = offer["decision_id"].as_u64().unwrap();
+    let offered_option = offer["options"]
+        .as_array()
+        .unwrap()
+        .first()
+        .expect("C167 must offer at least one canonical animal");
+    let offered_animal = match offered_option["animal"].as_str().unwrap() {
+        "sheep" => Animal::Sheep,
+        "boar" => Animal::Boar,
+        "cattle" => Animal::Cattle,
+        other => panic!("unexpected C167 animal option: {other}"),
+    };
+    let offered_cost = u32::try_from(offered_option["cost"].as_u64().unwrap()).unwrap();
     let saved = session.export_save().unwrap();
     assert_eq!(saved["session"]["c167_staged"], json!(true));
     let recorded_answers = saved["c167"]["answers"].as_array().unwrap();
@@ -26093,6 +26105,7 @@ fn c167_web_final_worker_d083_prefix_save_restore_and_tamper() {
     let PendingResolution::ChooseAnimalPlacement { plan } = recorded_answer else {
         panic!("D083 must record its animal placement");
     };
+    assert_eq!(plan.animal, Animal::Boar);
     let mut forged_answer = plan.clone();
     forged_answer.animal = Animal::Sheep;
     let mut forged = saved.clone();
@@ -26120,14 +26133,13 @@ fn c167_web_final_worker_d083_prefix_save_restore_and_tamper() {
         };
         let projection = work.final_work_projection(&restored.game).unwrap();
         let projected = &projection.public.players[0];
-        let cost = u32::try_from(offer["options"][0]["cost"].as_u64().unwrap()).unwrap();
         assert_eq!(
             projected.supply.food,
-            before.supply.food - u32::from(accept) * cost
+            before.supply.food - u32::from(accept) * offered_cost
         );
         assert_eq!(
-            projected.animal_count(Animal::Sheep),
-            before.animal_count(Animal::Sheep) + u32::from(accept)
+            projected.animal_count(offered_animal),
+            before.animal_count(offered_animal) + u32::from(accept)
         );
         restored
             .harvest(&json!({"feeding": FeedingPlan::default()}))
