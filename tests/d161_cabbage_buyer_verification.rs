@@ -120,18 +120,38 @@ fn work(g: &mut Game, seat: usize, space: Space, detail: Detail) {
 /// MeetingPlace would move the start player marker, and Round 5 would not
 /// open with seat 0.
 fn ready_other_seat_renovation(owner_food: u32) -> Game {
+    ready_other_seat_renovating(owner_food, true)
+}
+
+/// Same ledger with seat 0 leaving D161 in hand: Round 1 opens with the inert
+/// MeetingPlace take instead of the Lessons play. The "no played card, no
+/// offer" premise is then established entirely through logged events, so the
+/// scenario survives load_json's event replay (an out-of-band removal from
+/// played_cards would replay as played and diverge).
+fn ready_other_seat_renovation_without_playing_d161(owner_food: u32) -> Game {
+    ready_other_seat_renovating(owner_food, false)
+}
+
+fn ready_other_seat_renovating(owner_food: u32, play_d161: bool) -> Game {
     assert!((1..=3).contains(&owner_food));
     let mut g = d161_game();
 
     // Round 1 (S0, S1, S2, S3, S0, S1, S2, S3)
-    work(
-        &mut g,
-        0,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: D161.to_owned(),
-        },
-    );
+    if play_d161 {
+        work(
+            &mut g,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: D161.to_owned(),
+            },
+        );
+    } else {
+        // MeetingPlace: the marker already sits on seat 0 and card-enabled
+        // games grant it no accumulated food, so this take is inert and the
+        // food ledger below is unchanged.
+        work(&mut g, 0, Space::MeetingPlace, Detail::None);
+    }
     work(&mut g, 1, Space::ClayPit, Detail::None);
     work(&mut g, 2, Space::TravelingPlayers, Detail::None); // S2: 3 -> 4
     work(&mut g, 3, Space::Fishing, Detail::None); // S3: 3 -> 4
@@ -702,17 +722,16 @@ fn paused_d161_offer_saves_and_replays_to_the_same_purchase() {
 
 #[test]
 fn without_the_played_card_no_owner_offer_opens() {
-    let mut g = ready_other_seat_renovation(3);
-    g.public.players[0].played_cards.retain(|id| id != D161);
-    // Keep the implemented-card partition intact (load_json validates that
-    // every implemented card sits in exactly one of undealt/hands/played/
-    // discarded), so the save replay below stays loadable: the card is moved
-    // out of play, not deleted.
-    g.cards.undealt.push(D161.to_owned());
+    // D161 stays held in hand, never played: the interrupt dispatch reads the
+    // owner's played cards only, so a hand-held card opens no offer.
+    let mut g = ready_other_seat_renovation_without_playing_d161(3);
+    assert!(!g.public.players[0].played_cards.iter().any(|id| id == D161));
+    assert!(g.cards.hands[0].iter().any(|id| id == D161));
     assert!(
         advance_to_d161(&mut g, renovation_action(None)).is_none(),
         "no D161 card, no offer"
     );
     assert_eq!(g.public.players[1].house, House::Clay);
+    assert_logged_renovation_work(&g, 1);
     check_replay(&g);
 }
