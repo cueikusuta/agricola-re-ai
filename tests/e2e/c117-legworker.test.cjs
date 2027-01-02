@@ -50,6 +50,10 @@ const SAFE_IDLE_SPACES = [
   "day_laborer", "fishing", "grain_seeds", "reed_bank", "clay_pit",
   "meeting_place", "forest",
 ];
+const NON_WOOD_SPACES = new Set([
+  "day_laborer", "fishing", "grain_seeds", "reed_bank", "clay_pit",
+  "meeting_place", "farmland", "lessons", "sheep_market",
+]);
 const NO_MEETING_PLACE_SPACES = SAFE_IDLE_SPACES.filter(s => s !== "meeting_place");
 const MULTI_CENTER_SPACES = ["meeting_place", "day_laborer", "forest", "grain_seeds", "clay_pit"];
 
@@ -378,7 +382,7 @@ test("C117: self-play, diagonal, other-seat, and same-space do not trigger", {
     const nextTheirs = usedSpacesOf(after, 1);
     if (prevTheirs.length !== 1 || nextTheirs.length !== 2) return;
     const added = nextTheirs.find(s => !prevTheirs.includes(s));
-    if (!added || !SAFE_IDLE_SPACES.includes(added) || added === "forest") return;
+    if (!added || !NON_WOOD_SPACES.has(added)) return;
     const coords = coordsFor2p(after.public.revealed);
     if (!isOrthogonal(coords, prevTheirs[0], added)) return;
     assert.equal(
@@ -456,6 +460,28 @@ test("C117: self-play, diagonal, other-seat, and same-space do not trigger", {
     assert.ok(next, "legal filler space exists");
     view = await apiPlay(send, next);
     checkOpponentAdjacentNoBonus(prevView, view);
+  }
+
+  // Fallback: if seat 1 didn't happen to start and place two adjacent non-wood
+  // spaces in the same round above, scan R1 games where seat 1 starts so seat 0's
+  // first move leaves seat 1 with 2 occupied spaces before round rollover.
+  if (!checkedOpponentNoBonus) {
+    for (let seed = 1; seed <= 200 && !checkedOpponentNoBonus; seed++) {
+      const start = await send("/api/new", {players: 2, seed, budget: 1, extra: false, card_set: cardSet});
+      if (start.public.start_player !== 1 || start.public.active_player !== 0) continue;
+      if (!start.hand.includes("C117") || !start.legal.includes("lessons") || start.decision || start.harvest) continue;
+      const after = await apiPlay(send, "lessons", {PlayOccupation: {card_id: "C117"}});
+      if (owner(after, 0).played_cards.includes("C117")) {
+        checkOpponentAdjacentNoBonus(start, after);
+      }
+      if (!checkedOpponentNoBonus && after.public.round === 1 && after.legal.includes("day_laborer")) {
+        const r2 = await apiPlay(send, "day_laborer");
+        if (r2.public.round === 2 && r2.public.start_player === 1 && r2.legal.includes("grain_seeds")) {
+          const r2After = await apiPlay(send, "grain_seeds");
+          checkOpponentAdjacentNoBonus(r2, r2After);
+        }
+      }
+    }
   }
 
   assert.ok(checkedDiagonal, "verified diagonal-only non-trigger via real UI");
