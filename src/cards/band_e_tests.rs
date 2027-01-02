@@ -5238,7 +5238,10 @@ mod e166_roastmaster_tests {
         let mut game = e166_game();
         game.public.accumulations.insert(Space::Fishing, 2);
         take_worker_action(&mut game, Space::Fishing);
-        let pending = game.pending.as_ref().expect("E166 offers its optional exchange");
+        let pending = game
+            .pending
+            .as_ref()
+            .expect("E166 offers its optional exchange");
         assert_eq!(pending.player, 0);
         let food_at_offer = game.public.players[0].supply.get(Good::Food);
         let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
@@ -5297,7 +5300,10 @@ mod e166_roastmaster_tests {
         game.public.accumulations.insert(Space::Fishing, 2);
         game.public.accumulations.insert(Space::TravelingPlayers, 1);
         take_worker_action(&mut game, Space::Fishing);
-        assert!(game.pending.is_some(), "E166 pauses on the optional exchange");
+        assert!(
+            game.pending.is_some(),
+            "E166 pauses on the optional exchange"
+        );
 
         let answer = crate::pending::PendingResolution::Custom {
             payload: serde_json::json!({"confirmed": true, "plan": cattle_pet_plan()}),
@@ -5323,9 +5329,6 @@ mod e166_roastmaster_tests {
             Some(&2),
             "the transferred food lands on the paired accumulation"
         );
-        assert_eq!(
-            game.public.accumulations.get(&Space::Fishing),
-            Some(&1)
-        );
+        assert_eq!(game.public.accumulations.get(&Space::Fishing), Some(&1));
     }
 }

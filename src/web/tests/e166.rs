@@ -8,8 +8,8 @@
 // with the Session's automatic CPU advancing; only the verified turns go
 // through `Session::play` / `Session::resolve_decision`.
 
-use super::*;
 use super::replay::assert_session_replay;
+use super::*;
 
 use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 use crate::engine::{Action, Detail};
@@ -161,11 +161,7 @@ fn e166_web_presents_roastmaster_offer_and_accept_applies_atomically() {
         Some(&2),
         "1 food moved onto the paired space (1 natural + 1 moved)"
     );
-    assert_eq!(
-        owner.animal_count(Animal::Cattle),
-        1,
-        "1 cattle gained"
-    );
+    assert_eq!(owner.animal_count(Animal::Cattle), 1, "1 cattle gained");
     assert!(!session.game.has_pending());
     assert_session_replay(&mut session);
 }
@@ -179,9 +175,7 @@ fn e166_web_decline_changes_nothing() {
         .play(&json!({"space": Space::Fishing, "detail": "None"}))
         .expect("using Fishing must succeed");
     assert_eq!(session.view()["decision"]["type"], "e166_roastmaster");
-    let id = session.view()["decision"]["decision_id"]
-        .as_u64()
-        .unwrap();
+    let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
     let food_at_pause = session.game.public.players[0].supply.get(Good::Food);
 
     session
