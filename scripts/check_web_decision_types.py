@@ -47,7 +47,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "night_school_fireplace": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "night_school_site_manager": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
     "one_of": "E030 card effect JSON, not a pending decision payload",
-    "wolf_take_top": "E103: existing custom pending without a Web view; tracked in E103.json unresolved_fields",
 }
 PENDING_KIND_ALLOWLIST = {
     "ChoosePayment": "existing pending kind without a Web view",

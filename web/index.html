@@ -2466,6 +2466,17 @@ if(decision.type==="sow_one_field"){
   const d=document.createElement("button");d.type="button";d.id="e053Decline";d.textContent="変換しない";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,count:0});
   $("actions").append(d);
+}else if(decision.type==="wolf_take_top"){
+  const good=goods[decision.good]||decision.good;
+  $("notice").textContent="E103 狼：一番上の"+good+"1をこのカードからストックへ移し、猪1を得ることができます。";
+  for(const [id,label,accept] of [
+   ["e103WolfAccept",good+"1を受け取り猪1を得る",true],
+   ["e103WolfDecline","辞退する",false],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,accept});
+   $("actions").append(b);
+  }
 }else if(decision.type==="b152_junior_artist"){
   const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
   $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って同じ人物を空いている小劇場または授業へ移して使えます。";

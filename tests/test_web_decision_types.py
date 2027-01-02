@@ -94,7 +94,7 @@ class WebDecisionTypesTest(unittest.TestCase):
             "",
             "",
             extra_files={
-                "src/card_events/worker.rs": 'let payload = json!({"type": "wolf_take_top"});',
+                "src/card_events/worker.rs": 'let payload = json!({"type": "d159_reed_seller"});',
             },
         )
         self.assertEqual(check.check_pending_payload_types(root), [])
