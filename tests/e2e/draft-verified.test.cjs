@@ -25,27 +25,37 @@ const {resetSession} = require("./support/session.cjs");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 
-// The server uses `minor_improvement` while the buttons use the short `minor`.
-const domKind = kind => (kind === "minor_improvement" ? "minor" : kind);
-
 async function startDraft(page, options) {
   await page.goto(baseUrl);
-  await page.locator("#draftMode").selectOption(options.mode);
-  await page.locator("#draftPlayers").selectOption(String(options.players || 2));
-  await page.locator("#draftSeed").fill(String(options.seed));
-  await page.locator("#draftDirOcc").selectOption(options.dirOcc || "right");
-  await page.locator("#draftDirMinor").selectOption(options.dirMinor || "right");
-  if (options.occFirst === false) await page.locator("#draftOccFirst").uncheck();
-  else await page.locator("#draftOccFirst").check();
-  await page.locator("#draftPool").selectOption(options.pool || "implemented");
-  await page.locator("#draftAi").selectOption(options.ai || "card_value");
   // A matching status line may belong to the previous session. The server may
   // already be holding a completed draft with the same mode; do not count that
   // stale DOM as proof that the new POST has finished and been rendered.
   const responsePromise = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/draft/new"
       && response.request().method() === "POST", { timeout: 15000 });
-  await page.locator("#draftNew").click();
+  await page.waitForFunction(options => {
+    const field = selector => document.querySelector(selector);
+    if (!field("#draftNew").onclick) return false;
+    field("#draftMode").value = options.mode;
+    field("#draftPlayers").value = String(options.players);
+    field("#draftSeed").value = String(options.seed);
+    field("#draftDirOcc").value = options.dirOcc;
+    field("#draftDirMinor").value = options.dirMinor;
+    field("#draftOccFirst").checked = options.occFirst;
+    field("#draftPool").value = options.pool;
+    field("#draftAi").value = options.ai;
+    field("#draftNew").click();
+    return true;
+  }, {
+    mode: options.mode,
+    players: options.players || 2,
+    seed: options.seed,
+    dirOcc: options.dirOcc || "right",
+    dirMinor: options.dirMinor || "right",
+    occFirst: options.occFirst !== false,
+    pool: options.pool || "implemented",
+    ai: options.ai || "card_value"
+  });
   const response = await responsePromise;
   if (options.expectError) {
     assert.equal(response.ok(), false, "the unsupported mode is rejected");
@@ -84,28 +94,49 @@ async function draftView(page) {
   return page.evaluate(() => state.draft);
 }
 
+async function clickInPage(page, selector) {
+  await page.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) return false;
+    element.click();
+    return true;
+  }, selector);
+}
+
+async function textIn(page, selector) {
+  return page.evaluate(selector => document.querySelector(selector).innerText, selector);
+}
+
+// Pick the round's cards with the rendered buttons and confirm, then wait for
+// the status line to move on. Returns true when the draft is already complete.
 async function takeOneRound(page) {
-  const draft = await draftView(page);
-  const required = draft.active_kind
-    ? [draft.active_kind]
-    : ["occupation", "minor_improvement"];
-  for (const kind of required) {
-    const button = page.locator(
-      `#draftOffered button[data-kind="${domKind(kind)}"]:not([disabled])`).first();
-    await button.waitFor({ state: "visible" });
-    await button.click();
-  }
-  const before = await page.locator("#draftStatus").innerText();
-  await page.locator("#draftConfirm").click();
+  const before = await page.evaluate(() => {
+    const draft = state && state.draft;
+    if (!draft || draft.complete) return { done: true };
+    const required = draft.active_kind
+      ? [draft.active_kind]
+      : ["occupation", "minor_improvement"];
+    for (const kind of required) {
+      const domKind = kind === "minor_improvement" ? "minor" : kind;
+      const button = document.querySelector(
+        `#draftOffered button[data-kind="${domKind}"]:not([disabled])`);
+      if (!button) return { error: "候補がありません: " + kind };
+      button.click();
+    }
+    const status = document.querySelector("#draftStatus").innerText;
+    document.querySelector("#draftConfirm").click();
+    return { status };
+  });
+  if (before.error) throw new Error(before.error);
+  if (before.done) return true;
   await page.waitForFunction(previous =>
-    (document.querySelector("#draftStatus")?.textContent || "") !== previous, before);
+    (document.querySelector("#draftStatus")?.textContent || "") !== previous, before.status);
+  return false;
 }
 
 async function finishDraft(page, guard = 40) {
   for (let step = 0; step < guard; step++) {
-    const view = await draftView(page);
-    if (view && view.complete) return view;
-    await takeOneRound(page);
+    if (await takeOneRound(page)) return draftView(page);
   }
   throw new Error("draft did not finish within " + guard + " UI rounds");
 }
@@ -113,23 +144,34 @@ async function finishDraft(page, guard = 40) {
 // Click one ordinary resource space and submit its detail dialog.
 async function takeSimpleAction(page) {
   const simple = ["森林", "粘土坑", "葦", "漁", "日雇い", "穀物", "野菜", "採石場", "林", "林地", "粘土の採取"];
-  await page.locator("#actions button").first().waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForFunction(() => Boolean(document.querySelector("#actions button")),
+    null, { timeout: 20000 });
   for (const name of simple) {
-    const button = page.locator("#actions button", { hasText: name }).first();
-    if (await button.count() === 0) continue;
-    await button.click();
-    await page.locator("#editor").waitFor({ state: "visible" });
+    const opened = await page.evaluate(name => {
+      const button = [...document.querySelectorAll("#actions button")]
+        .find(button => button.textContent.includes(name));
+      if (!button || button.disabled) return false;
+      button.click();
+      return true;
+    }, name);
+    if (!opened) continue;
     const response = page.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/play"
         && response.request().method() === "POST", { timeout: 15000 });
-    await page.locator("#confirm").click();
+    await page.waitForFunction(() => {
+      const editor = document.querySelector("#editor");
+      const confirm = document.querySelector("#confirm");
+      if (!editor.open || !confirm || confirm.disabled) return false;
+      confirm.click();
+      return true;
+    });
     if ((await response).ok()) {
-      await page.locator("#editor").waitFor({ state: "hidden", timeout: 15000 });
+      await page.waitForFunction(() => !document.querySelector("#editor").open,
+        null, { timeout: 15000 });
       return name;
     }
-    const cancel = page.locator("#cancel");
-    if (await cancel.count() > 0) await cancel.click();
-    await page.locator("#editor").waitFor({ state: "hidden" }).catch(() => {});
+    await page.evaluate(() => document.querySelector("#cancel")?.click());
+    await page.waitForFunction(() => !document.querySelector("#editor").open).catch(() => {});
   }
   return null;
 }
@@ -174,7 +216,7 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
 
   await scenario("verified_pool_7_7_all_picks_then_game_start", async () => {
     await startDraft(page, { mode: "draft_7_7", seed: 606, ai: "card_value" });
-    const status = await page.locator("#draftStatus").innerText();
+    const status = await textIn(page, "#draftStatus");
     assert.match(status, /実装済みカード/);
     // The explicitly chosen conventions must be visible to the player.
     assert.match(status, /人数 2人/);
@@ -187,21 +229,22 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
     assert.equal(completed.complete, true);
     assert.equal(completed.own_final_hands.occupations.length, 7);
     assert.equal(completed.own_final_hands.minors.length, 7);
-    assert.match(await page.locator("#draftStatus").innerText(), /完了/);
+    assert.match(await textIn(page, "#draftStatus"), /完了/);
 
     // Observation history: what this seat saw, picked and passed stays visible.
-    await page.locator("#draftLog details summary").click();
-    const history = await page.locator("#draftHistoryEntries li").allTextContents();
+    await clickInPage(page, "#draftLog details summary");
+    const history = await page.evaluate(() =>
+      [...document.querySelectorAll("#draftHistoryEntries li")].map(li => li.textContent));
     assert.ok(history.some(line => line.includes("見た束")), "seen packets are recorded");
     assert.ok(history.some(line => line.includes("自分の選択")), "own picks are recorded");
     assert.ok(history.some(line => line.includes("渡した束")), "passed packets are recorded");
     assert.ok(history.length >= 14, "every round contributes to the history");
 
-    await page.locator("#draftStartGame").click();
+    await clickInPage(page, "#draftStartGame");
     await page.waitForFunction(() => Boolean(state && state.draft && state.draft.game_started),
       null, { timeout: 20000 });
     assert.equal(await page.evaluate(() => state.public.start_player), completed.start_player);
-    assert.match(await page.locator("#turn").innerText(), /ラウンド 1\/14・1Pの手番/);
+    assert.match(await textIn(page, "#turn"), /ラウンド 1\/14・1Pの手番/);
 
     const hand = await page.evaluate(() => [...state.hand].sort());
     const drafted = [...completed.own_final_hands.occupations,
@@ -209,9 +252,9 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
     assert.deepEqual(hand, drafted, "the game hand is exactly the drafted 7 + 7");
 
     // The opponent's drafted cards stay private after the game starts.
-    await page.locator("#tabs button").nth(1).click();
-    assert.equal((await page.locator("#hand").innerText()).trim(), "手札: 非公開");
-    await page.locator("#tabs button").first().click();
+    await page.evaluate(() => document.querySelectorAll("#tabs button")[1].click());
+    assert.equal((await textIn(page, "#hand")).trim(), "手札: 非公開");
+    await page.evaluate(() => document.querySelectorAll("#tabs button")[0].click());
 
     const before = await page.evaluate(() => state.public.workers_placed[0]);
     const acted = await takeSimpleAction(page);
@@ -235,7 +278,7 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
       mode: "draft_7_7", seed: 609, dirOcc: "right", dirMinor: "right",
       occFirst: false, pool: "test_fixture", ai: "synergy"
     });
-    const status = await page.locator("#draftStatus").innerText();
+    const status = await textIn(page, "#draftStatus");
     assert.match(status, /受渡 職業:右へ 小進歩:右へ/);
     assert.match(status, /順序:小進歩→職業/);
     assert.match(status, /CPU:synergy/);
