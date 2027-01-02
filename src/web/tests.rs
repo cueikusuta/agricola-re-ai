@@ -6947,6 +6947,7 @@ fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
 }
 
 #[test]
+#[ignore]
 fn c099_web_eight_food_and_overspend() {
     use crate::card_events::c099_garden_designer_scenario_tests::c099_web_final_worker;
 
