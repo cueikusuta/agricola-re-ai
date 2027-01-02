@@ -784,10 +784,20 @@ fn c112_web_final_worker_offer_precedes_harvest_and_replays() {
         session.game.public.players[0].supply.food, food_at_offer,
         "the staged answer defers the exchange to the harvest commit"
     );
+    // The pre-harvest projection records the exchange before feeding. The
+    // displayed harvest preview already accounts for the two adult meals.
+    let Some(PendingHarvest::Feeding(work)) = session.pending.as_ref() else {
+        panic!("accepted exchange must lead to manual feeding");
+    };
+    let before_feeding = work.final_work_projection(&session.game).unwrap();
+    let projected_owner = &before_feeding.public.players[0];
+    assert_eq!(projected_owner.supply.food, food_at_offer - 1);
+    assert_eq!(projected_owner.supply.grain, 1);
+    assert!(plowed(&projected_owner.farm[1].tile));
     let view = session.view();
     assert_eq!(view["harvest"]["phase"], "feeding");
     let projected = &view["harvest"]["preview"]["players"][0];
-    assert_eq!(projected["supply"]["food"], json!(food_at_offer - 1));
+    assert_eq!(projected["supply"]["food"], json!(food_at_offer - 5));
     assert_eq!(projected["supply"]["grain"], 1);
     finish_harvest(&mut session);
     assert_eq!(session.game.public.round, round_before + 1);
