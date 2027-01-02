@@ -1621,6 +1621,25 @@ AGRI-241（12h 窓 2027-01-01T19:27Z〜2027-01-02T07:27Z）で `build-server` 12
 - `scripts/e2e-durations.json` の d089 を paired after 実測の 5,965ms に更新した。最終 HEAD（`9e0c8365f`）の d089 単独選択 run（[53302127566](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53302127566)、1/1 shard、2/2 pass）ではファイル 4,615ms だった。
 - 判定: 採用。総実行時間は runner 変動より小さい改善だが、UI フェーズの局所計測で削減を確認できた。d044-d045 は、タイルクリックと editor 表示を同一 evaluate に畳む実装にしてから再計測する。
 
+### 2027-01-02: e157 の seed ヒントと e056 のページ共有（バッチ 24）
+
+`scripts/e2e-durations.json` 上位から独立ファイルの e157-usufructuary（9,637ms）と e056-roman-pot（7,020ms）を選び、seed 探索の先頭ヒント（バッチ 16〜17・19〜20 と同じ手法）とサブテスト間のページ共有を実装した。検証内容・アサーション・`/api/*` 呼び出し回数は不変。
+
+- 対象選定: e157 は 3 つの seed 探索ループを持ち、一時診断の before 計測でテスト 1 が 66 seed を走査して 2.7s を費やしていた（残り 3 テストは各 1 seed で成功）。e056 はサブテストごとに `newPage()`（page 生成 + goto + 初期描画待ち）を 6 回呼び、before の時間の約 4.2s（初回 2.3s + 5 回 × 0.33〜0.43s）がページ準備だった。
+- 変更（`tests/e2e` のみ、PR #4901）:
+  - `tests/e2e/e157-usufructuary.test.cjs`: 通常 2p テストの seed 順の先頭に 66 を置き、1..400 の全走査はフォールバックとして維持（0 重複の先頭ヒント）。
+  - `tests/e2e/e056-roman-pot.test.cjs`: `newPage()` が 1 ページを使い回し、サブテスト開始時に pageerror 配列だけをクリアする。状態の同期は従来どおり各サブテスト内の `reload(page)`（applyView ベース）が行う。3 箇所の `try/finally` + `page.close()` を削除（ページは `browser.close()` で閉じる）。
+- 計測（同一 PR の選択 E2E、1/1 shard・この 2 ファイルのみ、すべて success。before は一時診断マーカーのみの HEAD）:
+
+| ファイル | before（[53301681518](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53301681518)、head `b1c5bd550`） | after（[53303023709](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53303023709)、head `481a07d42`） | 削減 |
+| --- | ---: | ---: | ---: |
+| e157-usufructuary.test.cjs | 9,637ms | **5,793ms** | −40% |
+| e056-roman-pot.test.cjs | 7,020ms | **3,121ms** | −56% |
+
+- before 診断: e157 は `ordinary scan: seed=66 scanned=66 elapsedMs=2733`、他 3 テストは各 1 seed（scan 11〜25ms、cap のみ 645ms）。e056 は `newPage` 6 回の合計が約 4.2s。
+- `scripts/e2e-durations.json` の同 2 ファイルを after の実測値（5,793 / 3,121ms、source_runs 53303023709）に更新した。
+- 判定: 採用。全件実行換算では約 −7.7s。次点の独立ファイルは d047-d055-web-verification（9.25s）、e056 の残りは API 駆動のラウンド進行（約 2.8s）、e157 の残りは 4 テストの実ゲームプレイ。E2E で `newPage()` をサブテストごとに作るファイルは同型の削減余地がある。
+
 ### 2027-01-02: テスト内 UI フェーズ計測と D061 / D121 の in-page 集約（バッチ 25）
 
 `scripts/e2e-durations.json` 上位の残り独立ファイル 6 本（d035-fodder-chamber、d061-bale-of-straw、d121-d123-renovation、d136-animal-activist、e043-barn-cats、e157-usufructuary）に一時的な UI 計測を入れ、PR #4907 の選択 E2E run（[53310622969](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53310622969)、6 ファイル 1/1 shard）で取得した。テスト内の UI ヘルパー所要時間（ファイル内の全テスト合計、`/api` 応答待ちを含む）は d035 3,108ms、d061 4,427ms、d121 3,754ms、d136 2,250ms、e043 1,611ms、e157 3,310ms。計測コードは最終差分から除去した。

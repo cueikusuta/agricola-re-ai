@@ -24,7 +24,7 @@ pub use acquirer::Purchase as AcquirerPurchase;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Game, Good, Player, Space, Supply};
+use crate::model::{Animal, Game, Good, Player, Space, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 
 /// The free, optional round-start plow of a reserved field tile: A019
@@ -364,6 +364,10 @@ pub enum RoundBoundaryOfferKind {
     },
     /// E162: a live choice of one food movement and one missing resource.
     Entrepreneur,
+    /// B135: exchange one of the owner's animals plus grain and vegetable.
+    NutritionExpert {
+        animals: Vec<Animal>,
+    },
 }
 
 /// A queued round-boundary offer awaiting a player decision.
@@ -557,6 +561,38 @@ pub(crate) fn start_opening_offers(
 ) -> Result<Transition, String> {
     let mut queue = RoundBoundaryQueue::new();
     fence_master::enqueue(game, planned, &mut queue);
+    // B135 uses the existing opening queue. Payability and species are
+    // refreshed at the front, since another opening offer may change them.
+    if game.config.players >= 3
+        && game.card_set.definition("B135").is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::StartRoundExchangeForFoodAndPoints {
+                        give_animal: true,
+                        give_grain: 1,
+                        give_vegetable: 1,
+                        receive_food: 5,
+                        receive_points: 2,
+                    }
+                )
+            })
+        })
+    {
+        for player in &game.public.players {
+            let Some(played_order) = player.played_cards.iter().position(|id| id == "B135") else {
+                continue;
+            };
+            queue.enqueue(RoundBoundaryOffer {
+                stage: RoundBoundaryStage::BeforeRoundStart,
+                player: player.id,
+                card_id: "B135".into(),
+                played_order,
+                kind: RoundBoundaryOfferKind::NutritionExpert { animals: vec![] },
+                optional: true,
+            });
+        }
+    }
     // C143 石買い付け人 (Stone Buyer): once per round, from the round after
     // the card was played, the owner may pay 2 food for 1 stone. The round
     // boundary queues the choice so the printed "may" is not forced.
@@ -876,7 +912,7 @@ pub(crate) fn start_opening_offers(
 
 pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
     if !matches!(
-        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162" | "E126")
+        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143" | "B070" | "B081" | "B089" | "B114" | "E162" | "E126" | "B135")
     ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
     {
         return None;
@@ -896,6 +932,7 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
                 RoundBoundaryOfferKind::ResourceChoice { .. }
             )
             | ("E162", RoundBoundaryOfferKind::Entrepreneur)
+            | ("B135", RoundBoundaryOfferKind::NutritionExpert { .. })
     );
     (valid && offer.player == pending.player
         && matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == &offer.card_id))
@@ -990,6 +1027,70 @@ fn resolve_entrepreneur(
     Ok(())
 }
 
+fn b135_available_animals(player: &Player) -> Vec<Animal> {
+    if player.supply.grain == 0 || player.supply.vegetable == 0 {
+        return vec![];
+    }
+    [Animal::Sheep, Animal::Boar, Animal::Cattle]
+        .into_iter()
+        .filter(|&animal| player.animal_count(animal) > 0)
+        .collect()
+}
+
+// Refresh only B135 at its existing queue turn. No other card's timing,
+// options, or continuation is changed.
+fn prepare_b135_offer(game: &Game, offer: &mut RoundBoundaryOffer) -> bool {
+    let RoundBoundaryOfferKind::NutritionExpert { animals } = &mut offer.kind else {
+        return true;
+    };
+    let player = &game.public.players[offer.player];
+    if !player.played_cards.iter().any(|id| id == "B135") {
+        return false;
+    }
+    *animals = b135_available_animals(player);
+    !animals.is_empty()
+}
+
+fn resolve_b135(
+    game: &mut Game,
+    offer: &RoundBoundaryOffer,
+    resolution: RoundBoundaryResolution,
+) -> Result<(), String> {
+    let RoundBoundaryOfferKind::NutritionExpert { animals } = &offer.kind else {
+        return Err("invalid B135 offer".into());
+    };
+    let index = match resolution {
+        RoundBoundaryResolution::Decline => return Ok(()),
+        RoundBoundaryResolution::AcceptAnimalChoice { option_index } => option_index,
+        _ => return Err("invalid B135 choice".into()),
+    };
+    let animal = *animals.get(index).ok_or("B135 animal not offered")?;
+    let player = &game.public.players[offer.player];
+    if !player.played_cards.iter().any(|id| id == "B135")
+        || !b135_available_animals(player).contains(&animal)
+    {
+        return Err("stale B135 exchange".into());
+    }
+    let mut next = player.clone();
+    next.supply.pay(Good::Grain, 1)?;
+    next.supply.pay(Good::Vegetable, 1)?;
+    crate::field_sow_occ_ops::remove_animals_from_any_location(&mut next, animal, 1)?;
+    // Spending grain also shrinks C086. Return surplus immediately, after
+    // the selected animal is paid and before the next opening offer.
+    crate::card_animal_hold::enforce_capacity(&mut next, &game.card_set.definitions);
+    next.supply.food = next
+        .supply
+        .food
+        .checked_add(5)
+        .ok_or("B135 food overflow")?;
+    next.bonus_points = next
+        .bonus_points
+        .checked_add(2)
+        .ok_or("B135 points overflow")?;
+    game.public.players[offer.player] = next;
+    Ok(())
+}
+
 pub(crate) fn resolve_opening_offer(
     game: &mut Game,
     offer: &RoundBoundaryOffer,
@@ -1006,6 +1107,9 @@ pub(crate) fn resolve_opening_offer(
     }
     if offer.card_id == "E162" {
         return resolve_entrepreneur(game, offer, resolution);
+    }
+    if offer.card_id == "B135" {
+        return resolve_b135(game, offer, resolution);
     }
     if offer.card_id == "C143" {
         if matches!(&resolution, RoundBoundaryResolution::AcceptExchange)
@@ -1194,8 +1298,13 @@ pub fn start_round_boundary_channel(
     }
     let num_players = game.public.players.len();
     queue.sort_clockwise_and_card_order(game.public.start_player, num_players);
-    let Some(first) = queue.pop_next() else {
-        return Ok(Transition::Completed);
+    let first = loop {
+        let Some(mut offer) = queue.pop_next() else {
+            return Ok(Transition::Completed);
+        };
+        if prepare_b135_offer(game, &mut offer) {
+            break offer;
+        }
     };
     let decision_id = game.next_decision_id.max(1);
     game.next_decision_id = decision_id.checked_add(1).ok_or("decision ID overflow")?;
@@ -1356,10 +1465,15 @@ pub fn resume_round_boundary(
     game: &mut Game,
     mut cont: RoundBoundaryContinuation,
 ) -> Result<Transition, String> {
-    if cont.remaining.is_empty() {
-        return Ok(Transition::Completed);
-    }
-    let next_offer = cont.remaining.remove(0);
+    let next_offer = loop {
+        if cont.remaining.is_empty() {
+            return Ok(Transition::Completed);
+        }
+        let mut offer = cont.remaining.remove(0);
+        if prepare_b135_offer(game, &mut offer) {
+            break offer;
+        }
+    };
     let decision_id = game.next_decision_id.max(cont.next_decision_id).max(1);
     game.next_decision_id = decision_id.checked_add(1).ok_or("decision ID overflow")?;
     cont.current_stage = next_offer.stage;
@@ -1578,6 +1692,131 @@ mod tests {
             start_round_boundary_channel(&mut game, RoundBoundaryQueue::new()).expect("empty ok");
         assert_eq!(outcome, Transition::Completed);
         assert_eq!(game.state_hash(), before_hash);
+    }
+
+    #[test]
+    fn b135_refreshes_species_and_exchanges_atomically() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 135,
+            additional_action_space_enabled: false,
+        });
+        let owner = &mut game.public.players[0];
+        owner.played_cards.push("B135".into());
+        owner.supply.grain = 1;
+        owner.supply.vegetable = 1;
+        owner.pet = Some(Animal::Sheep);
+        owner.farm[14].stable = true;
+        owner.farm[14].stable_animal = Some(Animal::Boar);
+        let mut offer = RoundBoundaryOffer {
+            stage: RoundBoundaryStage::BeforeRoundStart,
+            player: 0,
+            card_id: "B135".into(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::NutritionExpert { animals: vec![] },
+            optional: true,
+        };
+        assert!(prepare_b135_offer(&game, &mut offer));
+        assert_eq!(
+            offer.kind,
+            RoundBoundaryOfferKind::NutritionExpert {
+                animals: vec![Animal::Sheep, Animal::Boar],
+            }
+        );
+        let before = game.public.clone();
+        assert!(resolve_b135(
+            &mut game,
+            &offer,
+            RoundBoundaryResolution::AcceptAnimalChoice { option_index: 2 }
+        )
+        .is_err());
+        assert_eq!(game.public, before);
+        resolve_b135(&mut game, &offer, RoundBoundaryResolution::Decline).unwrap();
+        assert_eq!(game.public, before);
+        for (index, species) in [(0, Animal::Sheep), (1, Animal::Boar)] {
+            let mut branch = game.clone();
+            resolve_b135(
+                &mut branch,
+                &offer,
+                RoundBoundaryResolution::AcceptAnimalChoice {
+                    option_index: index,
+                },
+            )
+            .unwrap();
+            let owner = &branch.public.players[0];
+            assert_eq!(owner.animal_count(species), 0);
+            assert_eq!(owner.supply.grain, 0);
+            assert_eq!(owner.supply.vegetable, 0);
+            assert_eq!(owner.supply.food, before.players[0].supply.food + 5);
+            assert_eq!(owner.bonus_points, before.players[0].bonus_points + 2);
+            assert_eq!(branch.public.players[1..], before.players[1..]);
+            assert!(!prepare_b135_offer(&branch, &mut offer.clone()));
+        }
+        game.public.players[0].pet = None;
+        game.public.players[0].farm[14].stable_animal = None;
+        assert!(!prepare_b135_offer(&game, &mut offer));
+        assert!(resolve_b135(
+            &mut game,
+            &offer,
+            RoundBoundaryResolution::AcceptAnimalChoice { option_index: 0 }
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn b135_payment_enforces_c086_capacity_after_selected_animal() {
+        use crate::card_animal_hold::{CardAnimalHolding, SlotCapacity, SlotKind};
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 135,
+            additional_action_space_enabled: false,
+        });
+        let owner = &mut game.public.players[0];
+        owner.played_cards.extend(["B135".into(), "C086".into()]);
+        owner.supply.grain = 1;
+        owner.supply.vegetable = 1;
+        owner.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![6],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        let mut holding =
+            CardAnimalHolding::new("C086", SlotKind::Mixed, SlotCapacity::PerGrainInSupply);
+        holding.animals.push(Animal::Boar);
+        owner.card_animal_holdings.push(holding);
+        let mut offer = RoundBoundaryOffer {
+            stage: RoundBoundaryStage::BeforeRoundStart,
+            player: 0,
+            card_id: "B135".into(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::NutritionExpert { animals: vec![] },
+            optional: true,
+        };
+        assert!(prepare_b135_offer(&game, &mut offer));
+        let before = game.public.players[0].clone();
+        for index in [0, 1] {
+            let mut branch = game.clone();
+            resolve_b135(
+                &mut branch,
+                &offer,
+                RoundBoundaryResolution::AcceptAnimalChoice {
+                    option_index: index,
+                },
+            )
+            .unwrap();
+            let owner = &mut branch.public.players[0];
+            assert_eq!(owner.supply.grain, 0);
+            assert_eq!(owner.supply.vegetable, 0);
+            assert_eq!(owner.supply.food, before.supply.food + 5);
+            assert_eq!(owner.bonus_points, before.bonus_points + 2);
+            assert_eq!(owner.animal_count(Animal::Sheep), u32::from(index == 1));
+            assert_eq!(owner.animal_count(Animal::Boar), 0);
+            assert!(owner.card_animal_holdings[0].animals.is_empty());
+            // A following B114 grain receipt cannot resurrect a returned animal.
+            owner.supply.gain(Good::Grain, 1);
+            assert_eq!(owner.animal_count(Animal::Boar), 0);
+        }
     }
 
     #[test]

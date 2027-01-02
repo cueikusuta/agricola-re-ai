@@ -3593,6 +3593,7 @@ impl Game {
                     CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::AfterAnyWorkerBonusPoints { .. }
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                 )
             });
         if replay_bonus

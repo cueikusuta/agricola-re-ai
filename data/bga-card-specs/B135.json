@@ -95,8 +95,8 @@
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
   "implementation_status": "tested",
-  "web_test_status": "not_run",
+  "web_test_status": "passed",
   "simulator_test_status": "passed",
-  "notes": "animal_of_owned_type (D084) used on give side for '1 animal of any type you own'. Exchange with points in receive (C063 precedent). Third-party BGA wiki check only; not official Lookout verification. The round-start exchange handler is dormant, so this remains in_progress."
+  "notes": "animal_of_owned_type (D084) used on give side for '1 animal of any type you own'. Exchange with points in receive (C063 precedent). Third-party BGA wiki check only; not official Lookout verification. B135 uses the existing optional round-opening queue with live owner species and crop payability. #4906 exact233ddaa2 Hosted Chromium job165096006022 proves controlled legal 3p Lessons, sheep/boar choice or decline, exchange and bonus, atomic tampered-save rejection and canonical save/replay. Rust jobs165096725490/165096725410 cover atomicity and C086 grain-dependent capacity. Ordinary pool exclusion and #712 broader hold remain; dedicated cattle/CPU Chromium not run."
  }
 }
