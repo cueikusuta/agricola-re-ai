@@ -26027,7 +26027,12 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
                 payload: serde_json::json!({"confirmed": false}),
             },
         ),
-        "the generic fallback requires the exact headless-default answer"
+        "the CPU-prefix gate requires the exact headless-default answer"
+    );
+    let mut valid_preview = paused.clone();
+    assert!(
+        preview_resume_post_work_sequence(&mut valid_preview, fencing, answer.clone()).is_ok(),
+        "the genuine D083 receipt must still replay"
     );
     let mut human_decision = paused.clone();
     human_decision.pending.as_mut().expect("D083 pause").player = 0;
