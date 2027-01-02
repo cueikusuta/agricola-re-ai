@@ -5030,15 +5030,59 @@ mod e166_roastmaster_tests {
     use crate::model::{Animal, Config, Game, Good, Space};
 
     fn e166_game() -> Game {
-        let set = card_set_for_game(4, true);
-        assert!(set.definition("E166").is_some());
-        let config = Config {
-            players: 4,
-            seed: 0xE166,
-            additional_action_space_enabled: false,
-        };
-        let mut game = Game::with_cards(config, set).expect("valid E166 game");
-        game.public.players[0].played_cards.push("E166".into());
+        // A genuine four-player deal: the real registered E166 plus effect-less
+        // fillers dealt through explicit hands, and E166 played through the
+        // ordinary Lessons action. Injecting E166 into `played_cards` while it
+        // is still in the hand would duplicate one card across two locations
+        // and make every save/reload round trip fail the card partition
+        // validation in `load_json`.
+        use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
+        let actual = card_set_for_game(4, true)
+            .definition("E166")
+            .expect("E166 is in the four-player set")
+            .clone();
+        let mut definitions = vec![actual];
+        let mut hands = vec![vec!["E166".to_owned()], Vec::new(), Vec::new(), Vec::new()];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let need = if kind == CardKind::Occupation && seat == 0 {
+                    6 // E166 already occupies one seat-0 occupation slot
+                } else {
+                    7
+                };
+                for index in 0..need {
+                    let id = format!("E166_FIXTURE_{kind:?}_{seat}_{index}");
+                    definitions.push(CardDefinition {
+                        id: id.clone(),
+                        kind,
+                        cost: vec![],
+                        points: 0,
+                        effects: vec![],
+                        use_limit: None,
+                        post_play: PostPlayDestination::PlayedArea,
+                    });
+                    hand.push(id);
+                }
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 0xE166,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .expect("valid E166 game");
+        game.apply(crate::engine::Action {
+            space: Space::Lessons,
+            detail: crate::engine::Detail::PlayOccupation {
+                card_id: "E166".into(),
+            },
+        })
+        .expect("seat 0 plays E166 at Lessons");
         game
     }
 

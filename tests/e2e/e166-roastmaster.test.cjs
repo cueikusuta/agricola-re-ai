@@ -149,10 +149,19 @@ test("E166: the Web presents and resolves the Roastmaster exchange on Fishing", 
           null, {timeout: 10000},
         )
         .catch(async error => {
+          // `state` is a top-level `let` binding (not a window property), so
+          // read it as a bare identifier. A render() exception is swallowed by
+          // the form submit handler into #editorHint, which is the primary
+          // clue when the decision UI never shows up.
           const pageState = await page.evaluate(() => ({
-            decision: window.state?.decision ?? null,
+            hasState: typeof state !== "undefined" && state !== null,
+            decision: typeof state !== "undefined" && state ? state.decision ?? null : null,
+            active_player:
+              typeof state !== "undefined" && state ? state.public?.active_player ?? null : null,
             notice: document.querySelector("#notice")?.textContent ?? null,
-            active_player: window.state?.public?.active_player ?? null,
+            editorHint: document.querySelector("#editorHint")?.textContent ?? null,
+            editorOpen: document.querySelector("#editor")?.open ?? null,
+            actions: [...document.querySelectorAll("#actions button")].map(b => b.textContent),
           })).catch(() => ({}));
           throw new Error(
             `the e166 decision UI never rendered: ${error.message} page=${JSON.stringify(pageState)} pageErrors=${JSON.stringify(errors)}`,
