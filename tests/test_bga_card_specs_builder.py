@@ -7,17 +7,23 @@ test contract, or when the contract validator reports an error.
 """
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+from io import StringIO
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 SPEC_DIR = ROOT / "data" / "bga-card-specs"
 TEST_DIR = ROOT / "data" / "bga-card-tests"
+
+from validate_bga_card_specs import run as run_validator
 
 
 def load_builder():
@@ -107,13 +113,10 @@ class BuilderTest(unittest.TestCase):
                 )
 
     def test_contract_validator_passes(self) -> None:
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "validate_bga_card_specs.py")],
-            capture_output=True,
-            text=True,
-            cwd=ROOT,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        stream = StringIO()
+        with redirect_stdout(stream), redirect_stderr(stream):
+            code = run_validator()
+        self.assertEqual(code, 0, stream.getvalue())
 
 
 if __name__ == "__main__":

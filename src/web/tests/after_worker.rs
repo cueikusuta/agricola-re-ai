@@ -743,6 +743,34 @@ fn c022_dealt_game() -> Game {
 }
 
 #[test]
+fn c022_web_first_placement_on_meeting_place_has_no_move_to_accept() {
+    let mut game = c022_dealt_game();
+    for space in [
+        Space::Fishing,
+        Space::ReedBank,
+        Space::Forest,
+        Space::DayLaborer,
+        Space::Fishing,
+    ] {
+        c022_place(&mut game, space);
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.workers_placed, vec![0, 1]);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+
+    assert_eq!(c022_web_play(&mut session), Space::MeetingPlace);
+    assert!(session.view()["decision"].is_null());
+    assert!(!session.game.has_pending());
+    let public = &session.game.public;
+    assert!(public.players[0].played_cards.iter().any(|id| id == "C022"));
+    assert_eq!(public.workers_placed[0], 1);
+    assert!(public.used.contains(&Space::MeetingPlace));
+    assert_eq!(c022_hosted_workers(&session.game, 0), 0);
+    c022_restore(&session);
+}
+
+#[test]
 fn c022_web_last_placement_of_a_harvest_round_moves_the_person_and_feeds() {
     let mut game = c022_dealt_game();
     for _ in 1..=3 {

@@ -857,8 +857,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![CardEffect::WorkPhaseEndOfferSow {
-                max_plantings: 2,
-                allow_bake: true,
+                max_plantings: crate::e026_sundial::MAX_PLANTINGS,
+                allow_bake: crate::e026_sundial::ALLOW_BAKE,
                 round_min: None,
                 round_max: None,
                 allowed_rounds: Some(vec![7, 9]),

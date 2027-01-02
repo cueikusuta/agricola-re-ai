@@ -324,7 +324,11 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("issue_comment:", text)
         self.assertNotIn("edited, labeled", text)
         self.assertIn("ref: ${{ github.sha }}", text)
-        self.assertIn("fetch-depth: 0", text)
+        self.assertIn("fetch-depth: 1", text)
+        self.assertNotIn("fetch-depth: 0", text)
+        self.assertIn(
+            'git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"', text
+        )
         self.assertNotIn("refs/pull/", text)
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
@@ -440,8 +444,8 @@ class WorkflowContractTests(unittest.TestCase):
             ]
             latest_base = "c" * 40
             fetches = [
-                ("main", latest_base, "behind", 1),
-                ("main", latest_base, "behind", 1),
+                ("main", latest_base, "behind", 1, "b" * 40),
+                ("main", latest_base, "behind", 1, "b" * 40),
             ]
             captured = {}
 
@@ -470,10 +474,16 @@ class WorkflowContractTests(unittest.TestCase):
                 captured["evaluated_head"] = args.evaluate_head_sha
                 return 0, dict(eval_scope)
 
+            merge_calls = []
+
+            def fake_synthetic(base_arg, head_arg, merge_base_arg=None):
+                merge_calls.append((base_arg, head_arg, merge_base_arg))
+                return "d" * 40
+
             with mock.patch.object(
                 module, "fetch_pr_base_state", side_effect=fetches
             ), mock.patch.object(
-                module, "create_synthetic_merge_head", return_value="d" * 40
+                module, "create_synthetic_merge_head", side_effect=fake_synthetic
             ), mock.patch(
                 "scripts.ledger_pr_scope.resolve_github_pr_scope",
                 side_effect=fake_resolve,
@@ -486,6 +496,7 @@ class WorkflowContractTests(unittest.TestCase):
             self.assertEqual(captured["base_sha"], latest_base)
             self.assertEqual(captured["evaluated_base"], latest_base)
             self.assertEqual(captured["evaluated_head"], "d" * 40)
+            self.assertEqual(merge_calls, [(latest_base, HEAD, "b" * 40)])
 
     def test_base_ref_retarget_is_rejected(self):
         pr_meta = {"head": {"sha": HEAD}, "base": {"ref": "dev", "sha": BASE}}
@@ -531,8 +542,8 @@ class WorkflowContractTests(unittest.TestCase):
                 "--base-advanced-policy", "retry",
             ]
             states = [
-                ("main", "c" * 40, "behind", 1),
-                ("main", "c" * 40, "behind", 1),
+                ("main", "c" * 40, "behind", 1, "b" * 40),
+                ("main", "c" * 40, "behind", 1, "b" * 40),
             ]
             with mock.patch.object(
                 module, "fetch_pr_base_state", side_effect=states
@@ -549,10 +560,10 @@ class WorkflowContractTests(unittest.TestCase):
             evaluate.assert_called_once()
             self.assertEqual(evaluate.call_args.args[0]["base_sha"], "c" * 40)
             sequence = [
-                ("main", "c" * 40, "ahead", 0),
-                ("main", "d" * 40, "ahead", 0),
-                ("main", "d" * 40, "ahead", 0),
-                ("main", "c" * 40, "ahead", 0),
+                ("main", "c" * 40, "ahead", 0, "b" * 40),
+                ("main", "d" * 40, "ahead", 0, "b" * 40),
+                ("main", "d" * 40, "ahead", 0, "b" * 40),
+                ("main", "c" * 40, "ahead", 0, "b" * 40),
             ] * 2
             with mock.patch.object(
                 module, "fetch_pr_base_state", side_effect=sequence
@@ -581,10 +592,10 @@ class WorkflowContractTests(unittest.TestCase):
                 "--base-advanced-policy", "retry",
             ]
             fetches = [
-                ("main", "c" * 40, "behind", 1),
-                ("main", "d" * 40, "behind", 2),
-                ("main", "d" * 40, "behind", 2),
-                ("main", "d" * 40, "behind", 2),
+                ("main", "c" * 40, "behind", 1, "b" * 40),
+                ("main", "d" * 40, "behind", 2, "b" * 40),
+                ("main", "d" * 40, "behind", 2, "b" * 40),
+                ("main", "d" * 40, "behind", 2, "b" * 40),
             ]
             scopes = [
                 _scope(kind="error", error="PR base mismatch"),
@@ -645,6 +656,65 @@ class SyntheticMergeTests(unittest.TestCase):
                 tree = git("ls-tree", "-r", "--name-only", merge_sha)
                 self.assertIn("a.txt", tree)
                 self.assertIn("b.txt", tree)
+            finally:
+                module.ROOT = old_root
+
+    def test_merge_tree_uses_explicit_merge_base_for_shallow_commits(self):
+        import shutil
+        import subprocess
+
+        if shutil.which("git") is None:
+            self.skipTest("git not available")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            origin = root / "origin"
+            origin.mkdir()
+
+            def git(cwd, *args, input_text=None):
+                return subprocess.run(
+                    ["git", *args], cwd=cwd, input=input_text,
+                    capture_output=True, text=True, check=True,
+                ).stdout.strip()
+
+            try:
+                git(origin, "init", "-q")
+            except subprocess.CalledProcessError:
+                self.skipTest("git init unavailable in this environment")
+            git(origin, "config", "user.email", "test@example.invalid")
+            git(origin, "config", "user.name", "Test")
+            (origin / "a.txt").write_text("base\n", encoding="utf-8")
+            git(origin, "add", "a.txt")
+            git(origin, "commit", "-q", "-m", "base")
+            merge_base = git(origin, "rev-parse", "HEAD")
+            git(origin, "checkout", "-q", "-b", "feature")
+            (origin / "a.txt").write_text("head\n", encoding="utf-8")
+            git(origin, "commit", "-q", "-am", "head")
+            head = git(origin, "rev-parse", "HEAD")
+            git(origin, "checkout", "-q", "-")
+            git(origin, "checkout", "-q", "-b", "base2")
+            (origin / "b.txt").write_text("new base\n", encoding="utf-8")
+            git(origin, "add", "b.txt")
+            git(origin, "commit", "-q", "-m", "base2")
+            new_base = git(origin, "rev-parse", "HEAD")
+            expected_tree = git(
+                origin, "merge-tree", "--write-tree", "--no-messages", new_base, head
+            )
+            shallow = root / "shallow"
+            shallow.mkdir()
+            git(shallow, "init", "-q")
+            git(shallow, "remote", "add", "origin", str(origin))
+            git(
+                shallow, "fetch", "--no-tags", "--depth=1", "origin",
+                new_base, head, merge_base,
+            )
+            old_root = module.ROOT
+            try:
+                module.ROOT = shallow
+                merge_sha = module.create_synthetic_merge_head(new_base, head, merge_base)
+                tree = git(shallow, "ls-tree", "-r", "--name-only", merge_sha)
+                self.assertIn("a.txt", tree)
+                self.assertIn("b.txt", tree)
+                self.assertEqual(git(shallow, "rev-parse", f"{merge_sha}^{{tree}}"), expected_tree)
             finally:
                 module.ROOT = old_root
 
