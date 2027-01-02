@@ -25897,7 +25897,10 @@ fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
     ] {
         let mut session = e134_exchange_session(&items);
         let view = session.view();
-        assert_eq!(view["free_action_hints"]["e134_exchange"]["points"], expected_points);
+        assert_eq!(
+            view["free_action_hints"]["e134_exchange"]["points"],
+            expected_points
+        );
         let action = view["free_action_hints"]["e134_exchange"]["action"].clone();
         session.free(&json!({"action": action})).unwrap();
         assert_eq!(session.game.public.players[0].bonus_points, expected_points);
@@ -25917,7 +25920,7 @@ fn e134_web_exchange_quotes_tiers_and_replays_once_per_game() {
     }
 
     // Below two distinct types: no hint, and a forged exchange fails.
-    let mut session = e134_exchange_session(&[
+    let session = e134_exchange_session(&[
         CardStorageItem::Good(Good::Grain),
         CardStorageItem::Good(Good::Grain),
     ]);
