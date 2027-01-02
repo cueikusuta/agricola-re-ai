@@ -64,11 +64,12 @@ function findPrefixEvent(events, {actor, prefixSeat, prefixCardId, targetSpace})
     const pr = ev.payload?.PendingResolution;
     if (!pr || pr.from_resume !== true) return false;
     if (prefixCardId === "A159") {
-      return pr.resolution?.Custom?.payload?.accept === false;
+      return pr.resolution?.kind === "custom"
+        && pr.resolution.payload?.accept === false;
     }
     if (prefixCardId === "C152") {
-      return pr.resolution?.C152PuppeteerInterrupt
-        && pr.resolution.C152PuppeteerInterrupt.detail === null;
+      return pr.resolution?.kind === "c152_puppeteer_interrupt"
+        && pr.resolution.detail === null;
     }
     return false;
   });
@@ -133,6 +134,8 @@ async function findChainedPause(ctx, {
   let dealsChecked = 0;
   let gamesFinished = 0;
   let nonPrefixOffers = 0;
+  let prefixPlayedGames = 0;
+  let lastTargetTailSample = null;
 
   for (let seed = 1; seed <= maxSeeds; seed++) {
     let view = await api("/api/new", {players: 4, seed, budget: 1, card_set: {definitions}});
@@ -154,6 +157,30 @@ async function findChainedPause(ctx, {
           const saved = await saveRes.json();
           const saveGame = JSON.parse(saved.save_text).game;
           const prefixPlayed = saveGame.public.players[prefixSeat].played_cards.includes(prefixCard.id);
+          if (prefixPlayed && view.decision.space === targetSpace) {
+            let workIndex = -1;
+            for (let i = saveGame.log.events.length - 1; i >= 0; i--) {
+              const ev = saveGame.log.events[i];
+              if (ev.kind === "work" && ev.player === view.decision.actor
+                && ev.payload?.Work?.action?.space === targetSpace) {
+                workIndex = i;
+                break;
+              }
+            }
+            if (workIndex >= 0) {
+              lastTargetTailSample = JSON.stringify({
+                seed,
+                actor: view.decision.actor,
+                prefixSeat,
+                tail: saveGame.log.events.slice(workIndex + 1).map(ev => ({
+                  kind: ev.kind,
+                  player: ev.player,
+                  resolution: ev.payload?.PendingResolution?.resolution,
+                  from_resume: ev.payload?.PendingResolution?.from_resume,
+                })),
+              });
+            }
+          }
           const match = prefixPlayed && view.decision.space === targetSpace
             ? findPrefixEvent(saveGame.log.events, {
               actor: view.decision.actor,
@@ -189,6 +216,9 @@ async function findChainedPause(ctx, {
         continue;
       }
       if (view.public.finished) {
+        if (view.public.players[prefixSeat].played_cards.includes(prefixCard.id)) {
+          prefixPlayedGames++;
+        }
         gamesFinished++;
         break;
       }
@@ -198,7 +228,8 @@ async function findChainedPause(ctx, {
   }
   assert.fail(
     `no ${prefixCard.id} -> A154 chain on ${targetSpace} found in ${maxSeeds} seeds `
-    + `(dealsChecked=${dealsChecked}, gamesFinished=${gamesFinished}, nonPrefixOffers=${nonPrefixOffers})`,
+    + `(dealsChecked=${dealsChecked}, gamesFinished=${gamesFinished}, prefixPlayedGames=${prefixPlayedGames}, `
+    + `nonPrefixOffers=${nonPrefixOffers}, lastTargetTailSample=${lastTargetTailSample})`,
   );
 }
 
@@ -306,7 +337,8 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
   const declineEvent = declinedSave.game.log.events[pauseEventsLen];
   assert.equal(declineEvent.kind, "pending_resolution");
   assert.equal(declineEvent.player, 0);
-  assert.equal(declineEvent.payload?.PendingResolution?.resolution?.Custom?.payload?.accept, false);
+  assert.equal(declineEvent.payload?.PendingResolution?.resolution?.kind, "custom");
+  assert.equal(declineEvent.payload?.PendingResolution?.resolution?.payload?.accept, false);
   assert.equal(declined.public.players[0].bonus_points ?? 0, ownerPoints, "decline grants no bonus point");
   if (!seatTouchedAfter(declinedSave.game.log.events, pauseEventsLen + 1, 0)
     && declined.public.round === pauseRound) {
@@ -339,7 +371,8 @@ async function verifyChainScenario(t, {prefixCard, occFillers, targetSpace, pref
   const acceptEvent = acceptedSave.game.log.events[pauseEventsLen];
   assert.equal(acceptEvent.kind, "pending_resolution");
   assert.equal(acceptEvent.player, 0);
-  assert.equal(acceptEvent.payload?.PendingResolution?.resolution?.Custom?.payload?.accept, true);
+  assert.equal(acceptEvent.payload?.PendingResolution?.resolution?.kind, "custom");
+  assert.equal(acceptEvent.payload?.PendingResolution?.resolution?.payload?.accept, true);
   assert.equal(accepted.public.players[0].bonus_points ?? 0, ownerPoints + 1, "accept grants 1 bonus point");
   if (!seatTouchedAfter(acceptedSave.game.log.events, pauseEventsLen + 1, 0)
     && accepted.public.round === pauseRound) {
