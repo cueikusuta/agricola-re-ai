@@ -194,7 +194,14 @@ jobs:
             EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
               --limit 1 --json databaseId --jq 'length')
             if [ "$EXISTING" = "0" ]; then
-              gh workflow run ci.yml --ref "$HEAD_REF"
+              PR_NUMBER=$(gh pr view "$HEAD_REF" --json number --jq '.number' 2>/dev/null || true)
+              # autofix_pr joins the PR concurrency group (a newer push on the
+              # branch cancels this rerun) and skips the seeded benchmark that
+              # no PR runs without the perf label. Branches that predate the
+              # input reject it, so fall back to the plain dispatch.
+              if [ -z "$PR_NUMBER" ] || ! gh workflow run ci.yml --ref "$HEAD_REF" -f autofix_pr="$PR_NUMBER"; then
+                gh workflow run ci.yml --ref "$HEAD_REF"
+              fi
             fi
           fi
 
@@ -251,6 +258,9 @@ jobs:
             EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
               --limit 1 --json databaseId --jq 'length')
             if [ "$EXISTING" = "0" ]; then
-              gh workflow run ci.yml --ref "$HEAD_REF"
+              PR_NUMBER=$(gh pr view "$HEAD_REF" --json number --jq '.number' 2>/dev/null || true)
+              if [ -z "$PR_NUMBER" ] || ! gh workflow run ci.yml --ref "$HEAD_REF" -f autofix_pr="$PR_NUMBER"; then
+                gh workflow run ci.yml --ref "$HEAD_REF"
+              fi
             fi
           fi
