@@ -76,6 +76,12 @@ function findPrefixEvent(events, {actor, prefixSeat, prefixCardId, targetSpace})
   return {workIndex, workEvent: events[workIndex], prefixEvent};
 }
 
+const NO_DETAIL_SPACES = [
+  "clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place",
+  "forest", "copse", "grove", "western_quarry", "eastern_quarry",
+  "day_laborer", "grain_seeds", "vegetable_seeds", "fishing", "traveling_players",
+];
+
 function pickSetupAction(view, {targetSpace, preferOpenSpaces}) {
   const me = view.public.players[0];
   if (!me.played_cards.includes("A154")) {
@@ -103,9 +109,15 @@ function pickSetupAction(view, {targetSpace, preferOpenSpaces}) {
   }
   const preferred = preferOpenSpaces.find(id => view.legal.includes(id));
   if (preferred) return {space: preferred, detail: "None"};
-  const avoid = new Set([targetSpace, "lessons", "extra_lessons"]);
-  const fallback = view.legal.find(id => !avoid.has(id)) ?? view.legal[0];
-  assert.ok(fallback, `no legal action at round ${view.public.round}`);
+  const plowCell = view.legal.includes("farmland")
+    ? view.detail_hints?.farmland?.plow_cells?.[0]
+    : undefined;
+  if (typeof plowCell === "number") {
+    return {space: "farmland", detail: {Plow: {cell: plowCell}}};
+  }
+  const fallback = NO_DETAIL_SPACES.find(id => id !== targetSpace && view.legal.includes(id))
+    ?? NO_DETAIL_SPACES.find(id => view.legal.includes(id));
+  assert.ok(fallback, `no safe action at round ${view.public.round}: ${JSON.stringify(view.legal)}`);
   return {space: fallback, detail: "None"};
 }
 
@@ -367,7 +379,7 @@ test("A154: Fishing after preceding CPU A159 decline renders, rejects invalid an
     prefixCard: {id: "A159"},
     occFillers: [{Prerequisite: {rule: {minimum_round: 14}}}],
     targetSpace: "fishing",
-    preferOpenSpaces: ["farmland", "clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place"],
+    preferOpenSpaces: ["clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place", "western_quarry", "eastern_quarry"],
   });
 });
 
@@ -380,6 +392,6 @@ test("A154: Traveling Players after preceding CPU C152 decline renders, rejects 
     // C152's performability check (food >= 1 + playable hand occupation at fee 0).
     occFillers: [],
     targetSpace: "traveling_players",
-    preferOpenSpaces: ["farmland", "clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place", "forest", "copse", "grove"],
+    preferOpenSpaces: ["clay_pit", "hollow", "reed_bank", "resource_market", "meeting_place", "western_quarry", "eastern_quarry", "forest", "copse", "grove"],
   });
 });
