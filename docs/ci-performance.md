@@ -1452,6 +1452,17 @@ E2E サーバーは dev プロファイル（ワークスペースも依存も `
 - after のファイル合計は runner 混雑（同 run の他テストが 1.3〜1.4 倍遅い）で before を上回ったが、対象テスト単体は c153 2.9 → 2.3s（seed 走査 17 → 1）、c144 2.0 → 1.6s（drive 2 → 1）に短縮した。`scripts/e2e-durations.json` は after 1 の値（4,879 / 4,150ms）に更新した。
 - 判定: 採用。残る上位ファイルは e018 / b145（バッチ 12 で in-page 化済み）と d032 / d001 系。既知 seed の先頭試行は他ファイルの seed 探索ループにも同じ形で適用できる。
 
+### 2027-01-02: seed ヒント残り候補の計測（a164 / d132 / anytime-window-batch、バッチ 18）
+
+バッチ 17 の引き継ぎで残っていた 3 ファイルに一時的な `t.diagnostic` を入れ、PR の選択 E2E で seed 走査の実測を取った。3 ファイルとも初回の seed=1 で成功し、seed ヒントに短縮できる走査がなかったため、テストのコード変更は行っていない（診断コミットは最終差分に含めない）。
+
+- 計測（各 PR の選択 E2E、1/1 shard、すべて success。before は seed 診断の一時コミットのみの HEAD）:
+  - `a164-wood-worker.test.cjs`（[53276315136](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53276315136)、PR #4870）: テスト 4.46s（`duration_ms` 4,700ms、表の中央値 7,505ms）。`A164 setup: seed=1 seedsTried=1 elapsedMs=584`。setup の残り約 2.1s は `prepare()` が 5 系統の局面を普通に進めるコストで、seed 走査は 1 回だけ。
+  - `d132-hidden-farmer.test.cjs`（同 run）: テスト 4.79s（`duration_ms` 5,022ms、表 6,299ms）。`D132 deal: seed=1 seedsTried=1 elapsedMs=11`。コストは 14 ラウンドの API プレイと、収穫ごとの `page.reload()` と UI 収穫。
+  - `anytime-window-batch.test.cjs`（[53278377838](https://github.com/cueikusuta/agricola-re-ai/actions/runs/53278377838)、PR #4875）: ファイル 6.41s（表 7,278ms）。8 テストすべて `deal ... seed=1 tried=1`（6〜24ms）。C057 だけ 3.04s で、野菜フィールドを作る setup の周回が支配的。
+- `scripts/e2e-durations.json` の 3 ファイルを計測値（4,700 / 5,022 / 6,405ms）に更新した。
+- 判定: seed ヒント手法は残り候補では空振り。次に効くのは (1) d132 の中間収穫での `page.reload()` 削減、(2) anytime-window-batch の C057 setup 周回、(3) a164 の `prepare()` 5 系統の局面準備の共有。いずれも検証で踏む UI 経路の変更を伴うため、別タスクで扱う。
+
 ### 2027-01-02: E2E workflow_run の事前 path ゲート（非 web arena PR の空振り削減）
 
 `arena/**` PR の E2E は Rust CI 成功後に `workflow_run` で起動する。`workflow_run` にはパスフィルタが無く、web を触らない arena PR でもジョブが起動し、`select` が `mode=none` を出すまで `build-server` が checkout・キャッシュ復元・サーバービルドを実行していた（2027-01-01T19:16Z〜2027-01-02T07:16Z の 12h: workflow_run 98 run のうち 32 run で稼働、job 実時間 38.1 分 = build-server 31.7 分 + select 6.5 分、browser-ui 実行 0 回。build-server は 26/32 が実ビルド、median 63.5 秒）。
