@@ -1,0 +1,187 @@
+name: tmp-e150-e2e-diag
+
+# TEMPORARY diagnostic workflow (PR #4824 triage). Dispatch-only; never runs
+# on push/PR events, so no other branch is affected. It re-runs the exact
+# web-e2e shard-4 slice of PR #4824's head while teeing the test output into
+# check-run annotations, because job logs are not retrievable from the
+# authoring sandbox. DELETE this file once the failure is identified.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tmp-e150-e2e-diag
+  cancel-in-progress: true
+
+jobs:
+  build-server:
+    name: tmp diag build server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      server_hash: ${{ steps.rust_sources.outputs.hash }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Hash the server's build inputs
+        id: rust_sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          hash=$(
+            {
+              printf '%s\n' Cargo.toml Cargo.lock build.rs .cargo/config.toml web/index.html data/bga-card-base-ledger.csv
+              find src tests_harness -type f
+            } | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-16
+          )
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+      - name: Restore a server built from identical inputs
+        id: prebuilt_server
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        with:
+          prefix-key: v2-rust
+          shared-key: web-e2e
+      - name: Build local web server
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: cargo build --locked --bin agricola-re-ai
+      - name: Cache the server by its build inputs
+        if: ${{ steps.prebuilt_server.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ steps.rust_sources.outputs.hash }}
+
+  diag:
+    name: tmp diag run shard 4 slice
+    needs: [build-server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install pinned browser driver (use runner's Chrome)
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Restore the built server
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: target/debug/agricola-re-ai
+          key: web-e2e-server-src-v2-${{ runner.os }}-${{ needs.build-server.outputs.server_hash }}
+      - name: Make the downloaded server executable
+        run: chmod +x target/debug/agricola-re-ai
+      # Step 1: the new E150 e2e file ALONE — is it the failing test?
+      - name: Run e150-rock-beater solo
+        id: solo
+        shell: bash
+        run: |
+          set -o pipefail
+          E2E_MODE=shard TEST_SHARD=4/4 E2E_TEST_FILES=tests/e2e/e150-rock-beater.test.cjs \
+            npm run test:e2e:shard 2>&1 | tee /tmp/solo.log
+      - name: Solo diagnostics
+        if: ${{ steps.solo.outcome == 'failure' }}
+        shell: bash
+        run: |
+          {
+            echo "SOLO FAIL: e150-rock-beater.test.cjs"
+            grep -E "✖|not ok|failing|AssertionError|Error:|exit=" /tmp/solo.log | tail -30
+            echo "--- tail ---"
+            tail -c 3000 /tmp/solo.log
+          } | python3 -c 'import sys; m=sys.stdin.read(); print("::error::" + m.replace("%","%25").replace("\r","%0D").replace("\n","%0A")[:3500])'
+      # Step 2: the remaining shard-4 files in sequential chunks; each chunk
+      # keeps the runner's 4-worker parallelism.
+      - name: Compute chunk lists
+        shell: bash
+        run: |
+          node -e '
+            const {assignShards, loadDurations} = require("./scripts/e2e-schedule.cjs");
+            const fs = require("fs");
+            const files = fs.readdirSync("tests/e2e").filter(n => n.endsWith(".test.cjs")).sort().map(n => "tests/e2e/" + n);
+            const plan = assignShards(files, {shardTotal: 4, workerCount: 4, durations: loadDurations(), fullGameShard: 4});
+            const rest = plan.shards[3].files.filter(f => f !== "tests/e2e/e150-rock-beater.test.cjs");
+            const per = Math.ceil(rest.length / 4);
+            for (let i = 0; i < 4; i++) {
+              fs.writeFileSync(`/tmp/chunk${i + 1}.txt`, rest.slice(i * per, (i + 1) * per).join("\n") + "\n");
+            }
+            console.log("chunks:", rest.map((_, i) => "").length, "per ~", per);
+          '
+      - name: Run chunk 1/4 (shard 4 minus e150)
+        id: chunk1
+        shell: bash
+        run: |
+          set -o pipefail
+          E2E_MODE=shard TEST_SHARD=4/4 E2E_TEST_FILES="$(cat /tmp/chunk1.txt)" \
+            npm run test:e2e:shard 2>&1 | tee /tmp/chunk1.log
+      - name: Chunk 1 diagnostics
+        if: ${{ steps.chunk1.outcome == 'failure' }}
+        shell: bash
+        run: |
+          {
+            echo "CHUNK 1/4 FAIL"
+            grep -E "✖|not ok|failing|AssertionError|Error:|exit=" /tmp/chunk1.log | tail -40
+            echo "--- tail ---"
+            tail -c 3000 /tmp/chunk1.log
+          } | python3 -c 'import sys; m=sys.stdin.read(); print("::error::" + m.replace("%","%25").replace("\r","%0D").replace("\n","%0A")[:3500])'
+      - name: Run chunk 2/4 (shard 4 minus e150)
+        id: chunk2
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail
+          E2E_MODE=shard TEST_SHARD=4/4 E2E_TEST_FILES="$(cat /tmp/chunk2.txt)" \
+            npm run test:e2e:shard 2>&1 | tee /tmp/chunk2.log
+      - name: Chunk 2 diagnostics
+        if: ${{ steps.chunk2.outcome == 'failure' }}
+        shell: bash
+        run: |
+          {
+            echo "CHUNK 2/4 FAIL"
+            grep -E "✖|not ok|failing|AssertionError|Error:|exit=" /tmp/chunk2.log | tail -40
+            echo "--- tail ---"
+            tail -c 3000 /tmp/chunk2.log
+          } | python3 -c 'import sys; m=sys.stdin.read(); print("::error::" + m.replace("%","%25").replace("\r","%0D").replace("\n","%0A")[:3500])'
+      - name: Run chunk 3/4 (shard 4 minus e150)
+        id: chunk3
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail
+          E2E_MODE=shard TEST_SHARD=4/4 E2E_TEST_FILES="$(cat /tmp/chunk3.txt)" \
+            npm run test:e2e:shard 2>&1 | tee /tmp/chunk3.log
+      - name: Chunk 3 diagnostics
+        if: ${{ steps.chunk3.outcome == 'failure' }}
+        shell: bash
+        run: |
+          {
+            echo "CHUNK 3/4 FAIL"
+            grep -E "✖|not ok|failing|AssertionError|Error:|exit=" /tmp/chunk3.log | tail -40
+            echo "--- tail ---"
+            tail -c 3000 /tmp/chunk3.log
+          } | python3 -c 'import sys; m=sys.stdin.read(); print("::error::" + m.replace("%","%25").replace("\r","%0D").replace("\n","%0A")[:3500])'
+      - name: Run chunk 4/4 (shard 4 minus e150)
+        id: chunk4
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail
+          E2E_MODE=shard TEST_SHARD=4/4 E2E_TEST_FILES="$(cat /tmp/chunk4.txt)" \
+            npm run test:e2e:shard 2>&1 | tee /tmp/chunk4.log
+      - name: Chunk 4 diagnostics
+        if: ${{ steps.chunk4.outcome == 'failure' }}
+        shell: bash
+        run: |
+          {
+            echo "CHUNK 4/4 FAIL"
+            grep -E "✖|not ok|failing|AssertionError|Error:|exit=" /tmp/chunk4.log | tail -40
+            echo "--- tail ---"
+            tail -c 3000 /tmp/chunk4.log
+          } | python3 -c 'import sys; m=sys.stdin.read(); print("::error::" + m.replace("%","%25").replace("\r","%0D").replace("\n","%0A")[:3500])'
