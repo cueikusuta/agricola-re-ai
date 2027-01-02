@@ -704,6 +704,11 @@ fn paused_d161_offer_saves_and_replays_to_the_same_purchase() {
 fn without_the_played_card_no_owner_offer_opens() {
     let mut g = ready_other_seat_renovation(3);
     g.public.players[0].played_cards.retain(|id| id != D161);
+    // Keep the implemented-card partition intact (load_json validates that
+    // every implemented card sits in exactly one of undealt/hands/played/
+    // discarded), so the save replay below stays loadable: the card is moved
+    // out of play, not deleted.
+    g.cards.undealt.push(D161.to_owned());
     assert!(
         advance_to_d161(&mut g, renovation_action(None)).is_none(),
         "no D161 card, no offer"
