@@ -27242,9 +27242,7 @@ fn e134_real_two_harvest_session() -> Session {
     e112_before_r4_web_harvest_with_owner("E134", None, false)
 }
 
-#[test]
-#[ignore = "temp: CI bisect round 1"]
-fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
+fn e134_drive_real_two_harvest_game() -> Session {
     use crate::card_storage::CardStorageItem;
     use crate::model::{Crop, Good, Tile};
 
@@ -27391,6 +27389,12 @@ fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
         ],
         "both stored crops came from real harvests"
     );
+    session
+}
+
+#[test]
+fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
+    let mut session = e134_drive_real_two_harvest_game();
 
     // The owner's own work turn quotes the exchange and commits it once.
     for _ in 0..80 {
@@ -27456,4 +27460,9 @@ fn e134_web_exchanges_real_two_harvest_storage_and_replays() {
         replay.public, result,
         "the full log replay stores and exchanges the same way"
     );
+}
+
+#[test]
+fn e134_web_drive_real_two_harvest_storage_bisect() {
+    let _ = e134_drive_real_two_harvest_game();
 }
