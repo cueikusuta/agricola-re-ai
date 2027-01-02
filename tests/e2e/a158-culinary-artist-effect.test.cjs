@@ -338,11 +338,8 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
   // Seed 236 is the known good deal under the per-seed modes below; the full
   // 600-seed scan stays as the fallback.
   const seedOrder = [...new Set([236, ...Array.from({length: 600}, (_, i) => deal.seed + i)])];
-  let scannedSeeds = 0;
-  const scanStart = Date.now();
   for (const seed of seedOrder) {
     if (games >= 120 || hit) break;
-    scannedSeeds++;
     let view = seed === deal.seed
       ? ctx.view
       : await api("/api/new", {players: 4, seed, budget: 1, card_set: deal.card_set});
@@ -422,7 +419,6 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
     + `(games=${games}, a158Offers=${a158Offers}, harvestOffers=${harvestOffers}, saveBlocked=${saveBlocked})`,
   );
 
-  t.diagnostic(`A158 effect scan: dealSeed=${deal.seed} hitSeed=${hit.seed} scannedSeeds=${scannedSeeds} games=${games} elapsedMs=${Date.now() - scanStart}`);
   const {seed, view, saveError} = hit;
   const decision = view.decision;
   const harvestRound = view.public.round;

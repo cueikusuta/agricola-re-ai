@@ -57,14 +57,11 @@ test("A132: actual rival Drill Harrow before-sow continuation renders owner choi
     ...Array.from({length:27},(_,i)=>({id:"A132_MINOR_"+i,kind:"minor_improvement",cost:[],points:0,effects:[locked]})),
   ]};
   let found, dealt=0, played=0, offers=0, prefixOffers=0;
-  let scannedSeeds=0;
-  const scanStart=Date.now();
   const samples=[];
   // Seed 37 is the known good deal; the full 1..160 scan stays as the fallback.
   const seedOrder=[...new Set([37,...Array.from({length:160},(_,i)=>i+1)])];
   for(const seed of seedOrder){
     if(found) break;
-    scannedSeeds++;
     let view=await api("/api/new",{players:4,seed,budget:1,card_set});
     if(!view.hand.includes("A132")||view.hand.includes("D017")) continue;
     const start=JSON.parse((await api("/api/save",{})).save_text);
@@ -128,7 +125,6 @@ test("A132: actual rival Drill Harrow before-sow continuation renders owner choi
       view=await api("/api/play",{space,detail:"None"});
     }
   }
-  t.diagnostic(`A132 scan: hitSeed=${found?.seed} scannedSeeds=${scannedSeeds} dealt=${dealt} played=${played} offers=${offers} elapsedMs=${Date.now()-scanStart}`);
   assert.ok(found,"no real D017 -> A132 non-final owner offer: "+JSON.stringify({dealt,played,offers,prefixOffers,samples}));
   const {seed,actor,view,saved,game,work,prefix}=found;
   const offer=view.decision;
