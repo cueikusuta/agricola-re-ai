@@ -313,25 +313,41 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
   const {api, errors, page, deal} = ctx;
 
   let hit = null;
+  let games = 0;
+  let a158Offers = 0;
+  let harvestOffers = 0;
+  let saveBlocked = 0;
   // Use the same legal 4-player card_set across deterministic seeds until a
   // rival CPU takes Traveling Players as the final worker of a harvest round
   // while A158 is in play and the owner legally holds grain.
-  for (let seed = deal.seed; seed < deal.seed + 48 && !hit; seed++) {
+  // Note: A158 lands in seat 0's hand on ~1/4 of random seeds, so bound by
+  // actual dealt games (80) rather than raw seed count (48 only played ~12).
+  for (let seed = deal.seed; seed < deal.seed + 400 && games < 80 && !hit; seed++) {
     let view = seed === deal.seed
       ? ctx.view
       : await api("/api/new", {players: 4, seed, budget: 1, card_set: deal.card_set});
     if (!view.hand.includes("A158")) continue;
+    games++;
+    const resetBeforeHarvest = games % 2 === 1;
+    const drainOrder = games % 3 === 0
+      ? ["day_laborer", "fishing", "forest", "clay_pit", "reed_bank", "hollow", "farmland", "resource_market", "copse", "grove"]
+      : ["fishing", "day_laborer", "forest", "clay_pit", "reed_bank", "hollow", "farmland", "resource_market", "copse", "grove"];
 
     for (let step = 0; step < 300; step++) {
       if (view.decision) {
-        if (
-          view.decision.type === "a158_culinary_artist"
-          && view.decision.options.some(option => option.choice === "wheat")
-        ) {
+        if (view.decision.type === "a158_culinary_artist") {
+          a158Offers++;
+          if (HARVEST_ROUNDS.has(view.public.round)) harvestOffers++;
           const saveTry = await postRaw(page, "/api/save", {});
-          if (!saveTry.ok && HARVEST_ROUNDS.has(view.public.round)) {
-            hit = {seed, view, saveError: saveTry.text};
-            break;
+          if (!saveTry.ok) {
+            saveBlocked++;
+            if (
+              HARVEST_ROUNDS.has(view.public.round)
+              && view.decision.options.some(option => option.choice === "wheat")
+            ) {
+              hit = {seed, view, saveError: saveTry.text};
+              break;
+            }
           }
         }
         view = await declineDecisionApi(api, view.decision);
@@ -354,17 +370,36 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
           continue;
         }
       }
-      // Reset Traveling Players in the round before a harvest so rivals are
-      // more likely to leave it for a later worker in the harvest round itself.
-      const beforeHarvest = HARVEST_ROUNDS.has(view.public.round + 1);
+      // During harvest rounds, keep food high enough not to burn grain and
+      // drain competing high-value spaces so rivals are more likely to take
+      // Traveling Players on the final worker. On half of the games, reset
+      // Traveling Players in the round before a harvest as well.
+      if (HARVEST_ROUNDS.has(view.public.round)) {
+        const preferred = (me.supply.grain < 2 && view.legal.includes("grain_seeds"))
+          ? "grain_seeds"
+          : (me.supply.food < 5
+            ? ["fishing", "day_laborer"].find(id => view.legal.includes(id))
+            : null)
+            ?? drainOrder.find(id => view.legal.includes(id))
+            ?? view.legal.find(id => id !== "traveling_players")
+            ?? view.legal[0];
+        assert.ok(preferred, `no legal action at round ${view.public.round}`);
+        view = await api("/api/play", {space: preferred, detail: "None"});
+        continue;
+      }
+      const beforeHarvest = resetBeforeHarvest && HARVEST_ROUNDS.has(view.public.round + 1);
       view = await playSafeStep(api, view, {
-        keepGrain: 3,
-        keepFood: 2,
+        keepGrain: 2,
+        keepFood: 3,
         allowTraveling: beforeHarvest,
       });
     }
   }
-  assert.ok(hit, "reached a legal final-worker rival Traveling Players A158 offer before harvest");
+  assert.ok(
+    hit,
+    `reached a legal final-worker rival Traveling Players A158 offer before harvest `
+    + `(games=${games}, a158Offers=${a158Offers}, harvestOffers=${harvestOffers}, saveBlocked=${saveBlocked})`,
+  );
 
   const {seed, view, saveError} = hit;
   const decision = view.decision;
@@ -421,6 +456,6 @@ test("A158: final-worker rival Traveling Players preserves owner exchange ahead 
     assert.equal(loaded.public.players[0].supply.food, afterHarvest.public.players[0].supply.food);
   });
 
-  t.diagnostic(`final-worker A158 verified on seed=${seed}, round=${harvestRound}, actor=${actor}, owed=${owed}`);
+  t.diagnostic(`final-worker A158 verified on seed=${seed}, round=${harvestRound}, actor=${actor}, owed=${owed}, games=${games}, a158Offers=${a158Offers}`);
   assert.deepEqual(errors, []);
 });
