@@ -3391,13 +3391,13 @@ impl PendingKind {
                 count,
                 ..
             } => {
+                let count = *count as usize;
                 let goods: Vec<Good> = available_goods
                     .iter()
-                    .take(usize::from(*count))
+                    .take(count)
                     .copied()
                     .collect();
-                (goods.len() == usize::from(*count))
-                    .then_some(PendingResolution::NightLoot { goods })
+                (goods.len() == count).then_some(PendingResolution::NightLoot { goods })
             }
             // Optional spend_resource defaults to decline on the one-shot
             // headless path so MCTS/headless simulations never spend resources
@@ -4391,7 +4391,7 @@ impl PendingDecision {
                 },
                 PendingResolution::NightLoot { goods },
             ) => {
-                let count = usize::from(*count);
+                let count = *count as usize;
                 if goods.len() != count {
                     return Err("E005 requires exactly two distinct building resources".into());
                 }

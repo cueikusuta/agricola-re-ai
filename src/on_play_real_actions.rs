@@ -1159,7 +1159,7 @@ pub(crate) fn is_e005_pending(
                 count: pending_count,
                 trigger_space,
             } if source_card == "E005"
-                && usize::from(*pending_count) == count
+                && *pending_count as usize == count
                 && e005_work_space(Some(*trigger_space))
                 && *available_goods
                     == e005_available_goods(
@@ -1194,10 +1194,11 @@ pub(crate) fn finish_e005(game: &mut Game, player: usize, goods: &[Good]) -> Res
     if goods.iter().any(|good| !offered.contains(good)) {
         return Err("E005 selection is not offered".into());
     }
+    let players = game.public.players.len();
     let taken = crate::pass_left_special_ops::apply_e005_night_loot_selected(
         &mut game.public.players[player],
         &mut game.public.accumulations,
-        game.public.players.len(),
+        players,
         goods,
         count,
     )?;
