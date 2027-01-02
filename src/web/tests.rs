@@ -18,6 +18,7 @@ mod c146;
 mod c153;
 mod c154;
 mod d149;
+mod d161;
 mod e103;
 mod e106;
 mod replay;
