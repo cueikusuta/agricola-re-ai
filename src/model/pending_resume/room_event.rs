@@ -1247,9 +1247,9 @@ impl Game {
                             child.context["night_school_parent"] = serde_json::Value::Bool(true);
                             child.context["night_school_deferred_play"] = serde_json::json!(source);
                             if source.as_deref() == Some("B088")
-                                && self.public.card_uses_game.contains_key(
+                                && (self.public.card_uses_game.contains_key(
                                     crate::cards::per_card_generated::b088::RENOVATION_RECEIPT_KEY,
-                                )
+                                ) || child.context["b109_pre_play"] == true)
                             {
                                 child.context["b088_previous_player"] = serde_json::to_value(
                                     &state_snapshot.public.players[pending.player],

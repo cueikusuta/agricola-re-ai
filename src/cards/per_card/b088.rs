@@ -591,7 +591,7 @@ pub(crate) mod tests {
             ));
             let b109_pending = game.pending().expect("B109 pauses before B088 fences");
             assert!(is_night_school_paper_maker(b109_pending));
-            assert_eq!(game.public.players[0].house, House::Clay);
+            assert_eq!(game.public.players[0].house, House::Wood);
             assert!(matches!(
                 game.resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": accept_b109 }),
@@ -599,6 +599,7 @@ pub(crate) mod tests {
                 .unwrap(),
                 Transition::Paused(_)
             ));
+            assert_eq!(game.public.players[0].house, House::Clay);
             let fence_pending = game.pending().expect("B088 fences follow B109");
             assert!(is_night_school_b088_fences(fence_pending));
             let expected_wood_after_b109 = wood_before - u32::from(accept_b109);
@@ -1072,7 +1073,7 @@ pub(crate) mod tests {
 
             game = Game::load_json(&saved_at_b109).expect("load at B109");
             assert!(is_night_school_paper_maker(game.pending().unwrap()));
-            assert_eq!(game.public.players[0].house, House::Clay);
+            assert_eq!(game.public.players[0].house, House::Wood);
             assert!(matches!(
                 game.resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": accept_b109 }),
@@ -1080,6 +1081,7 @@ pub(crate) mod tests {
                 .unwrap(),
                 Transition::Paused(_)
             ));
+            assert_eq!(game.public.players[0].house, House::Clay);
             assert!(matches!(
                 resolve_d081_b016_order(&mut game, true, Some(2)),
                 Transition::Paused(_)
