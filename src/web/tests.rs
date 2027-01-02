@@ -21300,20 +21300,42 @@ fn renovation_quote_spend(quote: &Value) -> Vec<(String, u64)> {
     goods
 }
 
+/// Move the round track forward without replaying every placement of the
+/// skipped rounds. `Game::validate` requires `revealed.len() == round` and a
+/// 14-card round deck, so the skipped rounds' cards come off the hidden deck,
+/// and the Major Improvement space is kept on the revealed track so the
+/// printed action stays legal.
+fn reveal_rounds_to(game: &mut Game, round: u8) {
+    use crate::model::RoundCard;
+
+    while game.public.round < round {
+        let card = game
+            .public
+            .hidden_round_deck
+            .pop()
+            .expect("the round deck holds the unrevealed rounds");
+        game.public.revealed.push(card);
+        game.public.round += 1;
+    }
+    if !game.public.revealed.contains(&RoundCard::MajorImprovement) {
+        let last = game.public.revealed.len() - 1;
+        game.public.revealed[last] = RoundCard::MajorImprovement;
+    }
+}
+
 /// Issue #3921 P1: `PendingKind::RenovationPayment` is the owner's payment
 /// choice, and B145 薪木集め makes the wood-for-reed substitution legal next
 /// to the printed charge. A normal Web turn must hold that wait and pay the
 /// payment the owner picked, not a headless default.
 #[test]
 fn b128_b145_web_payment_choice_pays_wood_and_resumes_the_turn() {
-    use crate::model::{House, Improvement, RoundCard, Tile};
+    use crate::model::{House, Improvement, Tile};
 
     let (config, mut game) = renovation_payment_web_game("A014", &["B128", "B145"]);
-    game.public.round = 2;
-    game.public.revealed = vec![RoundCard::MajorImprovement];
+    reveal_rounds_to(&mut game, 2);
     {
         let owner = &mut game.public.players[0];
-        // Three rooms print a 3-clay renovation, so B128's 2-resource discount
+        // Three rooms print a 3-clay renovation, so B128's 2-clay discount
         // leaves 1 clay + 1 reed (or 1 clay + 1 wood through B145).
         owner.farm[1].tile = Tile::Room;
         owner.supply.clay = 3;
@@ -21500,11 +21522,10 @@ fn b145_web_renovation_payment_without_a_reed_offers_the_wood_payment() {
 /// the post-work sequence before feeding.
 #[test]
 fn b128_b145_web_payment_choice_is_held_before_the_harvest() {
-    use crate::model::{House, Improvement, RoundCard, Tile};
+    use crate::model::{House, Improvement, Tile};
 
     let (config, mut game) = renovation_payment_web_game("A014", &["B128", "B145"]);
-    game.public.round = 4;
-    game.public.revealed = vec![RoundCard::MajorImprovement];
+    reveal_rounds_to(&mut game, 4);
     {
         let owner = &mut game.public.players[0];
         owner.farm[1].tile = Tile::Room;
