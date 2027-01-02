@@ -26040,6 +26040,8 @@ fn c167_web_cpu_animal_prefix_preserves_human_offer_and_staged_answer() {
         !post_work_sequence_accepts_answer(&human_decision, fencing, &answer),
         "the CPU-prefix gate cannot consume a human decision"
     );
+    // Pending decisions are excluded from Game::state_hash, so changing only
+    // this receipt isolates the gate from state-hash validation.
     let mut wrong_context = paused.clone();
     wrong_context.pending.as_mut().expect("D083 pause").context["card"] = json!("C147");
     let wrong_pending = wrong_context.pending().expect("D083 pause");
