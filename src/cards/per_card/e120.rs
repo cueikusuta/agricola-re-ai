@@ -63,7 +63,7 @@ mod tests {
         CardState, PostPlayDestination, RoundSpaceTargets,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Player, RoundSpacePayload, Space};
+    use crate::model::{Config, Game, Good, Player, RoundSpaceDelivery, RoundSpacePayload, Space};
     use std::collections::{BTreeMap, BTreeSet};
 
     const ID: &str = "E120";
@@ -408,5 +408,79 @@ mod tests {
             assert_eq!(game.public.players[1].supply.clay, 0);
         }
         assert!(game.public.players[0].round_space_deliveries.is_empty());
+    }
+
+    #[test]
+    fn e120_and_e119_overlapping_round_nine_collect_each_own_delivery_once() {
+        let set = CardSet {
+            definitions: vec![
+                card_definition(),
+                crate::cards::per_card_generated::e119::card_definition(),
+            ],
+        };
+        let mut player = Player::new(0, 0);
+        player.played_cards = vec![ID.to_owned(), "E119".to_owned()];
+        player.round_space_deliveries.insert(
+            9,
+            vec![
+                RoundSpaceDelivery {
+                    card_id: ID.to_owned(),
+                    payload: payload(Good::Clay),
+                    action: None,
+                },
+                RoundSpaceDelivery {
+                    card_id: "E119".to_owned(),
+                    payload: RoundSpacePayload::Good {
+                        good: Good::Wood,
+                        amount: 4,
+                    },
+                    action: None,
+                },
+                RoundSpaceDelivery {
+                    card_id: "E119".to_owned(),
+                    payload: RoundSpacePayload::Good {
+                        good: Good::Clay,
+                        amount: 4,
+                    },
+                    action: None,
+                },
+            ],
+        );
+        let mut players = [player];
+        dispatch_start_round(
+            &set,
+            &mut players,
+            &mut CardState::default(),
+            &mut Vec::new(),
+            &mut BTreeMap::new(),
+            9,
+            &BTreeSet::new(),
+            &mut BTreeMap::new(),
+            &mut 64,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut None,
+            &[],
+        )
+        .expect("collect overlapping E120 and E119 deliveries");
+
+        // E120 contributes one clay and E119 contributes four wood + four
+        // clay.  Each card's collector takes only its own entries, and the
+        // round-start fallback has nothing left to collect a second time.
+        assert_eq!(players[0].supply.wood, 4);
+        assert_eq!(players[0].supply.clay, 5);
+        assert!(!players[0].round_space_deliveries.contains_key(&9));
+        crate::card_events::collect_round_deliveries(
+            &mut players[0],
+            9,
+            None,
+            &set,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+        )
+        .expect("fallback sees no remaining round-nine entries");
+        assert_eq!(players[0].supply.wood, 4);
+        assert_eq!(players[0].supply.clay, 5);
     }
 }
